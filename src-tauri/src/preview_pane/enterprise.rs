@@ -632,7 +632,6 @@ fn passkey_notice(body: &str) -> bool {
 struct PasskeyNotice<'a> {
     key: &'a str,
     asks: u32,
-    page: &'a str,
 }
 
 pub(super) fn secure<'a>(
@@ -669,13 +668,11 @@ pub(super) fn secure<'a>(
     builder.with_ipc_handler(move |request| {
         if fallback && passkey_notice(request.body()) {
             asks.set(asks.get().saturating_add(1));
-            let page = request.uri().to_string();
             let _ = window.emit(
                 crate::host::BROWSER_PASSKEY,
                 PasskeyNotice {
                     key: &key,
                     asks: asks.get(),
-                    page: &page,
                 },
             );
             return;

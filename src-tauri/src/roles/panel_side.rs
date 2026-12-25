@@ -136,14 +136,14 @@ impl PanelLink {
         executable.and_then(|path| self.shared.ports.files.build_of(path).ok())
     }
 
-    pub fn listen(&self, own: Option<Build>, version: String) {
+    pub fn listen(&self, own: Option<Build>, version: String, gateway_home: Option<Arc<str>>) {
         let Some(own) = own else {
             host_log::warn("Nessa Panel cannot listen for Nessa: its executable was not read");
             return;
         };
         let shared = self.shared.clone();
         tauri::async_runtime::spawn(async move {
-            if let Err(error) = shared.listen(own, version).await {
+            if let Err(error) = shared.listen(own, version, gateway_home).await {
                 host_log::warn(format!("Nessa Panel cannot listen for Nessa: {error}"));
             }
         });
@@ -227,7 +227,12 @@ impl Shared {
         }
     }
 
-    async fn listen(self: Arc<Self>, own: Build, version: String) -> std::io::Result<()> {
+    async fn listen(
+        self: Arc<Self>,
+        own: Build,
+        version: String,
+        gateway_home: Option<Arc<str>>,
+    ) -> std::io::Result<()> {
         let mut listener = self.ports.network.listen().await?;
         let token = socket::new_token()?;
         let link = LinkFile {
@@ -244,13 +249,23 @@ impl Shared {
             let shared = self.clone();
             let token = token.clone();
             let version = version.clone();
+            let gateway_home = gateway_home.clone();
             tauri::async_runtime::spawn(async move {
-                shared.serve(stream, &token, own, &version).await
+                shared
+                    .serve(stream, &token, own, &version, gateway_home.as_deref())
+                    .await
             });
         }
     }
 
-    async fn serve(self: Arc<Self>, stream: LinkStream, token: &str, own: Build, version: &str) {
+    async fn serve(
+        self: Arc<Self>,
+        stream: LinkStream,
+        token: &str,
+        own: Build,
+        version: &str,
+        gateway_home: Option<&str>,
+    ) {
         let mut reader = stream.reader;
         let mut writer = stream.writer;
         let Ok(hello) = socket::expect_line::<_, Hello>(&mut reader, HELLO_WAIT).await else {
@@ -272,14 +287,14 @@ impl Shared {
         if !proven(token, Role::Nessa, &nonce, &offered.proof) {
             return;
         }
-        let welcome = greet(own, version, &hello);
+        let welcome = greet(own, version, gateway_home, &hello);
         if socket::write_line(&mut writer, &welcome).await.is_err() {
             return;
         }
         if welcome == Welcome::Leaving {
             tracing::info!(
                 target: "nessa.launch",
-                "Nessa Panel is not the build Nessa holds and leaves"
+                "Nessa Panel is another build or uses another gateway than Nessa, and leaves"
             );
             self.host.leave();
             return;

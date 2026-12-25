@@ -9,7 +9,7 @@ Saurav, 2026-12-25: the browser's banners should take the page's colour like the
 - "This site is blocked." showed over doordash.com because WebKit asks about every frame through the same hook as the page itself, and the page makes frames with no address of their own (`about:blank`). The refusal was one of those, not the site.
 - The page is a native view placed over the page slot, and the window reads the slot's place every 100 ms while the page is shown, so a notice that takes or gives back room moves the page with it. The notice's height is not animated, because the native page can't follow an animation frame by frame.
 - A read says how many times a passkey was asked for in this view, so the host counts the asks and the window shows each one once.
-- A refusal can arrive before the read that notices the new address, so it carries the address it is about.
+- A refusal can arrive before the read that notices the new address, so a notice outlives the first two reads after it (one of them may have been under way already), even when they find a new address.
 
 ## State
 
@@ -30,7 +30,7 @@ stateDiagram-v2
 
 | ID | Rule | Check |
 | --- | --- | --- |
-| BROWSERNOTICE-001 | The newest notice replaces the one before it. One ask for a passkey is shown once, whatever is read or opened after it. Another page clears a notice, except one that is already about that page. | `src/desktop/browser/model/browser-notice.test.ts` (every reachable state) |
+| BROWSERNOTICE-001 | The newest notice replaces the one before it. One ask for a passkey is shown once, whatever is read or opened after it. Another page clears a notice, except one that arrived within the last two reads. | `src/desktop/browser/model/browser-notice.test.ts` (every reachable state) |
 | BROWSERNOTICE-002 | Only one line shows under the bar, in the page's colour and ink, with a Dismiss button unless it asks a question. The page slot takes back the room once it closes. | `spec-test: verification/eval/desktop/stories/browser-one-notice-chromium.ts`, `verification/eval/desktop/stories/browser-one-notice-webkit.ts`, `src/desktop/browser/browser-view.test.tsx` |
 | BROWSERNOTICE-003 | A site's or an agent's question takes no click for its first half second in the place, so a press meant for what was there before does not answer it. | `src/desktop/browser/browser-notices.test.tsx` |
 | BROWSERNOTICE-004 | Closed remembered answers come back when an answer changes, when another site is opened, or on Reload, so Reset stays reachable. | `src/desktop/browser/browser-notices.test.tsx` |

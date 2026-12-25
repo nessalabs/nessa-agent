@@ -2,29 +2,31 @@ import { describe, expect, it } from "vitest"
 import {
   firstNotice,
   noNotice,
+  readsBehind,
   stepNotice,
   type BrowserNoticeEvent,
   type BrowserNoticeState,
 } from "./browser-notice"
 
-const A = "https://a.test/"
-const B = "https://b.test/"
-
 const events: BrowserNoticeEvent[] = [
-  { kind: "said", message: "typed" },
+  { kind: "said", message: "one" },
+  { kind: "said", message: "two" },
   { kind: "closed" },
-  { kind: "moved", page: null },
+  { kind: "left" },
   { kind: "viewMade" },
   { kind: "viewHanded" },
-  ...[A, B].flatMap((page): BrowserNoticeEvent[] => [
-    { kind: "said", message: "refused", page },
-    { kind: "moved", page },
-    ...[0, 1, 2].flatMap((asks): BrowserNoticeEvent[] => [
-      { kind: "passkeyAsked", asks, page },
-      { kind: "passkeyRead", asks, page },
-    ]),
-  ]),
+  ...[0, 1, 2].map((asks): BrowserNoticeEvent => ({ kind: "passkeyAsked", asks })),
+  ...[true, false].flatMap((moved) =>
+    [undefined, 0, 1, 2].map((asks): BrowserNoticeEvent => ({
+      kind: "read",
+      moved,
+      asks,
+    })),
+  ),
 ]
+
+const read = (state: BrowserNoticeState, moved: boolean, asks?: number) =>
+  stepNotice(state, { kind: "read", moved, asks })
 
 function reachable(): BrowserNoticeState[] {
   const seen = new Map([[JSON.stringify(noNotice), noNotice]])
@@ -45,49 +47,48 @@ describe("BROWSERNOTICE-001", () => {
 
   it("the newest notice is the one shown", () => {
     for (const state of states) {
-      expect(stepNotice(state, { kind: "said", message: "new", page: B }).shown).toEqual({
+      expect(stepNotice(state, { kind: "said", message: "new" }).shown).toEqual({
         kind: "said",
         message: "new",
       })
-      expect(
-        stepNotice(state, { kind: "passkeyAsked", asks: 9, page: A }).shown.kind,
-      ).toBe("passkey")
-    }
-  })
-
-  it("one ask for a passkey is told once, whatever reads and pages follow", () => {
-    for (const state of states) {
-      const told = stepNotice(state, { kind: "passkeyAsked", asks: 9, page: A })
-      const closed = stepNotice(told, { kind: "closed" })
-      expect(closed.shown.kind).toBe("none")
-      expect(stepNotice(closed, { kind: "passkeyRead", asks: 9, page: A })).toBe(closed)
-      const later = stepNotice(told, { kind: "moved", page: B })
-      expect(later.shown.kind).toBe("none")
-      expect(stepNotice(later, { kind: "passkeyRead", asks: 9, page: B })).toBe(later)
-    }
-  })
-
-  it("a read shows an ask whose event was missed, except one from before a handover", () => {
-    const made = stepNotice(noNotice, { kind: "viewMade" })
-    expect(stepNotice(made, { kind: "passkeyRead", asks: 1, page: A }).shown.kind).toBe(
-      "passkey",
-    )
-    for (const state of states) {
-      const handed = stepNotice(state, { kind: "viewHanded" })
-      const read = stepNotice(handed, { kind: "passkeyRead", asks: 3, page: A })
-      expect(read.shown.kind).toBe("none")
-      expect(stepNotice(read, { kind: "passkeyRead", asks: 4, page: A }).shown.kind).toBe(
+      expect(stepNotice(state, { kind: "passkeyAsked", asks: 9 }).shown.kind).toBe(
         "passkey",
       )
     }
   })
 
-  it("moving clears another page's notice and keeps the new page's own", () => {
+  it("one ask for a passkey is told once, whatever is read after it", () => {
     for (const state of states) {
-      const early = stepNotice(state, { kind: "said", message: "early", page: B })
-      expect(stepNotice(early, { kind: "moved", page: B })).toBe(early)
-      expect(stepNotice(early, { kind: "moved", page: A }).shown.kind).toBe("none")
-      expect(stepNotice(early, { kind: "moved", page: null }).shown.kind).toBe("none")
+      const told = stepNotice(state, { kind: "passkeyAsked", asks: 9 })
+      let closed = stepNotice(told, { kind: "closed" })
+      for (const moved of [false, true, true, false]) {
+        closed = read(closed, moved, 9)
+        expect(closed.shown.kind).toBe("none")
+      }
+    }
+  })
+
+  it("a read shows an ask whose event was missed, except one from before a handover", () => {
+    const made = stepNotice(noNotice, { kind: "viewMade" })
+    expect(read(made, false, 1).shown.kind).toBe("passkey")
+    for (const state of states) {
+      const handed = stepNotice(state, { kind: "viewHanded" })
+      const first = read(handed, false, 3)
+      expect(first.shown.kind).toBe("none")
+      expect(read(first, false, 4).shown.kind).toBe("passkey")
+    }
+  })
+
+  it("a notice outlives the reads that were behind it, and no later move", () => {
+    for (const state of states) {
+      let next = stepNotice(state, { kind: "said", message: "early" })
+      for (let behind = 0; behind < readsBehind; behind++) {
+        next = read(next, true)
+        expect(next.shown.kind).toBe("said")
+      }
+      expect(read(next, false).shown.kind).toBe("said")
+      expect(read(next, true).shown.kind).toBe("none")
+      expect(stepNotice(next, { kind: "left" }).shown.kind).toBe("none")
     }
   })
 

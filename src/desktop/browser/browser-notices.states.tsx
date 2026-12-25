@@ -18,7 +18,12 @@ const shown = (notice: ReactNode) => ({
   render: () => (
     <div style={{ display: "grid", gap: 12 }}>
       {colors.map((color) => {
-        const tint = stepTint(noTint, { kind: "read", url: "https://a.test/", color })
+        const tint = stepTint(noTint, {
+          kind: "read",
+          cause: "clock",
+          url: "https://a.test/",
+          color,
+        })
         return (
           <section key={color} className="workspace-browser" style={{ height: 120 }}>
             <div className="workspace-browser-toolbar" {...pageTintProps(tint)}>

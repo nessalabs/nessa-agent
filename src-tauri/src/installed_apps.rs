@@ -737,6 +737,7 @@ pub fn native_installed_apps(
     stage: &str,
     nessa_folder: Option<&std::path::Path>,
     gateway: GatewayPlace,
+    scope: Option<&str>,
 ) -> Option<Arc<InstalledApps>> {
     let paths = app.path();
     let config = crate::local_data::config_root(app, stage)?;
@@ -745,6 +746,7 @@ pub fn native_installed_apps(
         &config,
         &paths.data_dir().ok()?,
         stage,
+        scope,
         nessa_folder?,
     )
     .ok()?;

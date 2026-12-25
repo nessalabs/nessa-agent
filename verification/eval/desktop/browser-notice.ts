@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
 
-const BROWSER = ".project-browser:not([hidden]) .workspace-browser"
+const BROWSER = ".project-page[data-stripless] .project-browser"
 
 async function installAskingBrowser(page: Page): Promise<void> {
   await page.evaluate(() => {

@@ -3260,6 +3260,19 @@ export const screens = [
     ],
   },
   {
+    name: "project-new-chat-header",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.getByRole("button", { name: "New chat", exact: true }).last().click()
+      await page.locator(css.homeCustomize).hover()
+      await page.waitForTimeout(400)
+    },
+    sources: ["src/desktop/styles.css", "src/desktop/ui/header-"],
+  },
+  {
     name: "project-new-tab-suggestions",
     page: "/desktop.html",
     ready: css.workspace,

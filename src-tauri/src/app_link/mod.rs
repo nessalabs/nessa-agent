@@ -170,6 +170,8 @@ pub struct Proof {
 #[serde(rename_all = "camelCase")]
 pub struct Peer {
     pub version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gateway_home: Option<String>,
     pub session: u64,
 }
 
@@ -190,8 +192,10 @@ pub struct LinkFile {
 
 pub const LINK_FILE: &str = "panel-link.json";
 
-pub fn greet(own: Build, version: &str, hello: &Hello) -> Welcome {
-    if hello.nessa.version == version {
+pub fn greet(own: Build, version: &str, gateway_home: Option<&str>, hello: &Hello) -> Welcome {
+    if hello.nessa.gateway_home.as_deref() != gateway_home {
+        Welcome::Leaving
+    } else if hello.nessa.version == version {
         Welcome::Accepted
     } else if hello.panel != own {
         Welcome::Leaving
@@ -441,20 +445,54 @@ mod tests {
             panel: build(length),
             nessa: Peer {
                 version: version.into(),
+                gateway_home: None,
                 session: 1,
             },
         };
-        assert_eq!(greet(build(7), "1.0", &hello(7, "1.0")), Welcome::Accepted);
         assert_eq!(
-            greet(build(7), "1.0", &hello(8, "1.0")),
+            greet(build(7), "1.0", None, &hello(7, "1.0")),
+            Welcome::Accepted
+        );
+        assert_eq!(
+            greet(build(7), "1.0", None, &hello(8, "1.0")),
             Welcome::Accepted,
             "an old Nessa keeps its old panel after the app is replaced"
         );
-        assert_eq!(greet(build(7), "1.0", &hello(8, "1.1")), Welcome::Leaving);
         assert_eq!(
-            greet(build(7), "1.1", &hello(7, "1.0")),
+            greet(build(7), "1.0", None, &hello(8, "1.1")),
+            Welcome::Leaving
+        );
+        assert_eq!(
+            greet(build(7), "1.1", None, &hello(7, "1.0")),
             Welcome::OtherVersion
         );
+    }
+
+    #[test]
+    fn spec_gwhome_005_a_panel_of_another_gateway_home_leaves() {
+        let hello = Hello {
+            nonce: "n".into(),
+            panel: build(7),
+            nessa: Peer {
+                version: "1.0".into(),
+                gateway_home: Some("main".into()),
+                session: 1,
+            },
+        };
+        assert_eq!(
+            greet(build(7), "1.0", Some("main"), &hello),
+            Welcome::Accepted
+        );
+        assert_eq!(
+            greet(build(7), "1.0", Some("other"), &hello),
+            Welcome::Leaving
+        );
+        let unnamed: Peer = serde_json::from_str(r#"{"version":"0.9","session":1}"#).unwrap();
+        let older = Hello {
+            nessa: unnamed,
+            ..hello
+        };
+        assert_eq!(greet(build(7), "1.0", None, &older), Welcome::OtherVersion);
     }
 
     #[test]

@@ -1,20 +1,23 @@
 //! Stage-scoped on-disk roots for client data ([ADR 0005](../../docs/adr/done/0005-stage-scoped-local-data.md)).
 //!
-//! `prod` uses the bare app config directory. Every other stage string gets a
-//! subdirectory. The desktop configuration root is stage-owned; durable service
-//! instance selection lives in `settings.service` and does not move this root.
 //! The stage is embedded by the build; a runtime override can only confirm it,
 //! never silently move a bundle into another namespace.
 
 use std::{
     error::Error,
+    ffi::OsString,
     fmt::{Display, Formatter, Result as FormatResult},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
+use crate::settings::Service;
+
 const ENV_STAGE: &str = "NESSA_STAGE";
+const ENV_INSTANCE: &str = "NESSA_INSTANCE";
+const ENV_DATA_DIR: &str = "NESSA_DATA_DIR";
 const BUNDLE_STAGE: &str = env!("NESSA_BUNDLE_STAGE");
 
 /// A runtime override that disagrees with the stage recorded in this bundle.
@@ -72,6 +75,78 @@ fn resolve_stage(bundle: &str, runtime: Option<&str>) -> Result<String, StageMis
     Ok(bundle.to_owned())
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GatewayHome {
+    pub data_root: PathBuf,
+    pub instance: Option<String>,
+}
+
+impl GatewayHome {
+    fn new(home: &Path, data_root: Option<PathBuf>, instance: Option<String>) -> Self {
+        Self {
+            data_root: data_root.unwrap_or_else(|| home.join(".nessa")),
+            instance,
+        }
+    }
+
+    fn of_run(home: &Path, variable: impl Fn(&str) -> Option<OsString>) -> Self {
+        Self::new(
+            home,
+            variable(ENV_DATA_DIR).map(PathBuf::from),
+            variable(ENV_INSTANCE).map(|value| value.to_string_lossy().into_owned()),
+        )
+    }
+
+    pub fn digest(&self) -> String {
+        Sha256::new()
+            .chain_update(
+                self.data_root
+                    .components()
+                    .collect::<PathBuf>()
+                    .as_os_str()
+                    .as_encoded_bytes(),
+            )
+            .chain_update([0])
+            .chain_update(self.instance.as_deref().unwrap_or_default())
+            .finalize()
+            .iter()
+            .take(8)
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    pub fn launcher_scope(&self, home: &Path, registers_gateway: bool) -> Option<String> {
+        (!registers_gateway && *self != Self::new(home, None, None)).then(|| self.digest())
+    }
+}
+
+pub fn gateway_home(
+    home: &Path,
+    service: &Service,
+    registers_gateway: bool,
+    variable: impl Fn(&str) -> Option<OsString>,
+) -> GatewayHome {
+    let run = (!registers_gateway).then(|| GatewayHome::of_run(home, variable));
+    let settings = GatewayHome::new(home, service.data_root.clone(), service.instance.clone());
+    if let Some(run) = &run {
+        if settings_overruled(home, &settings, run) {
+            tracing::warn!(
+                target: "nessa.launch",
+                run_instance = ?run.instance,
+                run_data_root = %run.data_root.display(),
+                settings_instance = ?settings.instance,
+                settings_data_root = %settings.data_root.display(),
+                "the settings name another gateway than this development run; using the run's. Set NESSA_INSTANCE and NESSA_DATA_DIR to choose one"
+            );
+        }
+    }
+    run.unwrap_or(settings)
+}
+
+fn settings_overruled(home: &Path, settings: &GatewayHome, run: &GatewayHome) -> bool {
+    settings != run && *settings != GatewayHome::new(home, None, None)
+}
+
 /// `None` means use the bare config dir (`prod` only).
 fn namespace_segment(stage: &str, instance: Option<&str>) -> Option<String> {
     if stage.trim().eq_ignore_ascii_case("prod") {
@@ -114,6 +189,95 @@ fn sanitize_segment(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn at(data_root: Option<&str>, instance: Option<&str>) -> GatewayHome {
+        GatewayHome::new(
+            Path::new("/home"),
+            data_root.map(PathBuf::from),
+            instance.map(str::to_owned),
+        )
+    }
+
+    fn chosen(
+        settings: &GatewayHome,
+        registers_gateway: bool,
+        run: &[(&str, &str)],
+    ) -> GatewayHome {
+        let service = Service {
+            data_root: Some(settings.data_root.clone()),
+            instance: settings.instance.clone(),
+            ..Service::default()
+        };
+        gateway_home(Path::new("/home"), &service, registers_gateway, |name| {
+            run.iter()
+                .find(|(variable, _)| *variable == name)
+                .map(|(_, value)| OsString::from(value))
+        })
+    }
+
+    #[test]
+    fn spec_gwhome_001_a_development_run_decides_whatever_the_settings_say() {
+        for settings in [
+            at(None, None),
+            at(None, Some("main")),
+            at(None, Some("other")),
+            at(Some("/elsewhere"), None),
+        ] {
+            assert_eq!(chosen(&settings, false, &[]), at(None, None));
+            assert_eq!(
+                chosen(&settings, false, &[("NESSA_INSTANCE", "main")]),
+                at(None, Some("main"))
+            );
+            assert_eq!(
+                chosen(&settings, false, &[("NESSA_INSTANCE", "")]),
+                at(None, Some(""))
+            );
+            assert_eq!(
+                chosen(&settings, false, &[("NESSA_DATA_DIR", "/data")]),
+                at(Some("/data"), None)
+            );
+        }
+    }
+
+    #[test]
+    fn spec_gwhome_002_an_app_that_registers_its_gateway_keeps_the_settings() {
+        let run = [("NESSA_INSTANCE", "run"), ("NESSA_DATA_DIR", "/run")];
+        for settings in [at(None, None), at(Some("/elsewhere"), Some("main"))] {
+            assert_eq!(chosen(&settings, true, &run), settings);
+            assert_eq!(settings.launcher_scope(Path::new("/home"), true), None);
+        }
+    }
+
+    #[test]
+    fn spec_gwhome_004_only_another_home_has_a_launcher_scope_of_its_own() {
+        let scope = |home: GatewayHome| home.launcher_scope(Path::new("/home"), false);
+        assert_eq!(scope(at(None, None)), None);
+        let scopes = [
+            scope(at(None, Some("main"))).unwrap(),
+            scope(at(None, Some("other"))).unwrap(),
+            scope(at(Some("/data"), None)).unwrap(),
+            scope(at(Some("/data"), Some("main"))).unwrap(),
+        ];
+        for (index, scope) in scopes.iter().enumerate() {
+            assert!(!scopes[index + 1..].contains(scope));
+        }
+        assert_eq!(
+            scope(at(Some("/data/"), None)),
+            scope(at(Some("/data"), None))
+        );
+    }
+
+    #[test]
+    fn spec_gwhome_001_only_settings_that_name_another_gateway_are_reported() {
+        let home = Path::new("/home");
+        let main = at(None, Some("main"));
+        let plain = at(None, None);
+        assert!(settings_overruled(home, &main, &plain));
+        assert!(settings_overruled(home, &main, &at(None, Some("other"))));
+        assert!(settings_overruled(home, &at(Some("/data"), None), &plain));
+        assert!(!settings_overruled(home, &main, &main));
+        assert!(!settings_overruled(home, &plain, &main));
+    }
 
     #[test]
     fn prod_uses_bare_root_even_with_instance() {

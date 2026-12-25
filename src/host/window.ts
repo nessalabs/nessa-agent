@@ -94,6 +94,7 @@ const HOST_EVENTS = {
   browserPermission: "nessa://browser-permission",
   browserOpenTab: "nessa://browser-open-tab",
   browserInput: "nessa://browser-input",
+  browserRepainted: "nessa://browser-repainted",
   browserSwipe: "nessa://browser-swipe",
   browserBlocked: "nessa://browser-blocked",
   browserPasskey: "nessa://browser-passkey",
@@ -2071,7 +2072,6 @@ export interface BrowserPopup {
 export interface BrowserPasskey {
   key: string
   asks: number
-  page: string
 }
 
 export async function listenBrowserPasskey(
@@ -2081,21 +2081,20 @@ export async function listenBrowserPasskey(
   const { listen } = await import("@tauri-apps/api/event")
   return listen<unknown>(HOST_EVENTS.browserPasskey, ({ payload }) => {
     if (!payload || typeof payload !== "object") return
-    const { key, asks, page } = payload as Partial<Record<string, unknown>>
-    if (typeof key === "string" && typeof asks === "number" && typeof page === "string")
-      handler({ key, asks, page })
+    const { key, asks } = payload as Partial<Record<string, unknown>>
+    if (typeof key === "string" && typeof asks === "number") handler({ key, asks })
   })
 }
 
-export type BrowserBlocked = { key: string; message: string; page: string | null }
+export type BrowserBlocked = { key: string; message: string }
 
 export function blockedNotice(value: unknown): BrowserBlocked | null {
   if (!value || typeof value !== "object") return null
   if (!Object.hasOwn(value, "key") || !Object.hasOwn(value, "message")) return null
-  const { key, message, page } = value as Partial<Record<string, unknown>>
+  const { key, message } = value as Partial<Record<string, unknown>>
   if (typeof key !== "string" || typeof message !== "string" || message.length === 0)
     return null
-  return { key, message, page: typeof page === "string" ? page : null }
+  return { key, message }
 }
 
 export async function listenBrowserBlocked(
@@ -2168,7 +2167,14 @@ export async function previewPane(
     | { kind: "snapshot"; full?: boolean }
     | { kind: "zoom"; factor: number }
     | {
-        kind: "read" | "print" | "reload" | "openInBrowser" | "close" | "closePopup"
+        kind:
+          | "read"
+          | "glance"
+          | "print"
+          | "reload"
+          | "openInBrowser"
+          | "close"
+          | "closePopup"
       },
 ): Promise<BrowserPage | null> {
   const { invoke } = await import("@tauri-apps/api/core")

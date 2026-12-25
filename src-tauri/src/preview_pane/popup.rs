@@ -51,7 +51,6 @@ struct PopupNotice<'a> {
 struct BlockedNotice<'a> {
     key: &'a str,
     message: &'a str,
-    page: Option<&'a str>,
 }
 
 impl Popups {
@@ -89,18 +88,17 @@ impl Popups {
         let popups = sheet_owner(self);
         move |message| {
             if let Some(popups) = popups.upgrade() {
-                popups.blocked(message, None);
+                popups.blocked(message);
             }
         }
     }
 
-    fn blocked(&self, message: &str, page: Option<&str>) {
+    fn blocked(&self, message: &str) {
         let _ = self.window.emit(
             crate::host::BROWSER_BLOCKED,
             BlockedNotice {
                 key: &self.key,
                 message,
-                page,
             },
         );
     }
@@ -114,9 +112,9 @@ impl Popups {
         move || commands.enqueue(Request::Refused(key.clone()))
     }
 
-    pub(super) fn tell_refused(&self, page: Option<&str>) {
+    pub(super) fn tell_refused(&self) {
         if let Some(message) = self.refusals.take() {
-            self.blocked(message, page);
+            self.blocked(message);
         }
     }
 
@@ -259,7 +257,7 @@ pub(super) fn accept(
         .navigation_allowed(Surface::Popup, &url);
     if !decision.allowed() {
         if !decision.message().is_empty() {
-            popups.blocked(decision.message(), None);
+            popups.blocked(decision.message());
         }
         return NewWindowResponse::Deny;
     }

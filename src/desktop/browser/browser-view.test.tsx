@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { listenBrowserBlocked, previewPane, type BrowserBlocked } from "../../host/window"
 import { browserFavicons } from "./favicon-cache"
 import { BrowserView, type BrowserControls } from "./browser-view"
+import { answerOutsideApp } from "./browser-everyday"
 import { ClockProvider } from "../../clock"
 
 const ticks = 0
@@ -738,13 +739,12 @@ it("shows one closable notice, and gives the page the room it takes and gives ba
   expect(placedAt()).toBe(80)
 
   const key = invoke.mock.calls[0]?.[0] ?? ""
-  await act(async () => refused({ key: "another", message: "Not here", page: null }))
+  await act(async () => refused({ key: "another", message: "Not here" }))
   expect(notices().textContent).not.toContain("Not here")
   await act(async () =>
     refused({
       key,
       message: "This page tried to open a blocked address.",
-      page: "https://a.test/",
     }),
   )
   expect(notices().childElementCount).toBe(1)
@@ -759,4 +759,67 @@ it("shows one closable notice, and gives the page the room it takes and gives ba
   expect(placedAt()).toBe(40)
   place.mockRestore()
   Reflect.deleteProperty(document, "elementFromPoint")
+})
+
+it("keeps a new page's early refusal, drops the last site's answers, and never takes a blob for the address", async () => {
+  let refused = (_: BrowserBlocked) => {}
+  vi.mocked(listenBrowserBlocked).mockImplementation(async (handler) => {
+    refused = handler
+    return () => {}
+  })
+  let at = "https://a.test/"
+  let answers: { prompt: string; answer: "deny" }[] = [
+    { prompt: "microphone", answer: "deny" },
+  ]
+  answerOutsideApp({
+    answer: (query) =>
+      query.kind === "permissions" ? { kind: "permissions", rows: answers } : null,
+    listen: () => () => undefined,
+  })
+  invoke.mockImplementation(async (_, action) =>
+    action.kind === "read" || action.kind === "glance"
+      ? {
+          url: at,
+          favicon: null,
+          faviconSettled: true,
+          title: null,
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+        }
+      : null,
+  )
+  const wait = () => act(async () => vi.advanceTimersByTimeAsync(900))
+  const moved = vi.fn()
+  const text = () => host.querySelector(".workspace-browser-notices")?.textContent
+  await act(async () => {
+    show(<BrowserView initialUrl={at} active={false} onLocationChange={moved} />)
+  })
+  await act(async () => {
+    show(<BrowserView initialUrl={at} active onLocationChange={moved} />)
+  })
+  await wait()
+  await wait()
+  expect(text()).toContain("Microphone denied")
+
+  answers = []
+  at = "https://b.test/"
+  const key = invoke.mock.calls[0]?.[0] ?? ""
+  await act(async () => refused({ key, message: "Refused on b" }))
+  await wait()
+  expect(moved).toHaveBeenLastCalledWith(expect.objectContaining({ url: at }))
+  expect(text()).toBe("Refused on b")
+  await act(async () =>
+    host.querySelector<HTMLElement>("[aria-label='Dismiss']")?.click(),
+  )
+  expect(text()).toBe("")
+
+  at = "blob:https://b.test/1"
+  await wait()
+  await wait()
+  expect(moved).toHaveBeenLastCalledWith(
+    expect.objectContaining({ url: "https://b.test/" }),
+  )
+  answerOutsideApp(null)
 })

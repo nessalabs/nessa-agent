@@ -27,6 +27,7 @@ import {
   listenDownloads,
   listenOpenTab,
   listenPageInput,
+  listenPageRepaints,
   listenPermission,
   loadDownloads,
   loadPermissions,
@@ -77,6 +78,7 @@ import { holdOverlays, listenOverlays } from "./overlay-hold"
 import { followSiteZoom, rememberZoom, sameOrigin, zoomOf } from "./page-zoom"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserBar, BrowserLocation } from "./browser-view"
+import { noReads, stepReads, type ReadCause } from "./model/page-reads"
 import { noTint, stepTint } from "./model/page-tint"
 import { pageTintProps } from "./page-tint-props"
 import "./browser-view.css"
@@ -270,6 +272,7 @@ export function BrowserSurface({
   }, [onPicture, onPageGone])
   const pressListener = useRef(onPagePress)
   const keyListener = useRef(onPageKey)
+  const readSoon = useRef<(() => void) | null>(null)
   useLayoutEffect(() => {
     pressListener.current = onPagePress
     keyListener.current = onPageKey
@@ -548,7 +551,7 @@ export function BrowserSurface({
       }),
       listenBrowserBlocked((notice) => {
         if (live && notice.key === owner.current)
-          noticeStep({ kind: "said", message: notice.message, page: notice.page })
+          noticeStep({ kind: "said", message: notice.message })
       }),
     ]).then((stops) => {
       if (!live) stops.forEach((unlisten) => unlisten())
@@ -599,9 +602,14 @@ export function BrowserSurface({
       }),
     )
     keep(
+      listenPageRepaints((key) => {
+        if (live && key === owner.current) readSoon.current?.()
+      }),
+    )
+    keep(
       listenBrowserPasskey((notice) => {
         if (live && notice.key === owner.current)
-          noticeStep({ kind: "passkeyAsked", asks: notice.asks, page: notice.page })
+          noticeStep({ kind: "passkeyAsked", asks: notice.asks })
       }),
     )
     return () => {
@@ -617,6 +625,15 @@ export function BrowserSurface({
     },
     [onFailure],
   )
+  const pageMoved = useCallback((key: string, from: string, to: string) => {
+    if (originOf(from) !== originOf(to)) {
+      setPermission(null)
+      setRemembered([])
+    }
+    void loadPermissions(key).then((rows) => {
+      if (owner.current === key && current.current === to) setRemembered(rows)
+    })
+  }, [])
   const visit = useCallback(
     async (text: string) => {
       const key = owner.current
@@ -638,7 +655,7 @@ export function BrowserSurface({
         if (owner.current !== key) return
         navigation.current++
         closeSwipe()
-        noticeStep({ kind: "moved", page: null })
+        noticeStep({ kind: "left" })
         const creating = !native.current
         if (creating) noticeStep({ kind: "viewMade" })
         const page = !creating
@@ -657,7 +674,9 @@ export function BrowserSurface({
           return
         }
         native.current = true
+        const from = current.current
         current.current = url
+        pageMoved(key, from, url)
         favicon.current = browserFavicons.lookup(url)
         title.current = null
         audible.current = false
@@ -676,30 +695,44 @@ export function BrowserSurface({
         opening.current = false
       }
     },
-    [closeSwipe, engine, fail, followZoom, onAttach, report, resolveAddress, tabId],
+    [
+      closeSwipe,
+      engine,
+      fail,
+      followZoom,
+      onAttach,
+      pageMoved,
+      report,
+      resolveAddress,
+      tabId,
+    ],
   )
   visitRef.current = visit
-  const readPasskey = useCallback((observed: BrowserPage) => {
-    if (observed.passkeyAsks !== undefined)
-      noticeStep({ kind: "passkeyRead", asks: observed.passkeyAsks, page: observed.url })
-  }, [])
   const observe = useCallback(
-    (observed: BrowserPage): boolean => {
-      tintStep({ kind: "read", url: observed.url, color: observed.color ?? null })
+    (observed: BrowserPage, cause: ReadCause): boolean => {
+      tintStep({
+        kind: "read",
+        url: observed.url,
+        color: observed.color ?? null,
+        cause,
+      })
       if (
         !observed.url ||
         observed.url === "about:blank" ||
         observed.url.startsWith("data:") ||
         observed.url.startsWith("blob:")
-      )
+      ) {
+        noticeStep({ kind: "read", moved: false, asks: observed.passkeyAsks })
         return false
+      }
       const moved = current.current !== observed.url
+      noticeStep({ kind: "read", moved, asks: observed.passkeyAsks })
       const icon = observed.faviconSettled
         ? observed.favicon
         : moved
           ? browserFavicons.lookup(observed.url)
           : favicon.current
-      const named = observed.title ?? null
+      const named = observed.title ?? (cause === "page" && !moved ? title.current : null)
       if (
         moved ||
         favicon.current !== icon ||
@@ -716,20 +749,17 @@ export function BrowserSurface({
         navigation.current++
         swipeMoved()
         coverStep({ kind: "moved", generation: navigation.current })
-        if (originOf(current.current) !== originOf(observed.url)) {
-          setPermission(null)
-          setRemembered([])
-        }
         const key = owner.current
-        if (key) void loadPermissions(key).then(setRemembered)
+        const from = current.current
+        current.current = observed.url
+        if (key) pageMoved(key, from, observed.url)
         if (key) void followZoom(key, observed.url)
-        noticeStep({ kind: "moved", page: observed.url })
       }
       current.current = observed.url
       setDraft(observed.url)
       return moved
     },
-    [coverStep, followZoom, report, swipeMoved],
+    [coverStep, followZoom, pageMoved, report, swipeMoved],
   )
   useLayoutEffect(() => {
     visible.current = active
@@ -763,8 +793,7 @@ export function BrowserSurface({
             generation === navigation.current &&
             owner.current === key
           ) {
-            observe(observed)
-            readPasskey(observed)
+            observe(observed, "clock")
           }
         }
         if (!stopped && owner.current === key) timer = setTimeout(listen, hiddenReadMs)
@@ -790,7 +819,45 @@ export function BrowserSurface({
     let timer: ReturnType<typeof setTimeout>
     let ticksUntilRead = 0
     let ticksUntilPicture = settleTicks
+    let reads = noReads
     placed.current = ""
+    const readPage = async (cause: ReadCause) => {
+      if (stopped || !native.current || !visible.current || owner.current !== key) return
+      const generation = navigation.current
+      try {
+        const observed = await previewPane(key, {
+          kind: cause === "page" ? "glance" : "read",
+        })
+        if (
+          !observed ||
+          stopped ||
+          opening.current ||
+          generation !== navigation.current ||
+          owner.current !== key
+        )
+          return
+        setPage((previous) =>
+          previous?.url === observed.url &&
+          previous.canGoBack === observed.canGoBack &&
+          previous.canGoForward === observed.canGoForward
+            ? previous
+            : observed,
+        )
+        if (observe(observed, cause)) ticksUntilPicture = settleTicks
+      } catch (failure) {
+        if (!stopped && navigation.current === generation) fail(key, failure)
+      }
+    }
+    const askRead = async (cause: ReadCause) => {
+      const waiting = reads.running !== null
+      reads = stepReads(reads, { kind: "asked", cause })
+      if (waiting) return
+      while (reads.running !== null) {
+        await readPage(reads.running)
+        reads = stepReads(reads, { kind: "answered" })
+      }
+    }
+    readSoon.current = () => void askRead("page")
     const tick = async () => {
       if (stopped || owner.current !== key) return
       if (native.current && slot.current) {
@@ -814,24 +881,7 @@ export function BrowserSurface({
           }
           if (visible.current && ticksUntilRead-- <= 0 && owner.current === key) {
             ticksUntilRead = 7
-            const observed = await previewPane(key, { kind: "read" })
-            if (
-              observed &&
-              !stopped &&
-              !opening.current &&
-              generation === navigation.current &&
-              owner.current === key
-            ) {
-              setPage((previous) =>
-                previous?.url === observed.url &&
-                previous.canGoBack === observed.canGoBack &&
-                previous.canGoForward === observed.canGoForward
-                  ? previous
-                  : observed,
-              )
-              if (observe(observed)) ticksUntilPicture = settleTicks
-              readPasskey(observed)
-            }
+            void askRead("clock")
           }
         } catch (cause) {
           if (!stopped && navigation.current === generation) fail(key, cause)
@@ -842,6 +892,7 @@ export function BrowserSurface({
     void tick()
     return () => {
       stopped = true
+      readSoon.current = null
       clearTimeout(timer)
     }
   }, [
@@ -852,7 +903,6 @@ export function BrowserSurface({
     ready,
     now,
     observe,
-    readPasskey,
     overlayCheck,
     resetCover,
     takePicture,

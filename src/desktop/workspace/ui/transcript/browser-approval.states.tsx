@@ -186,6 +186,7 @@ export const BarOnColoredPages: State = {
           <BrowserNotices
             tint={stepTint(noTint, {
               kind: "read",
+              cause: "clock",
               url: "https://expenses.test/",
               color,
             })}
