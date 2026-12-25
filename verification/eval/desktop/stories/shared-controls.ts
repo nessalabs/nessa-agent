@@ -18,7 +18,6 @@ const EMPTY_STATE = '[data-slot="empty-state"]'
 const EMPTY_TITLE = '[data-slot="empty-state-title"]'
 const KEY_CAP = "kbd"
 const SWITCHER_RESULTS = "#workspace-switcher-results"
-const TITLEBAR_CENTRE = 24
 const OVERVIEW_COUNT = ".agents-overview-heading"
 
 async function readWindowScale(page: Page) {
@@ -63,11 +62,13 @@ async function measureIdentity(page: Page, selector: string) {
       surface.append(probe)
       probe.style.position = "absolute"
       probe.style.width = "var(--desktop-control-size)"
+      probe.style.height = "var(--desktop-titlebar-height)"
       probe.style.borderRadius = "var(--desktop-control-radius)"
       probe.style.color = "var(--desktop-muted)"
       const want = getComputedStyle(probe)
       const scale = {
         size: Number.parseFloat(want.width),
+        titlebar: Number.parseFloat(want.height),
         radius: want.borderTopLeftRadius,
         muted: want.color,
       }
@@ -88,6 +89,7 @@ async function measureIdentity(page: Page, selector: string) {
         text: (button.textContent ?? "").trim(),
         height: box.height,
         expectedSize: scale.size,
+        titlebarHeight: scale.titlebar,
         radius: style.borderTopLeftRadius,
         expectedRadius: scale.radius,
         productMuted: product ? getComputedStyle(product).color === scale.muted : false,
@@ -114,16 +116,20 @@ function assertInCorner(
   place: string,
   identity: NonNullable<Awaited<ReturnType<typeof measureIdentity>>>,
 ) {
-  const { lead, words, ruled } = identity
-  assert.ok(lead && words, `${place}: the row's icon and words are drawn`)
+  const { lead, row, ruled, titlebarHeight } = identity
+  assert.ok(lead && row, `${place}: the row and its icon are drawn`)
   assert.equal(ruled, false, `${place}: no line above the row`)
   assert.ok(
     Math.abs(lead.fromLeft - lead.fromBottom) <= 0.5,
     `${place}: icon is ${lead.fromLeft} from the left, ${lead.fromBottom} from the bottom`,
   )
   assert.ok(
-    Math.abs(lead.fromBottom - TITLEBAR_CENTRE) <= 0.5,
-    `${place}: icon is ${lead.fromBottom} from the bottom, not ${TITLEBAR_CENTRE}`,
+    Math.abs(row.height - titlebarHeight) <= 0.5,
+    `${place}: row is ${row.height} tall, the titlebar ${titlebarHeight}`,
+  )
+  assert.ok(
+    Math.abs(lead.fromBottom - titlebarHeight / 2) <= 0.5,
+    `${place}: icon is ${lead.fromBottom} from the bottom, not ${titlebarHeight / 2}`,
   )
 }
 
