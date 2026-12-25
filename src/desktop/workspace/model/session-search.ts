@@ -12,6 +12,7 @@ import {
   type SessionSummary,
 } from "./workspace-index"
 import type { AppViewEntry } from "./app-view"
+import { isDefaultChannel } from "./gateway-id"
 import { statusLabels } from "./session-groups"
 import type { TerminalEntry } from "./terminal"
 
@@ -159,7 +160,7 @@ export function switcherRows({
       const title = fuzzy(trimmed, session.title)
       const context = fuzzy(
         trimmed,
-        `${session.title} ${channelName(session.channelId)} ${agentName(agentOf(session.model))}`,
+        `${session.title} ${isDefaultChannel(session.channelId) ? "" : channelName(session.channelId)} ${agentName(agentOf(session.model))}`,
       )
       if (!title && !context) return null
       return {
@@ -174,6 +175,7 @@ export function switcherRows({
     .sort((a, b) => b.score - a.score)
     .slice(0, sessionMatchCount)
   const channelMatches = channels
+    .filter((channel) => !isDefaultChannel(channel.id))
     .map((channel) => ({ channel, match: fuzzy(trimmed, channel.name) }))
     .filter((entry) => entry.match !== null)
     .sort((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0))

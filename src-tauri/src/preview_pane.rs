@@ -71,6 +71,7 @@ enum Request {
         title: String,
     },
     PageCame(String),
+    Refused(String),
     #[cfg_attr(not(unix), allow(dead_code))]
     Agent {
         line: String,
@@ -290,6 +291,10 @@ impl BrowserLoop {
                 }
                 Request::PageCame(key) => {
                     self.children.with_view(&key, BrowserChild::page_came);
+                }
+                Request::Refused(key) => {
+                    self.children
+                        .with_view(&key, |child| child.popups.tell_refused());
                 }
                 Request::Agent { line, reply, app } => self.agent_request(line, reply, app),
                 Request::AgentScript { ticket, raw } => {
@@ -882,17 +887,13 @@ pub struct Page {
     snapshot: Option<String>,
     can_go_back: bool,
     can_go_forward: bool,
-    passkey_fallback: bool,
+    passkey_asks: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     blocked: Option<String>,
 }
 
 impl Page {
-    fn at(
-        url: String,
-        (can_go_back, can_go_forward): (bool, bool),
-        passkey_fallback: bool,
-    ) -> Self {
+    fn at(url: String, (can_go_back, can_go_forward): (bool, bool), passkey_asks: u32) -> Self {
         Page {
             url,
             favicon: None,
@@ -903,13 +904,13 @@ impl Page {
             snapshot: None,
             can_go_back,
             can_go_forward,
-            passkey_fallback,
+            passkey_asks,
             blocked: None,
         }
     }
 
     fn blocked(url: String, message: &'static str) -> Self {
-        let mut page = Self::at(url, (false, false), false);
+        let mut page = Self::at(url, (false, false), 0);
         page.blocked = Some(message.to_owned());
         page
     }
@@ -1256,6 +1257,8 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
     enforce::navigation_rules(
         builder,
         rules.gate,
+        rules.popups.refusals(),
+        rules.popups.on_refused(),
         rules.popups.notifier(),
         || {},
         move |url| {
@@ -1543,12 +1546,13 @@ impl NativeBrowser for WryBrowser {
         let popups = popup::Popups::new(
             window.clone(),
             key.to_owned(),
-            bounds.as_ref(),
             Rc::clone(&self.everyday),
             private,
             self.enterprise.clone(),
             Rc::clone(&self.gate),
+            self.commands.clone(),
         );
+        popups.place(bounds.as_ref());
         if !private {
             let helpers = self.enterprise.helpers();
             popups.set_helper_hooks(
@@ -1733,7 +1737,6 @@ impl NativeBrowser for WryBrowser {
 
     fn navigate(&self, child: &BrowserChild, url: &Url) -> Result<Reply, String> {
         child.process.check()?;
-        child.popups.clear_passkey();
         let decision = self
             .gate
             .borrow_mut()
@@ -1812,7 +1815,7 @@ impl NativeBrowser for WryBrowser {
                 let mut page = Page::at(
                     current_url(view)?,
                     child.ways(),
-                    child.popups.passkey_fallback(),
+                    child.popups.passkey_asks(),
                 );
                 page.audible = snapshot::playing_audio(view);
                 return Ok((Some(page), probe(view)));
@@ -1821,7 +1824,7 @@ impl NativeBrowser for WryBrowser {
                 let page = Page::at(
                     current_url(view)?,
                     child.ways(),
-                    child.popups.passkey_fallback(),
+                    child.popups.passkey_asks(),
                 );
                 return Ok((Some(page), snapshot::take(view, full).map(Pending::Picture)));
             }

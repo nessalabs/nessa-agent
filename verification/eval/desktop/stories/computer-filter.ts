@@ -10,6 +10,27 @@ const HEAD = ".issues-side-head[data-computer]"
 const ROW = ".issues-list-row"
 const MAC_TASK = "Tidy the release notes"
 const HOST_TASK = "Train the ranking model"
+const MAC_PROJECT = "Website"
+const HOST_PROJECT = "Ranking"
+
+function project(name: string, projectId: string) {
+  return {
+    owner: { kind: "person", id: "owner" },
+    projectId,
+    name,
+    folder: `/tmp/${projectId}`,
+    folderMade: true,
+    agent: "claude",
+    model: "claude-sonnet-5",
+    approvalMode: "ask",
+    notes: "",
+    createdAtMs: 1,
+    coordinatorSessionId: null,
+    coordinatorOn: false,
+    place: { revision: 0, homeBox: null, twins: [] },
+    twinOf: null,
+  }
+}
 
 function card(title: string, number: number) {
   return {
@@ -112,6 +133,12 @@ export default story(
       },
       handle: (method, params, socket, tell) => {
         const onHost = socket.url().includes(String(LOCAL_PORT))
+        if (method === "projects.list") {
+          const listed = onHost
+            ? project(HOST_PROJECT, "ch_hosteval22")
+            : project(MAC_PROJECT, "ch_maceval222")
+          return { ok: true, payload: { items: [listed], complete: true } }
+        }
         if (method === "issues.follow") {
           const { followId } = params
           const issue = onHost ? card(HOST_TASK, 2) : card(MAC_TASK, 1)
@@ -163,7 +190,9 @@ export default story(
         (await heads()).map((text) => text.trim()),
         ["This Mac", "dev-desktop"],
       )
-      assert.equal(await side.getByText("Conversations", { exact: true }).count(), 2)
+      assert.equal(await side.getByText(MAC_PROJECT, { exact: true }).count(), 1)
+      assert.equal(await side.getByText(HOST_PROJECT, { exact: true }).count(), 1)
+      assert.equal(await side.getByText("No project", { exact: true }).count(), 0)
       assert.equal((await page.locator(SWITCH).innerText()).trim(), "All computers")
       const rows = () => page.locator(ROW).allInnerTexts()
       await waitFor(
@@ -186,7 +215,8 @@ export default story(
         abort,
         "the filter to show only dev-desktop's projects",
       )
-      assert.equal(await side.getByText("Conversations", { exact: true }).count(), 1)
+      assert.equal(await side.getByText(MAC_PROJECT, { exact: true }).count(), 0)
+      assert.equal(await side.getByText(HOST_PROJECT, { exact: true }).count(), 1)
       assert.equal((await page.locator(SWITCH).innerText()).trim(), "dev-desktop")
       assert.equal(
         await page.locator(".issues-view[data-scope='all']").getAttribute("aria-label"),

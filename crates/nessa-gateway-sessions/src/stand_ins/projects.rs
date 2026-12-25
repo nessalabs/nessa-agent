@@ -9,18 +9,18 @@ use nessa_auth::application::app_credential::APP_PRINCIPAL_PREFIX;
 use nessa_auth::domain::{Owner, OwnerRef, PrincipalId};
 use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
-    ChannelError, ChannelListing, ConversationCaller, ConversationService, CopyRefusal,
-    DefaultChannel, FolderPack, FolderRefusal, PlacedChannel, SeedChunk, SeedState,
+    ChannelError, ChannelListing, ConversationCaller, ConversationService, CopyRefusal, FolderPack,
+    FolderRefusal, PlacedChannel, SeedChunk, SeedState,
 };
 use nessa_conversation::domain::{
     Channel, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace, ChannelRequest,
-    ChannelTwin, DefaultCoordinator, COPY_CHUNK_BYTES,
+    ChannelTwin, COPY_CHUNK_BYTES,
 };
 use nessa_issues::application::{
     GithubSource, RunnerState, SourceKind, SourceRefused, SourceState, SourceView,
 };
 use nessa_issues::domain::GithubRepo;
-use nessa_session_view::domain::{ConversationId, ConversationModelId};
+use nessa_session_view::domain::ConversationModelId;
 use nessa_types::agents::{AgentId, AgentRegistry};
 use tokio::sync::Mutex as Turns;
 
@@ -36,14 +36,10 @@ pub fn offered_agent() -> AgentId {
     first.expect("a compiled agent")
 }
 
-const WORKSPACE: &str = "/workspace";
-const DEFAULT_COORDINATOR: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
-
 #[derive(Debug, Default)]
 struct Kept {
     projects: Vec<Channel>,
     places: HashMap<(Owner, ChannelId), ChannelPlace>,
-    without_coordinator: HashSet<Owner>,
     boxes: HashSet<String>,
     icons: HashMap<ChannelId, Vec<u8>>,
     folders: HashMap<ChannelId, Vec<u8>>,
@@ -121,26 +117,16 @@ impl Kept {
         kept.cloned().unwrap_or_default()
     }
 
-    fn default_of(&self, owner: &Owner) -> DefaultChannel {
-        let coordinator = ConversationId::new(DEFAULT_COORDINATOR).expect("an id");
-        let on = !self.without_coordinator.contains(owner);
-        DefaultChannel {
-            folder: WORKSPACE.to_owned(),
-            coordinator: Some(DefaultCoordinator::new(coordinator, on)),
-            place: self.place(owner, &ChannelId::default_channel()),
-        }
-    }
-
     fn placed(&self, at: usize) -> PlacedChannel {
         let project = self.projects[at].clone();
         let place = self.place(project.owner(), project.id());
-        PlacedChannel::Made(Box::new(project), place)
+        PlacedChannel {
+            channel: project,
+            place,
+        }
     }
 
     fn copied(&self, by: &ConversationCaller, id: &ChannelId) -> Result<(), ChannelError> {
-        if id.is_default() {
-            return Ok(());
-        }
         self.mine(by, id).map(|_| ())
     }
 
@@ -230,11 +216,7 @@ impl KeptProjects for StandInProjects {
             .iter()
             .map(|project| (project.id().clone(), kept.place(&owner, project.id())))
             .collect();
-        Ok(ChannelListing {
-            default: Some(kept.default_of(&owner)),
-            channels,
-            places,
-        })
+        Ok(ChannelListing { channels, places })
     }
 
     async fn icon(
@@ -257,16 +239,6 @@ impl KeptProjects for StandInProjects {
     ) -> Result<PlacedChannel, NotDone> {
         let mut kept = self.kept();
         kept.fails()?;
-        if project.is_default() {
-            let owner = whose(by);
-            if on {
-                kept.without_coordinator.remove(&owner);
-            } else {
-                kept.without_coordinator.insert(owner.clone());
-            }
-            let default = PlacedChannel::Default(kept.default_of(&owner));
-            return kept.told(by, default);
-        }
         let at = kept.mine(by, project)?;
         kept.projects[at] = kept.projects[at].with_coordinator_on(on);
         let placed = kept.placed(at);
@@ -321,10 +293,7 @@ impl KeptProjects for StandInProjects {
         let mut kept = self.kept();
         kept.fails()?;
         let owner = whose(by);
-        let at = match project.is_default() {
-            true => None,
-            false => Some(kept.mine(by, project)?),
-        };
+        let at = kept.mine(by, project)?;
         let current = kept.place(&owner, project);
         if current.version() != expected_version {
             return Err(ChannelError::PlaceChanged.into());
@@ -338,10 +307,7 @@ impl KeptProjects for StandInProjects {
         let place = current.homed(home.as_ref());
         let place = place.map_err(|_| ChannelError::InvalidInput)?;
         kept.places.insert((owner.clone(), project.clone()), place);
-        let placed = match at {
-            Some(at) => kept.placed(at),
-            None => PlacedChannel::Default(kept.default_of(&owner)),
-        };
+        let placed = kept.placed(at);
         kept.told(by, placed)
     }
 }

@@ -102,6 +102,30 @@ describe("the switcher's rows", () => {
     ).toBe(true)
   })
 
+  it("NOPROJECT-003: never offers no project as a project, on any computer", () => {
+    const none = (id: string): Channel => ({
+      id,
+      name: "No project",
+      sectionId: "labs",
+      private: false,
+      topic: "",
+    })
+    const rows = switcherRows({
+      query: "project",
+      sessions: [],
+      channels: [
+        ...channels,
+        none("gateway-conversations"),
+        none("gw:box:gateway-conversations"),
+        { ...none("side"), name: "side project" },
+      ],
+      channelId: "gateway",
+    })
+    expect(
+      rows.flatMap((row) => (row.kind === "channel" ? [row.channel.id] : [])),
+    ).toEqual(["side"])
+  })
+
   it("matches a session by its channel or agent when its title does not", () => {
     const rows = switcherRows({
       query: "codex",

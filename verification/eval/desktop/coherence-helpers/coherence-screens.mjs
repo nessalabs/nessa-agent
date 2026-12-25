@@ -558,6 +558,22 @@ export const screens = [
     sources: ["src/desktop/issues/ui/project-menu.tsx", "src/desktop/ui/menu/"],
   },
   {
+    name: "issues-project-settings",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page
+        .locator(".issues-side .issues-side-row", { hasText: "desktop-app" })
+        .first()
+        .click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Project settings…" }).click()
+      await page.getByRole("dialog").waitFor()
+    },
+    sources: ["src/desktop/workspace/ui/channel-settings/"],
+  },
+  {
     name: "chat-menu-plugin-commands",
     page: "/desktop.html",
     ready: css.workspace,
@@ -3893,6 +3909,54 @@ export const screens = [
       "src/desktop/workspace/ui/transcript/browser-approval.tsx",
       "src/desktop/workspace/ui/transcript/browser-approval.css",
       "src/desktop/workspace/ui/transcript/approval-card.states.tsx",
+    ],
+  },
+  {
+    name: "browser-notice",
+    page: "/__lightbox/?state=browser-notices--passkey",
+    ready: ".workspace-browser-notice",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/browser/browser-notices.tsx",
+      "src/desktop/browser/browser-notices.css",
+      "src/desktop/browser/browser-notices.states.tsx",
+    ],
+  },
+  {
+    name: "browser-notice-narrow",
+    page: "/__lightbox/?state=browser-notices--passkey",
+    ready: ".workspace-browser-notice",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    check: async (page) =>
+      page
+        .locator(".workspace-browser-notice")
+        .first()
+        .evaluate((row) => {
+          const icon = row.querySelector("svg")
+          const text = row.querySelector(".workspace-browser-notice-text")
+          if (!icon || !text) return ["The icon or the words are missing"]
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          const first = range.getClientRects()[0]
+          const mark = icon.getBoundingClientRect()
+          const centre = mark.top + mark.height / 2
+          const cross = row
+            .querySelector("[aria-label='Dismiss']")
+            ?.getBoundingClientRect()
+          const found = []
+          if (Math.abs(centre - (first.top + first.bottom) / 2) > 1)
+            found.push("The icon is not on the first line of the notice")
+          if (!cross || Math.abs(centre - (cross.top + cross.bottom) / 2) > 0.6)
+            found.push("Dismiss is not level with the icon")
+          return found
+        }),
+    sources: [
+      "src/desktop/browser/browser-notices.tsx",
+      "src/desktop/browser/browser-notices.css",
+      "src/desktop/browser/browser-notices.states.tsx",
     ],
   },
   {

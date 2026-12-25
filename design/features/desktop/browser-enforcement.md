@@ -36,7 +36,10 @@ decide that again.
 - Top-level navigation, a redirect, a subframe, and a pop-up ask the same
   host rule. The host is the URL host after IDNA and IP canonicalization.
   Userinfo, a non-http scheme, and a host the allowlist does not match are
-  refused. `localhost` is not `127.0.0.1` and is not `evil.localhost`.
+  refused, except the pieces a page writes itself: `about:blank` and
+  `about:srcdoc` name no site, and a `blob:` address is judged by the site
+  that made it. WebKit asks the top-level hook about frames too, so that hook
+  allows them as well. `data:` stays refused. `localhost` is not `127.0.0.1` and is not `evil.localhost`.
   On Linux, an unnamed iframe has no frame name, so the frame hook does not
   see it; the top-level hook still judges that navigation.
 - A download is a separate decision from the page that started it. The gate
@@ -55,7 +58,7 @@ decide that again.
 
 ## Requirements
 
-- **BENF-001** [property]: For the finite set of patterns and URLs, a published `full` policy allows a navigation exactly when the URL is http or https, has no userinfo, and the host-pattern matcher allows that host and port.
+- **BENF-001** [property]: For the finite set of patterns and URLs, a published `full` policy allows a navigation to a site exactly when the URL is http or https, has no userinfo, and the host-pattern matcher allows that host and port.
   Required scenarios: finite-hosts
 - **BENF-002**: Punycode and Unicode names of one host match. An IPv4-mapped address matches the IPv4 pattern. `*.localhost` is not installed. `localhost`, `evil.localhost`, and `127.0.0.1` stay distinct. A redirect target is judged on its own.
   Required scenarios: names-and-redirects
@@ -67,6 +70,10 @@ decide that again.
   Required scenarios: audit-history
 - **BENF-006**: A refused navigation, pop-up, or download uses the fixed sentence for that surface. The blocked document repeats the navigation sentence and does not echo the address.
   Required scenarios: blocked-copy
+- **BENF-007**: A refused frame is recorded and not told to the person. When the page itself is refused another address and stays open, the notice says "This page tried to open a blocked address." and does not call the open site blocked. On Linux an unnamed frame cannot be told from the page, so its refusal is told.
+  Required scenarios: only-the-page-itself-is-reported
+- **BENF-008**: `about:blank`, `about:srcdoc` and a `blob:` made by an allowed site open in the page and its frames. `off` and a closed gate refuse them, a `blob:` of a site outside the allowlist is refused, and pop-ups and downloads of them are refused.
+  Required scenarios: pieces-a-page-writes-itself
 
 ## Plan
 
@@ -81,8 +88,10 @@ decide that again.
 
 ## Verification
 
-- `prop_benf_001_finite_hosts` and `spec_benf_002` through `spec_benf_006` in
-  `crates/nessa-browser-policy/tests/enforcement.rs`.
+- `prop_benf_001_finite_hosts`, `spec_benf_002` through `spec_benf_006` and
+  `spec_benf_008` in `crates/nessa-browser-policy/tests/enforcement.rs`.
+- `spec_benf_007_only_the_page_itself_is_reported` in
+  `src-tauri/src/preview_pane/enforce.rs`.
 
 No new state chart. `BrowserProfile` remains the model for close and reopen.
 Frames are still outside that model; the frame hook is the check this file

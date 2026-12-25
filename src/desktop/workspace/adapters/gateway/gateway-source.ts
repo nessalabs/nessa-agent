@@ -1211,9 +1211,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const listed = await read
       const { catalog, startsOn } = latest()
       const made = listed.map((wire) => channelFrom(wire, catalog))
-      return made.some((channel) => channel.id === gatewayChannel.id)
-        ? made
-        : [runningAgents(startingOn(gatewayChannel, startsOn), catalog), ...made]
+      return [runningAgents(startingOn(gatewayChannel, startsOn), catalog), ...made]
     } catch (error) {
       if (!live()) throw error
       console.warn("The gateway's channels were not read; the last ones are kept", error)

@@ -3,9 +3,10 @@ import type { ReactNode } from "react"
 import { StrictMode, act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { previewPane } from "../../host/window"
+import { listenBrowserBlocked, previewPane, type BrowserBlocked } from "../../host/window"
 import { browserFavicons } from "./favicon-cache"
 import { BrowserView, type BrowserControls } from "./browser-view"
+import { answerOutsideApp } from "./browser-everyday"
 import { ClockProvider } from "../../clock"
 
 const ticks = 0
@@ -686,4 +687,209 @@ it("BROWSERTINT-003 paints the toolbar in the page's colour", async () => {
   color = "#ffffff"
   await act(async () => vi.advanceTimersByTimeAsync(1_000))
   expect(toolbar()?.dataset.pageInk).toBe("dark")
+})
+
+it("shows one closable notice, and gives the page the room it takes and gives back", async () => {
+  let refused = (_: BrowserBlocked) => {}
+  vi.mocked(listenBrowserBlocked).mockImplementation(async (handler) => {
+    refused = handler
+    return () => {}
+  })
+  invoke.mockImplementation(async (_, action) =>
+    action.kind === "read"
+      ? {
+          url: "https://a.test/",
+          favicon: null,
+          faviconSettled: true,
+          title: null,
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+          passkeyAsks: 1,
+        }
+      : null,
+  )
+  const notices = () => host.querySelector(".workspace-browser-notices") as Element
+  const place = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      const taken = host.querySelector(".workspace-browser-notice") ? 40 : 0
+      return this.className === "workspace-browser-page"
+        ? new DOMRect(0, 40 + taken, 800, 560 - taken)
+        : new DOMRect(0, 0, 800, 600)
+    })
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: () => host.querySelector(".workspace-browser-page"),
+  })
+  const placedAt = () => {
+    const last = invoke.mock.calls.filter(([, action]) => action.kind === "place").pop()
+    const action = last?.[1]
+    return action?.kind === "place" ? action.bounds?.top : undefined
+  }
+  const wait = () => act(async () => vi.advanceTimersByTimeAsync(1_000))
+  await act(async () => {
+    show(<BrowserView initialUrl="https://a.test/" active onLocationChange={() => {}} />)
+  })
+  await wait()
+  await wait()
+  expect(notices().textContent).toContain("Passkeys aren't available in this build.")
+  expect(notices().textContent).toContain("Open in your browser")
+  expect(placedAt()).toBe(80)
+
+  const key = invoke.mock.calls[0]?.[0] ?? ""
+  await act(async () => refused({ key: "another", message: "Not here" }))
+  expect(notices().textContent).not.toContain("Not here")
+  await act(async () =>
+    refused({
+      key,
+      message: "This page tried to open a blocked address.",
+    }),
+  )
+  expect(notices().childElementCount).toBe(1)
+  expect(notices().textContent).toBe("This page tried to open a blocked address.")
+
+  await act(async () =>
+    notices().querySelector<HTMLElement>("[aria-label='Dismiss']")?.click(),
+  )
+  await wait()
+  await wait()
+  expect(notices().childElementCount).toBe(0)
+  expect(placedAt()).toBe(40)
+  place.mockRestore()
+  Reflect.deleteProperty(document, "elementFromPoint")
+})
+
+it("keeps a new page's early refusal, drops the last site's answers, and never takes a blob for the address", async () => {
+  let refused = (_: BrowserBlocked) => {}
+  vi.mocked(listenBrowserBlocked).mockImplementation(async (handler) => {
+    refused = handler
+    return () => {}
+  })
+  let at = "https://a.test/"
+  let answers: { prompt: string; answer: "deny" }[] = [
+    { prompt: "microphone", answer: "deny" },
+  ]
+  answerOutsideApp({
+    answer: (query) =>
+      query.kind === "permissions" ? { kind: "permissions", rows: answers } : null,
+    listen: () => () => undefined,
+  })
+  invoke.mockImplementation(async (_, action) =>
+    action.kind === "read" || action.kind === "glance"
+      ? {
+          url: at,
+          favicon: null,
+          faviconSettled: true,
+          title: null,
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+        }
+      : null,
+  )
+  const wait = () => act(async () => vi.advanceTimersByTimeAsync(900))
+  const moved = vi.fn()
+  const text = () => host.querySelector(".workspace-browser-notices")?.textContent
+  await act(async () => {
+    show(<BrowserView initialUrl={at} active={false} onLocationChange={moved} />)
+  })
+  await act(async () => {
+    show(<BrowserView initialUrl={at} active onLocationChange={moved} />)
+  })
+  await wait()
+  await wait()
+  expect(text()).toContain("Microphone denied")
+
+  answers = []
+  at = "https://b.test/"
+  const key = invoke.mock.calls[0]?.[0] ?? ""
+  await act(async () => refused({ key, message: "Refused on b" }))
+  await wait()
+  expect(moved).toHaveBeenLastCalledWith(expect.objectContaining({ url: at }))
+  expect(text()).toBe("Refused on b")
+  await act(async () =>
+    host.querySelector<HTMLElement>("[aria-label='Dismiss']")?.click(),
+  )
+  expect(text()).toBe("")
+
+  at = "blob:https://b.test/1"
+  await wait()
+  await wait()
+  expect(moved).toHaveBeenLastCalledWith(
+    expect.objectContaining({ url: "https://b.test/" }),
+  )
+  answerOutsideApp(null)
+})
+
+it("shows a typed page only its own answers, though the view is still on the last page", async () => {
+  let at = "https://a.test/"
+  const asked: string[] = []
+  answerOutsideApp({
+    answer: (query) => {
+      if (query.kind !== "permissions") return null
+      asked.push(at)
+      const prompt = at === "https://a.test/" ? "microphone" : "camera"
+      return { kind: "permissions", rows: [{ prompt, answer: "deny" }] }
+    },
+    listen: () => () => undefined,
+  })
+  invoke.mockImplementation(async (_, action) =>
+    action.kind === "read" || action.kind === "glance"
+      ? {
+          url: at,
+          favicon: null,
+          faviconSettled: true,
+          title: null,
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+        }
+      : null,
+  )
+  const wait = () => act(async () => vi.advanceTimersByTimeAsync(900))
+  const text = () => host.querySelector(".workspace-browser-notices")?.textContent
+  await act(async () => show(<BrowserView initialUrl={at} active />))
+  await wait()
+  await wait()
+  expect(text()).toContain("Microphone denied")
+
+  await act(async () =>
+    host.querySelector<HTMLElement>("button.browser-address")?.click(),
+  )
+  const field = host.querySelector<HTMLInputElement>(".browser-address input")
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      field,
+      "b.test",
+    )
+    field?.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => {
+    field?.form?.requestSubmit()
+    field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  expect(invoke).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ kind: "navigate", url: "https://b.test/" }),
+  )
+  expect(text()).toBe("")
+  at = "https://b.test/"
+  await wait()
+  await wait()
+  expect(text()).toContain("Camera denied")
+  expect(asked.at(-1)).toBe("https://b.test/")
+
+  at = "about:blank"
+  await wait()
+  await wait()
+  expect(text()).toBe("")
+  at = "https://b.test/"
+  await wait()
+  await wait()
+  expect(text()).toContain("Camera denied")
+  answerOutsideApp(null)
 })

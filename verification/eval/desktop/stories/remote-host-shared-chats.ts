@@ -486,19 +486,19 @@ rl.on("line", (line) => {
             async () =>
               (await boxSection.count()) > 0 &&
               (await boxSection.locator(".workspace-section-status").count()) === 0 &&
-              (await boxSection.getByText("Conversations", { exact: true }).count()) > 0,
+              (await boxSection.getByText("No project", { exact: true }).count()) > 0,
             (ready) => ready,
             abort,
-            "desktop sidebar to show connected box host with Conversations",
+            "desktop sidebar to show the connected box host",
           )
-          await boxSection.getByText("Conversations", { exact: true }).first().click()
+          await boxSection.getByText("No project", { exact: true }).first().click()
 
           const qualifiedBrowserChat = `gw:${boxGatewayId}:${browserChatId}`
           await waitFor(
             () => chatRow(desktopPage, qualifiedBrowserChat).count(),
             (count) => count > 0,
             abort,
-            "desktop host Conversations to list chat started in host open",
+            "the desktop host to list chat started in host open",
           )
 
           const desktopPrompt = "hello from desktop app"
@@ -508,7 +508,7 @@ rl.on("line", (line) => {
             () => desktopHome.locator("[data-composer-field]").count(),
             (count) => count > 0,
             abort,
-            "new session composer in desktop host Conversations",
+            "new session composer on the desktop host",
           )
           await desktopHome.locator("[data-composer-field]").fill(desktopPrompt)
           await desktopHome.getByRole("button", { name: "Send" }).click()

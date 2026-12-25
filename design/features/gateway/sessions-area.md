@@ -147,13 +147,13 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-034**: Through a running gateway, a person's app changes the approval mode, puts waiting turns in another order, removes one, changes the model and closes the chat, and the turns run in the order they were given.
   Required scenarios: a-chat-is-run-from-the-app
 
-- **SESSAREA-060**: A person's projects are listed with the default one first, each once, over as many answers as they need. Each row carries its place, its root and its owner; the files a project was given are paths on this gateway and are not told. A cursor that names no project of theirs is invalid.
-  Required scenarios: default-first, paged-each-once, goes-on-after, place-and-root
+- **SESSAREA-060**: A person's projects are listed in the order they were made, each once, over as many answers as they need. Being in no project is not a project and is not listed. Each row carries its place, its root and its owner; the files a project was given are paths on this gateway and are not told. A cursor that names no project of theirs is invalid.
+  Required scenarios: only-made-projects, paged-each-once, goes-on-after, place-and-root
 - **SESSAREA-061**: A project is made once for one request: the same request is answered with the kept project, and the same request asking for something else is refused. Its GitHub repository is set aside before the project is made, armed after it, and let go when no project was made. Two calls for one project never cross.
   Required scenarios: made-and-told, from-its-repository, not-without-its-repository, let-go-when-not-made, one-at-a-time, origins-same-as-the-service, same-as-the-service
 - **SESSAREA-062**: Each reason a project's method is refused has its own code and says whether anything happened. What fails before the work changed nothing; a store that gave no answer, or a place that could not be read after the project was made, may have. What is no project, agent, owner or repository is refused before the service. An agent this gateway doesn't offer is refused before GitHub is asked, unless the same person or app already made the project under that request. An installed app cannot choose where issues come from and is not told. A group's project is made only while the registry holds its members still.
   Required scenarios: codes, lost-answer, before-the-service, app-names-issues, group-not-held, members-held-until-made, agent-not-offered, made-before-its-agent-left, an-apps-own-request, a-group-that-cannot-be-held
-- **SESSAREA-063**: The coordinator, the agent and model, and the home are changed for the project that was named, the default one included, and told as they now are. A home is moved only from the version that was read and only to a box this gateway holds.
+- **SESSAREA-063**: The coordinator, the agent and model, and the home are changed for the project that was named, and told as they now are. A home is moved only from the version that was read and only to a box this gateway holds.
   Required scenarios: settings, home-from-version, unknown-box
 - **SESSAREA-064**: A project's icon is a small PNG, JPEG or SVG, or there is none. A picture is made to fit; an SVG goes as it is.
   Required scenarios: bound-is-the-schemas, svg, no-picture, png-and-jpeg-made-to-fit

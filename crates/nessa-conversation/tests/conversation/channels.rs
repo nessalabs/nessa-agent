@@ -20,6 +20,7 @@ use crate::domain::{
 use crate::infrastructure::{LocalChannelStore, LocalConversationStore};
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_auth::domain::OrganizationId;
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
@@ -523,13 +524,6 @@ async fn a_channel_with_no_folder_gets_one_made_and_a_retry_answers_it() {
         .list_channels(&caller("person", "list"))
         .await
         .unwrap();
-    assert_eq!(
-        listing
-            .default
-            .as_ref()
-            .map(|default| default.folder.as_str()),
-        Some(absolute("/work/default").as_str())
-    );
     assert_eq!(listing.channels, vec![made]);
 }
 
@@ -1338,9 +1332,6 @@ async fn only_the_owner_switches_a_coordinator_and_on_again_is_the_same_chat() {
     let fixture = Fixture::new();
     let made = fixture.channel("request-1", None).await;
     assert!(made.coordinator_on());
-    // The default channel's is switched by `set_default_coordinator`, and
-    // neither another person nor an unknown id learns whether a channel
-    // exists.
     for (who, id) in [
         ("person", ChannelId::default_channel()),
         ("other", made.id().clone()),
@@ -1418,178 +1409,6 @@ async fn only_the_owner_switches_a_coordinator_and_on_again_is_the_same_chat() {
             },
         ]
     );
-}
-
-/// The person's default-channel coordinator, as their channel list names it.
-async fn default_coordinator(fixture: &Fixture, who: &str) -> crate::domain::DefaultCoordinator {
-    fixture
-        .service
-        .list_channels(&caller(who, "list"))
-        .await
-        .unwrap()
-        .default
-        .and_then(|default| default.coordinator)
-        .unwrap()
-}
-
-#[tokio::test]
-async fn the_default_channel_has_its_owners_own_coordinator_switched_as_a_made_ones() {
-    use crate::application::{ChannelError, SettingsChange, SettingsOutcome};
-    use crate::domain::StyleRole;
-    let fixture = Fixture::new();
-    // On from the first read, the same at every read, and each owner's own.
-    let first = default_coordinator(&fixture, "person").await;
-    assert!(first.coordinator_on());
-    assert_eq!(default_coordinator(&fixture, "person").await, first);
-    let theirs = default_coordinator(&fixture, "other").await;
-    assert_ne!(theirs.coordinator_id(), first.coordinator_id());
-    // Switched off and on again by its owner: the same chat, audited each way.
-    let off = fixture
-        .service
-        .set_default_coordinator(&caller("person", "switch"), false)
-        .await
-        .unwrap();
-    let off = off.coordinator.unwrap();
-    assert!(!off.coordinator_on());
-    assert_eq!(off.coordinator_id(), first.coordinator_id());
-    assert!(!default_coordinator(&fixture, "person")
-        .await
-        .coordinator_on());
-    // Another person's switch is their own: it leaves this one off.
-    fixture
-        .service
-        .set_default_coordinator(&caller("other", "switch"), true)
-        .await
-        .unwrap();
-    assert!(!default_coordinator(&fixture, "person")
-        .await
-        .coordinator_on());
-    let on = fixture
-        .service
-        .set_default_coordinator(&caller("person", "switch"), true)
-        .await
-        .unwrap()
-        .coordinator
-        .unwrap();
-    assert_eq!(on, first);
-    let records = fixture.settings.records.lock().unwrap().clone();
-    assert_eq!(records.len(), 4);
-    assert_eq!(
-        records[0].change,
-        SettingsChange::ChannelCoordinator {
-            channel: ChannelId::default_channel(),
-            before: true,
-            after: false,
-            coordinator: first.coordinator_id(),
-        }
-    );
-    assert_eq!(
-        fixture.settings.outcomes()[2..],
-        [
-            SettingsOutcome::Requested,
-            SettingsOutcome::Applied {
-                changed: true,
-                coordinator: Some(first.coordinator_id()),
-            },
-        ]
-    );
-    // A switch that cannot be recorded changes nothing.
-    fixture
-        .settings
-        .failing
-        .store(true, std::sync::atomic::Ordering::SeqCst);
-    assert_eq!(
-        fixture
-            .service
-            .set_default_coordinator(&caller("person", "switch"), false)
-            .await,
-        Err(ChannelError::Unavailable)
-    );
-    fixture
-        .settings
-        .failing
-        .store(false, std::sync::atomic::Ordering::SeqCst);
-    assert!(default_coordinator(&fixture, "person")
-        .await
-        .coordinator_on());
-    // Started by its owner in the default channel, it is the coordinator:
-    // told its job, and that it is the main agent, in the workspace.
-    let id = first.coordinator_id();
-    fixture
-        .service
-        .create(
-            id.clone(),
-            caller("person", "create"),
-            RequestedConversation::default(),
-        )
-        .await
-        .unwrap();
-    let (job, _) = fixture.service.role_and_style(&id).await.unwrap();
-    assert_eq!(job.as_deref(), StyleRole::Coordinator.job());
-    let place = fixture.service.agent_place(&id).await.unwrap().unwrap();
-    assert_eq!(place.folder, PathBuf::from(absolute("/work/default")));
-    assert!(
-        place
-            .instructions
-            .contains("You are the main agent for this channel."),
-        "{}",
-        place.instructions
-    );
-    // The same id is not another person's coordinator, and an ordinary chat
-    // in Conversations stays a thread, told no job and no place.
-    let chat = new_id();
-    fixture
-        .service
-        .create(
-            chat.clone(),
-            caller("person", "chat"),
-            RequestedConversation::default(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(fixture.service.role_and_style(&chat).await.unwrap().0, None);
-    assert_eq!(fixture.service.agent_place(&chat).await.unwrap(), None);
-    assert!(!fixture
-        .service
-        .is_default_coordinator_of(&id, &caller("other", "create"))
-        .await
-        .unwrap());
-    // Created first by someone else, another person's coordinator id is an
-    // ordinary thread for them: no job, and not told it is the main agent.
-    let squatted = theirs.coordinator_id();
-    fixture
-        .service
-        .create(
-            squatted.clone(),
-            caller("person", "squat"),
-            RequestedConversation::default(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        fixture.service.role_and_style(&squatted).await.unwrap().0,
-        None
-    );
-    assert_eq!(fixture.service.agent_place(&squatted).await.unwrap(), None);
-    assert!(!fixture
-        .service
-        .is_default_coordinator_of(&theirs.coordinator_id(), &caller("person", "create"))
-        .await
-        .unwrap());
-}
-
-#[tokio::test]
-async fn an_erased_default_coordinator_is_replaced_by_a_new_chat() {
-    let fixture = Fixture::new();
-    let first = default_coordinator(&fixture, "person").await;
-    fixture
-        .service
-        .forget_channel_of(&first.coordinator_id())
-        .await
-        .unwrap();
-    let next = default_coordinator(&fixture, "person").await;
-    assert_ne!(next.coordinator_id(), first.coordinator_id());
-    assert!(next.coordinator_on());
 }
 
 #[tokio::test]
@@ -1925,10 +1744,7 @@ fn held(fixture: &Fixture) -> Arc<HeldBoxes> {
 }
 
 fn placed(result: crate::application::PlacedChannel) -> crate::domain::ChannelPlace {
-    match result {
-        crate::application::PlacedChannel::Default(default) => default.place,
-        crate::application::PlacedChannel::Made(_, place) => place,
-    }
+    result.place
 }
 
 #[tokio::test]
@@ -1990,10 +1806,6 @@ async fn a_channels_home_moves_only_from_the_version_read_and_only_to_a_held_box
     );
     let listed = fixture.service.list_channels(&who).await.unwrap();
     assert_eq!(listed.places.get(made.id()), Some(&back));
-    assert_eq!(
-        listed.default.unwrap().place,
-        crate::domain::ChannelPlace::here()
-    );
     let records = fixture.settings.records.lock().unwrap().clone();
     assert_eq!(records.len(), 6);
     assert_eq!(
@@ -2030,62 +1842,52 @@ async fn a_channels_home_moves_only_from_the_version_read_and_only_to_a_held_box
 }
 
 #[tokio::test]
-async fn the_default_channel_moves_home_per_owner() {
+async fn spec_noproject_002_no_project_has_no_settings_and_is_not_listed() {
+    use crate::application::ChannelError;
     let fixture = Fixture::new();
     held(&fixture);
-    let default = ChannelId::default_channel();
-    let result = fixture
-        .service
-        .set_channel_home(
-            &caller("person", "home"),
-            &default,
-            0,
-            Some(home(HELD_BOX, 1)),
-        )
-        .await
-        .unwrap();
-    let crate::application::PlacedChannel::Default(moved) = result else {
-        panic!("the default channel answers as itself")
-    };
-    assert_eq!(moved.place.home().unwrap().as_str(), HELD_BOX);
-    assert!(moved.coordinator.is_some());
-    let listed = fixture
-        .service
-        .list_channels(&caller("person", "list"))
-        .await
-        .unwrap();
-    assert_eq!(listed.default.unwrap().place, moved.place);
-    assert!(listed.places.is_empty());
-    let theirs = fixture
-        .service
-        .list_channels(&caller("other", "list"))
-        .await
-        .unwrap();
+    let who = caller("person", "home");
+    let none = ChannelId::default_channel();
+    let listed = fixture.service.list_channels(&who).await.unwrap();
+    assert!(listed.channels.is_empty() && listed.places.is_empty());
     assert_eq!(
-        theirs.default.unwrap().place,
-        crate::domain::ChannelPlace::here()
+        fixture
+            .service
+            .set_channel_home(&who, &none, 0, Some(home(HELD_BOX, 1)))
+            .await,
+        Err(ChannelError::Forbidden)
     );
-    assert!(fixture
-        .service
-        .is_home_box(&crate::domain::PlaceBox::new(HELD_BOX).unwrap())
-        .await
-        .unwrap());
-    assert!(!fixture
-        .service
-        .is_home_box(&crate::domain::PlaceBox::new(OTHER_BOX).unwrap())
-        .await
-        .unwrap());
+    assert_eq!(
+        fixture
+            .service
+            .set_channel_coordinator(&who, &none, false)
+            .await,
+        Err(ChannelError::Forbidden)
+    );
+    assert_eq!(
+        fixture
+            .service
+            .channel_icon(&who, &none, |_| None::<()>)
+            .await,
+        Err(ChannelError::Forbidden)
+    );
+    assert_eq!(
+        fixture.service.pack_channel_folder(&who, &none).await.err(),
+        Some(ChannelError::Forbidden)
+    );
+    assert!(fixture.settings.records.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn a_home_is_never_moved_to_a_box_with_no_box_store_bound() {
     let fixture = Fixture::new();
+    let made = fixture.channel("project", None).await;
     assert_eq!(
         fixture
             .service
             .set_channel_home(
                 &caller("person", "home"),
-                &ChannelId::default_channel(),
+                made.id(),
                 0,
                 Some(home(HELD_BOX, 1)),
             )
@@ -2100,19 +1902,25 @@ async fn a_home_switch_is_recorded_before_and_after_and_an_audit_failure_blocks_
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new();
     held(&fixture);
-    let default = ChannelId::default_channel();
+    let made = fixture.channel("project", None).await;
     let who = caller("person", "home");
     fixture.settings.failing.store(true, Ordering::SeqCst);
     assert_eq!(
         fixture
             .service
-            .set_channel_home(&who, &default, 0, Some(home(HELD_BOX, 1)))
+            .set_channel_home(&who, made.id(), 0, Some(home(HELD_BOX, 1)))
             .await,
         Err(ChannelError::Unavailable)
     );
     fixture.settings.failing.store(false, Ordering::SeqCst);
     let listed = fixture.service.list_channels(&who).await.unwrap();
-    assert_eq!(listed.default.unwrap().place.version(), 0);
+    assert_eq!(
+        listed
+            .places
+            .get(made.id())
+            .map_or(0, |place| place.version()),
+        0
+    );
     let file = fixture
         ._directory
         .path()
@@ -2128,7 +1936,7 @@ async fn a_home_switch_is_recorded_before_and_after_and_an_audit_failure_blocks_
     assert_eq!(
         fixture
             .service
-            .set_channel_home(&who, &default, 0, Some(home(HELD_BOX, 1)))
+            .set_channel_home(&who, made.id(), 0, Some(home(HELD_BOX, 1)))
             .await,
         Err(ChannelError::Storage)
     );

@@ -370,20 +370,12 @@ impl ConversationService {
     ) -> Result<ResolvedProject, ConversationError> {
         if project_id == ChannelId::DEFAULT {
             let person = self.project_person(caller)?;
-            let coordinator_id = match self.channel_store() {
-                Some(channels) => channels
-                    .default_coordinator(&caller.organization_id, &person)
-                    .await
-                    .ok()
-                    .map(|coord| coord.coordinator_id()),
-                None => None,
-            };
             return Ok(ResolvedProject {
                 project_id: ChannelId::DEFAULT.to_owned(),
                 channel_id: None,
                 owner: Owner::person(caller.organization_id.clone(), person),
                 made_for: None,
-                coordinator_id,
+                coordinator_id: None,
             });
         }
         let channel_id = ChannelId::new(project_id).map_err(|_| ConversationError::InvalidInput)?;
@@ -1708,19 +1700,7 @@ impl ConversationService {
             person: None,
         };
         let (coordinator_id, made_for) = if project_id == ChannelId::DEFAULT {
-            let person = match owner.subject() {
-                OwnerRef::Person(p) => p,
-                OwnerRef::Group(_) => &principal_id,
-            };
-            let coordinator_id = match self.channel_store() {
-                Some(channels) => channels
-                    .default_coordinator(organization, person)
-                    .await
-                    .ok()
-                    .map(|coord| coord.coordinator_id()),
-                None => None,
-            };
-            (coordinator_id, None)
+            (None, None)
         } else {
             match (ChannelId::new(project_id).ok(), self.channel_store()) {
                 (Some(channel_id), Some(channels)) => {

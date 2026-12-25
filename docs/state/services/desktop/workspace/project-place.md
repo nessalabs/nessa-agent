@@ -88,8 +88,7 @@ that holds the person's box. A project made on a box stays there.
 
 The root's row holds the home (`here` or a box id), the **twins** it has (a
 list of box id and channel id, in box order, one per box, at most 32) and a
-version, raised by every accepted `projects.setHome`. It exists for the default channel too,
-which is never stored as a channel. Only `projects.setHome` changes it: from the
+version, raised by every accepted `projects.setHome`. Only `projects.setHome` changes it: from the
 version the caller read (`revision_moved` otherwise), and to a box only when
 this gateway holds that box and it is not deleted (`box_not_found`). The gateway
 cannot see the box's channels, so the window commits a twin only after the box

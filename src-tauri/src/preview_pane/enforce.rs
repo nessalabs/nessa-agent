@@ -1,8 +1,29 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use nessa_browser_policy::{blocked_page_url, EnforcementGate, Surface};
+use nessa_browser_policy::{blocked_page_url, EnforcementGate, Surface, BLOCKED_LINK};
 use wry::WebViewBuilder;
+
+#[derive(Default)]
+pub(super) struct Refusals(RefCell<Vec<String>>);
+
+impl Refusals {
+    fn hold(&self, url: &str) {
+        self.0.borrow_mut().push(url.to_owned());
+    }
+
+    fn was_a_frame(&self, url: &str) {
+        let mut held = self.0.borrow_mut();
+        if held.last().is_some_and(|last| last == url) {
+            held.pop();
+        }
+    }
+
+    pub(super) fn take(&self) -> Option<&'static str> {
+        let held = std::mem::take(&mut *self.0.borrow_mut());
+        (!held.is_empty()).then_some(BLOCKED_LINK)
+    }
+}
 
 pub(super) fn gate() -> Rc<RefCell<EnforcementGate>> {
     Rc::new(RefCell::new(EnforcementGate::open()))
@@ -11,35 +32,37 @@ pub(super) fn gate() -> Rc<RefCell<EnforcementGate>> {
 pub(super) fn navigation_rules<'a>(
     builder: WebViewBuilder<'a>,
     gate: &Rc<RefCell<EnforcementGate>>,
+    refusals: &Rc<Refusals>,
+    refused: impl Fn() + 'static,
     notify: impl Fn(&'static str) + 'static,
     on_close: impl Fn() + 'static,
     on_navigate: impl Fn(&str) + 'static,
 ) -> WebViewBuilder<'a> {
-    let notify = Rc::new(notify);
     let navigate = Rc::clone(gate);
     let frame = Rc::clone(gate);
     let download = Rc::clone(gate);
-    let notify_navigate = Rc::clone(&notify);
-    let notify_download = notify;
+    let held = Rc::clone(refusals);
+    let framed = Rc::clone(refusals);
     builder
         .with_navigation_handler(move |target| {
-            let allowed = admit(
-                &navigate,
-                Surface::Navigate,
-                &target,
-                notify_navigate.as_ref(),
-            );
+            let allowed = admit(&navigate, Surface::Navigate, &target, &silent);
             if allowed {
-                on_navigate(&target);
+                if target.starts_with("http") {
+                    on_navigate(&target);
+                }
+            } else {
+                held.hold(&target);
+                refused();
             }
             allowed
         })
         .with_frame_navigation_handler(move |target| {
+            framed.was_a_frame(&target);
             admit(&frame, Surface::Frame, &target, &silent)
         })
         .with_on_window_close_handler(on_close)
         .with_download_started_handler(move |url, destination| {
-            if !admit(&download, Surface::Download, &url, notify_download.as_ref()) {
+            if !admit(&download, Surface::Download, &url, &notify) {
                 return false;
             }
             super::decide_started(url, destination)
@@ -90,7 +113,7 @@ fn admit(
     if decision.allowed() {
         return true;
     }
-    if surface != Surface::Frame && !decision.message().is_empty() {
+    if !decision.message().is_empty() {
         notify(decision.message());
     }
     false
@@ -105,6 +128,24 @@ mod tests {
         assert!(source.contains("with_frame_navigation_handler"));
         assert!(source.contains("with_on_window_close_handler"));
         assert!(source.contains("with_download_started_handler"));
+    }
+
+    #[test]
+    fn spec_benf_007_only_the_page_itself_is_reported() {
+        let refusals = super::Refusals::default();
+        refusals.hold("https://tracker.example/pixel");
+        refusals.was_a_frame("https://tracker.example/pixel");
+        assert_eq!(refusals.take(), None);
+
+        refusals.hold("https://evil.example/");
+        refusals.hold("blob:https://ok.example/1");
+        refusals.was_a_frame("blob:https://ok.example/1");
+        refusals.was_a_frame("https://allowed-frame.example/");
+        assert_eq!(
+            refusals.take(),
+            Some("This page tried to open a blocked address.")
+        );
+        assert_eq!(refusals.take(), None);
     }
 
     #[test]

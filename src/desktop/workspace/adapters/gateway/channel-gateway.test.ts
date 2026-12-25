@@ -207,43 +207,6 @@ describe("the flow's bounds", () => {
     expect(on?.coordinatorConversationId).toBe(main)
   })
 
-  it("switches the default channel's coordinator by its gateway id", async () => {
-    const conversations: WireChannel = {
-      projectId: "default",
-      owner: made.owner,
-      notes: "",
-      name: "Conversations",
-      folder: "/work",
-      folderMade: false,
-      agent: null,
-      model: null,
-      approvalMode: "ask",
-      coordinatorSessionId: main,
-      coordinatorOn: false,
-      place: { revision: 0, homeBox: null, twins: [] },
-      twinOf: null,
-      createdAtMs: 0,
-    }
-    const { source, asked } = over({
-      "projects.setCoordinator": () => ({ project: conversations }),
-    })
-    const off = await source.setCoordinator?.(gatewayChannel.id, false, "r")
-    expect(asked[0]?.params).toEqual({
-      requestId: "r",
-      projectId: "default",
-      on: false,
-    })
-    // Read back as the index's Conversations, with its coordinator kept.
-    expect(off).toMatchObject({
-      id: gatewayChannel.id,
-      name: "Conversations",
-      folder: "/work",
-      coordinatorConversationId: main,
-      coordinatorOn: false,
-      place: { revision: 0, homeBox: null, twins: [] },
-    })
-  })
-
   it("copies a project's folder piece by piece, and shows its icon", async () => {
     const digest = `sha256:${"d".repeat(64)}`
     const piece = Uint8Array.of(0, 1, 254, 255)

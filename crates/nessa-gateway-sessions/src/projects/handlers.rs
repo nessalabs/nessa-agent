@@ -92,9 +92,8 @@ impl Handle<ProjectsList> for ProjectsArea {
             return Err(invalid());
         }
         let by = this_request(caller);
-        let whose = self.whose(&by)?;
         let listing = self.kept.list(&by).await.map_err(refused)?;
-        let rows = answers::listed(&listing, after.as_ref(), &whose).ok_or_else(invalid)?;
+        let rows = answers::listed(&listing, after.as_ref()).ok_or_else(invalid)?;
         let page: Result<ProjectsListResult, _> = fit::page(caller.frame(), rows);
         page.map_err(Refused::Shared)
     }
@@ -125,10 +124,9 @@ impl Handle<ProjectsSetCoordinator> for ProjectsArea {
     ) -> Answer<ProjectsSetCoordinator> {
         let project = project(&params.project_id)?;
         let by = themselves(caller, params.request_id);
-        let whose = self.whose(&by)?;
         let set = self.kept.set_coordinator(&by, &project, params.on).await;
         Ok(ProjectsSetCoordinatorResult {
-            project: answers::placed(&set.map_err(refused)?, &whose),
+            project: answers::placed(&set.map_err(refused)?),
         })
     }
 }
@@ -144,10 +142,9 @@ impl Handle<ProjectsSetDefaults> for ProjectsArea {
         let agent = AgentId::parse(&params.agent).ok_or_else(invalid)?;
         let model = ConversationModelId::new(params.model).map_err(|_| invalid())?;
         let by = themselves(caller, params.request_id);
-        let whose = self.whose(&by)?;
         let set = self.kept.set_defaults(&by, &project, agent, model).await;
         Ok(ProjectsSetDefaultsResult {
-            project: answers::placed(&set.map_err(refused)?, &whose),
+            project: answers::placed(&set.map_err(refused)?),
         })
     }
 }
@@ -165,11 +162,10 @@ impl Handle<ProjectsSetHome> for ProjectsArea {
             None => None,
         };
         let by = themselves(caller, params.request_id);
-        let whose = self.whose(&by)?;
         let expected = params.if_revision;
         let set = self.kept.set_home(&by, &project, expected, home).await;
         Ok(ProjectsSetHomeResult {
-            project: answers::placed(&set.map_err(refused)?, &whose),
+            project: answers::placed(&set.map_err(refused)?),
         })
     }
 }

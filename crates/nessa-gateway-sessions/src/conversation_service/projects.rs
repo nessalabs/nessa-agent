@@ -51,7 +51,10 @@ impl ServiceProjects {
     ) -> Result<PlacedChannel, NotDone> {
         let place = self.0.channel_place(&project).await;
         let place = place.map_err(|error| not_done(method)(error).after_the_work())?;
-        Ok(PlacedChannel::Made(Box::new(project), place))
+        Ok(PlacedChannel {
+            channel: project,
+            place,
+        })
     }
 }
 
@@ -89,12 +92,6 @@ impl KeptProjects for ServiceProjects {
         on: bool,
     ) -> Result<PlacedChannel, NotDone> {
         const METHOD: &str = names::PROJECTS_SET_COORDINATOR;
-        if project.is_default() {
-            let default = self.0.set_default_coordinator(by, on).await;
-            return default
-                .map(PlacedChannel::Default)
-                .map_err(not_done(METHOD));
-        }
         let set = self.0.set_channel_coordinator(by, project, on).await;
         self.placed(METHOD, set.map_err(not_done(METHOD))?).await
     }

@@ -1,3 +1,4 @@
+import { forProjectWords } from "../../model/project-words"
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { DesktopIcon } from "../../../ui/icons"
@@ -301,7 +302,8 @@ export function ReasonDock({
         >
           <span className="decisions-rule-offer-words">
             <span>
-              Make it a rule for <b>{pending.projectName}</b>?
+              Make it a rule for{" "}
+              <b>{forProjectWords(pending.projectId, pending.projectName)}</b>?
             </span>
             <q className="decisions-rule-offer-quote">{step.text}</q>
           </span>
@@ -335,7 +337,8 @@ export function ReasonDock({
             <span>
               {step.rule ? (
                 <>
-                  Rule added to <b>{pending.projectName}</b>
+                  Rule added to{" "}
+                  <b>{forProjectWords(pending.projectId, pending.projectName)}</b>
                 </>
               ) : (
                 "Reason saved"
