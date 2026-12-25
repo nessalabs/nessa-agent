@@ -104,7 +104,7 @@ impl ConversationService {
             }
             None => true,
         };
-        idle && live.agent.owed_turns().await.is_empty()
+        idle && live.handle.recovery().list().await.is_empty()
     }
 
     pub async fn team_session(&self, id: &ConversationId) -> TeamSession {

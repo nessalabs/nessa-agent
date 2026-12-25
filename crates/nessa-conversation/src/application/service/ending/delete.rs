@@ -22,7 +22,7 @@ use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
-use nessa_agent_engine::agent_execution::agents::QueueRemoval;
+use nessa_agent_engine::handles::QueueError;
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::sessions::{
     SessionSnapshot, SessionStorageLease, StorageError,
@@ -134,11 +134,15 @@ impl ConversationService {
             let execution =
                 ExecutionId::new(&execution).map_err(|_| ConversationError::InvalidInput)?;
             let live = service.resolve(&id, &caller).await?;
-            let result = live.agent.remove_queued(execution, actor).await?;
-            if result == QueueRemoval::Removed {
-                service.turns_ended(&id);
+            let queue = live.handle.acting_as(actor.into()).queue();
+            match queue.remove(execution.as_str()).await {
+                Ok(()) => {
+                    service.turns_ended(&id);
+                    Ok(true)
+                }
+                Err(QueueError::NotWaiting) => Ok(false),
+                Err(error) => Err(error.into()),
             }
-            Ok(result == QueueRemoval::Removed)
         })
         .await
     }

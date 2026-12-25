@@ -140,6 +140,9 @@ say so first. Each default has a builder method. A host such as nessa-server set
 - **EMBED-034**: An answer reaches only the review it was given for. After a restart, one that names a review of the earlier run says `NotWaiting`, also when the agent program gave the new review the same number.
   Required scenarios: an-answer-to-an-earlier-run-finds-nothing
 
+- **EMBED-035**: What a host that serves many people names itself is kept. Its own request id is on every record of what was asked under it, a message that it built goes to the agent as it is, and an answer is recorded with why the host gave it. The host reads which run of a message the session's records mean, whether a running turn can be stopped, and which reviews wait that nobody was told of yet.
+  Required scenarios: a-host-names-its-own-requests, a-host-sees-a-review-before-people-are-told
+
 ### Rules that arrive with the code
 
 Each becomes a requirement above in the pull request that makes it true.
@@ -568,7 +571,7 @@ flowchart LR
 | --- | --- | --- |
 | 1 `messages`, built | `turn`, `stop` on the message, one id for a message in every handle, `steer`, `recovery()`, the new parts of `NewTurn`; the row of the stop page that says a turn just ending has ended | the engine's `handles/{turn,queue,steer,recovery,message}.rs`, `agents/{resumption,stopping,submissions}.rs`, nessa-agent-core's `fate.rs`; EMBED-025, 027, 029, 032 to 034 |
 | 2 `agent`, built | `settings()`, `state()`, `about()`, `acting_as` and `Actor`, the new parts of `AgentParts`, `withdraw`, the last drop, a dropped `open()`, the list of reviews | `handles/{settings,state,about,actor,dropping}.rs`, nessa-sdk's `builder.rs`; EMBED-008, 026, 028, 030, 031 |
-| 3 `server-messages` | sending, stopping, the queue, reviews and recovery in nessa-conversation, one of these at a time | `sending`, `sharing` and the reviews in `reviewing`, under nessa-conversation's `application/service` |
+| 3 `server-messages`, built | sending, stopping, the queue, reviews and recovery in nessa-conversation, one of these at a time | `sending`, `sharing` and the reviews in `reviewing`, under nessa-conversation's `application/service`; EMBED-035 |
 | 4 `server-sessions` | `session()` and `AgentParts::lifetime`, whose only callers are here; opening, starting, closing, settings and reading the session in nessa-conversation, and the warm-up in nessa-gateway-machines | `creating`, `ending`, `moving`, `reading` and the access mode in `reviewing`, there, and `agent_warm_up` |
 | 5 `surface` | delete the old methods and `AgentError`, port by port; list every public name; deny missing docs; the architecture check for nessa-server | every producer of `AgentError`: nessa-acp, nessa-agent-ports, the engine; EMBED-011, 012, 013, 020 |
 | 6 `plugin-guide`, built | [Your first plugin](../../../docs/guides/your-first-plugin.md): from an empty folder to something live in ten minutes, its code run by a story (PLUGIN-024) | `docs/guides` |
@@ -585,10 +588,12 @@ flowchart LR
 - **Parts 3 and 4** share `service.rs`. The two stops in `ending` go with part 4, which
   waits for `turn.stop()` from part 1. Between them both ways to call the agent
   work, over the same state machine, so each of the two leaves a server that runs.
-- **Part 4** moves our server from `pending_reviews`, which also has a review that is
-  still being saved or decided about, to `reviews().list()`. The view of a chat then
-  needs to read again when people are told of a review, because the save comes before,
-  and allowing what waits when access is raised has to wait for those too.
+- **Our server's own list of reviews.** It keeps showing a review from the moment it is saved,
+  also while a hook or a rule decides about it, because a person may answer first. That is
+  why it reads `reviews().opened()` and matches it with the saved session, and why the view of a
+  chat needs no other wake-up than the save. An answer to a review that is not saved yet
+  fails and the review is gone. Allowing what waits when access is raised did that. It now waits
+  up to two seconds for the save, and leaves what comes later to the person.
 - **Part 5 is one builder.** It touches about 250 places and nothing can run beside it.
 - **Part 7** needs little. The events are there already. A Cloud Box names what it did
   with a piece of text, and one the list doesn't know is silent. It becomes a type,
@@ -600,10 +605,20 @@ flowchart LR
 - **What changed while part 1 was built.** `NewTurn` has no `note`: the engine chooses the
   notes a message gets from what a host offers, so they are in `HostTurn`. A stop is a saved
   fact of its own, `StopAsked`, because the run's record has room for one stop, and a close can
-  come between the ask and the ending. Part 3 adds a `NewTurn` made from the message our server
+  come between the ask and the ending. Part 3 added `NewTurn::built`, made from the message our server
   has already built.
-- **Each part** adds its story to the evaluation or stress suite before it joins: a
-  steer and a stop of an owed message in part 3; a change of model, a waiting close, a
+- **What changed while part 3 was built.** A stop answers at once when the agent does not have
+  the turn yet, so our server no longer waits for a handoff. Opening a session writes the
+  ending of a stopped turn, and our server's own second way of doing that is gone. An id that
+  a session gives by itself is refused as an id for a new message, where it said that the id was
+  taken. A review that a person withdraws is saved with the reason code `withdrawn`, where it was
+  `gateway_request`. A turn that ran out of budget is saved as stopped by the gateway. A stop that
+  meets a reopening declines the message that is left owed, on the agent that is closing, so it
+  opens nothing. Opening a chat goes on with owed messages only when some were owed before it
+  opened: a message that was sent to it since, and failed, waits before its retry.
+- **Each part** adds its story to the evaluation or stress suite before it joins: the
+  steer stories (MIDTURN-002) and the random run of sends, steers, stops, answers and
+  restarts (`turns-under-restarts`) for part 3; a change of model, a waiting close, a
   dropped agent and a slow reader in part 4.
 
 ## Adversarial review

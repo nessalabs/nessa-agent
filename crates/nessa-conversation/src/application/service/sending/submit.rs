@@ -21,17 +21,13 @@ use nessa_agent_domain::agent_execution::prompts::{
     ArtifactAsk, ImageReference, LinkedFile, PromptText, UploadedFileReference, UserMessage,
 };
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_agent_engine::agent_execution::agents::{
-    AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueReorder, SteeringDelivery,
-    SteeringEvidence,
+use nessa_agent_engine::handles::{
+    HostTurn, InputRefusal, NewTurn, QueueError, SendError, StartFault, Steered, Turn,
 };
-use nessa_agent_engine::agent_execution::executions::Submitter;
-use nessa_agent_ports::agent_execution::agents::{
-    AgentError, AttachmentFailureCode, AttachmentPhase,
-};
+use nessa_agent_ports::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
 use nessa_agent_ports::agent_execution::commands::MutationPlan;
 use nessa_agent_ports::agent_execution::executions::{
-    AdmissionNotice, AfterSaveCheck, AfterSaveRefusal, ExecutionRequest, ExecutionUpdate,
+    AdmissionNotice, AfterSaveCheck, AfterSaveRefusal, ExecutionUpdate,
 };
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_auth::domain::PrincipalId;
@@ -47,11 +43,6 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::OwnedMutexGuard;
-
-enum SubmissionDelivery {
-    Queued(QueueAdmission),
-    Injected { evidence: SteeringEvidence },
-}
 
 /// Whether `live`'s agent runs at its conversation's approval mode. Attached,
 /// the mode is the one applied to that attachment. With none yet, or one
@@ -78,13 +69,6 @@ async fn mode_holds(live: &LiveConversation) -> bool {
         .as_ref()
         .map(|selection| selection.approval_mode);
     committed.is_some_and(|mode| live.agent.approval_mode() == Some(provider_approval_mode(mode)))
-}
-
-fn admission_evidence_error(failure: &AdmissionEvidenceFailure) -> ConversationError {
-    ConversationError::AdmissionEvidence {
-        audit: failure.audit().cloned(),
-        storage: failure.storage().cloned(),
-    }
 }
 
 /// What a turn that completed said last, as the saved session records it.
@@ -329,13 +313,14 @@ impl ConversationService {
                 .collect::<Result<Vec<_>, _>>()?;
             let actor = caller.actor()?;
             let live = service.resolve(&id, &caller).await?;
-            let result = live.agent.reorder_queued(order, actor).await?;
-            Ok(match result {
-                QueueReorder::Applied => ConversationReorderOutcome::Applied,
-                QueueReorder::Unchanged => ConversationReorderOutcome::Unchanged,
-                QueueReorder::QueueChanged => ConversationReorderOutcome::QueueChanged,
-                QueueReorder::PriorityConflict => ConversationReorderOutcome::PriorityConflict,
-            })
+            let queue = live.handle.acting_as(actor.into()).queue();
+            match queue.reorder(order.iter().map(ExecutionId::as_str)).await {
+                Ok(true) => Ok(ConversationReorderOutcome::Applied),
+                Ok(false) => Ok(ConversationReorderOutcome::Unchanged),
+                Err(QueueError::Changed) => Ok(ConversationReorderOutcome::QueueChanged),
+                Err(QueueError::SteeredFirst) => Ok(ConversationReorderOutcome::PriorityConflict),
+                Err(error) => Err(error.into()),
+            }
         })
         .await
     }
@@ -698,7 +683,7 @@ impl ConversationService {
                             .find(|record| record.request.execution_id == execution)
                             .map(|record| {
                                 (
-                                    record.request.clone(),
+                                    record.request.user_message.clone(),
                                     (record.initiation.clone(), record.host_facts.clone()),
                                 )
                             })
@@ -714,10 +699,8 @@ impl ConversationService {
                     }
                 }
                 if refused && original.is_none() {
-                    return Err(ConversationError::Agent(AgentError::AttachmentUnavailable(
-                        AttachmentPhase::Failed(AttachmentFailureCode::ContextNotRestored),
-                    ))
-                    .into());
+                    let lost = StartFault::ContextNotRestored { said: None };
+                    return Err(ConversationError::Start(lost).into());
                 }
                 let (original, saved) = original.unzip();
                 let (saved_initiation, saved_facts) = saved.unzip();
@@ -755,7 +738,7 @@ impl ConversationService {
                 // already has is still answered with its own delivery
                 // (`a_retry_of_a_message_the_stopping_owner_has_recovers_its_delivery`).
                 if owner.stopping.load(Ordering::SeqCst) && !known {
-                    return Err(ConversationError::Agent(AgentError::Closed).into());
+                    return Err(ConversationError::Closed.into());
                 }
                 let non_default_mode = live
                     .projection
@@ -893,9 +876,7 @@ impl ConversationService {
                         limits
                             .check(image.media_type(), image.size())
                             .map_err(|violation| {
-                                ConversationError::Agent(AgentError::ImageInputRefused(
-                                    violation.into(),
-                                ))
+                                ConversationError::Refused(InputRefusal::Image(violation.into()))
                             })?;
                     }
                 }
@@ -1123,23 +1104,18 @@ impl ConversationService {
             // A saved request owns its admission budget after model changes.
             // The incoming message is replaced below so SDK recovery still
             // checks content, actor, initiation and operation conflicts.
-            let request = if let Some(original) = original {
-                original
+            let answer_tokens = if known {
+                None
             } else {
                 // ACP owns hidden context/tokenization. Fresh submissions
                 // conservatively reserve the verified effective context budget.
                 let capabilities = live.agent.capabilities();
                 let limits = capabilities.limits();
                 let reserved = service.reserved_for_submission(&id, &live).await?;
-                let input = limits
+                limits
                     .input_beside(reserved)
                     .ok_or(ConversationError::InvalidInput)?;
-                ExecutionRequest {
-                    execution_id: execution.clone(),
-                    user_message: message.clone(),
-                    estimated_input_tokens: input.into(),
-                    reserved_output_tokens: reserved,
-                }
+                Some(reserved)
             };
             let fresh_grant = if fresh {
                 match initiation.initiator() {
@@ -1260,19 +1236,19 @@ impl ConversationService {
                 .take()
                 .filter(|(from, _)| std::sync::Weak::ptr_eq(from, &Arc::downgrade(&live)))
                 .map(|(_, took)| took);
-            let contexts = match known {
-                true => request.user_message.app_model_context().to_vec(),
-                false if idle && !writer.is_internal() => {
+            let contexts = match &original {
+                Some(saved) => saved.app_model_context().to_vec(),
+                None if idle && !writer.is_internal() => {
                     let took = offered_before.unwrap_or_else(|| live.app_reviews.take_held());
                     let contexts = took.contexts();
                     taken = Some(took);
                     contexts
                 }
-                false => Vec::new(),
+                None => Vec::new(),
             };
-            let project_rules = match known {
-                true => request.user_message.project_rules().to_vec(),
-                false => service.confirmed_project_rule_contexts(&id).await?,
+            let project_rules = match &original {
+                Some(saved) => saved.project_rules().to_vec(),
+                None => service.confirmed_project_rule_contexts(&id).await?,
             };
             let message = message
                 .sent_by(writer.sender())
@@ -1287,10 +1263,6 @@ impl ConversationService {
                     writer.offers_remember() && matches!(initiation.initiator(), Initiator::Owner),
                 );
             }
-            let request = ExecutionRequest {
-                user_message: message.clone(),
-                ..request
-            };
             // Marked before the agent is asked, so a restart from here on
             // finds this conversation and resumes the turn (`resumption`).
             service.mark_unfinished(&id).await?;
@@ -1308,20 +1280,20 @@ impl ConversationService {
             let settler_principal =
                 settler_principal_for(message.sender(), &actor, initiation.initiator())
                     .map(str::to_owned);
-            let mut submitter = Submitter::new(actor, initiation).with_host_facts(host_facts);
-            if let Some(notice) = on_admission {
-                submitter = submitter.when_admitted(notice);
-            }
-            if let Some(mode) = required_mode {
-                submitter = submitter.with_approval_mode(mode);
-            }
+            let mut turn = HostTurn {
+                facts: host_facts,
+                notes: notes.unwrap_or_default(),
+                answer_tokens,
+                admitted: on_admission,
+                ..HostTurn::new(initiation)
+            };
             if matches!(mode, SubmissionMode::Steer)
                 && live.agent.operation_capabilities().native_steering()
             {
                 if let (Some(hold), Some((grants, receiver, revision))) =
                     (revision_hold.take(), saved_grant)
                 {
-                    submitter = submitter.with_after_save(Arc::new(ConfirmSavedGrant {
+                    turn.check = Some(Arc::new(ConfirmSavedGrant {
                         hold: std::sync::Mutex::new(Some(hold)),
                         grants,
                         id: id.clone(),
@@ -1329,43 +1301,26 @@ impl ConversationService {
                         revision,
                     }));
                 } else if let Some(writes) = answer_writes.take() {
-                    submitter = submitter.with_after_save(Arc::new(ReleaseAnswer(
-                        std::sync::Mutex::new(Some(writes)),
-                    )));
+                    turn.check = Some(Arc::new(ReleaseAnswer(std::sync::Mutex::new(Some(writes)))));
                 }
             }
-            let delivery = match (mode, notes) {
-                (SubmissionMode::Queue, Some(candidates)) => live
-                    .agent
-                    .enqueue_with_notes(request, submitter, candidates)
-                    .await
-                    .map(SubmissionDelivery::Queued),
-                (SubmissionMode::Queue, None) => live
-                    .agent
-                    .enqueue(request, submitter)
-                    .await
-                    .map(SubmissionDelivery::Queued),
-                (SubmissionMode::Steer, _)
-                    if !live.agent.operation_capabilities().native_steering() =>
-                {
-                    live.agent
-                        .enqueue_steering(request, submitter)
-                        .await
-                        .map(SubmissionDelivery::Queued)
+            let mut sent = NewTurn::built(message.clone())
+                .id(execution.as_str())
+                .host(turn);
+            if let Some(mode) = required_mode {
+                sent = sent.approval_mode(mode);
+            }
+            let agent = live.handle.acting_as(actor.into());
+            let given = match mode {
+                SubmissionMode::Queue => agent.send(sent).await.map(Steered::Waits),
+                SubmissionMode::Steer => agent.steer(sent).await,
+            };
+            let delivery = match given {
+                Err(SendError::Unrecorded { turn, missing }) => {
+                    Ok((Steered::Waits(turn), Some(missing)))
                 }
-                (SubmissionMode::Steer, _) => {
-                    live.agent
-                        .steer(request, submitter)
-                        .await
-                        .map(|delivery| match delivery {
-                            SteeringDelivery::Queued(receipt) => {
-                                SubmissionDelivery::Queued(receipt)
-                            }
-                            SteeringDelivery::Injected { evidence, .. } => {
-                                SubmissionDelivery::Injected { evidence }
-                            }
-                        })
-                }
+                Err(error) => Err(ConversationError::from(error)),
+                Ok(steered) => Ok((steered, None)),
             };
             // Enqueue kept the permit through the save and through starting
             // the runner, and drops it here, before the turn is watched. A
@@ -1388,19 +1343,13 @@ impl ConversationService {
             // (`c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carried`,
             // `c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_carried`).
             // Unresolved: it follows the message, whose record covers it.
-            let delivery = delivery.map_err(|error| match error {
-                AgentError::RefusedAfterSave => ConversationError::RevokedAfterSave,
-                AgentError::AfterSaveUnavailable => ConversationError::UnavailableAfterSave,
-                AgentError::ApprovalModeChanged => ConversationError::ApprovalModeNotApplied,
-                other => ConversationError::Agent(other),
-            });
             // Refused for now, to be offered again: what it took goes with
             // the next offer (`a_message_offered_again_carries_the_contexts_it_took`).
-            let again = matches!(
-                delivery,
-                Err(ConversationError::ApprovalModeNotApplied
-                    | ConversationError::Agent(AgentError::Closed))
-            ) && !writer.opens_nothing()
+            let again = match &delivery {
+                Err(ConversationError::ApprovalModeNotApplied | ConversationError::Closed) => true,
+                Err(ConversationError::Send(error)) => matches!(**error, SendError::CutOff),
+                _ => false,
+            } && !writer.opens_nothing()
                 && !owner.stopping.load(Ordering::SeqCst);
             if let Some(unadmitted) = unadmitted.take() {
                 unadmitted.answered(delivery.as_ref().map(|_| ()), again);
@@ -1414,7 +1363,7 @@ impl ConversationService {
                     }
                 }
             }
-            let delivery = match delivery {
+            let (steered, unrecorded) = match delivery {
                 Err(error) if again => return Err(Halt::Again(error)),
                 delivery => delivery?,
             };
@@ -1436,37 +1385,23 @@ impl ConversationService {
                     )
                     .await;
             }
-            match delivery {
-                SubmissionDelivery::Queued(receipt) => {
-                    let evidence_error = match receipt.evidence() {
-                        AdmissionEvidence::Acknowledged => None,
-                        AdmissionEvidence::Failed(failure) => {
-                            Some(admission_evidence_error(failure))
-                        }
-                    };
-                    let settled = service.watch_receipt(&id, live, receipt, !known).await;
-                    if let Some(error) = evidence_error {
-                        return Err(error.into());
+            let disposition = match steered {
+                Steered::Joined(_) => ConversationDisposition::Injected,
+                Steered::Waits(turn) => {
+                    if service.watch_turn(&id, live, turn, !known).await {
+                        ConversationDisposition::Settled
+                    } else {
+                        ConversationDisposition::Queued
                     }
-                    Ok(SubmissionReceipt {
-                        execution_id,
-                        disposition: if settled {
-                            ConversationDisposition::Settled
-                        } else {
-                            ConversationDisposition::Queued
-                        },
-                    })
                 }
-                SubmissionDelivery::Injected { evidence, .. } => {
-                    if let SteeringEvidence::Failed(failure) = &evidence {
-                        return Err(admission_evidence_error(failure).into());
-                    }
-                    Ok(SubmissionReceipt {
-                        execution_id,
-                        disposition: ConversationDisposition::Injected,
-                    })
-                }
+            };
+            if let Some(missing) = unrecorded {
+                return Err(ConversationError::AdmissionEvidence(missing).into());
             }
+            Ok(SubmissionReceipt {
+                execution_id,
+                disposition,
+            })
         };
         let outcome = async move {
             let submitted: Result<SubmissionReceipt, Halt> = submission.await;
@@ -1493,18 +1428,15 @@ impl ConversationService {
     /// `new_submission` is false for a retry of a submission the agent already
     /// had. One found already settled then says nothing new, so neither its
     /// reply nor its sign-in outcome is reported as if it had just happened.
-    pub(in crate::application::service) async fn watch_receipt(
+    pub(in crate::application::service) async fn watch_turn(
         &self,
         conversation: &ConversationId,
         live: Arc<LiveConversation>,
-        receipt: QueueAdmission,
+        turn: Turn,
         new_submission: bool,
     ) -> bool {
-        let id = receipt.id().as_str().to_owned();
-        let mut completion = Box::pin(receipt.wait());
-        // Inspect the actual SDK receipt, not a second admission ledger. A retry
-        // can already be settled; dropping this wait never cancels SDK work.
-        if let Some(_result) = completion.as_mut().now_or_never() {
+        let id = turn.run().to_owned();
+        if turn.result().now_or_never().is_some() {
             self.turns_ended(conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
             if new_submission {
@@ -1523,7 +1455,8 @@ impl ConversationService {
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
             }
-            self.surface_after_screen_turn(conversation, &id).await;
+            self.surface_after_screen_turn(conversation, turn.id())
+                .await;
             return true;
         }
         if !live.watched.lock().await.insert(id.clone()) {
@@ -1532,9 +1465,7 @@ impl ConversationService {
         let service = self.clone();
         let conversation = conversation.clone();
         tokio::spawn(async move {
-            let _result = completion.await;
-            // The SDK receipt follows final settlement, unlike invocation hooks.
-            // Wake reports before summaries or resumption can wait on other work.
+            let _result = turn.result().await;
             service.turns_ended(&conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
             service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
@@ -1547,7 +1478,9 @@ impl ConversationService {
             if let Some(reply) = reply {
                 service.summarize_reply(&conversation, &reply).await;
             }
-            service.surface_after_screen_turn(&conversation, &id).await;
+            service
+                .surface_after_screen_turn(&conversation, turn.id())
+                .await;
         });
         false
     }

@@ -1,40 +1,23 @@
-use super::super::{
-    supervised, ConversationCaller, ConversationService, LiveConversation, QuestionChoiceInput,
-};
+use super::super::{supervised, ConversationCaller, ConversationService, QuestionChoiceInput};
 use crate::application::app_reviews::{ReviewAnswer, ReviewAnswerer};
-use crate::application::{AskedOf, ConversationError};
+use crate::application::ConversationError;
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation, Initiator};
 use nessa_agent_domain::agent_execution::permissions::{
-    CustomPermissionCancellationReason, PermissionCancellationReason, PermissionId,
+    CustomPermissionCancellationReason, PendingQuestion, PendingReview, PermissionId,
     PermissionOptionId,
 };
 use nessa_agent_domain::agent_execution::questions::{QuestionChoice, QuestionId};
-use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_engine::handles::{Question, ReviewError};
 use nessa_agent_ports::agent_execution::permissions::{
-    is_remember_option, ActionContext, ApprovalAttribution, ApprovalBasis, PermissionAnswer,
-    PermissionCaller, PermissionCancellationRequest, QuestionAnswer,
+    is_remember_option, ActionContext, PermissionCaller,
 };
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::{agent_question, agent_review};
 use nessa_session_view::view::{ConversationPermission, ConversationQuestion};
 
-async fn answer_asked(
-    id: &ConversationId,
-    live: &LiveConversation,
-    asked: &AskedOf,
-    answer: QuestionAnswer,
-) -> Result<(), ConversationError> {
-    if asked.conversation() != id {
-        return Err(ConversationError::NotFound);
-    }
-    live.agent
-        .answer_question(answer)
-        .await
-        .map_err(|error| match error {
-            AgentError::StalePermission => error.into(),
-            _ => ConversationError::Unavailable,
-        })
+fn stale() -> ConversationError {
+    ConversationError::Review(ReviewError::NotWaiting)
 }
 
 /// The range of `shown`'s UTF-8 JSON from `offset`, at most `max_bytes`,
@@ -125,22 +108,25 @@ impl ConversationService {
                 .live_asked_of(&id, &live, &execution_id, &caller)
                 .await?
                 .ok_or(ConversationError::NotFound)?;
-            // Only the question the person was shown: one asked again under
-            // the same identities has a key of its own, and the agent that
-            // holds it refuses another as stale.
-            answer_asked(
-                &id,
-                &live,
-                &asked,
-                QuestionAnswer {
-                    key: Some(key),
-                    actor,
-                    execution_id,
-                    id: question_id,
-                    choices,
-                },
-            )
-            .await
+            if asked.conversation() != &id {
+                return Err(ConversationError::NotFound);
+            }
+            let shown = |pending: &PendingQuestion| {
+                pending.key() == key
+                    && pending.execution_id == execution_id
+                    && pending.id == question_id
+            };
+            let question = live.question(shown).ok_or_else(stale)?;
+            let reviews = live.handle.acting_as(actor.into()).reviews();
+            let answered = match choices {
+                Some(choices) => reviews.answer(&question, choices).await,
+                None => reviews.decline(&question).await,
+            };
+            answered.map_err(|error| match error {
+                ReviewError::NotWaiting => stale(),
+                ReviewError::Invalid(_) => ConversationError::InvalidInput,
+                _ => ConversationError::Unavailable,
+            })
         })
         .await
     }
@@ -225,35 +211,29 @@ impl ConversationService {
                 .answer(&execution, &permission, &review, &option, answered_by)
             {
                 ReviewAnswer::Ended => return Ok(()),
-                ReviewAnswer::Stale => return Err(AgentError::StalePermission.into()),
+                ReviewAnswer::Stale => return Err(stale()),
                 ReviewAnswer::NotAnAppReview => {}
             }
-            // Only the review the person was shown: the agent refuses another
-            // key as stale, and whatever waits under these identities waits on.
-            let answer = live
-                .agent
-                .answer_permission(PermissionAnswer {
-                    key: Some(review),
-                    attribution: ApprovalAttribution::new(actor, ApprovalBasis::Explicit),
-                    execution_id,
-                    id: permission_id,
-                    option_id,
-                })
-                .await;
+            let shown = |pending: &PendingReview| {
+                pending.content.key() == review
+                    && pending.execution_id == execution_id
+                    && pending.id == permission_id
+            };
+            let answer = match live.permission(shown) {
+                Some(asked) => {
+                    let reviews = live.handle.acting_as(actor.into()).reviews();
+                    reviews.choose(&asked, &option_id).await
+                }
+                None => Err(ReviewError::NotWaiting),
+            };
             // Permission selection changes live authority without an execution
             // event. A consumed failure must wake readers just like success.
             service.inner.live_changes.publish(&id);
-            answer.map(|_| ()).map_err(|failure| {
-                let (error, selection) = failure.into_parts();
-                ConversationError::PermissionAnswer { error, selection }
-            })
+            answer.map_err(ConversationError::PermissionAnswer)
         })
         .await
     }
 
-    /// The waiting review a view lists under `review`, with all it shows,
-    /// from its live owner: the app review store, or the agent's live
-    /// invocation. `StalePermission` once nothing live holds it.
     pub async fn waiting_review(
         &self,
         id: ConversationId,
@@ -261,19 +241,14 @@ impl ConversationService {
         review: &str,
     ) -> Result<ConversationPermission, ConversationError> {
         let _admission = self.admit().await?;
-        let stale = || ConversationError::from(AgentError::StalePermission);
         let Some(live) = self.live_now(&id, &caller).await? else {
             return Err(stale());
         };
         if let Some(shown) = live.app_reviews.review(review) {
             return Ok(shown);
         }
-        live.agent
-            .pending_reviews()
-            .unwrap_or_default()
-            .iter()
-            .find(|pending| pending.content.key() == review)
-            .and_then(agent_review)
+        live.permission(|pending| pending.content.key() == review)
+            .and_then(|asked| asked.waits().and_then(agent_review))
             .ok_or_else(stale)
     }
 
@@ -289,9 +264,6 @@ impl ConversationService {
         range_of(&shown, offset, max_bytes)
     }
 
-    /// The waiting question a view lists under `question`, with all it
-    /// asks, from the agent's live invocation. `StalePermission` once
-    /// nothing live holds it.
     pub async fn waiting_question(
         &self,
         id: ConversationId,
@@ -299,17 +271,11 @@ impl ConversationService {
         question: &str,
     ) -> Result<ConversationQuestion, ConversationError> {
         let _admission = self.admit().await?;
-        let stale = || ConversationError::from(AgentError::StalePermission);
         let Some(live) = self.live_now(&id, &caller).await? else {
             return Err(stale());
         };
-        let pending = live
-            .agent
-            .pending_questions()
-            .unwrap_or_default()
-            .into_iter()
-            .find(|pending| pending.key() == question)
-            .ok_or_else(stale)?;
+        let asked = live.question(|pending| pending.key() == question);
+        let pending = asked.as_ref().and_then(Question::waits).ok_or_else(stale)?;
         if self
             .live_asked_of(&id, &live, &pending.execution_id, &caller)
             .await?
@@ -317,7 +283,7 @@ impl ConversationService {
         {
             return Err(stale());
         }
-        Ok(agent_question(&pending))
+        Ok(agent_question(pending))
     }
 
     pub async fn question_review(
@@ -367,7 +333,7 @@ impl ConversationService {
             if reason.len() > 1024 {
                 return Err(ConversationError::InvalidInput);
             }
-            let reason = CustomPermissionCancellationReason::new("gateway_request", reason)
+            CustomPermissionCancellationReason::new("withdrawn", reason.as_str())
                 .map_err(|_| ConversationError::InvalidInput)?;
             let execution_id =
                 ExecutionId::new(&execution).map_err(|_| ConversationError::InvalidInput)?;
@@ -386,20 +352,18 @@ impl ConversationService {
                 .cancel(&execution, &permission, &review, answered_by)
             {
                 ReviewAnswer::Ended => return Ok(()),
-                ReviewAnswer::Stale => return Err(AgentError::StalePermission.into()),
+                ReviewAnswer::Stale => return Err(stale()),
                 ReviewAnswer::NotAnAppReview => {}
             }
-            let _cancellation = live
-                .agent
-                .cancel_permission(PermissionCancellationRequest {
-                    key: Some(review),
-                    execution_id,
-                    id: permission_id,
-                    reason: PermissionCancellationReason::custom(reason),
-                    actor,
-                })
-                .await?;
-            Ok(())
+            let shown = |pending: &PendingReview| {
+                pending.content.key() == review
+                    && pending.execution_id == execution_id
+                    && pending.id == permission_id
+            };
+            let asked = live.permission(shown).ok_or_else(stale)?;
+            let reviews = live.handle.acting_as(actor.into()).reviews();
+            let withdrawn = reviews.withdraw(&asked, reason).await;
+            withdrawn.map_err(ConversationError::Review)
         })
         .await
     }

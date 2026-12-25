@@ -376,7 +376,7 @@ impl ConversationService {
         };
         let mut turns = HashMap::new();
         for (id, live) in live {
-            let pending = live.agent.pending_questions().unwrap_or_default();
+            let pending = live.questions();
             let turn = live
                 .agent
                 .session_manager()

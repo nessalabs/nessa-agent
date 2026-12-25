@@ -1,7 +1,4 @@
-use nessa_agent_ports::agent_execution::agents::{
-    AgentError, AttachmentFailureCode, AttachmentPhase,
-};
-use nessa_conversation::application::{error_code, ConversationError, McpAppError};
+use nessa_conversation::application::{agent_exit, error_code, ConversationError, McpAppError};
 use nessa_gateway_frame::Refused;
 use nessa_product_codecs::mcp_apps::remote_details;
 use nessa_product_values::shapes::SessionErrorCode as Code;
@@ -27,26 +24,13 @@ impl ChatFailed {
                 }
                 _ => None,
             },
-            exit: agent_exit(cause),
+            exit: agent_exit(cause).map(|exit| SessionAgentExit {
+                code: exit.code.map(i64::from),
+                signal: exit.signal.and_then(|signal| u64::try_from(signal).ok()),
+            }),
             nothing_happened,
         }
     }
-}
-
-fn agent_exit(cause: &ConversationError) -> Option<SessionAgentExit> {
-    let ConversationError::Agent(
-        AgentError::AgentExited(exit)
-        | AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-            AttachmentFailureCode::AgentExited(exit),
-        )),
-    ) = cause
-    else {
-        return None;
-    };
-    Some(SessionAgentExit {
-        code: exit.code.map(i64::from),
-        signal: exit.signal.and_then(|signal| u64::try_from(signal).ok()),
-    })
 }
 
 pub(crate) trait Told: Sized {

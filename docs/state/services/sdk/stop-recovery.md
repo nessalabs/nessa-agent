@@ -8,7 +8,7 @@ summary: "A restarted source with no ending and no live process is given the
   without successors; owed work admits a successor only if no persisted decline
   won first."
 parent: sdk
-sourceRevision: "467b78273f190ec5d245c609b6dec24aa0e2c687"
+sourceRevision: "0ce66753559e86dab308f13d8337228ba79103e5"
 sources:
   - crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs
   - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
@@ -24,9 +24,9 @@ model:
   config: tla/services/sdk/StopRecovery.cfg
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "467b78273f190ec5d245c609b6dec24aa0e2c687"
+  sourceRevision: "0ce66753559e86dab308f13d8337228ba79103e5"
   checker: tlc-1.7.4
-  date: 2026-12-24T21:52:41.877Z
+  date: 2026-12-25T01:21:17.808Z
   config: tla/services/sdk/StopRecovery.cfg
   modelDigest: aa346b2f31c5b9af7beceda338862967b15c037214ff5f15fadf561a81937d23
   states: 165
@@ -55,7 +55,7 @@ A turn's outcome is saved in steps: the agent's report and last event, the resul
 | Only that the turn was cut, by a cancelled or closed report or a cancelled last event, which does not say who asked for it | Cancelled, `Interrupted` | Yes |
 | None of these | Cancelled, `Interrupted` | Yes |
 
-The host calls `Agent::settle_finished_turns` each time it opens a session, before it asks what is owed. It saves the missing result that the report and last event give, then the ending, of each turn that does not go on: one the agent had finished, one a policy had stopped, and one whose failure no retry can fix or that a later message left behind. `owed_turns` answers the turns that go on, and `resume_turn` saves what is missing, the failed result and its ending too, before a successor is admitted. A captured person's Stop or session close whose ending is missing gets that ending too, from the same call, or from a resume or decline that comes first and admits nothing. They do not append NotResumed after a final captured stop. A second restart finds the source settled.
+The host calls `agent.recovery().settle()` each time it opens a session, before it asks what is owed. It saves the missing result that the report and last event give, then the ending, of each turn that does not go on: one the agent had finished, one a policy had stopped, and one whose failure no retry can fix or that a later message left behind. `recovery().list()` answers the messages that go on, and `resume` saves what is missing, the failed result and its ending too, before a successor is admitted. A captured person's Stop or session close whose ending is missing gets that ending too, from the same call, or from a resume or decline that comes first and admits nothing. They do not append NotResumed after a final captured stop. A second restart finds the source settled.
 
 Two rarer cases end the same way as in the running agent (EMBED-033 of the [agent API plan](../../../../design/features/agents/agent-api.md)). When a turn hit a usage limit and the process died before it stopped the turns waiting behind it, those are held and get the ending Cancelled, `RunnerStopped`. And a turn whose start failed before it was dispatched, with that result saved and no ending, gets the ending Settled, `DispatchFailed`.
 
@@ -74,7 +74,7 @@ stateDiagram-v2
     Done --> Done: Later restart / no successor
 ```
 
-A confirmed gateway Stop command receipt is reconciled by its own gateway owner. This SDK model starts with the captured invocation cause and does not infer it from a command receipt or prove physical provider rollback.
+A stop that is confirmed to a person is saved in the session before the answer, so opening the session finishes it. The gateway keeps no second way of doing that. While a stop's answer is unconfirmed the gateway does not resume the message. This SDK model starts with the captured invocation cause and does not infer it from a command receipt or prove physical provider rollback.
 
 ## Model coverage
 
@@ -84,4 +84,4 @@ Cause classifications are fixed inputs, and an outcome of which nothing was save
 
 ## Source reconciliation
 
-Reviewed the owning source and regression assertions at `467b78273f190ec5d245c609b6dec24aa0e2c687`. The engine and conversation tests ran at that commit, and TURN-020's three stories killed a real gateway between the saves. The checkpoint covers this page's narrow complete owner narrative; it does not recertify other SDK pages.
+Reviewed the owning source and regression assertions at `0ce66753559e86dab308f13d8337228ba79103e5`. The engine and conversation tests ran at that commit, and TURN-020's three stories killed a real gateway between the saves. The checkpoint covers this page's narrow complete owner narrative; it does not recertify other SDK pages.

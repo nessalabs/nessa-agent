@@ -15,6 +15,7 @@ use crate::conversation_test_support::{
 };
 use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
 use nessa_agent_domain::agent_execution::tools::{McpTool, ToolCallId};
+use nessa_agent_engine::handles::StartFault;
 use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
 use nessa_agent_ports::agent_execution::commands::{
     CreationFailure, CreationStorage, MutationOutcome,
@@ -2594,14 +2595,10 @@ async fn spec_sessarea_016_a_start_fresh_that_stopped_the_agent_and_opened_none_
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
-    use nessa_agent_ports::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new();
     let id = fixture.create().await;
     resume_refused(&fixture, &id).await;
-    let refused = AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
-        AttachmentFailureCode::ContextNotRestored,
-    ));
     let submit = |action: &'static str| {
         fixture.service.submit(
             id.clone(),
@@ -2617,7 +2614,7 @@ async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
     };
     let opens = fixture.claude.open_calls.load(Ordering::SeqCst);
     match tokio::time::timeout(BOUND, submit("third")).await.unwrap() {
-        Err(ConversationError::Agent(error)) => assert_eq!(error, refused),
+        Err(ConversationError::Start(StartFault::ContextNotRestored { .. })) => {}
         other => panic!("a message after a refused resume is refused: {other:?}"),
     }
     assert_eq!(

@@ -39,6 +39,7 @@ pub(crate) struct OwedMessage {
 /// The run that goes on with a message.
 pub(crate) struct NextRun {
     pub message: ExecutionId,
+    pub run: ExecutionId,
     pub feed: Arc<TurnFeed>,
     pub result: watch::Receiver<Settlement>,
     /// What went wrong with a record of it. It runs all the same.
@@ -151,10 +152,10 @@ impl Agent {
         if self.stopped().is_some() {
             return Err(RecoveryFailure::Failed(AgentError::Closed));
         }
-        let feed = Resumption::of(&run).successor().map(|next| {
-            let feed = self.follow(next);
+        let next = Resumption::of(&run).successor().map(|next| {
+            let feed = self.follow(next.clone());
             feed.began_late();
-            feed
+            (next, feed)
         });
         let resumed = self.resume_in(scheduler, &turn, actor, mode).await;
         let (admission, unaudited) = match resumed.map_err(RecoveryFailure::Failed)? {
@@ -173,9 +174,11 @@ impl Agent {
                 _ => Some(AgentError::AuditFailure),
             },
         };
+        let (run, feed) = next.expect("a message that goes on has a next run");
         Ok(NextRun {
             message,
-            feed: feed.expect("a message that goes on has a next run"),
+            run,
+            feed,
             result,
             unrecorded: unsaved.or(unaudited.map(|_| AgentError::AuditFailure)),
         })

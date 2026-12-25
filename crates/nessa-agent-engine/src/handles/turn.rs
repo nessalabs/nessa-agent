@@ -32,10 +32,16 @@ use uuid::Uuid;
 #[derive(Clone, Debug)]
 pub struct NewTurn {
     pub(super) id: String,
-    text: String,
+    says: Says,
     files: Vec<String>,
     pub(super) mode: Option<ApprovalMode>,
     pub(super) host: HostTurn,
+}
+
+#[derive(Clone, Debug)]
+enum Says {
+    Text(String),
+    Built(Box<UserMessage>),
 }
 
 /// What only a host that serves many people says about a message, such as our own
@@ -50,6 +56,9 @@ pub struct HostTurn {
     /// Which notes that were left in the session the turn may take, and which not any
     /// more. A turn that waits behind another takes none.
     pub notes: NoteCandidates,
+    /// How much of the model's window is kept free for its answer, or `None` for the most
+    /// that the model answers.
+    pub answer_tokens: Option<u32>,
     /// Told once when [`Agent::send`](super::Agent::send) has queued the message, before
     /// it runs.
     pub admitted: Option<Arc<dyn AdmissionNotice>>,
@@ -66,6 +75,7 @@ impl HostTurn {
             started_by,
             facts: None,
             notes: NoteCandidates::default(),
+            answer_tokens: None,
             admitted: None,
             check: None,
         }
@@ -85,10 +95,19 @@ impl NewTurn {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             id: Uuid::new_v4().to_string(),
-            text: text.into(),
+            says: Says::Text(text.into()),
             files: Vec::new(),
             mode: None,
             host: HostTurn::new(Initiation::owner()),
+        }
+    }
+
+    /// For a host only: a message that it built, with images, for example, or with a word
+    /// on who sent it.
+    pub fn built(message: UserMessage) -> Self {
+        Self {
+            says: Says::Built(Box::new(message)),
+            ..Self::new("")
         }
     }
 
@@ -101,7 +120,8 @@ impl NewTurn {
     }
 
     /// Point the agent at the file at this absolute path. The agent opens it by itself,
-    /// so it has to be allowed to. With a file the text may be empty.
+    /// so it has to be allowed to. With a file the text may be empty. A [`NewTurn::built`]
+    /// message has its own files.
     #[must_use]
     pub fn file(mut self, path: impl Into<String>) -> Self {
         self.files.push(path.into());
@@ -124,10 +144,14 @@ impl NewTurn {
     }
 
     pub(super) fn message(&self) -> Result<UserMessage, ExecutionError> {
+        let text = match &self.says {
+            Says::Built(message) => return Ok((**message).clone()),
+            Says::Text(text) => text,
+        };
         let files = self.files.iter().cloned().map(LinkedFile::new);
         let files = files.collect::<Result<Vec<_>, _>>()?;
-        let bare = self.text.is_empty() && !files.is_empty();
-        let text = (!bare).then(|| PromptText::new(self.text.clone()));
+        let bare = text.is_empty() && !files.is_empty();
+        let text = (!bare).then(|| PromptText::new(text.clone()));
         UserMessage::new(text.transpose()?, Vec::new(), files, Vec::new())
     }
 }
@@ -247,6 +271,7 @@ impl TurnEvent {
 /// [`Agent`](super::Agent) while its reviews may need an answer.
 pub struct Turn {
     id: ExecutionId,
+    run: ExecutionId,
     engine: WeakAgent,
     actor: Arc<Actor>,
     session: SessionId,
@@ -266,6 +291,7 @@ impl fmt::Debug for Turn {
 impl Turn {
     pub(super) fn new(
         id: ExecutionId,
+        run: ExecutionId,
         engine: &Engine,
         actor: Arc<Actor>,
         feed: Arc<TurnFeed>,
@@ -273,6 +299,7 @@ impl Turn {
     ) -> Self {
         Self {
             id,
+            run,
             engine: engine.downgrade(),
             actor,
             session: engine.session_manager().id().clone(),
@@ -286,6 +313,12 @@ impl Turn {
     /// every turn that the message goes on in.
     pub fn id(&self) -> &str {
         self.id.as_str()
+    }
+
+    /// The id that the session's records have for this run of the message, for a host that
+    /// reads them.
+    pub fn run(&self) -> &str {
+        self.run.as_str()
     }
 
     /// The next event, or `None` once the turn has ended and every event was

@@ -14,13 +14,12 @@
 use super::super::sending::mutation::{ensure_live, stop_binding, StopTarget};
 use super::super::{
     conversation_session, ConversationCaller, ConversationError, ConversationId,
-    ConversationService, LiveConversation,
+    ConversationService,
 };
 use crate::timer::clock;
 use nessa_agent_domain::agent_execution::subagents::{
     LifetimeState, OwnershipSnapshot, MAX_READ_PAGE,
 };
-use nessa_agent_engine::agent_execution::agents::OwedTurn;
 use nessa_agent_engine::agent_execution::commands::MutationCoordinator;
 use nessa_agent_ports::agent_execution::agents::owed_turn_ids;
 use nessa_agent_ports::agent_execution::commands::{
@@ -547,46 +546,6 @@ impl ConversationService {
                     && target.turn_id().as_str() == execution)
                     .then(|| root.actor().clone())
             }))
-    }
-
-    /// Finish the saved turn history of a Stop the command owner already
-    /// confirmed. Native cancellation can acknowledge before the turn settles;
-    /// a process loss in between must neither resume it nor resend cancel.
-    /// Unconfirmed receipts retain their existing uncertainty.
-    pub(in crate::application::service) async fn finish_confirmed_stop(
-        &self,
-        id: &ConversationId,
-        live: &LiveConversation,
-        turn: &OwedTurn,
-        caller: &ConversationCaller,
-    ) -> Result<bool, ConversationError> {
-        let captured = self.captured_stops(caller).await?;
-        let receipts = self.ordered_mutations(caller).await?;
-        for (root, target) in captured {
-            if target.target() != &conversation_session(id)
-                || target.turn_id() != turn.execution_id()
-            {
-                continue;
-            }
-            let receipt = receipts
-                .iter()
-                .find(|receipt| receipt.binding() == &target)
-                .ok_or(ConversationError::Unavailable)?;
-            if receipt.stage() == MutationStage::Settled
-                && matches!(
-                    receipt.outcome(),
-                    Some(MutationOutcome::Cancelled | MutationOutcome::Withdrawn)
-                )
-            {
-                live.agent
-                    .decline_turn(turn, root.actor().clone())
-                    .await
-                    .map_err(ConversationError::Agent)?;
-                self.turns_ended(id);
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     pub(in crate::application::service) async fn selected_stop_lookup(

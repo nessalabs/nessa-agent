@@ -4614,7 +4614,10 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     let waker = waker_ref(&wake);
     let mut context = Context::from_waker(&waker);
     let mut recovery = Box::pin(service.resume_owed(&id, live.clone()));
-    assert!(std::future::Future::poll(recovery.as_mut(), &mut context).is_pending());
+    while service.inner.thread_admission.try_lock().is_ok() {
+        assert!(std::future::Future::poll(recovery.as_mut(), &mut context).is_pending());
+        tokio::task::yield_now().await;
+    }
     let recovery_owned_thread_before_delivery = service.inner.thread_admission.try_lock().is_err();
     // Writer FIFO is essential to the reported cycle: queue this writer after
     // recovery's reader and before delivery's reader.

@@ -10,7 +10,7 @@ use crate::application::metadata_target::{load_conversation, validate_target};
 use crate::application::{ConversationError, StopFailure};
 use crate::domain::{Conversation, Creation};
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
-use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_engine::handles::ReviewError;
 use nessa_auth::domain::Owner;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -459,12 +459,12 @@ impl ConversationService {
             return self
                 .live_now(id, caller)
                 .await?
-                .ok_or_else(|| AgentError::StalePermission.into());
+                .ok_or_else(|| ConversationError::Review(ReviewError::NotWaiting));
         }
         match self.resolve_opening(id, caller, false).await {
             Ok((_, live)) => Ok(live),
             Err(Halt::Failed(ConversationError::McpApp(McpAppError::Cancelled))) => {
-                Err(AgentError::StalePermission.into())
+                Err(ConversationError::Review(ReviewError::NotWaiting))
             }
             Err(halt) => Err(halt.into()),
         }

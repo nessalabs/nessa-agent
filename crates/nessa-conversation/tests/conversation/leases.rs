@@ -1983,10 +1983,7 @@ async fn an_unanswered_end_is_asked_again_once_the_environment_accounts_for_it()
     host.lose.send_replace(None);
     tokio::time::timeout(LOADED_SUITE_WAIT, async {
         while let Err(refused) = harness.send("turn-2").await {
-            assert!(
-                matches!(refused, ConversationError::Agent(AgentError::Closed)),
-                "{refused:?}"
-            );
+            assert!(matches!(refused, ConversationError::Closed), "{refused:?}");
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })

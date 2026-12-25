@@ -4,14 +4,17 @@ use crate::application::ConversationModeApplication;
 use crate::application::ConversationModeAuditPhase;
 use crate::application::SubmittedMessage;
 use crate::conversation_test_support::{
-    fixture, mode_agents, mode_fixture, mode_fixture_with_summaries, MemoryRepository,
-    MemorySummaries, ModeReadbackFault, ModeRecordChange, ModeTerminalFault, ProviderFactory,
+    fixture, mode_agents, mode_fixture, mode_fixture_with_storage, mode_fixture_with_summaries,
+    MemoryRepository, MemorySummaries, ModeReadbackFault, ModeRecordChange, ModeTerminalFault,
+    ProviderFactory,
 };
 use crate::domain::Creation;
+use nessa_agent_engine::handles::ReviewError;
 use nessa_agent_ports::agent_execution::permissions::ApprovalBasis;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationModelId;
 use nessa_session_view::view::ConversationApprovalModeChangeStatus;
 use nessa_session_view::view::ConversationView;
@@ -797,7 +800,7 @@ async fn terminal_unconfirmed_cleanup_keeps_admission_closed_until_confirmed_clo
                 SubmissionMode::Queue
             )
             .await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     *provider.close_failure.lock().unwrap() = None;
     service.close(id.clone(), caller()).await.unwrap();
@@ -1117,7 +1120,7 @@ async fn retained_stopping_publication_refuses_current_reads_until_confirmed_cle
             for opening in [ReadOpening::Open, ReadOpening::LiveOnly] {
                 let read = service.read_at(id.clone(), caller(), opening).await;
                 match read {
-                    Err(ConversationError::Agent(AgentError::Closed)) => {}
+                    Err(ConversationError::Closed) => {}
                     Ok((view, _)) if !committed => {
                         assert!(view.approval_mode_change.is_some());
                         assert!(!view.capabilities.queue && !view.capabilities.steer);
@@ -1129,7 +1132,7 @@ async fn retained_stopping_publication_refuses_current_reads_until_confirmed_cle
             }
             let follow_view = current(&service, id.clone(), caller()).await;
             match follow_view {
-                Err(ConversationError::Agent(AgentError::Closed)) => {}
+                Err(ConversationError::Closed) => {}
                 Ok(follow_view) if !committed => {
                     assert!(follow_view.approval_mode_change.is_some());
                     assert!(!follow_view.capabilities.queue && !follow_view.capabilities.steer);
@@ -1143,7 +1146,7 @@ async fn retained_stopping_publication_refuses_current_reads_until_confirmed_cle
                     .unwrap();
                 assert!(matches!(
                     service.read(id.clone(), caller()).await,
-                    Err(ConversationError::Agent(AgentError::Closed))
+                    Err(ConversationError::Closed)
                 ));
             }
             assert_eq!(provider.open_calls.load(Ordering::SeqCst), opens);
@@ -1204,7 +1207,7 @@ async fn a_pending_mode_view_rechecks_its_owner_after_the_title_wait() {
                 .await
                 .unwrap()
                 .unwrap(),
-            Err(ConversationError::Agent(AgentError::Closed))
+            Err(ConversationError::Closed)
         ));
         *provider.close_failure.lock().unwrap() = None;
         service.close(id.clone(), caller()).await.unwrap();
@@ -1249,7 +1252,7 @@ async fn retained_stopping_publication_rechecks_owner_after_summary_wait() {
         release.send(()).unwrap();
         assert!(matches!(
             reading.await.unwrap(),
-            Err(ConversationError::Agent(AgentError::Closed))
+            Err(ConversationError::Closed)
         ));
         *provider.close_failure.lock().unwrap() = None;
         service.stop_active_agents().await.unwrap();
@@ -1664,8 +1667,7 @@ async fn messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode(
         assert!(
             !matches!(
                 sent,
-                Err(ConversationError::ApprovalModeNotApplied
-                    | ConversationError::Agent(AgentError::Closed))
+                Err(ConversationError::ApprovalModeNotApplied | ConversationError::Closed)
             ),
             "message {n} was refused: {sent:?}"
         );
@@ -1880,10 +1882,7 @@ async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
     assert!(
         matches!(
             answered,
-            Err(ConversationError::PermissionAnswer {
-                error: AgentError::StalePermission,
-                ..
-            })
+            Err(ConversationError::PermissionAnswer(ReviewError::NotWaiting))
         ),
         "{answered:?}"
     );
@@ -1900,7 +1899,7 @@ async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
     assert!(
         matches!(
             withdrawn,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ),
         "{withdrawn:?}"
     );
@@ -1935,7 +1934,7 @@ async fn an_answer_to_a_conversation_with_no_agent_live_is_stale_and_opens_nothi
     assert!(
         matches!(
             answered,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ),
         "{answered:?}"
     );
@@ -1952,7 +1951,7 @@ async fn an_answer_to_a_conversation_with_no_agent_live_is_stale_and_opens_nothi
     assert!(
         matches!(
             withdrawn,
-            Err(ConversationError::Agent(AgentError::StalePermission))
+            Err(ConversationError::Review(ReviewError::NotWaiting))
         ),
         "{withdrawn:?}"
     );
@@ -2301,6 +2300,61 @@ async fn raising_to_full_mid_turn_allows_each_waiting_review_once_as_the_modes_a
 }
 
 #[tokio::test]
+async fn a_full_raise_allows_a_review_that_is_still_being_saved() {
+    let (hold, held) = tokio::sync::watch::channel(true);
+    let storage = Arc::new(super::faulty_storage::FaultyStorage {
+        fault: super::faulty_storage::Fault::HoldsReviews { held },
+        inner: Arc::new(InMemoryStorage::new()),
+    });
+    let summaries = Arc::new(MemorySummaries::default());
+    let (service, provider, _, _, _) = mode_fixture_with_storage(summaries, storage);
+    provider.request_permission.store(1, Ordering::SeqCst);
+    provider.answer_succeeds.store(true, Ordering::SeqCst);
+    let (finish, gate) = oneshot::channel();
+    *provider.permission_gate.lock().unwrap() = Some(gate);
+    let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+    let created = service.create(id.clone(), caller(), RequestedConversation::default());
+    created.await.unwrap();
+    let asks = SubmittedMessage {
+        text: "change files".into(),
+        ..SubmittedMessage::default()
+    };
+    let sent = service.submit(
+        id.clone(),
+        caller(),
+        "saving".into(),
+        asks,
+        SubmissionMode::Queue,
+    );
+    sent.await.unwrap();
+    let live = service.resolve(&id, &caller()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while live.permissions().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    let view = service.read(id.clone(), caller()).await.unwrap();
+    assert!(view.permissions.is_empty());
+    let raising = tokio::spawn({
+        let (service, id) = (service.clone(), id.clone());
+        async move {
+            let full = ConversationApprovalMode::Full;
+            service.set_approval_mode(id, caller(), full).await
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(provider.permission_answers.lock().unwrap().is_empty());
+    hold.send(false).unwrap();
+    raising.await.unwrap().unwrap();
+    assert_eq!(provider.permission_answers.lock().unwrap().len(), 1);
+    let _ = finish.send(());
+    drop(live);
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_full_raise_whose_answer_cannot_be_audited_fails_after_trying_every_review() {
     let (service, provider, _, _, _) = mode_fixture();
     let (id, finish) = two_waiting_reviews(&service, &provider).await;
@@ -2316,10 +2370,9 @@ async fn a_full_raise_whose_answer_cannot_be_audited_fails_after_trying_every_re
     let audit_failed = |raised: &Result<ConversationApprovalMode, ConversationError>| {
         matches!(
             raised,
-            Err(ConversationError::PermissionAnswer {
-                error: AgentError::AuditFailure,
-                ..
-            })
+            Err(ConversationError::PermissionAnswer(
+                ReviewError::Unrecorded { .. }
+            ))
         )
     };
     let raised = raise().await;

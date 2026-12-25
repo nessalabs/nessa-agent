@@ -44,12 +44,14 @@ pub use moving::channels::{
 pub use moving::group_owners::{
     ChannelWork, ChannelWorkStore, ChannelWorkStores, OwnerTransferred, TransferredWork,
 };
+use nessa_agent_domain::agent_execution::permissions::{PendingQuestion, PendingReview};
 use nessa_agent_domain::agent_execution::{
     executions::{AgentSource, ExecutionId, Initiation, Initiator, InvocationStage},
     leases::{LeaseCleanup, LeaseEndCause, SandboxProfiles},
     prompts::{McpAppSource, MessageSender},
 };
 use nessa_agent_engine::agent_execution::agents::Agent;
+use nessa_agent_engine::handles::{Agent as Handle, Applied, Permission, Question, Review};
 use nessa_agent_ports::agent_execution::{
     agents::{AgentError, AttachmentFailure, AttachmentFailureCode, AttachmentPhase},
     commands::CreationTaskFault,
@@ -690,8 +692,9 @@ impl Reach {
     /// submission's own task as the agent answers, for what it took.
     fn of_asked(error: &ConversationError) -> Self {
         match error {
-            ConversationError::Agent(AgentError::SubmissionUnresolved) => Self::Unknown,
-            ConversationError::AdmissionEvidence { .. } => Self::Taken,
+            ConversationError::Unresolved => Self::Unknown,
+            ConversationError::Send(error) if error.applied() == Applied::Unknown => Self::Unknown,
+            ConversationError::AdmissionEvidence(_) => Self::Taken,
             // Saved with the turn, then refused or left unchecked before
             // injection. The contexts went with that turn and are lost with
             // it (C13), not dropped unsent.
@@ -963,6 +966,7 @@ type Carried = Arc<std::sync::Mutex<Option<(std::sync::Weak<LiveConversation>, T
 struct LiveConversation {
     background_target: Option<BackgroundTarget>,
     agent: Agent,
+    handle: Handle,
     /// The lease its agent runs under. Every close of the agent goes through
     /// it, so the lease's end is recorded with the close.
     lease: Arc<LiveLease>,
@@ -997,6 +1001,35 @@ enum AttachmentOwner {
     Finished(Result<(), CreationTaskFault>),
 }
 impl LiveConversation {
+    fn opened_reviews(&self) -> Vec<Review> {
+        self.handle.reviews().opened().unwrap_or_default()
+    }
+    fn permissions(&self) -> Vec<Permission> {
+        let opened = self.opened_reviews().into_iter();
+        opened
+            .filter_map(|review| match review {
+                Review::Permission(permission) => Some(permission),
+                _ => None,
+            })
+            .collect()
+    }
+    fn questions(&self) -> Vec<Question> {
+        let opened = self.opened_reviews().into_iter();
+        opened
+            .filter_map(|review| match review {
+                Review::Question(question) => Some(question),
+                _ => None,
+            })
+            .collect()
+    }
+    fn permission(&self, shown: impl Fn(&PendingReview) -> bool) -> Option<Permission> {
+        let mut asked = self.permissions().into_iter();
+        asked.find(|asked| asked.waits().is_some_and(&shown))
+    }
+    fn question(&self, shown: impl Fn(&PendingQuestion) -> bool) -> Option<Question> {
+        let mut asked = self.questions().into_iter();
+        asked.find(|asked| asked.waits().is_some_and(&shown))
+    }
     fn diagnostic_persisted(&self) -> bool {
         self.attachment_failure
             .get()
@@ -1447,19 +1480,13 @@ pub struct QuestionChoiceInput {
     pub own_words: Option<String>,
 }
 
-/// The reviews `agent`'s live invocation waits on, oldest first, as a view
-/// lists them. The live owner says which wait and what each shows; a review
-/// is listed once its request is on record in `snapshot` exactly as it waits
-/// (the SDK admits an answer only to a recorded request), and not if the
-/// owner cannot show it as what it is ([`agent_review`]). An unreadable
-/// owner lists none.
-fn agent_review_entries(
-    agent: &Agent,
+fn recorded_reviews(
+    live: &LiveConversation,
     snapshot: Option<&SessionSnapshot>,
-) -> Vec<ConversationReviewEntry> {
-    let reviews = agent.pending_reviews().unwrap_or_default();
+) -> Vec<Permission> {
+    let mut reviews = live.permissions();
     if reviews.is_empty() {
-        return Vec::new();
+        return reviews;
     }
     let mut recorded = HashMap::new();
     for record in snapshot.map_or(&[][..], |snapshot| &snapshot.invocations[..]) {
@@ -1479,9 +1506,8 @@ fn agent_review_entries(
             }
         }
     }
-    reviews
-        .iter()
-        .filter(|review| {
+    reviews.retain(|asked| {
+        asked.waits().is_some_and(|review| {
             recorded
                 .get(&(&review.execution_id, &review.id))
                 .is_some_and(|(tool, input, options)| {
@@ -1491,6 +1517,17 @@ fn agent_review_entries(
                         && input.arguments_json == review.content.arguments_json()
                 })
         })
+    });
+    reviews
+}
+
+fn agent_review_entries(
+    live: &LiveConversation,
+    snapshot: Option<&SessionSnapshot>,
+) -> Vec<ConversationReviewEntry> {
+    recorded_reviews(live, snapshot)
+        .iter()
+        .filter_map(Permission::waits)
         .filter(|review| agent_review(review).is_some())
         .map(|review| {
             review_entry(
@@ -1508,19 +1545,15 @@ fn agent_review_entries(
 /// SDK admits an answer only to a recorded ask). An unreadable owner lists
 /// none.
 fn agent_question_entries(
-    agent: &Agent,
+    live: &LiveConversation,
     snapshot: Option<&SessionSnapshot>,
     shown: &dyn Fn(Option<&str>) -> bool,
 ) -> Vec<ConversationQuestionEntry> {
-    question_entries(
-        &agent.pending_questions().unwrap_or_default(),
-        snapshot,
-        shown,
-    )
+    question_entries(&live.questions(), snapshot, shown)
 }
 
 fn question_entries(
-    questions: &[nessa_agent_domain::agent_execution::permissions::PendingQuestion],
+    questions: &[Question],
     snapshot: Option<&SessionSnapshot>,
     shown: &dyn Fn(Option<&str>) -> bool,
 ) -> Vec<ConversationQuestionEntry> {
@@ -1540,6 +1573,7 @@ fn question_entries(
     }
     questions
         .iter()
+        .filter_map(Question::waits)
         .filter(|pending| {
             recorded
                 .get(&(&pending.execution_id, &pending.id))

@@ -297,7 +297,7 @@ impl ConversationService {
         };
         let submissions = self.inner.records.mode_changes().lock(id).await;
         let live = waiting.upgrade()?;
-        if !live.agent.owed_turns().await.is_empty() {
+        if !live.handle.recovery().list().await.is_empty() {
             return Some(live);
         }
         if self.marked(id).is_some() {

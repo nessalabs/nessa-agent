@@ -24,6 +24,7 @@ pub struct Recovery {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Owed {
     id: ExecutionId,
+    run: ExecutionId,
     sent_by: String,
     started_by: Initiation,
     ran: bool,
@@ -33,6 +34,12 @@ impl Owed {
     /// The message's id.
     pub fn id(&self) -> &str {
         self.id.as_str()
+    }
+
+    /// The id that the session's records have for its newest run, for a host that reads
+    /// them.
+    pub fn run(&self) -> &str {
+        self.run.as_str()
     }
 
     /// Who sent it: the [`Actor::principal`](super::Actor::principal) of the agent it was
@@ -98,6 +105,7 @@ impl Recovery {
         let owed = self.handle.engine().owed_messages().await.into_iter();
         owed.map(|owed| Owed {
             id: owed.message,
+            run: owed.turn.execution_id().clone(),
             sent_by: owed.turn.submitted_by().principal_id().to_owned(),
             started_by: owed.turn.initiation().clone(),
             ran: owed.ran,
@@ -118,11 +126,12 @@ impl Recovery {
         let resumed = engine.resume_message(id, self.handle.acts(), mode).await;
         let NextRun {
             message,
+            run,
             feed,
             result,
             unrecorded,
         } = resumed.map_err(|failure| errors::recovery_failure(failure, engine.stopped()))?;
-        let turn = self.handle.turn_of(message, feed, result);
+        let turn = self.handle.turn_of(message, run, feed, result);
         match unrecorded {
             None => Ok(turn),
             Some(error) => Err(RecoveryError::Unrecorded {
