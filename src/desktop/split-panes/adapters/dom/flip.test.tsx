@@ -6,9 +6,9 @@
  * at its column's old place and send it twice as far: a column title then
  * swept under the window's controls.
  */
-import { act, useRef, useState } from "react"
+import { act, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { curveOf, FlipScope, flyPane } from "./flip"
 import { marks } from "./marks"
 
@@ -480,47 +480,80 @@ it("samples a cubic-bezier as the browser does, ends included", () => {
   expect(curveOf("cubic-bezier(0, 0, 1, 1)")(0.3)).toBeCloseTo(0.3, 2)
 })
 
-it("moves a region and the pane on it as one, the pane by its own difference", async () => {
+describe("a region", () => {
   const played = new Map<string, Keyframe[]>()
-  Element.prototype.animate = function (this: Element, keyframes) {
-    played.set((this as HTMLElement).dataset.flipId ?? "", keyframes as Keyframe[])
-    return { cancel() {}, finished: new Promise(() => {}) } as unknown as Animation
-  }
   const rect = Element.prototype.getBoundingClientRect
-  Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
-    const left = Number(this.dataset.left ?? 0)
-    return { left, top: 0, width: 1000 - left, height: 400 } as DOMRect
-  }
   const style = globalThis.getComputedStyle
-  globalThis.getComputedStyle = () =>
-    ({ getPropertyValue: () => "300ms" }) as unknown as CSSStyleDeclaration
-  function Page({ open }: { open: boolean }) {
-    const scope = useRef<HTMLDivElement>(null)
-    const left = open ? 240 : 0
-    return (
-      <FlipScope shape="same" columns={String(open)} root={scope}>
-        <div ref={scope}>
-          <div data-flip="region" data-flip-id="page" data-left={left}>
-            <div data-flip-id="content">
-              <article data-flip="pane" data-flip-id="pane" data-left={left} />
+
+  beforeEach(() => {
+    played.clear()
+    Element.prototype.animate = function (this: Element, keyframes) {
+      played.set((this as HTMLElement).dataset.flipId ?? "", keyframes as Keyframe[])
+      return { cancel() {}, finished: new Promise(() => {}) } as unknown as Animation
+    }
+    Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const left = Number(this.dataset.left ?? 0)
+      return { left, top: 0, width: 1000 - left, height: 400 } as DOMRect
+    }
+    globalThis.getComputedStyle = () =>
+      ({
+        marginLeft: "0px",
+        marginTop: "8px",
+        getPropertyValue: () => "300ms",
+      }) as unknown as CSSStyleDeclaration
+  })
+
+  afterEach(() => {
+    Element.prototype.getBoundingClientRect = rect
+    globalThis.getComputedStyle = style
+  })
+
+  async function fold(page: (left: number) => ReactNode) {
+    function Page({ open }: { open: boolean }) {
+      const scope = useRef<HTMLDivElement>(null)
+      const left = open ? 240 : 0
+      return (
+        <FlipScope shape="same" columns={String(open)} root={scope}>
+          <div ref={scope}>
+            <div data-flip="region" data-flip-id="page" data-left={left}>
+              <div data-flip-id="content">{page(left)}</div>
             </div>
           </div>
-        </div>
-      </FlipScope>
-    )
-  }
-  const root = createRoot(host)
-  try {
+        </FlipScope>
+      )
+    }
+    const root = createRoot(host)
     await act(async () => root.render(<Page open />))
     await act(async () => root.render(<Page open={false} />))
+    await act(async () => root.unmount())
+  }
+
+  it("moves with the pane that fills it, the pane by its own difference", async () => {
+    await fold((left) => (
+      <article data-flip="pane" data-flip-id="pane" data-left={left} />
+    ))
     expect(played.get("page")?.[0].transform).toBe("translate(120px, 0px) scale(0.76, 1)")
     expect(played.get("content")?.[0].transform).toBe(`scale(${1 / 0.76}, 1)`)
     expect(played.get("pane")?.[0].transform).toBe("translate(0px, 0px) scale(0.76, 1)")
-  } finally {
-    await act(async () => root.unmount())
-    Element.prototype.getBoundingClientRect = rect
-    globalThis.getComputedStyle = style
-  }
+  })
+
+  it("keeps a pane that stays put in its place while the one beside it moves", async () => {
+    await fold((left) => (
+      <>
+        <article data-flip="pane" data-flip-id="pane" data-left={left} />
+        <article data-flip="pane" data-flip-id="still" data-left={700} />
+      </>
+    ))
+    expect(played.get("still")?.[0].transform).toBe("translate(-120px, 0px) scale(1, 1)")
+  })
+
+  it("takes its room by its edge when no pane in it moves, its contents left alone", async () => {
+    await fold(() => <article data-flip="pane" data-flip-id="still" data-left={700} />)
+    const frames = played.get("page")
+    expect(frames?.[0]).toEqual({ marginLeft: "240px", marginTop: "8px" })
+    expect(frames?.at(-1)).toEqual({ marginLeft: "0px", marginTop: "8px" })
+    expect([...played.keys()]).toEqual(["page"])
+  })
 })
 
 it("holds a folding column's own transition at its start with the flight, then starts both", async () => {
@@ -534,7 +567,12 @@ it("holds a folding column's own transition at its start with the flight, then s
     flights.push(flight)
     return flight as unknown as Animation
   }
-  const slide = { transitionProperty: "transform", playbackRate: 1 }
+  const updateTiming = vi.fn()
+  const slide = {
+    transitionProperty: "transform",
+    playbackRate: 1,
+    effect: { updateTiming },
+  }
   const other = { animationName: "pulse", playbackRate: 1 }
   const style = globalThis.getComputedStyle
   globalThis.getComputedStyle = () =>
@@ -565,6 +603,7 @@ it("holds a folding column's own transition at its start with the flight, then s
     const moving = [...flights, slide]
     expect(flights).toHaveLength(1)
     expect(moving.map((each) => each.playbackRate)).toEqual([0, 0])
+    expect(updateTiming).toHaveBeenCalledWith({ duration: 300 })
     expect(other.playbackRate).toBe(1)
     frames.splice(0).forEach((run) => run(16))
     expect(moving.map((each) => each.playbackRate)).toEqual([0, 0])

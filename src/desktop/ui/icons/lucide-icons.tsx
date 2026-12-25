@@ -238,7 +238,7 @@ export const lucideIcons: DesktopIconFamily = {
   transcriptDetailed: lucide(ListTree),
   transcriptCompact: lucide(AlignLeft),
   picture: lucide(Image),
-  nightScene: lucide(Moon),
+  night: lucide(Moon),
   daylight: lucide(Sun),
   position: lucide(Move),
   rename: lucide(TextCursorInput),

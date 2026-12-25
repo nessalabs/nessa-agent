@@ -71,21 +71,14 @@ dependencies (`dependencies.ts`) and store (`store.ts`) and renders
 `ui/desktop-window.tsx`: the workspace (below) in the layout chosen in
 Settings. A new session's pane
 shows `ui/home.tsx`, its composer wired to that session through `Home`'s
-props: a night scene in text heading one stack
-from the top of the workspace with the greeting and composer (`model/night-scene.ts`, a dim and a lit
-layer of one grid, set one over the other by `ui/night-scene.tsx` as
-decoration hidden from assistive technology; its box's height comes from
-the workspace's height alone, so resizing sideways or sliding a sidebar never
-moves the greeting or composer; laid out once at 10px and scaled by a
-transform around its sill to `nightSceneScale`, filling the box's height
-between 5px and 12px, so resizing never re-lays out its text; its sill always
-28px above the greeting, its faded last rows tucked behind it; cropped around
-its centre sideways, and narrowed in page mode to a faint strip across the top, cropped rather than rescaled, and in windows
-too short to have room for it; a Customize control in the header's corner,
-`ui/header-art.tsx`, swaps the scene for a picture the person chooses, GIFs
+props: a plain header heading one stack from the top of the workspace with the
+greeting and composer, its height coming from the workspace's height alone, so
+resizing sideways or sliding a sidebar never moves the greeting or composer.
+Nessa ships no header art. A Customize control in the header's corner,
+`ui/header-art.tsx`, puts in a picture the person chooses (GIFs
 included, checked by `model/header-image.ts` (images only, up to 25 MB, a
 typed refusal otherwise), remembered in the webview's IndexedDB by
-`adapters/header-image.ts`, and blended in the same way; the picture is
+`adapters/header-image.ts`, and faded into the window at its edges; the picture is
 framed by a focal point and zoom, placed by `placeHeaderImage` so it always
 covers the header, and adjusted in `ui/header-picture.tsx` by dragging,
 scrolling or pinching, the arrow keys and + and −, or its toolbar's zoom
@@ -98,9 +91,8 @@ the colour both vivid and plentiful, the light from above in its hue, the
 light from below from a second hue or an analogous one, neutral for a
 colourless picture, all held within the built-in themes' ranges; the palette
 shows in the Customize menu, and the theme tints the window, over the chosen
-light theme and fading in, unless "Tint app from picture" is turned off; the same picture, or the scene, shows as a quiet, still sliver at the top of each conversation pane — `HeaderSliver`, one decoded file shared by every reader in the window, a GIF moving only in the focused pane — unless Settings › Appearance › Header › "Show picture in conversations" is off), the greeting
-"Working late?", the scene's own
-caption whatever the hour,
+light theme and fading in, unless "Tint app from picture" is turned off; the same picture shows as a quiet, still sliver at the top of each conversation pane — `HeaderSliver`, one decoded file shared by every reader in the window, a GIF moving only in the focused pane — unless Settings › Appearance › Header › "Show picture in conversations" is off), the greeting
+by the hour (`model/greeting.ts`)
 and the composer (`ui/composer.tsx`), which takes text but cannot send, and says so on its send button, until conversations
 are wired in. Beneath the text sit the choices a turn will carry, in one
 row: on the left where and with what — a project chip, which will choose the

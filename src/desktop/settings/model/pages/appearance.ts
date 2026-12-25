@@ -31,7 +31,7 @@ export const appearancePage = {
     {
       id: "header",
       label: "Header",
-      keywords: "picture image scene tint greeting",
+      keywords: "picture image tint greeting",
       settings: [
         {
           id: "tint-from-picture",
@@ -41,7 +41,7 @@ export const appearancePage = {
         {
           id: "picture-in-conversations",
           label: "Show picture in chats",
-          keywords: "image scene sliver pane band",
+          keywords: "image sliver pane band",
         },
         {
           id: "show-greeting",

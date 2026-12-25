@@ -70,6 +70,28 @@ const moved = (a: DOMRect, b: DOMRect) =>
   Math.abs(a.width - b.width) >= 0.5 ||
   Math.abs(a.height - b.height) >= 0.5
 
+function resizeRegion(
+  region: HTMLElement,
+  before: DOMRect,
+  to: DOMRect,
+  duration: number,
+  ease: (t: number) => number,
+): Animation {
+  const style = getComputedStyle(region)
+  const left = Number.parseFloat(style.marginLeft) || 0
+  const top = Number.parseFloat(style.marginTop) || 0
+  return region.animate(
+    Array.from({ length: flightSteps + 1 }, (_, step) => {
+      const rest = 1 - ease(step / flightSteps)
+      return {
+        marginLeft: `${left + (before.left - to.left) * rest}px`,
+        marginTop: `${top + (before.top - to.top) * rest}px`,
+      }
+    }),
+    { duration, easing: "linear" },
+  )
+}
+
 /** A pane where it landed, read with everything else before any flight starts. */
 interface Landed {
   readonly pane: HTMLElement
@@ -197,11 +219,7 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
     if (!before || before.width === 0 || to.width === 0 || !moved(before, to)) return []
     return [{ before, landed: landedAt(region, to) }]
   })
-  const panes: {
-    landed: Landed
-    before: DOMRect
-    carried?: { x: number; y: number }
-  }[] = []
+  const stood: { pane: HTMLElement; before: DOMRect; to: DOMRect }[] = []
   // A pane that was not there before enters from the grid's edge it lands
   // against — by translation alone, painted and at its size throughout.
   const entering: { pane: HTMLElement; dx: number; dy: number }[] = []
@@ -221,19 +239,27 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
       if (dx || dy) entering.push({ pane, dx, dy })
       continue
     }
+    if (before) stood.push({ pane, before, to })
+  }
+  const carriers = regions.filter(({ landed }) =>
+    stood.some(({ pane, before, to }) => landed.pane.contains(pane) && moved(before, to)),
+  )
+  const panes = stood.flatMap(({ pane, before, to }) => {
+    const region = carriers.find(({ landed }) => landed.pane.contains(pane))
     // A settled drop has already previewed where these panes land. Its
     // stationary contents need no counter-scale offsets (flip.test.tsx).
-    if (!before || !moved(before, to)) continue
-    const region = regions.find(({ landed }) => landed.pane.contains(pane))
-    panes.push({
-      before,
-      landed: landedAt(pane, to),
-      carried: region && centreShift(region.before, region.landed.to),
-    })
-  }
+    if (!region && !moved(before, to)) return []
+    return [
+      {
+        before,
+        landed: landedAt(pane, to),
+        carried: region && centreShift(region.before, region.landed.to),
+      },
+    ]
+  })
   // A flown pane carries everything in it sideways by its centre's shift:
   // its contents counter-scale, so they only travel (`flyPane`).
-  for (const { landed, before } of [...regions, ...panes])
+  for (const { landed, before } of [...carriers, ...panes])
     shifted.set(landed.pane, centreShift(before, landed.to).x)
   const slides: { element: HTMLElement; own: number; inPane: boolean }[] = []
   landed.forEach(({ element, after }) => {
@@ -308,8 +334,10 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
           }),
     )
   })
-  regions.forEach(({ landed, before }) => {
-    flying.push(...flyPane(landed, before, flight, curve))
+  regions.forEach((region) => {
+    const { landed, before } = region
+    if (carriers.includes(region)) flying.push(...flyPane(landed, before, flight, curve))
+    else flying.push(resizeRegion(landed.pane, before, landed.to, flight, curve))
   })
   panes.forEach(({ landed, before, carried }) => {
     flying.push(...flyPane(landed, before, flight, curve, carried))
@@ -332,10 +360,14 @@ function columnTransitions(root: HTMLElement): Animation[] {
     columns.add(slide)
     if (slide.parentElement) columns.add(slide.parentElement)
   })
+  const duration = durationOf(root, "drawer")
   return [...columns].flatMap((column) =>
-    (column.getAnimations?.() ?? []).filter(
-      (animation) => "transitionProperty" in animation,
-    ),
+    (column.getAnimations?.() ?? []).filter((animation) => {
+      if (!("transitionProperty" in animation)) return false
+      if (animation.transitionProperty === "transform")
+        animation.effect?.updateTiming({ duration })
+      return true
+    }),
   )
 }
 

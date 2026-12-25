@@ -531,9 +531,7 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M17 13l-3.5-3.5L6 16" />
     </>,
   ),
-  nightScene: drawn(
-    <path d="M15.5 12.25A6 6 0 1 1 7.75 4.5a4.75 4.75 0 0 0 7.75 7.75z" />,
-  ),
+  night: drawn(<path d="M15.5 12.25A6 6 0 1 1 7.75 4.5a4.75 4.75 0 0 0 7.75 7.75z" />),
   daylight: drawn(
     <>
       <circle cx="10" cy="10" r="3" />

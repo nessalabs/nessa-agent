@@ -74,7 +74,9 @@ stateDiagram-v2
 The sidebar, the page beside it, its tabs and its panes move as one. In the
 Issues layout the panes stand on a page with its own surface (a `region`): it
 travels and resizes like a pane, and a pane on it moves only by its own
-difference, so the surface's edge and the pane's stay together. The frame that
+difference, so the surface's edge and the pane's stay together. A page with no
+moving pane, and the row of tabs, give or take the room at their own edge
+instead, so nothing in them jumps. The frame that
 lays the window out again is slow, so every part waits at its start until that
 frame is drawn, and then all start on one clock.
 

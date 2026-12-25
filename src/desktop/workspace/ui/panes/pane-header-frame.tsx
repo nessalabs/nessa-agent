@@ -46,7 +46,13 @@ export function PaneHeaderFrame({
       </div>
       <span className="workspace-spacer" />
       {accessories}
-      <div className="workspace-pane-actions">{actions}</div>
+      <div
+        className="workspace-pane-actions"
+        data-flip={pane !== null ? "slide" : undefined}
+        data-flip-id={pane !== null ? `actions:${pane}` : undefined}
+      >
+        {actions}
+      </div>
     </header>
   )
 }

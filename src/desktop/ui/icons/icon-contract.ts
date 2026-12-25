@@ -140,7 +140,7 @@ const desktopRoles = [
   "moveDown",
   "evenOut",
   "picture",
-  "nightScene",
+  "night",
   "daylight",
   "transcriptDetailed",
   "transcriptCompact",

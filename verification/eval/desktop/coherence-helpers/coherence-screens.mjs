@@ -1196,7 +1196,6 @@ export const screens = [
     ready: `[aria-label="${label} setup"]`,
     size: { width: 1280, height: 860 },
     open: async (page) => {
-      await page.locator(".desktop-night-scene[data-scene-ready]").waitFor()
       if (!key) return
       await page.getByRole("button", { name: "Use an API key instead" }).click()
       await page.getByLabel(`${label} setup`).locator("input").first().waitFor()

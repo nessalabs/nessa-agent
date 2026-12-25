@@ -12,36 +12,90 @@ interface Frame {
   readonly surfaceLeft: number
   readonly surfaceRight: number
   readonly art: boolean
+  readonly firstControlLeft: number
+  readonly lastControlRight: number
 }
 
-async function toggle(page: Page): Promise<readonly Frame[]> {
-  return page.evaluate(async (surfaceSelector) => {
-    const find = (selector: string) => {
-      const found = document.querySelector<HTMLElement>(selector)
-      if (!found) throw new Error(`${selector} is not on the page`)
-      return found
-    }
-    const read = () => {
-      const surface = find(surfaceSelector).getBoundingClientRect()
-      return {
-        sidebarRight: find("#workspace-sidebar").getBoundingClientRect().right,
-        surfaceLeft: surface.left,
-        surfaceRight: surface.right,
-        art: Array.from(
-          document.querySelectorAll<HTMLElement>(".desktop-header[data-sliver]"),
-        ).some((each) => each.offsetWidth > 0),
+async function toggle(
+  page: Page,
+  again: readonly number[] = [],
+): Promise<readonly Frame[]> {
+  return page.evaluate(
+    async ({ surfaceSelector, again }) => {
+      const find = (selector: string) => {
+        const found = document.querySelector<HTMLElement>(selector)
+        if (!found) throw new Error(`${selector} is not on the page`)
+        return found
       }
-    }
-    const frames = [read()]
-    find('[aria-controls="workspace-sidebar"]').click()
-    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-    do {
+      const read = () => {
+        const page = find(surfaceSelector)
+        const surface = page.getBoundingClientRect()
+        const controls = Array.from(page.querySelectorAll("button"), (button) =>
+          button.getBoundingClientRect(),
+        ).filter(({ width }) => width > 0)
+        return {
+          sidebarRight: find("#workspace-sidebar").getBoundingClientRect().right,
+          surfaceLeft: surface.left,
+          surfaceRight: surface.right,
+          art: Array.from(
+            document.querySelectorAll<HTMLElement>(".desktop-header[data-sliver]"),
+          ).some((each) => each.offsetWidth > 0),
+          firstControlLeft: Math.min(...controls.map(({ left }) => left)),
+          lastControlRight: Math.max(...controls.map(({ right }) => right)),
+        }
+      }
+      const frames = [read()]
+      const press = () => find('[aria-controls="workspace-sidebar"]').click()
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+      press()
+      for (const frameCount of again) {
+        for (let frame = 0; frame < frameCount; frame++) {
+          frames.push(read())
+          await nextFrame()
+        }
+        press()
+      }
+      do {
+        frames.push(read())
+        await nextFrame()
+      } while (document.documentElement.hasAttribute("data-split-flipping"))
       frames.push(read())
-      await nextFrame()
-    } while (document.documentElement.hasAttribute("data-split-flipping"))
-    frames.push(read())
-    return frames
-  }, SURFACE)
+      return frames
+    },
+    { surfaceSelector: SURFACE, again },
+  )
+}
+
+function staysBesideTheSidebar(frames: readonly Frame[], where: string) {
+  const right = frames[0].surfaceRight
+  frames.forEach((frame, at) => {
+    const gap = frame.surfaceLeft - frame.sidebarRight
+    assert.ok(
+      gap >= -1 && gap <= 20,
+      `${where}: frame ${at} keeps the page beside the sidebar (gap ${gap})`,
+    )
+    assert.ok(
+      Math.abs(frame.surfaceRight - right) <= 1,
+      `${where}: frame ${at} keeps the page's right edge (${frame.surfaceRight}, was ${right})`,
+    )
+    assert.equal(frame.art, false, `${where}: frame ${at} shows no header art`)
+  })
+}
+
+function controlsKeepTheirEdges(frames: readonly Frame[], where: string) {
+  for (const read of [
+    (frame: Frame) => frame.firstControlLeft - frame.surfaceLeft,
+    (frame: Frame) => frame.surfaceRight - frame.lastControlRight,
+  ]) {
+    const ends = [read(frames[0]), read(frames[frames.length - 1])]
+    frames.forEach((frame, at) => {
+      const inset = read(frame)
+      assert.ok(
+        inset >= Math.min(...ends) - 1 && inset <= Math.max(...ends) + 1,
+        `${where}: frame ${at} keeps the outer controls beside the page's edges (${inset}, at rest ${ends})`,
+      )
+    })
+  }
 }
 
 function movesAsOne(frames: readonly Frame[], where: string) {
@@ -61,18 +115,7 @@ function movesAsOne(frames: readonly Frame[], where: string) {
     frames.some(({ surfaceLeft }) => surfaceLeft > low + 2 && surfaceLeft < high - 2),
     `${where}: the page is drawn on its way`,
   )
-  frames.forEach((frame, at) => {
-    const gap = frame.surfaceLeft - frame.sidebarRight
-    assert.ok(
-      gap >= -1 && gap <= 20,
-      `${where}: frame ${at} keeps the page beside the sidebar (gap ${gap})`,
-    )
-    assert.ok(
-      Math.abs(frame.surfaceRight - before.surfaceRight) <= 1,
-      `${where}: frame ${at} keeps the page's right edge (${frame.surfaceRight}, was ${before.surfaceRight})`,
-    )
-    assert.equal(frame.art, false, `${where}: frame ${at} shows no header art`)
-  })
+  staysBesideTheSidebar(frames, where)
 }
 
 export default story(
@@ -103,8 +146,12 @@ export default story(
       await page.locator(SURFACE).waitFor()
       for (const way of ["hides", "shows"]) {
         await motionSettled(page, abort, `${where}: the window to settle`)
-        movesAsOne(await toggle(page), `${where}, sidebar ${way}`)
+        const frames = await toggle(page)
+        movesAsOne(frames, `${where}, sidebar ${way}`)
+        if (where === "Tasks") controlsKeepTheirEdges(frames, `${where}, sidebar ${way}`)
       }
+      await motionSettled(page, abort, `${where}: the window to settle`)
+      staysBesideTheSidebar(await toggle(page, [8, 6, 9]), `${where}, toggled on its way`)
     }
     await everyWay("Tasks")
     await project.click()

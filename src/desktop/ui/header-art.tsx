@@ -1,12 +1,4 @@
-import {
-  memo,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import {
   useChooseHeaderPicture,
   useHeaderFraming,
@@ -39,51 +31,7 @@ import {
   MenuLabel,
   MenuSeparator,
 } from "./menu"
-import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 
-const nightScene = lazySurface<{ still?: boolean }>("Night scene", () =>
-  import("./night-scene").then(({ NightScene }) => ({ default: NightScene })),
-)
-
-/**
- * The night scene's empty box, the same height in the page as the drawn scene
- * (its fade rows' padding and negative margin cancel), held while the scene
- * loads so the greeting and composer never move when it arrives.
- */
-function NightSceneShell({ still }: { still?: boolean }) {
-  return (
-    <pre
-      aria-hidden="true"
-      className="desktop-night-scene"
-      data-still={still || undefined}
-      style={{ "--night-scene-fade-rows": 0 } as CSSProperties}
-    />
-  )
-}
-
-/** The night scene, loaded when it is first drawn rather than with the startup code. */
-function NightScene({ still }: { still?: boolean }) {
-  return (
-    <SurfaceBoundary place="decoration" fallback={<NightSceneShell still={still} />}>
-      <Suspense fallback={<NightSceneShell still={still} />}>
-        <nightScene.Surface still={still} />
-      </Suspense>
-    </SurfaceBoundary>
-  )
-}
-
-/** How long a refused file's reason stays on screen. */
-
-/**
- * The home header: the night scene, or a picture the person chose, GIFs
- * included, blended into the window the same way the scene is. A Customize
- * control in its corner switches between them and opens the picture's
- * framing (`ui/header-picture.tsx`), which a new picture starts in.
- *
- * A picture also lends the window its colours: its palette
- * (`model/image-palette.ts`) is shown in the menu, and the theme it implies
- * tints the whole window unless the person turns that off.
- */
 export function HeaderArt() {
   const [image, , clear] = useHeaderImage()
   const [framing, keepFraming] = useHeaderFraming()
@@ -170,7 +118,7 @@ export function HeaderArt() {
           onCancel={() => setDraft(null)}
         />
       ) : (
-        <NightScene />
+        <div className="desktop-header-plain" />
       )}
       <div className="desktop-header-controls">
         {refusal ? (
@@ -195,17 +143,6 @@ export function HeaderArt() {
             }}
           >
             <MenuLabel>Header</MenuLabel>
-            {/* Choosing the scene again forgets the picture. */}
-            <MenuItem
-              onSelect={() => {
-                setDraft(null)
-                clear()
-              }}
-              disabled={!image}
-            >
-              <DesktopIcon name="nightScene" />
-              Night scene
-            </MenuItem>
             <MenuItem onSelect={choosePicture}>
               <DesktopIcon name="picture" />
               Choose image or GIF…
@@ -214,6 +151,17 @@ export function HeaderArt() {
               <MenuItem onSelect={() => setDraft(framing)}>
                 <DesktopIcon name="position" />
                 Adjust position…
+              </MenuItem>
+            ) : null}
+            {image ? (
+              <MenuItem
+                onSelect={() => {
+                  setDraft(null)
+                  clear()
+                }}
+              >
+                <DesktopIcon name="delete" />
+                Remove picture
               </MenuItem>
             ) : null}
             {image && palette.length > 0 ? (
@@ -251,35 +199,20 @@ export function HeaderArt() {
 
 const keepAsIs = () => {}
 
-/**
- * A sliver of the same header at the top of a conversation pane: the picture
- * in the framing the home header keeps, or the night scene when none is
- * chosen, drawn by the same parts (`HeaderPicture`, `NightScene`) and
- * narrowed by the stylesheet (`.desktop-header[data-sliver]`) to a low band
- * that fades into the pane. It never moves on its own: the night scene's rain
- * and steam are still here, and a GIF moves only in the `moving` — focused —
- * pane; the others show its first frame. Decoration only.
- */
 export const HeaderSliver = memo(function HeaderSliver({ moving }: { moving: boolean }) {
-  const [image] = useHeaderImage()
   const [framing] = useHeaderFraming()
   const url = useHeaderPictureUrl(!moving)
+  if (!url) return null
   return (
     <div className="desktop-header" data-sliver="" aria-hidden="true">
-      {image ? (
-        url ? (
-          <HeaderPicture
-            url={url}
-            framing={framing}
-            adjusting={false}
-            onFramingChange={keepAsIs}
-            onDone={keepAsIs}
-            onCancel={keepAsIs}
-          />
-        ) : null
-      ) : (
-        <NightScene still />
-      )}
+      <HeaderPicture
+        url={url}
+        framing={framing}
+        adjusting={false}
+        onFramingChange={keepAsIs}
+        onDone={keepAsIs}
+        onCancel={keepAsIs}
+      />
     </div>
   )
 })

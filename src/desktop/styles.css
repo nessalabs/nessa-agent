@@ -488,13 +488,6 @@ html:not(.dark) [data-surface] {
   container-type: size;
 }
 
-/*
- * The scene, greeting and composer are one stack from the top of the
- * workspace: the scene starts under the titlebar and fills the top, the
- * greeting and composer follow it, and whatever height is left stays below.
- * The space between them is the same at every window size, and the greeting
- * sits over the scene's faded last rows.
- */
 .desktop-home-stack {
   display: flex;
   width: 100%;
@@ -507,25 +500,6 @@ html:not(.dark) [data-surface] {
   z-index: 1;
 }
 
-/*
- * The night scene heads the stack, bleeding into the workspace's side
- * padding. Its box's height comes from the workspace's height alone, so
- * resizing sideways or sliding a sidebar never moves the greeting or composer.
- * Inside, the scene is laid out once at a fixed size and scaled by a transform
- * around its sill (ui/night-scene.tsx) to fill the box's height, the sill
- * staying on the box's content edge, 28px above the greeting; the room's
- * faded rows below the sill sit in the box's bottom padding, behind the
- * greeting. Sideways it is never rescaled: the box clips, cropping the scene
- * evenly around its centre, and fades out toward both sides. It stops growing
- * at 290px tall (10px type) and 1400px wide, so a large window gets a centred
- * band of the scene, finely drawn, rather than a coarser, larger one. One mask covers
- * the whole box; `--night-scene-em` is the scene's current type size, set
- * with its scale.
- */
-/*
- * The header slot: the night scene or the person's picture, as wide as the
- * workspace plus its side padding up to 1400px, with Customize in its corner.
- */
 .desktop-header {
   position: relative;
   display: flex;
@@ -534,51 +508,11 @@ html:not(.dark) [data-surface] {
   flex-direction: column;
 }
 
-.desktop-night-scene {
-  position: relative;
-  width: 100%;
+.desktop-header-plain {
   height: clamp(120px, 32cqh, 290px);
-  box-sizing: content-box;
-  flex-shrink: 0;
-  padding-bottom: calc(var(--night-scene-fade-rows) * var(--night-scene-em, 10px));
-  margin-bottom: calc(28px - var(--night-scene-fade-rows) * var(--night-scene-em, 10px));
-  overflow: clip;
-  mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
-  font-family: var(--font-mono);
-  line-height: 1;
-  white-space: pre;
-  color: color-mix(in oklab, var(--foreground) 26%, transparent);
-  pointer-events: none;
-  user-select: none;
-  visibility: hidden;
+  margin-bottom: 28px;
 }
 
-/* Hidden until measured, so it never shows at the wrong size for a frame. */
-.desktop-night-scene[data-measured] {
-  visibility: visible;
-}
-
-/* The lines wait two frames after that measurement: the measurement's own
-   frame, then the frame that focuses a new pane. Until then their style
-   and layout are skipped; the box itself keeps the height above. */
-.desktop-night-scene:not([data-scene-ready]) {
-  content-visibility: hidden;
-}
-
-/* The ready frame lays out the dim layer, and the next frame the lit layer.
-   Rain and steam lay out one frame after that, once the width is fixed. */
-.desktop-night-scene[data-scene-ready]:not([data-scene-complete])
-  :is(.desktop-night-scene-rain, .desktop-night-scene-steam) {
-  content-visibility: hidden;
-}
-
-/*
- * A chosen picture fills the same box as the scene, covering it, and blends in
- * the same way: fading in under the titlebar and out toward both sides and
- * into the window below, a
- * little dimmed so the greeting stays the brightest thing on the page. GIFs
- * play as they are.
- */
 .desktop-header-image {
   height: clamp(120px, 32cqh, 290px);
   margin-bottom: 28px;
@@ -836,157 +770,6 @@ html:not(.dark) [data-surface] {
   color: color-mix(in oklab, var(--foreground) 60%, transparent);
 }
 
-/* The lit layer lies exactly over the dim one; a space in either shows the other. */
-.desktop-night-scene-layers {
-  position: absolute;
-  top: calc(
-    100% - var(--night-scene-fade-rows) * var(--night-scene-em, 10px) -
-      var(--night-scene-sill-rows) * 1em
-  );
-  left: 50%;
-  /* The lines' own width, cropped by the scene. A pane growing sideways
-     does not lay them out again. */
-  width: max-content;
-  contain: layout paint style;
-  display: grid;
-  transform: translateX(-50%) scale(var(--night-scene-scale, 1));
-  transform-origin: 50% calc(var(--night-scene-sill-rows) * 1em);
-  /* The sky fades in at the top and the room fades out below the sill. */
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    black 3em,
-    black calc(100% - var(--night-scene-fade-rows) * 1em),
-    transparent
-  );
-}
-
-.desktop-night-scene-layers > span {
-  grid-area: 1 / 1;
-}
-
-/* Each half of a layer lays out on its own. Adding the next half does not
-   lay the previous lines out again. */
-.desktop-night-scene-copy {
-  display: flex;
-  flex-direction: column;
-}
-
-.desktop-night-scene-copy > span {
-  display: block;
-  contain: layout paint style;
-}
-
-/*
- * Rain falls in the window opening only: placed in character cells over the
- * scene's grid, clipped around the mug and its steam, and under the scene's
- * own layers so the window posts and sill are drawn over it. Each depth slides
- * its doubled pattern down by one pattern's height in a loop, a transform the
- * compositor runs without laying out any text. Far rain is fainter and slower.
- */
-.desktop-night-scene-layers > .desktop-night-scene-rain {
-  position: relative;
-  width: calc(var(--night-scene-window-columns) * 1ch);
-  height: calc(var(--night-scene-window-rows) * 1em);
-  margin-left: calc(var(--night-scene-window-column) * 1ch);
-  overflow: hidden;
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 100%,
-    calc((var(--night-scene-mug-column) + var(--night-scene-mug-columns)) * 1ch) 100%,
-    calc((var(--night-scene-mug-column) + var(--night-scene-mug-columns)) * 1ch)
-      calc(var(--night-scene-mug-row) * 1em),
-    calc(var(--night-scene-mug-column) * 1ch) calc(var(--night-scene-mug-row) * 1em),
-    calc(var(--night-scene-mug-column) * 1ch) 100%,
-    0 100%
-  );
-}
-
-.desktop-night-scene-rain > span {
-  display: block;
-  animation: desktop-rain 3.3s linear infinite;
-  will-change: transform;
-}
-
-.desktop-night-scene-rain[data-depth="far"] {
-  color: color-mix(in oklab, var(--foreground) 16%, transparent);
-}
-
-.desktop-night-scene-rain[data-depth="far"] > span {
-  animation-duration: 7.9s;
-}
-
-.desktop-night-scene-rain[data-depth="mid"] {
-  color: color-mix(in oklab, var(--foreground) 22%, transparent);
-}
-
-.desktop-night-scene-rain[data-depth="mid"] > span {
-  animation-duration: 5.3s;
-}
-
-.desktop-night-scene-rain[data-depth="near"] {
-  color: color-mix(in oklab, var(--foreground) 30%, transparent);
-}
-
-/*
- * Steam rises over the mug: the same doubled-pattern loop, upward and slow,
- * fading in just above the cup and dissolving at the top.
- */
-.desktop-night-scene-layers > .desktop-night-scene-steam {
-  position: relative;
-  width: 6ch;
-  height: calc(var(--night-scene-steam-rows) * 1em);
-  margin: calc(var(--night-scene-steam-row) * 1em) 0 0
-    calc(var(--night-scene-steam-column) * 1ch);
-  overflow: hidden;
-  align-self: start;
-  justify-self: start;
-  color: color-mix(in oklab, var(--foreground) 34%, transparent);
-  mask-image: linear-gradient(to top, transparent, black 30%, black 55%, transparent);
-}
-
-.desktop-night-scene-steam > span {
-  display: block;
-  animation: desktop-steam 3.2s linear infinite;
-  will-change: transform;
-}
-
-@keyframes desktop-steam {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(calc(var(--night-scene-steam-rows) * -1em));
-  }
-}
-
-@keyframes desktop-rain {
-  from {
-    transform: translateY(calc(var(--night-scene-rain-rows) * -1em));
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-/* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
-:root[data-motion="reduced"] .desktop-night-scene-steam > span {
-  animation: none;
-}
-:root[data-motion="reduced"] .desktop-night-scene-rain > span {
-  animation: none;
-  transform: translateY(calc(var(--night-scene-rain-rows) * -1em));
-}
-
-.desktop-night-scene-layers > [data-lit] {
-  color: color-mix(in oklab, var(--foreground) 72%, transparent);
-}
-
-/*
- * A window too short to have an empty top has nothing for the scene to fill:
- * below 520px of content the scene would need type smaller than 6px.
- */
 @container (max-height: 520px) {
   /* The home's header; a conversation's band has its own floor (220px, below). */
   .desktop-header:not([data-sliver]) {
@@ -994,18 +777,10 @@ html:not(.dark) [data-surface] {
   }
 }
 
-/*
- * A long draft keeps a sliver of the header: a faint strip across the top,
- * running up behind the titlebar, so the page reads as the same place with
- * more room to write. The scene or picture keeps its full size inside and is
- * only cropped, so nothing is rescaled or laid out again: the night scene
- * shows its skyline and sill, a picture its framed centre. Customize waits
- * for the home view.
- */
 .desktop-home[data-page] .desktop-header {
   height: calc(var(--desktop-titlebar-height) + 64px);
   margin-top: calc(var(--desktop-titlebar-height) * -1);
-  justify-content: flex-end;
+  justify-content: center;
   overflow: clip;
   opacity: 0.55;
   pointer-events: none;
@@ -1013,10 +788,6 @@ html:not(.dark) [data-surface] {
     linear-gradient(to right, transparent, black 15%, black 85%, transparent),
     linear-gradient(to bottom, transparent, black 30%, black 55%, transparent);
   mask-composite: intersect;
-}
-
-.desktop-home[data-page] .desktop-header:has(.desktop-header-image) {
-  justify-content: center;
 }
 
 .desktop-home[data-page] .desktop-header > * {
@@ -1028,15 +799,6 @@ html:not(.dark) [data-surface] {
   display: none;
 }
 
-/*
- * A conversation pane's sliver of the header (`HeaderSliver`): the same
- * scene or picture, low and quiet behind the pane's header and the top of its
- * transcript, fading out downward into the pane. It stays where it is while
- * the transcript scrolls — the calmer of the two: nothing in it moves as the
- * person reads — and sits beneath every word, dimmed and desaturated so the
- * text over it keeps its contrast. It shrinks with a short pane and goes
- * below 220px; an unfocused pane dims it with itself.
- */
 .desktop-header[data-sliver] {
   position: absolute;
   z-index: -1;
@@ -1068,16 +830,6 @@ html:not(.dark) [data-surface] {
 .desktop-header[data-sliver] .desktop-header-image {
   height: 100%;
   mask-image: none;
-}
-
-.desktop-night-scene[data-still] .desktop-night-scene-rain > span,
-.desktop-night-scene[data-still] .desktop-night-scene-steam > span {
-  animation: none;
-}
-
-/* A static window has no offscreen copies to travel through, in either motion mode. */
-:root .desktop-night-scene[data-still] .desktop-night-scene-rain > span {
-  transform: none;
 }
 
 .split-panes-grid[data-split-multi]

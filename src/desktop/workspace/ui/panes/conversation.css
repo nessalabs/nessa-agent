@@ -40,19 +40,6 @@
   height: calc(var(--workspace-home-picture) + var(--workspace-home-reach));
 }
 
-/*
- * A small pane takes a conversation's shape: the header shrinks to a band
- * across the top, its picture control still in its corner, the greeting sits
- * under it at the pane's left at the size of a conversation's title
- * (`transcript.css`), and the composer docks at the foot as a conversation's
- * does (the dock, below). Narrow is the pane under 640px wide. Short is the
- * room below the title row under 640px — the room the scene, the greeting
- * and the card need. That room is the pane body (`panes.css`): the pane's
- * box runs up behind the title row, so the row is not room they can use.
- * The window's size never decides it. It is the same composer either way,
- * so what is typed and where the caret is stay as they were. A long draft
- * still opens the page, in either shape.
- */
 @container workspace-pane-body (width < 640px) or (height < 640px) {
   /* Named, so a change of shape can be told and settled (below). */
   .workspace-pane-home {
@@ -64,13 +51,6 @@
     padding: 0;
   }
 
-  /*
-   * The header stays — the picture, or the scene, and the control that
-   * changes it — only lower: a band as wide as the pane, its height a share of
-   * the pane's, so a short pane gives it less. Shown in a pane of any
-   * height: the window's home hides its header below 520px (`styles.css`),
-   * where the full scene would not fit, but the band is made to.
-   */
   .workspace-pane-home > .desktop-home:not([data-page]) .desktop-header {
     display: flex;
     width: 100%;
@@ -80,8 +60,8 @@
     --workspace-home-picture: clamp(72px, 22cqh, 150px);
   }
 
-  .workspace-pane-home > .desktop-home:not([data-page]) .desktop-night-scene {
-    height: var(--workspace-home-picture);
+  .workspace-pane-home > .desktop-home:not([data-page]) .desktop-header-plain {
+    height: 80px;
   }
 
   .workspace-pane-home > .desktop-home:not([data-page]) .desktop-home-stack {
