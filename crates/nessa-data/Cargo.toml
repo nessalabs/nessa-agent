@@ -25,6 +25,7 @@ nessa-postgres = { path = "../nessa-postgres", optional = true }
 rusqlite = { version = "0.40", default-features = false, features = [
     "bundled",
     "backup",
+    "cache",
     "serialize",
     # Hash a deferred session payload in chunks. The value is not one buffer.
     "blob",
