@@ -35,7 +35,7 @@ Sources this file rests on:
 - SignInKept holds in the model because only Sign out of all sites writes the
   sign-in. The per-OS restart, park and network tests are the evidence that
   the sign-in survives.
-- Pop-ups use `NewWindowResponse::Create` and show as sheets. Their redirects
+- Pop-ups use `NewWindowResponse::Create` and show over their tab in [a frame of their own](browser-popup-window.md). Their redirects
   use the same rules as the tab. A pop-up closes with its tab, and with
   `window.close()` through the pinned wry close hook.
 - WebRTC and some service-worker fetches skip the navigation rules. The proxy

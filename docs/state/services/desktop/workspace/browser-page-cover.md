@@ -3,7 +3,7 @@ id: desktop-workspace-browser-page-cover
 title: Keep the page still under a card or menu
 kind: statechart
 status: implemented
-sourceRevision: "a4ea311a940789b29f9691b49cf1d8ff9359b7fa"
+sourceRevision: "95d3128b2fcfbd33adb9c699c2b2830776d914d0"
 parent: desktop-workspace
 summary: The native page is drawn above the window, so anything shown over it is
   hidden underneath. Before a tab card or the browser's More menu shows, the
@@ -15,7 +15,10 @@ sources:
   - src/desktop/browser/page-cover.ts
   - src/desktop/browser/page-cover.test.ts
   - src/desktop/browser/overlay-hold.ts
+  - src/desktop/browser/use-page-cover.ts
+  - src/desktop/browser/page-cover-image.tsx
   - src/desktop/browser/browser-surface.tsx
+  - src/desktop/browser/popup-window.tsx
   - src/desktop/browser/browser-viewport.ts
   - src/desktop/browser/browser-menu.tsx
   - src/desktop/browser/page-swipe.tsx
@@ -62,6 +65,12 @@ now, draws it where the page is, waits until it has painted, hides the native
 page, and only then lets the overlay be seen. When the overlay goes, the
 native page is shown first and the picture removed after.
 
+A window the page opened itself, such as a sign-in, is framed in HTML over the
+page ([a site's own window](../../../../../design/features/desktop/browser-popup-window.md)).
+Its frame is one more overlay, so the page under it stays pictured and hidden
+for as long as that window is open, and runs on. The window's own view is
+covered the same way, by the same hook, when a menu comes over its frame.
+
 A page inside a dialog, such as the link pop-up, is covered only by what is
 drawn after that dialog. What the dialog stands over never hides it. While a
 tab or a pane is dragged, the drag's shield covers the whole window, so every
@@ -71,8 +80,8 @@ page shown is pictured and the card and the drop outline stay visible over it.
 
 | Fact | Owner | How it changes |
 | --- | --- | --- |
-| Where the cover is in the swap | `stepCover` in `page-cover.ts`, one per browser surface | `over`, `prepare`, `pictured`, `failed`, `painted`, `hidden`, `refused`, `shown`, `moved`, `reset` |
-| The native request each state needs | the browser surface (`coverStep`), once per request number and try | `snapshot {full: true}`, `place null`, `place bounds` |
+| Where the cover is in the swap | `stepCover` in `page-cover.ts`, one per native view: a tab's page, and each window a page opened | `over`, `prepare`, `pictured`, `failed`, `painted`, `hidden`, `refused`, `shown`, `moved`, `reset` |
+| The native request each state needs | `usePageCover` (`use-page-cover.ts`), once per request number and try | `snapshot {full: true}`, `place null`, `place bounds` |
 | Which overlays are over the page | `browserPlace` in `browser-viewport.ts`, the one judge | every dialog, menu, list box and `[data-browser-card]` that intersects the slot, answered as the list of those elements |
 | Whether those overlays may be seen yet | `holdOverlays` (`overlay-hold.ts`) | a surface names the overlays `browserPlace` found while its cover holds; each carries `data-browser-held` (opacity 0) until no surface names it |
 | The page's picture | the native page | a full-size `snapshot`: PNG on Linux, JPEG on macOS and Windows |
@@ -150,7 +159,8 @@ Eight negative controls (`scripts/state-docs/probes/browser-page-cover.mjs`)
 each remove one guard, and each breaks the invariant it protects. Not
 modeled: `reset`, which happens when the tab leaves the front, where the page
 is hidden for that reason; it moves the request number on, so every late
-reply is dropped.
+reply is dropped. A page already covered stays covered through it, with nothing
+in flight, so a tab left with a site's own window open returns with its picture.
 
 ## Platforms
 

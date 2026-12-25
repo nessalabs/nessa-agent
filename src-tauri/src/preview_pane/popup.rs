@@ -3,7 +3,7 @@ use std::rc::{Rc, Weak};
 
 use super::everyday::EverydayStores;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{Emitter, WebviewWindow};
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
@@ -13,18 +13,37 @@ use wry::{
 use nessa_browser_policy::{EnforcementGate, Surface};
 
 use super::enterprise::EnterpriseSession;
-use super::profile::{sheet_rect, PaneRect};
-use super::{website, Bounds, Browser};
+use super::profile::{popup_rect, PaneRect};
+use super::{current_url, probe, snapshot, website, Bounds, Browser, Page, Pending, Reply};
 
 struct Popup {
     id: u64,
     view: Browser,
+    asked: Option<(f64, f64)>,
+    placed: Cell<bool>,
+    focused: Cell<bool>,
+}
+
+impl Drop for Popup {
+    fn drop(&mut self) {
+        close_page(&self.view);
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PopupAct {
+    Place { bounds: Option<Bounds> },
+    Read,
+    Snapshot,
+    Close,
 }
 
 pub(super) struct Popups {
     window: WebviewWindow,
     key: String,
-    sheet: Cell<Option<PaneRect>>,
+    room: Cell<Option<PaneRect>>,
+    placed: Cell<bool>,
     next: Cell<u64>,
     list: RefCell<Vec<Popup>>,
     suppressing: Cell<bool>,
@@ -39,9 +58,15 @@ pub(super) struct Popups {
 type HelperHook = Rc<dyn Fn(&str)>;
 
 #[derive(Clone, Serialize)]
+struct OpenPopup {
+    id: u64,
+    size: Option<(f64, f64)>,
+}
+
+#[derive(Clone, Serialize)]
 struct PopupNotice<'a> {
     key: &'a str,
-    open: bool,
+    open: Vec<OpenPopup>,
 }
 
 #[derive(Clone, Serialize)]
@@ -63,7 +88,8 @@ impl Popups {
         let popups = Rc::new(Self {
             window,
             key,
-            sheet: Cell::new(None),
+            room: Cell::new(None),
+            placed: Cell::new(false),
             next: Cell::new(1),
             list: RefCell::new(Vec::new()),
             suppressing: Cell::new(false),
@@ -114,27 +140,58 @@ impl Popups {
     }
 
     pub(super) fn place(&self, bounds: Option<&Bounds>) {
-        self.sheet.set(bounds.and_then(pane_of));
-        let sheet = self.sheet.get().and_then(sheet_rect);
-        let Ok(list) = self.list.try_borrow() else {
-            return;
-        };
-        for popup in list.iter() {
-            if let Some(sheet) = sheet {
-                place_view(&popup.view, as_rect(sheet));
-                let _ = popup.view.set_visible(true);
-            } else {
-                let _ = popup.view.set_visible(false);
-            }
+        let room = bounds.and_then(pane_of);
+        self.placed.set(room.is_some());
+        if room.is_some() {
+            self.room.set(room);
         }
     }
 
-    pub(super) fn close_one(&self) {
+    pub(super) fn act(&self, id: u64, act: PopupAct) -> Result<Reply, String> {
+        if matches!(act, PopupAct::Close) {
+            self.close(id);
+            return Ok((None, None));
+        }
+        let Ok(list) = self.list.try_borrow() else {
+            return Err("The pop-up is busy".to_owned());
+        };
+        let Some(popup) = list.iter().find(|popup| popup.id == id) else {
+            drop(list);
+            self.announce();
+            return Ok((None, None));
+        };
+        match act {
+            PopupAct::Place { bounds } => {
+                popup.place(bounds.as_ref())?;
+                Ok((None, None))
+            }
+            PopupAct::Read => Ok((Some(popup.page()?), probe(&popup.view))),
+            PopupAct::Snapshot => Ok((
+                Some(popup.page()?),
+                snapshot::take(&popup.view, true).map(Pending::Picture),
+            )),
+            PopupAct::Close => Ok((None, None)),
+        }
+    }
+
+    fn close(&self, id: u64) {
         self.suppressing.set(true);
-        let removed = self.list.borrow_mut().pop();
+        let removed = {
+            let mut list = self.list.borrow_mut();
+            let at = list.iter().position(|popup| popup.id == id);
+            at.map(|at| list.remove(at))
+        };
         drop(removed);
         self.suppressing.set(false);
         self.announce();
+    }
+
+    fn in_view(&self) -> bool {
+        self.placed.get()
+            || self
+                .list
+                .try_borrow()
+                .is_ok_and(|list| list.iter().any(|popup| popup.placed.get()))
     }
 
     pub(super) fn set_helper_hooks(&self, tab: HelperHook, popup: HelperHook) {
@@ -200,15 +257,26 @@ impl Popups {
 
     pub(super) fn release(&self) {
         self.suppressing.set(true);
-        self.list.borrow_mut().clear();
+        let open = std::mem::take(&mut *self.list.borrow_mut());
+        if !open.is_empty() {
+            drop(open);
+            self.announce();
+        }
     }
 
     fn announce(&self) {
         let open = self
             .list
             .try_borrow()
-            .map(|list| !list.is_empty())
-            .unwrap_or(false);
+            .map(|list| {
+                list.iter()
+                    .map(|popup| OpenPopup {
+                        id: popup.id,
+                        size: popup.asked,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let _ = self.window.emit(
             crate::host::BROWSER_POPUP,
             PopupNotice {
@@ -216,6 +284,31 @@ impl Popups {
                 open,
             },
         );
+    }
+}
+
+impl Popup {
+    fn place(&self, bounds: Option<&Bounds>) -> Result<(), String> {
+        let Some(bounds) = bounds else {
+            self.placed.set(false);
+            return self
+                .view
+                .set_visible(false)
+                .map_err(|error| error.to_string());
+        };
+        place_view(&self.view, bounds.rect()?)?;
+        self.view
+            .set_visible(true)
+            .map_err(|error| error.to_string())?;
+        self.placed.set(true);
+        if !self.focused.replace(true) {
+            let _ = self.view.focus();
+        }
+        Ok(())
+    }
+
+    fn page(&self) -> Result<Page, String> {
+        Ok(Page::at(current_url(&self.view)?, (false, false), false))
     }
 }
 
@@ -247,7 +340,11 @@ pub(super) fn accept(
     if website(&url).is_err() {
         return NewWindowResponse::Deny;
     }
-    let Some(sheet) = popups.sheet.get().and_then(sheet_rect) else {
+    if !popups.in_view() {
+        return NewWindowResponse::Deny;
+    }
+    let asked = asked_size(&features);
+    let Some(rect) = popups.room.get().and_then(|room| popup_rect(room, asked)) else {
         return NewWindowResponse::Deny;
     };
     let Ok(mut list) = popups.list.try_borrow_mut() else {
@@ -255,15 +352,32 @@ pub(super) fn accept(
     };
     let id = popups.next.get();
     popups.next.set(id.wrapping_add(1));
-    let Ok(view) = build(popups, features, sheet, id) else {
+    let Ok(view) = build(popups, features, rect, id) else {
         return NewWindowResponse::Deny;
     };
     watch_page_close(&view, popups, id);
     let response = created(&view);
-    list.push(Popup { id, view });
+    list.push(Popup {
+        id,
+        view,
+        asked,
+        placed: Cell::new(false),
+        focused: Cell::new(false),
+    });
     drop(list);
     popups.announce();
     response
+}
+
+fn asked_size(features: &NewWindowFeatures) -> Option<(f64, f64)> {
+    features
+        .size
+        .map(|size| (size.width, size.height))
+        .filter(|(width, height)| {
+            [width, height]
+                .iter()
+                .all(|side| side.is_finite() && **side >= 1.0)
+        })
 }
 
 fn pane_of(bounds: &Bounds) -> Option<PaneRect> {
@@ -296,14 +410,14 @@ fn bounds_of(pane: PaneRect) -> Bounds {
 fn build(
     popups: &Rc<Popups>,
     features: NewWindowFeatures,
-    sheet: PaneRect,
+    rect: PaneRect,
     id: u64,
 ) -> Result<Browser, String> {
     let nested = sheet_owner(popups);
     let builder = WebViewBuilder::new()
         .with_incognito(popups.private)
-        .with_bounds(as_rect(sheet))
-        .with_visible(true);
+        .with_bounds(as_rect(rect))
+        .with_visible(false);
     #[cfg(target_os = "linux")]
     let builder = {
         use wry::WebViewBuilderExtUnix;
@@ -370,7 +484,9 @@ fn build(
     });
     #[cfg(target_os = "linux")]
     {
-        super::linux::attach(&popups.window, builder, Some(bounds_of(sheet)))
+        let view = super::linux::attach(&popups.window, builder, Some(bounds_of(rect)))?;
+        view.set_visible(false).map_err(|error| error.to_string())?;
+        Ok(view)
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -380,13 +496,30 @@ fn build(
     }
 }
 
-fn place_view(view: &Browser, rect: Rect) {
+fn place_view(view: &Browser, rect: Rect) -> Result<(), String> {
     #[cfg(target_os = "linux")]
-    super::linux::place(view, rect);
+    {
+        super::linux::place(view, rect);
+        Ok(())
+    }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = view.set_bounds(rect);
+        view.set_bounds(rect).map_err(|error| error.to_string())
     }
+}
+
+fn close_page(view: &Browser) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::{msg_send, runtime::NSObjectProtocol, sel};
+        use wry::WebViewExtMacOS;
+        let view = view.webview();
+        if view.respondsToSelector(sel!(_close)) {
+            let () = unsafe { msg_send![&*view, _close] };
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = view;
 }
 
 fn created(view: &Browser) -> NewWindowResponse {
@@ -440,6 +573,7 @@ fn watch_page_close(view: &Browser, popups: &Rc<Popups>, id: u64) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Action;
     use super::sheet_owner;
     use std::cell::Cell;
     use std::rc::Rc;
@@ -459,6 +593,20 @@ mod tests {
         drop(tab);
         assert!(sheet.upgrade().is_none());
         assert_eq!(drops.get(), 1);
+    }
+
+    #[test]
+    fn spec_popwin_006_only_a_tabs_own_page_is_written_down() {
+        let action = |kind: &str| {
+            let text =
+                format!(r#"{{"kind":"popup","id":3,"act":{{"kind":"{kind}","bounds":null}}}}"#);
+            serde_json::from_str::<Action>(&text).expect("an act of a pop-up")
+        };
+        for kind in ["place", "read", "snapshot", "close"] {
+            assert!(action(kind).is_a_popups(), "{kind}");
+        }
+        assert!(!Action::Read.is_a_popups());
+        assert!(!Action::Close.is_a_popups());
     }
 
     #[test]
