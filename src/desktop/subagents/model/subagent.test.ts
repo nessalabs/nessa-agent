@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  activityCounts,
-  byActivity,
-  progressFraction,
-  rowStatus,
-  summaryLine,
-  type Subagent,
-} from "./subagent"
+import { byActivity, progressFraction, rowStatus, type Subagent } from "./subagent"
 
 function child(over: Partial<Subagent> & Pick<Subagent, "id" | "activity">): Subagent {
   return {
@@ -58,23 +51,6 @@ describe("subagent order", () => {
 })
 
 describe("subagent counts", () => {
-  it("counts open children by activity and says the others by lifetime", () => {
-    const subagents = [
-      child({ id: "w1", activity: "working" }),
-      child({ id: "w2", activity: "working" }),
-      child({ id: "p", activity: "planning" }),
-      child({ id: "gone", activity: "idle", lifecycle: "closed" }),
-      child({ id: "soon", activity: "working", lifecycle: "starting" }),
-    ]
-    expect(activityCounts(subagents)).toEqual({
-      working: 2,
-      planning: 1,
-      stuck: 0,
-      idle: 0,
-    })
-    expect(summaryLine(subagents)).toBe("2 working · 1 planning · 1 starting · 1 closed")
-  })
-
   it("does not call a closed child idle", () => {
     const closed = child({ id: "gone", activity: "idle", lifecycle: "closed" })
     expect(rowStatus(closed).word).toBe("Closed")

@@ -1,7 +1,6 @@
 pub const MAX_CLOUD_HOOKS: usize = 20;
 pub const MAX_CLOUD_DEAD_LETTERS: usize = 64;
 pub const MAX_HOOK_LABEL_BYTES: usize = 80;
-pub const MAX_HOOK_ID_BYTES: usize = 64;
 pub const MAX_HOOK_URL_BYTES: usize = 512;
 pub const MAX_DEAD_LETTER_ID_BYTES: usize = 64;
 pub const MAX_EXTRACTED_EVENT_BYTES: usize = 16_384;

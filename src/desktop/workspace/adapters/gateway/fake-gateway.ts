@@ -319,11 +319,6 @@ const shownReviews = new Map<string, SessionPermission>()
 // And every question, which `questionReview` answers with.
 const shownQuestions = new Map<string, SessionQuestion>()
 
-/** What the review a fake view lists under `key` shows. */
-export function shownReview(key: string): SessionPermission | undefined {
-  return shownReviews.get(key)
-}
-
 /**
  * A gateway view. Its `permissions` may be what each review shows, and its
  * `questions` all each question asks: the view lists each by its key, and

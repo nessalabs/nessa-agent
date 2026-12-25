@@ -399,12 +399,11 @@ pub use service::{
     PublishOver, PublishedFileAnswer, MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES, PUBLISH_READ,
 };
 pub use service::{
-    cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
-    DecisionAgentGuess, DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry,
-    DecisionLogPageResult, DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary,
-    DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestionView, ProjectOverviewMeta,
-    MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT,
-    OVERVIEW_DAYS,
+    cut_decision_reason, fold_overview, is_against_recommendation, DecisionAgentGuess,
+    DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry, DecisionLogPageResult,
+    DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
+    DecisionRecentRow, DecisionRuleQuestionView, ProjectOverviewMeta, MAX_DECISION_TAUGHT_BYTES,
+    MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT, OVERVIEW_DAYS,
 };
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
@@ -474,7 +473,7 @@ pub use service::{SharedChats, MAX_SHARED_CHATS};
 pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
 #[cfg(test)]
 pub(crate) use service::{MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS};
-pub use session_key::{conversation_session, session_conversation};
+pub use session_key::conversation_session;
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, paired_owner_may, GrantHeld, GrantLogEntry,
     GrantLogPlace, GrantLogRead, GrantUse, GrantedShare, HeldGrant, Reader, ResourceKind,

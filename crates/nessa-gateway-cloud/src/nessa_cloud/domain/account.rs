@@ -8,37 +8,7 @@ pub const MAX_EXPIRES_AT_SECONDS: u64 = 9_007_199_254_740_991;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloudProblem {
-    Tier,
     Token,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CloudTier {
-    Free,
-    Pro,
-    Max,
-    Custom,
-}
-
-impl CloudTier {
-    pub fn parse(text: &str) -> Result<Self, CloudProblem> {
-        match text {
-            "free" => Ok(Self::Free),
-            "pro" => Ok(Self::Pro),
-            "max" => Ok(Self::Max),
-            "custom" => Ok(Self::Custom),
-            _ => Err(CloudProblem::Tier),
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Free => "free",
-            Self::Pro => "pro",
-            Self::Max => "max",
-            Self::Custom => "custom",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

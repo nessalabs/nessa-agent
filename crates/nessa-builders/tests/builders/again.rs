@@ -34,9 +34,9 @@ async fn maya_publishes(both: &TwoBuilders, bytes: &[u8]) -> String {
         .unwrap()
 }
 
-async fn may_go(nessa: &Nessa, page: &str, release: &str) -> Result<(), BuildersProblem> {
+async fn may_go(nessa: &Nessa, page: &str, release: &str) -> Result<bool, BuildersProblem> {
     let read = nessa.read(page).await;
-    nessa.builders.draft_may_go_live(&read, release).await
+    nessa.builders.draft_has_live(&read, release).await
 }
 
 #[tokio::test]
@@ -52,7 +52,7 @@ async fn spec_pagebuild_013_a_closed_or_replaced_draft_does_not_go_live() {
             .draft
             .unwrap()
             .release;
-        may_go(&both.dana, &both.page, &first).await.unwrap();
+        assert_eq!(may_go(&both.dana, &both.page, &first).await, Ok(true));
         maya_publishes(&both, b"first+maya").await;
 
         both.dana.shelf.edit("app", b"first+dana+more");
@@ -75,7 +75,7 @@ async fn spec_pagebuild_013_a_closed_or_replaced_draft_does_not_go_live() {
             may_go(&both.dana, &both.page, &second).await,
             Err(BuildersProblem::AnotherDraft)
         );
-        may_go(&both.dana, &both.page, &both.first).await.unwrap();
+        assert_eq!(may_go(&both.dana, &both.page, &both.first).await, Ok(true));
     }
 }
 

@@ -26,7 +26,6 @@ zeroize = "=1.9.0"
 [dev-dependencies]
 nessa-data = { path = "../nessa-data", features = ["postgres"] }
 axum = "0.8"
-getrandom = "0.3"
 nessa-cloud-client = { path = "../nessa-cloud-client", features = ["stand-in"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres" }

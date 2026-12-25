@@ -50,11 +50,9 @@ and the SDK owns connection recovery for each client instance.
 `nessa_protocol::clock::Clock` is the monotonic clock port, owned by the
 protocol crate because the native pairing socket both ends share reads it. `RuntimeDependencies` holds
 an `clock: Arc<dyn Clock>` and supplies the default monotonic implementation.
-`CompositionRoot` constructs the dependencies and passes them to
-`AppState::with_dependencies`. State clones share the injected clock. Separate
-states can have independent clocks, including deterministic test adapters.
-`AppState::from_environment` is the environment-driven composition entry point;
-`with_dependencies` is the explicit constructor used for adapter substitution.
+`CompositionRoot` constructs the dependencies. Clones share the injected clock.
+Separate dependencies can have independent clocks, including deterministic test
+adapters.
 
 This server pattern complements the desktop host's own composition root; it does
 not add a second host abstraction. Dependencies are scoped to
@@ -186,8 +184,7 @@ will be introduced with their real ports/adapters; there is no fake-everything f
 
 The `/connection` route receives `ProductDependencies`: credential verifier,
 current access reader, absolute clock, embedded policy evaluator, and health clock.
-A separate administration port handles lifecycle operations. The serving router
-does not mount the legacy `AppState` shared-token handler. `composition/local_auth.rs` selects the real
+A separate administration port handles lifecycle operations. `composition/local_auth.rs` selects the real
 local adapter and moves its durable writes off socket workers. Tests inject ports
 without removing authentication or policy enforcement.
 

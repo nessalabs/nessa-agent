@@ -35,18 +35,6 @@ pub trait RunnerFrames: Send + Sync + 'static {
     fn closed(&self, key: &InstanceKey, connection: u64);
 }
 
-pub struct DropRunFrames;
-
-impl RunnerFrames for DropRunFrames {
-    fn frame(&self, key: &InstanceKey, connection: u64, frame: RunnerFrame) {
-        tracing::debug!(sandbox = %key, connection, ?frame, "no conversation reads this sandbox's frames");
-    }
-
-    fn closed(&self, key: &InstanceKey, connection: u64) {
-        tracing::debug!(sandbox = %key, connection, "a runner connection closed");
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HubTiming {
     pub handshake: Duration,

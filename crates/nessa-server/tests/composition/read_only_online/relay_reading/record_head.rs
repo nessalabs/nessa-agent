@@ -8,7 +8,7 @@ use nessa_auth::{
 use nessa_client_core::{
     pairing::NativeClientError,
     retained::{
-        dial_gateway, JoinedRecordCommitFixture, JoinedRecordDisposition, PhoneStamp, ReadFailure,
+        dial_pinned, JoinedRecordCommitFixture, JoinedRecordDisposition, PhoneStamp, ReadFailure,
         ReadStop, ReaderAccess, ReaderRole, RecordPilotEndpoint, RetainedCache,
         RetainedEnrollmentClient, RetainedProgress, RetainedTranscript,
     },
@@ -135,7 +135,7 @@ impl std::fmt::Display for ProbeRefusal {
 fn dial(device: &Device, relay: Option<&RelayAddress>) -> Result<TcpStream, ProbeRefusal> {
     let socket = match relay {
         None => TcpStream::connect_timeout(&device.address, WAIT),
-        Some(relay) => dial_gateway(&REFUSED.to_string(), Some((relay, &device.pin)), None, WAIT),
+        Some(relay) => dial_pinned(Some(REFUSED), Some((relay, &device.pin)), WAIT),
     }
     .map_err(|_| ProbeRefusal::Dial)?;
     socket.set_read_timeout(Some(WAIT)).unwrap();

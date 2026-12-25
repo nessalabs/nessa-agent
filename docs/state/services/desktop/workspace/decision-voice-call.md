@@ -121,4 +121,4 @@ and eligible for auto-pick; `a2` hard to undo), independent screen focus moves,
 answers arriving elsewhere, fill → read-back → decide → 4-second hold → gateway
 settle, voice undo, and a bounded clock with lease expiry and auto-pick due
 time. Its negative controls live in
-[decision-call.mjs](../../../../scripts/state-docs/probes/decision-call.mjs).
+[decision-call.mjs](../../../../../scripts/state-docs/probes/decision-call.mjs).

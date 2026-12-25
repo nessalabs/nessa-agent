@@ -468,7 +468,7 @@ opinion rather than the product's.
 | `roles.rs` | What Nessa and Nessa Panel each start, and how each handles a message from the other. |
 | `app_link/` | The messages on the connection between the two apps, the hello that checks the panel build, where each finds the other's executable, the ports its coordinators are handed, the socket and link-file adapters, and the process adapter that launches the other app. |
 | `tray.rs` | The menu bar extra (macOS) or StatusNotifierItem (Linux): Open Nessa (the desktop window), Show Panel, and the surface-toggle request. Creating it is survivable: a desktop with no tray still launches. |
-| `shortcut.rs` | Registers / re-registers the global `panel.summon` accelerator from the shortcuts cache. |
+| `shortcut.rs` | Registers the global `panel.summon` accelerator from the shortcuts cache. |
 | `shortcuts.rs` | Stage-scoped `shortcuts.json` cache: seed from bundled protocol defaults. |
 | `settings.rs`, `settings/storage.rs` | The on-disk settings shape (panel geometry) and its defaults, over a `Storage` port that `shortcuts.rs` reads through too. Summon is not here — see `shortcuts.rs`. |
 | `platform/` | The OS host. `Host` is the contract — window shaping, and `open_externally` for a link leaving the app; `current()` injects one implementation for the compiled target. Commands `set_frosted` and `panel_size` live here too. |

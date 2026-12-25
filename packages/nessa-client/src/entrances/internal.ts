@@ -28,12 +28,6 @@ export {
 export { maxConnectionFollows } from "../generated/product.js"
 export { pluginFollows } from "../generated/product-groups.js"
 export { longestTimerMs } from "../domain/longest-timer.js"
-export {
-  isStage,
-  resolveConnectOptions,
-  stageAllowsDefaultUrl,
-  STAGES,
-} from "../application/index.js"
 export type {
   EventFrame,
   Frame,
@@ -42,15 +36,11 @@ export type {
   ShortcutArgs,
   ShortcutBinding,
   ShortcutsDocument,
-  ConnectionAuthenticateParams,
 } from "../protocol/index.js"
 export { ShortcutAction, ShortcutScope, ShortcutSurface } from "../generated/protocol.js"
 export {
-  interactionDetails,
   questionDetails,
   reviewDetails,
-  REVIEW_RETRY_FIRST_MS,
-  REVIEW_RETRY_MOST_MS,
   type InteractionDetail,
   type QuestionDetail,
   type QuestionDetails,
@@ -60,19 +50,11 @@ export {
 } from "../domain/review-details.js"
 export type { ClientEventMap } from "../protocol/types.js"
 export type { ResolvedConnectRetryOptions } from "../application/connect-retry.js"
-export type {
-  ResolvedConnectOptions,
-  ResolvedProductConnectOptions,
-} from "../application/resolve-options.js"
 export {
   HostedSignIn,
   HostedSignInError,
-  MemoryHostedTokenStore,
   HOSTED_REDIRECT_REFUSED_MESSAGE,
-  HOSTED_REFRESH_LEAD_SECONDS,
-  discoverHostedSignIn,
   gatewayOrigin,
-  tokenTimes,
   type HostedTokens,
   type HostedTokenStore,
   type HostedRedirectProbe,
@@ -80,10 +62,6 @@ export {
   type PendingHostedSignIn,
   type HostedAuthorizationRequest,
 } from "../application/hosted-sign-in.js"
-export {
-  HELD_FILE_BUSY_RETRY_DELAYS_MS,
-  HELD_FILE_RANGE_BYTES,
-} from "../application/held-file-read.js"
 export {
   openAppPackage,
   sendAppPackage,
@@ -94,15 +72,12 @@ export { pairingWaiting } from "../protocol/pairing-validate.js"
 export type { FollowHeard, FollowLink, LinkHeard } from "../ports/follow-link.js"
 export type { Requester } from "../ports/requester.js"
 export {
-  imageAttachmentsProblem,
   linkedFileProblem,
-  linkedFilesProblem,
   MAX_FILE_PATH_BYTES,
   MAX_MESSAGE_FILES,
   MAX_UPLOAD_BYTES,
   uploadedFileName,
   uploadMediaType,
-  validUploadedFileName,
 } from "../protocol/attachment-validate.js"
 export { clientDueAtMs, deadlinePendingLine } from "../protocol/deadline-pending.js"
 export { agentsDescribe } from "../protocol/agents-validate.js"
@@ -114,8 +89,6 @@ export {
 } from "../protocol/conversation-validate.js"
 export {
   conversationLeasePlace,
-  environmentPlace,
-  isPairedEnvironment,
   conversationLeaseStatus,
 } from "../domain/conversation-lease.js"
 export {

@@ -383,7 +383,6 @@ export function createGatewayRegistry(
       isLocal: false,
       status: view.status,
       detail: view.detail,
-      serverGatewayId: entry.record.gatewayId,
       ...(entry.record.cloudBox ? { cloudBox: entry.record.cloudBox } : {}),
       ...(entry.record.sshHost ? { sshHost: entry.record.sshHost } : {}),
       ...(entry.record.isOrganization ? { isOrganization: true } : {}),

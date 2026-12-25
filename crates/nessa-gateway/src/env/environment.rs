@@ -19,7 +19,6 @@ pub struct Environment {
     pub stage: Stage,
     pub bind_host: String,
     pub port: u16,
-    pub version: &'static str,
     /// Uptime selection affects health reporting, never authentication deadlines.
     pub uptime_backend: super::UptimeBackend,
     /// Private product auth directory, resolved from typed startup configuration.
@@ -314,7 +313,6 @@ impl Environment {
             stage,
             bind_host,
             port,
-            version: super::VERSION,
             uptime_backend,
             auth_directory,
             instance,
@@ -897,7 +895,7 @@ fn is_loopback(host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::env::{MockEnv, HOST, PORT, STAGE, VERSION};
+    use crate::env::{MockEnv, HOST, PORT, STAGE};
 
     #[test]
     fn spec_dadm_002_administration_needs_only_the_database_and_the_deployment_id() {
@@ -983,7 +981,6 @@ mod tests {
         assert_eq!(config.stage, expected);
         assert_eq!(config.bind_host, "127.0.0.1");
         assert_eq!(config.port, stage_port(expected));
-        assert_eq!(config.version, VERSION);
     }
 
     #[test]

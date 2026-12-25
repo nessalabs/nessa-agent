@@ -37,4 +37,4 @@ pub use reply_style::{
 };
 pub use setting_level::{Setting, SettingLevel};
 pub use settings_scope::SettingsScope;
-pub use vm_lifetime::{RestCause, VmLifetime, VmLifetimeSettings};
+pub use vm_lifetime::{VmLifetime, VmLifetimeSettings};

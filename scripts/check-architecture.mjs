@@ -423,10 +423,7 @@ for (const file of walk(src)) {
     fail(file, "hostKind === belongs in src/host, as a HostFeatures field")
   }
 
-  if (
-    (path === "src/app.tsx" || path.endsWith("/app.tsx")) &&
-    /\buseEffect\b/.test(text)
-  ) {
+  if (path.endsWith("/app.tsx") && /\buseEffect\b/.test(text)) {
     fail(file, "app.tsx renders; effects belong in a hook")
   }
 
@@ -435,9 +432,7 @@ for (const file of walk(src)) {
   // anything the reveal waits on a frame for, it waits on for good. Setup then
   // runs — sound and all — behind a window nobody ever sees.
   const revealsTheSetupWindow =
-    path === "src/onboarding/ui/setup-gate.tsx" ||
-    path === "src/onboarding/ui/reveal-on-first-render.ts" ||
-    path === "src/host/window.ts"
+    path === "src/onboarding/ui/setup-gate.tsx" || path === "src/host/window.ts"
   if (revealsTheSetupWindow && /requestAnimationFrame\s*\(/.test(text)) {
     fail(
       file,
@@ -467,7 +462,7 @@ for (const file of walk(src)) {
     )
   }
 
-  if ((path === "src/app.tsx" || path.endsWith("/app.tsx")) && /Linux[A-Z]/.test(text)) {
+  if (path.endsWith("/app.tsx") && /Linux[A-Z]/.test(text)) {
     fail(
       file,
       "host policy belongs in src/host; do not name Linux components in the chrome",

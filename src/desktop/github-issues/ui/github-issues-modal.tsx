@@ -178,7 +178,6 @@ export function GithubDetailModal({
 }: {
   item: FeedItem
   viewerLogin: string
-  positionText?: string
   nowMs: number
   linkedItem: FeedItem | null
   onClose: () => void

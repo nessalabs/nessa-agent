@@ -1931,23 +1931,6 @@ impl AuthRevisionSource for LocalCredentialStore {
     }
 }
 
-/// Write one-time evidence to a new private file and durably sync it. Existing
-/// paths are never overwritten. The caller should revoke if this returns an error
-/// after registry issuance committed.
-pub fn write_evidence_file(
-    path: impl AsRef<Path>,
-    evidence: &CredentialEvidence,
-) -> Result<(), LocalStoreError> {
-    let path = path.as_ref();
-    let mut file = nessa_local_storage::open(path, nessa_local_storage::OpenMode::CreateNew)?;
-    file.write_all(evidence.expose_bytes())?;
-    file.write_all(b"\n")?;
-    file.flush()?;
-    file.sync_all()?;
-    nessa_local_storage::sync_directory(path.parent().ok_or(LocalStoreError::Corrupt)?)?;
-    Ok(())
-}
-
 impl From<LocalStoreError> for CredentialAdminError {
     fn from(error: LocalStoreError) -> Self {
         match error {

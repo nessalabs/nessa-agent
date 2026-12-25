@@ -124,8 +124,8 @@ pub use background_tasks::LocalBackgroundTasks;
 pub use background_tasks::ShepherdBackgroundTasks;
 pub use channels::{LocalChannelFolders, LocalChannelStore};
 pub use receiver_authority::{
-    export_receivers, ExportedReceiver, LocalReceiverAuthority, ReceiverChangeError,
-    ReceiverSnapshot, ReceiverSnapshotError,
+    ExportedReceiver, LocalReceiverAuthority, ReceiverChangeError, ReceiverSnapshot,
+    ReceiverSnapshotError,
 };
 pub use scheduled_messages::LocalScheduledMessages;
 pub use thread_reports::LocalThreadReports;

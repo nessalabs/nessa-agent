@@ -30,7 +30,7 @@ pub use controller::{
 };
 pub use egress_policy::{
     AllowSet, EgressAllowSet, EgressCandidate, EgressError, EgressHostPolicy, EgressOrigin,
-    EgressReading, EgressVerdict, NoProfileConnectors, ProfileGitHosts, GIT_PORT,
+    EgressReading, EgressVerdict, ProfileGitHosts, GIT_PORT,
 };
 pub use metering::{
     hello_measures, measures_of, refusal_label, MeteredAudit, MeteredProvider, SandboxMeasure,

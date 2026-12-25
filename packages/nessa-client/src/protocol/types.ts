@@ -9,12 +9,8 @@ export type {
   GatewayError,
   ReqFrame,
   ResFrame,
-  Scope,
-  ShortcutAction,
   ShortcutArgs,
   ShortcutBinding,
-  ShortcutScope,
-  ShortcutSurface,
   ShortcutsDocument,
   SurfaceInfo,
 } from "../generated/protocol.js"
@@ -24,12 +20,7 @@ import type { EventFrame, ReqFrame, ResFrame } from "../generated/protocol.js"
 /** Any JSON message on the WebSocket. */
 export type Frame = ReqFrame | ResFrame | EventFrame
 
-export type {
-  ConnectionReady,
-  ConnectionAuthenticateParams,
-  ConnectionChallenge,
-} from "./product-types.js"
-export { ProductEvent, ProductMethod } from "./product-types.js"
+export type { ConnectionReady, ConnectionChallenge } from "./product-types.js"
 
 /** Server push events the client understands today. */
 export type ClientEventMap = {

@@ -26,8 +26,6 @@ mod windows;
 #[cfg(windows)]
 use windows as platform;
 
-#[cfg(windows)]
-pub use platform::create_no_writers;
 pub use platform::{
     create_directory, create_directory_beneath, create_directory_exclusive, open, open_beneath,
     remove_directory_beneath, remove_file_beneath, replace, replace_beneath, sync_directory,
@@ -40,8 +38,8 @@ pub use platform::{
     open_relative_directory, open_relative_file, open_session_directory_at,
     open_verified_directory_at, open_verified_file_at, reacquire_exclusive_file,
     relative_entry_kind, relative_names, release_directory_writes, release_file_writes,
-    remove_handle, rename_handle_at, rename_relative_entry_at, seal_directory_writes,
-    seal_file_writes, DirectoryAcl, NativeObjectId, RelativeEntryKind,
+    remove_handle, rename_handle_at, seal_directory_writes, DirectoryAcl, NativeObjectId,
+    RelativeEntryKind,
 };
 #[cfg(unix)]
 pub use platform::{

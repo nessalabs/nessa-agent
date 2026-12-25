@@ -225,7 +225,7 @@ these observations do not expose pre-compaction or general model-switch vetoes.
 With the switch off, every launch asks for suppression and does not treat
 the ask as proof. The switch is on until someone turns it off: a gateway with
 no saved choice (`native-hooks.json` missing) allows Claude's and Codex's own
-hooks. The [binding](../../../crates/nessa-acp/src/vendors/codex/sessions/binding.rs)
+hooks. The [binding](../../../crates/nessa-acp/src/vendors/codex/sessions/launch.rs)
 puts `features.hooks: false` and `notify: []` in `CODEX_CONFIG` beside the model
 and, when the binding has them, the instructions. Each process start reads the current switch once and, when that start has
 allowed native hooks for Codex, both keys are omitted. Applies the next time
@@ -333,7 +333,7 @@ only `OPENCODE_PURE=1`, with `OPENCODE_DISABLE_PROJECT_CONFIG` unset, so that
 flag is not the same cell as project-config disabling. `permission.ask` remains
 without a trigger in this pin; the scripted run did not produce one.
 
-Nessa's [binding](../../../crates/nessa-acp/src/vendors/opencode/sessions/binding.rs),
+Nessa's [binding](../../../crates/nessa-acp/src/vendors/opencode/sessions/launch.rs),
 after [#162](https://github.com/nessalabs/nessa-agent/pull/162), gives the
 process a private `HOME` and XDG roots, removes `OPENCODE_CONFIG`,
 `OPENCODE_CONFIG_CONTENT`, and `OPENCODE_CONFIG_DIR`, and sets

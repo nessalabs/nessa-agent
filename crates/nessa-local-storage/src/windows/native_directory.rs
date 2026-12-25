@@ -18,12 +18,11 @@ use std::{
 mod closed_file;
 mod relative;
 pub use closed_file::{
-    open_verified_directory_at, open_verified_file_at, reacquire_exclusive_file, seal_file_writes,
-    NativeObjectId,
+    open_verified_directory_at, open_verified_file_at, reacquire_exclusive_file, NativeObjectId,
 };
 pub use relative::{
     open_relative_directory, open_relative_file, relative_entry_kind, relative_names,
-    rename_relative_entry_at, RelativeEntryKind,
+    RelativeEntryKind,
 };
 
 use windows_sys::Wdk::{

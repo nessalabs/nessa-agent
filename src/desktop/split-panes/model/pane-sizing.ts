@@ -250,14 +250,6 @@ export function fitted(
   return changed ? { ...layout, columns } : layout
 }
 
-/** Whether every pane of `layout` is readable in `room` as it stands. */
-export function fits(
-  layout: PaneLayout,
-  room: { readonly width: number; readonly height: number },
-): boolean {
-  return fitted(layout, room) === layout
-}
-
 /** Whether two layouts have the same columns of the same number of panes: a swap. */
 function sameGrid(a: PaneLayout, b: PaneLayout): boolean {
   return (
