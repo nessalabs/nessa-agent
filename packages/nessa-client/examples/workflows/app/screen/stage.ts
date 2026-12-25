@@ -67,7 +67,7 @@ const GLOW: readonly (readonly [width: number, alpha: number])[] = [
 ]
 const NARROW = 700
 const SMALLEST = 0.1
-const FIRST_SMALLEST = { across: 0.3, downwards: 0.62 }
+const FIRST_SMALLEST = 0.85
 const LARGEST = 1.8
 const ROOM_BELOW = 84
 
@@ -633,7 +633,7 @@ export function openStage(parts: StageParts) {
     begin()
   }
 
-  const begin = () => seeAll(downwards ? FIRST_SMALLEST.downwards : FIRST_SMALLEST.across)
+  const begin = () => seeAll(FIRST_SMALLEST)
 
   const fingers = new Map<number, Point>()
   let from: Point = [0, 0]
@@ -724,6 +724,9 @@ export function openStage(parts: StageParts) {
       seeAll()
     },
     isFollowing: () => follows,
+    startFollowing() {
+      follows = true
+    },
     follow(stepIds: readonly string[]) {
       follows = true
       lookAt(stepIds)

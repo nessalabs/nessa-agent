@@ -24,6 +24,17 @@ export function button(
   return made
 }
 
+export function pressable(text: string, press: () => void, className: string) {
+  const made = make("span", { className, role: "button", tabIndex: 0 }, text)
+  made.addEventListener("click", press)
+  made.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return
+    event.preventDefault()
+    if (!event.repeat) press()
+  })
+  return made
+}
+
 export function iconButton(
   name: IconName,
   label: string,

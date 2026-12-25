@@ -212,7 +212,9 @@ header {
   opacity: 1;
 }
 .prompt .said {
-  display: inline;
+  cursor: pointer;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
   border-radius: 6px;
   color: inherit;
   font-weight: inherit;

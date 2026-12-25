@@ -19,7 +19,7 @@ import type { Point } from "../model/map"
 import { askingStep, isGoing, seenStep, stepsNow } from "../model/run"
 import { label, missingWords, refusalWords, runWords, sentences } from "../model/words"
 import { fillCard } from "./card"
-import { button, drag, icon, iconButton, make } from "./make"
+import { button, drag, icon, iconButton, make, pressable } from "./make"
 import { fillScript } from "./script"
 import { openStage } from "./stage"
 
@@ -571,7 +571,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
             {},
             ...parts.map(({ text, stepId }) => {
               if (stepId === undefined) return text
-              const made = button(
+              const made = pressable(
                 text,
                 () => {
                   if (reading) read(false)
@@ -733,10 +733,15 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     press(first, "Run again", start)
   }
 
+  let followed: string | undefined
+
   function followRun() {
     const { watched, mode } = desk.state()
     if (mode !== "watch" || !watched) return
     const now = stepsNow(watched.run)
+    const going = `${watched.run.runId} ${watched.run.tries}`
+    if (going !== followed) stage.startFollowing()
+    followed = going
     if (now.length > 0 && openStep === undefined) stage.followTo(now)
     const asking = askingStep(watched.run)
     const key = asking && `${watched.run.runId} ${watched.run.tries} ${asking}`
