@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::commands::{
     CreationStage, CreationStorage, CreationStorageError, MutationFailure, MutationReceipt,
 };
@@ -25,10 +24,8 @@ pub struct ServiceSending(pub ConversationService);
 fn failure(failure: MutationFailure<ConversationError>) -> ConversationError {
     match failure {
         MutationFailure::Target(error) => error,
-        MutationFailure::Conflict => ConversationError::Agent(AgentError::SubmissionConflict),
-        MutationFailure::Interrupted(_) => {
-            ConversationError::Agent(AgentError::SubmissionUnresolved)
-        }
+        MutationFailure::Conflict => ConversationError::IdTaken,
+        MutationFailure::Interrupted(_) => ConversationError::Unresolved,
         MutationFailure::Storage(CreationStorageError::Storage(error)) => {
             ConversationError::Storage(error)
         }

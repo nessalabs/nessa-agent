@@ -29,12 +29,13 @@ impl Queue {
         messages.map(str::to_owned).collect()
     }
 
-    /// Put the turns that wait in this order. `order` names each of them once.
+    /// Put the turns that wait in this order. `order` names each of them once. `false`
+    /// when they were in it already.
     ///
     /// # Errors
     /// [`QueueError::Changed`] when a turn started, came or went since
     /// [`Queue::list`]: list them again.
-    pub async fn reorder<I>(&self, order: I) -> Result<(), QueueError>
+    pub async fn reorder<I>(&self, order: I) -> Result<bool, QueueError>
     where
         I: IntoIterator,
         I::Item: Into<String>,
@@ -45,7 +46,8 @@ impl Queue {
         let waiting = engine.queued_messages().await;
         let order = order.into_iter().map(|id| run(&waiting, id)).collect();
         match engine.reorder_queued(order, self.handle.acts()).await {
-            Ok(QueueReorder::Applied | QueueReorder::Unchanged) => Ok(()),
+            Ok(QueueReorder::Applied) => Ok(true),
+            Ok(QueueReorder::Unchanged) => Ok(false),
             Ok(QueueReorder::QueueChanged) => Err(QueueError::Changed),
             Ok(QueueReorder::PriorityConflict) => Err(QueueError::SteeredFirst),
             Err(error) => Err(errors::queue_failure(&error)),

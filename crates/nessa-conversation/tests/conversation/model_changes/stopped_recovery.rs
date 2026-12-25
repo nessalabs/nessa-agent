@@ -280,7 +280,7 @@ async fn prepare_stopped(control: Control) -> PreparedStop {
     for opening in [ReadOpening::LiveOnly, ReadOpening::Open] {
         assert!(matches!(
             service.read_at(id.clone(), caller(), opening).await,
-            Err(ConversationError::Agent(AgentError::Closed))
+            Err(ConversationError::Closed)
         ));
     }
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);

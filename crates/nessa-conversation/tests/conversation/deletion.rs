@@ -1417,10 +1417,7 @@ async fn a_repository_s_error_before_the_fence_is_never_answered_as_a_deletion()
                 audit_failures: 1,
             },
             ConversationError::Agent(AgentError::AuditFailure),
-            ConversationError::AdmissionEvidence {
-                audit: Some(AgentError::AuditFailure),
-                storage: None,
-            },
+            ConversationError::AdmissionEvidence(nessa_agent_engine::handles::EvidenceFault::Audit),
             ConversationError::Deleted,
         ]
     };

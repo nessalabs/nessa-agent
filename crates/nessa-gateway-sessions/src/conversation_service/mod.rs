@@ -63,9 +63,7 @@ fn not_changed(
 fn beside(error: &ConversationError) -> Option<Beside> {
     match error.cause() {
         ConversationError::SelectionNotApplied { .. } => Some(Beside::SelectionNotApplied),
-        ConversationError::PermissionAnswer { selection, .. } => {
-            Some(Beside::Permission(*selection))
-        }
+        ConversationError::PermissionAnswer(error) => Some(Beside::Permission(error.selection())),
         error => agent_exit(error).map(Beside::AgentExit),
     }
 }
@@ -155,10 +153,9 @@ mod tests {
             (PermissionSelectionState::Consumed, Applied::Unknown),
             (PermissionSelectionState::Unknown, Applied::Unknown),
         ] {
-            let refused = not_run(names::REVIEWS_ANSWER)(ConversationError::PermissionAnswer {
-                error: AgentError::StalePermission,
-                selection,
-            });
+            let error = nessa_conversation::application::ReviewError::Unrecorded { selection };
+            let refused =
+                not_run(names::REVIEWS_ANSWER)(ConversationError::PermissionAnswer(error));
             assert_eq!(refused.applied, expected);
             assert_eq!(refused.beside, Some(Beside::Permission(selection)));
         }

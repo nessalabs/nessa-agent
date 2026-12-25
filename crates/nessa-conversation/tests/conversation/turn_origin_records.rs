@@ -370,15 +370,14 @@ async fn an_origin_that_cannot_be_recorded_refuses_the_send_before_anything_is_t
 #[test]
 fn a_span_ends_as_refused_only_when_nothing_was_taken() {
     use super::service::{span_after, SpanAfter};
-    use nessa_agent_ports::agent_execution::agents::AgentError;
     assert_eq!(span_after(Ok(()), false), SpanAfter::Open);
-    let closed = ConversationError::Agent(AgentError::Closed);
+    let closed = ConversationError::Closed;
     assert_eq!(span_after(Err(&closed), true), SpanAfter::OfferedAgain);
     assert_eq!(span_after(Err(&closed), false), SpanAfter::Refused);
     for saved in [
         ConversationError::RevokedAfterSave,
         ConversationError::UnavailableAfterSave,
-        ConversationError::Agent(AgentError::SubmissionUnresolved),
+        ConversationError::Unresolved,
     ] {
         assert_eq!(span_after(Err(&saved), false), SpanAfter::Open, "{saved:?}");
     }
@@ -408,7 +407,6 @@ enum Refusal {
 
 fn refused_ends(offers: &[Offer]) -> usize {
     use super::service::{SpanHandOff, Unadmitted};
-    use nessa_agent_ports::agent_execution::agents::AgentError;
     let told = Recording::default();
     let telemetry = Telemetry::new(vec![Box::new(told.clone())], 64).unwrap();
     let clock: Arc<dyn nessa_auth::application::ports::Clock> = Arc::new(TestClock);
@@ -425,12 +423,8 @@ fn refused_ends(offers: &[Offer]) -> usize {
                 );
                 let error = match answer {
                     Ok(()) => None,
-                    Err(Refusal::NothingTaken) => {
-                        Some(ConversationError::Agent(AgentError::Closed))
-                    }
-                    Err(Refusal::MayBeTaken) => {
-                        Some(ConversationError::Agent(AgentError::SubmissionUnresolved))
-                    }
+                    Err(Refusal::NothingTaken) => Some(ConversationError::Closed),
+                    Err(Refusal::MayBeTaken) => Some(ConversationError::Unresolved),
                 };
                 guard.answered(error.as_ref().map_or(Ok(()), Err), again);
             }

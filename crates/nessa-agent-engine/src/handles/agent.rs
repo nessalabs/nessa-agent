@@ -213,8 +213,18 @@ impl Agent {
         for hook in hooks {
             engine.add_invocation_hook(hook);
         }
+        Ok(Self::holding(engine, actor, models))
+    }
+
+    /// Hold an engine that our own server opened by itself.
+    #[doc(hidden)]
+    pub fn over(engine: Engine, actor: Actor) -> Self {
+        Self::holding(engine, actor, None)
+    }
+
+    fn holding(engine: Engine, actor: Actor, models: Option<Models>) -> Self {
         let actor = Arc::new(actor);
-        Ok(Self {
+        Self {
             inner: Arc::new(Inner {
                 engine,
                 opened_by: actor.clone(),
@@ -223,7 +233,7 @@ impl Agent {
                 start: Mutex::new(None),
             }),
             actor,
-        })
+        }
     }
 
     /// The same agent, for somebody else: what is asked through it is recorded as
@@ -368,20 +378,23 @@ impl Agent {
         let id = ExecutionId::new(id).ok()?;
         let Followed {
             message,
+            run,
             feed,
             result,
         } = self.inner.engine.follow_message(&id).await?;
-        Some(self.turn_of(message, feed, result))
+        Some(self.turn_of(message, run, feed, result))
     }
 
     pub(super) fn turn_of(
         &self,
         message: ExecutionId,
+        run: ExecutionId,
         feed: Arc<TurnFeed>,
         result: watch::Receiver<Settlement>,
     ) -> Turn {
         Turn::new(
             message,
+            run,
             &self.inner.engine,
             self.actor.clone(),
             feed,
@@ -407,6 +420,7 @@ impl Agent {
             started_by,
             facts,
             notes,
+            answer_tokens,
             admitted,
             check,
         } = host;
@@ -427,7 +441,7 @@ impl Agent {
             Some(held) => (held.estimated_input_tokens, held.reserved_output_tokens),
             None => {
                 let limits = engine.capabilities().limits();
-                let reserved = limits.max_output();
+                let reserved = answer_tokens.unwrap_or(limits.max_output());
                 let rest = limits.input_beside(reserved).ok_or_else(|| {
                     invalid(&"the model's answer may fill its window, which leaves no room")
                 })?;
@@ -461,7 +475,7 @@ impl Agent {
     ) -> Result<Turn, SendError> {
         let (result, evidence) = admission.into_parts();
         let turn = match feed {
-            Some(feed) => self.turn_of(id, feed, result),
+            Some(feed) => self.turn_of(id.clone(), id, feed, result),
             None => self.turn(id.as_str()).await.ok_or(SendError::Unresolved)?,
         };
         match evidence {

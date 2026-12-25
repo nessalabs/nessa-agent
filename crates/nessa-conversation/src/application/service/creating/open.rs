@@ -17,6 +17,7 @@ use nessa_agent_domain::agent_execution::leases::{
 };
 use nessa_agent_engine::agent_execution::agents::{Agent, AttachmentRequest};
 use nessa_agent_engine::agent_execution::sessions::LeaseCommit;
+use nessa_agent_engine::handles::Agent as Handle;
 use nessa_agent_ports::agent_execution::agents::{AgentError, AttachmentPhase, OwnedLifetime};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::OperationCapabilities;
@@ -71,6 +72,7 @@ impl ConversationService {
         if !slot.started.swap(true, Ordering::SeqCst) {
             self.inner.live_changes.publish(&id);
             nessa_telemetry::spawn(async move {
+                let owes = service.marked(&id).is_some();
                 // Getting its machine ready, if it has one, is this
                 // opening's; ended with it, below and in the attachment
                 // owner.
@@ -478,6 +480,7 @@ impl ConversationService {
                                     identity: agent.provider_identity(),
                                     reserved_output_tokens: configured.reserved_output_tokens,
                                 }),
+                                handle: Handle::over(agent.clone(), actor.clone().into()),
                                 agent,
                                 lease,
                                 projection: Mutex::new(projection),
@@ -591,7 +594,11 @@ impl ConversationService {
                     // (`a_read_behind_a_close_of_an_opening_agent_opens_it_again`).
                     let live = live.clone();
                     drop(owner);
-                    service.resume_owed(&id, live).await;
+                    if owes {
+                        service.resume_owed(&id, live).await;
+                    } else {
+                        service.save_known_endings(&id, &live).await;
+                    }
                 }
             });
         }

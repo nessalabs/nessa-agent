@@ -47,6 +47,7 @@ pub(super) struct Found {
 /// A message's newest run, for somebody who reads it.
 pub(crate) struct Followed {
     pub message: ExecutionId,
+    pub run: ExecutionId,
     pub feed: Arc<TurnFeed>,
     pub result: watch::Receiver<Settlement>,
 }
@@ -115,6 +116,7 @@ impl Agent {
         };
         Some(Followed {
             message,
+            run,
             feed,
             result,
         })

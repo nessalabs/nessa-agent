@@ -457,14 +457,14 @@ async fn a_send_during_a_desktop_stop_is_refused_and_the_next_opens_again() {
         )
         .await
         .expect("a read does not wait for the close"),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert!(matches!(
         fixture
             .send("during-stop", "During the stop", true)
             .await
             .unwrap(),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert_eq!(
         fixture.audit.recorded.load(Ordering::SeqCst),
@@ -507,7 +507,7 @@ async fn an_owner_marked_as_stopping_is_handed_no_message() {
             .send("marked", "To a marked owner", true)
             .await
             .unwrap(),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert_eq!(fixture.audit.recorded.load(Ordering::SeqCst), 0);
     assert!(fixture.provider.executions.lock().unwrap().is_empty());
@@ -516,7 +516,7 @@ async fn an_owner_marked_as_stopping_is_handed_no_message() {
             .service
             .read(fixture.id.clone(), caller("read"))
             .await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert!(fixture.settled_committed().await.is_empty());
     fixture.service.shutdown().await.unwrap();
@@ -709,7 +709,7 @@ async fn a_desktop_stop_that_cannot_take_the_lock_within_its_budget_carries_on()
             .service
             .read(fixture.id.clone(), caller("read"))
             .await,
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     let settled = fixture.settled_committed().await;
     assert!(
@@ -728,7 +728,7 @@ async fn a_desktop_stop_that_cannot_take_the_lock_within_its_budget_carries_on()
                 .send("during-close", "During the close", false)
                 .await
                 .unwrap(),
-            Err(ConversationError::Agent(AgentError::Closed))
+            Err(ConversationError::Closed)
         ),
         "a send before the slot is released is closed"
     );
@@ -967,14 +967,14 @@ async fn a_stop_that_runs_past_its_budget_carries_on_and_lets_the_agent_go() {
         )
         .await
         .expect("a read does not wait for the stop carrying on"),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert!(matches!(
         fixture
             .send("after-budget", "After the budget", false)
             .await
             .unwrap(),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     release_close.send(()).unwrap();
     fixture.wait_until_slot_released().await;
@@ -1017,7 +1017,7 @@ async fn a_desktop_stop_whose_close_fails_leaves_its_owner_refusing_work() {
             .send("after-failure", "After the failure", true)
             .await
             .unwrap(),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     assert_eq!(fixture.audit.recorded.load(Ordering::SeqCst), 0);
     *fixture.provider.close_failure.lock().unwrap() = None;
@@ -1106,7 +1106,7 @@ async fn a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed() {
             .send("during-stop", "During the stop", false)
             .await
             .unwrap(),
-        Err(ConversationError::Agent(AgentError::Closed))
+        Err(ConversationError::Closed)
     ));
     release_close.send(()).unwrap();
     stopping.await.unwrap().unwrap();

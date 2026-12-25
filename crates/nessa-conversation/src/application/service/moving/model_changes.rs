@@ -2,9 +2,9 @@
 use super::super::{
     agent_question_entries, agent_review_entries, contain_mode_terminal, initiator_may_act,
     lifecycle_view, load_conversation, provider_approval_mode, supervised, ActionContext,
-    AgentError, AttachmentPhase, Conversation, ConversationCaller, ConversationError,
-    ConversationId, ConversationModelId, ConversationService, LiveConversation, ModelBudget,
-    OwnerAccess, Reopen, SessionSnapshot,
+    AttachmentPhase, Conversation, ConversationCaller, ConversationError, ConversationId,
+    ConversationModelId, ConversationService, LiveConversation, ModelBudget, OwnerAccess, Reopen,
+    SessionSnapshot,
 };
 use super::super::{
     moving::handoffs::switch_answer, records::SelectionHeld, sharing::team_profiles::ChangedBy,
@@ -849,16 +849,16 @@ impl ConversationService {
                 .and_then(|value| value.as_ref().ok())
                 .is_some_and(|known| Arc::ptr_eq(known, live))
             {
-                return Err(ConversationError::Agent(AgentError::Closed));
+                return Err(ConversationError::Closed);
             }
         }
 
         let view = if let Some(live) = live {
             super::super::tools::app_calls::with_reviews(
                 view,
-                agent_review_entries(&live.agent, snapshot),
+                agent_review_entries(live, snapshot),
                 live.app_reviews.entries(),
-                agent_question_entries(&live.agent, snapshot, &|initiator| {
+                agent_question_entries(live, snapshot, &|initiator| {
                     self.ask_is_for(record, initiator, caller)
                 }),
             )
