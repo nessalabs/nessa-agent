@@ -30,13 +30,6 @@
   --workspace-home-picture: clamp(120px, 32cqh, 290px);
 }
 
-/*
- * A picture reaches up behind the pane's title row to the pane's top edge,
- * fading in there, as a conversation's band does — rather than stopping short
- * under the row and leaving a strip of the pane empty above it. It keeps its
- * own height below the row; its Customize control moves down with it, clear
- * of the row's controls. The scene, faint line work, stays where it was.
- */
 .workspace-pane-home
   > .desktop-home:not([data-page])
   .desktop-header:has(> .desktop-header-image) {
@@ -45,13 +38,6 @@
 
 .workspace-pane-home > .desktop-home:not([data-page]) .desktop-header-image {
   height: calc(var(--workspace-home-picture) + var(--workspace-home-reach));
-}
-
-.workspace-pane-home
-  > .desktop-home:not([data-page])
-  .desktop-header:has(> .desktop-header-image)
-  .desktop-header-controls {
-  top: calc(10px + var(--workspace-home-reach));
 }
 
 /*

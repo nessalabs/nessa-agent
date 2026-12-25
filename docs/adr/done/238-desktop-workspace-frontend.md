@@ -251,7 +251,8 @@ title row, the home is the window's own:
 the scene, "Working late?" and the composer's card. In a smaller pane — split
 beside or below another, or in a short window — it takes a conversation's
 shape: the header shrinks to a band across the top of the pane — the
-picture or scene, a share of the pane's height, with its Customize control
+picture or scene, a share of the pane's height, with its Customize control at
+the bottom right in either shape, clear of the window's controls
 (issue #320; until then the scene stepped aside, and with it the only place
 the picture was chosen) — the greeting sits under it at the pane's left at a
 conversation title's size, and the composer docks at the pane's foot as a
