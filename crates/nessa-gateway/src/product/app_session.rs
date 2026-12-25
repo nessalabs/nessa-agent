@@ -34,6 +34,7 @@ mod way_in;
 pub(super) use self::following::AppAsk;
 pub(super) use self::serving::serve;
 pub(super) use self::way_in::AppCall;
+pub(crate) use serving::MOST_CALLS_WAITING;
 
 pub(super) fn right_of(method: &str) -> Option<AppMethodRight> {
     ProductMethod::parse(method).and_then(ProductMethod::right)

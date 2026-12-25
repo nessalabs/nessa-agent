@@ -54,7 +54,8 @@ Part of [#2865](https://github.com/nessalabs/nessa-agent/issues/2865).
   of thing the call asks for and the rights held, never from what the call named, so it
   does not tell whether that exists.
 - **A caller can ask what it may do now.** `connection.get` answers for every caller, and
-  for a plugin's key with the methods its rights open at that moment.
+  for a plugin's key with the methods its rights open at that moment. It waits for no
+  other call, since a client also asks it to learn whether the gateway is still there.
 - **Still closed:** `issues.getGithub`, which reads with the person's own sign-in;
   `sessions.addNote`, which reads as the person's words; deleting, moving, access, and
   answering for the person.
@@ -87,8 +88,8 @@ Part of [#2865](https://github.com/nessalabs/nessa-agent/issues/2865).
 - **MANAGE-007**: A `not_allowed` to a program names the right it lacks, or says that the method is open to no program. It is the same for a thing that exists and one that doesn't. When no right is lacking it names none.
   Required scenarios: a-refusal-names-the-missing-right, it-names-only-a-right-that-would-help, the-client-tells-what-is-missing
   Tier: pr
-- **MANAGE-008**: `connection.get` answers every caller. A program is told the methods its rights open. When the person changes them its connection ends, and the next one is told what is open then.
-  Required scenarios: a-program-asks-what-it-may-do, a-program-manages-what-it-made
+- **MANAGE-008**: `connection.get` answers every caller. A program is told the methods its rights open. When the person changes them its connection ends, and the next one is told what is open then. It is answered while another call runs, however many wait.
+  Required scenarios: a-program-asks-what-it-may-do, it-is-answered-while-a-slow-call-runs-and-the-queue-is-full, a-program-manages-what-it-made
   Tier: pr
 - **MANAGE-009**: With `sessions.read` a program reads its chats' running turn and transcript and searches it, and with `sessions.change` it renames, archives and brings back its chats. Of other chats only with the everywhere rights.
   Required scenarios: a-plugin-renames-and-archives-its-own-chat, a-program-manages-what-it-made
@@ -103,7 +104,8 @@ Part of [#2865](https://github.com/nessalabs/nessa-agent/issues/2865).
 - MANAGE-006: `crates/nessa-gateway/tests/product/app_session.rs`, the row
   `app-names-a-chat-it-may-send-to` in `nessa-auth`'s policy table.
 - MANAGE-004 and 006 to 009 over a real socket:
-  `crates/nessa-gateway/tests/product/socket/installed_apps/managed_work.rs`.
+  `crates/nessa-gateway/tests/product/socket/installed_apps/managed_work.rs`,
+  and for a slow call `following.rs` beside it.
 - MANAGE-007 in the client: `packages/nessa-client/src/application/not-allowed.test.ts`.
 - `pnpm eval --only MANAGE-004` runs a plain program over the client on a real server.
 

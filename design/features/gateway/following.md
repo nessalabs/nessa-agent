@@ -132,7 +132,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   follow again, as it does the list ([plugin records](plugin-records.md)).
 - **On a connection with a plugin's key, calls run beside the follows,** one at a time and in
   the order they came. A call that waits long holds up no follow, and access that ends is
-  noticed during one.
+  noticed during one. 64 calls wait behind the one that runs; the next is refused as busy.
 
 ## On the wire
 

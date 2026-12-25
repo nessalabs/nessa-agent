@@ -27,12 +27,12 @@ use crate::product::refusals::nothing_done;
 use crate::product::session_journal::SocketJournal;
 use crate::product::socket::{
     bounded_success, close_reason, close_session, send, valid_product_request, AnswerRoom,
-    AppWriter,
+    AppWriter, FULL,
 };
-use crate::product::state::ProductRouteState;
+use crate::product::state::{note_limit, ProductRouteState};
 use crate::product::wire::ready_frame;
 
-const MOST_CALLS_WAITING: usize = 64;
+pub(crate) const MOST_CALLS_WAITING: usize = 64;
 
 type Served = Result<(OutgoingMessage, AnswerRoom), ConnectionCloseReason>;
 
@@ -157,7 +157,7 @@ impl App {
                     }
                     Err(reason) => break Ends::Because(reason),
                 },
-                message = incoming.next(), if calls.has_room() => match message {
+                message = incoming.next() => match message {
                     Some(Ok(Message::Text(text))) => text,
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break Ends::Quietly,
                     Some(Ok(_)) => continue,
@@ -208,8 +208,7 @@ impl App {
             return Ok(follows.stop(&frame)?);
         }
         if frame.method == CONNECTION_GET {
-            calls.waiting.push_back(frame);
-            return Ok(());
+            return Ok(follows.tell(self.now(&frame).await?)?);
         }
         let Some(right) = right_of(&frame.method) else {
             self.journal
@@ -228,6 +227,10 @@ impl App {
             return Ok(follows.tell(refused)?);
         };
         if !ConnectionFollows::method(&frame.method) {
+            if !calls.has_room() {
+                note_limit("socket.program_calls");
+                return Ok(follows.refuse(&frame.id, FULL)?);
+            }
             calls.waiting.push_back(frame);
             return Ok(());
         }
@@ -255,6 +258,22 @@ impl App {
         }
     }
 
+    async fn now(&self, frame: &RequestFrame) -> Result<OutgoingMessage, Ends> {
+        if !takes_nothing(&frame.params) {
+            return Ok(nothing_done(&frame.id, "invalid_request"));
+        }
+        match offered(&self.state, &self.session).await {
+            Ok(methods) => {
+                let ready = ready(&self.state, &self.session, methods);
+                Ok(bounded_success(&frame.id, &ready))
+            }
+            Err(error) => {
+                refused(&self.journal, &self.session, &frame.method, error);
+                Err(Ends::Because(close_reason(error)))
+            }
+        }
+    }
+
     async fn call(self, mut frame: RequestFrame) -> Result<OutgoingMessage, ConnectionCloseReason> {
         let Self {
             state,
@@ -263,18 +282,6 @@ impl App {
             journal,
         } = &self;
         let method = frame.method.clone();
-        if method == CONNECTION_GET {
-            if !takes_nothing(&frame.params) {
-                return Ok(nothing_done(&frame.id, "invalid_request"));
-            }
-            return match offered(state, session).await {
-                Ok(methods) => Ok(bounded_success(&frame.id, &ready(state, session, methods))),
-                Err(error) => {
-                    refused(journal, session, &method, error);
-                    Err(close_reason(error))
-                }
-            };
-        }
         let Some(right) = right_of(&method) else {
             return Ok(nothing_done(&frame.id, "not_allowed"));
         };

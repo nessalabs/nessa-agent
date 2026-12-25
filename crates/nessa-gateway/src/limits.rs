@@ -20,8 +20,8 @@ use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_B
 use crate::product::operational_limits::EVENT_SLOTS;
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{
-    OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, MOST_EVENT_READERS, RECORD_LANE,
-    RECORD_SLOT, REFUSAL_LANE,
+    OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, MOST_CALLS_WAITING,
+    MOST_EVENT_READERS, RECORD_LANE, RECORD_SLOT, REFUSAL_LANE,
 };
 use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
@@ -249,6 +249,12 @@ fn catalogue() -> &'static [Limit] {
             tier: "fixed",
             owner: "MOST_ANSWERS_WAITING in crates/nessa-gateway/src/product/following/connection.rs",
             meaning: "a socket that asks to follow or stop while this many answers wait to be written is closed",
+        },
+        Limit {
+            id: "socket.program_calls",
+            tier: "fixed",
+            owner: "MOST_CALLS_WAITING in crates/nessa-gateway/src/product/app_session/serving.rs",
+            meaning: "how many calls of a plugin's key wait on one socket behind the one that runs; one past this is refused as busy",
         },
         Limit {
             id: "socket.event_readers",
@@ -786,6 +792,7 @@ pub fn effective_json(
     put("socket.follow_write_deadline", FOLLOW_WRITE_MS);
     put("socket.follows", count(MAX_CONNECTION_FOLLOWS));
     put("socket.follow_answers", count(MOST_ANSWERS_WAITING));
+    put("socket.program_calls", count(MOST_CALLS_WAITING));
     put("socket.event_readers", count(MOST_EVENT_READERS));
     put(
         "grant.log_retained",
