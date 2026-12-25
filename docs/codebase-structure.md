@@ -571,6 +571,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   and the copy box. What they may publish, and over which change number, is
   decided in `publish/model/building.ts`. Their Lightbox states and
   `building-preview.html` draw from `publish/ui/builders/fixture/`.
+- `github-issues-preview.html` draws the GitHub issues page from
+  `github-issues/fixture/`.
 - The desktop model picker stages a selection for the next message.
   `workspace/model/model-choice.ts` defines the target, request identity and
   usable selection check shared by the subscription and Retry.
@@ -950,16 +952,17 @@ client is held to the same canonical record by the cross-runtime fixture in
 
 Workflows ([rules](../design/features/gateway/workflows.md)) are three crates.
 `crates/nessa-workflows-core` has the values, what is missing from a workflow, which
-way a run goes and the life of a run, with no I/O. `crates/nessa-workflows` has the use
+way a run goes, the life of a run and when a workflow starts by itself (`schedule.rs`),
+with no I/O. `crates/nessa-workflows` has the use
 cases: `application/workflows.rs` is what a caller may do, `tending.rs` keeps each open
-run going, `step_work.rs` does one step, and `engine.rs`, `store.rs` and the `Scripts`
+run going, `step_work.rs` does one step, `scheduling.rs` starts what is due, and `engine.rs`, `store.rs` and the `Scripts`
 and `Agents` ports in `step_work.rs` are what it needs from outside.
 `crates/nessa-workflows-keel/src/infrastructure` fills them: `keel/` drives
-[keel-rt](https://github.com/nessalabs/keel-rt), `sql/` keeps workflows, runs and the
+[keel-rt](https://github.com/nessalabs/keel-rt) and its alarms, `sql/` keeps workflows, when each is due, runs and the
 engine's state in one database, and `scripts/` runs a script in a process of its own
 (`src/bin/run_script.rs`). `crates/nessa-gateway-work/src/workflows` answers the
 `workflows.*` and `workflowRuns.*` calls, asks agents through the conversation
-service, and gives agents the `nessa-workflows` tools (`tools.rs`); and `crates/nessa-server/src/composition/workflows.rs` wires it. The page is
+service, asks there what the maker of a schedule may do (`makers.rs`), and gives agents the `nessa-workflows` tools (`tools.rs`); and `crates/nessa-server/src/composition/workflows.rs` wires it. The page is
 the plugin in `packages/nessa-client/examples/workflows`: `app/desk.ts` holds its state,
 `app/follows.ts` keeps it up to date by following the list, the runs and one run
 (`crates/nessa-gateway/src/product/following/workflows.rs` tells them),

@@ -14,7 +14,8 @@ nessa-workflows = { path = "../nessa-workflows" }
 async-trait = "0.1"
 bytes = "1"
 futures-util = "0.3"
-keel-rt = { git = "https://github.com/nessalabs/keel-rt", rev = "2ff2a21be0268cb7c0b40b317ab9aebcb7900192" }
+keel-rt = { git = "https://github.com/nessalabs/keel-rt", rev = "569cccd82133150d3d8cf8d3ca8e7a367c0b0d30" }
+keel-rt-schedule = { git = "https://github.com/nessalabs/keel-rt", rev = "569cccd82133150d3d8cf8d3ca8e7a367c0b0d30" }
 rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }

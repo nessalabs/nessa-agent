@@ -1781,7 +1781,6 @@ pub struct GithubFeedIssue {
     pub number: u64,
     pub repository: String,
     pub title: String,
-    pub body: String,
     pub state: String,
     pub labels: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1800,7 +1799,6 @@ pub struct GithubFeedPull {
     pub number: u64,
     pub repository: String,
     pub title: String,
-    pub body: String,
     pub state: String,
     pub review: String,
     pub reviewers: Vec<String>,
@@ -1827,8 +1825,37 @@ pub struct GithubGetFeedResult {
     pub repositories: Vec<String>,
     pub issues: Vec<GithubFeedIssue>,
     pub pull_requests: Vec<GithubFeedPull>,
+    pub more_issues_in: Vec<String>,
+    pub more_pull_requests_in: Vec<String>,
     pub truncated: bool,
     pub fetched_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubListIssuesParams {
+    pub repository: String,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubListIssuesResult {
+    pub items: Vec<GithubFeedIssue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubGetDescriptionParams {
+    pub repository: String,
+    pub number: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubGetDescriptionResult {
+    pub body: String,
+    pub truncated: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3354,6 +3381,8 @@ pub struct WorkflowStep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<WorkflowPlace>,
 }
 #[derive(Deserialize, Serialize)]
@@ -3372,10 +3401,43 @@ pub struct WorkflowLink {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowStarts {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cron: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkflowScheduleOff {
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "unfinished")]
+    Unfinished,
+    #[serde(rename = "failing")]
+    Failing,
+    #[serde(rename = "daily_limit")]
+    DailyLimit,
+}
+impl WorkflowScheduleOff {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAllowed => "not_allowed",
+            Self::Unfinished => "unfinished",
+            Self::Failing => "failing",
+            Self::DailyLimit => "daily_limit",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkflowForm {
     pub name: String,
     pub steps: Vec<WorkflowStep>,
     pub links: Vec<WorkflowLink>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts: Option<WorkflowStarts>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkflowMissing {
@@ -3417,6 +3479,12 @@ pub struct WorkflowSummary {
     pub name: String,
     pub revision: u64,
     pub changed_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts: Option<WorkflowStarts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off: Option<WorkflowScheduleOff>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3438,6 +3506,10 @@ pub struct WorkflowsGetResult {
     pub revision: u64,
     pub form: WorkflowForm,
     pub gaps: Vec<WorkflowGap>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off: Option<WorkflowScheduleOff>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3490,6 +3562,8 @@ pub struct WorkflowRunSummary {
     pub standing: WorkflowRunStanding,
     pub tries: u64,
     pub started_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at_ms: Option<u64>,
 }
@@ -3627,6 +3701,8 @@ pub struct WorkflowRun {
     pub tries: u64,
     pub started_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at_ms: Option<u64>,
     pub steps: Vec<WorkflowRunStep>,
 }
@@ -3717,6 +3793,10 @@ pub enum WorkflowProblem {
     GoesOnAfterStop,
     #[serde(rename = "circle")]
     Circle,
+    #[serde(rename = "not_a_time")]
+    NotATime,
+    #[serde(rename = "too_often")]
+    TooOften,
 }
 impl WorkflowProblem {
     pub fn as_str(self) -> &'static str {
@@ -3738,6 +3818,8 @@ impl WorkflowProblem {
             Self::LeadsToStart => "leads_to_start",
             Self::GoesOnAfterStop => "goes_on_after_stop",
             Self::Circle => "circle",
+            Self::NotATime => "not_a_time",
+            Self::TooOften => "too_often",
         }
     }
 }
@@ -3772,6 +3854,8 @@ pub enum WorkflowErrorCode {
     WorkflowNotAsked,
     #[serde(rename = "workflow_answered")]
     WorkflowAnswered,
+    #[serde(rename = "workflow_session_refused")]
+    WorkflowSessionRefused,
 }
 impl WorkflowErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -3787,6 +3871,7 @@ impl WorkflowErrorCode {
             Self::WorkflowRunNotFailed => "workflow_run_not_failed",
             Self::WorkflowNotAsked => "workflow_not_asked",
             Self::WorkflowAnswered => "workflow_answered",
+            Self::WorkflowSessionRefused => "workflow_session_refused",
         }
     }
 }

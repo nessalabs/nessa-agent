@@ -3,23 +3,29 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
-    AgentToolAudit, AgentToolAuditRecord, ConversationFuture, ConversationService,
+    AgentToolAudit, AgentToolAuditRecord, ConversationCaller, ConversationFuture,
+    ConversationService, RequestedConversation, SubmissionMode, SubmittedMessage, TurnOrigin,
 };
 use nessa_conversation::mcp_servers::application::BuiltInServer;
 use nessa_conversation_stores::conversation_test_support::{self, ProviderFactory};
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
-use nessa_gateway_work::workflows::{ServiceAgents, ShownWorkflows, WorkflowTools, WorkflowsArea};
+use nessa_gateway_work::workflows::{
+    ServiceAgents, ServiceMakers, ShownWorkflows, WorkflowTools, WorkflowsArea,
+};
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_workflows::application::{
-    ScriptWork, Scripts, StepProblem, StepWork, WorkflowParts, Workflows,
+    Asker, Keep, Makers, ScriptWork, Scripts, StepProblem, StepWork, StoreProblem, WorkflowParts,
+    Workflows,
 };
-use nessa_workflows::domain::{workflow::StepId, Owner};
-use nessa_workflows_keel::{in_background, KeelEngine, SqlWorkflows, WorkflowDatabase};
+use nessa_workflows::domain::{workflow::StepId, By, Owner, WorkflowId};
+use nessa_workflows_keel::{
+    in_background, KeelEngine, KeelTimes, SqlWorkflows, WallClock, WorkflowDatabase,
+};
 use serde_json::{json, Value};
 use tokio::sync::{oneshot, watch};
 
@@ -29,6 +35,24 @@ struct Literal;
 impl Scripts for Literal {
     async fn run(&self, work: ScriptWork) -> Result<Value, StepProblem> {
         serde_json::from_str(&work.code).map_err(|_| StepProblem::ScriptThrew(work.code))
+    }
+}
+
+struct Anyone(ServiceMakers);
+
+#[async_trait]
+impl Makers for Anyone {
+    async fn may_start(&self, _: &Owner, _: &str) -> Result<bool, StoreProblem> {
+        Ok(true)
+    }
+
+    async fn may_ask_in(
+        &self,
+        owner: &Owner,
+        maker: &str,
+        session: &str,
+    ) -> Result<bool, StoreProblem> {
+        self.0.may_ask_in(owner, maker, session).await
     }
 }
 
@@ -73,8 +97,12 @@ fn lab() -> Lab {
         engine: Arc::new(KeelEngine::new(database, work)),
         agents,
         scripts: Arc::new(Literal),
+        times: Arc::new(KeelTimes::new(Arc::new(WallClock))),
+        makers: Arc::new(Anyone(ServiceMakers(service.clone()))),
         in_background,
     });
+    let due = workflows.clone();
+    tokio::spawn(async move { due.keep_time().await });
     let tools = WorkflowTools::new();
     tools.attach(service.clone(), workflows.clone());
     let audit = Arc::new(Audit::default());
@@ -202,7 +230,7 @@ impl Lab {
 struct Writer<'a> {
     lab: &'a Lab,
     session: SessionId,
-    _turn: oneshot::Sender<()>,
+    turn: oneshot::Sender<()>,
 }
 
 impl Lab {
@@ -224,9 +252,76 @@ impl Lab {
         Writer {
             lab: self,
             session: SessionId::new(session).unwrap(),
-            _turn: turn,
+            turn,
         }
     }
+}
+
+fn caller(action: &str) -> ConversationCaller {
+    ConversationCaller {
+        organization_id: OrganizationId::new("org").unwrap(),
+        principal_id: PrincipalId::new("owner").unwrap(),
+        surface_id: "surface".into(),
+        action_id: action.into(),
+        person: None,
+    }
+}
+
+impl Lab {
+    async fn chat(&self) -> Writer<'_> {
+        let (turn, gate) = oneshot::channel();
+        *self.provider.execution_gate.lock().unwrap() = Some(gate);
+        let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
+        let asked = RequestedConversation::default();
+        let made = self.service.create(id.clone(), caller("open"), asked).await;
+        made.unwrap();
+        let message = SubmittedMessage {
+            text: "Watch the build".into(),
+            ..SubmittedMessage::default()
+        };
+        let (mode, name) = (SubmissionMode::Queue, "typed".to_owned());
+        let sent = self
+            .service
+            .submit(id.clone(), caller("ask"), name, message, mode);
+        sent.await.unwrap();
+        self.asked(1).await;
+        Writer {
+            lab: self,
+            session: SessionId::new(id.to_string()).unwrap(),
+            turn,
+        }
+    }
+
+    async fn asked(&self, count: usize) {
+        let asked = async {
+            while self.provider.executions.lock().unwrap().len() < count {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let asked = tokio::time::timeout(Duration::from_secs(20), asked).await;
+        asked.expect("the agent is asked");
+    }
+
+    async fn kept(&self) -> Vec<Value> {
+        let listed = self.call("workflows.list", json!({})).await;
+        listed["items"].as_array().unwrap().clone()
+    }
+
+    async fn until_kept(&self, count: usize) {
+        let mut changes = self.shown.changes();
+        let left = async {
+            while self.kept().await.len() != count {
+                changes.changed().await.unwrap();
+            }
+        };
+        let left = tokio::time::timeout(Duration::from_secs(20), left).await;
+        left.expect("as many workflows");
+    }
+}
+
+fn soon(ms: u64) -> String {
+    let at = std::time::SystemTime::now() + Duration::from_millis(ms);
+    chrono::DateTime::<chrono::Utc>::from(at).to_rfc3339()
 }
 
 impl Writer<'_> {
@@ -588,6 +683,9 @@ async fn spec_workflow_023_no_tool_runs_one() {
             "list_workflows",
             "read_workflow",
             "save_workflow",
+            "schedule_message",
+            "list_schedules",
+            "delete_schedule",
             "try_script"
         ]
     );
@@ -605,7 +703,7 @@ async fn spec_workflow_024_only_in_a_turn_that_goes_on() {
     let agent = Writer {
         lab: &lab,
         session,
-        _turn: oneshot::channel().0,
+        turn: oneshot::channel().0,
     };
     for tool in ["list_workflows", "save_workflow"] {
         let asked = match tool {
@@ -711,4 +809,336 @@ async fn spec_workflow_027_each_step_wakes_whoever_follows() {
     assert!(changes.has_changed().unwrap());
     let gone = lab.shown.runs(&owned_by("owner"), "refunds").await;
     assert_eq!(gone.unwrap_err(), "workflow_not_found");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_033_checks_in_on_itself_once_and_gone() {
+    let lab = lab();
+    let agent = lab.chat().await;
+    let asked = json!({ "text": "Is the build done?", "inMinutes": 10 });
+    let (made, refused) = agent.uses("c1", "schedule_message", asked).await;
+    assert!(!refused, "{made}");
+    assert_eq!(made["name"], "Is the build done?");
+    assert_eq!(made["conversationId"], agent.session.as_str());
+    assert!(made["next"].is_string() && made["off"].is_null(), "{made}");
+    let (listed, _) = agent.uses("c2", "list_schedules", json!({})).await;
+    assert_eq!(listed["schedules"], json!([made]));
+    assert!(listed["now"].is_string());
+
+    let moved = json!({ "scheduleId": made["scheduleId"], "at": soon(300) });
+    let (moved, refused) = agent.uses("c3", "schedule_message", moved).await;
+    assert!(!refused, "{moved}");
+    assert_eq!(moved["text"], "Is the build done?");
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(lab.provider.executions.lock().unwrap().len(), 1);
+    let id = ConversationId::new(agent.session.as_str()).unwrap();
+    drop(agent.turn);
+    lab.asked(2).await;
+    lab.until_kept(0).await;
+    let chat = lab.service.conversation_exists(&id).await;
+    assert!(chat.unwrap());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_033_changes_and_deletes_it() {
+    let lab = lab();
+    let agent = lab.chat().await;
+    let (cron, zone) = ("*/10 * * * *", "UTC");
+    let every = json!({ "text": "Look again", "cron": cron, "timeZone": zone, "name": "Look" });
+    let (made, refused) = agent.uses("c1", "schedule_message", every).await;
+    assert!(!refused, "{made}");
+    let when = json!({ "cron": cron, "timeZone": zone });
+    assert_eq!((&made["name"], &made["starts"]), (&json!("Look"), &when));
+    let id = made["scheduleId"].clone();
+    let other = json!({ "scheduleId": id, "text": "Look once more" });
+    let (changed, _) = agent.uses("c2", "schedule_message", other).await;
+    assert_eq!(changed["text"], "Look once more");
+    assert_eq!(
+        (&changed["starts"], &changed["next"]),
+        (&when, &made["next"])
+    );
+    let gone = json!({ "scheduleId": id });
+    let (told, refused) = agent.uses("c3", "delete_schedule", gone.clone()).await;
+    assert!(!refused, "{told}");
+    assert!(lab.kept().await.is_empty());
+    let (told, refused) = agent.uses("c4", "delete_schedule", gone).await;
+    assert_eq!(
+        (&told["error"], refused),
+        (&json!("schedule_not_found"), true)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_033_taken_over_by_the_person() {
+    let lab = lab();
+    let agent = lab.chat().await;
+    let mut timed = form();
+    timed["starts"] = json!({ "cron": "0 9 * * 1", "timeZone": "Europe/Paris" });
+    let save = |form: Value, over: u64| json!({ "requestId": "r1", "workflowId": "refunds", "form": form, "ifRevision": over });
+    lab.call("workflows.save", save(timed.clone(), 0)).await;
+    let kept = lab
+        .call("workflows.get", json!({ "workflowId": "refunds" }))
+        .await;
+    assert_eq!(kept["form"], timed);
+    let read = json!({ "workflowId": "refunds" });
+    let (read, _) = agent.uses("c0", "read_workflow", read).await;
+    assert!(read["next"].is_string() && read["off"].is_null(), "{read}");
+    assert!(kept["nextAtMs"].is_u64(), "{kept}");
+    assert_eq!(lab.kept().await[0]["starts"], timed["starts"]);
+    let change = json!({ "scheduleId": "refunds", "text": "no" });
+    let (told, refused) = agent.uses("c1", "schedule_message", change).await;
+    assert_eq!((&told["error"], refused), (&json!("not_a_message"), true));
+    let mut mine = asks_in(agent.session.as_str());
+    mine["steps"][1]["place"] = json!({ "x": 300, "y": 40 });
+    let mut saving = save(mine.clone(), 0);
+    saving["workflowId"] = "mine".into();
+    lab.call("workflows.save", saving).await;
+    let change = json!({ "scheduleId": "mine", "text": "Look closer", "inMinutes": 9 });
+    let (told, refused) = agent.uses("c3", "schedule_message", change).await;
+    assert!(!refused, "{told}");
+    let changed = json!({ "workflowId": "mine" });
+    let changed = lab.call("workflows.get", changed).await;
+    mine["steps"][1]["text"] = "Look closer".into();
+    mine["starts"] = changed["form"]["starts"].clone();
+    assert_eq!(changed["form"], mine);
+    let gone = json!({ "workflowId": "mine", "requestId": "r9" });
+    lab.call("workflows.delete", gone).await;
+    let gone = json!({ "scheduleId": "refunds" });
+    let (told, refused) = agent.uses("c2", "delete_schedule", gone).await;
+    assert!(!refused, "{told}");
+    let kept = lab.kept().await;
+    assert_eq!((kept.len(), kept[0].get("nextAtMs")), (1, None));
+    assert!(kept[0].get("starts").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_033_told_what_is_wrong() {
+    let lab = lab();
+    let agent = lab.chat().await;
+    let refusals = [
+        (json!({ "text": "a" }), "invalid_request"),
+        (json!({ "inMinutes": 5 }), "invalid_request"),
+        (
+            json!({ "text": "a", "inMinutes": 5, "at": soon(1000) }),
+            "invalid_request",
+        ),
+        (
+            json!({ "text": "a", "cron": "0 9 * * *" }),
+            "invalid_request",
+        ),
+        (json!({ "text": "a", "at": "tomorrow" }), "invalid_request"),
+        (
+            json!({ "text": "a", "at": "2020-01-01T00:00:00Z" }),
+            "time_has_passed",
+        ),
+        (
+            json!({ "text": "a", "cron": "* * * * *", "timeZone": "UTC" }),
+            "workflow_invalid",
+        ),
+        (
+            json!({ "text": "a", "cron": "0 9 * * *", "timeZone": "Home" }),
+            "workflow_invalid",
+        ),
+        (
+            json!({ "text": "a", "inMinutes": 5, "conversationId": "there" }),
+            "conversation_not_found",
+        ),
+        (
+            json!({ "text": "a", "inMinutes": 5, "conversationId": uuid::Uuid::new_v4().to_string() }),
+            "conversation_not_found",
+        ),
+        (
+            json!({ "text": "a", "inMinutes": 5, "scheduleId": "gone" }),
+            "schedule_not_found",
+        ),
+    ];
+    for (at, (asked, code)) in refusals.into_iter().enumerate() {
+        let call = format!("c{at}");
+        let used = agent.uses(&call, "schedule_message", asked.clone());
+        let (told, refused) = used.await;
+        assert_eq!((&told["error"], refused), (&json!(code), true), "{asked}");
+    }
+    assert!(lab.kept().await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_033_acts_for_the_maker_of_what_started_its_turn() {
+    let lab = lab();
+    let (turn, gate) = oneshot::channel();
+    *lab.provider.execution_gate.lock().unwrap() = Some(gate);
+    let mut write = step("write", "agent");
+    write["text"] = "Look again".into();
+    let form = json!({
+        "name": "Look", "steps": [step("start", "start"), write],
+        "links": [{ "from": "start", "to": "write" }],
+    });
+    let saved = json!({
+        "requestId": "r1", "workflowId": "refunds", "ifRevision": 0, "form": form,
+    });
+    lab.call("workflows.save", saved).await;
+    let id = WorkflowId::new("refunds").unwrap();
+    let owner = Owner {
+        organization: "org".into(),
+        person: "owner".into(),
+    };
+    let kept = lab.shown.0.workflow(&owner, &id).await.unwrap();
+    let by = By {
+        who: "app-helper".into(),
+        request: "r2".into(),
+    };
+    let plugin = Asker { owner, by };
+    let keep = Keep::Kept;
+    let taken = lab
+        .shown
+        .0
+        .save(&plugin, &id, &kept.workflow, Some(1), keep);
+    taken.await.unwrap();
+    let mut run = start("run");
+    run["ifRevision"] = 2.into();
+    lab.call("workflowRuns.start", run).await;
+    let waits = lab.until(stands("write", "now")).await;
+    lab.asked(1).await;
+    let session = at(&waits, "write")["sessionId"].as_str().unwrap();
+    let agent = Writer {
+        lab: &lab,
+        session: SessionId::new(session).unwrap(),
+        turn,
+    };
+    let later = json!({ "text": "Look", "inMinutes": 9 });
+    let (told, refused) = agent.uses("c1", "schedule_message", later).await;
+    let not_the_plugins = json!("conversation_not_found");
+    assert_eq!((&told["error"], refused), (&not_the_plugins, true));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_033_goes_on_when_a_plugin_saved_what_was_there() {
+    let lab = lab();
+    let mut agent = lab.chat().await;
+    let form = asks_in(agent.session.as_str());
+    let saved = json!({
+        "requestId": "r1", "workflowId": "refunds", "ifRevision": 0, "form": form,
+    });
+    lab.call("workflows.save", saved).await;
+    let id = WorkflowId::new("refunds").unwrap();
+    let owner = Owner {
+        organization: "org".into(),
+        person: "owner".into(),
+    };
+    let kept = lab.shown.0.workflow(&owner, &id).await.unwrap().workflow;
+    let by = By {
+        who: "app-helper".into(),
+        request: "r2".into(),
+    };
+    let plugin = Asker { owner, by };
+    let (workflows, keep) = (&lab.shown.0, Keep::Kept);
+    let moved = workflows.save(&plugin, &id, &kept, Some(1), keep).await;
+    assert_eq!(moved, Ok(2));
+
+    let (turn, gate) = oneshot::channel();
+    *lab.provider.execution_gate.lock().unwrap() = Some(gate);
+    drop(std::mem::replace(&mut agent.turn, turn));
+    let mut run = start("run");
+    run["ifRevision"] = 2.into();
+    lab.call("workflowRuns.start", run).await;
+    lab.until(stands("write", "now")).await;
+    lab.asked(2).await;
+    let later = json!({ "text": "Look", "inMinutes": 9 });
+    let (told, refused) = agent.uses("c1", "schedule_message", later).await;
+    assert!(!refused, "{told}");
+}
+
+fn asks_in(chat: &str) -> Value {
+    let mut write = step("write", "agent");
+    write["text"] = "Look again".into();
+    write["sessionId"] = chat.into();
+    json!({
+        "name": "Look",
+        "steps": [step("start", "start"), write],
+        "links": [{ "from": "start", "to": "write" }],
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_032_only_its_turn_stops() {
+    let lab = lab();
+    let agent = lab.chat().await;
+    let saved = json!({
+        "requestId": "r1", "workflowId": "refunds", "ifRevision": 0,
+        "form": asks_in(agent.session.as_str()),
+    });
+    lab.call("workflows.save", saved).await;
+    lab.call("workflowRuns.start", start("run")).await;
+    let waits = lab.until(stands("write", "now")).await;
+    assert_eq!(at(&waits, "write")["sessionId"], agent.session.as_str());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let stop = json!({ "requestId": "r5", "runId": "run" });
+    lab.call("workflowRuns.stop", stop).await;
+    lab.until(|run| run["standing"] == "stopped").await;
+    assert_eq!(lab.provider.cancel_calls.load(Ordering::SeqCst), 0);
+    let (listed, refused) = agent.uses("c1", "list_schedules", json!({})).await;
+    assert!(!refused, "{listed}");
+    drop(agent.turn);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(lab.provider.executions.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_032_the_next_turn_and_the_chat_is_gone() {
+    let lab = lab();
+    let agent = lab.chat().await;
+    let chat = agent.session.as_str().to_owned();
+    let saved = json!({
+        "requestId": "r1", "workflowId": "refunds", "ifRevision": 0, "form": asks_in(&chat),
+    });
+    lab.call("workflows.save", saved).await;
+    drop(agent.turn);
+    lab.call("workflowRuns.start", start("run")).await;
+    lab.until(|run| run["standing"] == "done").await;
+    let gave = json!({ "runId": "run", "stepId": "write" });
+    let gave = lab.call("workflowRuns.getStep", gave).await;
+    let gave = gave["json"].as_str().unwrap();
+    assert!(gave.contains("not typed by your person"), "{gave}");
+    assert!(gave.contains("amount"), "{gave}");
+    let id = ConversationId::new(&chat).unwrap();
+    let turn = lab.provider.executions.lock().unwrap()[1].clone();
+    let reader = caller("read");
+    let read = lab.service.read_turn_chain(&reader, id.clone(), turn, 0);
+    let workflow = "refunds".to_owned();
+    assert_eq!(
+        read.await.unwrap().turns[0].origin,
+        TurnOrigin::Workflow { workflow }
+    );
+
+    let unknown = asks_in(&uuid::Uuid::new_v4().to_string());
+    let saving = |form: Value| {
+        json!({
+            "requestId": "r3", "workflowId": "refunds", "ifRevision": 1, "form": form,
+        })
+    };
+    let refused = lab.refusal("workflows.save", saving(unknown)).await;
+    assert_eq!(refused.code, "workflow_session_refused");
+    lab.service.delete(id, caller("delete")).await.unwrap();
+    let mut form = asks_in(&chat);
+    form["name"] = "Still there".into();
+    lab.call("workflows.save", saving(form)).await;
+    let mut again = start("again");
+    again["ifRevision"] = 2.into();
+    let refused = lab.refusal("workflowRuns.start", again.clone()).await;
+    assert_eq!(refused.code, "workflow_session_refused");
+    again.as_object_mut().unwrap().remove("inputJson");
+    lab.call("workflowRuns.start", again).await;
+    let failed = async {
+        loop {
+            let run = lab
+                .call("workflowRuns.get", json!({ "runId": "again" }))
+                .await;
+            if run["standing"] == "failed" {
+                return run;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let failed = tokio::time::timeout(Duration::from_secs(20), failed).await;
+    let failed = failed.unwrap();
+    assert_eq!(at(&failed, "write")["failure"], "agent_unavailable");
 }

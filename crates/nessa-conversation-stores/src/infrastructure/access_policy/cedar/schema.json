@@ -1347,6 +1347,15 @@
           }
         }
       },
+      "workflows.start_due": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Catalogue"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "app.records.change": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],

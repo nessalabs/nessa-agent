@@ -114,6 +114,21 @@ header {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tabs button .i {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin: -2px 5px 0 0;
+  vertical-align: middle;
+}
+.tabs button.off .i {
+  color: var(--bad);
+}
+.tabs .ic .i {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
 .tabs .ic {
   padding: 0;
 }
@@ -789,6 +804,79 @@ header {
   user-select: text;
   -webkit-user-select: text;
 }
+.card input[type="date"],
+.card input[type="time"],
+.card select {
+  flex: 1;
+  width: auto;
+  height: 34px;
+  margin-top: 0;
+  font-variant-numeric: tabular-nums;
+}
+.card select {
+  padding: 6px 30px 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  appearance: none;
+  background:
+    linear-gradient(45deg, #0000 50%, var(--soft) 50%) right 15px center / 5px 5px
+      no-repeat,
+    linear-gradient(-45deg, #0000 50%, var(--soft) 50%) right 10px center / 5px 5px
+      no-repeat,
+    var(--fill);
+  color: inherit;
+  font: inherit;
+}
+.card option {
+  background: var(--solid);
+  color: var(--ink);
+}
+.card p.part {
+  margin-top: 16px;
+}
+.when {
+  display: grid;
+  gap: 6px;
+  margin-top: 11px;
+}
+.when .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.when .row p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.week {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.week button {
+  min-height: 32px;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  transition: transform 140ms var(--ease-out);
+}
+.week button:active {
+  transform: scale(0.97);
+}
+.week button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--c) 24%, #0000);
+  color: var(--ink);
+}
+.ahead p {
+  min-height: 1lh;
+}
+.ahead .btn {
+  margin-top: 9px;
+}
 .card textarea {
   min-height: 58px;
   resize: none;
@@ -1100,10 +1188,13 @@ header {
   .options button,
   .pick button,
   .missing button,
-  .card input {
+  .card input,
+  .card select,
+  .week button {
     min-height: 42px;
   }
   .card input,
+  .card select,
   .card textarea,
   .asker textarea,
   .says {

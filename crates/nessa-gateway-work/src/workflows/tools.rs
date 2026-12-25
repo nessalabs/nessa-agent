@@ -11,13 +11,13 @@ use nessa_contract_work::shapes::WorkflowForm;
 use nessa_conversation::{
     application::{
         derived_id, AgentToolRequest, ConversationError, ConversationService,
-        CHANGE_WORKFLOWS_TOOL, READ_WORKFLOWS_TOOL,
+        CHANGE_WORKFLOWS_TOOL, READ_WORKFLOWS_TOOL, WORKFLOW_SURFACE_PREFIX,
     },
     mcp_servers::application::{BuiltInFuture, BuiltInServer},
 };
 use nessa_session_view::domain::ConversationId;
 use nessa_workflows::{
-    application::{Asker, ChangeProblem, KeptWorkflow, RunProblem, Workflows},
+    application::{Asker, ChangeProblem, Keep, KeptWorkflow, RunProblem, Workflows},
     domain::{
         gaps::gaps,
         workflow::{StepId, MAX_LINKS, MAX_NAME_CHARS, MAX_STEPS},
@@ -28,14 +28,23 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
-use super::{form, told, tried_on};
+use super::{
+    form,
+    schedules::{self, ScheduleInput},
+    told, tried_on,
+};
 
 const SERVER_NAME: &str = "nessa-workflows";
 const LIST: &str = "list_workflows";
 const READ: &str = "read_workflow";
 const SAVE: &str = "save_workflow";
 const TRY: &str = "try_script";
+const SCHEDULE: &str = "schedule_message";
+const SCHEDULES: &str = "list_schedules";
+const UNSCHEDULE: &str = "delete_schedule";
 const SHOWN_RUNS: usize = 5;
+const CRON: &str = "Again and again: five fields, minute hour day-of-month month day-of-week, such as */10 * * * * or 0 9 * * 1-5. At least five minutes apart.";
+const ZONE: &str = "The time zone cron is read in, such as Europe/Paris: your person's for a time of day, UTC for every few minutes.";
 
 pub struct WorkflowTools {
     parts: OnceLock<(Arc<ConversationService>, Arc<Workflows>)>,
@@ -90,8 +99,17 @@ struct TryInput {
     decides: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct UnscheduleInput {
+    schedule_id: String,
+}
+
 enum Request {
     List,
+    Schedule(Box<ScheduleInput>),
+    Schedules,
+    Unschedule(String),
     Read(WorkflowId),
     Save {
         id: Option<WorkflowId>,
@@ -101,13 +119,13 @@ enum Request {
     Try(TryInput),
 }
 
-type Told = Result<Value, Value>;
+pub(super) type Told = Result<Value, Value>;
 
-fn refused(code: &str) -> Value {
+pub(super) fn refused(code: &str) -> Value {
     json!({ "error": code })
 }
 
-fn unavailable(problem: &impl std::fmt::Debug) -> Value {
+pub(super) fn unavailable(problem: &impl std::fmt::Debug) -> Value {
     tracing::warn!(?problem, "a workflow tool was not answered");
     refused("unavailable")
 }
@@ -123,6 +141,17 @@ fn parsed(tool: &str, arguments: Value) -> Result<Request, Value> {
         LIST => {
             let ListInput {} = serde_json::from_value(arguments).map_err(invalid)?;
             Ok(Request::List)
+        }
+        SCHEDULES => {
+            let ListInput {} = serde_json::from_value(arguments).map_err(invalid)?;
+            Ok(Request::Schedules)
+        }
+        SCHEDULE => Ok(Request::Schedule(
+            serde_json::from_value(arguments).map_err(invalid)?,
+        )),
+        UNSCHEDULE => {
+            let input: UnscheduleInput = serde_json::from_value(arguments).map_err(invalid)?;
+            Ok(Request::Unschedule(input.schedule_id))
         }
         READ => {
             let input: ReadInput = serde_json::from_value(arguments).map_err(invalid)?;
@@ -150,7 +179,7 @@ fn parsed(tool: &str, arguments: Value) -> Result<Request, Value> {
     }
 }
 
-fn changed(problem: ChangeProblem) -> Value {
+pub(super) fn changed(problem: ChangeProblem) -> Value {
     match problem {
         ChangeProblem::NotFound => refused("workflow_not_found"),
         ChangeProblem::RevisionMoved { now: None } => refused("workflow_not_found"),
@@ -159,6 +188,10 @@ fn changed(problem: ChangeProblem) -> Value {
             "revision": now,
             "why": "It was changed since you read it. Read it again and make your change to what is there now.",
         }),
+        ChangeProblem::NoTime(why) => {
+            json!({ "error": "workflow_invalid", "why": form::no_time(why) })
+        }
+        ChangeProblem::NoSuchSession => refused("conversation_not_found"),
         ChangeProblem::TooManyWorkflows => refused("workflow_limit_reached"),
         other => unavailable(&other),
     }
@@ -181,7 +214,10 @@ async fn newest_run(
 async fn read(workflows: &Workflows, owner: &Owner, id: &WorkflowId) -> Told {
     let kept = workflows.workflow(owner, id).await.map_err(changed)?;
     let KeptWorkflow {
-        revision, workflow, ..
+        revision,
+        workflow,
+        schedule,
+        ..
     } = kept;
     let mut form = form::shown(&workflow);
     for step in &mut form.steps {
@@ -194,6 +230,8 @@ async fn read(workflows: &Workflows, owner: &Owner, id: &WorkflowId) -> Told {
         "revision": revision,
         "workflow": form,
         "missing": told::gaps(&gaps(&workflow)),
+        "next": schedule.next().and_then(schedules::said),
+        "off": schedule.off().map(told::off),
         "runs": runs,
         "newestRun": newest,
     });
@@ -203,6 +241,10 @@ async fn read(workflows: &Workflows, owner: &Owner, id: &WorkflowId) -> Told {
     Ok(shown)
 }
 
+pub(super) fn fresh_id(asker: &Asker) -> Result<WorkflowId, Value> {
+    WorkflowId::new(&asker.by.request).ok_or_else(|| refused("unavailable"))
+}
+
 async fn save(
     workflows: &Workflows,
     asker: &Asker,
@@ -210,7 +252,6 @@ async fn save(
     over: Option<u64>,
     mut form: WorkflowForm,
 ) -> Told {
-    let fresh = || WorkflowId::new(&asker.by.request).ok_or_else(|| refused("unavailable"));
     if let Some(id) = &id {
         let kept = workflows.workflow(&asker.owner, id).await;
         let kept = form::shown(&kept.map_err(changed)?.workflow);
@@ -223,10 +264,12 @@ async fn save(
             step.place = places.remove(&step.step_id).flatten();
         }
     }
-    let id = id.map_or_else(fresh, Ok)?;
+    let id = id.map_or_else(|| fresh_id(asker), Ok)?;
     let workflow =
         form::read(form).map_err(|why| json!({ "error": "workflow_invalid", "why": why }))?;
-    let saved = workflows.save(asker, &id, &workflow, over).await;
+    let saved = workflows
+        .save(asker, &id, &workflow, over, Keep::Kept)
+        .await;
     Ok(json!({
         "workflowId": id.as_str(),
         "revision": saved.map_err(changed)?,
@@ -234,8 +277,11 @@ async fn save(
     }))
 }
 
-async fn act(workflows: &Workflows, asker: Asker, request: Request) -> Told {
+async fn act(workflows: &Workflows, asker: Asker, from: &ConversationId, request: Request) -> Told {
     match request {
+        Request::Schedule(input) => schedules::set(workflows, &asker, from, *input).await,
+        Request::Schedules => schedules::list(workflows, &asker).await,
+        Request::Unschedule(id) => schedules::delete(workflows, &asker, &id).await,
         Request::List => {
             let kept = workflows.list(&asker.owner).await.map_err(changed)?;
             let kept = kept.into_iter().map(told::summary);
@@ -265,10 +311,13 @@ struct Call {
 }
 
 async fn answered(service: &ConversationService, workflows: &Workflows, asked: Call) -> Told {
+    let from = asked.source.clone();
     let request = parsed(&asked.tool, asked.arguments)?;
     let label = match request {
-        Request::List | Request::Read(_) => READ_WORKFLOWS_TOOL,
-        Request::Save { .. } | Request::Try(_) => CHANGE_WORKFLOWS_TOOL,
+        Request::List | Request::Read(_) | Request::Schedules => READ_WORKFLOWS_TOOL,
+        Request::Save { .. } | Request::Try(_) | Request::Schedule(_) | Request::Unschedule(_) => {
+            CHANGE_WORKFLOWS_TOOL
+        }
     };
     let command = derived_id(&(asked.source.to_string(), &asked.call, &asked.tool));
     let names = AgentToolRequest {
@@ -292,17 +341,30 @@ async fn answered(service: &ConversationService, workflows: &Workflows, asked: C
     })?;
     let caller = admitted.caller();
     let person = admitted.owned_by().ok_or_else(|| refused("not_allowed"))?;
-    let asker = Asker {
-        owner: Owner {
-            organization: caller.organization_id.as_str().into(),
-            person: person.as_str().into(),
-        },
-        by: By {
-            who: caller.principal_id.as_str().into(),
-            request: command,
-        },
+    let owner = Owner {
+        organization: caller.organization_id.as_str().into(),
+        person: person.as_str().into(),
     };
-    act(workflows, asker, request).await
+    let sent_by = caller.surface_id.strip_prefix(WORKFLOW_SURFACE_PREFIX);
+    let who = match (admitted.made_for(), sent_by) {
+        (Some(plugin), _) => plugin.as_str().into(),
+        (None, Some(id)) => {
+            let sender = workflows.workflow(&owner, &known(id.into())?).await;
+            let sender = sender.map_err(changed)?;
+            if sender.workflow.asks_in(&from.to_string()) {
+                caller.principal_id.as_str().into()
+            } else {
+                sender.maker
+            }
+        }
+        (None, None) => caller.principal_id.as_str().into(),
+    };
+    let by = By {
+        who,
+        request: command,
+    };
+    let asker = Asker { owner, by };
+    act(workflows, asker, &from, request).await
 }
 
 fn answer(told: Told) -> Value {
@@ -313,6 +375,19 @@ fn answer(told: Told) -> Value {
     json!({ "content": [{ "type": "text", "text": value.to_string() }], "isError": is_error })
 }
 
+fn starts_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "description": "When it starts by itself: either atMs, or cron and timeZone. Left out, only your person starts it.",
+        "properties": {
+            "atMs": { "type": "integer", "minimum": 0, "description": "Once, at this Unix time in milliseconds." },
+            "cron": { "type": "string", "description": CRON },
+            "timeZone": { "type": "string", "description": ZONE },
+        },
+    })
+}
+
 fn form_schema() -> Value {
     let id = json!({ "type": "string", "pattern": StepId::PATTERN });
     json!({
@@ -321,6 +396,7 @@ fn form_schema() -> Value {
         "required": ["name", "steps", "links"],
         "properties": {
             "name": { "type": "string", "minLength": 1, "maxLength": MAX_NAME_CHARS },
+            "starts": starts_schema(),
             "steps": {
                 "type": "array",
                 "maxItems": MAX_STEPS,
@@ -333,6 +409,7 @@ fn form_schema() -> Value {
                         "name": { "type": "string", "minLength": 1, "maxLength": MAX_NAME_CHARS, "description": "A few plain words a person reads on the map." },
                         "kind": { "type": "string", "enum": ["start", "script", "agent", "if", "ask", "stop"] },
                         "text": { "type": "string", "description": "agent: what it should do. ask: the question. if: the condition in plain words. Not for the others." },
+                        "sessionId": { "type": "string", "description": "agent only: the conversationId of a chat that is asked, as its next turn. Left out, the agent works in a chat of its own." },
                         "code": { "type": "string", "description": "script and if only: one JavaScript function of { start, steps, now }." },
                     },
                 },
@@ -355,7 +432,7 @@ fn form_schema() -> Value {
     })
 }
 
-const SKILL: &str = include_str!("tools.md");
+const SKILL: &str = include_str!("tools.txt");
 
 impl BuiltInServer for WorkflowTools {
     fn name(&self) -> &str {
@@ -402,13 +479,43 @@ impl BuiltInServer for WorkflowTools {
             ),
             tool(
                 SAVE,
-                "Save a workflow, whole. A new one: leave out workflowId and ifRevision. A change: give both, with the revision you read, and keep the stepId of every step that stays. The answer says what is still missing. Read this server's nessa-workflows skill first. Saving runs nothing: your person presses Run.",
+                "Save a workflow, whole. A new one: leave out workflowId and ifRevision. A change: give both, with the revision you read, and keep the stepId of every step that stays. The answer says what is still missing. Read this server's nessa-workflows skill first. Saving runs nothing now: your person presses Run, or it starts at the time its starts says.",
                 json!({
                     "workflowId": id,
                     "ifRevision": { "type": "integer", "minimum": 1, "description": "The revision you read." },
                     "workflow": form_schema(),
                 }),
                 &["workflow"],
+                false,
+            ),
+            tool(
+                SCHEDULE,
+                "Send a message to a chat later, once or again and again: to this chat, to check in on your own work or carry on with it, or to another chat of your person's. It arrives as that chat's next turn. Say when with inMinutes, or at, or cron and timeZone. To change one, give its scheduleId and only what changes. End one that repeats with delete_schedule as soon as it has done its job.",
+                json!({
+                    "text": { "type": "string", "description": "What the message says. Write it so that it makes sense by itself then." },
+                    "inMinutes": { "type": "integer", "minimum": 1, "description": "Once, this many minutes from now." },
+                    "at": { "type": "string", "description": "Once, at this time with its offset, such as 2026-03-01T09:00:00+01:00." },
+                    "cron": { "type": "string", "description": CRON },
+                    "timeZone": { "type": "string", "description": ZONE },
+                    "conversationId": { "type": "string", "description": "The chat it goes to. Left out, this one." },
+                    "name": { "type": "string", "maxLength": MAX_NAME_CHARS, "description": "What your person reads in the list." },
+                    "scheduleId": { "type": "string", "description": "The schedule to change. Left out, a new one." },
+                }),
+                &[],
+                false,
+            ),
+            tool(
+                SCHEDULES,
+                "List what starts by itself for your person, messages and workflows: when, when next, and why one is off. Also tells the time now.",
+                json!({}),
+                &[],
+                true,
+            ),
+            tool(
+                UNSCHEDULE,
+                "End a schedule for good, also from a turn that it started. A workflow your person keeps stays and only stops starting by itself.",
+                json!({ "scheduleId": { "type": "string" } }),
+                &["scheduleId"],
                 false,
             ),
             tool(

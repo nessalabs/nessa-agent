@@ -3,7 +3,7 @@ id: gateway-github-reads
 title: GitHub reads
 kind: statechart
 status: implemented
-sourceRevision: "25f1e3526bd9dda8668c299bf7e40e5bdf22e28f"
+sourceRevision: "ee51008bb84a0d41bfb67b92d1a4cf2ea990b413"
 summary: An admitted agent turn can read GitHub metadata without receiving
   Nessa's sign-in.
 parent: gateway
@@ -49,6 +49,13 @@ from a repository ([issue lifecycle](issue-lifecycle.md)): a page of that
 repository's open issues, oldest first, at most ten pages of fifty. A person's
 `issues.syncSource` asks for it, not an agent. It is a GET like the others and follows
 the chart below; only its answer may be larger.
+
+The desktop's GitHub issues page asks for fixed reads of its own: each
+repository's open and closed issues and pull requests for the feed, the rest of
+a repository's issues a page of fifty at a time (`github.listIssues`), and what
+one issue or pull request says (`github.getDescription`). They are GETs for the
+person, with no source turn to admit, and share the sign-in's budget and answers
+([GitHub budget](github-read-budget.md)).
 
 This chart follows one brokered read. It starts after parsing the fixed operation
 and repository arguments; invalid input is refused before source admission.

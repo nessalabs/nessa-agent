@@ -142,7 +142,7 @@ pub use sending::thread_reports::{
 };
 pub use sending::turn_origins::{
     ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS,
-    MAX_TURN_HOPS,
+    MAX_TURN_HOPS, WORKFLOW_SURFACE_PREFIX,
 };
 pub use sending::turn_outcomes::TurnOutcomeWrite;
 pub use sending::turn_standing::TurnStanding;
@@ -1731,6 +1731,14 @@ impl ConversationService {
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
         self.check_view_access(id, caller).await
+    }
+
+    pub async fn admits_sender(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        self.admit_chat_of_link(AccessAction::Act, caller, id).await
     }
 
     async fn check_view_access(

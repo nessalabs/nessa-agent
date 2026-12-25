@@ -287,8 +287,10 @@ export type ProductShapeName =
   | "GithubFeedComment"
   | "GithubFeedIssue"
   | "GithubFeedPull"
+  | "GithubGetDescriptionResult"
   | "GithubGetFeedResult"
   | "GithubListCommentsResult"
+  | "GithubListIssuesResult"
   | "GithubListRepositoriesResult"
   | "GithubLiveEvents"
   | "GithubRemoveReactionResult"
@@ -806,6 +808,8 @@ export type ProductShapeName =
   | "WorkflowRunSummary"
   | "WorkflowRunsGetStepResult"
   | "WorkflowRunsListResult"
+  | "WorkflowScheduleOff"
+  | "WorkflowStarts"
   | "WorkflowStep"
   | "WorkflowStepFailure"
   | "WorkflowStepKind"
@@ -1029,6 +1033,8 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "github.disconnect": ["GithubConnection"],
   "github.listRepositories": ["GithubListRepositoriesResult"],
   "github.getFeed": ["GithubGetFeedResult"],
+  "github.listIssues": ["GithubListIssuesResult"],
+  "github.getDescription": ["GithubGetDescriptionResult"],
   "github.listComments": ["GithubListCommentsResult"],
   "github.addComment": ["GithubAddCommentResult"],
   "github.addReaction": ["GithubAddReactionResult"],
@@ -1916,13 +1922,17 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   GithubFeedComment:
     '{"type":["object"],"additionalProperties":false,"required":["id","author","body","createdAtMs","updatedAtMs","url"],"properties":{"id":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"author":{"type":["string"],"minLength":1,"maxLength":256},"authorAvatarUrl":{"type":["string"],"minLength":1,"maxLength":2048},"body":{"type":["string"],"maxLength":8192},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"updatedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"url":{"type":["string"],"minLength":1,"maxLength":2048},"likesCount":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
   GithubFeedIssue:
-    '{"type":["object"],"additionalProperties":false,"required":["number","repository","title","body","state","labels","author","comments","createdAtMs","updatedAtMs","url"],"properties":{"number":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"repository":{"type":["string"],"minLength":3,"maxLength":140},"title":{"type":["string"],"minLength":1,"maxLength":512},"body":{"type":["string"],"maxLength":4096},"state":{"type":["string"],"enum":["open","closed"]},"labels":{"type":["array"],"maxItems":32,"items":{"type":["string"],"minLength":1,"maxLength":100}},"assignee":{"type":["string"],"minLength":1,"maxLength":256},"author":{"type":["string"],"minLength":1,"maxLength":256},"comments":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"linkedPr":{"type":["string"],"minLength":5,"maxLength":160},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"updatedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"url":{"type":["string"],"minLength":1,"maxLength":2048}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["number","repository","title","state","labels","author","comments","createdAtMs","updatedAtMs","url"],"properties":{"number":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"repository":{"type":["string"],"minLength":3,"maxLength":140},"title":{"type":["string"],"minLength":1,"maxLength":512},"state":{"type":["string"],"enum":["open","closed"]},"labels":{"type":["array"],"maxItems":32,"items":{"type":["string"],"minLength":1,"maxLength":100}},"assignee":{"type":["string"],"minLength":1,"maxLength":256},"author":{"type":["string"],"minLength":1,"maxLength":256},"comments":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"linkedPr":{"type":["string"],"minLength":5,"maxLength":160},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"updatedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"url":{"type":["string"],"minLength":1,"maxLength":2048}}}',
   GithubFeedPull:
-    '{"type":["object"],"additionalProperties":false,"required":["number","repository","title","body","state","review","reviewers","checks","checkRuns","author","branch","base","additions","deletions","hasConflicts","comments","labels","createdAtMs","updatedAtMs","url"],"properties":{"number":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"repository":{"type":["string"],"minLength":3,"maxLength":140},"title":{"type":["string"],"minLength":1,"maxLength":512},"body":{"type":["string"],"maxLength":4096},"state":{"type":["string"],"enum":["open","draft","merged","closed"]},"review":{"type":["string"],"enum":["required","changes","approved"]},"reviewers":{"type":["array"],"maxItems":32,"items":{"type":["string"],"minLength":1,"maxLength":256}},"checks":{"type":["string"],"enum":["pass","fail","pending"]},"checkRuns":{"type":["array"],"maxItems":64,"items":{"$ref":"GithubFeedCheckRun"}},"author":{"type":["string"],"minLength":1,"maxLength":256},"branch":{"type":["string"],"minLength":1,"maxLength":256},"base":{"type":["string"],"minLength":1,"maxLength":256},"additions":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"deletions":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"linkedIssue":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"hasConflicts":{"type":["boolean"]},"comments":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"labels":{"type":["array"],"maxItems":32,"items":{"type":["string"],"minLength":1,"maxLength":100}},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"updatedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"url":{"type":["string"],"minLength":1,"maxLength":2048}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["number","repository","title","state","review","reviewers","checks","checkRuns","author","branch","base","additions","deletions","hasConflicts","comments","labels","createdAtMs","updatedAtMs","url"],"properties":{"number":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"repository":{"type":["string"],"minLength":3,"maxLength":140},"title":{"type":["string"],"minLength":1,"maxLength":512},"state":{"type":["string"],"enum":["open","draft","merged","closed"]},"review":{"type":["string"],"enum":["required","changes","approved"]},"reviewers":{"type":["array"],"maxItems":32,"items":{"type":["string"],"minLength":1,"maxLength":256}},"checks":{"type":["string"],"enum":["pass","fail","pending"]},"checkRuns":{"type":["array"],"maxItems":64,"items":{"$ref":"GithubFeedCheckRun"}},"author":{"type":["string"],"minLength":1,"maxLength":256},"branch":{"type":["string"],"minLength":1,"maxLength":256},"base":{"type":["string"],"minLength":1,"maxLength":256},"additions":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"deletions":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"linkedIssue":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"hasConflicts":{"type":["boolean"]},"comments":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"labels":{"type":["array"],"maxItems":32,"items":{"type":["string"],"minLength":1,"maxLength":100}},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"updatedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"url":{"type":["string"],"minLength":1,"maxLength":2048}}}',
+  GithubGetDescriptionResult:
+    '{"type":["object"],"additionalProperties":false,"required":["body","truncated"],"properties":{"body":{"type":["string"],"maxLength":65536},"truncated":{"type":["boolean"]}}}',
   GithubGetFeedResult:
-    '{"type":["object"],"additionalProperties":false,"required":["viewerLogin","repositories","issues","pullRequests","truncated","fetchedAtMs"],"properties":{"viewerLogin":{"type":["string"],"minLength":1,"maxLength":256},"repositories":{"type":["array"],"maxItems":64,"items":{"type":["string"],"minLength":3,"maxLength":140}},"issues":{"type":["array"],"maxItems":300,"items":{"$ref":"GithubFeedIssue"}},"pullRequests":{"type":["array"],"maxItems":300,"items":{"$ref":"GithubFeedPull"}},"truncated":{"type":["boolean"]},"fetchedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["viewerLogin","repositories","issues","pullRequests","moreIssuesIn","morePullRequestsIn","truncated","fetchedAtMs"],"properties":{"viewerLogin":{"type":["string"],"minLength":1,"maxLength":256},"repositories":{"type":["array"],"maxItems":64,"items":{"type":["string"],"minLength":3,"maxLength":140}},"issues":{"type":["array"],"maxItems":300,"items":{"$ref":"GithubFeedIssue"}},"pullRequests":{"type":["array"],"maxItems":300,"items":{"$ref":"GithubFeedPull"}},"moreIssuesIn":{"type":["array"],"maxItems":64,"items":{"type":["string"],"minLength":3,"maxLength":140}},"morePullRequestsIn":{"type":["array"],"maxItems":64,"items":{"type":["string"],"minLength":3,"maxLength":140}},"truncated":{"type":["boolean"]},"fetchedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
   GithubListCommentsResult:
     '{"type":["object"],"additionalProperties":false,"required":["items","truncated"],"properties":{"items":{"type":["array"],"maxItems":100,"items":{"$ref":"GithubFeedComment"}},"truncated":{"type":["boolean"]}}}',
+  GithubListIssuesResult:
+    '{"type":["object"],"additionalProperties":false,"required":["items"],"properties":{"items":{"type":["array"],"maxItems":50,"items":{"$ref":"GithubFeedIssue"}},"next":{"type":["integer"],"minimum":1,"maximum":100000}}}',
   GithubListRepositoriesResult:
     '{"type":["object"],"additionalProperties":false,"required":["items","complete","installUrl"],"properties":{"items":{"type":["array"],"maxItems":1000,"items":{"$ref":"GithubRepository"}},"complete":{"type":["boolean"]},"installUrl":{"type":["string"],"minLength":1,"maxLength":2048}}}',
   GithubLiveEvents:
@@ -2882,7 +2892,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   WorkOwner:
     '{"type":["object"],"additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"type":["string"],"enum":["person","group"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   WorkflowForm:
-    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":80},"steps":{"type":["array"],"maxItems":64,"items":{"$ref":"WorkflowStep"}},"links":{"type":["array"],"maxItems":192,"items":{"$ref":"WorkflowLink"}}},"required":["name","steps","links"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":80},"steps":{"type":["array"],"maxItems":64,"items":{"$ref":"WorkflowStep"}},"links":{"type":["array"],"maxItems":192,"items":{"$ref":"WorkflowLink"}},"starts":{"$ref":"WorkflowStarts"}},"required":["name","steps","links"]}',
   WorkflowGap:
     '{"type":["object"],"additionalProperties":false,"properties":{"stepId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"missing":{"$ref":"WorkflowMissing"}},"required":["stepId","missing"]}',
   WorkflowLink:
@@ -2892,19 +2902,23 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   WorkflowPlace:
     '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":-32768,"maximum":32767},"y":{"type":["integer"],"minimum":-32768,"maximum":32767}},"required":["x","y"]}',
   WorkflowRun:
-    '{"type":["object"],"additionalProperties":false,"properties":{"runId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"standing":{"$ref":"WorkflowRunStanding"},"tries":{"type":["integer"],"minimum":1,"maximum":4294967295},"startedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"endedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"steps":{"type":["array"],"maxItems":64,"items":{"$ref":"WorkflowRunStep"}}},"required":["runId","workflowId","revision","standing","tries","startedAtMs","steps"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"runId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"standing":{"$ref":"WorkflowRunStanding"},"tries":{"type":["integer"],"minimum":1,"maximum":4294967295},"startedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"dueAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"endedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"steps":{"type":["array"],"maxItems":64,"items":{"$ref":"WorkflowRunStep"}}},"required":["runId","workflowId","revision","standing","tries","startedAtMs","steps"]}',
   WorkflowRunStanding:
     '{"type":["string"],"enum":["running","stopping","done","failed","stopped"]}',
   WorkflowRunStep:
     '{"type":["object"],"additionalProperties":false,"properties":{"stepId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"standing":{"$ref":"WorkflowStepStanding"},"way":{"$ref":"WorkflowWay"},"gave":{"type":["string"],"maxLength":240},"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"failure":{"$ref":"WorkflowStepFailure"},"reason":{"type":["string"],"maxLength":400}},"required":["stepId","standing"]}',
   WorkflowRunSummary:
-    '{"type":["object"],"additionalProperties":false,"properties":{"runId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"standing":{"$ref":"WorkflowRunStanding"},"tries":{"type":["integer"],"minimum":1,"maximum":4294967295},"startedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"endedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["runId","standing","tries","startedAtMs"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"runId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"standing":{"$ref":"WorkflowRunStanding"},"tries":{"type":["integer"],"minimum":1,"maximum":4294967295},"startedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"dueAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"endedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["runId","standing","tries","startedAtMs"]}',
   WorkflowRunsGetStepResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"json":{"type":["string"],"minLength":1,"maxLength":16384,"x-utf8MaxBytes":16384}},"required":[]}',
   WorkflowRunsListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":50,"items":{"$ref":"WorkflowRunSummary"}},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  WorkflowScheduleOff:
+    '{"type":["string"],"enum":["not_allowed","unfinished","failing","daily_limit"]}',
+  WorkflowStarts:
+    '{"type":["object"],"additionalProperties":false,"properties":{"atMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"cron":{"type":["string"],"minLength":1,"maxLength":128},"timeZone":{"type":["string"],"minLength":1,"maxLength":64}},"required":[]}',
   WorkflowStep:
-    '{"type":["object"],"additionalProperties":false,"properties":{"stepId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":["string"],"minLength":1,"maxLength":80},"kind":{"$ref":"WorkflowStepKind"},"text":{"type":["string"],"maxLength":16384},"code":{"type":["string"],"maxLength":16384},"place":{"$ref":"WorkflowPlace"}},"required":["stepId","name","kind"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"stepId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":["string"],"minLength":1,"maxLength":80},"kind":{"$ref":"WorkflowStepKind"},"text":{"type":["string"],"maxLength":16384},"code":{"type":["string"],"maxLength":16384},"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"place":{"$ref":"WorkflowPlace"}},"required":["stepId","name","kind"]}',
   WorkflowStepFailure:
     '{"type":["string"],"enum":["script_threw","script_too_slow","script_too_big","not_json","not_yes_or_no","gave_too_much","scripts_unavailable","agent_unavailable","agent_failed","broken"]}',
   WorkflowStepKind:
@@ -2912,10 +2926,10 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   WorkflowStepStanding:
     '{"type":["string"],"enum":["next","now","asking","done","passed_by","failed","cut_off"]}',
   WorkflowSummary:
-    '{"type":["object"],"additionalProperties":false,"properties":{"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":["string"]},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"changedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["workflowId","name","revision","changedAtMs"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":["string"]},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"changedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"starts":{"$ref":"WorkflowStarts"},"nextAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"off":{"$ref":"WorkflowScheduleOff"}},"required":["workflowId","name","revision","changedAtMs"]}',
   WorkflowWay: '{"type":["string"],"enum":["yes","no"]}',
   WorkflowsGetResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"form":{"$ref":"WorkflowForm"},"gaps":{"maxItems":256,"type":["array"],"items":{"$ref":"WorkflowGap"}}},"required":["workflowId","revision","form","gaps"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"form":{"$ref":"WorkflowForm"},"gaps":{"maxItems":256,"type":["array"],"items":{"$ref":"WorkflowGap"}},"nextAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"off":{"$ref":"WorkflowScheduleOff"}},"required":["workflowId","revision","form","gaps"]}',
   WorkflowsListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"WorkflowSummary"}},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
   WorkflowsRunScriptResult:

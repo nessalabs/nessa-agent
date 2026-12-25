@@ -2382,7 +2382,9 @@ impl nessa_auth::application::pairing::CredentialDeviceSource for Devices {
 /// both were submitted as the person.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
-    use crate::application::{ChainEnd, Device, TurnOrigin, EVENT_SURFACE_PREFIX};
+    use crate::application::{
+        ChainEnd, Device, TurnOrigin, EVENT_SURFACE_PREFIX, WORKFLOW_SURFACE_PREFIX,
+    };
     let fixture = Fixture::new();
     fixture.service.bind_credential_devices(Arc::new(Devices));
     let id = fixture.create().await;
@@ -2438,46 +2440,54 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
     );
     assert_eq!(chain.turns[1].said, "blocked typed-turn");
 
-    // The gateway admits an event with its own surface; no credential has it.
-    let event = ConversationCaller {
-        surface_id: format!("{EVENT_SURFACE_PREFIX}build-hook"),
-        ..caller("event-turn")
-    };
-    fixture
-        .service
-        .submit(
-            id.clone(),
-            event,
-            "event-turn".into(),
-            SubmittedMessage {
-                uploads: Vec::new(),
-                text: "build failed".into(),
-                ..Default::default()
+    for (surface, origin) in [
+        (
+            format!("{EVENT_SURFACE_PREFIX}build-hook"),
+            TurnOrigin::Event {
+                source: "build-hook".into(),
             },
-            SubmissionMode::Queue,
-        )
-        .await
-        .unwrap();
-    let chain = tokio::time::timeout(BOUND, async {
-        loop {
-            if let Ok(chain) = fixture
-                .service
-                .read_turn_chain(&caller("read"), id.clone(), "event-turn".into(), 0)
-                .await
-            {
-                return chain;
+        ),
+        (
+            format!("{WORKFLOW_SURFACE_PREFIX}nightly"),
+            TurnOrigin::Workflow {
+                workflow: "nightly".into(),
+            },
+        ),
+    ] {
+        let turn = format!("{}-turn", origin.kind());
+        let sender = ConversationCaller {
+            surface_id: surface,
+            ..caller(&turn)
+        };
+        fixture
+            .service
+            .submit(
+                id.clone(),
+                sender,
+                turn.clone(),
+                SubmittedMessage {
+                    text: "build failed".into(),
+                    ..Default::default()
+                },
+                SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        let chain = tokio::time::timeout(BOUND, async {
+            loop {
+                let reader = caller("read");
+                let service = &fixture.service;
+                let read = service.read_turn_chain(&reader, id.clone(), turn.clone(), 0);
+                if let Ok(chain) = read.await {
+                    return chain;
+                }
+                tokio::time::sleep(POLL).await;
             }
-            tokio::time::sleep(POLL).await;
-        }
-    })
-    .await
-    .expect("the event turn is saved");
-    assert_eq!(
-        chain.turns[0].origin,
-        TurnOrigin::Event {
-            source: "build-hook".into()
-        }
-    );
+        })
+        .await
+        .expect("the turn is saved");
+        assert_eq!(chain.turns[0].origin, origin);
+    }
     fixture.retire().await;
 }
 

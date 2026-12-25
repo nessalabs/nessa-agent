@@ -161,6 +161,8 @@ answered_by_areas! {
     GithubDisconnect
     GithubListRepositories
     GithubGetFeed
+    GithubListIssues
+    GithubGetDescription
     GithubListComments
     GithubAddComment
     GithubAddReaction

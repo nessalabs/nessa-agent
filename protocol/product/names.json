@@ -2435,6 +2435,12 @@
       "permission": "issues.manage",
       "right": null
     },
+    "github.getDescription": {
+      "area": "work",
+      "client": "issues.getGithubDescription",
+      "permission": "issues.manage",
+      "right": null
+    },
     "github.getFeed": {
       "area": "work",
       "client": "issues.getGithubFeed",
@@ -2450,6 +2456,12 @@
     "github.listComments": {
       "area": "work",
       "client": "issues.listGithubComments",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.listIssues": {
+      "area": "work",
+      "client": "issues.listGithubIssues",
       "permission": "issues.manage",
       "right": null
     },

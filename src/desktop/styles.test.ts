@@ -679,6 +679,7 @@ it("defines every token the menus, the pickers and the portalled dialogs read on
     "./ui/icon-button.css",
     "./browser/address-bar.css",
     "./workspace/ui/link-preview/link-preview.css",
+    "./github-issues/ui/github-issues.css",
   ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
   const portalled = [
     ...rules(menu),
@@ -697,6 +698,7 @@ it("defines every token the menus, the pickers and the portalled dialogs read on
       if (!own.has(token) && !token.startsWith("--desktop-light-")) read.add(token)
   expect(read.size).toBeGreaterThan(0)
   for (const token of read) expect(onRoot, token).toContain(token)
+  expect(scope).toMatch(/--nessa-viewer-top:\s*calc\(var\(--desktop-titlebar-height\)/)
 })
 
 it("draws every key cap with the kit's Kbd: no raw <kbd> outside Settings and onboarding", () => {

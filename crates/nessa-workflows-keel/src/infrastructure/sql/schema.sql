@@ -1,4 +1,4 @@
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE workflows (
     organization TEXT NOT NULL,
@@ -8,8 +8,16 @@ CREATE TABLE workflows (
     name TEXT NOT NULL,
     body TEXT NOT NULL,
     changed_at_ms INTEGER NOT NULL,
-    PRIMARY KEY (organization, person, id)
+    maker TEXT NOT NULL,
+    keep TEXT NOT NULL CHECK (keep IN ('kept', 'until_done', 'leaving')),
+    next_ms INTEGER,
+    failed INTEGER NOT NULL,
+    off TEXT CHECK (off IN ('not_allowed', 'unfinished', 'failing', 'daily_limit')),
+    PRIMARY KEY (organization, person, id),
+    CHECK (off IS NULL OR next_ms IS NULL)
 ) STRICT;
+
+CREATE INDEX workflows_armed ON workflows (next_ms) WHERE next_ms IS NOT NULL;
 
 CREATE TABLE runs (
     place INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -24,6 +32,7 @@ CREATE TABLE runs (
     tries INTEGER NOT NULL CHECK (tries > 0),
     begun_by TEXT NOT NULL,
     begun_at_ms INTEGER NOT NULL,
+    due_ms INTEGER,
     ended_at_ms INTEGER,
     FOREIGN KEY (organization, person, workflow)
         REFERENCES workflows (organization, person, id) ON DELETE CASCADE
@@ -64,3 +73,5 @@ CREATE TABLE events (
 
 CREATE INDEX events_of_a_run ON events (run) WHERE run IS NOT NULL;
 CREATE INDEX events_of_a_workflow ON events (organization, person, workflow, place);
+CREATE INDEX events_of_due_starts ON events (organization, person, json_extract(detail, '$.due'))
+    WHERE kind = 'started';

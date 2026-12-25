@@ -1,16 +1,17 @@
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex},
     time::Duration,
 };
 
 use async_trait::async_trait;
+use keel_rt::{Clock, Timestamp};
 use nessa_workflows::{
     application::{
-        AgentWork, Agents, Asker, DoesForm, LinkForm, NewRun, RunLook, ScriptWork, Scripts,
-        StepForm, StepProblem, StepStanding, StepWork, WayForm, WorkflowForm, WorkflowParts,
-        WorkflowStore, Workflows,
+        AgentPlace, AgentWork, Agents, Asker, DoesForm, Keep, LinkForm, Makers, NewRun, RunLook,
+        ScriptWork, Scripts, StartsForm, StepForm, StepProblem, StepStanding, StepWork,
+        StoreProblem, WayForm, WorkflowForm, WorkflowParts, WorkflowStore, Workflows,
     },
     domain::{
         life::Standing,
@@ -18,7 +19,7 @@ use nessa_workflows::{
         By, Owner, RunId, WorkName, WorkflowId,
     },
 };
-use nessa_workflows_keel::{KeelEngine, SqlWorkflows, WorkflowDatabase};
+use nessa_workflows_keel::{KeelEngine, KeelTimes, SqlWorkflows, WorkflowDatabase};
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
@@ -66,7 +67,13 @@ pub fn script(id: &str, code: &str) -> StepForm {
 
 pub fn agent(id: &str) -> StepForm {
     let asked = format!("do {id}");
-    step(id, DoesForm::Agent { asked })
+    step(
+        id,
+        DoesForm::Agent {
+            asked,
+            session: None,
+        },
+    )
 }
 
 pub fn choice(id: &str, code: &str) -> StepForm {
@@ -80,6 +87,10 @@ pub fn ask(id: &str) -> StepForm {
 }
 
 pub fn made(steps: Vec<StepForm>, links: &[&str]) -> Workflow {
+    made_to_start(None, steps, links)
+}
+
+pub fn made_to_start(starts: Option<StartsForm>, steps: Vec<StepForm>, links: &[&str]) -> Workflow {
     let links = links.iter().map(|link| {
         let (from, rest) = link.split_once(' ').expect("two steps");
         let (to, when) = rest.split_once(' ').map_or((rest, None), |(to, way)| {
@@ -100,6 +111,7 @@ pub fn made(steps: Vec<StepForm>, links: &[&str]) -> Workflow {
     all.extend(steps);
     let form = WorkflowForm {
         name: "Refunds".into(),
+        starts,
         links: links.collect(),
         steps: all,
     };
@@ -171,7 +183,7 @@ impl TestAgents {
 #[async_trait]
 impl Agents for TestAgents {
     async fn work(&self, work: AgentWork) -> Result<String, StepProblem> {
-        let name = named(&work.name);
+        let name = named(&work.place.name);
         {
             let mut sessions = self.sessions.lock().unwrap();
             sessions.asked += 1;
@@ -184,16 +196,20 @@ impl Agents for TestAgents {
         if self.failing.lock().unwrap().contains(&name) {
             return Err(StepProblem::AgentFailed("it gave up".into()));
         }
-        Ok(format!("did {}", work.name.step.as_str()))
+        Ok(format!("did {}", work.place.name.step.as_str()))
     }
 
-    async fn stop(&self, _: &Owner, name: &WorkName) -> Result<(), StepProblem> {
+    async fn stop(&self, place: &AgentPlace) -> Result<(), StepProblem> {
         let mut refuses = self.refuses_to_stop.lock().unwrap();
         if *refuses > 0 {
             *refuses -= 1;
             return Err(StepProblem::AgentUnavailable("not now".into()));
         }
-        self.sessions.lock().unwrap().stopped.insert(named(name));
+        self.sessions
+            .lock()
+            .unwrap()
+            .stopped
+            .insert(named(&place.name));
         Ok(())
     }
 
@@ -202,9 +218,66 @@ impl Agents for TestAgents {
     }
 }
 
+pub const NOON: u64 = 1_800_014_400_000;
+
+pub struct SetClock(watch::Sender<u64>);
+
+impl SetClock {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self(watch::Sender::new(NOON)))
+    }
+
+    pub fn set(&self, to: u64) {
+        self.0.send_replace(to);
+    }
+}
+
+#[async_trait]
+impl Clock for SetClock {
+    fn now(&self) -> Timestamp {
+        Timestamp(*self.0.borrow())
+    }
+
+    async fn sleep(&self, duration: Duration) {
+        let mut seen = self.0.subscribe();
+        let until = self.now().saturating_add(duration).as_millis();
+        let _open = seen.wait_for(|now| *now >= until).await;
+    }
+}
+
+pub const NOT_THEIRS: &str = "0e7c5b1a-4df1-4c7e-8a43-0a2f6b6f0009";
+
+#[derive(Default)]
+pub struct TestMakers {
+    pub answers: Mutex<VecDeque<Result<bool, StoreProblem>>>,
+    pub asked: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl Makers for TestMakers {
+    async fn may_start(&self, _: &Owner, maker: &str) -> Result<bool, StoreProblem> {
+        self.asked.lock().unwrap().push(maker.into());
+        self.answers.lock().unwrap().pop_front().unwrap_or(Ok(true))
+    }
+
+    async fn may_ask_in(
+        &self,
+        _: &Owner,
+        maker: &str,
+        session: &str,
+    ) -> Result<bool, StoreProblem> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push(format!("{maker} in {session}"));
+        Ok(session != NOT_THEIRS)
+    }
+}
+
 pub struct Desk {
     pub workflows: Arc<Workflows>,
     pub store: Arc<SqlWorkflows>,
+    pub makers: Arc<TestMakers>,
 }
 
 pub fn private_folder() -> tempfile::TempDir {
@@ -231,6 +304,16 @@ pub fn desk_with(
     agents: Arc<TestAgents>,
     scripts: Arc<dyn Scripts>,
 ) -> Desk {
+    desk_at(database, agents, scripts, SetClock::new())
+}
+
+pub fn desk_at(
+    database: WorkflowDatabase,
+    agents: Arc<TestAgents>,
+    scripts: Arc<dyn Scripts>,
+    clock: Arc<SetClock>,
+) -> Desk {
+    let makers = Arc::new(TestMakers::default());
     let store = Arc::new(SqlWorkflows::new(database.clone()));
     let work = StepWork {
         store: store.clone(),
@@ -242,9 +325,15 @@ pub fn desk_with(
         engine: Arc::new(KeelEngine::new(database, work)),
         agents,
         scripts,
+        times: Arc::new(KeelTimes::new(clock)),
+        makers: makers.clone(),
         in_background: nessa_workflows_keel::in_background,
     });
-    Desk { workflows, store }
+    Desk {
+        workflows,
+        store,
+        makers,
+    }
 }
 
 pub fn desk(folder: &Path, agents: Arc<TestAgents>) -> Desk {
@@ -279,7 +368,7 @@ impl Desk {
     pub async fn started(&self, workflow: &Workflow) -> RunId {
         let revision = self
             .workflows
-            .save(asker(), &refunds(), workflow, None)
+            .save(asker(), &refunds(), workflow, None, Keep::Kept)
             .await;
         let run = new_run("run", revision.expect("saved"));
         self.workflows.start(run).await.expect("started").id

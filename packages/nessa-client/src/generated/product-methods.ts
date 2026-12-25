@@ -259,10 +259,14 @@ import type {
   GithubAppRegisterParams,
   GithubAppRegisterResult,
   GithubConnection,
+  GithubGetDescriptionParams,
+  GithubGetDescriptionResult,
   GithubGetFeedParams,
   GithubGetFeedResult,
   GithubListCommentsParams,
   GithubListCommentsResult,
+  GithubListIssuesParams,
+  GithubListIssuesResult,
   GithubListRepositoriesResult,
   GithubRemoveReactionParams,
   GithubRemoveReactionResult,
@@ -2484,6 +2488,16 @@ export interface ProductMethods {
   "github.getFeed": {
     params: GithubGetFeedParams
     result: GithubGetFeedResult
+    errors: "vault_locked" | "github_not_connected" | "github_unreachable"
+  }
+  "github.listIssues": {
+    params: GithubListIssuesParams
+    result: GithubListIssuesResult
+    errors: "vault_locked" | "github_not_connected" | "github_unreachable"
+  }
+  "github.getDescription": {
+    params: GithubGetDescriptionParams
+    result: GithubGetDescriptionResult
     errors: "vault_locked" | "github_not_connected" | "github_unreachable"
   }
   "github.listComments": {
@@ -5395,7 +5409,7 @@ export interface ProductMethods {
     params: Omit<WorkflowsSaveParams, "requestId">
     result: WorkflowsSaveResult
     requestId: true
-    errors: "workflow_invalid" | "workflow_limit_reached"
+    errors: "workflow_invalid" | "workflow_limit_reached" | "workflow_session_refused"
   }
   "workflows.delete": {
     params: Omit<WorkflowsDeleteParams, "requestId">
@@ -5439,7 +5453,11 @@ export interface ProductMethods {
     params: Omit<WorkflowRunsStartParams, "requestId">
     result: WorkflowRunSummary
     requestId: true
-    errors: "workflow_not_found" | "workflow_unfinished" | "workflow_run_limit_reached"
+    errors:
+      | "workflow_not_found"
+      | "workflow_unfinished"
+      | "workflow_run_limit_reached"
+      | "workflow_session_refused"
   }
   "workflowRuns.answer": {
     params: Omit<WorkflowRunsAnswerParams, "requestId">

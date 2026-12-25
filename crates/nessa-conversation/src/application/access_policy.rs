@@ -204,6 +204,7 @@ pub enum AccessAction {
     AppMachinesUse,
     WorkflowsRead,
     WorkflowsChange,
+    WorkflowsStartDue,
     /// Move a conversation or channel to another owner: asked on the work
     /// itself and on the catalogue of the owner it goes to.
     OwnerTransfer,
@@ -239,7 +240,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 74] = [
+    pub const ALL: [Self; 75] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -290,6 +291,7 @@ impl AccessAction {
         Self::AppMachinesUse,
         Self::WorkflowsRead,
         Self::WorkflowsChange,
+        Self::WorkflowsStartDue,
         Self::OwnerTransfer,
         Self::Settle,
         Self::Explain,
@@ -369,6 +371,7 @@ impl AccessAction {
             Self::AppMachinesUse => "app.machines.use",
             Self::WorkflowsRead => "workflows.read",
             Self::WorkflowsChange => "workflows.change",
+            Self::WorkflowsStartDue => "workflows.start_due",
             Self::OwnerTransfer => "owner.transfer",
             Self::Settle => "decision.settle",
             Self::Explain => "decision.explain",
