@@ -20,7 +20,7 @@ async fn agent_writes(apps: &InstalledApps, key: &str, value: Value) {
     apps.write_record(
         notes(),
         RecordKey::new(key.to_owned()).unwrap(),
-        read_record_value(&value.to_string()).unwrap(),
+        read_record_value(value.to_string()).unwrap(),
         Expected::Anything,
         RecordWriter::Agent {
             chat: OWN_CHAT.into(),
