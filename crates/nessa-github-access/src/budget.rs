@@ -10,7 +10,7 @@ use nessa_timer::Moment;
 
 pub(super) const DEFAULT_PAUSE: Duration = Duration::from_secs(60);
 const MAX_PAUSE: Duration = Duration::from_secs(3600);
-const MAX_ENTRIES: usize = 256;
+const MAX_ENTRIES: usize = 512;
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ENTRY_BYTES: usize = 1024 * 1024;
 

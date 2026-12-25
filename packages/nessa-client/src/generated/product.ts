@@ -6619,7 +6619,7 @@ export interface GithubFeedPull {
   reviewers: string[]
   /** Rollup CI check status on the head commit. */
   checks: "pass" | "fail" | "pending"
-  /** Individual CI check runs on the head commit. */
+  /** CI check runs on the head commit. Runs that do not fit the answer are left out, failing ones last; checks tells the outcome of all of them. */
   checkRuns: GithubFeedCheckRun[]
   /** GitHub login of the pull request author. */
   author: string
@@ -6678,7 +6678,7 @@ export interface GithubListIssuesParams {
 export interface GithubListIssuesResult {
   /** The repository's issues, without its pull requests. Open ones newest first, closed ones last changed first. It can be empty while there is more. */
   items: GithubFeedIssue[]
-  /** Send it back as after to read on; left out when there is nothing more. */
+  /** Send it back as after to read on; left out when there is nothing more. It counts entries, so an issue closed between two parts can move another out of what is read; a fresh listing has it. */
   next?: number
 }
 /** Parameters for github.getDescription. */

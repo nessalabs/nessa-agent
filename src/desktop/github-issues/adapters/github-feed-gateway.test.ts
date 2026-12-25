@@ -52,7 +52,7 @@ const feed: GithubGetFeedResult = {
   viewerLogin: "maya",
   repositories: [agent, pages],
   issues: [issue(1), issue(7, pages)],
-  pullRequests: [pull],
+  pullRequests: [pull, { ...pull, number: 40, state: "closed" }],
   moreIssuesIn: [agent, pages],
   morePullRequestsIn: [],
   truncated: true,
@@ -90,6 +90,24 @@ describe("githubFeedGateway", () => {
     expect(issues.find((each) => each.number === 2)?.linkedPr).toBe(`${agent}#90`)
     expect(moreIssuesIn).toEqual([pages])
     expect(gateway.peek?.()).toEqual(outcome.data)
+  })
+
+  it.each([
+    ["vault_locked", "vaultLocked"],
+    ["github_not_connected", "notConnected"],
+  ] as const)("keeps nothing when %s ends the listing", async (refusal, kind) => {
+    let ended = false
+    const { gateway } = over({
+      "github.getFeed": () => ({ ...feed, moreIssuesIn: [agent] }),
+      "github.listIssues": () => {
+        if (ended) throw refusing(refusal)
+        return { items: [] }
+      },
+    })
+    expect((await gateway.read()).ok).toBe(true)
+    ended = true
+    expect(await gateway.read()).toMatchObject({ ok: false, kind })
+    expect(gateway.peek?.()).toBeUndefined()
   })
 
   it("keeps a description it read, and forgets it when the vault locks", async () => {

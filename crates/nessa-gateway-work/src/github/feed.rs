@@ -528,6 +528,7 @@ fn within_room(
             pull.check_runs = failing;
         }
     }
+    answer.truncated |= !more_issues.is_empty() || !more_pulls.is_empty();
     answer.more_issues_in = more_issues.into_iter().collect();
     answer.more_pull_requests_in = more_pulls.into_iter().collect();
     answer

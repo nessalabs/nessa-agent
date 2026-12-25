@@ -120,6 +120,13 @@ function commentsCacheKey(repository: string, number: number): string {
   return `${repository.toLowerCase()}#${number}`
 }
 
+function endsTheSignIn(refusal: GithubRefusal | null | undefined): boolean {
+  return (
+    refusal === GithubRefusalCode.VaultLocked ||
+    refusal === GithubRefusalCode.GithubNotConnected
+  )
+}
+
 async function listOpenIssues(
   calls: GithubFeedCalls,
   repository: string,
@@ -137,8 +144,8 @@ async function listOpenIssues(
       after = answer.next
       if (after === undefined) return { repository, issues, complete: true }
     }
-  } catch {
-    return { repository, issues, complete: false }
+  } catch (cause) {
+    if (endsTheSignIn(refusalOf(cause))) throw cause
   }
   return { repository, issues, complete: false }
 }
@@ -193,12 +200,7 @@ export function githubFeedGateway(options: {
 
   const errorSentence = (cause: unknown, fallback: string): string => {
     const refusal = refusalOf(cause)
-    if (
-      refusal === GithubRefusalCode.VaultLocked ||
-      refusal === GithubRefusalCode.GithubNotConnected
-    ) {
-      clearCaches()
-    }
+    if (endsTheSignIn(refusal)) clearCaches()
     return (
       (refusal && Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ??
       fallback
@@ -235,9 +237,7 @@ export function githubFeedGateway(options: {
             : refusal === GithubRefusalCode.GithubNotConnected
               ? "notConnected"
               : "unavailable"
-        if (kind === "vaultLocked" || kind === "notConnected") {
-          clearCaches()
-        }
+        if (endsTheSignIn(refusal)) clearCaches()
         const sentence =
           (refusal && Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ??
           "Couldn’t load GitHub issues and pull requests. Try again."

@@ -68,6 +68,11 @@ body {
   --desktop-radius-md: 12px;
   --desktop-hover-strong: color-mix(in oklab, var(--foreground) 8%, transparent);
   --desktop-press: color-mix(in oklab, var(--foreground) 11%, transparent);
+  --desktop-control-edge: calc(var(--desktop-gutter) + var(--desktop-control-inset));
+  --desktop-titlebar-height: calc(
+    2 * var(--desktop-control-edge) + var(--desktop-control-size)
+  );
+  --nessa-viewer-top: calc(var(--desktop-titlebar-height) + 10px);
 }
 
 /*
@@ -82,16 +87,6 @@ body {
    */
   --desktop-page-top: 24px;
   --desktop-page-width: 720px;
-  /*
-   * Corner controls sit the same distance from a pane's top and side edges,
-   * and their corners are concentric with the pane's: inner radius is the
-   * pane's radius minus that distance. Everything below derives from these.
-   */
-  --desktop-control-edge: calc(var(--desktop-gutter) + var(--desktop-control-inset));
-  --desktop-titlebar-height: calc(
-    2 * var(--desktop-control-edge) + var(--desktop-control-size)
-  );
-  --nessa-viewer-top: calc(var(--desktop-titlebar-height) + 10px);
   --desktop-window-controls-inset: var(--desktop-control-edge);
   /*
    * The titlebar's safe area: where the window's own controls end — the

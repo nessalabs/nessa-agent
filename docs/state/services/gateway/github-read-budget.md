@@ -84,7 +84,7 @@ stateDiagram-v2
   count a `304` against the rate limit.
 - A `200` with an `ETag` is held for the token it was read with, only while
   that is still the sign-in's token. Any other answer drops the path's held
-  answer. At most 256 answers and 8 MiB are held, the least recently used
+  answer. At most 512 answers and 8 MiB are held, the least recently used
   going first.
 - When the token changes, everything held is dropped.
 

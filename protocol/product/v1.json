@@ -17153,7 +17153,7 @@
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/GithubFeedCheckRun" },
-          "description": "Individual CI check runs on the head commit."
+          "description": "CI check runs on the head commit. Runs that do not fit the answer are left out, failing ones last; checks tells the outcome of all of them."
         },
         "author": {
           "type": "string",
@@ -17341,7 +17341,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100000,
-          "description": "Send it back as after to read on; left out when there is nothing more."
+          "description": "Send it back as after to read on; left out when there is nothing more. It counts entries, so an issue closed between two parts can move another out of what is read; a fresh listing has it."
         }
       },
       "description": "One part of a repository's issues (github.listIssues)."

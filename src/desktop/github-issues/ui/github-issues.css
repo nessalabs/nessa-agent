@@ -18,6 +18,9 @@
     color-mix(in oklab, var(--foreground, #f2f2f2) 58%, var(--gh-panel))
   );
   --gh-faint: color-mix(in oklab, var(--foreground, #f2f2f2) 50%, var(--gh-panel));
+  --gh-ghost: color-mix(in oklab, var(--foreground, #f2f2f2) 24%, var(--gh-panel));
+  --gh-link: color-mix(in oklab, #6366f1 70%, var(--foreground, #f2f2f2));
+  --border: var(--gh-line);
   --gh-inverse-bg: var(--foreground, #f2f2f2);
   --gh-inverse-fg: var(--background, #0a0a0a);
   --gh-green: #22c55e;
@@ -1344,7 +1347,7 @@ a.gh-run:hover {
 }
 
 .gh-md a {
-  color: #818cf8;
+  color: var(--gh-link);
   text-decoration: none;
 }
 

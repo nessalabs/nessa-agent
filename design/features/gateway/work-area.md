@@ -105,7 +105,7 @@ owns which crate may name which.
   Required scenarios: every-refusal, plugins-and-visitors
 - **WORKAREA-044**: A range of a file is read from the one chat or the one artifact that the request names, through the port `HeldFiles`. A request that names both or neither, or a file that can't exist, is refused before anything is looked for.
   Required scenarios: from-a-chat-and-from-an-artifact, a-bad-request, every-refusal
-- **WORKAREA-045**: A repository's open or closed issues are listed to the end, a part at a time and without its pull requests. What an issue or a pull request says is told whole. When one answer can't hold it, the end is left out and the answer says so.
+- **WORKAREA-045**: A repository's open or closed issues are listed to the end, a part at a time and without its pull requests. The list is read live: an issue closed between two parts can hide another until the next listing. What an issue or a pull request says is told whole. When one answer can't hold it, the end is left out and the answer says so.
   Required scenarios: every-open-issue, closed-issues, a-long-description
 
 ## Plan

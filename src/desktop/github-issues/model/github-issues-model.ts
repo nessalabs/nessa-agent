@@ -164,7 +164,7 @@ export const PR_BUCKETS: readonly BucketMeta[] = [
   { id: "ready", label: "Ready to merge", dot: "var(--gh-green)" },
   { id: "yours", label: "Your PRs", dot: "var(--gh-muted)" },
   { id: "waiting", label: "Waiting on others", dot: "var(--gh-faint)" },
-  { id: "drafts", label: "Drafts", dot: "var(--gh-faint)" },
+  { id: "drafts", label: "Drafts", dot: "var(--gh-ghost)" },
 ]
 
 export const DEFAULT_BUCKET_ORDER: readonly Exclude<PrBucketId, "all">[] = [
@@ -338,30 +338,33 @@ export interface ListedIssues {
   readonly complete: boolean
 }
 
+const linkRank = (state: string) =>
+  state === "open" || state === "draft" ? 2 : state === "merged" ? 1 : 0
+
 export function withListedIssues(
   feed: RawFeedResult,
   listed: readonly ListedIssues[],
 ): RawFeedResult {
   const keyOf = (issue: RawFeedIssue) => `${issue.repository}#${issue.number}`
-  const pullFor = new Map<string, string>(
-    feed.pullRequests.flatMap((pull) =>
-      pull.linkedIssue === undefined
-        ? []
-        : [
-            [
-              `${pull.repository}#${pull.linkedIssue}`,
-              `${pull.repository}#${pull.number}`,
-            ] as const,
-          ],
-    ),
-  )
+  const pullFor = new Map<string, RawFeedResult["pullRequests"][number]>()
+  for (const pull of feed.pullRequests) {
+    if (pull.linkedIssue === undefined) continue
+    const key = `${pull.repository}#${pull.linkedIssue}`
+    const linked = pullFor.get(key)
+    if (!linked || linkRank(pull.state) > linkRank(linked.state)) {
+      pullFor.set(key, pull)
+    }
+  }
   const known = new Set(feed.issues.map(keyOf))
   const added = new Map<string, RawFeedIssue>()
   for (const issue of listed.flatMap((each) => each.issues)) {
     const key = keyOf(issue)
     if (known.has(key)) continue
-    const linkedPr = pullFor.get(key)
-    added.set(key, linkedPr === undefined ? issue : { ...issue, linkedPr })
+    const pull = pullFor.get(key)
+    added.set(
+      key,
+      pull ? { ...issue, linkedPr: `${pull.repository}#${pull.number}` } : issue,
+    )
   }
   const complete = new Set(
     listed.filter((each) => each.complete).map((each) => each.repository),
