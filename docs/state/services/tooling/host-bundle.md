@@ -109,6 +109,26 @@ glibc before 2.34 keeps `shm_open` in `librt`, and pty-runtime's Ghostty
 bootstrap links its check programs without `-lrt`, so the container's `cc`
 adds `-lrt` to link steps (compile-only steps are left alone).
 
+## Where it builds
+
+The x86_64 build runs on GitHub's `ubuntu-22.04` unless the repository variable
+`LINUX_GATEWAY_RUNNER` names another runner, such as `boat-large` for a
+[Boat](https://docs.boat.dev/ci.md) machine. Clearing the variable goes back to
+GitHub. The runner needs Docker and at least 16 GB of memory: this build has
+been killed part way, most likely for memory, on GitHub's 16 GB machines.
+Because everything is compiled inside the container, the runner's own Linux
+version does not matter.
+
+- Pull requests ignore the variable, since Boat refuses public-repository runs
+  from people it was not told about and the job would never start.
+- The aarch64 build stays on GitHub, because Boat has no arm64 machines.
+- The manifest is signed on GitHub's runner, so the updater key never reaches
+  the build machine.
+
+Running the workflow by hand from the Actions tab builds both archives and
+signs with a key made for that run: the way to try a runner before a release
+uses it.
+
 ## Checking it the way a client will
 
 `host-bundle.mjs verify` is the client's check, run before anything is
