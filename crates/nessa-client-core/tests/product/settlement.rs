@@ -1,7 +1,7 @@
 //! Failure injection at the batch publication boundary, without a socket race.
 use super::{
-    lock, Owner, ProductCompletion, ProductFailure, ProductLimits, ProductTicket, State, Ticket,
-    TicketState,
+    lock, Calls, Owner, ProductCompletion, ProductFailure, ProductLane, ProductLimits,
+    ProductTicket, State, Ticket, TicketState,
 };
 use crate::product::{ProductWake, ThreadProductWake};
 use nessa_protocol::clock::Clock;
@@ -49,8 +49,7 @@ fn owner(cause: Option<ProductFailure>) -> Arc<Owner> {
             interrupt: None,
             next_id: 1,
             permits: 0,
-            queue: VecDeque::new(),
-            active: None,
+            calls: Calls::default(),
             events: VecDeque::new(),
             event_bytes: 0,
             event_count: 0,
@@ -70,6 +69,7 @@ fn ticket(owner: &Arc<Owner>, id: u64, external: usize) -> ProductTicket {
             id,
             text: String::new(),
             deadline: 100,
+            lane: ProductLane::Requests,
             owner: Arc::downgrade(owner),
             settled: Condvar::new(),
             state: Mutex::new(TicketState {
@@ -89,10 +89,12 @@ fn completion_wake_failure_settles_the_whole_batch_with_the_effective_cause() {
             let abandoned = ticket(&owner, 3, 1);
             {
                 let mut state = lock(&owner.state);
-                state.active = Some((active.ticket.clone(), dispatched));
-                state
-                    .queue
-                    .extend([queued.ticket.clone(), abandoned.ticket.clone()]);
+                state.calls.wait(active.ticket.clone());
+                if dispatched {
+                    state.calls.send_next().unwrap();
+                }
+                state.calls.wait(queued.ticket.clone());
+                state.calls.wait(abandoned.ticket.clone());
             }
             drop(abandoned);
             let waits = observers.then(|| {
@@ -149,7 +151,7 @@ fn completion_wake_failure_preserves_a_decoded_failure_and_factual_response() {
             .ticket
             .settle(&mut lock(&factual.ticket.state), completion.clone());
         let queued = ticket(&owner, 2, 1);
-        lock(&owner.state).queue.push_back(queued.ticket.clone());
+        lock(&owner.state).calls.wait(queued.ticket.clone());
         owner.stop();
         owner.finish(cause);
         let effective = if cause == ProductFailure::Cancelled {

@@ -189,55 +189,40 @@ fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
 fn exchange(owner: &Arc<Owner>, channel: &mut Channel) -> Result<(), ProductFailure> {
     let limits = owner.limits;
     loop {
-        {
+        let now = owner.clock.elapsed_ms();
+        let (overdue, next) = {
             let mut state = lock(&owner.state);
             if state.closing {
                 return Err(state.failure.unwrap_or(ProductFailure::Cancelled));
             }
-            if state.active.is_none() {
-                state.active = state.queue.pop_front().map(|ticket| (ticket, false));
-            }
+            let overdue = state.calls.take_overdue(now);
+            let next = state.calls.send_next();
+            (overdue, next)
+        };
+        for (ticket, completion) in overdue {
+            ticket.complete(completion);
         }
-        let active = lock(&owner.state).active.clone();
-        if let Some((ticket, false)) = &active {
-            if owner.clock.elapsed_ms() >= ticket.deadline {
-                lock(&owner.state).active.take();
-                ticket.complete(ProductCompletion::NotDispatched(ProductFailure::TimedOut));
-                continue;
-            }
-            {
-                let mut state = lock(&owner.state);
-                if state.closing {
-                    return Err(state.failure.unwrap_or(ProductFailure::Cancelled));
-                }
-                state.active.as_mut().expect("pump owns active").1 = true;
-            }
-            // Record dispatch before the first write: write failure is uncertain.
-            channel
-                .transport
-                .stream_mut()
-                .begin_operation(ticket.deadline);
+        let write_deadline = now.saturating_add(limits.request_ms);
+        if let Some(ticket) = next {
+            let deadline = ticket.deadline.min(write_deadline);
+            channel.transport.stream_mut().begin_operation(deadline);
             channel.send(&ticket.text)?;
+            continue;
         }
-        let deadline = active.as_ref().map(|(ticket, _)| ticket.deadline);
         channel
             .transport
             .stream_mut()
-            .begin_poll(deadline, limits.poll_ms, limits.frame_ms);
+            .begin_poll(None, limits.poll_ms, limits.frame_ms);
         let Some(text) = channel.poll()? else {
             continue;
         };
         let message = OutgoingMessage::decode(&text).map_err(|_| ProductFailure::Protocol)?;
         match message {
             OutgoingMessage::Response(response) => {
-                let Some((ticket, _)) = active else {
-                    return Err(ProductFailure::Correlation);
-                };
-                if response.id != ticket.id.to_string() {
-                    return Err(ProductFailure::Correlation);
+                let answered = lock(&owner.state).calls.answered(&response.id)?;
+                if let Some(ticket) = answered {
+                    ticket.complete(ProductCompletion::Response(Box::new(response)));
                 }
-                lock(&owner.state).active.take();
-                ticket.complete(ProductCompletion::Response(Box::new(response)));
             }
             OutgoingMessage::Event(event) => {
                 if let Some(termination) = session_termination(&event) {

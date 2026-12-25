@@ -1369,7 +1369,10 @@ const rustFiles = [
   return [path, formatted.stdout]
 })
 const formattedValues = spawnSync("rustfmt", ["--edition", "2021"], {
-  input: rustValues(sharedErrors, productLanes, errorFields, timeLimits.common),
+  input: rustValues(sharedErrors, productLanes, errorFields, timeLimits.common, {
+    methods: productMethods,
+    facts,
+  }),
   encoding: "utf8",
 })
 if (formattedValues.status !== 0) throw new Error(formattedValues.stderr)
