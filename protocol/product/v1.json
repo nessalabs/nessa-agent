@@ -32503,7 +32503,12 @@
           "maximum": 32767,
           "description": "To the right."
         },
-        "y": { "type": "integer", "minimum": -32768, "maximum": 32767, "description": "Down." }
+        "y": {
+          "type": "integer",
+          "minimum": -32768,
+          "maximum": 32767,
+          "description": "Down."
+        }
       },
       "required": ["x", "y"]
     },
