@@ -15,20 +15,10 @@ export function countLabel(value: number): string {
   return value < 1000 ? whole.format(value) : compact.format(value)
 }
 
-/** A count in full: "10,482". */
-export function exactCount(value: number): string {
-  return whole.format(value)
-}
-
 /**
  * A count and its word: "1 agent", "1.3K agents". `many` defaults to `one`
  * with an s.
  */
 export function plural(value: number, one: string, many = `${one}s`): string {
   return `${countLabel(value)} ${value === 1 ? one : many}`
-}
-
-/** A count beside a word that does not change with it: "1 working", "2 working". */
-export function counted(value: number, word: string): string {
-  return `${countLabel(value)} ${word}`
 }

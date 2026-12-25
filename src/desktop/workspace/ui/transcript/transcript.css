@@ -430,26 +430,6 @@
   gap: 8px;
 }
 
-.workspace-link-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--desktop-muted);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.workspace-link-button:hover {
-  color: var(--desktop-ink-2);
-}
-
-.workspace-link-button:focus-visible {
-  outline: var(--desktop-focus-outline);
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
 .workspace-message-body {
   display: flex;
   flex-direction: column;

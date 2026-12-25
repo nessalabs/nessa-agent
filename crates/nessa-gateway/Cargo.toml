@@ -47,10 +47,6 @@ nessa-changes = { path = "../nessa-changes" }
 nessa-issues = { path = "../nessa-issues" }
 nessa-issues-wire = { path = "../nessa-issues-wire" }
 base64 = "0.22"
-# The local-network announcement while native linking listens there
-# (device_pairing::infrastructure::announcer), so a phone that scanned the
-# desktop's code finds the gateway. No async runtime of its own.
-mdns-sd = { version = "0.21", default-features = false }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-projection = { path = "../nessa-projection" }
@@ -88,7 +84,6 @@ serde = { version = "1", features = ["derive"] }
 # `env` name is still visible. Decoding the entry as a `Value` first would
 # keep one of the two.
 serde_json = { version = "1", features = ["raw_value"] }
-serde_path_to_error = "0.1.20"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal", "io-util", "io-std", "process"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -102,14 +97,9 @@ reqwest = { version = "0.13", default-features = false, features = ["blocking", 
 async-trait = "0.1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
-rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
 hyper-util = { version = "0.1", features = ["server-auto", "http1", "tokio", "service"] }
 sha2 = "0.10"
 hex = "0.4"
-# A resolved Windows path without the `\\?\` prefix, so a channel's folder is
-# kept, shown and handed to an agent as the person knows it.
-dunce = "1"
-flate2 = "1"
 tar = "0.4"
 ruzstd = "0.9"
 # Parsing a pinned archive URL, rather than matching on its spelling.
@@ -127,7 +117,6 @@ nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-browser-session-store = { path = "../nessa-browser-session-store", features = ["test-support"] }
 nessa-gateway-machines = { path = "../nessa-gateway-machines", features = ["test-support"] }
-nessa-keychain = { path = "../nessa-keychain" }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-apps-core = { path = "../nessa-apps-core" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
@@ -150,8 +139,6 @@ tower = { version = "0.5", features = ["util"] }
 # Online process tests drive the example's command entry point.
 nessa-client-core = { path = "../nessa-client-core", features = ["cli"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
-# Actual native-session tests share the existing paired gateway process fixture.
-nessa-device-client = { path = "../nessa-device-client" }
 # Lets the gateway's tests watch a peer's read cycles and slow its audit writer.
 nessa-peer-gateways = { path = "../nessa-peer-gateways", features = ["test-support"] }
 nessa-webhooks = { path = "../nessa-webhooks", features = ["test-support"] }
@@ -168,9 +155,6 @@ nessa-session-records = { path = "../nessa-session-records", features = ["test-s
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util", "io-util"] }
-# Only to build the pixels a substitute system decoder hands back. The image
-# library this workspace already compiles; nothing new is built.
-image = { version = "0.25.10", default-features = false }
 # Only to drive a real WebSocket write buffer over an in-memory duplex (row
 # R64), and to dial the tunnel ingress in its tests; already in the build
 # graph through axum, same version.

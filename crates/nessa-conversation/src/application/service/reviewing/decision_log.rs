@@ -991,10 +991,6 @@ impl ConversationService {
     }
 }
 
-pub fn decision_change_records(row: &StoredDecisionLogRow) -> &[DecisionChangeRecord] {
-    &row.changes
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

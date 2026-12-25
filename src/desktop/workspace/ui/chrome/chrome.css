@@ -391,13 +391,6 @@
   overflow: hidden;
 }
 
-/* A session's copy shows its latest words at the foot, as a conversation opens. */
-.split-panes-ghost .workspace-carried-latest {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-
 .split-panes-ghost .workspace-pane-name {
   opacity: 1;
   transform: none;

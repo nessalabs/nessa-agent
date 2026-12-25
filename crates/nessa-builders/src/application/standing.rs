@@ -206,27 +206,12 @@ impl PageBuilders {
         Err(self.behind(page, live).await)
     }
 
-    pub async fn draft_may_go_live(
-        &self,
-        page: &Page,
-        release: &str,
-    ) -> Result<(), BuildersProblem> {
-        let (decision, live) = self.draft_standing(page, release).await?;
-        match (decision, live) {
-            (ReleaseDecision::Go, _) => Ok(()),
-            (ReleaseDecision::NotTheDraft, _) | (ReleaseDecision::Behind, None) => {
-                Err(BuildersProblem::AnotherDraft)
-            }
-            (ReleaseDecision::Behind, Some(live)) => Err(self.behind(page, live).await),
-        }
-    }
-
     pub async fn draft_has_live(
         &self,
         page: &Page,
         release: &str,
     ) -> Result<bool, BuildersProblem> {
-        match self.draft_standing(page, release).await?.0 {
+        match self.draft_standing(page, release).await? {
             ReleaseDecision::Go => Ok(true),
             ReleaseDecision::Behind => Ok(false),
             ReleaseDecision::NotTheDraft => Err(BuildersProblem::AnotherDraft),
@@ -237,7 +222,7 @@ impl PageBuilders {
         &self,
         page: &Page,
         release: &str,
-    ) -> Result<(ReleaseDecision, Option<String>), BuildersProblem> {
+    ) -> Result<ReleaseDecision, BuildersProblem> {
         let live = self.live_release(page).await?;
         let draft = page
             .draft
@@ -250,15 +235,14 @@ impl PageBuilders {
                 .await?
                 .iter()
                 .any(|one| one.release == release && one.last_live_at_ms.is_some());
-        let decision = decide_release(
+        Ok(decide_release(
             &release,
             draft
                 .as_ref()
                 .map(|(release, over)| (release, over.as_ref())),
             live.as_deref().as_ref(),
             was_live,
-        );
-        Ok((decision, live))
+        ))
     }
 
     pub async fn version_with(

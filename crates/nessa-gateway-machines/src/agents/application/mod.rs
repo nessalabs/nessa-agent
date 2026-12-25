@@ -51,8 +51,7 @@ pub use reported_version::{BandVersion, VerifiedVersion};
 mod local_host_runtimes;
 pub use local_host_runtimes::{
     search_path, settled_status, HostRuntimeParts, HostRuntimeSettings, Inspection,
-    LocalHostRuntimes, NoRuntimeNotes, NoRuntimePins, RuntimeNotes, RuntimePins, RuntimeProbe,
-    VersionAnswer,
+    LocalHostRuntimes, NoRuntimePins, RuntimeNotes, RuntimePins, RuntimeProbe, VersionAnswer,
 };
 mod launch_sources;
 pub use launch_sources::{

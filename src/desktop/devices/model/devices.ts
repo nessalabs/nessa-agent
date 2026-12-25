@@ -9,14 +9,6 @@ export interface DeviceMachine {
   readonly memoryUsedBytes: number
   readonly diskTotalBytes: number
   readonly diskUsedBytes: number
-  /** Each local volume the disk figures add up; absent from older hubs. */
-  readonly disks?: readonly DeviceDisk[]
-}
-
-export interface DeviceDisk {
-  readonly mount: string
-  readonly totalBytes: number
-  readonly usedBytes: number
 }
 
 export type DeviceStatus = "online" | "offline" | "ready" | "waiting"

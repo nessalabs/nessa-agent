@@ -7,7 +7,6 @@ use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::panel;
-use crate::shortcuts::SummonRegistration;
 
 /// Registers the accelerator. A shortcut that cannot be parsed or is already
 /// claimed by another app is reported and skipped: the tray icon still opens
@@ -41,22 +40,4 @@ pub fn register(app: &AppHandle, accelerator: &str) {
     if let Err(error) = registered {
         eprintln!("[nessa] could not register {accelerator:?}: {error}");
     }
-}
-
-/// Drop the previous summon binding (if any) and register `next` when present.
-pub fn reregister_summon(app: &AppHandle, registration: &SummonRegistration, next: Option<&str>) {
-    let mut slot = registration
-        .0
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(previous) = slot.take() {
-        if let Err(error) = app.global_shortcut().unregister(previous.as_str()) {
-            eprintln!("[nessa] could not unregister {previous:?}: {error}");
-        }
-    }
-    let Some(accelerator) = next else {
-        return;
-    };
-    register(app, accelerator);
-    *slot = Some(accelerator.to_string());
 }

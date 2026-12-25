@@ -99,7 +99,6 @@ export const cleanScripts = [
   "src/desktop/settings/ui/advanced-tab.tsx",
   "src/desktop/settings/ui/appearance-tab.tsx",
   "src/desktop/settings/ui/chat-tab.tsx",
-  "src/desktop/settings/ui/choice-check.tsx",
   "src/desktop/settings/ui/privacy-tab.tsx",
   "src/desktop/settings/ui/security-tab.tsx",
   "src/desktop/settings/ui/settings-section.tsx",

@@ -5,7 +5,7 @@ mod panel_side;
 mod link_tests;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -155,13 +155,9 @@ pub fn panel_ready(
         }
     };
     app.manage(tray::Present(tray_present));
-    let summon = shortcuts::SummonRegistration(Mutex::new(None));
-    shortcut::reregister_summon(
-        app,
-        &summon,
-        shortcuts::summon_accelerator(&deps.shortcuts.load()),
-    );
-    app.manage(summon);
+    if let Some(accelerator) = shortcuts::summon_accelerator(&deps.shortcuts.load()) {
+        shortcut::register(app, accelerator);
+    }
     if let Some(window) = app.get_webview_window(panel::MAIN_WINDOW) {
         if let Err(error) = panel::apply_configured_size(&window, settings) {
             host_log::warn(format!("could not size the panel: {error}"));

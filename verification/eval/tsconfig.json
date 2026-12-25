@@ -16,7 +16,6 @@
   },
   "include": [
     "src/**/*.ts",
-    "legacy/**/*.ts",
     "turns/**/*.ts",
     "enterprise/**/*.ts",
     "issues/**/*.ts",

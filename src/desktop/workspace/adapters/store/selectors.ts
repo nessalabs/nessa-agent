@@ -105,8 +105,6 @@ export const selectAwayGateways = createSelector([selectGateways], (gateways) =>
 )
 export const selectGateway = (state: Root, gatewayId: string) =>
   entry(state.workspace.gateways, gatewayId)
-export const selectHasMultipleGateways = (state: Root) =>
-  Object.keys(state.workspace.gateways).length > 1
 export const selectActiveGatewayId = (state: Root) => state.workspace.activeGatewayId
 export const selectOrganizationGatewayIds = createSelector(
   [(state: Root) => state.workspace.organizationGatewayIds],

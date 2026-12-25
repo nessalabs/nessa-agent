@@ -3,13 +3,10 @@ import {
   canCreate,
   channelName,
   channelRules,
-  channelsIn,
   emptyDraft,
-  homeShort,
   pathName,
   withResources,
 } from "./channel-draft"
-import type { Channel } from "./workspace-index"
 
 const model = { provider: "openai", modelId: "gpt-5.6-terra" }
 
@@ -48,25 +45,9 @@ describe("a channel being made", () => {
     expect(withResources([], long).leftOut).toBe(1)
   })
 
-  it("names the other channels that work in a folder", () => {
-    const channel = (id: string, folder?: string): Channel => ({
-      id,
-      name: id,
-      sectionId: "gateway",
-      private: false,
-      topic: "",
-      folder,
-    })
-    const channels = [channel("a", "/repo"), channel("b", "/other"), channel("c")]
-    expect(channelsIn(channels, "/repo").map((found) => found.id)).toEqual(["a"])
-    expect(channelsIn(channels, null)).toEqual([])
-  })
-
   it("writes paths the way a row shows them", () => {
     expect(pathName("/Users/me/Design/brand-kit/")).toBe("brand-kit")
     expect(pathName("C:\\Users\\me\\tokens.json")).toBe("tokens.json")
     expect(pathName("/")).toBe("/")
-    expect(homeShort("/Users/me/Design", "/Users/me")).toBe("~/Design")
-    expect(homeShort("/Users/meg/Design", "/Users/me")).toBe("/Users/meg/Design")
   })
 })

@@ -33,11 +33,12 @@ async fn spec_pagebuild_013_the_first_draft() {
         assert_eq!(both.service.live_bytes(&both.page).unwrap(), b"first");
 
         let page = both.maya.read(&both.page).await;
-        both.maya
+        assert!(both
+            .maya
             .builders
-            .draft_may_go_live(&page, &draft.release)
+            .draft_has_live(&page, &draft.release)
             .await
-            .unwrap();
+            .unwrap());
         both.maya.switch(&page, &draft.release).await.unwrap();
         assert_eq!(both.service.live_bytes(&both.page).unwrap(), b"second");
         both.dana.shelf.edit("app", b"third");
@@ -71,16 +72,6 @@ async fn spec_pagebuild_013_a_draft_without_the_live_version_does_not_go_live() 
 
         let page = both.dana.read(&both.page).await;
         assert!(page.draft.is_some());
-        let refused = both
-            .dana
-            .builders
-            .draft_may_go_live(&page, &draft.release)
-            .await
-            .unwrap_err();
-        assert!(
-            matches!(refused, BuildersProblem::Behind(who) if who.by.as_deref() == Some("Maya"))
-        );
-
         let has_live = |page: Page| {
             let dana = &both.dana.builders;
             let release = page.draft.as_ref().unwrap().release.clone();

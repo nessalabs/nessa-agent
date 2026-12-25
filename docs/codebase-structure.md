@@ -688,8 +688,8 @@ Use the [typed DI foundation](design/dependency-injection.md). TypeScript constr
 one dependency scope in `main.tsx`, injects effects into Redux thunks, and shares
 its session handle with the lifecycle. The desktop window does the same in
 `src/desktop/main.tsx`, from `src/desktop/dependencies.ts`, for its own store.
-Rust composes `RuntimeDependencies` into
-`AppState`; application-owned traits define replaceable effects. Extend these
+Rust composes `RuntimeDependencies` in
+`CompositionRoot`; application-owned traits define replaceable effects. Extend these
 patterns for actual backend integrations without adding a service locator.
 
 ## Agent SDK foundation

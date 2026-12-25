@@ -150,15 +150,6 @@ impl LaunchSourceSelection {
         self.pins.iter().map(|(agent, pin)| (*agent, pin))
     }
 
-    /// Whether some agent this run started from another source than the
-    /// one stored now: the next start would build it differently.
-    pub fn owes_restart(
-        &self,
-        started: impl IntoIterator<Item = (AgentId, StartedSource)>,
-    ) -> bool {
-        !self.owed(started).is_empty()
-    }
-
     pub fn choices(&self) -> impl Iterator<Item = (AgentId, LaunchSourceChoice)> + '_ {
         let stored: Vec<AgentId> = self
             .mocked
@@ -408,8 +399,8 @@ mod tests {
                     for two in STARTED {
                         let started = [(agents[0], one), (agents[1], two)];
                         let owed = !one.agrees_with(first) || !two.agrees_with(second);
-                        assert_eq!(selection.owes_restart(started), owed);
-                        assert!(!selection.owes_restart([]));
+                        assert_eq!(!selection.owed(started).is_empty(), owed);
+                        assert!(selection.owed([]).is_empty());
                     }
                 }
             }

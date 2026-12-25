@@ -74,7 +74,7 @@ use nessa_product_values::shapes::SessionErrorCode;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::NATIVE_CONNECTION_CAPACITY;
 use nessa_protocol::product_contract::ConnectionOutcome;
-use nessa_protocol::relay::{host_port, RelayAddress, RelayRefusal, DIRECT_HEAD_START};
+use nessa_protocol::relay::{RelayAddress, RelayRefusal, DIRECT_HEAD_START};
 use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
 use nessa_session_view::domain::ConversationId;
 #[cfg(feature = "test-support")]
@@ -88,9 +88,9 @@ use nessa_sync::replication::{
     domain::{Id, Limits, Scope},
 };
 pub use relay::dial_pinned;
+use relay::dial_with_relay;
 #[cfg(feature = "joined-record-pilot")]
 pub(crate) use relay::TokioJoinedDial;
-use relay::{connect_any, dial_with_relay};
 pub(crate) use relay::{race, relay_leg, RelayRoute};
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
@@ -543,8 +543,8 @@ impl Cancellation for Stopping {
 }
 /// Connect to a paired gateway's native listener at `address` within
 /// `timeout`, and with a `tunnel`, through it once the direct dial has not
-/// connected within the head start or was refused, the same race as
-/// [`dial_gateway`]. With no tunnel this is the plain direct dial, unchanged.
+/// connected within the head start or was refused. With no tunnel this is the
+/// plain direct dial, unchanged.
 /// A device's product connection dials this way.
 ///
 /// # Errors
@@ -564,106 +564,6 @@ pub fn dial_native(
     race(
         move |left| TcpStream::connect_timeout(&address, left),
         move |left| crate::tunnel::dial(&tunnel, &secret, left),
-        timeout,
-        DIRECT_HEAD_START,
-        &|| false,
-    )
-}
-static INSTALLED_TUNNEL_SECRET: Mutex<Option<TunnelSecret>> = Mutex::new(None);
-
-/// Remember `secret` for [`dial_gateway`]'s tunnel leg.
-///
-/// An environment process installs the secret it saved when its pairing
-/// became active. The dial that carries the tunnel address cannot take the
-/// secret as a parameter: that source is part of the lease-protocol
-/// fingerprint the published worker is pinned to.
-pub fn install_tunnel_secret(secret: Option<TunnelSecret>) {
-    *INSTALLED_TUNNEL_SECRET
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner) = secret;
-}
-
-fn installed_tunnel_secret() -> Option<TunnelSecret> {
-    *INSTALLED_TUNNEL_SECRET
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Connect to the gateway at `address` (`host:port`, each address it
-/// resolves to tried in turn) within `timeout`, the same way a retained read
-/// does: direct, then, with a `relay`, through that relay for the gateway
-/// whose key is the pin beside it (`docs/design/auth/relay.md`, "Direct, then relay").
-/// A `tunnel` is dialed when [`install_tunnel_secret`] has put this
-/// process's paired secret in place: the web tunnel admits only a request
-/// that carries it. A product session sends its own secret and does not use
-/// this dial. What connects is a plain stream; the caller's pinned TLS
-/// decides whether the gateway is the one it paired with. A paired
-/// environment dials its gateway with it.
-///
-/// # Errors
-/// `address` is not `host:port`, or the pin beside a relay is not a key
-/// (`InvalidInput`, whatever the relay would say), or neither route connected in time: the relay's answer where it was asked
-/// ([`RelayRefusal::carried`] tells its refusals apart), else the direct
-/// dial's error.
-pub fn dial_gateway(
-    address: &str,
-    relay: Option<(&RelayAddress, &[u8; 44])>,
-    tunnel: Option<&TunnelAddress>,
-    timeout: Duration,
-) -> IoResult<TcpStream> {
-    let deadline = nessa_timer::clock::os::now()
-        .checked_add(timeout)
-        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
-    // An address that is not `host:port` fails on every dial: said as such,
-    // never hidden behind the relay's answer.
-    if host_port(address).is_none() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "the gateway's address is not host:port",
-        ));
-    }
-    let route = match relay {
-        Some((relay, pin)) => {
-            // A pin that is no Ed25519 key fails TLS whatever the route, and
-            // dialing again cannot change it: said now, not left to a direct
-            // dial that may never connect.
-            let key = relay_key(pin).ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    "the gateway's pin is not a key",
-                )
-            })?;
-            Some(RelayRoute {
-                address: relay.clone(),
-                key,
-            })
-        }
-        None => None,
-    };
-    // The environment dial cannot grow a parameter: its source is part of
-    // the lease-protocol fingerprint the published worker is pinned to.
-    // `env dial` installs the secret it saved at approval, and this uses it.
-    let tunnel = tunnel.cloned().zip(installed_tunnel_secret());
-    let beyond: Box<dyn FnOnce(Duration) -> IoResult<TcpStream> + Send> = match (route, tunnel) {
-        (None, None) => return connect_any(address, deadline),
-        (Some(route), None) => Box::new(move |left| relay_leg(&route, left)),
-        (None, Some((tunnel, secret))) => {
-            Box::new(move |left| crate::tunnel::dial(&tunnel, &secret, left))
-        }
-        (Some(route), Some((tunnel, secret))) => Box::new(move |left| {
-            race(
-                move |left| relay_leg(&route, left),
-                move |left| crate::tunnel::dial(&tunnel, &secret, left),
-                left,
-                Duration::ZERO,
-                &|| false,
-            )
-        }),
-    };
-    let address = address.to_owned();
-    race(
-        move |left| connect_any(&address, nessa_timer::clock::os::now() + left),
-        beyond,
         timeout,
         DIRECT_HEAD_START,
         &|| false,

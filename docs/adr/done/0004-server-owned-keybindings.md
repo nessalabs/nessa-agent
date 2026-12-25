@@ -135,7 +135,6 @@ not merge them into an existing document. To enable previous/next navigation in
 an existing configuration, append bindings for `panel.previousTab` and
 `panel.nextTab` with `scope: "focused"`, `surface: "desktop"`, and the desired `keys`.
 Their bundled keys are `CmdOrCtrl+Shift+H` and `CmdOrCtrl+Shift+L`. Restart the app
-after editing the file, or apply the updated document through the host's existing
-`apply_shortcuts` command. Keep the other configured bindings intact.
+after editing the file. Keep the other configured bindings intact.
 
 The relative-tab defaults are desktop-only because Safari reserves Cmd+Shift+H for its home page. Browser bindings may be configured explicitly with a chord supported by the browser.

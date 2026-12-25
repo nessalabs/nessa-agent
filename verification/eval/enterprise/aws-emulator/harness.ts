@@ -1644,15 +1644,3 @@ export async function openAwsEmulator(
     throw error
   }
 }
-
-export async function withAwsEmulator<T>(
-  run: (session: AwsEmulatorSession) => Promise<T>,
-  options: AwsEmulatorOptions = {},
-): Promise<T> {
-  const emulator = await openAwsEmulator(options)
-  try {
-    return await run(emulator)
-  } finally {
-    await emulator.close()
-  }
-}

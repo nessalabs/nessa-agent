@@ -246,8 +246,6 @@ function refusalFor(
   }
 }
 
-export const ownOrgChange = (change: EnterpriseChange) => OWN_ORG_ADMIN.has(change.kind)
-
 const JOINED_ORGS: readonly Organization[] = [
   { id: "org-orbit", name: "Orbit", state: "joined", rule: DEFAULT_RULE },
   {

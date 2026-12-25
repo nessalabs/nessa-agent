@@ -16,8 +16,6 @@ async function freePorts(count: number): Promise<readonly number[]> {
   return ports
 }
 
-export type StoryOutside = Awaited<ReturnType<typeof outsideFor>>
-
 export async function outsideFor(
   directory: string,
   now: () => number,

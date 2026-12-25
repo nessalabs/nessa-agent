@@ -95,4 +95,4 @@ The webhook cursor refuses a record whose position is not `expected_after + 1` (
 
 ## Further reading
 
-[Gateway source adapter](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs) · [Record apply](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs) · [Desktop revisions](../../../../../src/desktop/workspace/model/revision.ts)
+[Gateway source adapter](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs) · [Record apply](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs) · [Desktop revisions](../../../../src/desktop/workspace/model/revision.ts)

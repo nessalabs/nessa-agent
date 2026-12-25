@@ -45,4 +45,4 @@ pub use read_status::{DeviceStatusError, ReadDevicePairing, ReadOwnerPhoneRecove
 pub use receivers::{
     PairingReceivers, PublicationGuard, ReceiverDispatch, ReceiverError, ReceiverRequest,
 };
-pub use recurrence::{access_error_recurs, receiver_error_recurs, store_error_recurs};
+pub use recurrence::{receiver_error_recurs, store_error_recurs};

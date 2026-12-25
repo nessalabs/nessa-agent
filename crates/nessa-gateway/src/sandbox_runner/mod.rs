@@ -6,7 +6,7 @@ mod route;
 mod runs;
 
 pub use egress::{CedarEgressHosts, SandboxConversation, SandboxConversations};
-pub use hub::{DropRunFrames, HubTiming, NotSent, RunnerFrames, RunnerHub};
+pub use hub::{HubTiming, NotSent, RunnerFrames, RunnerHub};
 pub use mcp::{McpChannel, McpServing, SandboxMcp};
 pub use mints::{
     turn_claims, GitConnectorRefusal, GitConnectors, GitCredentialSource, NoGithubInstallations,

@@ -2,7 +2,7 @@
 //! (`docs/design/auth/peer-gateways.md`, row H1). What the kind can never hold
 //! (rows H4 and I1) is the Cedar bundle's, tested in its adapter.
 use nessa_auth::domain::{
-    pairing::{is_peer_principal, peer_principal, ConsentClass, DeviceKey},
+    pairing::{peer_principal, ConsentClass, DeviceKey},
     PrincipalId,
 };
 
@@ -27,9 +27,6 @@ fn the_class_decides_which_principal_a_credential_names() {
     assert_eq!(peer.as_str(), format!("gateway:{}", "ab".repeat(32)));
     assert_ne!(peer, owner);
     assert_ne!(peer, peer_principal(&other).unwrap());
-    // Anyone holding only the id can tell a peer's principal from another.
-    assert!(is_peer_principal(&peer));
-    assert!(!is_peer_principal(&owner));
     assert_eq!(
         ConsentClass::parse("gateway-conversation-read"),
         Some(ConsentClass::DeviceRead)

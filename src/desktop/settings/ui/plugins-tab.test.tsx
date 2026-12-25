@@ -147,7 +147,6 @@ function apps(list: readonly InstalledPlugin[]): InstalledAppsContextValue {
     listing: { kind: "ready", apps: list },
     mountedApps: [],
     refresh: () => {},
-    markChanged: () => {},
     setMounted: async () => undefined,
     setUp: async () => false,
     update: async () => false,
