@@ -11,14 +11,14 @@ use nessa_conversation::mcp_servers::application::BuiltInServer;
 use nessa_conversation_stores::conversation_test_support::{self, ProviderFactory};
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
-use nessa_gateway_work::workflows::{ServiceAgents, WorkflowTools, WorkflowsArea};
+use nessa_gateway_work::workflows::{ServiceAgents, ShownWorkflows, WorkflowTools, WorkflowsArea};
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_workflows::application::{
     ScriptWork, Scripts, StepProblem, StepWork, WorkflowParts, Workflows,
 };
-use nessa_workflows::domain::workflow::StepId;
+use nessa_workflows::domain::{workflow::StepId, Owner};
 use nessa_workflows_keel::{in_background, KeelEngine, SqlWorkflows, WorkflowDatabase};
 use serde_json::{json, Value};
 use tokio::sync::{oneshot, watch};
@@ -48,6 +48,7 @@ struct Lab {
     service: Arc<ConversationService>,
     tools: Arc<WorkflowTools>,
     audit: Arc<Audit>,
+    shown: ShownWorkflows,
     area: WayIn<StandInWire>,
 }
 
@@ -78,6 +79,7 @@ fn lab() -> Lab {
     tools.attach(service.clone(), workflows.clone());
     let audit = Arc::new(Audit::default());
     service.bind_agent_tool_audit(audit.clone());
+    let shown = ShownWorkflows(workflows.clone());
     let workflows = Some(workflows);
     Lab {
         _folder: folder,
@@ -85,6 +87,7 @@ fn lab() -> Lab {
         service,
         tools,
         audit,
+        shown,
         area: WayIn::new(WorkflowsArea { workflows }.routes(), StandInWire::default()),
     }
 }
@@ -111,6 +114,13 @@ fn form() -> Value {
             { "from": "sure", "to": "stop", "when": "no" },
         ],
     })
+}
+
+fn owned_by(person: &str) -> Owner {
+    Owner {
+        organization: "org".into(),
+        person: person.into(),
+    }
 }
 
 fn app(id: &str, person: &str) -> AdmittedAs {
@@ -169,15 +179,14 @@ impl Lab {
     }
 
     async fn until(&self, seen: impl Fn(&Value) -> bool) -> Value {
+        let mut changes = self.shown.changes();
         let looked = async {
             loop {
-                let run = self
-                    .call("workflowRuns.get", json!({ "runId": "run" }))
-                    .await;
+                let run = self.shown.run(&owned_by("owner"), "run").await.unwrap();
                 if seen(&run) {
                     return run;
                 }
-                tokio::time::sleep(Duration::from_millis(10)).await;
+                changes.changed().await.unwrap();
             }
         };
         match tokio::time::timeout(Duration::from_secs(20), looked).await {
@@ -643,4 +652,63 @@ async fn spec_workflow_025_a_condition_and_nothing_kept() {
     assert_eq!(failed, json!({ "failure": "not_yes_or_no" }));
     let listed = lab.call("workflows.list", json!({})).await;
     assert_eq!(listed["items"], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_027_as_the_reads_answer_and_only_to_its_person() {
+    let lab = lab();
+    let me = owned_by("owner");
+    let empty = json!({ "items": [], "complete": true });
+    assert_eq!(lab.shown.list(&me).await.unwrap(), empty);
+    lab.started().await;
+    lab.until(stands("sure", "asking")).await;
+    let runs = json!({ "workflowId": "refunds" });
+    let run = json!({ "runId": "run" });
+    for (shown, read, params) in [
+        (lab.shown.list(&me).await, "workflows.list", json!({})),
+        (
+            lab.shown.runs(&me, "refunds").await,
+            "workflowRuns.list",
+            runs,
+        ),
+        (lab.shown.run(&me, "run").await, "workflowRuns.get", run),
+    ] {
+        assert_eq!(shown.unwrap(), lab.call(read, params).await, "{read}");
+    }
+    let other = owned_by("other");
+    assert_eq!(lab.shown.list(&other).await.unwrap(), empty);
+    let (runs, run) = (
+        lab.shown.runs(&other, "refunds").await,
+        lab.shown.run(&other, "run").await,
+    );
+    assert_eq!(runs.unwrap_err(), "workflow_not_found");
+    assert_eq!(run.unwrap_err(), "workflow_run_not_found");
+    assert_eq!(
+        lab.shown.run(&me, "a/b").await.unwrap_err(),
+        "invalid_request"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_027_each_step_wakes_whoever_follows() {
+    let lab = lab();
+    let mut changes = lab.shown.changes();
+    let mut one = form();
+    one["steps"] = json!([step("start", "start"), one["steps"][3]]);
+    one["links"] = json!([{ "from": "start", "to": "sum" }]);
+    let saved = json!({
+        "requestId": "r1", "workflowId": "refunds", "form": one, "ifRevision": 0,
+    });
+    lab.call("workflows.save", saved).await;
+    assert!(changes.has_changed().unwrap());
+    lab.call("workflowRuns.start", start("run")).await;
+    lab.until(|run| run["standing"] == "done").await;
+    let stop = json!({ "requestId": "r9", "workflowId": "refunds" });
+    changes.mark_unchanged();
+    lab.call("workflows.list", json!({})).await;
+    assert!(!changes.has_changed().unwrap());
+    lab.call("workflows.delete", stop).await;
+    assert!(changes.has_changed().unwrap());
+    let gone = lab.shown.runs(&owned_by("owner"), "refunds").await;
+    assert_eq!(gone.unwrap_err(), "workflow_not_found");
 }

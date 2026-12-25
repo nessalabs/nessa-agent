@@ -1323,12 +1323,15 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "computeJobs.get": ["ComputeJobRead"],
   "computeJobs.stop": ["EmptyResult"],
   "workflows.list": ["WorkflowsListResult"],
+  "workflows.followList": ["EmptyResult"],
   "workflows.get": ["WorkflowsGetResult"],
   "workflows.save": ["WorkflowsSaveResult"],
   "workflows.delete": ["EmptyResult"],
   "workflows.runScript": ["WorkflowsRunScriptResult"],
   "workflowRuns.list": ["WorkflowRunsListResult"],
+  "workflowRuns.followList": ["EmptyResult"],
   "workflowRuns.get": ["WorkflowRun"],
+  "workflowRuns.followView": ["EmptyResult"],
   "workflowRuns.getStep": ["WorkflowRunsGetStepResult"],
   "workflowRuns.start": ["WorkflowRunSummary"],
   "workflowRuns.answer": ["EmptyResult"],
@@ -1345,6 +1348,9 @@ export const productMethodChanges = {
   "sessions.follow": "SessionEvent",
   "issues.follow": "IssuesFollowed",
   "artifacts.follow": "ArtifactsFollowed",
+  "workflows.followList": "WorkflowsListResult",
+  "workflowRuns.followList": "WorkflowRunsListResult",
+  "workflowRuns.followView": "WorkflowRun",
 } as const
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = {

@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use serde_json::Value;
+use tokio::sync::watch;
 
 use crate::domain::{
     life::{End, Life, LifeRefusal},
@@ -98,6 +99,8 @@ pub struct Event {
 
 #[async_trait]
 pub trait WorkflowStore: Send + Sync {
+    fn changes(&self) -> watch::Receiver<u64>;
+
     async fn save(
         &self,
         owner: &Owner,

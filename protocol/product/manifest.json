@@ -3047,6 +3047,14 @@
       "lane": "requests",
       "result": "WorkflowsListResult"
     },
+    "workflows.followList": {
+      "params": "WorkflowsFollowListParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "WorkflowsListResult"
+    },
     "workflows.get": {
       "params": "WorkflowsGetParams",
       "grant": "workflows.read",
@@ -3082,12 +3090,28 @@
       "lane": "requests",
       "result": "WorkflowRunsListResult"
     },
+    "workflowRuns.followList": {
+      "params": "WorkflowRunsFollowListParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "WorkflowRunsListResult"
+    },
     "workflowRuns.get": {
       "params": "WorkflowRunParams",
       "grant": "workflows.read",
       "right": "workflows.read.everywhere",
       "lane": "requests",
       "result": "WorkflowRun"
+    },
+    "workflowRuns.followView": {
+      "params": "WorkflowRunsFollowViewParams",
+      "grant": "workflows.read",
+      "right": "workflows.read.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "WorkflowRun"
     },
     "workflowRuns.getStep": {
       "params": "WorkflowRunsGetStepParams",

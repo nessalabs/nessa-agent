@@ -15069,12 +15069,14 @@
         "follow_limit_reached",
         "artifact_not_found",
         "issue_not_permitted",
+        "workflow_not_found",
+        "workflow_run_not_found",
         "events_unsupported",
         "event_history_pruned",
         "event_history_gap",
         "event_too_large"
       ],
-      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read."
+      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. workflow_not_found and workflow_run_not_found: it is gone, or not the caller's. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read."
     },
     "SessionsSetApprovalModeParams": {
       "type": "object",
@@ -32939,6 +32941,53 @@
         }
       },
       "required": ["stepId", "standing"]
+    },
+    "WorkflowsFollowListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Follow the person's workflows: what workflows.list answers, told whole at once and each time it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        }
+      },
+      "required": ["followId"]
+    },
+    "WorkflowRunsFollowListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Follow a workflow's last runs: what workflowRuns.list answers, told whole at once and each time it differs. Ends when the workflow is deleted. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it."
+        }
+      },
+      "required": ["followId", "workflowId"]
+    },
+    "WorkflowRunsFollowViewParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Follow one run: what workflowRuns.get answers, told whole at once and each time it differs. Goes on after the run has ended, because trying again changes it. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The run: up to 64 letters, digits, dashes and underscores, chosen by who started it."
+        }
+      },
+      "required": ["followId", "runId"]
     },
     "WorkflowRunParams": {
       "type": "object",

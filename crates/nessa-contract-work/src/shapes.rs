@@ -3591,6 +3591,23 @@ pub struct WorkflowRunStep {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowsFollowListParams {
+    pub follow_id: FollowId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunsFollowListParams {
+    pub follow_id: FollowId,
+    pub workflow_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunsFollowViewParams {
+    pub follow_id: FollowId,
+    pub run_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkflowRunParams {
     pub run_id: String,
 }

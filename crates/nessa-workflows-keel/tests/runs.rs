@@ -314,7 +314,7 @@ fn spec_workflow_009_stopped_over_a_restart() {
             let desk = desk(&folder, agents.clone());
             if begun {
                 desk.started(&whole()).await;
-                desk.until(&run, is_now("read")).await;
+                desk.until(&run, |_| !agents.seen().begun.is_empty()).await;
             } else {
                 let saved = desk
                     .workflows

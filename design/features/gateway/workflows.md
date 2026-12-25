@@ -63,7 +63,7 @@ check for gaps, and the saved workflow.
   no change is without its record.
 - **Runs are Nessa's, the page is a plugin.** Nothing in a plugin runs while its page
   is closed, so the engine, the saved workflows and the runs live in the gateway,
-  behind twelve `workflows.*` and `workflowRuns.*` calls. The page only shows and changes them, and any
+  behind its `workflows.*` and `workflowRuns.*` calls. The page only shows and changes them, and any
   other plugin can do the same with the same right.
 - **One right, everywhere only.** A workflow is started by whoever may start it, asks
   agents on the person's plan, and outlives the plugin. So there is no smaller reach
@@ -76,8 +76,14 @@ check for gaps, and the saved workflow.
   chats of its own project (APPTAB-001), and these are the person's. What the agent may do is
   decided where it always is. Its id is made from run, step and try, which is how it
   is found again after a crash.
-- **A page asks again, it isn't told.** Plugins get no messages from Nessa, so the page
-  reads a run every 0.7 seconds while it goes, and the list every 5 seconds.
+- **Whoever shows workflows follows them.** `workflows.followList`,
+  `workflowRuns.followList` and `workflowRuns.followView` are three more things a caller
+  can [follow](following.md), with the right that reading them needs. The page uses them
+  as any program would, so nothing asks again on a clock.
+- **One signal says that something changed.** Every change to workflows and runs, the
+  engine's steps too, is written by one place in the database, and that place says so
+  after each write. A follower then reads its own picture and is told only when it
+  differs. So no change needs to know who might be looking.
 - **A look at a run shows the first 240 characters of what a step gave.** The whole of
   it is a call of its own, so a run of 64 steps fits one message.
 - **Gaps are the server's answer to a save.** The page saves by itself and shows what
@@ -183,7 +189,8 @@ sequenceDiagram
     A->>N: try_script, until it gives what it should
     A->>N: save_workflow over the revision it read
     N-->>A: the new revision, and what is still missing
-    G->>N: anything new?
+    N-->>G: the list has a newer revision
+    G->>N: read it
     N-->>G: the new steps, on the same map
     P->>G: Run
 ```
@@ -237,7 +244,7 @@ sequenceDiagram
   Required scenarios: saves-itself, changed-while-saving, changed-elsewhere, a-save-fails, run-saves-first, delete, deleted-elsewhere, changed-while-opening, not-allowed, built-and-run-in-the-window
 - **WORKFLOW-020**: Building adds, moves, joins and removes exactly what the person did. No step or line is added for them, and what would make a circle is refused with the reason. Each change can be undone, a typed text as one.
   Required scenarios: only-what-was-asked, on-a-line, no-circle, taken-out, moved, undo
-- **WORKFLOW-021**: The map shows the run as it is: a line fills with colour once the run took it, and no other does. The page follows a run until it ends, and shows a question with what led to it.
+- **WORKFLOW-021**: The map shows the run as it is: a line fills with colour once the run took it, and no other does. The page follows the run it shows, and shows a question with what led to it.
   Required scenarios: every-step-has-a-place, part-of-a-line, only-taken-lines, your-turn, follows-a-run, answers, one-press-one-run, the-last-press-wins
 - **WORKFLOW-022**: Steps, results and refusals read as plain words. A script is shown only in the Script panel, and an If is its words on the map: it has no card, except to say why it failed.
   Required scenarios: reads-as-sentences, an-if-is-its-words, what-a-step-gave, refusals
@@ -249,6 +256,8 @@ sequenceDiagram
   Required scenarios: gives-and-fails, a-condition, nothing-kept
 - **WORKFLOW-026**: In the page a person says what they want and an agent writes it into the open workflow, whose steps appear as they are saved. What was open is saved first. A workflow has one chat, named by the workflow and the project, so one agent at a time writes it, whatever window asks, and a deleted chat is followed by a new one. The page says that it writes and offers its chat, and a refusal keeps the person's words.
   Required scenarios: asked-and-shown, saved-first, one-at-a-time, found-again, refused-keeps-the-words, ends, written-in-the-window
+- **WORKFLOW-027**: Whoever may read workflows can follow the list of them, the runs of one, and one run. It is told whole, as the matching read answers, when it opens and again whenever that differs, so each step of a run too. It is told only of its person's. What is gone ends with the code the read gives, and a gateway without workflows says so for good.
+  Required scenarios: workflows-keep-what-every-source-promises, told-whole-and-again-when-it-differs, ends-with-the-reason-or-comes-back, a-gateway-without-workflows-says-so-for-good, a-plugin-follows-its-persons-workflows, as-the-reads-answer-and-only-to-its-person, each-step-wakes-whoever-follows, in-every-client
 
 ## Limits
 
@@ -275,6 +284,10 @@ a run is O(steps).
   for who may; a scripted agent with the real tools in the eval story
   `workflow-written.ts`.
 - WORKFLOW-026: `desk.test.ts` beside the page, and `workflow-written.ts` in the window.
+- WORKFLOW-027: `crates/nessa-gateway/tests/product/socket/following/workflows.rs` and
+  `installed_apps/following.rs` over a socket, `crates/nessa-gateway-work/tests/workflows.rs`
+  over the real database and engine, and `packages/nessa-client/src/presentation/client-follows.test.ts`.
+  The page has no other way to hear of a change, so the stories in the window hold it too.
 - WORKFLOW-019 to 022: `packages/nessa-client/examples/workflows/app/desk.test.ts` and
   `app/model/model.test.ts`; and the shipped page in the desktop window:
   `verification/eval/desktop/stories/workflows-page.ts`.
