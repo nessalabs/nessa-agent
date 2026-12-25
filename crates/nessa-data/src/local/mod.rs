@@ -52,8 +52,6 @@
 #[cfg(feature = "encryption")]
 mod encryption;
 #[cfg(feature = "encryption")]
-pub(crate) use encryption::unlock;
-#[cfg(feature = "encryption")]
 pub use encryption::{open_encrypted, DatabaseKey};
 
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};

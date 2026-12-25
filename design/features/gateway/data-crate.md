@@ -19,8 +19,6 @@ feature.
   Required scenarios: sqlite-store-is-brought-forward-and-fenced, postgres-store-is-brought-forward-and-fenced
 - **DATA-003**: Steps that do not go one version at a time up to the schema's own are refused before a file is made.
   Required scenarios: steps-that-fall-short-are-refused-before-a-file-is-made
-- **DATA-004**: An encrypted store converts a plain file once, bringing it forward on the way, and afterwards opens and reads only with its key. A deposed opener converts nothing, and a plain handle an earlier leader still holds is refused, so no write is lost between the copy and the exchange.
-  Required scenarios: encrypted-store-converts-a-plain-older-file
 
 ## State and order
 
@@ -42,12 +40,12 @@ waits for the last write of the earlier leader and refuses the next one.
 
 - [x] `merge` `nessa-local-database` as `local`, `nessa-sql` as the crate's root; every user moved.
 - [x] `steps` `SqlSchema::steps` on both engines.
-- [x] `encryption` `SqlStore::sqlite_encrypted`.
 - [ ] `restore` `nessa deployment check` and a restore still call an older Postgres store a mismatch, even where a step would bring it forward. No schema has a Postgres step yet; this comes with the first one.
+- [ ] `encryption` `SqlStore` on an encrypted file, with the first store that needs it. Today's encrypted files stay on `local::open_encrypted`. That opener exchanges a plain file for an encrypted one at the same path, so a plain handle still open there would share the new file's journal name and could remove it. The first store must give the encrypted file its own name, or show that no plain handle is open.
 - [ ] `stores` Move the stores that manage their own SQLite connection to `SqlStore`.
 
 ## Verification
 
-- `spec_data_002_*`, `spec_data_003_*` and `spec_data_004_*` in `crates/nessa-data/tests/steps.rs`. The Postgres test needs `NESSA_POSTGRES_URL`; the `store-contract` workflow sets it.
+- `spec_data_002_*` and `spec_data_003_*` in `crates/nessa-data/tests/steps.rs`. The Postgres test needs `NESSA_POSTGRES_URL`; the `store-contract` workflow sets it.
 - `crates/nessa-data/tests/open.rs` and `contract.rs`, the earlier crates' own tests, unchanged but for names.
 - `[DATA-001|test|client-builds-no-postgres]` in `scripts/architecture/rust-dependency-graphs.test.mjs`.

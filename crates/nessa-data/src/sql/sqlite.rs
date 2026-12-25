@@ -16,56 +16,28 @@ const FENCE: &str = "CREATE TABLE IF NOT EXISTS nessa_store_fence(
     epoch INTEGER NOT NULL CHECK(epoch >= 0));
 INSERT INTO nessa_store_fence(singleton, epoch) VALUES(1, 0) ON CONFLICT DO NOTHING;";
 
-#[derive(Clone)]
-pub(crate) enum Key {
-    None,
-    #[cfg(feature = "encryption")]
-    Held(Arc<crate::local::DatabaseKey>),
-}
-
-impl Key {
-    fn unlock(&self, _connection: &Connection) -> Result<(), SqlError> {
-        match self {
-            Self::None => Ok(()),
-            #[cfg(feature = "encryption")]
-            Self::Held(key) => Ok(crate::local::unlock(_connection, key)?),
-        }
-    }
-
-    fn open(&self, path: &Path, schema: &crate::local::Schema) -> Result<Connection, SqlError> {
-        Ok(match self {
-            Self::None => crate::local::open(path, schema)?,
-            #[cfg(feature = "encryption")]
-            Self::Held(key) => crate::local::open_encrypted(path, schema, key)?,
-        })
-    }
-}
-
 pub(crate) struct SqliteEngine {
     connection: Mutex<Connection>,
     path: PathBuf,
     version: u32,
-    key: Key,
 }
 
 pub(crate) struct SqliteReader {
     path: PathBuf,
     version: u32,
-    key: Key,
 }
 
 const READ_ONLY: &str = "a read-only handle does not write";
 
 impl SqliteReader {
     pub(crate) fn new(path: &Path, schema: SqlSchema) -> Result<Self, SqlError> {
-        Ok(Self::at(path, schema.stated()?.version(), Key::None))
+        Ok(Self::at(path, schema.stated()?.version()))
     }
 
-    fn at(path: &Path, version: u32, key: Key) -> Self {
+    fn at(path: &Path, version: u32) -> Self {
         Self {
             path: path.to_path_buf(),
             version,
-            key,
         }
     }
 
@@ -100,7 +72,6 @@ impl SqliteReader {
             &path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
-        self.key.unlock(&connection)?;
         Ok(connection)
     }
 
@@ -146,17 +117,12 @@ impl Engine for SqliteReader {
     }
 
     fn reader(&self) -> Arc<dyn Engine> {
-        Arc::new(Self::at(&self.path, self.version, self.key.clone()))
+        Arc::new(Self::at(&self.path, self.version))
     }
 }
 
 impl SqliteEngine {
-    pub(crate) fn open(
-        path: &Path,
-        schema: SqlSchema,
-        epoch: Epoch,
-        key: Key,
-    ) -> Result<Self, SqlError> {
+    pub(crate) fn open(path: &Path, schema: SqlSchema, epoch: Epoch) -> Result<Self, SqlError> {
         let mine = stored(epoch)?;
         let stated = schema.stated()?.with_admission(move |file| {
             file.execute_batch(FENCE)?;
@@ -166,10 +132,9 @@ impl SqliteEngine {
             }
         });
         Ok(Self {
-            connection: Mutex::new(key.open(path, &stated)?),
+            connection: Mutex::new(crate::local::open(path, &stated)?),
             path: path.to_path_buf(),
             version: stated.version(),
-            key,
         })
     }
 

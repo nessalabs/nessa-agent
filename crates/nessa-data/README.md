@@ -15,7 +15,7 @@ it. `SqlSchema` holds each step for both engines. The rules are in
 | Feature | Adds |
 | --- | --- |
 | `postgres` | `SqlStore::postgres`, `SqlReader::postgres`, `postgres_layout`. Without it nothing of Postgres is built. |
-| `encryption` | `local::open_encrypted`, `SqlStore::sqlite_encrypted` |
+| `encryption` | `local::open_encrypted` |
 | `eval` | The slow store and the fence fault of the evaluation binary |
 
 ## One private SQLite file
@@ -65,7 +65,7 @@ initialize, upgrade, or change the journal mode.
 | `src/sql/tenancy.rs` | `SqliteTenancy`, the cell tenancy rows on SQLite |
 | `src/sql/value.rs`, `src/sql/placeholders.rs`, `src/sql/error.rs` | Values and rows, parameter numbering for Postgres, `SqlError` |
 | `tests/open.rs` | Schema application and reopening, version refusal, upgrade steps and their rollback, the stated-version rule, pragmas and erasure, and private-file and private-directory refusal. |
-| `tests/contract.rs`, `tests/steps.rs` | What a store does on both engines; upgrade steps, the fence and encryption |
+| `tests/contract.rs`, `tests/steps.rs` | What a store does on both engines; upgrade steps and the fence |
 | `tests/restore.rs`, `tests/tenancy.rs`, `tests/eval.rs` | Restoring a Postgres store, the tenancy contract, and the evaluation faults |
 
 The Postgres tests need `NESSA_POSTGRES_URL` and say so when it is not set.

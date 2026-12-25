@@ -17,10 +17,7 @@ pub use postgres::{postgres_layout, PostgresTarget};
 pub use tenancy::SqliteTenancy;
 pub use value::{FromSql, Row, ToSql, Value};
 
-#[cfg(feature = "encryption")]
-use crate::local::DatabaseKey;
 use crate::local::{Schema, Upgrade};
-use sqlite::Key;
 use std::{path::Path, sync::Arc};
 
 pub trait Tx {
@@ -145,25 +142,7 @@ pub struct SqlStore {
 impl SqlStore {
     pub fn sqlite(path: &Path, schema: SqlSchema, epoch: Epoch) -> Result<Self, SqlError> {
         Ok(Self {
-            engine: Arc::new(sqlite::SqliteEngine::open(path, schema, epoch, Key::None)?),
-            epoch,
-        })
-    }
-
-    #[cfg(feature = "encryption")]
-    pub fn sqlite_encrypted(
-        path: &Path,
-        schema: SqlSchema,
-        epoch: Epoch,
-        key: Arc<DatabaseKey>,
-    ) -> Result<Self, SqlError> {
-        Ok(Self {
-            engine: Arc::new(sqlite::SqliteEngine::open(
-                path,
-                schema,
-                epoch,
-                Key::Held(key),
-            )?),
+            engine: Arc::new(sqlite::SqliteEngine::open(path, schema, epoch)?),
             epoch,
         })
     }

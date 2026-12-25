@@ -1,9 +1,8 @@
 use nessa_data::{
-    local::{DatabaseKey, OpenError},
-    params, BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlError, SqlReader, SqlSchema,
-    SqlStep, SqlStore,
+    local::OpenError, params, BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlError,
+    SqlReader, SqlSchema, SqlStep, SqlStore,
 };
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 const FIRST: SqlSchema = SqlSchema {
     name: "step_items",
@@ -215,35 +214,4 @@ fn spec_data_003_steps_that_fall_short_are_refused_before_a_file_is_made() {
         Some(SqlError::Invalid(_))
     ));
     assert!(!path.exists());
-}
-
-#[test]
-fn spec_data_004_encrypted_store_converts_a_plain_older_file() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = private(&directory);
-    let key = || Arc::new(DatabaseKey::new([7; 32]));
-    let plain = SqlStore::sqlite(&path, FIRST, epoch(2)).unwrap();
-    add(&plain, "readable-before").unwrap();
-    let encrypted = |at, key| SqlStore::sqlite_encrypted(&path, THIRD, epoch(at), key);
-
-    assert!(matches!(encrypted(1, key()).err(), Some(SqlError::Deposed)));
-    assert_eq!(
-        current(&SqlReader::sqlite(&path, FIRST).unwrap()).unwrap(),
-        1
-    );
-
-    let store = encrypted(3, key()).unwrap();
-    assert_eq!(ids(&store), ["readable-before"]);
-    assert!(matches!(add(&plain, "late"), Err(SqlError::Deposed)));
-    drop(plain);
-    assert_eq!(current(&store.reader()).unwrap(), 1);
-    drop(store);
-
-    let bytes = std::fs::read(&path).unwrap();
-    assert!(!bytes.windows(8).any(|part| part == b"readable"));
-    assert!(SqlStore::sqlite(&path, THIRD, epoch(4)).is_err());
-    assert!(encrypted(4, Arc::new(DatabaseKey::new([8; 32]))).is_err());
-    assert_eq!(bytes, std::fs::read(&path).unwrap());
-    assert!(matches!(encrypted(2, key()).err(), Some(SqlError::Deposed)));
-    assert_eq!(ids(&encrypted(3, key()).unwrap()), ["readable-before"]);
 }
