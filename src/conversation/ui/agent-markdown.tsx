@@ -42,10 +42,9 @@ function MarkdownImage({ src, alt, title }: React.ComponentProps<"img">) {
           type="button"
           variant="tinted"
           size="24"
-          shape="pill"
           wrap
           data-remote-image=""
-          className="my-0.5 max-w-full text-left align-middle"
+          className="my-0.5 max-w-full items-start rounded-md px-2 py-1 text-left align-middle"
           title={url.href}
           aria-busy={state === "loading"}
           onClick={(event) => {
@@ -54,10 +53,13 @@ function MarkdownImage({ src, alt, title }: React.ComponentProps<"img">) {
             if (state !== "loading") setAsked({ src, state: "loading" })
           }}
         >
-          <ImageIcon aria-hidden="true" />
-          <span className="flex min-w-0 flex-wrap gap-x-1.5">
+          <ImageIcon
+            aria-hidden="true"
+            className="nessa-text-2 mt-[calc((1lh-0.875rem)/2)]"
+          />
+          <span className="nessa-text-2 flex min-w-0 flex-wrap gap-x-1.5">
             <bdi className="max-w-full truncate">{label || "Image"}</bdi>
-            <span className="break-all whitespace-normal text-muted-foreground">
+            <span className="text-muted-foreground">
               {state === "loading"
                 ? `Loading from ${url.host}…`
                 : state === "failed"
