@@ -5,6 +5,7 @@ const downloadsEvent = "nessa://browser-downloads"
 const permissionEvent = "nessa://browser-permission"
 const openTabEvent = "nessa://browser-open-tab"
 const inputEvent = "nessa://browser-input"
+const repaintedEvent = "nessa://browser-repainted"
 const swipeEvent = "nessa://browser-swipe"
 const historyEvent = "nessa://browser-history"
 
@@ -354,6 +355,14 @@ export function listenPageInput(
   return listen(inputEvent, (payload) => {
     const input = pageInputFrom(payload)
     if (input) handler(input)
+  })
+}
+
+export function listenPageRepaints(handler: (key: string) => void): Promise<() => void> {
+  return listen(repaintedEvent, (payload) => {
+    if (!payload || typeof payload !== "object") return
+    const key = text((payload as Record<string, unknown>).key)
+    if (key) handler(key)
   })
 }
 

@@ -28,6 +28,25 @@ export async function openLibraryPlace(page: Page): Promise<void> {
   await page.locator(".library-home:not([hidden]) [data-library-page]").waitFor()
 }
 
+export async function reopenByPointer(page: Page): Promise<void> {
+  const place = (name: string) =>
+    page.locator(".issues-side").getByText(name, { exact: true }).first()
+  await place("Tasks").click()
+  await page.locator(".library-home").waitFor({ state: "detached" })
+  await place("Library").evaluate((row: HTMLElement) => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    row.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
+    row.click()
+  })
+  await page.locator(".library-home:not([hidden]) [data-library-page]").waitFor()
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  )
+}
+
 export async function tabTo(page: Page, selector: string, key = "Tab"): Promise<void> {
   const reached = () =>
     page.evaluate((wanted) => document.activeElement?.matches(wanted) ?? false, selector)

@@ -3259,6 +3259,19 @@ export const screens = [
     ],
   },
   {
+    name: "project-new-chat-header",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.getByRole("button", { name: "New chat", exact: true }).last().click()
+      await page.locator(css.homeCustomize).hover()
+      await page.waitForTimeout(400)
+    },
+    sources: ["src/desktop/styles.css", "src/desktop/ui/header-"],
+  },
+  {
     name: "project-new-tab-suggestions",
     page: "/desktop.html",
     ready: css.workspace,
@@ -3400,6 +3413,7 @@ export const screens = [
     open: openIssuesLibrary,
     sources: [
       ...librarySources,
+      "src/desktop/issues/ui/project-page.",
       "src/desktop/issues/ui/issues-sidebar.tsx",
       "src/desktop/issues/ui/issue-glyphs.tsx",
     ],
@@ -3480,6 +3494,20 @@ export const screens = [
       "src/desktop/workspace/ui/link-preview/",
       "src/desktop/workspace/adapters/store/link-commands.ts",
     ],
+  },
+  {
+    name: "browser-site-window-sign-in",
+    page: "/__lightbox/?state=browser-site-window--sign-in",
+    ready: "[data-popup-window]",
+    size: { width: 1280, height: 800 },
+    sources: ["src/desktop/browser/popup-window", "src/desktop/browser/page-cover-image"],
+  },
+  {
+    name: "browser-site-window-long-address",
+    page: "/__lightbox/?state=browser-site-window--long-address",
+    ready: "[data-popup-window]",
+    size: { width: 1280, height: 800 },
+    sources: ["src/desktop/browser/popup-window", "src/desktop/browser/page-cover-image"],
   },
   {
     name: "browser-swipe-back",

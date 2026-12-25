@@ -62,11 +62,13 @@ async function measureIdentity(page: Page, selector: string) {
       surface.append(probe)
       probe.style.position = "absolute"
       probe.style.width = "var(--desktop-control-size)"
+      probe.style.height = "var(--desktop-titlebar-height)"
       probe.style.borderRadius = "var(--desktop-control-radius)"
       probe.style.color = "var(--desktop-muted)"
       const want = getComputedStyle(probe)
       const scale = {
         size: Number.parseFloat(want.width),
+        titlebar: Number.parseFloat(want.height),
         radius: want.borderTopLeftRadius,
         muted: want.color,
       }
@@ -77,11 +79,17 @@ async function measureIdentity(page: Page, selector: string) {
       const words = button
         .querySelector(".desktop-identity-words")
         ?.getBoundingClientRect()
-      const row = button.closest(rowSel)?.getBoundingClientRect() ?? null
+      const rowElement = button.closest(rowSel)
+      const row = rowElement?.getBoundingClientRect() ?? null
+      const lead = (
+        button.querySelector(".desktop-identity-back") ??
+        rowElement?.querySelector(".desktop-identity-mark > *")
+      )?.getBoundingClientRect()
       return {
         text: (button.textContent ?? "").trim(),
         height: box.height,
         expectedSize: scale.size,
+        titlebarHeight: scale.titlebar,
         radius: style.borderTopLeftRadius,
         expectedRadius: scale.radius,
         productMuted: product ? getComputedStyle(product).color === scale.muted : false,
@@ -89,9 +97,39 @@ async function measureIdentity(page: Page, selector: string) {
         words: words ? { x: words.left, y: words.top + words.height / 2 } : null,
         chevron: button.querySelector(".desktop-identity-back") !== null,
         row: row ? { y: row.y, height: row.height } : null,
+        ruled: rowElement
+          ? Number.parseFloat(getComputedStyle(rowElement).borderTopWidth) > 0
+          : null,
+        lead: lead
+          ? {
+              fromLeft: lead.left + lead.width / 2,
+              fromBottom: innerHeight - lead.top - lead.height / 2,
+            }
+          : null,
       }
     },
     [selector, IDENTITY_ROW, IDENTITY_PRODUCT],
+  )
+}
+
+function assertInCorner(
+  place: string,
+  identity: NonNullable<Awaited<ReturnType<typeof measureIdentity>>>,
+) {
+  const { lead, row, ruled, titlebarHeight } = identity
+  assert.ok(lead && row, `${place}: the row and its icon are drawn`)
+  assert.equal(ruled, false, `${place}: no line above the row`)
+  assert.ok(
+    Math.abs(lead.fromLeft - lead.fromBottom) <= 0.5,
+    `${place}: icon is ${lead.fromLeft} from the left, ${lead.fromBottom} from the bottom`,
+  )
+  assert.ok(
+    Math.abs(row.height - titlebarHeight) <= 0.5,
+    `${place}: row is ${row.height} tall, the titlebar ${titlebarHeight}`,
+  )
+  assert.ok(
+    Math.abs(lead.fromBottom - titlebarHeight / 2) <= 0.5,
+    `${place}: icon is ${lead.fromBottom} from the bottom, not ${titlebarHeight / 2}`,
   )
 }
 
@@ -140,12 +178,14 @@ export default story(
     assert.equal(inWindow.productMuted, true)
     assert.ok(inWindow.ariaLabel.length > 0)
     assert.equal(inWindow.chevron, false)
+    assertInCorner("workspace", inWindow)
 
     await openSettings(page, abort, "Appearance")
     const inSettings = await measureIdentity(page, `${SETTINGS} ${IDENTITY_BUTTON}`)
     assert.ok(inSettings, "identity rendered at Settings foot")
     assert.equal(inSettings.text, "nessa Studio")
     assert.equal(inSettings.chevron, true)
+    assertInCorner("settings", inSettings)
     assert.ok(inWindow.words && inSettings.words)
     assert.ok(Math.abs(inSettings.words.x - inWindow.words.x) <= 0.5)
     assert.ok(Math.abs(inSettings.words.y - inWindow.words.y) <= 0.5)

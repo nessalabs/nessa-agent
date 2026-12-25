@@ -7,6 +7,7 @@ import {
   type PageHostContext,
 } from "@nessa/client/internal"
 import { appDocument, cspPolicy } from "../model/csp"
+import { framePressed, holdsItsPress, type FramePress } from "../../../adapters/titlebar"
 import { underCover } from "../../../ui/cover"
 import { copyJson, refuseFor } from "../model/json-rpc"
 import { openAsk } from "../model/open-ask"
@@ -21,6 +22,8 @@ export const pageOpenLink = "ui/open-link"
 export const pageOpen = pageMessages.open
 export const pageSaveFile = "ui/save-file"
 export const pagePressed = "ui/pressed"
+export const pageTitlebar = "ui/titlebar"
+export const titlebarTaken = "nessa/titlebar-taken"
 export const pageActivated = "ui/activated"
 export const pageFocused = "ui/focused"
 export const pageKey = "ui/key"
@@ -161,7 +164,9 @@ document.currentScript.remove();
 var host=parent,proof=${JSON.stringify(proof)},field=null;
 window.addEventListener("focusin",function(event){field=event.target},true);
 window.addEventListener("message",function(event){
-if(event.source!==host||!event.data||event.data.method!=="${keyboardReturned}")return;
+if(event.source!==host||!event.data)return;
+if(event.data.method==="${titlebarTaken}"){event.stopImmediatePropagation();getSelection().removeAllRanges();return}
+if(event.data.method!=="${keyboardReturned}")return;
 event.stopImmediatePropagation();
 window.focus();
 if(field&&field.isConnected)field.focus({preventScroll:true})
@@ -169,6 +174,24 @@ if(field&&field.isConnected)field.focus({preventScroll:true})
 window.addEventListener("pointerdown",function(event){
 field=null;
 if(event.isTrusted)host.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
+},true);
+var pressing=false,call=Reflect.apply,matches=Element.prototype.matches,path=Event.prototype.composedPath,styleOf=getComputedStyle,left=Object.getOwnPropertyDescriptor(MouseEvent.prototype,"clientX").get,top=Object.getOwnPropertyDescriptor(MouseEvent.prototype,"clientY").get;
+function titlebar(said){host.postMessage({jsonrpc:"2.0",method:"${pageTitlebar}",params:{proof:proof,said:said}},"*")}
+function at(event){return{x:call(left,event,[]),y:call(top,event,[])}}
+window.addEventListener("mousedown",function(event){
+pressing=event.isTrusted&&event.button===0;
+if(!pressing)return;
+var root=document.documentElement,under=call(path,event,[]).filter(function(each){return each.nodeType===1});
+titlebar({type:"press",at:at(event),clicks:event.detail,control:under.some(function(each){return call(matches,each,[${JSON.stringify(holdsItsPress)}])}),scrollEnds:under.filter(function(each){return each===root?root.scrollHeight>innerHeight:each.scrollHeight>each.clientHeight&&/auto|scroll/.test(styleOf(each).overflowY)}).map(function(each){return each===root?innerWidth:each.getBoundingClientRect().right})})
+},true);
+window.addEventListener("mousemove",function(event){
+if(!pressing||!event.isTrusted)return;
+pressing=(event.buttons&1)===1;
+titlebar({type:"move",at:at(event),held:pressing})
+},true);
+window.addEventListener("mouseup",function(event){
+if(pressing&&event.isTrusted)titlebar({type:"release",at:at(event)});
+pressing=false
 },true);
 window.addEventListener("keydown",function(event){
 if(event.isTrusted&&!event.repeat&&(event.key==="Enter"||event.key===" "))host.postMessage({jsonrpc:"2.0",method:"${pageActivated}",params:{proof:proof}},"*")
@@ -256,6 +279,39 @@ function methodOf(data: unknown): { method: string; params: unknown } | undefine
   return typeof message.method === "string"
     ? { method: message.method, params: message.params }
     : undefined
+}
+
+function titlebarPress(params: unknown): FramePress | undefined {
+  const said = (params as { said?: unknown } | undefined)?.said as
+    Record<string, unknown> | undefined
+  if (!said || typeof said !== "object") return undefined
+  const { x, y } = (said.at ?? {}) as { x?: unknown; y?: unknown }
+  if (typeof x !== "number" || typeof y !== "number") return undefined
+  const at = { x, y }
+  switch (said.type) {
+    case "press":
+      return y >= 0 &&
+        typeof said.clicks === "number" &&
+        typeof said.control === "boolean" &&
+        Array.isArray(said.scrollEnds) &&
+        said.scrollEnds.every((end) => typeof end === "number")
+        ? {
+            type: "press",
+            at,
+            clicks: said.clicks,
+            control: said.control,
+            scrollEnds: said.scrollEnds,
+          }
+        : undefined
+    case "move":
+      return typeof said.held === "boolean"
+        ? { type: "move", at, held: said.held }
+        : undefined
+    case "release":
+      return { type: "release", at }
+    default:
+      return undefined
+  }
 }
 
 export function SandboxedDocumentFrame({
@@ -469,6 +525,15 @@ export function SandboxedDocumentFrame({
         if (!proven(message.params)) return
         guard.current?.pressed()
         callbacks.current.bridge?.pressed()
+      } else if (message.method === pageTitlebar) {
+        const press = titlebarPress(message.params)
+        if (
+          press &&
+          proven(message.params) &&
+          !underCover(element) &&
+          framePressed(element, press)
+        )
+          poster.current?.({ jsonrpc: "2.0", method: titlebarTaken, params: {} })
       } else if (message.method === pageActivated) {
         if (proven(message.params)) callbacks.current.bridge?.pressed()
       } else if (message.method === pageFocused) {

@@ -776,10 +776,9 @@ export default function GithubIssuesView({
         if (popover) setPopover(null)
       }}
     >
-      <div className="gh-titlebar-drag" data-tauri-drag-region />
       <div className="gh-inner">
-        <div className="gh-head" data-tauri-drag-region>
-          <h1 data-tauri-drag-region>{kind === "issue" ? "Issues" : "Pull requests"}</h1>
+        <div className="gh-head">
+          <h1>{kind === "issue" ? "Issues" : "Pull requests"}</h1>
           <div className="gh-head-actions">
             {gateway ? (
               <button

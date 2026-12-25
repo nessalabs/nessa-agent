@@ -50,6 +50,7 @@ function pageWithDevices() {
   const frame = {
     ipc: { postMessage: (text: string) => asks.push(JSON.parse(text) as Ask) },
     addEventListener: () => undefined,
+    setTimeout: () => 0,
     setInterval: () => 0,
     clearInterval: () => undefined,
   } as Record<PropertyKey, unknown>

@@ -36,7 +36,7 @@ Keyboard actions follow the current focus. A pane, input or open widget can hand
 
 Nessa uses the same published shortcuts for keyboard and visible controls. Focus determines the target, so a key should not accidentally act on a different conversation or pane.
 
-A widget opened in the chat's right panel takes the caret into its body. When focus falls out of the panel, for example because its last tab closed, it goes to the panel's tab in front, else to the focused chat's composer. ⌘1 to ⌘9 on the pane that is already focused brings the caret back to it from the panel, and from the overview or a widget over the window goes back to the panes.
+A widget opened in the chat's right panel takes the caret into its body. When focus falls out of the panel, for example because its last tab closed, it goes to the panel's tab in front, else to the focused chat's composer. ⌘1 to ⌘4 on the pane that is already focused brings the caret back to it from the panel, and from the overview or a widget over the window goes back to the panes. Where a row of tabs is drawn, ⌘1 to ⌘9 pick a tab instead ([Tab keys](project-tabs.md#tab-keys)).
 
 ```mermaid
 stateDiagram-v2
