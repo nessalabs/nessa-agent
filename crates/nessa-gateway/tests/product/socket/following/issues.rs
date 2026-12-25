@@ -781,7 +781,7 @@ async fn spec_follow_025_a_source_that_can_not_be_read_keeps_nothing_else_back()
     fixture.service = service;
     fixture.state = fixture.state.clone().with_issues(fixture.service.clone());
     fixture.open("Kept").await;
-    let store = nessa_local_database::rusqlite::Connection::open(&fixture.path).unwrap();
+    let store = nessa_data::local::rusqlite::Connection::open(&fixture.path).unwrap();
     store
         .execute_batch("PRAGMA ignore_check_constraints = ON;")
         .unwrap();

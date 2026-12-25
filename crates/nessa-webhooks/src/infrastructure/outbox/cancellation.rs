@@ -13,7 +13,7 @@ use super::{
 use crate::application::{
     OutboxError, RegistrationIntent, RegistrationStop, UninstalledCancellation,
 };
-use nessa_local_database::rusqlite::{Connection, OptionalExtension};
+use nessa_data::local::rusqlite::{Connection, OptionalExtension};
 
 enum Ownership {
     Reserved(Box<RegistrationIntent>),

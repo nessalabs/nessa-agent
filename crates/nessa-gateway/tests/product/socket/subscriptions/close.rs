@@ -84,7 +84,7 @@ async fn send(client: &mut Client, params: &Value) -> Value {
 }
 
 fn checkpoint(root: &TempDir) -> String {
-    use nessa_local_database::rusqlite::Connection;
+    use nessa_data::local::rusqlite::Connection;
     Connection::open(root.path().join("private/issues.sqlite3"))
         .unwrap()
         .query_row(

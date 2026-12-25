@@ -2,7 +2,7 @@ use crate::world::{by, id, settle, turn_on, World, DESK, ME, PERSON};
 use nessa_copies::application::CopiesStore;
 use nessa_copies::domain::{KeyProblem, LeaveOut};
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
-use nessa_sql::{params, Epoch, SqlStore};
+use nessa_data::{params, Epoch, SqlStore};
 use nessa_telemetry::testing::{told_lines_in, Told};
 use std::sync::Arc;
 use std::time::Duration;

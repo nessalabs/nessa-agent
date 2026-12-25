@@ -8,7 +8,7 @@ use crate::application::{
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::domain::org_statement::is_org_qualified;
 use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Row, TransactionBehavior,
 };
 
@@ -17,7 +17,7 @@ const COLUMNS: &str = "organization_id, resource_kind, resource_id, subject_kind
 
 type Held = (Option<String>, Option<i64>, Option<i64>);
 
-fn share_of(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Option<ResourceShare>> {
+fn share_of(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<Option<ResourceShare>> {
     let organization: String = row.get(0)?;
     let kind: String = row.get(1)?;
     let id: String = row.get(2)?;
@@ -53,7 +53,7 @@ fn share_of(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Option<Reso
 }
 
 fn collect(
-    rows: impl Iterator<Item = nessa_local_database::rusqlite::Result<Option<ResourceShare>>>,
+    rows: impl Iterator<Item = nessa_data::local::rusqlite::Result<Option<ResourceShare>>>,
     table_row: &str,
 ) -> Result<Vec<ResourceShare>, ConversationError> {
     rows.map(|row| {
@@ -422,9 +422,9 @@ impl ResourceShares for LocalConversationStore {
 }
 
 pub(super) fn group_is_shared(
-    connection: &nessa_local_database::rusqlite::Connection,
+    connection: &nessa_data::local::rusqlite::Connection,
     owner: &Owner,
-) -> nessa_local_database::rusqlite::Result<bool> {
+) -> nessa_data::local::rusqlite::Result<bool> {
     let OwnerRef::Group(group) = owner.subject() else {
         return Ok(false);
     };
@@ -432,10 +432,10 @@ pub(super) fn group_is_shared(
 }
 
 fn shared_with_group(
-    connection: &nessa_local_database::rusqlite::Connection,
+    connection: &nessa_data::local::rusqlite::Connection,
     organization: &OrganizationId,
     group: &GroupId,
-) -> nessa_local_database::rusqlite::Result<bool> {
+) -> nessa_data::local::rusqlite::Result<bool> {
     connection.query_row(
         "SELECT EXISTS (SELECT 1 FROM grants.resource_shares \
          WHERE organization_id = ?1 AND subject_kind = 'group' AND subject_id = ?2)",

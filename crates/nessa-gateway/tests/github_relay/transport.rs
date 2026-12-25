@@ -9,7 +9,7 @@ use crate::{
     },
 };
 use axum::{http::StatusCode, routing::get, Json, Router};
-use nessa_local_database::{rusqlite::Connection, DatabaseKey, Schema};
+use nessa_data::local::{rusqlite::Connection, DatabaseKey, Schema};
 use reqwest::Client;
 use rustls::{ClientConfig, RootCertStore};
 use serde_json::{json, Value};
@@ -114,7 +114,7 @@ fn database(directory: &TempDir) -> Connection {
         "../../src/github_relay/infrastructure/schema.sql"
     ))
     .unwrap();
-    nessa_local_database::open_encrypted(
+    nessa_data::local::open_encrypted(
         &directory.path().join("private/inbox.sqlite"),
         &schema,
         &DatabaseKey::new([11; 32]),

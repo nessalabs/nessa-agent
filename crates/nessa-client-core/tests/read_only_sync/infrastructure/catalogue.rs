@@ -3,7 +3,7 @@ use super::fixtures::{cache, cache_path, id, plan, scope, source_records};
 use super::ReadOnlyCache;
 use crate::read_only_sync::application::{CacheError, CataloguePresence};
 use crate::read_only_sync::domain::CacheReset;
-use nessa_local_database::rusqlite::{params, ErrorCode};
+use nessa_data::local::rusqlite::{params, ErrorCode};
 use nessa_sync::replication::application::{ReplicaStore, StoreError};
 use nessa_sync::replication::catalogue::{
     CataloguePagePlan, CataloguePass, CatalogueStore, CatalogueStoreError,

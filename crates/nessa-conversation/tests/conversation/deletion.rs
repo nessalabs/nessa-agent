@@ -6025,7 +6025,7 @@ async fn a_failed_coordinator_retirement_keeps_deletion_unfinished_until_channel
     let (store, channel, main) = coordinator_channel(&fixture, directory.path()).await;
     // Inject an actual ChannelStore::forget transaction failure after history
     // erasure. The intent, membership and current coordinator must all survive.
-    let database = nessa_local_database::rusqlite::Connection::open(
+    let database = nessa_data::local::rusqlite::Connection::open(
         directory.path().join("conversations/channels.sqlite3"),
     )
     .unwrap();

@@ -14,7 +14,7 @@ test("a second fence statement outside its owner is refused", () => {
     ],
   ])
   assert.deepEqual(storeOwnerFailures(sources), [
-    "crates/nessa-x/src/infrastructure/store.rs: makes the epoch fence's raise and check statements, which crates/nessa-postgres/src/fence.rs or crates/nessa-sql/src/sqlite.rs owns",
+    "crates/nessa-x/src/infrastructure/store.rs: makes the epoch fence's raise and check statements, which crates/nessa-postgres/src/fence.rs or crates/nessa-data/src/sql/sqlite.rs owns",
   ])
 })
 

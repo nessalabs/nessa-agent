@@ -119,7 +119,7 @@ const GROUPS = [
     commands: ["sdk:check"],
   },
   { prefixes: ["crates/nessa-mcp/"], commands: ["mcp:check"] },
-  { prefixes: ["crates/nessa-local-database/"], commands: ["database:check"] },
+  { prefixes: ["crates/nessa-data/"], commands: ["database:check"] },
   { prefixes: ["crates/nessa-images/"], commands: ["images:check"] },
 ]
 

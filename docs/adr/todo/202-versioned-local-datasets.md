@@ -19,7 +19,7 @@ migrations ship. It generalizes the refusal
 Each store settled its own reaction to data it cannot read. Two of those
 reactions are wrong:
 
-- **Conversation metadata.** `nessa-local-database` refuses a `user_version`
+- **Conversation metadata.** `nessa-data` refuses a `user_version`
   that is not its own. Composition turns that into `RunError::Agent`, which
   `restart()` classes as `Worthwhile`. launchd therefore relaunches, forever, a
   gateway that will never read that file, and no startup-failure record tells
@@ -85,10 +85,10 @@ same change, and a step brings the version before it forward.
 
 | Row | Found | Result | Test |
 | --- | --- | --- | --- |
-| G1 | No file, or an empty one | Created at the current version (see below) | `nessa-local-database`: `an_empty_file_is_given_the_schema_at_its_version_and_reopened_as_it_is` |
+| G1 | No file, or an empty one | Created at the current version (see below) | `nessa-data`: `an_empty_file_is_given_the_schema_at_its_version_and_reopened_as_it_is` |
 | G2 | The current version | Opened | same, and every store test that reopens |
 | G3 | Any other version, including tables with none | `datasetRefused`, not retried, recorded. File untouched. | `a_metadata_database_at_another_version_refuses_the_gateway_for_good` |
-| G4 | Not a database, or at the current version with a page SQLite's `quick_check` finds damaged | `datasetRefused`, not retried, recorded. File untouched. | `a_file_that_is_not_a_database_refuses_the_gateway_for_good`; `nessa-local-database`: `a_current_file_with_a_damaged_page_is_refused_and_left_as_it_was` |
+| G4 | Not a database, or at the current version with a page SQLite's `quick_check` finds damaged | `datasetRefused`, not retried, recorded. File untouched. | `a_file_that_is_not_a_database_refuses_the_gateway_for_good`; `nessa-data`: `a_current_file_with_a_damaged_page_is_refused_and_left_as_it_was` |
 | G5 | Directory missing or not private, file not private, I/O failure, busy | Today's reason (`agent`), retried | `a_metadata_directory_that_cannot_be_used_is_still_retried` |
 
 An existing empty metadata file is given the schema, not refused. A first open
@@ -135,7 +135,7 @@ statements the current definition uses, so an upgraded file and a new one
 are the same shape. The 7 to 8 step creates `model_requests` only if it is
 absent, and the store then checks the table it finds.
 
-`nessa-local-database` runs them. A `Schema` names its `Upgrade`s; a file
+`nessa-data` runs them. A `Schema` names its `Upgrade`s; a file
 at a version some step starts from is checked like a current one, then every
 step from there runs in the transaction that would have created an empty
 file, and each must set the version one above the one it started from. What
@@ -152,6 +152,11 @@ with the store version that dropped each, so a version dropped twice is owed two
 records, and turns an installed app with no source from the team's trust to local,
 kept in `installed_trust_lowered` until that is recorded
 (`spec_plugin_005_a_version_5_stores_team_installs_without_a_source_become_local`).
+
+A store on `SqlStore` carries its steps in `SqlSchema::steps`, each written for
+SQLite and for Postgres. The transaction that upgrades
+raises the fence first, so an older leader changes nothing
+([data crate](../../../design/features/gateway/data-crate.md), DATA-002).
 
 | Row | Found | Result | Test |
 | --- | --- | --- | --- |

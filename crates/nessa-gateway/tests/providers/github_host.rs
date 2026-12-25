@@ -189,13 +189,13 @@ async fn spec_provider_017_the_built_in_provider_adopts_a_legacy_mirror_and_reco
         .await
         .unwrap()
         .unwrap();
-    nessa_local_database::rusqlite::Connection::open(&path)
+    nessa_data::local::rusqlite::Connection::open(&path)
         .unwrap()
         .execute(
             "INSERT INTO provider_adoptions (organization_id, owner_kind, owner_id, project, \
              registration, scope, number, issue, item, seen) \
              VALUES ('org', 'person', 'p', 'ch_a', ?1, ?2, 3, ?3, 'nessalabs/alpha#3', 'open')",
-            nessa_local_database::rusqlite::params![
+            nessa_data::local::rusqlite::params![
                 GITHUB_REGISTRATION,
                 github_scope(7),
                 legacy.id.as_str()

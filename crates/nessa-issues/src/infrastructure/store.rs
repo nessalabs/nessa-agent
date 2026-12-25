@@ -11,7 +11,7 @@ use crate::domain::{
     Role, Status, Tally, ThreadId, Title,
 };
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior},
     OpenError, Schema, Upgrade,
 };
@@ -114,7 +114,7 @@ pub struct LocalIssueStore {
 impl LocalIssueStore {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         let connection =
-            nessa_local_database::open(path, &Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)?)?;
+            nessa_data::local::open(path, &Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -307,7 +307,7 @@ pub(crate) fn begin(connection: &mut Connection) -> Result<Transaction<'_>, Stor
         .map_err(failed)
 }
 
-pub(crate) fn failed(error: nessa_local_database::rusqlite::Error) -> StoreError {
+pub(crate) fn failed(error: nessa_data::local::rusqlite::Error) -> StoreError {
     tracing::warn!(%error, "the issue store did not answer");
     StoreError::Unavailable
 }
@@ -424,7 +424,7 @@ struct Stored {
     created_by_app: Option<String>,
 }
 
-fn stored_at(row: &Row<'_>, at: usize) -> nessa_local_database::rusqlite::Result<Stored> {
+fn stored_at(row: &Row<'_>, at: usize) -> nessa_data::local::rusqlite::Result<Stored> {
     Ok(Stored {
         id: row.get(at)?,
         number: row.get(at + 1)?,
@@ -449,7 +449,7 @@ fn stored_at(row: &Row<'_>, at: usize) -> nessa_local_database::rusqlite::Result
     })
 }
 
-fn stored(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Stored> {
+fn stored(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<Stored> {
     stored_at(row, 0)
 }
 
@@ -593,7 +593,7 @@ fn read_where(
     connection: &Connection,
     owner: &Owner,
     clause: &str,
-    value: &dyn nessa_local_database::rusqlite::ToSql,
+    value: &dyn nessa_data::local::rusqlite::ToSql,
 ) -> Result<Option<Issue>, StoreError> {
     let row = connection
         .query_row(
@@ -626,7 +626,7 @@ pub(crate) fn read_id(
 fn rows(
     connection: &Connection,
     sql: &str,
-    values: &[&dyn nessa_local_database::rusqlite::ToSql],
+    values: &[&dyn nessa_data::local::rusqlite::ToSql],
 ) -> Result<Vec<Issue>, StoreError> {
     let mut statement = connection.prepare(sql).map_err(failed)?;
     let found = statement
@@ -1021,7 +1021,7 @@ type EntryRow = (
     Option<String>,
 );
 
-fn entry(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<EntryRow> {
+fn entry(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<EntryRow> {
     Ok((
         row.get(0)?,
         row.get(1)?,

@@ -4,7 +4,7 @@ use nessa_copies::domain::{
     ByPerson, Item, LeaveOut, Place, Refused, Standing, StoreProblem, Trouble,
 };
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
-use nessa_sql::{Epoch, PostgresTarget, SqlStore};
+use nessa_data::{Epoch, PostgresTarget, SqlStore};
 use nessa_sync::publishing::application::{Ask, Asked, Cause, Changed, Facts, Record};
 use nessa_sync::publishing::infrastructure::{check_store, StoreSamples};
 use std::sync::Arc;

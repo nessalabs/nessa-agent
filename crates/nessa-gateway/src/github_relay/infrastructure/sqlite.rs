@@ -3,7 +3,7 @@ use crate::github_relay::{
     application::{InboxKeySource, LiveSelectionAdmission, RelayStore},
     domain::{Binding, Event, Failure, Page},
 };
-use nessa_local_database::{
+use nessa_data::local::{
     open_encrypted,
     rusqlite::{params, OptionalExtension},
     Schema,
@@ -32,7 +32,7 @@ impl SqliteRelayStore {
     }
     pub(super) async fn run<T: Send + 'static>(
         &self,
-        operation: impl FnOnce(&mut nessa_local_database::rusqlite::Connection, i64) -> Result<T, Failure>
+        operation: impl FnOnce(&mut nessa_data::local::rusqlite::Connection, i64) -> Result<T, Failure>
             + Send
             + 'static,
     ) -> Result<T, Failure> {
@@ -52,7 +52,7 @@ impl SqliteRelayStore {
         .map_err(|_| Failure::Storage)?
     }
 }
-pub(super) fn failure(_: nessa_local_database::rusqlite::Error) -> Failure {
+pub(super) fn failure(_: nessa_data::local::rusqlite::Error) -> Failure {
     Failure::Storage
 }
 /// Drops the oldest rows down to the contract's `auditRows`. Call it in the
@@ -61,7 +61,7 @@ pub(super) fn failure(_: nessa_local_database::rusqlite::Error) -> Failure {
 /// reads that transition's target, cause, actor, and cursors.
 /// `trim_binding_audit` is the same rule for generation evidence.
 pub(super) fn trim_event_audit(
-    tx: &nessa_local_database::rusqlite::Transaction,
+    tx: &nessa_data::local::rusqlite::Transaction,
 ) -> Result<(), Failure> {
     tx.execute(
         "DELETE FROM audit WHERE id IN (SELECT id FROM audit ORDER BY id DESC LIMIT -1 OFFSET ?)",
@@ -71,7 +71,7 @@ pub(super) fn trim_event_audit(
     Ok(())
 }
 pub(super) fn trim_binding_audit(
-    tx: &nessa_local_database::rusqlite::Transaction,
+    tx: &nessa_data::local::rusqlite::Transaction,
 ) -> Result<(), Failure> {
     tx.execute(
         "DELETE FROM binding_audit WHERE id IN (SELECT id FROM binding_audit ORDER BY id DESC LIMIT -1 OFFSET ?)",
@@ -85,13 +85,13 @@ impl RelayStore for SqliteRelayStore {
     async fn bindings(&self) -> Result<Vec<Binding>, Failure> {
         self.run(|db, _| {
             db.prepare("SELECT user_id, repository_id, repository_name, generation FROM bindings ORDER BY user_id, repository_id").map_err(failure)?
-                .query_map([], |row| Binding::new(row.get(0)?, row.get(1)?, row.get(2)?, uuid::Uuid::parse_str(&row.get::<_,String>(3)?).map_err(|_| nessa_local_database::rusqlite::Error::InvalidQuery)?).map_err(|_| nessa_local_database::rusqlite::Error::InvalidQuery)).map_err(failure)?.collect::<Result<Vec<_>,_>>().map_err(failure)
+                .query_map([], |row| Binding::new(row.get(0)?, row.get(1)?, row.get(2)?, uuid::Uuid::parse_str(&row.get::<_,String>(3)?).map_err(|_| nessa_data::local::rusqlite::Error::InvalidQuery)?).map_err(|_| nessa_data::local::rusqlite::Error::InvalidQuery)).map_err(failure)?.collect::<Result<Vec<_>,_>>().map_err(failure)
         }).await
     }
     async fn bind(&self, binding: &Binding, accept_gap: bool) -> Result<(), Failure> {
         let binding = binding.clone();
         self.run(move |db, now| {
-            let tx = db.transaction_with_behavior(nessa_local_database::rusqlite::TransactionBehavior::Immediate).map_err(failure)?;
+            let tx = db.transaction_with_behavior(nessa_data::local::rusqlite::TransactionBehavior::Immediate).map_err(failure)?;
             let count: i64 = tx.query_row("SELECT COUNT(*) FROM bindings", [], |row| row.get(0)).map_err(failure)?;
             let existing: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM bindings WHERE user_id=? AND repository_id=?)", params![binding.user_id(),binding.repository_id()], |row| row.get(0)).map_err(failure)?;
             if !existing && count >= contract::BINDINGS { return Err(Failure::Capacity); }
@@ -114,7 +114,7 @@ impl RelayStore for SqliteRelayStore {
     async fn unbind(&self, binding: &Binding) -> Result<(), Failure> {
         let binding = binding.clone();
         self.run(move |db,now| {
-            let tx=db.transaction_with_behavior(nessa_local_database::rusqlite::TransactionBehavior::Immediate).map_err(failure)?;
+            let tx=db.transaction_with_behavior(nessa_data::local::rusqlite::TransactionBehavior::Immediate).map_err(failure)?;
             let current: Option<String> = tx.query_row("SELECT generation FROM bindings WHERE user_id=? AND repository_id=?",params![binding.user_id(),binding.repository_id()],|row|row.get(0)).optional().map_err(failure)?;
             if current.as_deref()!=Some(&binding.generation().to_string()) { return Err(Failure::CursorChanged); }
             tx.execute("INSERT INTO binding_audit(user_id,repository_id,before_generation,before_cursor,cause,initiator,observed_at) SELECT user_id,repository_id,generation,cursor,'disconnected','local-owner',? FROM bindings WHERE user_id=? AND repository_id=?",params![now,binding.user_id(),binding.repository_id()]).map_err(failure)?;
@@ -150,7 +150,7 @@ impl RelayStore for SqliteRelayStore {
         let events = page.events.clone();
         let next = page.next;
         self.run(move |db,now| {
-            let tx=db.transaction_with_behavior(nessa_local_database::rusqlite::TransactionBehavior::Immediate).map_err(failure)?;
+            let tx=db.transaction_with_behavior(nessa_data::local::rusqlite::TransactionBehavior::Immediate).map_err(failure)?;
             let saved: Option<(i64,Option<i64>)> = tx.query_row("SELECT cursor,gap_through FROM bindings WHERE user_id=? AND repository_id=? AND generation=?",params![binding.user_id(),binding.repository_id(),binding.generation().to_string()],|row| Ok((row.get(0)?,row.get(1)?))).optional().map_err(failure)?;
             if saved != Some((after,None)) { return Err(Failure::CursorChanged); }
             let before=now.saturating_sub(contract::RETENTION_SECONDS);
@@ -180,7 +180,7 @@ impl RelayStore for SqliteRelayStore {
     async fn gap(&self, binding: &Binding, through: i64) -> Result<(), Failure> {
         let binding = binding.clone();
         self.run(move |db,now| {
-            let tx=db.transaction_with_behavior(nessa_local_database::rusqlite::TransactionBehavior::Immediate).map_err(failure)?;
+            let tx=db.transaction_with_behavior(nessa_data::local::rusqlite::TransactionBehavior::Immediate).map_err(failure)?;
             let current: Option<String> = tx.query_row("SELECT generation FROM bindings WHERE user_id=? AND repository_id=?",params![binding.user_id(),binding.repository_id()],|row|row.get(0)).optional().map_err(failure)?;
             if current.as_deref()!=Some(&binding.generation().to_string()) { return Err(Failure::CursorChanged); }
             tx.execute("INSERT INTO audit(user_id,repository_id,before_cursor,after_cursor,cause,initiator,observed_at) SELECT user_id,repository_id,cursor,?,'cloud_retention_gap','system:cloud-relay',? FROM bindings WHERE user_id=? AND repository_id=? AND gap_through IS NULL",params![through,now,binding.user_id(),binding.repository_id()]).map_err(failure)?;

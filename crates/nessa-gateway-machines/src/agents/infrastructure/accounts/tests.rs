@@ -1,5 +1,5 @@
 use super::*;
-use nessa_local_database::rusqlite::params;
+use nessa_data::local::rusqlite::params;
 
 fn store() -> (tempfile::TempDir, Connection) {
     let directory = tempfile::tempdir().expect("temporary directory");
@@ -17,7 +17,7 @@ fn insert(
     label: &str,
     kind: &str,
     state: &str,
-) -> nessa_local_database::rusqlite::Result<usize> {
+) -> nessa_data::local::rusqlite::Result<usize> {
     connection.execute(
         "INSERT INTO agent_accounts (agent, id, owner, label, kind, state, revision) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)",
         params![agent, id, owner, label, kind, state],
@@ -55,7 +55,7 @@ fn an_older_store_is_reset_and_a_newer_one_refused() {
     let path = agent_accounts_path(directory.path());
     nessa_local_storage::create_directory(path.parent().expect("parent")).expect("store directory");
     {
-        let old = nessa_local_database::open(
+        let old = nessa_data::local::open(
             &path,
             &Schema::new(include_str!("schema_v1.test.sql")).expect("version 1 schema"),
         )
@@ -405,8 +405,7 @@ mod registry_adapters {
 
     fn changes(data: &std::path::Path) -> Vec<Change> {
         let connection =
-            nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data))
-                .expect("read");
+            nessa_data::local::rusqlite::Connection::open(agent_accounts_path(data)).expect("read");
         let mut statement = connection
             .prepare(
                 "SELECT change, principal, surface, label_before, label_after \
@@ -477,7 +476,7 @@ mod registry_adapters {
                 ),
             ]
         );
-        nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+        nessa_data::local::rusqlite::Connection::open(agent_accounts_path(data.path()))
             .expect("open")
             .execute_batch(
                 "CREATE TRIGGER refuse BEFORE INSERT ON agent_account_changes \
@@ -616,7 +615,7 @@ mod registry_adapters {
             Some("keySet")
         );
         let fingerprint: String =
-            nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+            nessa_data::local::rusqlite::Connection::open(agent_accounts_path(data.path()))
                 .expect("read")
                 .query_row(
                     "SELECT key_fingerprint FROM agent_account_changes WHERE change = 'keySet'",
@@ -662,7 +661,7 @@ mod registry_adapters {
             .all(|view| view.account.id() != made.id()));
         let recorded: Vec<(String, Option<i64>, Option<String>)> = {
             let connection =
-                nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+                nessa_data::local::rusqlite::Connection::open(agent_accounts_path(data.path()))
                     .expect("read");
             let mut statement = connection
                 .prepare(
@@ -701,7 +700,7 @@ mod registry_adapters {
         let data = tempfile::tempdir().expect("data");
         let _ = registry(data.path());
         let connection =
-            nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+            nessa_data::local::rusqlite::Connection::open(agent_accounts_path(data.path()))
                 .expect("open");
         let refused = connection.execute(
             "UPDATE agent_accounts SET key_set = 1 WHERE id = 'default'",
@@ -876,7 +875,7 @@ mod registry_adapters {
         folders.make(retired, &kept).expect("folder");
         {
             let connection =
-                nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+                nessa_data::local::rusqlite::Connection::open(agent_accounts_path(data.path()))
                     .expect("open");
             let unreadable = RandomAccountIds.next();
             for (agent, id) in [("retired-agent", &kept), ("Not A Name", &unreadable)] {
@@ -895,7 +894,7 @@ mod registry_adapters {
         let accounts = registry(data.path());
         assert!(folders.path(retired, &kept).is_dir());
         let connection =
-            nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+            nessa_data::local::rusqlite::Connection::open(agent_accounts_path(data.path()))
                 .expect("open");
         let rows: i64 = connection
             .query_row(

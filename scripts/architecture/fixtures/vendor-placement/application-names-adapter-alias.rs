@@ -1,3 +1,3 @@
-pub fn open() -> nessa_local_database::rusqlite::Result<()> {
+pub fn open() -> nessa_data::local::rusqlite::Result<()> {
     Ok(())
 }

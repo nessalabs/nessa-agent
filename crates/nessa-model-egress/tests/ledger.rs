@@ -11,7 +11,7 @@ use nessa_model_egress::infrastructure::{Ledger, SCHEMA};
 pub fn sqlite_ledger(path: &std::path::Path) -> Ledger {
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
     Ledger::over(
-        nessa_sql::SqlStore::sqlite(path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
+        nessa_data::SqlStore::sqlite(path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
     )
 }
 
@@ -85,8 +85,8 @@ async fn postgres_ledger_holds_the_contract() {
         let schema = format!("{base}_{n}");
         under_test(Arc::new(move || {
             Ledger::over(
-                nessa_sql::SqlStore::postgres(
-                    &nessa_sql::PostgresTarget {
+                nessa_data::SqlStore::postgres(
+                    &nessa_data::PostgresTarget {
                         database: database.clone(),
                         schema: schema.clone(),
                     },

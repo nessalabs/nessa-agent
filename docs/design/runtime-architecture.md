@@ -1858,7 +1858,7 @@ locally.
 ## Where the code goes
 
 ```text
-nessa-local-storage, nessa-local-database        leaves: files, SQLite
+nessa-local-storage, nessa-data        leaves: files, SQLite
         ▲                     ▲
 nessa-auth            nessa-sdk  ◄── event-stream (pinned)
         ▲                 ▲

@@ -1,6 +1,6 @@
 use crate::application::{OutboxError, QueueInitiator};
 use crate::domain::{Delivery, Outcome, Phase};
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     types::{Type, ValueRef},
     Error, Result as SqlResult, Row,
 };

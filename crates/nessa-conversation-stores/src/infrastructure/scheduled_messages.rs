@@ -20,7 +20,7 @@ use crate::application::{
     UsageLimitSnapshot, FENCE_LEASE_MS,
 };
 use crate::domain::ContinuationCause;
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{
         params, types::Type as SqlType, Connection, Error as RusqliteError, OptionalExtension,
         Transaction, TransactionBehavior,
@@ -68,7 +68,7 @@ pub struct LocalScheduledMessages {
 impl LocalScheduledMessages {
     /// Open the database at `path`, creating it when absent.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let connection = nessa_local_database::open(path, &Schema::new(DEFINITION)?)?;
+        let connection = nessa_data::local::open(path, &Schema::new(DEFINITION)?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
             owner: uuid::Uuid::new_v4().to_string(),
@@ -168,7 +168,7 @@ impl LocalScheduledMessages {
     }
 }
 
-fn failed(error: nessa_local_database::rusqlite::Error) -> ConversationError {
+fn failed(error: nessa_data::local::rusqlite::Error) -> ConversationError {
     tracing::warn!(%error, "the scheduled message store did not answer");
     ConversationError::Metadata
 }
@@ -235,8 +235,8 @@ fn invalid_command_evidence() -> RusqliteError {
 }
 
 fn read_message(
-    row: &nessa_local_database::rusqlite::Row<'_>,
-) -> Result<ScheduledMessage, nessa_local_database::rusqlite::Error> {
+    row: &nessa_data::local::rusqlite::Row<'_>,
+) -> Result<ScheduledMessage, nessa_data::local::rusqlite::Error> {
     let status: String = row.get(4)?;
     let command_evidence = match (
         row.get::<_, Option<String>>(17)?,
@@ -315,7 +315,7 @@ fn load_open(
 fn cancel_matching(
     transaction: &Transaction<'_>,
     sql_tail: &str,
-    params: &[&dyn nessa_local_database::rusqlite::ToSql],
+    params: &[&dyn nessa_data::local::rusqlite::ToSql],
     cause: &str,
     actor: &ScheduleActor,
     at_ms: i64,
@@ -328,7 +328,7 @@ fn cancel_matching(
             .map_err(failed)?;
         let selected = statement
             .query_map(
-                nessa_local_database::rusqlite::params_from_iter(params.iter()),
+                nessa_data::local::rusqlite::params_from_iter(params.iter()),
                 |row| {
                     Ok((
                         row.get::<_, String>(0)?,

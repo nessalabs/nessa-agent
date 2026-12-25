@@ -5,7 +5,7 @@ use crate::github_relay::{
     application::LiveEventStore,
     domain::{Binding, Failure},
 };
-use nessa_local_database::rusqlite::{params, OptionalExtension, TransactionBehavior};
+use nessa_data::local::rusqlite::{params, OptionalExtension, TransactionBehavior};
 #[async_trait::async_trait]
 impl LiveEventStore for SqliteRelayStore {
     async fn select(

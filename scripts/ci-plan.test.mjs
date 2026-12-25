@@ -293,7 +293,7 @@ test("the Windows tests run once a night and when started by hand", () => {
   assert.match(workflow, /SCHEDULE: \$\{\{ github\.event\.schedule \}\}/)
   assert.ok(
     workflow.includes(
-      "node scripts/rust-packages.mjs tested cargo check --locked -p nessa-gateway-endpoint -p nessa-local-database CRATES --all-targets\n",
+      "node scripts/rust-packages.mjs tested cargo check --locked -p nessa-gateway-endpoint -p nessa-data CRATES --all-targets\n",
     ),
   )
 })

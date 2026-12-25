@@ -1,4 +1,4 @@
-use nessa_sql::{params, Epoch, SqlError, SqlSchema, SqlStore};
+use nessa_data::{params, Epoch, SqlError, SqlSchema, SqlStore};
 use nessa_timer::clock::os;
 use std::{
     fs,
@@ -20,6 +20,7 @@ const SCHEMA: SqlSchema = SqlSchema {
     sqlite: "PRAGMA user_version = 1;
 CREATE TABLE items(id TEXT PRIMARY KEY, n INTEGER NOT NULL);",
     postgres: "CREATE TABLE items(id text PRIMARY KEY, n bigint NOT NULL);",
+    steps: &[],
 };
 
 fn epoch(value: u64) -> Epoch {

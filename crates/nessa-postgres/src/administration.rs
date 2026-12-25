@@ -745,7 +745,7 @@ impl DeploymentAdministration for PostgresAdministration {
                     .map_err(unavailable)?;
             }
             for component in &layout.components {
-                ensure_in(&transaction, &layout.schema, *component, false)
+                ensure_in(&transaction, &layout.schema, *component, &[], false)
                     .await
                     .map_err(unavailable)?;
             }

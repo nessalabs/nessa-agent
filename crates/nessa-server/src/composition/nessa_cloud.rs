@@ -61,7 +61,7 @@ pub(super) struct Inputs<'a> {
     pub(super) access: Arc<dyn AccessReader>,
     pub(super) policy: Arc<dyn PolicyEvaluator>,
     pub(super) native: Option<&'a super::native_pairing::PreparedNative>,
-    pub(super) copies_store: Option<nessa_sql::SqlStore>,
+    pub(super) copies_store: Option<nessa_data::SqlStore>,
 }
 
 pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {

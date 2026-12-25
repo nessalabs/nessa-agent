@@ -8,7 +8,7 @@ use crate::application::{
 };
 use crate::domain::{heading_shows, shown_title, FoldedName, Refusal};
 use nessa_conversation_core::ConversationId;
-use nessa_sql::{params, Row, Tx};
+use nessa_data::{params, Row, Tx};
 use nessa_types::app_identity::ExtensionAppId;
 use std::collections::HashMap;
 
@@ -55,7 +55,7 @@ fn rows_of(
     tx: &mut dyn Tx,
     condition: &str,
     order: &str,
-    args: &[&dyn nessa_sql::ToSql],
+    args: &[&dyn nessa_data::ToSql],
 ) -> Result<Vec<ListedArtifact>, RecordsError> {
     tx.query(
         &format!(
@@ -130,8 +130,8 @@ fn chats_of(
         return Ok(chats);
     }
     let ids: Vec<String> = page.iter().map(|row| row.id.to_string()).collect();
-    let args: Vec<&dyn nessa_sql::ToSql> =
-        ids.iter().map(|id| id as &dyn nessa_sql::ToSql).collect();
+    let args: Vec<&dyn nessa_data::ToSql> =
+        ids.iter().map(|id| id as &dyn nessa_data::ToSql).collect();
     for row in tx.query(
         &format!(
             "SELECT artifact, conversation FROM links WHERE artifact IN ({})

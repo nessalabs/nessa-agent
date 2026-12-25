@@ -360,7 +360,7 @@ async fn a_failed_metadata_commit_recovers_from_exact_sdk_evidence_without_repla
     )
     .await
     .unwrap();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     raw.execute_batch("CREATE TRIGGER refuse_model_terminal BEFORE UPDATE OF state ON model_requests BEGIN SELECT RAISE(ABORT,'controlled terminal failure'); END;").unwrap();
     let actor = caller();
     let target = ConversationModelId::new("second-model").unwrap();
@@ -683,7 +683,7 @@ async fn a_foreign_pending_initiator_cannot_authorize_retirement_or_publication(
     )
     .await
     .unwrap();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     raw.execute("INSERT INTO model_requests(agent,conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES('claude',?1,'foreign-request','other-person','other-window','test','ask','second-model','pending',1,'gateway-test','test','gateway-test','test')",[id.to_string()]).unwrap();
     assert!(matches!(
         service.read(id.clone(), caller()).await,

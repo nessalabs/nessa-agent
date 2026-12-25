@@ -21,7 +21,7 @@ use nessa_cloud_sealing::{copy_statement, from_text, from_text_32, signed_by, Co
 use nessa_copies::application::{CopyClock, CopyPorts, Signature, Turn, Unsigned};
 use nessa_copies::infrastructure::{CloudCopies, SqlCopies, SCHEMA};
 use nessa_copies::stand_ins::{KeyRecords, StandInCloud};
-use nessa_sql::{Epoch, SqlStore};
+use nessa_data::{Epoch, SqlStore};
 use nessa_vault::application::{
     Caller as VaultCaller, Clock as VaultClock, ObservationClock, Session as VaultSession, Vault,
 };

@@ -2,7 +2,7 @@
 //! Both restoration and publication call this owner before owed file effects.
 use super::{contextual, registry, unavailable, Record, SavedAudit};
 use crate::{application::OutboxError, domain::RegistrationPhase};
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use uuid::Uuid;
 
 /// Classify only after the canonical decoder/contextual owner accepts a record.

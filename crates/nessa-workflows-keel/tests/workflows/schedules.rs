@@ -375,7 +375,7 @@ async fn spec_workflow_031_daily_limit() {
     let folder = private_folder();
     let agents = TestAgents::new(Sessions::default());
     let timed = timed(folder.path(), &agents, &SetClock::new());
-    let raw = nessa_local_database::rusqlite::Connection::open(file(folder.path())).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(file(folder.path())).unwrap();
     let started = |due: u64, count: u32| {
         let insert = format!(
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {count})

@@ -15,7 +15,7 @@ chat links to them.
 
 - One gateway at a time owns a store. On a shared database another can take it
   over while the first still runs; every transaction of the first is then
-  refused (`nessa-sql`'s epoch). Its steps on files are not.
+  refused (`nessa-data`'s epoch). Its steps on files are not.
 - The rows and the bytes are in two places and no transaction covers both.
 - Stores are reset in alpha, so nothing is migrated.
 - Whether an agent may write is a fact of its session: the lease is live and
@@ -62,7 +62,7 @@ chat links to them.
   there. A
   deletion sent again reads its first answer from the audit, so a lost answer
   loses neither the files nor which artifacts went.
-- **Reads see one moment.** `nessa-sql` gives a read transaction one snapshot,
+- **Reads see one moment.** `nessa-data` gives a read transaction one snapshot,
   so an artifact read beside a write or a deletion is whole.
 - **Locks in one order.** A transaction locks the chat's row, then artifacts'
   rows in the order of their ids, and a comment then its writer's row. It then reads, decides and writes.

@@ -1,6 +1,6 @@
 use super::rows::{database_error, identifier, number, MAX_STORED_ID_BYTES};
 use crate::read_only_sync::application::{CacheError, CachePolicy, CachedProgress};
-use nessa_local_database::rusqlite::{ffi, params, Connection, Error, OptionalExtension};
+use nessa_data::local::rusqlite::{ffi, params, Connection, Error, OptionalExtension};
 use nessa_session_records::{TranscriptFold, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES};
 use nessa_sync::replication::domain::{CommitPlan, Id, Record, Scope};
 

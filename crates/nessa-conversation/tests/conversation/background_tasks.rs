@@ -613,7 +613,7 @@ async fn background_delivery_save_retries_without_repeating_model_continuation()
     let record = start(&service, &target, "delivery", "make").await.unwrap();
     runner.started.notified().await;
     let connection =
-        nessa_local_database::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
     connection.execute_batch("CREATE TRIGGER fail_delivery BEFORE INSERT ON transitions WHEN NEW.revision = 2 BEGIN SELECT RAISE(ABORT, 'injected delivery save failure'); END;").unwrap();
     release.send(()).unwrap();
     runner.released.notify_one();
@@ -685,7 +685,7 @@ async fn background_failed_stop_audit_still_cleans_every_owner_and_supervisor() 
         runner.started.notified().await;
     }
     let connection =
-        nessa_local_database::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
     connection.execute_batch("CREATE TRIGGER fail_stop BEFORE INSERT ON transitions WHEN NEW.task = 'first' AND NEW.revision = 1 BEGIN SELECT RAISE(ABORT, 'injected stop audit failure'); END;").unwrap();
     release.send(()).unwrap();
     assert!(service.shutdown().await.is_err());
@@ -757,7 +757,7 @@ async fn background_failed_cancel_save_preserves_first_initiator_on_retry() {
         .await
         .unwrap();
     let connection =
-        nessa_local_database::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(root.join("tasks.sqlite3")).unwrap();
     connection.execute_batch("CREATE TRIGGER fail_stop BEFORE INSERT ON transitions WHEN NEW.revision = 1 BEGIN SELECT RAISE(ABORT, 'injected stop audit failure'); END;").unwrap();
     assert_eq!(
         service.cancel_background_task(&first, &task.id).await,

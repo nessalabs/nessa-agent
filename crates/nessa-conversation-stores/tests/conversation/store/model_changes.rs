@@ -11,7 +11,7 @@ use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::OpenError;
+use nessa_data::local::OpenError;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::ConversationModelChangeEffect;
@@ -291,7 +291,7 @@ fn earlier_current_version_shape_is_refused_without_creating_a_model_journal() {
     assert!(matches!(
         LocalConversationStore::open(&opened.path),
         Err(crate::infrastructure::ConversationStoreOpenError::Metadata(
-            nessa_local_database::OpenError::Damaged(_)
+            nessa_data::local::OpenError::Damaged(_)
         ))
     ));
     let tables: i64 = raw(&opened.path)
@@ -320,7 +320,7 @@ fn a_partial_current_shape_or_missing_pending_constraint_is_refused_at_open() {
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
         raw(&opened.path).execute_batch(mutation).unwrap();
-        assert!(matches!(LocalConversationStore::open(&opened.path),Err(crate::infrastructure::ConversationStoreOpenError::Metadata(nessa_local_database::OpenError::Damaged(_)))));
+        assert!(matches!(LocalConversationStore::open(&opened.path),Err(crate::infrastructure::ConversationStoreOpenError::Metadata(nessa_data::local::OpenError::Damaged(_)))));
         let version:i64=raw(&opened.path).query_row("PRAGMA user_version",[],|row|row.get(0)).unwrap();
         assert_eq!(version,version_before);
     }

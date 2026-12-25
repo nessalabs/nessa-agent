@@ -6,7 +6,7 @@ use crate::application::{
 };
 use crate::domain::{GithubRepo, ProjectId};
 use nessa_auth::domain::Owner;
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 
 const SOURCE_COLUMNS: &str =
     "kind, state, repo_id, repo_name, source_version, synced_at, outcome, attempted_at, \
@@ -20,7 +20,7 @@ fn count(value: i64) -> Result<u64, StoreError> {
     u64::try_from(value).map_err(|_| unreadable("count"))
 }
 
-fn source_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<SourceParts> {
+fn source_row(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<SourceParts> {
     Ok(SourceParts {
         kind: row.get(0)?,
         state: row.get(1)?,

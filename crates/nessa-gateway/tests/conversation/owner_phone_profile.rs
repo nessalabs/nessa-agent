@@ -64,7 +64,7 @@ async fn canonical_access_sources_change_receiver_profile_and_fence_saved_read_e
     assert_eq!(after.credential_id, before.credential_id);
     assert_eq!(after.access_epoch, before.access_epoch + 1);
     assert!(after.active);
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     let evidence = raw.query_row(
         "SELECT before_epoch,after_epoch,cause,initiator_kind,before_credential,after_credential FROM receiver_transitions WHERE receiver_id=?1 ORDER BY sequence DESC LIMIT 1",
         [&after.receiver_id], |row| Ok((row.get::<_,i64>(0)?, row.get::<_,i64>(1)?, row.get::<_,String>(2)?, row.get::<_,String>(3)?, row.get::<_,String>(4)?, row.get::<_,String>(5)?)),

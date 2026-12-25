@@ -1,6 +1,6 @@
 use super::*;
 use crate::infrastructure::outbox::codec::RowTooLarge;
-use nessa_local_database::rusqlite::Error;
+use nessa_data::local::rusqlite::Error;
 
 #[test]
 fn schema_text_is_bounded_before_owned_definitions_are_constructed() {

@@ -7,7 +7,7 @@ use uuid::Uuid;
 #[tokio::test]
 async fn a_model_request_stays_pending_until_usage_limit_invalidation_commits() {
     use crate::infrastructure::LocalScheduledMessages;
-    use nessa_local_database::rusqlite::Connection;
+    use nessa_data::local::rusqlite::Connection;
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -343,7 +343,7 @@ async fn a_model_effect_requires_the_matching_committed_request() {
         .await
         .unwrap();
     service.close(id.clone(), caller()).await.unwrap();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     for mutation in [
         "UPDATE model_requests SET initiator='other-person'",
         "UPDATE model_requests SET surface='other-window'",

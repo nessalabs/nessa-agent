@@ -1,6 +1,26 @@
-# Private local database
+# Data
 
-Opens one private SQLite file for one context. The context owns its tables and
+Where every context keeps its tables. There are two ways in, over one opener:
+
+- `SqlStore` (`src/sql/`) is a store written once for SQLite or Postgres. One
+  leader writes at a time: each write checks the store's fence. Use it for a new
+  store.
+- `local` (`src/local/`) opens one private SQLite file and hands over the
+  connection. It is for a context that needs SQLite itself.
+
+A schema states its version and carries the steps that bring an older store to
+it. `SqlSchema` holds each step for both engines. The rules are in
+[data crate](../../design/features/gateway/data-crate.md).
+
+| Feature | Adds |
+| --- | --- |
+| `postgres` | `SqlStore::postgres`, `SqlReader::postgres`, `postgres_layout`. Without it nothing of Postgres is built. |
+| `encryption` | `local::open_encrypted` |
+| `eval` | The slow store and the fence fault of the evaluation binary |
+
+## One private SQLite file
+
+`local` opens one private SQLite file for one context. The context owns its tables and
 its schema; this crate owns only how the file is opened and at which version.
 Decided in [ADR 196](../../docs/adr/done/196-conversation-metadata-database.md)
 and [ADR 202](../../docs/adr/todo/202-versioned-local-datasets.md).
@@ -38,5 +58,14 @@ initialize, upgrade, or change the journal mode.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/lib.rs` | `Schema`, `Upgrade`, `OpenError`, and `open`: private file creation, connection pragmas, the version check, and forward upgrade steps. Re-exports `rusqlite` so every context uses the one version. |
+| `src/local/mod.rs` | `Schema`, `Upgrade`, `OpenError`, and `open`: private file creation, connection pragmas, the version check, and forward upgrade steps. Re-exports `rusqlite` so every context uses the one version. |
+| `src/local/encryption.rs` | `open_encrypted` and `DatabaseKey`: SQLCipher pages, and the one conversion of a plain file |
+| `src/sql/mod.rs` | `SqlSchema`, `SqlStep`, `SqlStore`, `SqlReader`, `Tx`, and the `Engine` both databases implement |
+| `src/sql/sqlite.rs`, `src/sql/postgres.rs` | The two engines: opening, the fence and transactions |
+| `src/sql/tenancy.rs` | `SqliteTenancy`, the cell tenancy rows on SQLite |
+| `src/sql/value.rs`, `src/sql/placeholders.rs`, `src/sql/error.rs` | Values and rows, parameter numbering for Postgres, `SqlError` |
 | `tests/open.rs` | Schema application and reopening, version refusal, upgrade steps and their rollback, the stated-version rule, pragmas and erasure, and private-file and private-directory refusal. |
+| `tests/contract.rs`, `tests/steps.rs` | What a store does on both engines; upgrade steps and the fence |
+| `tests/restore.rs`, `tests/tenancy.rs`, `tests/eval.rs` | Restoring a Postgres store, the tenancy contract, and the evaluation faults |
+
+The Postgres tests need `NESSA_POSTGRES_URL` and say so when it is not set.

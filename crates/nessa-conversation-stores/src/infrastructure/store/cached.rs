@@ -5,7 +5,7 @@
 //! thousand-row list compiled thousands of statements and spent its time in
 //! SQLite's parser. These keep each statement compiled, keyed by its text, in
 //! the connection's own cache (sized in `LocalConversationStore::open`).
-use nessa_local_database::rusqlite::{Connection, Params, Result, Row};
+use nessa_data::local::rusqlite::{Connection, Params, Result, Row};
 
 /// The store's statements, run through the connection's statement cache.
 pub(super) trait CachedSql {

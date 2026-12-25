@@ -11,7 +11,7 @@ use crate::agents::application::{
 };
 use crate::agents::domain::accounts::{AccountLabel, AccountState, AgentAccount};
 use nessa_auth::domain::PrincipalId;
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Row};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Row};
 use nessa_types::agents::accounts::AccountPresence;
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::{AccountKind, AgentId};
@@ -61,7 +61,7 @@ fn state_name(state: AccountState) -> &'static str {
     }
 }
 
-fn read_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Option<AgentAccount>> {
+fn read_row(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<Option<AgentAccount>> {
     let agent: String = row.get(0)?;
     let id: String = row.get(1)?;
     let owner: Option<String> = row.get(2)?;
