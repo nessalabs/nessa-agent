@@ -226,7 +226,7 @@ async fn no_project_has_no_settings(harness: &dyn ProjectsHarness) {
     let moved = kept.set_home(&keeper.who, &none, 0, None).await;
     assert_eq!(moved, refused(forbidden));
     let icon = kept.icon(&keeper.who, &none, |_| None).await;
-    assert_eq!(icon, refused(forbidden));
+    assert_eq!(icon.map(|_| ()), refused(forbidden));
     let pack = harness.copies().pack(&keeper.who, &none).await;
     assert_eq!(pack, refused(forbidden));
     assert!(keeper.list().await.channels.is_empty());

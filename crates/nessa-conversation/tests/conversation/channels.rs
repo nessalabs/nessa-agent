@@ -20,6 +20,7 @@ use crate::domain::{
 use crate::infrastructure::{LocalChannelStore, LocalConversationStore};
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_auth::domain::OrganizationId;
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
@@ -1864,7 +1865,10 @@ async fn spec_noproject_002_no_project_has_no_settings_and_is_not_listed() {
         Err(ChannelError::Forbidden)
     );
     assert_eq!(
-        fixture.service.channel_icon(&who, &none, |_| None).await,
+        fixture
+            .service
+            .channel_icon(&who, &none, |_| None::<()>)
+            .await,
         Err(ChannelError::Forbidden)
     );
     assert_eq!(
