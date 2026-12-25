@@ -226,6 +226,19 @@ async function mountWindow(
   return { store, root }
 }
 
+async function pressDigit(digit: number) {
+  const event = new KeyboardEvent("keydown", {
+    ...chordEvent({ code: `Digit${digit}`, command: true }, isMac),
+    bubbles: true,
+    cancelable: true,
+  })
+  await act(async () => {
+    window.dispatchEvent(event)
+    await settle()
+  })
+  return event
+}
+
 async function press(command: ShortcutCommand) {
   const binding = workspaceShortcuts.find((each) => each.command === command)
   if (!binding) throw new Error(`missing ${command} shortcut`)
@@ -417,6 +430,78 @@ describe("ProjectPage terminal tabs and NewTab terminal tile", () => {
       expect(selectProjectTabs(store.getState(), "gateway").front).toBe(
         terminalTabId(entry.id),
       )
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("[PROJ-020|test|number-key-picks-the-tab-in-that-place] goes to the tab a number names, in a project and in Recents", async () => {
+    const loose = generalSpaceOf("one")
+    const { store, root } = await mountWindow(stubTerminalSource(vi.fn()))
+    const front = (space: string) => selectProjectTabs(store.getState(), space).front
+    const drawn = () =>
+      [...host.querySelectorAll<HTMLElement>(".project-tabs-list [data-tab]")].map(
+        (tab) => tab.dataset.tab,
+      )
+    try {
+      for (const space of ["desktop", loose]) {
+        await act(async () => {
+          store.dispatch(showProject(space))
+          for (let tab = 0; tab < 9; tab += 1)
+            store.dispatch(issuesActions.newTabAdded({ project: space }))
+          await settle()
+        })
+        const tabs = drawn()
+        expect(tabs).toHaveLength(space === loose ? 9 : 10)
+        for (const digit of [9, 1, 5, 2, 8]) {
+          const event = await pressDigit(digit)
+          expect(event.defaultPrevented).toBe(true)
+          expect(front(space)).toBe(tabs[digit - 1])
+        }
+      }
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("[PROJ-020|test|number-with-no-tab-does-nothing] leaves the front tab and the panes alone past the last tab", async () => {
+    const { store, root } = await mountWindow(stubTerminalSource(vi.fn()))
+    const front = () => selectProjectTabs(store.getState(), "desktop").front
+    try {
+      await act(async () => {
+        store.dispatch(showProject("desktop"))
+        store.dispatch(issuesActions.newTabAdded({ project: "desktop" }))
+        await settle()
+      })
+      const last = front()
+      const { panes } = store.getState().workspace
+      for (const digit of [3, 4, 9]) {
+        expect((await pressDigit(digit)).defaultPrevented).toBe(true)
+        expect(front()).toBe(last)
+        expect(store.getState().workspace.panes).toBe(panes)
+      }
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("[PROJ-020|test|numbers-pick-panes-with-no-tabs] keeps the panes' numbers while no tabs are drawn", async () => {
+    const { store, root } = await mountWindow(stubTerminalSource(vi.fn()))
+    const focused = () => store.getState().workspace.panes?.focused
+    try {
+      const loose = generalSpaceOf("one")
+      await act(async () => {
+        store.dispatch(showProject(loose))
+        store.dispatch(issuesActions.newTabAdded({ project: loose }))
+        const { front } = selectProjectTabs(store.getState(), loose)
+        store.dispatch(chooseInNewTab(loose, front, { kind: "chat", sessionId: "a" }))
+        await settle()
+      })
+      await press("splitRight")
+      expect(host.querySelector(".project-tabs-list")).toBeNull()
+      const second = focused()
+      await pressDigit(1)
+      expect(focused()).not.toBe(second)
     } finally {
       await act(async () => root.unmount())
     }

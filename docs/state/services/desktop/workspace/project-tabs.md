@@ -23,6 +23,8 @@ sources:
   - src/desktop/issues/ui/tab-list.tsx
   - src/desktop/issues/ui/tab-button.tsx
   - src/desktop/issues/ui/tab-keys.ts
+  - src/desktop/issues/ui/keep-focus.ts
+  - src/desktop/browser/page-keyboard.ts
   - src/desktop/issues/ui/new-tab.tsx
   - src/desktop/issues/ui/library-new-tab.tsx
   - src/desktop/issues/ui/home-tab.tsx
@@ -255,6 +257,7 @@ that is no longer in front.
 | Chord | Lead | Tasks, a task, Chats, a chat | Browser | New tab |
 | --- | --- | --- | --- | --- |
 | Command-T | New tab (page) | New tab (page) | New tab (page) | New tab (page) |
+| Command-1 to Command-9 | the tab in that place (page) | the tab in that place (page) | the tab in that place (page) | the tab in that place (page) |
 | Command-L | left alone | left alone | address bar, selected | its field, selected |
 | Command-W (app window) | the window's: close the pane | close the tab | close the tab | close the tab |
 | Option-Command-W, Shift-Command-W (browser) | nothing | close the tab | close the tab | close the tab |
@@ -276,7 +279,18 @@ installed app window, which hands it Shift-Command-W. So there the page
 closes a tab with Option-Command-W, and takes Shift-Command-W for an
 installed app window; the × tooltip names the first.
 
-Command-W is the one chord a tab takes over from the window (`takesOver`).
+Command-1 to Command-9 count the row as it is drawn (`stripIds`): the home tab
+first, then each tab, without the parked ones. Nine is the ninth tab, not the
+last, and a number past the last tab does nothing. When no row is drawn (a
+project with only its lead, or a single tab in Recents), the page leaves the
+chord alone and Command-1 to Command-4 stay the window's pane keys. The caret
+goes to the chat or terminal that comes forward; if any other tab takes the
+focused element away, focus goes to that tab. The number of the chat or
+terminal already in front brings the caret back to it. A shared project's row
+(`shared-project.tsx`) answers the same keys.
+
+Command-W and Command-1 to Command-4 are the chords a tab takes over from the
+window (`takesOver`).
 The page's keys listen as the event comes down (`useKeyBindings`' `over`),
 so they hear it before the window's whatever the mounting order; a key the
 page acts on is marked taken and the window's keys leave it. While the page
@@ -289,17 +303,25 @@ default is still prevented, the same rule as the window's own keys
 (`docs/design/workspace-shortcuts.md`). Apart from what `takesOver` names, no
 tab chord may be one the window already binds. `tab-keys.test.ts` checks every
 tab type against every chord on a Mac and elsewhere, in the app window and a
-browser: one answer at most, the front tab's own first, and only Command-W
-overlaps `workspaceShortcuts` (its `closePane`). `key-bindings.test.ts`
+browser: one answer at most, the front tab's own first, and only Command-W and
+Command-1 to Command-4 overlap `workspaceShortcuts` (its `closePane` and
+`focusPane1` to `focusPane4`). `key-bindings.test.ts`
 checks that a page that takes a chord hides it from the window's keys, a page
 that answers nothing does not, and a page key that throws still keeps it. The stress step
 `projectTabs` presses the surface's close chords on New tabs: the tab goes,
 its neighbour comes forward with focus on its tab, nothing opens in its place,
 no pane under the page closes, and a repeat closes nothing, on the lead too.
 
-Keys reach the page only while the caret is in Nessa's own page. When the
-caret is inside the web page a browser tab draws, that native view gets the
-key first, as it does for every window key.
+When the caret is inside the web page a browser tab draws, that native view
+gets the key first, as it does for every window key. On a Mac the app menu
+(`src-tauri/src/app_menu.rs`) holds Command-T, Command-L, Command-W and
+Command-1 to Command-9 and passes the key on, because the default menu would
+close the whole window on Command-W and the page would swallow the rest. The
+first three give the keyboard back to Nessa's page at once. A number leaves it
+in the web page until something else is in front or the caret goes to a chat
+(`src/desktop/browser/page-keyboard.ts`), so a number with no tab, or the
+page's own, never interrupts typing there. Windows and Linux have no such menu, so there these keys work once
+Nessa's own page has the keyboard.
 
 ## Tab widths
 

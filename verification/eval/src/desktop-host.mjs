@@ -386,7 +386,8 @@ export function gatewayHost({
         args?.event === "nessa://browser-open-tab" ||
         args?.event === "nessa://browser-input" ||
         args?.event === "nessa://browser-repainted" ||
-        args?.event === "nessa://browser-swipe"
+        args?.event === "nessa://browser-swipe" ||
+        args?.event === "nessa://menu-shortcut"
       if ((started || dragged) && command === "plugin:event|listen") {
         window.__TAURI_EVENT_PLUGIN_INTERNALS__ ??= { unregisterListener() {} }
         listening.push({ event: args.event, id: args.handler })
