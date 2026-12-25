@@ -36,7 +36,7 @@ not the data store. Every view in the install uses one store id,
 - A pop-up is `NewWindowResponse::Create` with the opener's configuration
   (macOS), environment (Windows), or related view (Linux), so `window.opener`
   and the cookies are shared. It is a child of the desktop window, inset over
-  the owning tab. Hiding the tab hides the pop-up. Closing or parking the tab
+  the owning tab, in [a frame the window draws](browser-popup-window.md). Hiding the tab hides the pop-up. Closing or parking the tab
   drops it.
 - Pop-up navigations and redirects use the same `website()` rule as a tab:
   http or https, a host, and no userinfo.

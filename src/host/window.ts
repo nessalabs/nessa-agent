@@ -2076,9 +2076,39 @@ export async function browserProfile(query: ProfileQuery): Promise<ProfileAnswer
   }
 }
 
+export interface PopupWindow {
+  readonly id: number
+  readonly size: { readonly width: number; readonly height: number } | null
+}
+
 export interface BrowserPopup {
   key: string
-  open: boolean
+  open: readonly PopupWindow[]
+}
+
+export type PopupAct =
+  | { kind: "place"; bounds: PreviewBounds | null }
+  | { kind: "read" | "snapshot" | "close" }
+
+function popupWindow(value: unknown): PopupWindow | null {
+  if (!value || typeof value !== "object") return null
+  const { id, size } = value as { id?: unknown; size?: unknown }
+  if (typeof id !== "number") return null
+  if (!Array.isArray(size)) return { id, size: null }
+  const [width, height] = size as unknown[]
+  return typeof width === "number" && typeof height === "number"
+    ? { id, size: { width, height } }
+    : { id, size: null }
+}
+
+export function popupNotice(value: unknown): BrowserPopup | null {
+  if (!value || typeof value !== "object") return null
+  const { key, open } = value as { key?: unknown; open?: unknown }
+  if (typeof key !== "string" || !Array.isArray(open)) return null
+  const windows = open.map(popupWindow)
+  return windows.includes(null)
+    ? null
+    : { key, open: windows.filter((each) => each !== null) }
 }
 
 export interface BrowserPasskey {
@@ -2124,10 +2154,8 @@ export async function listenBrowserPopup(
   if (!inTauri) return () => undefined
   const { listen } = await import("@tauri-apps/api/event")
   return listen<unknown>(HOST_EVENTS.browserPopup, ({ payload }) => {
-    if (!payload || typeof payload !== "object") return
-    const key = (payload as { key?: unknown }).key
-    const open = (payload as { open?: unknown }).open
-    if (typeof key === "string" && typeof open === "boolean") handler({ key, open })
+    const notice = popupNotice(payload)
+    if (notice) handler(notice)
   })
 }
 
@@ -2176,15 +2204,9 @@ export async function previewPane(
     | { kind: "place"; bounds: PreviewBounds | null }
     | { kind: "snapshot"; full?: boolean }
     | { kind: "zoom"; factor: number }
+    | { kind: "popup"; id: number; act: PopupAct }
     | {
-        kind:
-          | "read"
-          | "glance"
-          | "print"
-          | "reload"
-          | "openInBrowser"
-          | "close"
-          | "closePopup"
+        kind: "read" | "glance" | "print" | "reload" | "openInBrowser" | "close"
       },
 ): Promise<BrowserPage | null> {
   const { invoke } = await import("@tauri-apps/api/core")
