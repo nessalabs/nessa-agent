@@ -1410,6 +1410,7 @@ fn lifecycle_view(agent: &Agent) -> ConversationLifecycle {
         Phase::Starting => ConversationLifecyclePhase::Starting,
         Phase::Ready => ConversationLifecyclePhase::Attached,
         Phase::NeedsClose if held => ConversationLifecyclePhase::Attached,
+        Phase::Recovering if state.running().is_some() => ConversationLifecyclePhase::Attached,
         _ => ConversationLifecyclePhase::Absent,
     };
     ConversationLifecycle {

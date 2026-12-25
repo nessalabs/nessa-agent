@@ -23,7 +23,8 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::SubmissionReceipt;
 use nessa_session_view::view::{
-    ConversationLeaseCause, ConversationLeaseState, ConversationMessageStatus,
+    ConversationLeaseCause, ConversationLeaseState, ConversationLifecyclePhase,
+    ConversationMessageStatus,
 };
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex as StdMutex;
@@ -544,6 +545,8 @@ async fn an_idle_agent_that_waits_for_its_close_is_parked() {
     .expect("the turn asks");
     reviews.allow_once(&asked).await.unwrap_err();
     assert_ne!(agent.state().phase(), Phase::Ready);
+    let shown = fixture.followed_view().await.lifecycle.phase;
+    assert_eq!(shown, ConversationLifecyclePhase::Attached);
     fixture.wait(LIMIT * 2);
     assert_eq!(fixture.service.park_idle(LIMIT).await, 0, "a turn runs");
     let _ = finish.send(());
