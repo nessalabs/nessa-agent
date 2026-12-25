@@ -2085,8 +2085,10 @@ package IDs from the server, SDK, auth, local-storage, data, images, and MCP pac
 It rejects reachable Tauri desktop-framework packages under the default and
 all-feature workspace configurations, including renamed and transitive edges,
 while allowing the unrelated desktop application graph. Cargo metadata includes
-dependencies for every target; features are conservatively unified within each
-queried workspace configuration. The check and its Cargo fixture run once in the
+dependencies for every target, with the features of every member joined. Each
+package is therefore held to what `cargo tree` says it builds on its own, so a
+feature only the server turns on, or another crate's test dependency, is not
+counted against a client. The check and its Cargo fixture run once in the
 platform-independent `gateway-contract` job with bare Node and Cargo.
 `scripts/architecture/database-free-crates.mjs`, run by the same check, asks
 Cargo about nessa-session-records alone and refuses a database, one of our I/O

@@ -122,6 +122,32 @@ function pathTo(parents, packageId) {
   return reversed
 }
 
+export function builtTreeArguments(name, extraArguments = []) {
+  return [
+    "tree",
+    "--locked",
+    "-p",
+    name,
+    ...extraArguments,
+    "--target",
+    "all",
+    "-e",
+    "normal,build,dev",
+    "--prefix",
+    "none",
+    "-f",
+    "{p}",
+  ]
+}
+
+export function builtPackages(tree) {
+  return new Set(
+    [...tree.matchAll(/^(\S+) v(\S+)/gm)].map(
+      ([, name, version]) => `${name}@${version}`,
+    ),
+  )
+}
+
 /**
  * Return desktop-framework and package-ownership violations for selected
  * workspace packages in a Cargo metadata resolve graph.
@@ -130,6 +156,7 @@ export function rustDependencyGraphViolations(
   metadata,
   selectedPackageNames = PORTABLE_RUST_PACKAGES,
   denylists = PACKAGE_DENYLISTS,
+  builtBy = undefined,
 ) {
   const packagesById = new Map(metadata.packages.map((pkg) => [pkg.id, pkg]))
   const nodesById = new Map(metadata.resolve.nodes.map((node) => [node.id, node]))
@@ -147,6 +174,7 @@ export function rustDependencyGraphViolations(
     }
 
     const root = roots[0]
+    const built = builtBy?.(selectedName)
     const denied = new Set(
       Object.hasOwn(denylists, selectedName) ? denylists[selectedName] : [],
     )
@@ -167,6 +195,7 @@ export function rustDependencyGraphViolations(
           )
           continue
         }
+        if (built && !built.has(packageLabel(dependency))) continue
         const firstVisit = !parents.has(dependency.id)
         if (!firstVisit) continue
         parents.set(dependency.id, { pkg: packageId, name: dependencyEdge.name })

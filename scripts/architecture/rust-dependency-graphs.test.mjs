@@ -5,6 +5,7 @@ import test from "node:test"
 import {
   PACKAGE_DENYLISTS,
   PORTABLE_RUST_PACKAGES,
+  builtPackages,
   rustDependencyGraphViolations,
 } from "./rust-dependency-graphs.mjs"
 
@@ -112,6 +113,23 @@ test("a package on the selected crate's denylist is rejected, transitively", () 
   assert.deepEqual(
     rustDependencyGraphViolations(graph, ["bridge"], { portable: ["host"] }),
     [],
+  )
+})
+
+test("a package only another member's features turn on is not this crate's, and one it builds is", () => {
+  const graph = metadata({
+    portable: [["bridge", "bridge"]],
+    bridge: [["host", "host"]],
+  })
+  const violations = (tree) =>
+    rustDependencyGraphViolations(graph, ["portable"], { portable: ["host"] }, () =>
+      builtPackages(tree),
+    )
+  const without = "portable v0.1.0 (/work/portable)\nbridge v0.1.0 (/work/bridge)\n"
+  assert.deepEqual(violations(without), [])
+  assert.match(
+    violations(`${without}host v0.1.0 (/work/host)\n`)[0],
+    /denied package "host"/,
   )
 })
 
