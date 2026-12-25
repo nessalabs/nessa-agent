@@ -3,6 +3,8 @@ import { isRustProduct, rustPaths } from "./rust-names.mjs"
 import { withoutRustCommentsAndStrings } from "./without-comments.mjs"
 
 export const SDK_ROOT = "crates/nessa-sdk/src/lib.rs"
+export const SDK_AGENTS = "crates/nessa-sdk/src/adapters/vendors/mod.rs"
+const AGENTS_USE = /\bpub\s+use\s+adapters::vendors::\*;/g
 const BEHIND = new Set(
   SDK_CRATES.filter((name) => name !== "nessa-sdk").map((name) =>
     name.replaceAll("-", "_"),
@@ -45,17 +47,18 @@ const isModule = (path, files) => {
   return files.some(([file]) => file === `${place}.rs` || file.startsWith(`${place}/`))
 }
 
-function openEnded(root, files) {
-  const code = withoutRustCommentsAndStrings(root)
+function openEnded(place, text, files) {
+  const plain = withoutRustCommentsAndStrings(text)
+  const code = place === SDK_ROOT ? plain.replaceAll(AGENTS_USE, "") : plain
   const globs = code.match(/\bpub\s+use\s[^;]*\*[^;]*;/g) ?? []
-  const modules = publicUses(root).filter(
+  const modules = publicUses(text).filter(
     (path) =>
       path.endsWith("::self") ||
       !path.includes("::") ||
       (isModule(path, files) && !WHOLE.has(path)),
   )
   return [...globs.map((use) => use.replaceAll(/\s+/g, " ")), ...modules].map(
-    (use) => `${SDK_ROOT}: \`${use}\` offers whatever is there; write each name out`,
+    (use) => `${place}: \`${use}\` offers whatever is there; write each name out`,
   )
 }
 
@@ -78,5 +81,6 @@ export function sdkRootFailures(files) {
           `${path}: uses ${name}, which nessa-sdk's root doesn't offer; add it to its topic in ${SDK_ROOT}, or name less`,
       )
   })
-  return [...openEnded(root[1], files), ...named]
+  const lists = files.filter(([path]) => path === SDK_ROOT || path === SDK_AGENTS)
+  return [...lists.flatMap(([path, text]) => openEnded(path, text, files)), ...named]
 }

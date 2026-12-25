@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { SDK_ROOT, sdkRootFailures } from "./sdk-root.mjs"
+import { SDK_AGENTS, SDK_ROOT, sdkRootFailures } from "./sdk-root.mjs"
 
 const ROOT = `
 use nessa_agent_domain::runner;
@@ -90,6 +90,15 @@ test("[EMBED-011|test|written-out] the root writes out every name it offers", ()
   ])
     assert.match(sdkRootFailures([[SDK_ROOT, use]])[0], /write each name out/, use)
   assert.deepEqual(sdkRootFailures([[SDK_ROOT, `${ROOT}use adapters::*;`]]), [])
+})
+
+test("[EMBED-011|test|agent-programs] the agent programs are written out in their own folder", () => {
+  const root = [SDK_ROOT, "pub use adapters::vendors::*;"]
+  assert.deepEqual(sdkRootFailures([root, [SDK_AGENTS, "pub use claude::Claude;"]]), [])
+  assert.match(
+    sdkRootFailures([root, [SDK_AGENTS, "pub use claude::*;"]])[0] ?? "",
+    /vendors\/mod\.rs.*write each name out/,
+  )
 })
 
 test("[EMBED-011|test|no-whole-module] the root offers no module of another crate whole", () => {
