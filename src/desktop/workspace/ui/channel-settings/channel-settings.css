@@ -144,6 +144,7 @@
 /* Access: the teams surface's lists, in this window's cards. */
 .channel-settings-page .teams-card {
   --teams-line: transparent;
+  --teams-row-inset: 16px;
   border: 0;
   border-radius: var(--desktop-radius-md);
   background: var(--settings-fill);
@@ -160,6 +161,7 @@ html:not(.dark) .channel-settings-page .teams-card {
 
 .channel-settings-page .teams-section-head h3 {
   font-size: var(--desktop-text-body);
+  font-weight: 500;
 }
 
 /* Who does what: whose list it is, and the way back to the suggested one. */
