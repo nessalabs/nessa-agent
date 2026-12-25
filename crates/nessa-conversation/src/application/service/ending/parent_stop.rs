@@ -145,7 +145,7 @@ impl ConversationService {
             .map_err(MutationFailure::Target)?;
         let service = self.clone();
         tokio::spawn(async move {
-            let admission = service.inner.thread_admission.clone().lock_owned().await;
+            let admission = service.thread_admission(&id).await;
             let _service_admission = service.admit().await.map_err(|_| unavailable())?;
             let selection = service
                 .select_stop(storage.clone(), &id, &access, &command, base)

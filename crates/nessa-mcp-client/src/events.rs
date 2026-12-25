@@ -7,7 +7,7 @@ use super::McpError;
 use super::McpOwner;
 use super::RemoteMcpServer;
 use super::{Bearer, RemoteAuthorization};
-use super::{HttpBody, HttpMethod, HttpRequest, HttpResponse};
+use super::{HeaderWait, HttpBody, HttpMethod, HttpRequest, HttpResponse};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_agent_ports::agent_execution::mcp_servers::BodyRead;
 use nessa_agent_ports::clock::within;
@@ -450,6 +450,7 @@ impl ExperimentalEventsPoll {
                 url: self.admission.remote.url().as_str().to_owned(),
                 headers,
                 body,
+                header_wait: HeaderWait::Bounded,
             })
             .await;
         self.current_bearer(self.admission.authorization.as_ref())

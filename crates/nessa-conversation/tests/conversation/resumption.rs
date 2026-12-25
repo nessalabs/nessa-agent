@@ -2,15 +2,15 @@
 //! again; a person's stop does not (#970).
 use super::*;
 use crate::application::{
-    ConversationFuture, FailureBackoff, PendingReport, SubmittedMessage, ThreadReport,
-    ThreadReportStore, UnfinishedMark, UnfinishedTurns,
+    ConversationFuture, FailureBackoff, PendingReport, ScheduledMessageStore, SubmittedMessage,
+    ThreadReport, ThreadReportStore, UnfinishedMark, UnfinishedTurns,
 };
 use crate::conversation_test_support::{
     access_policy, claude_erasers, only, AcceptingCreationAudit, AcceptingDeletionAudit,
     MemoryListing, MemoryRepository, MemorySummaries, Provider, ProviderFactory,
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
-use crate::infrastructure::LocalThreadReports;
+use crate::infrastructure::{LocalScheduledMessages, LocalThreadReports};
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::agents::AgentError;
@@ -26,6 +26,7 @@ use nessa_agent_ports::agent_execution::sessions::{
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::ConversationMessageStatus;
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
@@ -35,6 +36,8 @@ use uuid::Uuid;
 
 #[path = "resumption/finished_turns.rs"]
 mod finished_turns;
+#[path = "resumption/held_reports.rs"]
+mod held_reports;
 
 const BOUND: Duration = Duration::from_secs(5);
 
@@ -127,6 +130,14 @@ impl Durable {
         storage: Arc<dyn SessionStorage>,
         backoff: FailureBackoff,
     ) -> ConversationService {
+        self.start_at(storage, backoff, Arc::new(TestClock))
+    }
+    fn start_at(
+        &self,
+        storage: Arc<dyn SessionStorage>,
+        backoff: FailureBackoff,
+        clock: Arc<dyn nessa_auth::application::ports::Clock>,
+    ) -> ConversationService {
         let summaries = Arc::new(MemorySummaries::default());
         let service = ConversationService::new(
             ConversationDependencies {
@@ -151,7 +162,7 @@ impl Durable {
                 message_commit_clock: Arc::new(
                     nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
-                clock: Arc::new(TestClock),
+                clock,
                 environment: crate::infrastructure::in_process_environment().into(),
             },
             ConversationLimits::default(),
@@ -1226,11 +1237,19 @@ async fn a_close_before_recovery_leaves_a_finished_turn_completed() {
     third.shutdown().await.unwrap();
 }
 
+fn scheduled_messages(directory: &Path) -> Arc<dyn ScheduledMessageStore> {
+    Arc::new(LocalScheduledMessages::open(&directory.join("scheduled.sqlite3")).unwrap())
+}
+
+fn thread_reports(directory: &Path) -> Arc<dyn ThreadReportStore> {
+    Arc::new(LocalThreadReports::open(&directory.join("reports.sqlite3")).unwrap())
+}
+
 async fn waited_on_by_a_parent(service: &ConversationService, child: &ConversationId) -> TempDir {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("reports");
     nessa_local_storage::create_directory(&private).unwrap();
-    let reports = Arc::new(LocalThreadReports::open(&private.join("reports.sqlite3")).unwrap());
+    let reports = thread_reports(&private);
     let parent = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     service
         .create(

@@ -1179,7 +1179,6 @@ struct Inner {
     environment: Environments,
     clock: Arc<dyn Clock>,
     ownership: OnceLock<creating::owned_threads::Ownership>,
-    thread_admission: Arc<Mutex<()>>,
 
     /// Where telemetry goes. Unbound, or bound off, emits nothing.
     telemetry: OnceLock<nessa_telemetry::Telemetry>,
@@ -1693,7 +1692,6 @@ impl ConversationService {
                 environment,
                 clock,
                 ownership: OnceLock::new(),
-                thread_admission: Arc::new(Mutex::new(())),
                 owner_moves: Default::default(),
                 telemetry: OnceLock::new(),
                 helper_creation: tokio::sync::Mutex::new(()),

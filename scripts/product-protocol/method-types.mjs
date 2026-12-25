@@ -226,8 +226,26 @@ export function sharedErrorFields(details, errors, defs) {
   )
 }
 
-export function rustValues(errors, lanes, fields, { ordinaryMs, travelMs }) {
+export function rustValues(
+  errors,
+  lanes,
+  fields,
+  { ordinaryMs, travelMs },
+  { methods, facts },
+) {
   const variant = variantName
+  const armsByValue = (value) =>
+    Object.entries(
+      Object.groupBy(
+        Object.keys(methods).filter((method) => value(method) !== undefined),
+        value,
+      ),
+    )
+      .map(
+        ([said, names]) =>
+          `${names.map((name) => JSON.stringify(name)).join(" | ")} => ${said},`,
+      )
+      .join("\n")
   const spelled = [...new Set(errors.map(({ code }) => code))]
   const pattern = (name) => `Self::${variant(name)}${fields[name] ? " { .. }" : ""}`
   const detailed = Object.entries(fields).map(
@@ -241,7 +259,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::ErrorCode;
+use crate::{ErrorCode, TimeLimit};
 
 /// How long the gateway may work on a call to a method that names no limit.
 pub const ORDINARY_TIME_LIMIT: Duration = Duration::from_millis(${ordinaryMs});
@@ -263,6 +281,24 @@ impl ProductLane {
     /// The lane's manifest spelling.
     pub const fn as_str(self) -> &'static str {
         match self { ${lanes.map((lane) => `Self::${variant(lane)} => ${JSON.stringify(lane)}`).join(",")} }
+    }
+
+    /// The lane a method waits in. One the contract lacks waits with the requests.
+    pub fn of_method(method: &str) -> Self {
+        match method {
+            ${armsByValue((method) => (methods[method].lane === "requests" ? undefined : `Self::${variant(methods[method].lane)}`))}
+            _ => Self::Requests,
+        }
+    }
+}
+
+impl TimeLimit {
+    /// The limit of a method. One the contract lacks has the ordinary limit.
+    pub fn of_method(method: &str) -> Self {
+        match method {
+            ${armsByValue((method) => facts[method].answeredWithin && rustTimeLimit(facts[method].answeredWithin).replace(/^TimeLimit/, "Self"))}
+            _ => Self::Ordinary,
+        }
     }
 }
 

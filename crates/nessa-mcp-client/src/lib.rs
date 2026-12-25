@@ -79,10 +79,10 @@ pub use events::{
 };
 pub use http::SessionClaims;
 pub use nessa_agent_ports::agent_execution::mcp_servers::{
-    configuration_problem, reaches_server, Bearer, CallGate, HttpBody, HttpChunks, HttpExchange,
-    HttpFailure, HttpMethod, HttpRequest, HttpResponse, ListedPages, McpConfigured, McpDeclaredUis,
-    McpError, McpInput, McpOnceOpener, McpOpener, McpOutput, McpOverStreams, McpOwner,
-    McpServerLaunch, McpServerSet, McpSessionCalls, NoAuthorization, OpenMcpSession,
+    configuration_problem, reaches_server, Bearer, CallGate, HeaderWait, HttpBody, HttpChunks,
+    HttpExchange, HttpFailure, HttpMethod, HttpRequest, HttpResponse, ListedPages, McpConfigured,
+    McpDeclaredUis, McpError, McpInput, McpOnceOpener, McpOpener, McpOutput, McpOverStreams,
+    McpOwner, McpServerLaunch, McpServerSet, McpSessionCalls, NoAuthorization, OpenMcpSession,
     RemoteAuthorization, RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem, INITIALIZE_TIMEOUT,
     MAX_MCP_ENVIRONMENT_NAME_BYTES, MCP_SESSION_VARIABLE, REFUSED_BY_GATE, REQUEST_TIMEOUT,
 };

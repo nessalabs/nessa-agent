@@ -31,7 +31,17 @@ impl RemoteAuthorization for TransportAuthorization {
         server: Uuid,
         www_authenticate: &str,
     ) -> Result<Option<Bearer>, McpError> {
-        issued(self.owner.rejected(server, www_authenticate).await)
+        self.rejected_sent(server, None, www_authenticate).await
+    }
+
+    async fn rejected_sent(
+        &self,
+        server: Uuid,
+        sent: Option<&Bearer>,
+        www_authenticate: &str,
+    ) -> Result<Option<Bearer>, McpError> {
+        let sent = sent.map(Bearer::generation);
+        issued(self.owner.rejected(server, sent, www_authenticate).await)
     }
 
     async fn insufficient_scope(&self, server: Uuid, www_authenticate: &str) {
@@ -52,3 +62,7 @@ fn issued(
         Err(AdmissionRefusal::Unreachable) => Err(McpError::Unreachable),
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/composition/mcp_transport_authorization.rs"]
+mod tests;

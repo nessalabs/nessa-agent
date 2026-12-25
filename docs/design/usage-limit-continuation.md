@@ -155,10 +155,12 @@ comes from the saved original request, including recovery under another caller.
 | A submission resolves a live or restarted opening while an agent switch is Pending | Under the existing submission lock, settle the saved switch and its original invalidation before admitting the new turn; failed invalidation refuses admission without a new execution | `a_pending_agent_switch_retries_invalidation_as_its_original_request` |
 | Original invalidation committed, Applied metadata did not | Retry reads that request's invalidation receipt; a later blocked turn is not invalidated by the old request | `a_pending_agent_switch_retries_invalidation_as_its_original_request` |
 | Selection holds the submission lock before delivery classification | Delivery waits before `begin_submit`; its owned permit continues through supervised enqueue | `a_selection_lock_blocks_the_durable_submit_claim` |
-| A person/report owns thread admission before scheduled delivery starts | Scheduled delivery waits before taking selection; all paths acquire thread, service admission, then selection, without an opposing lock order | `a_thread_admission_precedes_the_scheduled_selection_permit` |
+| A person/report owns the chat's family's thread admission before scheduled delivery starts | Scheduled delivery waits before taking selection; all paths acquire thread, service admission, then selection, without an opposing lock order | `a_thread_admission_precedes_the_scheduled_selection_permit` |
 | A retryable source is canonically resumed, then its successor reaches a usage limit | The shared owed-history owner follows only validated canonical links and holds RunnerStopped work after the original queue position, including a tail saved before the successor | `a_canonical_successor_limit_withholds_an_earlier_runner_stopped_tail` |
 | A prepared decline is still unacknowledged when a later limit empties the ordinary owed list | Retry the original actor and independent audit/storage obligations; neither the limit nor an empty list acknowledges that decision | `a_later_limit_does_not_acknowledge_an_original_pending_decline` |
 | A scheduled continuation is admitted with a Person-sender invocation | Exact retained schedule command evidence distinguishes that automatic action from explicit person authority; it does not release a retained child report | `an_admitted_scheduled_continuation_is_not_an_explicit_person_turn` |
+| A child's report arrives while its parent's continuation is scheduled, or while the parent's saved limit is not planned yet | The report waits; the continuation is delivered first, then the report | `a_childs_report_waits_for_its_parents_scheduled_continuation`, `a_childs_report_waits_for_a_continuation_its_parent_has_yet_to_schedule` |
+| The machine sleeps past the due time | Delivered within 30 seconds of waking | `a_continuation_is_sent_soon_after_a_machine_that_slept_past_it_wakes` |
 | A genuine later person command uses scheduling-looking text or an execution name | Only equality with the original immutable automatic command binding excludes it; spelling and prompt text grant no origin | Positive controls in `an_admitted_scheduled_continuation_is_not_an_explicit_person_turn` |
 | A process left a schedule intent before SDK admission, then a distinct person command admits the same execution | The actual person receipt remains person authority; retained automatic intent with a different action binding cannot relabel it | `a_retained_schedule_intent_does_not_relabel_a_distinct_person_command` |
 | Schedule command evidence cannot be read or its retained tuple is malformed | Report admission returns the existing typed failure and retains its obligation; no missing read is treated as person authority | Schedule evidence read-failure and retained-evidence adapter controls |
@@ -455,7 +457,10 @@ turn with no saved result clears it.
 12. The schedule observes a usage limit only when the newest invocation is
     that limit. [`observed_limit_index`](../../crates/nessa-conversation/src/domain/scheduled_message.rs)
     is the owner of that choice. A later invocation clears it, and the plan
-    cancels an open row.
+    cancels an open row. A thread report is not such an invocation while a
+    row is open: it is held, the parent's saved limit is planned first, and
+    the report is submitted once the row closes, so it follows the resumed
+    turn instead of cancelling it.
 13. `next_due` is the owner of the loop's next wait. A scheduled row at or
     before the clock is due now. A delivering row is due now, except while
     its conversation owes a reconcile retry that is still ahead: `claim_due`
@@ -476,7 +481,10 @@ turn with no saved result clears it.
     the plan commits, and the loop waits the failure column instead of
     reading the plan again. A committed terminal outcome
     publishes the conversation, including a refusal that did not change the
-    conversation. A write that does not commit does not publish.
+    conversation. A write that does not commit does not publish. The due time
+    is a wall-clock instant and the loop's timer stands still while the
+    machine sleeps, so the loop never waits more than 30 seconds
+    (`SCHEDULE_LOOK_AGAIN_MS`) before it reads the clock again.
 14. `begin_submit` is the only permission to submit. It moves `delivering` to
     `submitting` under a new lease, or adopts a `submitting` row whose lease
     has expired, and arms the id only after the commit. Cancel, defer, and a

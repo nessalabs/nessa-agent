@@ -1,5 +1,5 @@
 use nessa_agent_domain::agent_execution::{
-    executions::MessageChunk,
+    executions::{ExecutionId, MessageChunk, Resumption},
     tools::{
         FilePath, ToolCallId, ToolCallInput, ToolCallUpdate, ToolContent, ToolKind, ToolStatus,
     },
@@ -37,10 +37,30 @@ impl View {
             .find(|message| message.turn_id == execution)
     }
 
-    pub fn is_waiting(&self, execution: &str) -> bool {
-        self.pending
-            .iter()
-            .any(|pending| pending.turn_id == execution)
+    pub fn try_after(&self, id: &str) -> Option<String> {
+        let successor = |id: &ExecutionId| Resumption::of(id).successor();
+        let first = successor(&ExecutionId::new(id).ok()?);
+        std::iter::successors(first, successor)
+            .find(|next| self.has(next.as_str()))
+            .map(|next| next.as_str().to_owned())
+    }
+
+    pub fn last_try(&self, id: &str) -> String {
+        std::iter::successors(Some(id.to_owned()), |id| self.try_after(id))
+            .last()
+            .unwrap_or_else(|| id.to_owned())
+    }
+
+    pub fn has(&self, id: &str) -> bool {
+        self.message(id).is_some() || self.is_waiting(id)
+    }
+
+    pub fn runs(&self, id: &str) -> bool {
+        self.is_waiting(id) || self.message(id).is_some_and(|message| !message.is_over())
+    }
+
+    fn is_waiting(&self, id: &str) -> bool {
+        self.pending.iter().any(|pending| pending.turn_id == id)
     }
 }
 
@@ -75,12 +95,22 @@ pub(super) struct Message {
     #[serde(default)]
     pub error: Option<String>,
     #[serde(default)]
+    retry_owed: bool,
+    #[serde(default)]
     starts_at: Option<Position>,
     #[serde(default)]
     parts: Vec<Part>,
 }
 
 impl Message {
+    pub fn is_over(&self) -> bool {
+        !self.retry_owed
+            && !matches!(
+                self.status,
+                SessionMessageStatus::Queued | SessionMessageStatus::Running
+            )
+    }
+
     pub fn start(&self) -> Position {
         self.starts_at.unwrap_or_default()
     }

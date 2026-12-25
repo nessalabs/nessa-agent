@@ -295,7 +295,7 @@ impl ConversationService {
             tracing::warn!(conversation_id = %conversation, "a settled execution id leaves no room for its nudge id: no named-file nudge");
             return;
         }
-        let threads = self.inner.thread_admission.clone().lock_owned().await;
+        let threads = self.thread_admission(conversation).await;
         let admission = self.inner.admission.clone().read_owned().await;
         if self.inner.retirement.get().is_some() {
             return;

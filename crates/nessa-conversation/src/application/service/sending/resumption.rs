@@ -413,7 +413,7 @@ impl ConversationService {
         // waits for this agent's history to be let go.
         let waiting = Arc::downgrade(&live);
         drop(live);
-        let _threads = self.inner.thread_admission.clone().lock_owned().await;
+        let _threads = self.thread_admission(id).await;
         let Ok(_admission) = self.admit().await else {
             return false;
         };

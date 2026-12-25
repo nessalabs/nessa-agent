@@ -22,6 +22,9 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - `close_thread` closes the calling thread once its turn ends, or a thread
   the caller created; any other thread is refused. A closed thread stays
   parked until a new message opens it (agent thread tools, `owner.close_created`).
+- A report waits while its parent chat has a usage-limit continuation to
+  send, and follows the resumed turn
+  ([usage-limit continuation](../../../docs/design/usage-limit-continuation.md)).
 - One chat may hold only so many reads of other threads at once; past it
   some wait and the rest are refused, and a later read is taken (agent thread
   tools, "Observation and cancellation").

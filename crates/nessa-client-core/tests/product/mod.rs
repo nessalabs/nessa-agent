@@ -1,6 +1,8 @@
 //! Independent real TLS evidence for the native product transport ordering table.
+mod calls;
 mod fixtures;
 mod hosted;
+mod silence;
 use crate::product::{
     ConnectedProduct, LocalProductConnector, ProductCompletion, ProductConnector, ProductFailure,
     ProductInterrupt, ProductLimits, ProductSession, ProductStream, ProductWake, ThreadProductWake,
@@ -196,37 +198,6 @@ fn actual_partial_frame_has_total_deadline_even_without_requests() {
     assert_eq!(
         session.events(u64::MAX).err(),
         Some(ProductFailure::TimedOut)
-    );
-    assert_eq!(session.close(), Err(ProductFailure::TimedOut));
-    peer.join();
-}
-#[test]
-fn first_inflight_deadline_is_uncertain_and_queued_original_is_not_dispatched() {
-    let (sent, seen) = signal();
-    let (endpoint, peer) = peer(move |wire| {
-        let first = wire.request().unwrap();
-        assert_eq!(first.id, "1");
-        sent.send(()).unwrap();
-        assert!(wire.request().is_none());
-    });
-    let session = open(
-        endpoint,
-        ProductLimits::new(2, 1, MAX_PROTECTED_RESPONSE_BYTES, 5, 70, 2_000, 500).unwrap(),
-    );
-    let first = session
-        .request("sessions.list", &json!({}).to_string())
-        .unwrap();
-    receive(&seen);
-    let queued = session
-        .request("sessions.list", &json!({}).to_string())
-        .unwrap();
-    assert_eq!(
-        first.wait().value(),
-        &ProductCompletion::Uncertain(ProductFailure::TimedOut)
-    );
-    assert_eq!(
-        queued.wait().value(),
-        &ProductCompletion::NotDispatched(ProductFailure::TimedOut)
     );
     assert_eq!(session.close(), Err(ProductFailure::TimedOut));
     peer.join();
@@ -695,6 +666,7 @@ fn first_physical_timeout_survives_stop_while_socket_cleanup_is_held() {
     }
     let (endpoint, peer) = peer(|wire| {
         wire.request().unwrap();
+        wire.raw(&[0]);
         assert!(wire.request().is_none());
     });
     let (entered, seen) = signal();
@@ -711,10 +683,7 @@ fn first_physical_timeout_survives_stop_while_socket_cleanup_is_held() {
         }),
         Arc::new(fixtures::Time(Instant::now())),
         Arc::new(ThreadProductWake::default()),
-        // Long enough for the worker to be scheduled and record dispatch, and
-        // short of the peer's three-second read. A 40ms budget loses that
-        // race on a loaded Windows runner, so the request is never sent.
-        ProductLimits::new(1, 1, MAX_PROTECTED_RESPONSE_BYTES, 5, 1_000, 2_000, 500).unwrap(),
+        ProductLimits::new(1, 1, MAX_PROTECTED_RESPONSE_BYTES, 5, 2_000, 2_000, 500).unwrap(),
     );
     session.start().unwrap();
     session.wait_ready().unwrap();
@@ -1492,7 +1461,9 @@ fn queued_expiry_after_prior_factual_response_is_not_dispatched_and_session_surv
     }
     let (sent, seen) = signal();
     let (release, held) = signal();
-    let (endpoint, peer) = peer(move |wire| {
+    let mut offered = fixtures::ready();
+    offered.methods = vec!["artifacts.read".into()];
+    let (endpoint, peer) = fixtures::peer_ready(offered, move |wire| {
         let first = wire.request().unwrap();
         assert_eq!(first.id, "1");
         sent.send(()).unwrap();
@@ -1525,9 +1496,9 @@ fn queued_expiry_after_prior_factual_response_is_not_dispatched_and_session_surv
     );
     session.start().unwrap();
     session.wait_ready().unwrap();
-    let first = session.request("sessions.list", "{}").unwrap();
+    let first = session.request("artifacts.read", "{}").unwrap();
     receive(&seen);
-    let queued = session.request("sessions.list", "{}").unwrap();
+    let queued = session.request("artifacts.read", "{}").unwrap();
     wake.armed.store(true, Ordering::SeqCst);
     release.send(()).unwrap();
     assert!(
@@ -1538,7 +1509,7 @@ fn queued_expiry_after_prior_factual_response_is_not_dispatched_and_session_surv
         &ProductCompletion::NotDispatched(ProductFailure::TimedOut)
     );
     assert_eq!(session.failure(), None);
-    let next = session.request("sessions.list", "{}").unwrap();
+    let next = session.request("artifacts.read", "{}").unwrap();
     assert_eq!(next.id(), 3);
     assert!(matches!(
         next.wait().value(),

@@ -12,7 +12,7 @@ Init ==
   /\ latest = [t \in Threads |-> "here"]
   /\ held = [t \in Threads |-> FALSE]
   /\ vm = [t \in Threads |-> "none"]
-  /\ far = [t \in Threads |-> FALSE]
+  /\ far = [t \in Threads |-> "rests"]
   /\ done = [t \in Threads |-> FALSE]
   /\ asked = [t \in Threads |-> FALSE]
   /\ wrong = "nothing"
@@ -53,15 +53,15 @@ SaveThere(t) ==
   /\ work' = [work EXCEPT ![t] = "there"]
   /\ UNCHANGED <<turn, latest, held, vm, far, done, asked, wrong>>
 Start(t) ==
-  /\ turn[t] = "running" /\ work[t] = "there" /\ vm[t] = "running" /\ ~far[t]
-  /\ far' = [far EXCEPT ![t] = TRUE]
+  /\ turn[t] = "running" /\ work[t] = "there" /\ vm[t] = "running" /\ far[t] = "rests"
+  /\ far' = [far EXCEPT ![t] = "runs"]
   /\ UNCHANGED <<turn, work, latest, held, vm, done, asked, wrong>>
 StopFar(t) ==
-  /\ turn[t] = "idle" /\ far[t] /\ vm[t] = "running"
-  /\ far' = [far EXCEPT ![t] = FALSE]
+  /\ work[t] = "there" /\ far[t] # "rests" /\ vm[t] = "running"
+  /\ far' = [far EXCEPT ![t] = "rests"]
   /\ UNCHANGED <<turn, work, latest, held, vm, done, asked, wrong>>
 SaveReturning(t) ==
-  /\ work[t] = "there" /\ ~far[t] /\ vm[t] = "running"
+  /\ work[t] = "there" /\ far[t] = "rests" /\ vm[t] = "running"
   /\ work' = [work EXCEPT ![t] = "returning"]
   /\ UNCHANGED <<turn, latest, held, vm, far, done, asked, wrong>>
 ComeHome(t) ==
@@ -89,13 +89,13 @@ EndWell(t) ==
 StopMachine(t) ==
   /\ turn[t] = "idle" /\ held[t] /\ vm[t] = "running"
   /\ vm' = [vm EXCEPT ![t] = "stopped"]
-  /\ far' = [far EXCEPT ![t] = FALSE]
+  /\ far' = [far EXCEPT ![t] = IF @ = "runs" THEN "owes" ELSE @]
   /\ Note(turn[t] = "running", "stopped at work")
   /\ UNCHANGED <<turn, work, latest, held, done, asked>>
 Delete(t) ==
   /\ turn[t] = "idle" /\ done[t] /\ held[t] /\ vm[t] # "none" /\ work[t] = "home"
   /\ vm' = [vm EXCEPT ![t] = "none"]
-  /\ far' = [far EXCEPT ![t] = FALSE]
+  /\ far' = [far EXCEPT ![t] = "rests"]
   /\ Note(latest[t] # "here" \/ turn[t] = "running", "work deleted")
   /\ UNCHANGED <<turn, work, latest, held, done, asked>>
 LetGo(t) ==
@@ -110,7 +110,13 @@ GiveUp(t) ==
   /\ UNCHANGED <<turn, held, vm, far, done, asked>>
 
 FarEnds(t) ==
-  /\ far[t] /\ far' = [far EXCEPT ![t] = FALSE]
+  /\ far[t] # "rests" /\ vm[t] = "running" /\ far' = [far EXCEPT ![t] = "rests"]
+  /\ UNCHANGED <<turn, work, latest, held, vm, done, asked, wrong>>
+FarFails(t) ==
+  /\ far[t] = "runs" /\ far' = [far EXCEPT ![t] = "owes"]
+  /\ UNCHANGED <<turn, work, latest, held, vm, done, asked, wrong>>
+FarTriesAgain(t) ==
+  /\ far[t] = "owes" /\ vm[t] = "running" /\ far' = [far EXCEPT ![t] = "runs"]
   /\ UNCHANGED <<turn, work, latest, held, vm, done, asked, wrong>>
 Cut(t) ==
   /\ turn[t] = "running" /\ turn' = [turn EXCEPT ![t] = "idle"]
@@ -120,7 +126,7 @@ Done(t) ==
   /\ UNCHANGED <<turn, work, latest, held, vm, far, asked, wrong>>
 PersonRemoves(t) ==
   /\ vm[t] # "none"
-  /\ vm' = [vm EXCEPT ![t] = "none"] /\ far' = [far EXCEPT ![t] = FALSE]
+  /\ vm' = [vm EXCEPT ![t] = "none"] /\ far' = [far EXCEPT ![t] = "rests"]
   /\ asked' = [asked EXCEPT ![t] = TRUE]
   /\ UNCHANGED <<turn, work, latest, held, done, wrong>>
 
@@ -128,7 +134,7 @@ Nessa(t) ==
   \/ Reserve(t) \/ Make(t) \/ Wake(t) \/ SaveGoing(t) \/ Arrive(t) \/ SaveThere(t)
   \/ Start(t) \/ StopFar(t) \/ SaveReturning(t) \/ ComeHome(t) \/ SaveHome(t)
   \/ SendRefused(t) \/ ReturnRefused(t) \/ EndWell(t) \/ StopMachine(t) \/ Delete(t) \/ LetGo(t) \/ GiveUp(t)
-World(t) == Begin(t) \/ FarEnds(t) \/ Cut(t) \/ Done(t) \/ PersonRemoves(t)
+World(t) == Begin(t) \/ FarEnds(t) \/ FarFails(t) \/ FarTriesAgain(t) \/ Cut(t) \/ Done(t) \/ PersonRemoves(t)
 Next == \E t \in Threads : Nessa(t) \/ World(t)
 Spec == Init /\ [][Next]_vars
 
@@ -138,20 +144,20 @@ TypeOK ==
   /\ latest \in [Threads -> {"here", "there"}]
   /\ held \in [Threads -> BOOLEAN]
   /\ vm \in [Threads -> {"none", "running", "stopped"}]
-  /\ far \in [Threads -> BOOLEAN]
+  /\ far \in [Threads -> {"rests", "runs", "owes"}]
   /\ done \in [Threads -> BOOLEAN]
   /\ asked \in [Threads -> BOOLEAN]
 
 NeverMoreThanAllowed == Cardinality({t \in Threads : vm[t] # "none"}) <= Most
 NothingRunsUnseen == \A t \in Threads : vm[t] # "none" => held[t]
 Scope == wrong = "nothing" /\ NeverMoreThanAllowed /\ NothingRunsUnseen
-WorksOnTheLatest == \A t \in Threads : far[t] => latest[t] = "there"
+WorksOnTheLatest == \A t \in Threads : far[t] = "runs" => latest[t] = "there"
 WorkIsNeverDeleted == wrong \notin {"work deleted", "work given up"}
 NeverStoppedAtWork == wrong # "stopped at work"
 HomeIsTrue == wrong # "said home"
 DoneMachineGoes ==
   \A t \in Threads :
-    (turn[t] = "idle" /\ done[t] /\ held[t] /\ ~far[t]) =>
-      ENABLED (Wake(t) \/ Arrive(t) \/ SaveThere(t) \/ SaveReturning(t) \/ ComeHome(t)
+    (turn[t] = "idle" /\ done[t] /\ held[t]) =>
+      ENABLED (Wake(t) \/ StopFar(t) \/ Arrive(t) \/ SaveThere(t) \/ SaveReturning(t) \/ ComeHome(t)
                \/ SaveHome(t) \/ Delete(t) \/ LetGo(t) \/ GiveUp(t))
 =============================================================================

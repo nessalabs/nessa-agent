@@ -19,7 +19,7 @@
 //! for [`McpError::ServerGone`] and, after that record, logs a fixed marker
 //! and the server id on a thread the session runtime does not run. The other
 //! HTTP session tasks that run a custom adapter use that same end through
-//! [`PanicEnd`]. Their marker is logged after that end, on that same kind of
+//! [`SessionOwner`]. Their marker is logged after that end, on that same kind of
 //! thread, so a subscriber that blocks cannot hold the upstream session claim.
 //! A recovery completion the writer drops
 //! waits for that settlement outside the recovery deadline:
@@ -253,6 +253,9 @@ impl Drop for Connection {
     fn drop(&mut self) {
         self.abort_writer();
         self.reader.abort();
+        if let Some(http) = &self.http {
+            http.shutdown();
+        }
     }
 }
 impl Connection {
@@ -325,7 +328,7 @@ impl Connection {
             next_id: AtomicU64::new(1),
         });
         let (outgoing, mut frames) = OutgoingQueue::new(OUTGOING_FRAMES, HTTP_CONTROL_RESERVE);
-        session.install_panic_end(Arc::new(PanicEnd {
+        session.install_owner(Arc::new(SessionOwner {
             shared: Arc::clone(&shared),
         }));
         session.set_writer(outgoing.clone(), clock.clone());
@@ -342,7 +345,7 @@ impl Connection {
                 let panicked = catch_task_panic(async {
                     while let Some(frame) = frames.recv().await {
                         let outcome = match frame {
-                            Outgoing::Frame(frame) => session.dispatch(&frame).await,
+                            Outgoing::Frame(frame) => session.dispatch_from_writer(&frame).await,
                             Outgoing::PeerReply { frame, context } => {
                                 session.dispatch_reply(&frame, context).await
                             }
@@ -351,17 +354,8 @@ impl Connection {
                                 completed,
                             } => session.finish_recovery(deadline, completed).await,
                         };
-                        match outcome {
-                            SendOutcome::Done => {}
-                            SendOutcome::FailCall { id, error } => {
-                                if let Some(id) = id {
-                                    shared.fail_one(id, error);
-                                }
-                            }
-                            SendOutcome::End(error) => {
-                                shutdown_and_end(&session, &shared, error);
-                                return;
-                            }
+                        if settle_outcome(&session, &shared, outcome) {
+                            return;
                         }
                     }
                 })
@@ -598,6 +592,8 @@ fn shutdown_and_end(session: &HttpSession, shared: &Shared, cause: McpError) {
 pub(super) enum HttpTask {
     /// The connection's HTTP writer.
     Writer,
+    /// One call, from its POST to its headers.
+    Call,
     /// A streamed POST body, including a call's reply.
     ReplyReader,
     /// The legacy SSE reader started from the opening GET.
@@ -608,18 +604,41 @@ pub(super) enum HttpTask {
     Recovery,
 }
 
+/// What one dispatched frame does to the calls waiting on this connection.
+/// True when it ended the connection.
+fn settle_outcome(session: &HttpSession, shared: &Shared, outcome: SendOutcome) -> bool {
+    match outcome {
+        SendOutcome::Done => false,
+        SendOutcome::FailCall { id, error } => {
+            if let Some(id) = id {
+                shared.fail_one(id, error);
+            }
+            false
+        }
+        SendOutcome::End(error) => {
+            shutdown_and_end(session, shared, error);
+            true
+        }
+    }
+}
+
 /// Installed by [`Connection::open_http`] so a session task can ask the
-/// connection's end owner to record a panic. Holds [`Shared`], not the session,
+/// connection's end owner to record a panic or a call's outcome. Holds [`Shared`], not the session,
 /// so the session does not own itself.
-pub(super) struct PanicEnd {
+pub(super) struct SessionOwner {
     shared: Arc<Shared>,
 }
 
-impl PanicEnd {
+impl SessionOwner {
     /// [`shutdown_and_end`] with [`McpError::ServerGone`]. Does not log. The
     /// session task logs after this returns, on a thread the runtime does not run.
     pub(super) fn end(&self, session: &HttpSession) {
         shutdown_and_end(session, &self.shared, McpError::ServerGone);
+    }
+
+    /// Settle a call that was sent from its own task.
+    pub(super) fn settle(&self, session: &HttpSession, outcome: SendOutcome) {
+        settle_outcome(session, &self.shared, outcome);
     }
 }
 
@@ -659,6 +678,9 @@ fn log_task_panic(server: impl std::fmt::Display, task: HttpTask) {
     match task {
         HttpTask::Writer => {
             tracing::error!(server = %server, "custom HTTP writer panicked");
+        }
+        HttpTask::Call => {
+            tracing::error!(server = %server, "custom HTTP call panicked");
         }
         HttpTask::ReplyReader => {
             tracing::error!(server = %server, "custom HTTP reply reader panicked");

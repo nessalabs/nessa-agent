@@ -197,14 +197,19 @@ impl ToLine {
             match ended {
                 Ok(outcome) => line.finish(outcome),
                 Err(error) => {
-                    let told = match error {
-                        AwayError::Unreadable(_) => AgentError::Protocol(error.to_string()),
-                        _ => AgentError::Transport(error.to_string()),
-                    };
+                    let told = as_told(&error);
                     line.end(None, Some((told, ObservationFailureCause::ExecutionFailed)));
                 }
             }
         });
+    }
+}
+
+fn as_told(error: &AwayError) -> AgentError {
+    match error {
+        AwayError::Unreadable(_) => AgentError::Protocol(error.to_string()),
+        AwayError::TurnFailed(_) => AgentError::Configuration(error.to_string()),
+        _ => AgentError::Transport(error.to_string()),
     }
 }
 
@@ -382,7 +387,8 @@ impl ProviderSessionBackend for Connection {
 
 #[cfg(test)]
 mod tests {
-    use super::text_with_files;
+    use super::{as_told, text_with_files};
+    use crate::domain::AwayError;
     use nessa_agent_domain::agent_execution::prompts::{LinkedFile, PromptText, UserMessage};
     use std::path::Path;
 
@@ -394,6 +400,13 @@ mod tests {
         let text = Some(PromptText::new("Read these").unwrap());
         let message = UserMessage::new(text, Vec::new(), files, Vec::new()).unwrap();
         text_with_files(&message, Path::new("/work/app")).ok()
+    }
+
+    #[test]
+    fn spec_away_010_only_the_gateway_there_sends_its_failed_turn_again() {
+        let failed = AwayError::TurnFailed("overloaded".into());
+        assert!(!as_told(&failed).leaves_work_owed());
+        assert!(as_told(&AwayError::Lost("no answer".into())).leaves_work_owed());
     }
 
     #[test]

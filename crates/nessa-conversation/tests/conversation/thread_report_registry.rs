@@ -401,7 +401,7 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
     .unwrap();
     *provider.prepare_failure.lock().unwrap() =
         Some(AgentError::Transport("report preparation failed".into()));
-    let admission = Arc::new(service.inner.thread_admission.clone().lock_owned().await);
+    let admission = Arc::new(service.thread_admission(&parent).await);
     service
         .submit_as(
             parent.clone(),

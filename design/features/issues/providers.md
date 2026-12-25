@@ -334,7 +334,7 @@ the fixture.
 ## GitHub through the built-in provider
 
 - **PROVIDER-017**: A project whose source is GitHub syncs through the built-in GitHub provider (`nessa issue-provider github`), and an issue the old GitHub sync mirrored keeps its id. At the switch each old mirror waits as an adoption at its repository and number; the first provider put at that address takes the issue instead of opening a new one, and the end of that repository's full scan closes the adoptions nobody claimed. An issue moved to another repository keeps its provider handle, so it keeps its id wherever the project still sees it.
-  Required scenarios: first-put-at-its-address-keeps-the-issue, another-number-never-adopts, scan-end-closes-only-unclaimed-adoptions, an-upgraded-store-turns-legacy-mirrors-into-adoptions, the-built-in-provider-adopts-a-legacy-mirror-and-records-its-sync, github-transfer-keeps-the-handle
+  Required scenarios: first-put-at-its-address-keeps-the-issue, another-number-never-adopts, scan-end-closes-only-unclaimed-adoptions, an-upgraded-store-turns-legacy-mirrors-into-adoptions, the-built-in-provider-adopts-a-legacy-mirror-and-records-its-sync, github-transfer-keeps-the-handle, a-run-cut-off-after-a-saved-page-goes-on-at-once, a-run-cut-off-before-any-page-waits-for-the-timer
 
 The [cutover model](../../../docs/state/services/gateway/provider-cutover.md)
 checks that no issue is opened twice for one GitHub issue, that an adoption is
@@ -354,6 +354,8 @@ read as before.
 | Repository's full scan ends | Unclaimed adoptions close as withdrawn; a later put at that address opens a new issue |
 | Issue transferred to another repository | The provider keeps its first handle, so the gateway follows it instead of reopening it |
 | GitHub connection signed out | The run ends as not connected and changes nothing |
+| Run reaches its 60 seconds with at least one page saved | The run ends as paging and the next one starts at once from the saved cursor, so a large repository syncs in one go |
+| Run reaches its 60 seconds with no page saved, or while a stop is being handled | The run ends as not answering and the next trigger or the 15-minute timer tries again, so a silent GitHub is not asked in a loop |
 
 ## Conditional provider close
 

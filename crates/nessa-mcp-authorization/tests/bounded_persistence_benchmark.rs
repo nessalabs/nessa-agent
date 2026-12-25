@@ -77,7 +77,7 @@ fn benchmark_scripted_authorize_callback_refresh() {
                     let state = consent_url.split("state=").nth(1).unwrap().split('&').next().unwrap().to_owned();
                     assert!(matches!(owner.complete_callback(server, CallbackQuery { state, code: Some("code".into()), denied: false }).await, AuthorizeAnswer::Ready { generation: 1 }));
                     assert_eq!(owner.bearer(server).await.unwrap().unwrap().generation, 1);
-                    assert_eq!(owner.rejected(server, "Bearer").await.unwrap().unwrap().generation, 2);
+                    assert_eq!(owner.rejected(server, Some(1), "Bearer").await.unwrap().unwrap().generation, 2);
                     if sample >= 10 { rows.push((lane, sample - 10, start.elapsed().as_nanos())); }
                 }
                 rows

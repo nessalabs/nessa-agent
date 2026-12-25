@@ -35,6 +35,8 @@ pub const SCHEDULE_RETRY_MS: u64 = 1_000;
 /// The longest wait before a failed catch-up scan is tried again.
 pub const CATCH_UP_RETRY_MAX_MS: u64 = 60_000;
 
+const SCHEDULE_LOOK_AGAIN_MS: u64 = 30_000;
+
 /// How long renewal waits after `renew_fence` returns an error.
 pub const FENCE_RENEW_RETRY_MS: u64 = 1_000;
 
@@ -1119,6 +1121,27 @@ impl ConversationService {
             .await
     }
 
+    pub(in crate::application::service) async fn awaits_continuation(
+        &self,
+        id: &ConversationId,
+    ) -> bool {
+        let Some(store) = self.scheduled_messages() else {
+            return false;
+        };
+        let conversation = id.to_string();
+        match store.usage_limit_snapshot(&conversation).await {
+            Ok(snapshot) if !snapshot.enabled => return false,
+            Ok(snapshot) if snapshot.open.is_some() => return true,
+            Ok(_) => {}
+            Err(_) => return true,
+        }
+        self.reconcile_usage_limit_schedule(id).await.is_err()
+            || store
+                .open(&conversation)
+                .await
+                .map_or(true, |open| open.is_some())
+    }
+
     /// Apply [`plan_continuation`] to one conversation's saved history.
     ///
     /// A plan that does not commit is a reconcile debt with a next attempt.
@@ -1917,7 +1940,10 @@ impl ConversationService {
             tokio::select! {
                 () = async {
                     match wait {
-                        Some(wait) => clock::sleep(Duration::from_millis(wait)).await,
+                        Some(wait) => {
+                            clock::sleep(Duration::from_millis(wait.min(SCHEDULE_LOOK_AGAIN_MS)))
+                                .await
+                        }
                         None => std::future::pending().await,
                     }
                 } => {}
@@ -1949,7 +1975,7 @@ impl ConversationService {
         }
         // Match person/report admission order before taking the selection lock.
         // The same permit retains all guards through the detached enqueue.
-        let threads = self.inner.thread_admission.clone().lock_owned().await;
+        let threads = self.thread_admission(&id).await;
         let admission = self.inner.admission.clone().read_owned().await;
         if self.inner.retirement.get().is_some() {
             return DeliveredStep::Held;

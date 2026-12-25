@@ -340,6 +340,33 @@ impl OwnershipCoordinator {
         })
     }
 
+    /// Read the session at the top of `session`'s ownership tree: `session`
+    /// itself when nothing owns it. A child keeps its ancestry after it closes,
+    /// so the answer for a prepared child never changes. A closed reservation
+    /// with validated absence has no ancestry. This grants no authority.
+    /// `O(lifetimes + spawns)` for each level of the tree.
+    pub fn root_session(&self, session: &SessionId) -> SessionId {
+        let Some(mut lifetime) = self.child_lifetime_for_session(session) else {
+            return session.clone();
+        };
+        let snapshot = self.inner.with_graph(|graph| graph.snapshot());
+        for _ in 0..snapshot.spawns.len() {
+            let Some(spawn) = snapshot
+                .spawns
+                .iter()
+                .find(|row| row.child_lifetime == lifetime)
+            else {
+                break;
+            };
+            lifetime = spawn.binding.parent_lifetime.clone();
+        }
+        snapshot
+            .lifetimes
+            .into_iter()
+            .find(|row| row.lifetime_id == lifetime)
+            .map_or_else(|| session.clone(), |row| row.session_id)
+    }
+
     /// Read the original spawn binding for a child lifetime, including retained
     /// history. Roots return `None`. This immutable correlation grants no
     /// preparation, attachment, cancellation or resource-cleanup authority.

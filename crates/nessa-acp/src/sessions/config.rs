@@ -410,8 +410,8 @@ pub struct AcpConfig {
 impl AcpConfig {
     /// The largest frame a configuration may allow either way.
     pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
-    /// What a host lets an agent send in one frame. An agent answers in text.
-    pub const INCOMING_FRAME_BYTES: usize = 1024 * 1024;
+    /// What a host lets an agent send in one frame.
+    pub const INCOMING_FRAME_BYTES: usize = Self::MAX_FRAME_BYTES;
     /// How many unread events a host keeps of an agent.
     pub const EVENT_CAPACITY: usize = 256;
     /// The variables of a host's own process that belong in

@@ -3889,7 +3889,7 @@ async fn stopped_source_reply_claim(resume_source: bool) {
     let (release_parent, stopped_execution, before_resume) = if resume_source {
         // Same service and process: suspension owes A, and the SDK admits B.
         // A made-up resumed-looking identifier cannot establish this relation.
-        let admission = service.inner.thread_admission.lock().await;
+        let admission = service.thread_admission(&parent).await;
         super::parent_stop::suspend_child_turn(&service, &provider, &parent, release_parent).await;
         // The existing host owner releases the suspended runner's slot without
         // declining its owed work. Keep this service and detached callback.
@@ -4284,7 +4284,7 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
         .unwrap()
         .to_owned();
 
-    let held = service.inner.thread_admission.clone().lock_owned().await;
+    let held = service.thread_admission(&source).await;
     let started = std::time::Instant::now();
     let waiting = client
         .call(
