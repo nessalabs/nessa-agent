@@ -1,6 +1,7 @@
 //! The sole physical pump and its canonical retained-session handshake adapter.
 use super::ports::{ConnectedProduct, ProductConnector, ProductStream};
 use super::session::{lock, Owner, ProductCompletion, ProductFailure};
+use super::silence::{Quiet, Silence};
 use crate::local_product::HostedAddress;
 use crate::protected::Channel;
 use crate::read_only_sync::application::{
@@ -8,9 +9,13 @@ use crate::read_only_sync::application::{
 };
 use crate::read_only_sync::infrastructure::gateway::{DeviceEvidence, Session};
 use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_product_values::shapes::ProductSurfaceKind;
+use nessa_contract_desk::methods::names::CONNECTION_GET;
+use nessa_product_values::shapes::{ConnectionCloseReason, ProductSurfaceKind};
 use nessa_protocol::product::handshake::accepted_termination;
+use nessa_protocol::product::passive_read::encode_request;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
+use serde_json::json;
+use std::collections::VecDeque;
 use std::io::{Error, Read, Result as IoResult, Write};
 use std::net::SocketAddr;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -186,58 +191,77 @@ fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
     }
     result
 }
+const ASK_ID: &str = "still-there";
+
 fn exchange(owner: &Arc<Owner>, channel: &mut Channel) -> Result<(), ProductFailure> {
     let limits = owner.limits;
+    let mut silence = Silence::from(owner.clock.elapsed_ms());
+    let mut asked_through = VecDeque::new();
     loop {
-        {
+        let now = owner.clock.elapsed_ms();
+        let (overdue, next, undelivered) = {
             let mut state = lock(&owner.state);
             if state.closing {
                 return Err(state.failure.unwrap_or(ProductFailure::Cancelled));
             }
-            if state.active.is_none() {
-                state.active = state.queue.pop_front().map(|ticket| (ticket, false));
-            }
+            let overdue = state.calls.take_overdue(now);
+            let next = state.calls.send_next();
+            (overdue, next, state.calls.undelivered_bytes())
+        };
+        for (ticket, completion) in overdue {
+            ticket.complete(completion);
         }
-        let active = lock(&owner.state).active.clone();
-        if let Some((ticket, false)) = &active {
-            if owner.clock.elapsed_ms() >= ticket.deadline {
-                lock(&owner.state).active.take();
-                ticket.complete(ProductCompletion::NotDispatched(ProductFailure::TimedOut));
-                continue;
-            }
-            {
-                let mut state = lock(&owner.state);
-                if state.closing {
-                    return Err(state.failure.unwrap_or(ProductFailure::Cancelled));
-                }
-                state.active.as_mut().expect("pump owns active").1 = true;
-            }
-            // Record dispatch before the first write: write failure is uncertain.
-            channel
-                .transport
-                .stream_mut()
-                .begin_operation(ticket.deadline);
+        let write_deadline = now.saturating_add(limits.request_ms);
+        if let Some(ticket) = next {
+            let deadline = ticket.deadline.min(write_deadline);
+            channel.transport.stream_mut().begin_operation(deadline);
             channel.send(&ticket.text)?;
+            continue;
         }
-        let deadline = active.as_ref().map(|(ticket, _)| ticket.deadline);
+        let (still, quiet) = silence.at(now, undelivered);
+        silence = still;
+        match quiet {
+            Quiet::Wait => {}
+            Quiet::Ask => {
+                let ask = encode_request(ASK_ID, CONNECTION_GET, &json!({}))
+                    .map_err(|_| ProductFailure::Protocol)?;
+                asked_through.push_back(lock(&owner.state).calls.count_sent(ask.len()));
+                channel
+                    .transport
+                    .stream_mut()
+                    .begin_operation(write_deadline);
+                channel.send(&ask)?;
+            }
+            Quiet::Gone => {
+                return Err(ProductFailure::Closed(Some(
+                    ConnectionCloseReason::TransportInterrupted,
+                )))
+            }
+        }
         channel
             .transport
             .stream_mut()
-            .begin_poll(deadline, limits.poll_ms, limits.frame_ms);
-        let Some(text) = channel.poll()? else {
+            .begin_poll(None, limits.poll_ms, limits.frame_ms);
+        let polled = channel.poll()?;
+        if polled.is_some() || channel.transport.stream_mut().is_mid_frame() {
+            silence = Silence::from(owner.clock.elapsed_ms());
+        }
+        let Some(text) = polled else {
             continue;
         };
         let message = OutgoingMessage::decode(&text).map_err(|_| ProductFailure::Protocol)?;
         match message {
+            OutgoingMessage::Response(response) if response.id == ASK_ID => {
+                let through = asked_through
+                    .pop_front()
+                    .ok_or(ProductFailure::Correlation)?;
+                lock(&owner.state).calls.count_delivered(through);
+            }
             OutgoingMessage::Response(response) => {
-                let Some((ticket, _)) = active else {
-                    return Err(ProductFailure::Correlation);
-                };
-                if response.id != ticket.id.to_string() {
-                    return Err(ProductFailure::Correlation);
+                let answered = lock(&owner.state).calls.answered(&response.id)?;
+                if let Some(ticket) = answered {
+                    ticket.complete(ProductCompletion::Response(Box::new(response)));
                 }
-                lock(&owner.state).active.take();
-                ticket.complete(ProductCompletion::Response(Box::new(response)));
             }
             OutgoingMessage::Event(event) => {
                 if let Some(termination) = session_termination(&event) {

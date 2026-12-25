@@ -43,7 +43,7 @@ pub use forwarded::{attach_arguments, attach_forwarded};
 pub use forwarded::{ForwardedResults, MAX_FORWARDED_RESULTS};
 pub use gate::{reaches_server, CallGate, REFUSED_BY_GATE};
 pub use http_exchange::{
-    BodyRead, HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest,
+    BodyRead, HeaderWait, HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest,
     HttpResponse,
 };
 pub use launch::{

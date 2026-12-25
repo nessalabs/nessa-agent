@@ -577,6 +577,15 @@ The registration owner remains the only gateway KSF worker; server login perform
 no client KSF. This connection owner admits enrollment messages only; no native
 record request is implicitly accepted by it.
 
+An accepted socket asks TCP whether the other end is still there after 60 seconds
+without traffic, then every 15 seconds. On Linux, data the other end does not
+acknowledge ends the connection after 180 seconds. A phone that lost its network
+says no goodbye, and a phone that comes back opens a new connection: without this
+its old one kept one of the eight places for as long as the system kept the dead
+socket. Connections that come through the relay or the tunnel have a limit of
+their own there
+(`an_accepted_connection_asks_whether_a_silent_phone_is_still_there`).
+
 | Row | Physical ordering | Required result | Enforcing evidence |
 | --- | --- | --- | --- |
 | P52 | Eight physical connections are blocked in TLS; ninth or repeated caller-loss replacement attempts arrive | Refuse capacity before another dispatch. Dropped waiters retain original physical permit/runtime. Shutdown remains pending until all closures drain; closed owner refuses later admission | actual connection capacity/caller-loss/drain tests |

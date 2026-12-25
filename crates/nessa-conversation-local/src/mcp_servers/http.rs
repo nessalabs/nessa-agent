@@ -7,7 +7,8 @@
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use nessa_agent_ports::agent_execution::mcp_servers::{
-    HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest, HttpResponse,
+    HeaderWait, HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest,
+    HttpResponse,
 };
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 use std::{pin::Pin, time::Duration};
@@ -15,8 +16,6 @@ use std::{pin::Pin, time::Duration};
 /// How long a connect may take before the exchange is unreachable. A request
 /// already connected is bounded by the SDK, not here.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long `.send()` may wait for response headers. The body is read after
-/// that, so this does not close an event stream.
 const RESPONSE_HEADERS_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Remote MCP calls for one gateway process.
@@ -79,19 +78,19 @@ impl HttpExchange for ReqwestExchange {
                 .map_err(|_| HttpFailure::Unreachable)?;
             headers.append(name, value);
         }
-        let response = match nessa_timer::clock::timeout(
-            self.header_timeout,
-            self.client
-                .request(method, &request.url)
-                .headers(headers)
-                .body(request.body)
-                .send(),
-        )
-        .await
-        {
-            Ok(Ok(response)) => response,
-            Ok(Err(_)) | Err(_) => return Err(HttpFailure::Unreachable),
+        let sending = self
+            .client
+            .request(method, &request.url)
+            .headers(headers)
+            .body(request.body)
+            .send();
+        let sent = match request.header_wait {
+            HeaderWait::Bounded => nessa_timer::clock::timeout(self.header_timeout, sending)
+                .await
+                .map_err(|_| HttpFailure::Unreachable)?,
+            HeaderWait::UntilAnswered => sending.await,
         };
+        let response = sent.map_err(|_| HttpFailure::Unreachable)?;
         let status = response.status().as_u16();
         let headers = response
             .headers()
@@ -151,6 +150,7 @@ mod tests {
                 url,
                 headers: Vec::new(),
                 body: b"{}".to_vec(),
+                header_wait: HeaderWait::Bounded,
             })
             .await
             .expect("status");
@@ -174,6 +174,7 @@ mod tests {
                 url,
                 headers: Vec::new(),
                 body: Vec::new(),
+                header_wait: HeaderWait::Bounded,
             })
             .await
             .expect("status");
@@ -199,10 +200,39 @@ mod tests {
                 url: format!("http://127.0.0.1:{port}/mcp"),
                 headers: Vec::new(),
                 body: b"{}".to_vec(),
+                header_wait: HeaderWait::Bounded,
             })
             .await;
         assert!(started.elapsed() < Duration::from_secs(2));
         assert!(matches!(result, Err(HttpFailure::Unreachable)));
+    }
+
+    #[tokio::test]
+    async fn a_call_waits_for_headers_past_the_bound() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buf = [0_u8; 1024];
+            let _ = socket.read(&mut buf).await;
+            nessa_timer::clock::sleep(Duration::from_millis(400)).await;
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}")
+                .await
+                .unwrap();
+        });
+        let exchange = ReqwestExchange::bounded(Duration::from_millis(100)).expect("client");
+        let response = exchange
+            .exchange(HttpRequest {
+                method: HttpMethod::Post,
+                url: format!("http://127.0.0.1:{port}/mcp"),
+                headers: Vec::new(),
+                body: b"{}".to_vec(),
+                header_wait: HeaderWait::UntilAnswered,
+            })
+            .await
+            .expect("answer");
+        assert_eq!(response.bytes(16).await.unwrap(), b"{}");
     }
 
     #[tokio::test]
@@ -227,6 +257,7 @@ mod tests {
                 url: format!("http://127.0.0.1:{port}/mcp"),
                 headers: Vec::new(),
                 body: b"{}".to_vec(),
+                header_wait: HeaderWait::Bounded,
             })
             .await
             .expect("headers");

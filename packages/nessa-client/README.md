@@ -400,6 +400,8 @@ const config = new NessaClientConfig({
 ```
 
 These are the defaults. Initial `retry.maxAttempts` includes the first connection.
+A transport also closes when the gateway is silent for about 20 seconds and then
+does not answer the client's own `connection.get` within 10 to 15 more.
 `reconnect.maxAttempts` counts new connection attempts after an established
 transport closes. The reconnect budget resets after successful authentication.
 Set `retry.maxAttempts: 1` to disable initial retries and

@@ -14,6 +14,7 @@ use super::{
 use nessa_auth::adapters::pairing::{CryptoRng, RngCore};
 use nessa_protocol::pairing::socket::worker_fault;
 use nessa_timer::clock;
+use socket2::{SockRef, TcpKeepalive};
 use std::{
     future::Future,
     io::{Error as IoError, ErrorKind, Result as IoResult},
@@ -22,9 +23,14 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    net::TcpListener,
+    net::{TcpListener, TcpStream as TokioTcpStream},
     task::{JoinError, JoinSet},
 };
+
+const SILENT_BEFORE_ASKED: Duration = Duration::from_secs(60);
+const ASKED_AGAIN: Duration = Duration::from_secs(15);
+#[cfg(any(target_os = "linux", target_os = "android"))]
+const UNACKNOWLEDGED_BEFORE_ENDED: Duration = Duration::from_secs(180);
 
 /// Pause after the first failure that is not skipped; it doubles each time.
 const FIRST_PAUSE: Duration = Duration::from_millis(50);
@@ -73,13 +79,24 @@ impl EnrollmentAccept for TcpEnrollmentAccept {
     /// Tokio's `accept` is cancel-safe; the conversion runs only after it.
     async fn accept(&mut self) -> Accepted {
         match self.0.accept().await {
-            Ok((stream, _)) => match stream.into_std() {
+            Ok((stream, _)) => match end_when_silent(&stream).and_then(|()| stream.into_std()) {
                 Ok(stream) => Accepted::Connection(stream),
                 Err(error) => Accepted::ConnectionUnusable(error),
             },
             Err(error) => Accepted::AcceptFailed(error),
         }
     }
+}
+
+fn end_when_silent(stream: &TokioTcpStream) -> IoResult<()> {
+    let socket = SockRef::from(stream);
+    let asked = TcpKeepalive::new()
+        .with_time(SILENT_BEFORE_ASKED)
+        .with_interval(ASKED_AGAIN);
+    socket.set_tcp_keepalive(&asked)?;
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    socket.set_tcp_user_timeout(Some(UNACKNOWLEDGED_BEFORE_ENDED))?;
+    Ok(())
 }
 
 /// What the listener does after a failed `accept`.
@@ -298,3 +315,7 @@ fn observe(result: Result<NativeConnectionCompletion, JoinError>) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/accepted_socket.rs"]
+mod accepted_socket_tests;

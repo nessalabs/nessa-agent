@@ -2,6 +2,7 @@ pub const MAX_CONNECTION_FOLLOWS: usize = 64;
 pub const MAX_CONNECTION_FOLLOW_READS: usize = 4;
 pub const FOLLOW_ASK_AGAIN_MS: u64 = 60000;
 pub const FOLLOW_WRITE_MS: u64 = 10000;
+pub const MAX_CONNECTION_CONTROLS: usize = 4;
 pub const MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 1;
 pub const MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 128;
 pub const MAX_PRINCIPAL_ID_BYTES: usize = 256;

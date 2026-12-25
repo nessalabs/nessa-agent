@@ -14,7 +14,7 @@ Sources:
 - [One call across a lost connection](../../../docs/state/services/client/call.md)
   owns the chart, the event table and the TLA+ model.
 - [Managed connection](../../../docs/state/services/client/connection.md) owns
-  reconnecting.
+  reconnecting, and noticing that the gateway is gone.
 - Issue: https://github.com/nessalabs/nessa-agent/issues/2634
 
 ## Decisions
@@ -49,6 +49,11 @@ Sources:
 - "Same request ID" is `params.requestId`. The ID on the wire is the run ID in
   the logs, and is new for every send.
 - A call is sent at most three times (`MAX_SENDS` in the pure step).
+- The phone sends calls of the lanes `requests` and `controls` together. The other
+  lanes have few places on a gateway, for all its clients or for one connection
+  (record reads have one), and a call without a place is refused as busy.
+- The phone's client gives writing one request 30 seconds. A request written in part
+  cannot be taken back, so past that the connection ends.
 - The older API objects keep calling the way they do now until
   [the groups](groups.md) replace them.
 
@@ -87,6 +92,11 @@ Sources:
   Required scenarios: internal-adds-to-the-public-one, each-side-keeps-its-entrance
 - **CALL-011**: A failed chat command or MCP App call is certain not to have happened only when the gateway said `no`, or the client never sent it. The code decides nothing. After a try of the same request or the same message that may have happened, it stays unknown until the request is answered, or the gateway says what became of the whole choice (a model choice not applied, a review still waiting).
   Required scenarios: only-what-the-gateway-said, never-sent, earlier-try-in-doubt, same-message-again, another-request, gateway-settles-the-choice, leaves-nothing-behind
+- **CALL-012** [model]: A gateway that no longer answers does not leave the client connected for more than about 35 seconds, and one that answers within ten seconds is never given up, also when the computer slept, the window was in the background or a long upload is on its way.
+  Model rules: client-connection#AnsweringGatewayIsKept, client-connection#SilenceEndsTheConnection
+  Required scenarios: gone-gateway, quiet-gateway, anything-counts, slept, long-upload
+- **CALL-013**: The phone's client waits for each call as long as the contract lets the gateway work on it, and sends the next calls meanwhile, so a Stop passes a message whose agent is still starting. An answer that comes too late ends its own call and no other. It has at most four `controls` calls out at once, the number the contract gives each connection (`x-connectionCalls`) and the gateway's own default, so the gateway does not refuse one of them as busy. A gateway configured with fewer `controlSlots` still does. In the other lanes with few places it has one call at a time.
+  Required scenarios: waits-as-long, late-answer, one-at-a-time, controls-at-once
 
 ## Plan
 
@@ -110,10 +120,13 @@ Sources:
   client's own list of codes is gone (CALL-011).
 - [x] `old-api` The old class and its error files are gone (piece D). Its methods left
   the plugin page with the page's switch to the groups (piece K).
+- [x] `alive` Both clients notice a gateway that vanished (CALL-012).
+- [x] `phone-calls` The phone's calls have the contract's time and run together (CALL-013).
 
 ## Verification
 
-- `node scripts/state-docs/check.mjs --models --page=client-call`
+- `node scripts/state-docs/check.mjs --models --page=client-call --page=client-connection`
 - `node scripts/state-docs/probe-models.mjs --page=client-call`
 - `node scripts/state-docs/replay-models.mjs --model=client-call`
 - `pnpm client:test`
+- `cargo test -p nessa-client-core --lib product::`

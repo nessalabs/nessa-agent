@@ -93,6 +93,7 @@ async function establishAttempt(
     const ready = await runProductHandshake(wire, resolved, challenge)
     signal?.throwIfAborted()
     if (wire.termination) throw wire.termination
+    wire.endWhenSilent()
     return { wire, ready, profile, url: resolved.url }
   } catch (error) {
     wire.close()

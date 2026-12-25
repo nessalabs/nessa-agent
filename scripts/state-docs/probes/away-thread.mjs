@@ -41,6 +41,16 @@ export const probes = [
       `turn[t] = "running" /\\ work[t] = "there" /\\ vm`,
       `turn[t] = "running" /\\ work[t] \\in {"going", "there"} /\\ vm`,
     ],
+    within(`~done[t]`),
+  ),
+  control(
+    "Bring files home while the gateway there still owes the turn",
+    ["WorksOnTheLatest"],
+    [
+      `work[t] = "there" /\\ far[t] = "rests" /\\ vm`,
+      `work[t] = "there" /\\ far[t] # "runs" /\\ vm`,
+    ],
+    within(`~done[t]`),
   ),
   control(
     "Delete the machine of a done thread without its files",
@@ -65,8 +75,8 @@ export const probes = [
     "Never bring files home without a turn",
     ["DoneMachineGoes"],
     [
-      `work[t] = "there" /\\ ~far[t] /\\ vm`,
-      `turn[t] = "running" /\\ work[t] = "there" /\\ ~far[t] /\\ vm`,
+      `work[t] = "there" /\\ far[t] = "rests" /\\ vm`,
+      `turn[t] = "running" /\\ work[t] = "there" /\\ far[t] = "rests" /\\ vm`,
     ],
   ),
 ]

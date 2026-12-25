@@ -66,7 +66,14 @@ fn read_params(conversation: &str) -> Value {
     json!({ "sessionId": conversation })
 }
 
+fn far_id(execution: &str) -> String {
+    format!("away-{execution}")
+}
+
 fn ended(message: &Message) -> Option<Result<ExecutionOutcome, AwayError>> {
+    if !message.is_over() {
+        return None;
+    }
     match message.status {
         Status::Queued | Status::Running => None,
         Status::Completed | Status::Injected => Some(Ok(ExecutionOutcome::Completed)),
@@ -295,13 +302,14 @@ impl Aways {
         };
         hand.record.running = Some(turn.execution.clone());
         self.records.save(&hand.record)?;
+        let mut trying = far_id(&turn.execution);
         self.ask(
             hand,
             "sessions.send",
             json!({
                 "sessionId": conversation,
-                "requestId": turn.execution,
-                "turnId": turn.execution,
+                "requestId": trying,
+                "turnId": trying,
                 "text": text,
                 "attachments": [],
                 "files": [],
@@ -312,35 +320,41 @@ impl Aways {
         self.records.save(&hand.record)?;
         let mut heard = Heard::default();
         let mut declined = HashSet::new();
-        let mut stopping = false;
+        let mut stopped = None;
         loop {
-            if *stop.borrow_and_update() && !stopping {
-                self.stop_there(hand, &conversation, &turn.execution)
-                    .await?;
-                stopping = true;
+            if *stop.borrow_and_update() && stopped.as_ref() != Some(&trying) {
+                self.stop_there(hand, &conversation, &trying).await?;
+                stopped = Some(trying.clone());
             }
             let view = self
                 .ask(hand, "sessions.get", read_params(&conversation))
                 .await?;
             let view: View = read(view)?;
-            if let Some(message) = view.message(&turn.execution) {
-                let earlier = self
-                    .missed(hand, turn, &conversation, message, &heard)
-                    .await?;
+            let next = view.try_after(&trying);
+            if let Some(message) = view.message(&trying) {
+                let earlier = self.missed(hand, &conversation, message, &heard).await?;
                 for update in heard.fresh(earlier, message, &view.tools) {
                     told.tell(update);
                 }
-                if let Some(outcome) = ended(message) {
+                if let (None, Some(outcome)) = (&next, ended(message)) {
                     hand.record.running = None;
                     self.records.save(&hand.record)?;
                     return outcome;
                 }
             }
+            if let Some(next) = next {
+                told.tell(said(
+                    "\n\nNessa on the other machine sent this turn to the agent again.\n\n".into(),
+                ));
+                heard = Heard::default();
+                trying = next;
+                continue;
+            }
             self.decline(hand, &conversation, &view, told, &mut declined)
                 .await?;
             tokio::select! {
                 () = clock::sleep(self.settings.read_every) => {}
-                _ = stop.changed(), if !stopping => {}
+                _ = stop.changed(), if stopped.is_none() => {}
             }
         }
     }
@@ -348,7 +362,6 @@ impl Aways {
     async fn missed(
         &self,
         hand: &mut Hand,
-        turn: &Turn,
         conversation: &str,
         message: &Message,
         heard: &Heard,
@@ -363,7 +376,7 @@ impl Aways {
                     json!({
                         "sessionId": conversation,
                         "before": {
-                            "turnId": turn.execution,
+                            "turnId": message.turn_id,
                             "at": { "part": start.part, "byte": start.byte },
                         },
                     }),
@@ -373,7 +386,7 @@ impl Aways {
             let earlier = page
                 .messages
                 .into_iter()
-                .find(|message| message.turn_id == turn.execution);
+                .find(|earlier| earlier.turn_id == message.turn_id);
             match earlier {
                 Some(earlier) if earlier.start() < start => {
                     start = earlier.start();
@@ -389,15 +402,15 @@ impl Aways {
         &self,
         hand: &mut Hand,
         conversation: &str,
-        execution: &str,
+        id: &str,
     ) -> Result<(), AwayError> {
         self.ask(
             hand,
             "turns.stop",
             json!({
                 "sessionId": conversation,
-                "requestId": format!("stop-{execution}"),
-                "turnId": execution,
+                "requestId": format!("stop-{id}"),
+                "turnId": id,
             }),
         )
         .await
@@ -410,33 +423,30 @@ impl Aways {
         else {
             return Ok(());
         };
-        let mut asked = false;
+        let first = far_id(&execution);
+        let mut asked = None;
         for _ in 0..SETTLE_READS {
             let answer = self
                 .ask(hand, "sessions.get", read_params(&session.conversation))
                 .await;
             let running = match answer {
-                Err(AwayError::NoSession) => false,
+                Err(AwayError::NoSession) => None,
                 answer => {
                     let view: View = read(answer?)?;
-                    if view.message(&execution).is_some() {
+                    let last = view.last_try(&first);
+                    if view.message(&last).is_some() {
                         hand.record.spoken_in = Some(session.conversation.clone());
                     }
-                    view.message(&execution)
-                        .is_some_and(|message| ended(message).is_none())
-                        || view.is_waiting(&execution)
+                    view.runs(&last).then_some(last)
                 }
             };
-            if !running {
+            let Some(running) = running else {
                 hand.record.running = None;
                 return self.records.save(&hand.record);
-            }
-            if !asked {
-                match self
-                    .stop_there(hand, &session.conversation, &execution)
-                    .await
-                {
-                    Ok(()) | Err(AwayError::NoSession) => asked = true,
+            };
+            if asked.as_ref() != Some(&running) {
+                match self.stop_there(hand, &session.conversation, &running).await {
+                    Ok(()) | Err(AwayError::NoSession) => asked = Some(running),
                     Err(error) => return Err(error),
                 }
             }

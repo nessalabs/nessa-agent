@@ -7,6 +7,7 @@
 //! stay with their owners and are not fields here.
 use crate::conversation::application::READ_WORK_BUDGET;
 use crate::timer::clock;
+use nessa_product_values::limits::MAX_CONNECTION_CONTROLS;
 use std::time::Duration;
 
 /// The most permits one semaphore is built with. Above this, `Semaphore::new`
@@ -144,7 +145,7 @@ impl Default for OperationalLimits {
             upload_begins: 16,
             deletions: 8,
             ordinary_slots: 16,
-            control_slots: 4,
+            control_slots: MAX_CONNECTION_CONTROLS,
             app_calls_per_socket: 4,
             // Each live conversation holds an agent process and its pipes, so
             // a machine's open-file limit can run out first; nothing lowers

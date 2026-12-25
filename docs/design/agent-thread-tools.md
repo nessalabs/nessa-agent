@@ -603,14 +603,36 @@ exclusion distinguish these cases:
 | Legacy receipt evidence cannot be read | Retain the obligation and retry; unknown history cannot acknowledge or replace it | registry unavailable-evidence tests |
 | A person replays a new Agent report's exact actor, identity and text | Refuse re-authorship; the typed report remains eligible for its real Stop | `a_person_cannot_reauthor_a_typed_report_by_replaying_its_actor_and_text` |
 
-Commands that serialize owned-thread work acquire the existing thread-admission
-mutex before shared service admission. An export takes exclusive service
+Thread admission is one lock per family: a chat and every thread its agents own,
+at any depth, named by the chat at the top (`OwnershipCoordinator::root_session`).
+A child keeps its ancestry after it closes, so a chat's family never changes. The
+lock guards what one family must not do twice or out of order:
+
+- a Stop selects a parent's running turns and its threads' turns while no thread
+  is being made and no message is being queued in the family, so a stopped parent
+  gains no thread or work the Stop missed;
+- an agent's `create_thread` or `send_message` checks that its own turn still
+  runs and was not stopped, and acts, in one step;
+- two creations at once cannot both take the last place under
+  `subagents.maxLiveThreads`;
+- a thread report, a resumed turn, a scheduled message and a named-file nudge
+  each read the history and queue at most once.
+
+It is held while a chat opens, which can wait minutes for that chat's machine, so
+it must not cover chats outside the family. Within a family a send or Stop still
+waits for that opening. An agent's message to a chat of another family takes both
+locks, in the order of the families' ids.
+
+Commands that serialize owned-thread work acquire their family's thread admission
+before shared service admission. An export takes exclusive service
 admission. Recovery and recursive Stop use the same order as submission,
 preparation, report delivery and scheduled delivery; an admitted reader must not
 wait for a thread owner whose reader is queued behind an export writer.
 
 | Ordering | Required result | Regression |
 | --- | --- | --- |
+| A chat's machine is being woken while another chat sends and stops | The other chat's send is queued and its turn cancelled without waiting for the machine | `a_chat_waiting_for_its_machine_holds_up_no_other_chats_send_or_stop` |
+| Any two of a chat, its thread and that thread's thread act at once, also after a thread closed | They take turns; a chat outside the family does not wait | `every_thread_of_a_family_shares_one_admission_and_no_other_chat_does` |
 | Recovery reader, export writer and scheduled delivery compete | Recovery queues for thread admission before requesting its reader; all three owners settle within the existing five-second test bound | `recovery_export_and_scheduled_delivery_share_one_admission_order` |
 | An ordinary command waits for thread admission before supervised Stop, then export queues | Stop waits for thread admission before requesting its reader; export acquires within the unchanged five-second cycle bound, before disk-backed command completion. Both commands then settle under the fixture's existing `TURN_HOLD_HANG` ceiling, sharing one completion deadline; Stop retains its exact receipt and single cancellation | `owned_stop_export_and_submission_share_one_admission_order` |
 | The outer Stop caller disconnects while its supervisor waits for thread admission | The original supervisor reaches provider cancellation before any replacement command; the existing export admission drain then joins its physical command completion before retry reads the actor and receipt without cancelling twice | `owned_stop_export_and_submission_share_one_admission_order`, lost-caller case |

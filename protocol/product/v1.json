@@ -31,6 +31,7 @@
     "askAgainMs": 60000,
     "writeMs": 10000
   },
+  "x-connectionCalls": { "controls": 4 },
   "x-channelRules": {
     "maxChannels": 1000,
     "maxNameChars": 80,

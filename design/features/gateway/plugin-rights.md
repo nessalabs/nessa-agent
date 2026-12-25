@@ -253,7 +253,7 @@ authorizes by, so it is never handed to that one.
 
 ## Requirements
 
-- **APPRIGHT-001**: A method is open to plugins only when the manifest gives it a right in a declared group. An unknown group, access or reach fails the generator, and a method without a right is refused to every plugin.
+- **APPRIGHT-001**: A method is open to plugins only when the manifest gives it a right in a declared group. An unknown group, access or reach fails the generator, and a method without a right is refused to every plugin. Two calls about the connection itself need none: stopping a follow of its own, and `connection.get`, which tells the plugin again what it was told when it signed in. The client asks it on a quiet connection to see that the gateway is still there, so it is answered at once, also while another call runs, and is not in the session journal.
   Required scenarios: right-declared-once, unknown-right-refused, no-right-refused
 - **APPRIGHT-002**: A plugin calls a method exactly when it holds the method's group at the same or greater access and reach. `change` includes `read`, and `everywhere` includes its own. No other right helps. A plugin is a member of no team, the whole organization's included: what a team owns is not the plugin's.
   Required scenarios: plugin-in-no-team, read-changes-nothing, change-reads, everywhere-includes-own, own-is-not-everywhere, other-group-refused

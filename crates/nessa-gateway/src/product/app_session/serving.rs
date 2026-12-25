@@ -8,8 +8,8 @@ use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::session::ScopedAppSession;
-use nessa_contract_desk::methods::names::FOLLOWS_STOP;
-use nessa_product_values::shapes::ConnectionCloseReason;
+use nessa_contract_desk::methods::names::{CONNECTION_GET, FOLLOWS_STOP};
+use nessa_product_values::shapes::{ConnectionCloseReason, ConnectionReady};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::interval;
 use tokio::sync::Semaphore;
@@ -57,6 +57,7 @@ struct App {
     session: ScopedAppSession,
     client: Arc<str>,
     journal: Arc<SocketJournal>,
+    ready: Arc<ConnectionReady>,
 }
 
 pub(in crate::product) async fn serve<S>(
@@ -99,6 +100,7 @@ pub(in crate::product) async fn serve<S>(
         session,
         client: client.into(),
         journal,
+        ready: Arc::new(ready),
     };
     let (sink, incoming) = socket.split();
     let sequence = Arc::new(EventSequence::default());
@@ -192,6 +194,12 @@ impl App {
         if frame.method == FOLLOWS_STOP {
             return Ok(follows.stop(&frame)?);
         }
+        if frame.method == CONNECTION_GET {
+            if frame.params != serde_json::json!({}) {
+                return Ok(follows.refuse(&frame.id, "invalid_request")?);
+            }
+            return Ok(follows.reply(bounded_success(&frame.id, self.ready.as_ref()))?);
+        }
         let Some(right) = right_of(&frame.method) else {
             self.journal
                 .denied_to_app(&self.session, &frame.method, target(&frame));
@@ -225,6 +233,7 @@ impl App {
             session,
             client,
             journal,
+            ready: _,
         } = &self;
         let method = frame.method.clone();
         let Some(right) = right_of(&method) else {
