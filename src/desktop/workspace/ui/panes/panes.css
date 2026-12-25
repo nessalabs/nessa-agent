@@ -31,6 +31,7 @@
   min-width: 0;
   flex-direction: column;
   container: workspace-pane / size;
+  isolation: isolate;
   /* The top row's header is its titlebar row (below); a lower row's header
      is the pane's own top. */
   --workspace-pane-top: calc(max(0, 1 - var(--ri)) * var(--desktop-gutter));

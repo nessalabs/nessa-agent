@@ -457,7 +457,7 @@ it("resizes a pane and its header by transform without fading its content", () =
     {
       pane,
       to: { left: 0, top: 0, width: 500, height: 400 } as DOMRect,
-      children: [{ element: header, top: 0 }],
+      children: [{ element: header, left: 0, top: 0 }],
     },
     { left: 100, top: 0, width: 800, height: 400 } as DOMRect,
     300,
@@ -478,4 +478,101 @@ it("samples a cubic-bezier as the browser does, ends included", () => {
   expect(ease(0.5)).toBeGreaterThan(0.8)
   // Linear is the identity.
   expect(curveOf("cubic-bezier(0, 0, 1, 1)")(0.3)).toBeCloseTo(0.3, 2)
+})
+
+it("moves a region and the pane on it as one, the pane by its own difference", async () => {
+  const played = new Map<string, Keyframe[]>()
+  Element.prototype.animate = function (this: Element, keyframes) {
+    played.set((this as HTMLElement).dataset.flipId ?? "", keyframes as Keyframe[])
+    return { cancel() {}, finished: new Promise(() => {}) } as unknown as Animation
+  }
+  const rect = Element.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const left = Number(this.dataset.left ?? 0)
+    return { left, top: 0, width: 1000 - left, height: 400 } as DOMRect
+  }
+  const style = globalThis.getComputedStyle
+  globalThis.getComputedStyle = () =>
+    ({ getPropertyValue: () => "300ms" }) as unknown as CSSStyleDeclaration
+  function Page({ open }: { open: boolean }) {
+    const scope = useRef<HTMLDivElement>(null)
+    const left = open ? 240 : 0
+    return (
+      <FlipScope shape="same" columns={String(open)} root={scope}>
+        <div ref={scope}>
+          <div data-flip="region" data-flip-id="page" data-left={left}>
+            <div data-flip-id="content">
+              <article data-flip="pane" data-flip-id="pane" data-left={left} />
+            </div>
+          </div>
+        </div>
+      </FlipScope>
+    )
+  }
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<Page open />))
+    await act(async () => root.render(<Page open={false} />))
+    expect(played.get("page")?.[0].transform).toBe("translate(120px, 0px) scale(0.76, 1)")
+    expect(played.get("content")?.[0].transform).toBe(`scale(${1 / 0.76}, 1)`)
+    expect(played.get("pane")?.[0].transform).toBe("translate(0px, 0px) scale(0.76, 1)")
+  } finally {
+    await act(async () => root.unmount())
+    Element.prototype.getBoundingClientRect = rect
+    globalThis.getComputedStyle = style
+  }
+})
+
+it("holds a folding column's own transition at its start with the flight, then starts both", async () => {
+  const frames: FrameRequestCallback[] = []
+  const frame = vi
+    .spyOn(globalThis, "requestAnimationFrame")
+    .mockImplementation((callback) => frames.push(callback))
+  const flights: { playbackRate: number }[] = []
+  Element.prototype.animate = () => {
+    const flight = { playbackRate: 1, cancel() {}, finished: new Promise(() => {}) }
+    flights.push(flight)
+    return flight as unknown as Animation
+  }
+  const slide = { transitionProperty: "transform", playbackRate: 1 }
+  const other = { animationName: "pulse", playbackRate: 1 }
+  const style = globalThis.getComputedStyle
+  globalThis.getComputedStyle = () =>
+    ({ getPropertyValue: () => "300ms" }) as unknown as CSSStyleDeclaration
+  function Page({ open }: { open: boolean }) {
+    const scope = useRef<HTMLDivElement>(null)
+    return (
+      <FlipScope shape="same" columns={String(open)} root={scope}>
+        <div ref={scope}>
+          <aside
+            aria-hidden={!open}
+            data-flip="slide"
+            data-flip-id="sidebar"
+            ref={(node) => {
+              if (node) Object.assign(node, { getAnimations: () => [slide, other] })
+            }}
+          />
+          <div data-flip="slide" data-flip-id="list" data-left={open ? 240 : 0} />
+        </div>
+      </FlipScope>
+    )
+  }
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<Page open />))
+    frames.length = 0
+    await act(async () => root.render(<Page open={false} />))
+    const moving = [...flights, slide]
+    expect(flights).toHaveLength(1)
+    expect(moving.map((each) => each.playbackRate)).toEqual([0, 0])
+    expect(other.playbackRate).toBe(1)
+    frames.splice(0).forEach((run) => run(16))
+    expect(moving.map((each) => each.playbackRate)).toEqual([0, 0])
+    frames.splice(0).forEach((run) => run(32))
+    expect(moving.map((each) => each.playbackRate)).toEqual([1, 1])
+  } finally {
+    await act(async () => root.unmount())
+    frame.mockRestore()
+    globalThis.getComputedStyle = style
+  }
 })

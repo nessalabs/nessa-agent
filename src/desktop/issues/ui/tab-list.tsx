@@ -75,6 +75,8 @@ export function ProjectTabList({
       <div
         ref={list}
         className="project-tabs-list"
+        data-flip="slide"
+        data-flip-id="project-tabs"
         style={{ "--project-tab-width": `${width}px` } as CSSProperties}
         role="tablist"
         aria-label={name}

@@ -43,6 +43,10 @@
   padding-left: var(--desktop-titlebar-safe-start);
 }
 
+.workspace[data-split-flipping] .project-tabs {
+  overflow: visible;
+}
+
 .project-tabs::-webkit-scrollbar {
   display: none;
 }
@@ -377,7 +381,6 @@
   padding-left: var(--desktop-control-inset);
 }
 
-.project-page .project-chat .desktop-header[data-sliver],
 .project-page
   .project-chat
   .workspace-pane:not(.workspace-app-pane)

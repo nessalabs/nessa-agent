@@ -108,7 +108,11 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
       {shown.kind === "project" ? (
         <ProjectPage key={shown.project} project={shown.project} panes={panes} />
       ) : (
-        <div className="issues-inset nessa-inset-panel">
+        <div
+          className="issues-inset nessa-inset-panel"
+          data-flip="region"
+          data-flip-id="issues-page"
+        >
           <InsetContent shown={shown} panes={panes} />
         </div>
       )}
