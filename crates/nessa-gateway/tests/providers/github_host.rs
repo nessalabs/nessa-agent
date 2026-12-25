@@ -1,9 +1,10 @@
 use super::*;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_issues::application::{
-    GithubSource, IssueStore, SourceKind, SourceStore, GITHUB_REGISTRATION,
+    GithubSource, IssueFuture, IssueStore, MirrorCard, MirrorLinkRow, MirrorPage, MirrorRefusal,
+    PageEffect, ScopeRow, ScopeSet, SourceKind, SourceStore, GITHUB_REGISTRATION,
 };
-use nessa_issues::domain::{GithubRepo, ProjectId, Status};
+use nessa_issues::domain::{GithubRepo, IssueId, ProjectId, Status};
 use nessa_issues::infrastructure::LocalIssueStore;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -702,4 +703,151 @@ async fn the_provider_starts_with_its_own_sign_in_and_folder() {
          NESSA_PROVIDER_GITHUB_ACCOUNT=1\nNESSA_PROVIDER_GITHUB_LOGIN=octo\n"
     );
     assert_eq!(serve("/elsewhere").err(), Some(NotStarted::Failed));
+}
+
+struct Holding {
+    store: Arc<LocalIssueStore>,
+    commits_left: AtomicUsize,
+    held: tokio::sync::Notify,
+}
+
+impl Holding {
+    fn after(store: Arc<LocalIssueStore>, commits: usize) -> Arc<Self> {
+        Arc::new(Self {
+            store,
+            commits_left: AtomicUsize::new(commits),
+            held: tokio::sync::Notify::new(),
+        })
+    }
+}
+
+impl MirrorStore for Holding {
+    fn mirror_scopes(
+        &self,
+        binding: MirrorBinding,
+        attested: Vec<String>,
+        at: i64,
+    ) -> IssueFuture<'_, Result<ScopeSet, MirrorRefusal>> {
+        self.store.mirror_scopes(binding, attested, at)
+    }
+
+    fn mirror_links(
+        &self,
+        binding: MirrorBinding,
+        handles: Vec<String>,
+    ) -> IssueFuture<'_, Vec<MirrorLinkRow>> {
+        self.store.mirror_links(binding, handles)
+    }
+
+    fn commit_mirror_page(
+        &self,
+        binding: MirrorBinding,
+        page: MirrorPage,
+    ) -> IssueFuture<'_, Result<PageEffect, MirrorRefusal>> {
+        let left = self.commits_left.load(Ordering::SeqCst);
+        if left == 0 {
+            self.held.notify_one();
+            return Box::pin(std::future::pending());
+        }
+        self.commits_left.store(left - 1, Ordering::SeqCst);
+        self.store.commit_mirror_page(binding, page)
+    }
+
+    fn mirror_cards(
+        &self,
+        binding: MirrorBinding,
+        limit: usize,
+    ) -> IssueFuture<'_, (Vec<MirrorCard>, bool)> {
+        self.store.mirror_cards(binding, limit)
+    }
+
+    fn mirror_card(
+        &self,
+        binding: MirrorBinding,
+        issue: IssueId,
+    ) -> IssueFuture<'_, Option<MirrorCard>> {
+        self.store.mirror_card(binding, issue)
+    }
+
+    fn mirror_synced(
+        &self,
+        binding: MirrorBinding,
+        outcome: SyncOutcome,
+        at: i64,
+    ) -> IssueFuture<'_, Result<(), MirrorRefusal>> {
+        self.store.mirror_synced(binding, outcome, at)
+    }
+
+    fn restart_scan(
+        &self,
+        binding: MirrorBinding,
+        scope: String,
+        epoch: u64,
+    ) -> IssueFuture<'_, Result<ScopeRow, MirrorRefusal>> {
+        self.store.restart_scan(binding, scope, epoch)
+    }
+}
+
+async fn cut_off_after(commits: usize) -> Option<(SyncReport, Option<SyncOutcome>)> {
+    let world = revoking(node()?).await;
+    std::fs::write(
+        world.world.join("world.json"),
+        json!({
+            "items": { "node-3": item(3, "One"), "node-4": item(4, "Two"), "node-5": item(5, "Three") },
+            "log": [],
+            "floor": 0,
+            "page": 1,
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let holding = Holding::after(world.store.clone(), commits);
+    let mut host = world.host(SignIns::new(true, Renewed::Valid));
+    host.mirrors = holding.clone();
+    let (report, ()) = tokio::join!(host.sync(world.binding.clone(), 7), async {
+        holding.held.notified().await;
+        tokio::time::pause();
+        tokio::time::advance(MCP_EXCHANGE_TIMEOUT).await;
+        tokio::time::resume();
+    });
+    let saved = world
+        .store
+        .source(owner(), world.binding.project.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    if commits > 0 {
+        let next = world
+            .host(SignIns::new(true, Renewed::Valid))
+            .sync(world.binding.clone(), 7)
+            .await;
+        assert_eq!((next.opened, next.more, next.ended), (2, false, None));
+    }
+    Some((report, saved.outcome))
+}
+
+#[tokio::test]
+async fn spec_provider_017_a_run_cut_off_after_a_saved_page_goes_on_at_once() {
+    let Some((report, outcome)) = cut_off_after(1).await else {
+        return;
+    };
+    assert_eq!(
+        (report.opened, report.more, report.ended),
+        (1, true, None),
+        "{report:?}"
+    );
+    assert_eq!(outcome, Some(SyncOutcome::Paging));
+}
+
+#[tokio::test]
+async fn spec_provider_017_a_run_cut_off_before_any_page_waits_for_the_timer() {
+    let Some((report, outcome)) = cut_off_after(0).await else {
+        return;
+    };
+    assert_eq!(
+        (report.opened, report.more, report.ended),
+        (0, false, Some(RunEnd::Unavailable)),
+        "{report:?}"
+    );
+    assert_eq!(outcome, Some(SyncOutcome::Unreachable));
 }

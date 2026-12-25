@@ -205,6 +205,16 @@ pub(crate) struct MirrorAudit {
     pub outcome: MirrorOutcome,
 }
 
+impl MirrorAudit {
+    pub(crate) fn cut_off(&mut self) {
+        self.outcome = if self.pages > 0 && self.stopped.is_empty() {
+            MirrorOutcome::Paging
+        } else {
+            MirrorOutcome::Unavailable
+        };
+    }
+}
+
 #[derive(Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum MirrorOutcome {
     #[default]
