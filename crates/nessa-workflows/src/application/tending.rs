@@ -4,11 +4,16 @@ use nessa_timer::clock;
 use tokio::sync::Notify;
 
 use super::view::StepStanding;
-use super::{engine::EngineProblem, store::StoreProblem, workflows::Workflows};
+use super::{
+    engine::EngineProblem,
+    step_work::AgentPlace,
+    store::{Scheduled, StoreProblem},
+    workflows::Workflows,
+};
 use crate::domain::{
     life::{End, Standing},
     workflow::{Does, StepId},
-    Owner, RunId, WorkName,
+    RunId, WorkName,
 };
 
 const OWED_AGAIN: Duration = Duration::from_millis(100);
@@ -106,6 +111,11 @@ impl Workflows {
         };
         let left = self.stop_cut_off(run).await?;
         self.store.end(run, end, &left).await?;
+        let what = Scheduled {
+            owner: kept.owner,
+            workflow: kept.of,
+        };
+        self.arm(&what).await;
         Ok(())
     }
 
@@ -166,25 +176,32 @@ impl Workflows {
         let tries = view.tries;
         for (id, standing) in view.steps {
             let agent = kept.workflow.step(&id).map(|step| &step.does);
-            let is_agent = matches!(agent, Some(Does::Agent { .. }));
-            if standing != StepStanding::CutOff || !is_agent {
+            let Some(Does::Agent { session, .. }) = agent else {
+                continue;
+            };
+            if standing != StepStanding::CutOff {
                 continue;
             }
-            let name = WorkName {
-                run: run.clone(),
-                step: id.clone(),
-                tries,
+            let place = AgentPlace {
+                owner: kept.owner.clone(),
+                workflow: kept.of.clone(),
+                name: WorkName {
+                    run: run.clone(),
+                    step: id.clone(),
+                    tries,
+                },
+                session: session.clone(),
             };
-            if !self.agent_stopped(&kept.owner, &name).await {
+            if !self.agent_stopped(&place).await {
                 left.push(id);
             }
         }
         Ok(left)
     }
 
-    async fn agent_stopped(&self, owner: &Owner, name: &WorkName) -> bool {
+    async fn agent_stopped(&self, place: &AgentPlace) -> bool {
         for attempt in 1..=STOP_ATTEMPTS {
-            match self.agents.stop(owner, name).await {
+            match self.agents.stop(place).await {
                 Ok(()) => return true,
                 Err(problem) => {
                     tracing::warn!(?problem, attempt, "a workflow's agent was not stopped");

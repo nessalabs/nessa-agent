@@ -13,7 +13,7 @@ use crate::application::{
 };
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_ports::agent_execution::sessions::SubmissionEffect;
-use nessa_auth::domain::{OwnerRef, PrincipalId};
+use nessa_auth::domain::{AppNamespace, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationSummary};
 use nessa_session_view::view::{OwnerAsk, RaisedAccess};
@@ -151,6 +151,46 @@ impl ConversationService {
 
     pub fn bind_app_holdings(&self, holdings: Arc<dyn AppHoldings>) {
         let _ = self.inner.tools.app_holdings.set(holdings);
+    }
+
+    pub async fn may_start_due_workflow(
+        &self,
+        owner: &Owner,
+        maker: &PrincipalId,
+    ) -> Result<bool, ConversationError> {
+        let OwnerRef::Person(person) = owner.subject() else {
+            return Ok(false);
+        };
+        let holds = if *maker == *person {
+            None
+        } else {
+            let holdings = self.inner.tools.app_holdings.get();
+            let holdings = holdings.ok_or(ConversationError::Unavailable)?;
+            Some(holdings.holds(maker).await?)
+        };
+        let ask = AccessAsk {
+            subject: AccessSubject::Person {
+                organization: owner.organization(),
+                principal: person,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::WorkflowsStartDue,
+            resource: AccessResource::Catalogue {
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            held: None,
+            request: RequestShape {
+                app_holds: holds.as_deref(),
+                ..RequestShape::default()
+            },
+            target: None,
+        };
+        match self.inner.access_policy.evaluate(&ask) {
+            AccessDecision::Allow { .. } => Ok(true),
+            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
+            AccessDecision::Deny(_) => Ok(false),
+        }
     }
 
     async fn app_holds(

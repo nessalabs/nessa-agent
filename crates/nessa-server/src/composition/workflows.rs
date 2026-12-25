@@ -2,13 +2,14 @@ use std::{path::Path, sync::Arc};
 
 use async_trait::async_trait;
 use nessa_conversation::application::ConversationService;
-use nessa_gateway_work::workflows::{ServiceAgents, ShownWorkflows};
+use nessa_gateway_work::workflows::{ServiceAgents, ServiceMakers, ShownWorkflows};
 use nessa_workflows::{
     application::{StepWork, WorkflowParts, Workflows},
     domain::Owner,
 };
 use nessa_workflows_keel::{
-    in_background, KeelEngine, ProcessScripts, ScriptLimits, SqlWorkflows, WorkflowDatabase,
+    in_background, KeelEngine, KeelTimes, ProcessScripts, ScriptLimits, SqlWorkflows, WallClock,
+    WorkflowDatabase,
 };
 use serde_json::Value;
 use tokio::sync::watch;
@@ -46,7 +47,7 @@ pub(super) fn compose(
         }
     };
     let store = Arc::new(SqlWorkflows::new(database.clone()));
-    let agents = Arc::new(ServiceAgents::new(conversations));
+    let agents = Arc::new(ServiceAgents::new(conversations.clone()));
     let scripts = Arc::new(ProcessScripts::new(program, ScriptLimits::default()));
     let work = StepWork {
         store: store.clone(),
@@ -58,6 +59,8 @@ pub(super) fn compose(
         engine: Arc::new(KeelEngine::new(database, work)),
         agents,
         scripts,
+        times: Arc::new(KeelTimes::new(Arc::new(WallClock))),
+        makers: Arc::new(ServiceMakers(conversations)),
         in_background,
     }))
 }

@@ -5115,7 +5115,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     changes: true,
     repeat: "safe",
     requestId: true,
-    errors: ["workflow_invalid", "workflow_limit_reached"],
+    errors: ["workflow_invalid", "workflow_limit_reached", "workflow_session_refused"],
   },
   "workflows.delete": {
     changes: true,
@@ -5164,7 +5164,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     changes: true,
     repeat: "once",
     requestId: true,
-    errors: ["workflow_not_found", "workflow_unfinished", "workflow_run_limit_reached"],
+    errors: [
+      "workflow_not_found",
+      "workflow_unfinished",
+      "workflow_run_limit_reached",
+      "workflow_session_refused",
+    ],
   },
   "workflowRuns.answer": {
     changes: true,

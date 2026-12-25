@@ -7,7 +7,7 @@ fn plain(id: &str) -> bool {
     !id.is_empty() && id.len() <= MOST_BYTES && id.bytes().all(allowed)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Owner {
     pub organization: String,
     pub person: String,
@@ -19,7 +19,7 @@ pub struct By {
     pub request: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WorkflowId(String);
 
 impl WorkflowId {

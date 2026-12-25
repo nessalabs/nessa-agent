@@ -11,9 +11,11 @@ use tokio::sync::{watch, Notify};
 use super::view::{EngineView, StepProblem, StepStanding};
 use super::{
     engine::{EngineProblem, WorkflowEngine},
+    scheduling::{Makers, NoTime, Times},
     step_work::{decided, Agents, ScriptWork, Scripts, MAX_GAVE_BYTES},
     store::{
-        Answered, KeptRun, KeptWorkflow, NewRun, RunHead, StoreProblem, WorkflowHead, WorkflowStore,
+        Answered, Keep, KeptRun, KeptWorkflow, NewRun, RunHead, Saving, Scheduled, StoreProblem,
+        WorkflowHead, WorkflowStore,
     },
 };
 use crate::domain::{
@@ -32,6 +34,8 @@ pub enum ChangeProblem {
     RevisionMoved { now: Option<u64> },
     RunsGoing,
     TooManyWorkflows,
+    NoTime(NoTime),
+    NoSuchSession,
     Unavailable(String),
 }
 
@@ -40,6 +44,7 @@ pub enum RunProblem {
     NotFound,
     RevisionMoved { now: Option<u64> },
     Gaps(Vec<Gap>),
+    NoSuchSession,
     InputTooLarge,
     TooManyRuns,
     RunIdTaken,
@@ -129,6 +134,8 @@ pub struct WorkflowParts {
     pub engine: Arc<dyn WorkflowEngine>,
     pub agents: Arc<dyn Agents>,
     pub scripts: Arc<dyn Scripts>,
+    pub times: Arc<dyn Times>,
+    pub makers: Arc<dyn Makers>,
     pub in_background: InBackground,
 }
 
@@ -137,8 +144,20 @@ pub struct Workflows {
     pub(super) engine: Arc<dyn WorkflowEngine>,
     pub(super) agents: Arc<dyn Agents>,
     scripts: Arc<dyn Scripts>,
+    pub(super) times: Arc<dyn Times>,
+    pub(super) makers: Arc<dyn Makers>,
+    pub(super) arming: tokio::sync::Mutex<()>,
     pub(super) in_background: InBackground,
     pub(super) tended: Mutex<HashMap<RunId, Arc<Notify>>>,
+}
+
+fn does_the_same(kept: &Workflow, now: &Workflow) -> bool {
+    let steps = |of: &Workflow| {
+        let steps = of.steps().iter().cloned();
+        let steps = steps.map(|step| (step.id, step.does));
+        steps.collect::<Vec<_>>()
+    };
+    kept.links() == now.links() && steps(kept) == steps(now)
 }
 
 impl Workflows {
@@ -148,6 +167,9 @@ impl Workflows {
             engine: parts.engine,
             agents: parts.agents,
             scripts: parts.scripts,
+            times: parts.times,
+            makers: parts.makers,
+            arming: tokio::sync::Mutex::default(),
             in_background: parts.in_background,
             tended: Mutex::default(),
         })
@@ -172,9 +194,55 @@ impl Workflows {
         id: &WorkflowId,
         workflow: &Workflow,
         over: Option<u64>,
+        keep: Keep,
     ) -> Result<u64, ChangeProblem> {
-        let saved = self.store.save(&asker.owner, id, workflow, over, &asker.by);
-        Ok(saved.await?)
+        let now = self.times.now();
+        let next = workflow.starts().map(|starts| self.times.next(starts, now));
+        let next = next.transpose().map_err(ChangeProblem::NoTime)?.flatten();
+        self.may_ask(asker, id, workflow, over).await?;
+        let saving = Saving { over, next, keep };
+        let saved = self
+            .store
+            .save(&asker.owner, id, workflow, saving, &asker.by);
+        let revision = saved.await?;
+        self.arm(&scheduled(asker, id)).await;
+        Ok(revision)
+    }
+
+    async fn may_ask(
+        &self,
+        asker: &Asker,
+        id: &WorkflowId,
+        workflow: &Workflow,
+        over: Option<u64>,
+    ) -> Result<(), ChangeProblem> {
+        if workflow.sessions().next().is_none() {
+            return Ok(());
+        }
+        let kept = self.store.workflow(&asker.owner, id).await?;
+        let now = kept.as_ref().map(|kept| kept.revision);
+        if now != over {
+            return Err(ChangeProblem::RevisionMoved { now });
+        }
+        if kept.is_some_and(|kept| does_the_same(&kept.workflow, workflow)) {
+            return Ok(());
+        }
+        let may = self.may_write_in_all(&asker.owner, &asker.by, workflow);
+        may.await?.then_some(()).ok_or(ChangeProblem::NoSuchSession)
+    }
+
+    async fn may_write_in_all(
+        &self,
+        owner: &Owner,
+        by: &By,
+        workflow: &Workflow,
+    ) -> Result<bool, StoreProblem> {
+        for session in workflow.sessions() {
+            if !self.makers.may_ask_in(owner, &by.who, session).await? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub async fn workflow(
@@ -199,7 +267,25 @@ impl Workflows {
     }
 
     pub async fn delete(&self, asker: &Asker, id: &WorkflowId) -> Result<(), ChangeProblem> {
-        Ok(self.store.delete(&asker.owner, id, &asker.by).await?)
+        self.store.delete(&asker.owner, id, &asker.by).await?;
+        self.arm(&scheduled(asker, id)).await;
+        Ok(())
+    }
+
+    pub async fn retire(
+        &self,
+        asker: &Asker,
+        id: &WorkflowId,
+        over: u64,
+    ) -> Result<(), ChangeProblem> {
+        let retired = self.store.retire(&asker.owner, id, over, &asker.by);
+        retired.await?;
+        self.arm(&scheduled(asker, id)).await;
+        Ok(())
+    }
+
+    pub fn now(&self) -> u64 {
+        self.times.now()
     }
 
     pub async fn start(self: &Arc<Self>, new: NewRun) -> Result<KeptRun, RunProblem> {
@@ -213,6 +299,14 @@ impl Workflows {
             if !missing.is_empty() {
                 return Err(RunProblem::Gaps(missing));
             }
+            let is_told = !new.input.is_null();
+            let may = self.may_write_in_all(&new.owner, &new.by, &kept.workflow);
+            if is_told && !may.await? {
+                return Err(RunProblem::NoSuchSession);
+            }
+        } else if self.store.run(&new.id).await?.is_none() {
+            let now = Some(kept.revision);
+            return Err(RunProblem::RevisionMoved { now });
         }
         let run = self.store.begin(new).await?;
         if run.life.is_looked_after() {
@@ -241,12 +335,14 @@ impl Workflows {
         let steps = run.workflow.steps().iter().map(|step| {
             let seen = seen.as_ref().and_then(|view| view.step(&step.id));
             let standing = seen.cloned().unwrap_or(StepStanding::Next);
-            let is_agent = matches!(step.does, Does::Agent { .. });
-            let tries = is_agent.then(|| worked_in(&standing, taken_up));
-            let session = tries.flatten().map(|tries| {
-                let (run, step) = (run.id.clone(), step.id.clone());
-                self.agents.session(&WorkName { run, step, tries })
-            });
+            let session = match &step.does {
+                Does::Agent { session, .. } => worked_in(&standing, taken_up).map(|tries| {
+                    let (run, step) = (run.id.clone(), step.id.clone());
+                    let made = || self.agents.session(&WorkName { run, step, tries });
+                    session.clone().unwrap_or_else(made)
+                }),
+                _ => None,
+            };
             StepLook {
                 step: step.id.clone(),
                 standing,
@@ -301,6 +397,13 @@ impl Workflows {
 
     pub(super) fn wakes(&self) -> std::sync::MutexGuard<'_, HashMap<RunId, Arc<Notify>>> {
         self.tended.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn scheduled(asker: &Asker, id: &WorkflowId) -> Scheduled {
+    Scheduled {
+        owner: asker.owner.clone(),
+        workflow: id.clone(),
     }
 }
 

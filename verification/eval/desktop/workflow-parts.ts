@@ -7,6 +7,13 @@ export const says = (text: string) => ({
   steps: [{ do: "text", chunks: [text] }, { do: "end" }],
 })
 
+export const uses = (tool: string, args: Record<string, unknown>) => ({
+  do: "tool",
+  title: tool,
+  call: { server: "nessa-workflows", tool, arguments: args },
+  save: tool,
+})
+
 export const REFUNDS: WorkflowForm = {
   name: "Refunds",
   steps: [

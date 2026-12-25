@@ -3,6 +3,6 @@
 mod infrastructure;
 
 pub use infrastructure::{
-    in_background, run_workflow_script, KeelEngine, ProcessScripts, ScriptLimits, SqlWorkflows,
-    WorkflowDatabase, SCRIPT_COMMAND,
+    in_background, run_workflow_script, KeelEngine, KeelTimes, ProcessScripts, ScriptLimits,
+    SqlWorkflows, WallClock, WorkflowDatabase, SCRIPT_COMMAND,
 };

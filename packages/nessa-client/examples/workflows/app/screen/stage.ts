@@ -3,6 +3,7 @@ import type {
   WorkflowLink,
   WorkflowPlace,
   WorkflowRun,
+  WorkflowStarts,
   WorkflowStep,
 } from "@nessa/client"
 
@@ -26,14 +27,17 @@ import {
   type Point,
 } from "../model/map"
 import { allLit, isFilling, isGoing, litAfter, seenStep, type Lit } from "../model/run"
+import { startsMark, startsWords } from "../model/when"
 import { label, spoken, stepNote } from "../model/words"
 import { drag, icon, iconButton, make } from "./make"
+import { here } from "./starts"
 
 export interface StageView {
   readonly workflowId: string
   readonly form: WorkflowForm
   readonly mode: Mode
   readonly run: WorkflowRun | undefined
+  readonly starts: WorkflowStarts | undefined
 }
 
 export interface StageParts {
@@ -82,6 +86,7 @@ interface Camera {
 
 interface Drawn {
   readonly element: HTMLElement
+  readonly picture: HTMLElement
   readonly name: HTMLElement
   readonly note: HTMLElement
   half: Point
@@ -505,7 +510,7 @@ export function openStage(parts: StageParts) {
         bringIn(stepId)
     })
     world.append(element)
-    return { element, name, note, half: [80, 24], ports: "" }
+    return { element, picture, name, note, half: [80, 24], ports: "" }
   }
 
   const setPorts = (node: Drawn, step: WorkflowStep) => {
@@ -547,7 +552,7 @@ export function openStage(parts: StageParts) {
 
   const setNodes = () => {
     if (!view) return
-    const { form, run, mode } = view
+    const { form, run, mode, starts } = view
     for (const [stepId, { element }] of drawn) {
       if (stepOf(form, stepId)) continue
       element.remove()
@@ -564,15 +569,24 @@ export function openStage(parts: StageParts) {
         drawn.set(step.stepId, node)
       }
       const seen = mode === "watch" ? seenStep(run, step.stepId) : undefined
-      const { element, name, note } = node
-      if (writing !== step.stepId) name.textContent = label(step)
-      note.textContent = stepNote(step, seen)
+      const { element, picture, name, note } = node
+      const itself =
+        step.kind === "start" && starts ? startsMark(starts, here()) : undefined
+      if (writing !== step.stepId) name.textContent = itself?.name ?? label(step)
+      if (step.kind === "start" && element.classList.contains("timed") !== !!itself) {
+        element.classList.toggle("timed", itself !== undefined)
+        picture.replaceChildren(icon(itself === undefined ? "start" : "clock"))
+      }
+      note.textContent = itself?.note ?? stepNote(step, seen)
       element.dataset.standing = mode === "watch" ? (seen?.standing ?? "none") : "none"
       element.classList.toggle("away", hidden === step.stepId)
       element.style.setProperty("--c", paint(placeOf(step.stepId).x))
       setPlace(element, onWorld(placeOf(step.stepId)))
       setPorts(node, step)
-      element.setAttribute("aria-label", spoken(step, seen))
+      element.setAttribute(
+        "aria-label",
+        spoken(step, seen, starts && itself && startsWords(starts, here())),
+      )
       for (const port of Array.from(
         element.querySelectorAll<HTMLElement>("[data-exit]"),
       )) {

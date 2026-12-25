@@ -1,9 +1,14 @@
 use nessa_contract_work::shapes::{
     WorkflowForm as Form, WorkflowInvalidDetails, WorkflowLink, WorkflowPlace,
-    WorkflowProblem as Problem, WorkflowStep, WorkflowStepKind as Kind, WorkflowWay,
+    WorkflowProblem as Problem, WorkflowStarts, WorkflowStep, WorkflowStepKind as Kind,
+    WorkflowWay,
 };
+use nessa_session_view::domain::ConversationId;
 use nessa_workflows::{
-    application::{DoesForm, LinkForm, NotAWorkflow, PlaceForm, StepForm, WayForm, WorkflowForm},
+    application::{
+        DoesForm, LinkForm, NoTime, NotAWorkflow, PlaceForm, StartsForm, StepForm, WayForm,
+        WorkflowForm,
+    },
     domain::workflow::{Malformed, StepId, Workflow},
 };
 
@@ -11,7 +16,41 @@ fn invalid(problem: Problem, step_id: Option<String>) -> WorkflowInvalidDetails 
     WorkflowInvalidDetails { problem, step_id }
 }
 
+pub(super) fn no_time(why: NoTime) -> WorkflowInvalidDetails {
+    let problem = match why {
+        NoTime::NotATime => Problem::NotATime,
+        NoTime::TooOften => Problem::TooOften,
+    };
+    invalid(problem, None)
+}
+
+pub(super) fn starts_read(starts: WorkflowStarts) -> Result<StartsForm, WorkflowInvalidDetails> {
+    match (starts.at_ms, starts.cron, starts.time_zone) {
+        (Some(at), None, None) => Ok(StartsForm::At(at)),
+        (None, Some(cron), Some(zone)) => Ok(StartsForm::Every { cron, zone }),
+        _ => Err(no_time(NoTime::NotATime)),
+    }
+}
+
+pub(super) fn starts(form: StartsForm) -> WorkflowStarts {
+    let (at_ms, cron, time_zone) = match form {
+        StartsForm::At(at) => (Some(at), None, None),
+        StartsForm::Every { cron, zone } => (None, Some(cron), Some(zone)),
+    };
+    WorkflowStarts {
+        at_ms,
+        cron,
+        time_zone,
+    }
+}
+
 fn does(step: &mut WorkflowStep) -> Option<DoesForm> {
+    let session = step.session_id.take();
+    let is_a_session = |id: &String| ConversationId::new(id).is_ok();
+    if !session.as_ref().is_none_or(is_a_session) {
+        return None;
+    }
+    let names_a_session = session.is_some();
     let (text, code) = (step.text.take(), step.code.take());
     let words = || text.clone().unwrap_or_default();
     let script = || code.clone().unwrap_or_default();
@@ -19,14 +58,19 @@ fn does(step: &mut WorkflowStep) -> Option<DoesForm> {
         Kind::Start => (DoesForm::Start, false, false),
         Kind::Stop => (DoesForm::Stop, false, false),
         Kind::Script => (DoesForm::Script { code: script() }, false, true),
-        Kind::Agent => (DoesForm::Agent { asked: words() }, true, false),
+        Kind::Agent => {
+            let asked = words();
+            (DoesForm::Agent { asked, session }, true, false)
+        }
         Kind::Ask => (DoesForm::Ask { question: words() }, true, false),
         Kind::If => {
             let (words, code) = (words(), script());
             (DoesForm::If { words, code }, true, true)
         }
     };
-    let belongs = (takes_text || text.is_none()) && (takes_code || code.is_none());
+    let belongs = (takes_text || text.is_none())
+        && (takes_code || code.is_none())
+        && (!names_a_session || step.kind == Kind::Agent);
     belongs.then_some(does)
 }
 
@@ -59,13 +103,14 @@ pub(super) fn read(form: Form) -> Result<Workflow, WorkflowInvalidDetails> {
     });
     let form = WorkflowForm {
         name: form.name,
+        starts: form.starts.map(starts_read).transpose()?,
         steps: steps.collect::<Result<_, _>>()?,
         links: links.collect(),
     };
     Workflow::try_from(form).map_err(why)
 }
 
-fn why(refused: NotAWorkflow) -> WorkflowInvalidDetails {
+pub(super) fn why(refused: NotAWorkflow) -> WorkflowInvalidDetails {
     let at = |step: StepId| Some(step.as_str().to_owned());
     let (problem, step) = match refused {
         NotAWorkflow::TooLarge => (Problem::TooLarge, None),
@@ -84,6 +129,7 @@ fn why(refused: NotAWorkflow) -> WorkflowInvalidDetails {
             Malformed::WrongWay(step) => (Problem::WrongWay, at(step)),
             Malformed::LeadsToTheStart(step) => (Problem::LeadsToStart, at(step)),
             Malformed::GoesOnAfterTheStop(step) => (Problem::GoesOnAfterStop, at(step)),
+            Malformed::StartsTooLong => (Problem::NotATime, None),
             Malformed::Circle(step) => (Problem::Circle, at(step)),
         },
     };
@@ -93,11 +139,15 @@ fn why(refused: NotAWorkflow) -> WorkflowInvalidDetails {
 pub(super) fn shown(workflow: &Workflow) -> Form {
     let form = WorkflowForm::from(workflow);
     let steps = form.steps.into_iter().map(|step| {
+        let mut session_id = None;
         let (kind, text, code) = match step.does {
             DoesForm::Start => (Kind::Start, None, None),
             DoesForm::Stop => (Kind::Stop, None, None),
             DoesForm::Script { code } => (Kind::Script, None, Some(code)),
-            DoesForm::Agent { asked } => (Kind::Agent, Some(asked), None),
+            DoesForm::Agent { asked, session } => {
+                session_id = session;
+                (Kind::Agent, Some(asked), None)
+            }
             DoesForm::Ask { question } => (Kind::Ask, Some(question), None),
             DoesForm::If { words, code } => (Kind::If, Some(words), Some(code)),
         };
@@ -107,6 +157,7 @@ pub(super) fn shown(workflow: &Workflow) -> Form {
             kind,
             text,
             code,
+            session_id,
             place: step.place.map(|at| WorkflowPlace {
                 x: at.x.into(),
                 y: at.y.into(),
@@ -123,6 +174,7 @@ pub(super) fn shown(workflow: &Workflow) -> Form {
     });
     Form {
         name: form.name,
+        starts: form.starts.map(starts),
         steps: steps.collect(),
         links: links.collect(),
     }

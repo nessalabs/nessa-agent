@@ -66,13 +66,22 @@ function leadIn(form: WorkflowForm, step: WorkflowStep): string {
   return link.when === "yes" ? `If ${said(from)}, ` : "If not, "
 }
 
-export function sentences(form: WorkflowForm): readonly (readonly Part[])[] {
+export function sentences(
+  form: WorkflowForm,
+  itself?: string,
+): readonly (readonly Part[])[] {
   return inOrder(form).flatMap((stepId) => {
     const step = stepOf(form, stepId)
     if (!step) return []
     if (step.kind === "start")
       return [
-        [{ text: "When " }, { text: "you press Run", stepId }, { text: ", begin here." }],
+        itself === undefined
+          ? [
+              { text: "When " },
+              { text: "you press Run", stepId },
+              { text: ", begin here." },
+            ]
+          : [{ text: itself, stepId }, { text: ", begin here." }],
       ]
     const does = step.kind === "if" ? "check if " : ""
     const end = step.kind === "ask" ? "" : "."
@@ -195,8 +204,12 @@ const doing: Readonly<Record<WorkflowRunStep["standing"], string>> = {
   cut_off: "stopped",
 }
 
-export function spoken(step: WorkflowStep, seen: WorkflowRunStep | undefined): string {
-  return seen ? `${label(step)}, ${doing[seen.standing]}` : label(step)
+export function spoken(
+  step: WorkflowStep,
+  seen: WorkflowRunStep | undefined,
+  name = label(step),
+): string {
+  return seen ? `${name}, ${doing[seen.standing]}` : name
 }
 
 export function gaveWords(json: string | undefined): string {
@@ -260,6 +273,8 @@ export function writingWords({ standing, said }: Writing): string {
 
 const refusals: Readonly<Record<string, string>> = {
   not_allowed: "Workflows isn't allowed to do this. Turn it on in Settings › Plugins.",
+  workflow_session_refused:
+    "A step asks in a chat that Workflows can't write in. Undo this, or ask for it in that chat.",
   workflow_not_found: "This workflow was deleted.",
   workflow_run_not_found: "This run was deleted.",
   workflow_invalid:

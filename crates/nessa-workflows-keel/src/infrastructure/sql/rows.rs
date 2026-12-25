@@ -3,9 +3,10 @@ use serde_json::Value;
 
 use super::database::unavailable;
 use nessa_workflows::{
-    application::{EventKind, KeptRun, RunHead, StoreProblem, WorkflowForm},
+    application::{EventKind, Keep, KeptRun, RunHead, StoreProblem, WorkflowForm},
     domain::{
         life::{End, Life, Standing},
+        schedule::{Off, Schedule},
         workflow::{StepId, Workflow},
         Owner, RunId, WorkflowId,
     },
@@ -13,7 +14,8 @@ use nessa_workflows::{
 
 pub const RUN_COLUMNS: &str =
     "id, organization, person, workflow, revision, standing, tries, begun_by, begun_at_ms, \
-                               ended_at_ms, body, input";
+                               ended_at_ms, body, input, due_ms";
+pub const SCHEDULE_COLUMNS: &str = "next_ms, failed, off";
 
 pub fn unreadable(what: &str) -> StoreProblem {
     unavailable(format!("the saved {what} can't be read"))
@@ -65,6 +67,9 @@ pub fn event_name(kind: EventKind) -> &'static str {
         EventKind::StopAsked => "stop_asked",
         EventKind::TriedAgain => "tried_again",
         EventKind::Ended => "ended",
+        EventKind::PassedOver => "passed_over",
+        EventKind::SwitchedOff => "switched_off",
+        EventKind::Retired => "retired",
     }
 }
 
@@ -77,8 +82,71 @@ pub fn event_kind(name: &str) -> Result<EventKind, StoreProblem> {
         "stop_asked" => EventKind::StopAsked,
         "tried_again" => EventKind::TriedAgain,
         "ended" => EventKind::Ended,
+        "passed_over" => EventKind::PassedOver,
+        "switched_off" => EventKind::SwitchedOff,
+        "retired" => EventKind::Retired,
         _ => return Err(unreadable("event")),
     })
+}
+
+pub fn keep_name(keep: Keep) -> &'static str {
+    match keep {
+        Keep::Kept => "kept",
+        Keep::UntilDone => "until_done",
+        Keep::Leaving => "leaving",
+    }
+}
+
+pub fn keep(name: &str) -> Result<Keep, StoreProblem> {
+    Ok(match name {
+        "kept" => Keep::Kept,
+        "until_done" => Keep::UntilDone,
+        "leaving" => Keep::Leaving,
+        _ => return Err(unreadable("workflow")),
+    })
+}
+
+pub fn off_name(off: Off) -> &'static str {
+    match off {
+        Off::NotAllowed => "not_allowed",
+        Off::Unfinished => "unfinished",
+        Off::Failing => "failing",
+        Off::DailyLimit => "daily_limit",
+    }
+}
+
+pub struct ScheduleRow {
+    next: Option<i64>,
+    failed: u8,
+    off: Option<String>,
+}
+
+pub fn schedule_row(row: &Row<'_>, at: usize) -> rusqlite::Result<ScheduleRow> {
+    Ok(ScheduleRow {
+        next: row.get(at)?,
+        failed: row.get(at + 1)?,
+        off: row.get(at + 2)?,
+    })
+}
+
+impl ScheduleRow {
+    pub fn kept(self) -> Result<Schedule, StoreProblem> {
+        if let Some(off) = self.off {
+            return Ok(Schedule::Off(match off.as_str() {
+                "not_allowed" => Off::NotAllowed,
+                "unfinished" => Off::Unfinished,
+                "failing" => Off::Failing,
+                "daily_limit" => Off::DailyLimit,
+                _ => return Err(unreadable("schedule")),
+            }));
+        }
+        let next = self.next.map(u64::try_from).transpose();
+        let next = next.map_err(unavailable)?;
+        Ok(next.map_or(Schedule::Idle, |next| Schedule::Armed {
+            next,
+            failed: self.failed,
+        }))
+    }
 }
 
 pub fn body(workflow: &Workflow) -> Result<String, StoreProblem> {
@@ -114,6 +182,7 @@ pub struct RunRow {
     ended_at_ms: Option<i64>,
     body: String,
     input: String,
+    due_ms: Option<i64>,
 }
 
 pub fn run_row(row: &Row<'_>) -> rusqlite::Result<RunRow> {
@@ -132,6 +201,7 @@ pub fn run_row(row: &Row<'_>) -> rusqlite::Result<RunRow> {
         ended_at_ms: row.get(9)?,
         body: row.get(10)?,
         input: row.get(11)?,
+        due_ms: row.get(12)?,
     })
 }
 
@@ -148,6 +218,7 @@ impl RunRow {
             life: life(&self.standing, self.tries)?,
             begun_by: self.begun_by,
             begun_at_ms: self.begun_at_ms,
+            due_ms: self.due_ms.and_then(|at| u64::try_from(at).ok()),
             ended_at_ms: self.ended_at_ms.and_then(|at| u64::try_from(at).ok()),
         })
     }
@@ -158,12 +229,14 @@ pub fn run_head(row: &Row<'_>) -> rusqlite::Result<Result<RunHead, StoreProblem>
     let begun_by = row.get(3)?;
     let begun_at_ms = unsigned(row, 4)?;
     let ended_at_ms: Option<i64> = row.get(5)?;
+    let due_ms: Option<i64> = row.get(6)?;
     Ok(run_id(id).and_then(|id| {
         Ok(RunHead {
             id,
             life: life(&standing, tries)?,
             begun_by,
             begun_at_ms,
+            due_ms: due_ms.and_then(|at| u64::try_from(at).ok()),
             ended_at_ms: ended_at_ms.and_then(|at| u64::try_from(at).ok()),
         })
     }))

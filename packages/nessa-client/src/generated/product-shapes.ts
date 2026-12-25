@@ -805,6 +805,8 @@ export type ProductShapeName =
   | "WorkflowRunSummary"
   | "WorkflowRunsGetStepResult"
   | "WorkflowRunsListResult"
+  | "WorkflowScheduleOff"
+  | "WorkflowStarts"
   | "WorkflowStep"
   | "WorkflowStepFailure"
   | "WorkflowStepKind"
@@ -2880,7 +2882,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   WorkOwner:
     '{"type":["object"],"additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"type":["string"],"enum":["person","group"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   WorkflowForm:
-    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":80},"steps":{"type":["array"],"maxItems":64,"items":{"$ref":"WorkflowStep"}},"links":{"type":["array"],"maxItems":192,"items":{"$ref":"WorkflowLink"}}},"required":["name","steps","links"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":80},"steps":{"type":["array"],"maxItems":64,"items":{"$ref":"WorkflowStep"}},"links":{"type":["array"],"maxItems":192,"items":{"$ref":"WorkflowLink"}},"starts":{"$ref":"WorkflowStarts"}},"required":["name","steps","links"]}',
   WorkflowGap:
     '{"type":["object"],"additionalProperties":false,"properties":{"stepId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"missing":{"$ref":"WorkflowMissing"}},"required":["stepId","missing"]}',
   WorkflowLink:
@@ -2890,19 +2892,23 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   WorkflowPlace:
     '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":-32768,"maximum":32767},"y":{"type":["integer"],"minimum":-32768,"maximum":32767}},"required":["x","y"]}',
   WorkflowRun:
-    '{"type":["object"],"additionalProperties":false,"properties":{"runId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"standing":{"$ref":"WorkflowRunStanding"},"tries":{"type":["integer"],"minimum":1,"maximum":4294967295},"startedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"endedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"steps":{"type":["array"],"maxItems":64,"items":{"$ref":"WorkflowRunStep"}}},"required":["runId","workflowId","revision","standing","tries","startedAtMs","steps"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"runId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"standing":{"$ref":"WorkflowRunStanding"},"tries":{"type":["integer"],"minimum":1,"maximum":4294967295},"startedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"dueAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"endedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"steps":{"type":["array"],"maxItems":64,"items":{"$ref":"WorkflowRunStep"}}},"required":["runId","workflowId","revision","standing","tries","startedAtMs","steps"]}',
   WorkflowRunStanding:
     '{"type":["string"],"enum":["running","stopping","done","failed","stopped"]}',
   WorkflowRunStep:
     '{"type":["object"],"additionalProperties":false,"properties":{"stepId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"standing":{"$ref":"WorkflowStepStanding"},"way":{"$ref":"WorkflowWay"},"gave":{"type":["string"],"maxLength":240},"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"failure":{"$ref":"WorkflowStepFailure"},"reason":{"type":["string"],"maxLength":400}},"required":["stepId","standing"]}',
   WorkflowRunSummary:
-    '{"type":["object"],"additionalProperties":false,"properties":{"runId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"standing":{"$ref":"WorkflowRunStanding"},"tries":{"type":["integer"],"minimum":1,"maximum":4294967295},"startedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"endedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["runId","standing","tries","startedAtMs"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"runId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"standing":{"$ref":"WorkflowRunStanding"},"tries":{"type":["integer"],"minimum":1,"maximum":4294967295},"startedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"dueAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"endedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["runId","standing","tries","startedAtMs"]}',
   WorkflowRunsGetStepResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"json":{"type":["string"],"minLength":1,"maxLength":16384,"x-utf8MaxBytes":16384}},"required":[]}',
   WorkflowRunsListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":50,"items":{"$ref":"WorkflowRunSummary"}},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  WorkflowScheduleOff:
+    '{"type":["string"],"enum":["not_allowed","unfinished","failing","daily_limit"]}',
+  WorkflowStarts:
+    '{"type":["object"],"additionalProperties":false,"properties":{"atMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"cron":{"type":["string"],"minLength":1,"maxLength":128},"timeZone":{"type":["string"],"minLength":1,"maxLength":64}},"required":[]}',
   WorkflowStep:
-    '{"type":["object"],"additionalProperties":false,"properties":{"stepId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":["string"],"minLength":1,"maxLength":80},"kind":{"$ref":"WorkflowStepKind"},"text":{"type":["string"],"maxLength":16384},"code":{"type":["string"],"maxLength":16384},"place":{"$ref":"WorkflowPlace"}},"required":["stepId","name","kind"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"stepId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":["string"],"minLength":1,"maxLength":80},"kind":{"$ref":"WorkflowStepKind"},"text":{"type":["string"],"maxLength":16384},"code":{"type":["string"],"maxLength":16384},"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"place":{"$ref":"WorkflowPlace"}},"required":["stepId","name","kind"]}',
   WorkflowStepFailure:
     '{"type":["string"],"enum":["script_threw","script_too_slow","script_too_big","not_json","not_yes_or_no","gave_too_much","scripts_unavailable","agent_unavailable","agent_failed","broken"]}',
   WorkflowStepKind:
@@ -2910,10 +2916,10 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   WorkflowStepStanding:
     '{"type":["string"],"enum":["next","now","asking","done","passed_by","failed","cut_off"]}',
   WorkflowSummary:
-    '{"type":["object"],"additionalProperties":false,"properties":{"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":["string"]},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"changedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["workflowId","name","revision","changedAtMs"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":["string"]},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"changedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"starts":{"$ref":"WorkflowStarts"},"nextAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"off":{"$ref":"WorkflowScheduleOff"}},"required":["workflowId","name","revision","changedAtMs"]}',
   WorkflowWay: '{"type":["string"],"enum":["yes","no"]}',
   WorkflowsGetResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"form":{"$ref":"WorkflowForm"},"gaps":{"maxItems":256,"type":["array"],"items":{"$ref":"WorkflowGap"}}},"required":["workflowId","revision","form","gaps"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"workflowId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"form":{"$ref":"WorkflowForm"},"gaps":{"maxItems":256,"type":["array"],"items":{"$ref":"WorkflowGap"}},"nextAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"off":{"$ref":"WorkflowScheduleOff"}},"required":["workflowId","revision","form","gaps"]}',
   WorkflowsListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"WorkflowSummary"}},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
   WorkflowsRunScriptResult:
