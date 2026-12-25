@@ -30,6 +30,12 @@ const tauriSeam = {
           name: "@tauri-apps/api",
           message: "Talk to the host through src/host/window.ts.",
         },
+        {
+          name: "@nessa-ui/react/reply-markdown",
+          importNames: ["ReplyMarkdown"],
+          message:
+            "Draw Markdown with AgentMarkdown (src/conversation/ui/agent-markdown.tsx): it asks no site for a picture until it is pressed.",
+        },
       ],
       patterns: [
         {
@@ -239,6 +245,15 @@ export default tseslint.config(
     files: ["src/host/window.ts"],
     rules: {
       "no-restricted-imports": "off",
+    },
+  },
+  {
+    files: ["src/conversation/ui/agent-markdown.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: tauriSeam["no-restricted-imports"][1].patterns },
+      ],
     },
   },
   {

@@ -4,6 +4,7 @@ import { MessageMarkdown } from "@nessa-ui/react/message-markdown"
 import { Button } from "@nessa-ui/react/button"
 import type { MessageContent } from "../model"
 import { pastedTextLabel } from "./composer-content"
+import { offlineMarkdown } from "./agent-markdown"
 import { MessageImages } from "./message-images"
 
 type MarkdownNode = {
@@ -126,6 +127,7 @@ export function MessageContentView({
           className="text-inherit [&_p]:whitespace-pre-wrap [&_a]:text-inherit [&_blockquote]:text-inherit [&_th]:text-foreground [&_code]:text-foreground"
           remarkPlugins={[document.plugin]}
           components={{
+            ...offlineMarkdown,
             span: ({ node, children, ...props }) => {
               const token = node?.properties["data-paste-slot"]
               const text =

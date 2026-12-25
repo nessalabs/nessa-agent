@@ -37,6 +37,7 @@ import {
   waitsOnPerson,
   textContent,
   toEditor,
+  offlineMarkdown,
 } from "../../conversation"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
 import { PanelOwnerAsk } from "./owner-ask"
@@ -641,7 +642,10 @@ export function App({
                         <SheetAction>Done</SheetAction>
                       </SheetHeader>
                       <SheetBody>
-                        <PastedMarkdown className="select-text min-w-0 [&_p]:whitespace-pre-wrap">
+                        <PastedMarkdown
+                          components={offlineMarkdown}
+                          className="select-text min-w-0 [&_p]:whitespace-pre-wrap"
+                        >
                           {viewedPaste.text}
                         </PastedMarkdown>
                       </SheetBody>

@@ -40,6 +40,7 @@ export { ConversationQueue } from "./ui/conversation-queue"
 export { ConversationList } from "./ui/conversation-list"
 export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
+export { AgentMarkdown, offlineMarkdown } from "./ui/agent-markdown"
 export { UsageLimitCard } from "./ui/usage-limit-card"
 // A decision an agent asked the person: the panel's and the desktop window's card.
 export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"

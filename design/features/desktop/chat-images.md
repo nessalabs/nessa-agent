@@ -30,6 +30,10 @@ Sources:
   Required scenarios: published-picture-opens-its-version
 - **CHATIMG-004**: The workspace store keeps a pasted image's bytes while the image view shows them, even after the conversation takes the message, lets them go when the view closes, and refuses to open bytes nothing names any more.
   Required scenarios: pasted-image-survives-hold, stale-tile-refused
+- **CHATIMG-005**: Text an agent or another person wrote cannot make the window ask a web address for a picture. A Markdown image on another host is drawn as a button with its description and that host, and only pressing it asks for the picture, without a referrer; the press covers that one address. One that will not load says so and can be pressed again. A picture on the window's own address is drawn at once. This holds for every place that draws Markdown (chats, a turn's work, sent messages, tasks, GitHub comments, decisions, artifact merges); a lint rule keeps each of them on the one component, `AgentMarkdown`.
+- **CHATIMG-006**: No icon of a site is asked for because a text or a tool step names the site. A web link in Markdown carries a plain globe, and a step on a web page shows the site's icon only when the browser view already holds it.
+
+A picture's address, or a host name, can carry what the agent has read, so asking for either sends it out with nobody having chosen to. The window's page policy lets pictures come from any `https:` address and does not stop this. Diagrams are not covered yet: Mermaid itself asks for a picture that a diagram names, which has to be refused in Nessa UI's `MermaidDiagram`.
 
 ## Plan
 
@@ -56,4 +60,6 @@ transcript styles now give both buttons the artifact chip's states.
 - `src/conversation/ui/message-images.test.tsx` (CHATIMG-002, CHATIMG-003).
 - `src/desktop/workspace/ui/transcript/message-attachments.test.tsx` (CHATIMG-002 held and pasted, through the store).
 - `src/desktop/workspace/application/usecases/draft-images.test.ts` (CHATIMG-004).
+- `src/conversation/ui/agent-markdown.test.tsx`, `src/desktop/workspace/ui/transcript/remote-images.test.tsx` (CHATIMG-005, CHATIMG-006).
+- `src/desktop/workspace/adapters/favicon-site-icon.test.tsx` (CHATIMG-006 for a step).
 - `verification/eval/desktop/stories/chat-image-open.ts`, `verification/eval/desktop/stories/chat-image-published.ts`.
