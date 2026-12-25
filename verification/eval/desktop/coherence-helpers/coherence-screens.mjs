@@ -3414,6 +3414,7 @@ export const screens = [
     open: openIssuesLibrary,
     sources: [
       ...librarySources,
+      "src/desktop/issues/ui/project-page.",
       "src/desktop/issues/ui/issues-sidebar.tsx",
       "src/desktop/issues/ui/issue-glyphs.tsx",
     ],
