@@ -12,16 +12,16 @@ use std::sync::Arc;
 /// Construction checks nothing: the host has already verified both.
 ///
 /// A check attached with [`Self::with_after_save`] is not part of that
-/// identity. [`Agent::steer`](crate::agent_execution::agents::Agent::steer)
+/// identity. [`Agent::steer`](crate::handles::Agent::steer)
 /// calls it after the input is durable and before the turn is injected into
 /// the provider or queued for a later boundary. Dropping the submitter
-/// without that call drops the check. [`Agent::enqueue`](crate::agent_execution::agents::Agent::enqueue)
+/// without that call drops the check. [`Agent::send`](crate::handles::Agent::send)
 /// does not call it.
 ///
 /// A notice attached with [`Self::when_admitted`] is not part of that
 /// identity either. A fresh queue admission calls it once, while the
 /// scheduler lock is still held, before the runner is started. A recovered
-/// retry does not call it. [`Agent::steer`](crate::agent_execution::agents::Agent::steer)
+/// retry does not call it. [`Agent::steer`](crate::handles::Agent::steer)
 /// does not call it.
 #[derive(Clone)]
 pub struct Submitter {
@@ -35,7 +35,7 @@ pub struct Submitter {
     /// record and compared on retry like the initiation. `None` unless set
     /// with [`Self::with_host_facts`].
     pub host_facts: Option<HostTurnFacts>,
-    /// Host check run by [`Agent::steer`](crate::agent_execution::agents::Agent::steer)
+    /// Host check run by [`Agent::steer`](crate::handles::Agent::steer)
     /// after the save and before injection. Absent for a turn the host does
     /// not re-check. Not compared on retry.
     pub(crate) after_save: Option<Arc<dyn AfterSaveCheck>>,
@@ -95,7 +95,7 @@ impl Submitter {
     /// Require the preset of the configuration that accepts this input.
     /// Native steering uses the active invocation's configured provider; after
     /// a NextTurn model change this can differ from
-    /// [`Agent::approval_mode`](crate::agent_execution::agents::Agent::approval_mode).
+    /// [`Settings::approval_mode`](crate::handles::Settings::approval_mode).
     /// A new queued invocation uses the current configured provider instead.
     /// A mismatch returns
     /// [`AgentError::ApprovalModeChanged`](crate::agent_execution::agents::AgentError::ApprovalModeChanged).
@@ -112,7 +112,7 @@ impl Submitter {
     ///
     /// Replaces a notice already attached. The call happens on the admission
     /// task, still holding the scheduler lock, before
-    /// [`Agent::enqueue`](crate::agent_execution::agents::Agent::enqueue)
+    /// [`Agent::send`](crate::handles::Agent::send)
     /// starts the runner, so a reader cannot observe the turn's reply before
     /// the notice has returned. A recovered retry does not call it. The notice
     /// is not part of retry identity.

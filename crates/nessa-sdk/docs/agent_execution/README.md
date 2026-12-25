@@ -13,7 +13,7 @@ one runner, which only the engine can name, and these guides use its names:
 | `AgentBuilder::open`, `Agent::open(AgentParts)` | `prepared`: load the session, no provider I/O |
 | `start`, `start_after` | `authorize_attachment`, then `start_attachment` |
 | `send` | `enqueue_with_notes` |
-| `steer` | `steer` when a turn runs that can take it, else `enqueue_steering` |
+| `steer` | `steer` when the agent can take a message in, else `enqueue_steering` |
 | `Turn::next` | the turn's own feed of saved observations |
 | `Turn::stop` | `stop_turn`: a saved `StopAsked`, then a withdrawal or a cancel |
 | `queue().list`, `reorder`, `remove` | `queued_messages`, `reorder_queued`, `remove_queued` |

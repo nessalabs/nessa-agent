@@ -54,10 +54,10 @@ pub use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 pub mod agents {
     pub use nessa_agent_engine::agent_execution::agents::{
         ended_turns, finished_turn_ids, owed_turn_ids, resumed_request, resumed_turn_id,
-        AgentError, AgentExit, AgentFuture, AgentStartupContext, AgentStartupPhase,
-        AgentStartupStep, AttachmentFailureCode, AttachmentPhase, Close, OwnedCleanupScope,
-        OwnedLifetime, Phase, ProviderDiagnostic, Stage, UsageLimit, UsageLimitKind,
-        UsageLimitProvider, UsageLimitRecovery,
+        AccountPlan, AgentError, AgentExit, AgentFuture, AgentStartupContext, AgentStartupPhase,
+        AgentStartupStep, AttachmentFailureCode, AttachmentPhase, Close, EndedTurns,
+        OwnedCleanupScope, OwnedLifetime, Phase, ProviderDiagnostic, Stage, UsageLimit,
+        UsageLimitKind, UsageLimitProvider, UsageLimitRecovery,
     };
 }
 
@@ -118,10 +118,10 @@ pub mod hooks {
 /// For a host: what an agent's program may reach while it runs.
 pub mod leases {
     pub use nessa_agent_domain::agent_execution::leases::{
-        AgentWork, CleanupDecision, CommandRefusal, CommandTerms, CommandWork, EndDecision,
-        EnvironmentRef, Lease, LeaseCleanup, LeaseDeadline, LeaseEndCause, LeaseError, LeaseGrants,
-        LeaseId, LeasePhase, LeaseRefusal, LeaseRevision, LeaseTerms, LeaseWork, PeerEnvironment,
-        SandboxProfile, SandboxProfiles, SshDestination,
+        AgentWork, CleanupDecision, CommandExit, CommandOutput, CommandRefusal, CommandTerms,
+        CommandWork, EndDecision, EnvironmentRef, Lease, LeaseCleanup, LeaseDeadline,
+        LeaseEndCause, LeaseError, LeaseGrants, LeaseId, LeasePhase, LeaseRefusal, LeaseRevision,
+        LeaseTerms, LeaseWork, PeerEnvironment, SandboxProfile, SandboxProfiles, SshDestination,
     };
 }
 
@@ -176,6 +176,7 @@ pub mod models {
         },
     };
     pub use nessa_agent_ports::{
+        dto::EffectiveCapabilitiesDto,
         dto::{
             ImageInputLimitsDto, KnowledgeCutoffDto, ModalitiesDto, ModelMetadataDto, ReasoningDto,
         },
@@ -274,17 +275,18 @@ pub mod sessions {
         ArtifactValueError, CancellationDecision, ChangeWatchError, ChangeWatchState,
         CommittedChangeWatch, CommittedCompleteness, CommittedEvent, CommittedEventCursor,
         CommittedEventData, CommittedEventPage, CommittedEventReader, CommittedFreshness,
-        CommittedGap, CommittedGapReason, CommittedSession, CommittedStatus, CommittedTranscript,
-        CommittedViewState, CurrentLease, CurrentLeaseState, DeclineDecision,
+        CommittedGap, CommittedGapReason, CommittedHandoff, CommittedSession, CommittedStatus,
+        CommittedTranscript, CommittedViewState, CurrentLease, CurrentLeaseState, DeclineDecision,
         EnvironmentFetchRefusal, EnvironmentPath, EventFuture, EventRead, EventReadError,
         EventReadLimits, EventStart, FetchOutcome, FetchRefusalReason, HandoffId, HandoffIntent,
         HandoffKind, HandoffRecord, HostMark, HostTurnOutcome, InvocationCancellationEvent,
         InvocationRecord, InvocationSchedulingEvent, LeaseCommit, LeaseRecord, LeaseRecordError,
         LeaseWrite, LeaseWriteRefusal, MessageCommitClock, MessageCommitSleep, NoteCandidates,
-        NoteDelivery, NoteId, NoteRecord, NoteRecordError, NoteRequest, NoteRetirement,
-        NoteRetirementReason, NoteState, NoteText, NoteWithdrawal, PlanRecord, PlanRecordError,
-        PlanSteps, PublishedFile, QueueHistoryRecord, RuntimeMessageCommitClock, SessionChange,
-        SessionLoad, SessionLoadState, SessionManager, SessionSaveBackend, SessionSaveGeneration,
+        NoteDelivery, NoteId, NoteIdentity, NoteRecord, NoteRecordError, NoteRequest,
+        NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, NoteText,
+        NoteValueError, NoteWithdrawal, PlanRecord, PlanRecordError, PlanSteps, PlanValueError,
+        PublishedFile, QueueHistoryRecord, RuntimeMessageCommitClock, SessionChange, SessionLoad,
+        SessionLoadState, SessionManager, SessionSaveBackend, SessionSaveGeneration,
         SessionSaveReceipt, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
         ShownArtifacts, SteeringFailure, StorageError, StorageFuture, StorageShutdownFailure,
         StreamIncarnation, SubmissionAcknowledgement, SubmissionEffect, TurnOutcomeError,

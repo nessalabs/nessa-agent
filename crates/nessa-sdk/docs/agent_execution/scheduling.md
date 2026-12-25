@@ -175,11 +175,8 @@ poll leaves it waiting, so none of them depends on the order in which the
 runtime polls tasks. Slot hand-over rests on Tokio's `Mutex` granting waiters
 in the order they called `lock`.
 
-Tests in the table are named from the crate's test roots. The unit tests are
-`application::agent_execution::agents::scheduling::tests` in the library. The
-integration test is
-`application::agent_execution::agents::review_regressions::scheduled_panics` in
-the `application` test binary.
+Tests in the table are named from the engine crate's own tests, under
+`application::agent_execution::agents` and its `review_regressions`.
 
 | Runner reaches | Scheduler, read under its lock | Runner does | Test |
 | --- | --- | --- | --- |
@@ -200,7 +197,7 @@ Preselection stopped work and automatic attachment recovery release the runner's
 empty slot before their independently owned receipt settlement. A different live
 invocation retains its own slot.
 
-Tests below are in the public `application` test binary, under
+Tests below are in the engine crate's own tests, under
 `application::agent_execution::agents::review_regressions::receipt_readiness`.
 
 | Original receipt reaches | Required owner ordering before notification | What the lifecycle answers then | Public regression |

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
+import { posix } from "node:path"
 import test from "node:test"
 
 import { READ_BY_RUST, documentationOnly } from "./documentation-only.mjs"
@@ -19,52 +20,25 @@ test("a change confined to Markdown skips the compile-heavy jobs", () => {
   assert.equal(documentationOnly(["crates/nessa-sdk/docs/claude-acp.md"]), true)
 })
 
-/**
- * A crate's README sits beside its source and is the file most likely to be
- * mistaken for code — `#![doc = include_str!("../README.md")]` is a common
- * enough pattern that the answer here is a fact about this repository rather
- * than about Rust. `documentation-only.mjs` records why it holds; the check
- * below is what notices when it stops holding.
- */
-test("no crate embeds a Markdown file, which is what makes Markdown inert", () => {
-  const sources = execFileSync(
-    "git",
-    ["ls-files", "crates/*.rs", "src-tauri/*.rs", "*.rs"],
-    { cwd: new URL("..", import.meta.url), encoding: "utf8" },
-  )
-    .split("\n")
-    .filter((path) => path.endsWith(".rs"))
-  const embedding = sources.filter((path) => {
-    const text = readFileSync(new URL(`../${path}`, import.meta.url), "utf8")
-    return (
-      /include_str!\s*\(\s*"[^"]*\.md"/.test(text) || /doc\s*=\s*include_str/.test(text)
-    )
-  })
-  assert.deepEqual(
-    embedding,
-    [],
-    "a crate now compiles a Markdown file in, so Markdown is no longer inert:\n" +
-      "  teach scripts/documentation-only.mjs to stop skipping on it.",
-  )
-})
-
-/**
- * A test can also open a document at run time and compare it: the server's
- * limits test reads `docs/limits.md` through a path it spells in a literal.
- * Such a file is code to CI. This finds every tracked Markdown path a Rust
- * literal ends in and holds the exceptions list equal to it.
- */
 test("every Markdown file a Rust source names is code, and no other", () => {
   const cwd = new URL("..", import.meta.url)
   const listed = (pattern) =>
     execFileSync("git", ["ls-files", pattern], { cwd, encoding: "utf8" })
       .split("\n")
       .filter((path) => path.length > 0)
-  const rust = listed("*.rs")
-    .map((path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8"))
-    .join("\n")
+  const sources = listed("*.rs").map((path) => [
+    path,
+    readFileSync(new URL(`../${path}`, import.meta.url), "utf8"),
+  ])
+  const rust = sources.map(([, text]) => text).join("\n")
+  const embedded = sources.flatMap(([path, text]) =>
+    [...text.matchAll(/include_str!\s*\(\s*"([^"]*\.md)"/g)].map(([, file]) =>
+      posix.join(posix.dirname(path), file),
+    ),
+  )
   const named = listed("*.md").filter(
-    (path) => path.includes("/") && rust.includes(`/${path}"`),
+    (path) =>
+      embedded.includes(path) || (path.includes("/") && rust.includes(`/${path}"`)),
   )
   assert.deepEqual(named.toSorted(), [...READ_BY_RUST].toSorted())
   for (const path of READ_BY_RUST) assert.equal(documentationOnly([path]), false, path)

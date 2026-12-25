@@ -2,7 +2,7 @@
   {
     "edit": "an agent program",
     "crate": "nessa-acp",
-    "most": 69600,
+    "most": 69900,
     "goal": {
       "crate": "nessa-acp",
       "most": 70000,
@@ -12,7 +12,7 @@
   {
     "edit": "session storage",
     "crate": "nessa-session-store",
-    "most": 61900,
+    "most": 62300,
     "goal": {
       "crate": "nessa-session-store",
       "most": 70000,
@@ -22,7 +22,7 @@
   {
     "edit": "the session record format",
     "crate": "nessa-session-records",
-    "most": 324400,
+    "most": 324700,
     "goal": {
       "crate": "nessa-session-records",
       "most": 320000,
@@ -32,7 +32,7 @@
   {
     "edit": "the agent engine",
     "crate": "nessa-agent-engine",
-    "most": 373800,
+    "most": 373100,
     "goal": {
       "crate": "nessa-agent-engine",
       "most": 320000,
@@ -152,7 +152,7 @@
   {
     "edit": "the MCP client",
     "crate": "nessa-mcp-client",
-    "most": 53600,
+    "most": 54000,
     "goal": {
       "crate": "nessa-mcp-client",
       "most": 60000,

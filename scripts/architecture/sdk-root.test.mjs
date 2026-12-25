@@ -91,3 +91,25 @@ test("[EMBED-011|test|written-out] the root writes out every name it offers", ()
     assert.match(sdkRootFailures([[SDK_ROOT, use]])[0], /write each name out/, use)
   assert.deepEqual(sdkRootFailures([[SDK_ROOT, `${ROOT}use adapters::*;`]]), [])
 })
+
+test("[EMBED-011|test|no-whole-module] the root offers no module of another crate whole", () => {
+  const files = [["crates/nessa-agent-domain/src/agent_execution/prompts/mod.rs", ""]]
+  for (const use of [
+    "pub use nessa_agent_domain::agent_execution::prompts;",
+    "pub use nessa_agent_domain::agent_execution::prompts as words;",
+    "pub use nessa_agent_domain::agent_execution::{self};",
+    "pub use nessa_agent_domain;",
+  ])
+    assert.match(
+      sdkRootFailures([[SDK_ROOT, use], ...files])[0] ?? "",
+      /write each name out/,
+      use,
+    )
+  assert.deepEqual(
+    sdkRootFailures([
+      [SDK_ROOT, "pub use nessa_acp::{binding, vendors};"],
+      ["crates/nessa-acp/src/vendors/mod.rs", ""],
+    ]),
+    [],
+  )
+})

@@ -740,7 +740,7 @@ impl SessionManager {
     /// save as Agent preparation. Existing provider identity, context and queue
     /// are preserved: no provider is restored, opened or dispatched. `provider`
     /// supplies the initial identity only for a conversation with no history.
-    /// A later `Agent::prepare` still checks its selected provider normally.
+    /// A later `Agent::open` still checks its selected provider normally.
     ///
     /// The manager retains its exclusive storage lease. Preparation flushes
     /// retained decisions through their existing save owner before reloading
@@ -1765,10 +1765,10 @@ impl SessionManager {
     /// other fact is: [`LeaseCommit::saved`] says which.
     ///
     /// Only a prepared manager records: before [`Self::prepare_for_lease_record`] or
-    /// [`Agent::prepare`] has loaded the conversation this is
+    /// [`Agent::open`] has loaded the conversation this is
     /// [`LeaseRecordError::NotLoaded`].
     ///
-    /// [`Agent::prepare`]: crate::agent_execution::agents::Agent::prepare
+    /// [`Agent::open`]: crate::handles::Agent::open
     pub async fn record_lease<T>(
         &self,
         decide: impl FnOnce(Option<&CurrentLease>) -> (Vec<LeaseRecord>, T),
@@ -1882,12 +1882,12 @@ impl SessionManager {
     /// retained for the next save: [`NoteRecordError::Storage`].
     ///
     /// # Errors
-    /// [`NoteRecordError::NotLoaded`] before [`Self::prepare_for_lease_record`] or [`Agent::prepare`] has loaded
+    /// [`NoteRecordError::NotLoaded`] before [`Self::prepare_for_lease_record`] or [`Agent::open`] has loaded
     /// the conversation; [`NoteRecordError::Conflict`],
     /// [`NoteRecordError::Full`] or [`NoteRecordError::RateLimited`] when
     /// refused; [`NoteRecordError::Storage`] when retained but not saved.
     ///
-    /// [`Agent::prepare`]: crate::agent_execution::agents::Agent::prepare
+    /// [`Agent::open`]: crate::handles::Agent::open
     pub async fn record_note(&self, request: NoteRequest) -> Result<NoteRecord, NoteRecordError> {
         let mut evidence = self.evidence.lock().await;
         // Read under the lock: a note that waited for it is accepted when it

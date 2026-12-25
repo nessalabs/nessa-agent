@@ -144,8 +144,8 @@ say so first. Each default has a builder method. A host such as nessa-server set
   Required scenarios: a-host-names-its-own-requests, a-host-sees-a-review-before-people-are-told
 - **EMBED-036**: A host can make something ready before the program starts. `start_after(ready)` puts the agent in `Starting` at once, so messages are taken and a second start joins, and the program starts when `ready` has ended. A close ends the wait, and so does dropping the last handle, and then no program starts.
   Required scenarios: a-start-waits-for-what-the-host-makes-ready, a-close-ends-a-start-that-waits, a-start-that-waits-ends-when-nobody-holds-its-agent
-- **EMBED-011**: Every name nessa-sdk offers is written out in `crates/nessa-sdk/src/lib.rs`, which is the list a reviewer reads. Each one has a description, or its crate does not compile, and a program needs no other Nessa crate to use it.
-  Required scenarios: written-out
+- **EMBED-011**: Every name nessa-sdk offers is written out in `crates/nessa-sdk/src/lib.rs`, which is the list a reviewer reads. Each one has a description, or its crate does not compile. The modules `binding`, `sessions` and `vendors` of nessa-acp are offered whole, for a host that makes its own provider; no other module may be. A program that uses the names at the root needs no other Nessa crate.
+  Required scenarios: written-out, no-whole-module
 - **EMBED-012**: nessa-server names what it uses through nessa-sdk, and none of the crates behind it.
   Required scenarios: server-names
 - **EMBED-013**: Whether a failed turn is owed, holds back a resume, or hit a usage limit is the same answer for every error a session can have saved, as it was before nessa-agent-core decided it.

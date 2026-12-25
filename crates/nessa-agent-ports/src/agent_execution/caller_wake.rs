@@ -31,37 +31,37 @@ pub enum CallerWaiter {
     /// `ProviderOpenControl::wait` for a provider opening this session, if
     /// the request names one.
     ProviderOpenStop(Option<SessionId>),
-    /// `Agent::queued_ids` on this session's Agent.
+    /// `Agent::queue`'s list on this session's Agent.
     QueuedIds(SessionId),
-    /// `Agent::set_approval_mode` on this session's Agent.
+    /// `Settings::set_approval_mode` on this session's Agent.
     ApprovalModeChange(SessionId),
     /// `SessionManager::snapshot` for this session.
     CommittedSnapshot(SessionId),
     /// `AttachmentWait::wait` for this attachment generation.
     Attachment { generation: u64 },
-    /// `Agent::enqueue` or `Agent::enqueue_steering` of this input.
+    /// `Agent::send` or `Agent::steer`, waiting in the queue, of this input.
     Admission(ExecutionId),
     /// `Agent::steer` of this input.
     Steering(ExecutionId),
-    /// `Agent::reorder_queued` on this session's Agent.
+    /// `Queue::reorder` on this session's Agent.
     QueueReorder(SessionId),
-    /// `Agent::remove_queued` of this input.
+    /// `Queue::remove` of this input.
     QueueRemoval(ExecutionId),
     /// `Agent::close` of this session's Agent.
     Close(SessionId),
     /// Historical decline receipt, including its original durable decision.
     Decline(SessionId),
-    /// `Agent::set_effort_level` on this session's Agent.
+    /// `Settings::set_effort` on this session's Agent.
     EffortLevelChange(SessionId),
-    /// `Agent::set_model` on this session.
+    /// `Settings::set_model` on this session.
     ModelChange(SessionId),
-    /// `Agent::answer_permission` on this session's Agent.
+    /// `Reviews::choose` on this session's Agent.
     PermissionAnswer(SessionId),
-    /// `Agent::cancel_permission` on this session's Agent.
+    /// `Reviews::withdraw` on this session's Agent.
     PermissionCancellation(SessionId),
-    /// `Agent::cancel_turn` of this input.
+    /// `Turn::stop` of this input.
     TurnCancel(ExecutionId),
-    /// `Agent::answer_question` on this session's Agent.
+    /// `Reviews::answer` on this session's Agent.
     QuestionAnswer(SessionId),
 }
 

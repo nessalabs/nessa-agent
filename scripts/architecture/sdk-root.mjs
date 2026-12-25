@@ -37,11 +37,27 @@ function offeredBy(root, files) {
 const isOffered = (path, offered) =>
   offered.some((offer) => path === offer || path.startsWith(`${offer}::`))
 
-const openEnded = (root) =>
-  (withoutRustCommentsAndStrings(root).match(/\bpub\s+use\s[^;]*\*[^;]*;/g) ?? []).map(
-    (use) =>
-      `${SDK_ROOT}: \`${use.replaceAll(/\s+/g, " ")}\` offers whatever is there; write each name out`,
+const WHOLE = new Set(["nessa_acp::binding", "nessa_acp::sessions", "nessa_acp::vendors"])
+
+const isModule = (path, files) => {
+  const [crate, ...rest] = path.split("::")
+  const place = `crates/${crate.replaceAll("_", "-")}/src/${rest.join("/")}`
+  return files.some(([file]) => file === `${place}.rs` || file.startsWith(`${place}/`))
+}
+
+function openEnded(root, files) {
+  const code = withoutRustCommentsAndStrings(root)
+  const globs = code.match(/\bpub\s+use\s[^;]*\*[^;]*;/g) ?? []
+  const modules = publicUses(root).filter(
+    (path) =>
+      path.endsWith("::self") ||
+      !path.includes("::") ||
+      (isModule(path, files) && !WHOLE.has(path)),
   )
+  return [...globs.map((use) => use.replaceAll(/\s+/g, " ")), ...modules].map(
+    (use) => `${SDK_ROOT}: \`${use}\` offers whatever is there; write each name out`,
+  )
+}
 
 export function sdkRootFailures(files) {
   const root = files.find(([path]) => path === SDK_ROOT)
@@ -62,5 +78,5 @@ export function sdkRootFailures(files) {
           `${path}: uses ${name}, which nessa-sdk's root doesn't offer; add it to its topic in ${SDK_ROOT}, or name less`,
       )
   })
-  return [...openEnded(root[1]), ...named]
+  return [...openEnded(root[1], files), ...named]
 }

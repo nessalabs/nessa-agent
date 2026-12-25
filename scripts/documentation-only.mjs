@@ -15,10 +15,6 @@
  * Markdown qualifies because, with the exceptions in `READ_BY_RUST`, nothing in
  * this repository reads it:
  *
- *   - No `include_str!` names a `.md` file, so no Rust crate embeds one and no
- *     doc test runs out of one. `cargo doc -p nessa-sdk -D warnings` compiles
- *     doc comments in `.rs` sources; `crates/nessa-sdk/docs/*.md` reaches it
- *     only if something includes it, and nothing does.
  *   - A Rust test may open a Markdown file at run time and compare it, as
  *     `nessa-gateway`'s limits test does with `docs/limits.md`. Each such file
  *     is listed in `READ_BY_RUST`, and a change to it is code.
@@ -57,7 +53,11 @@ export function inertPath(path) {
  * Markdown files a Rust test reads at run time, by repository path. The test
  * beside this file holds the list equal to what the Rust sources name.
  */
-export const READ_BY_RUST = new Set(["docs/limits.md"])
+export const READ_BY_RUST = new Set([
+  "crates/nessa-gateway-work/src/workflows/tools.md",
+  "docs/guides/embed-an-agent.md",
+  "docs/limits.md",
+])
 
 /**
  * Whether every changed path is inert.

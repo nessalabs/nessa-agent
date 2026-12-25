@@ -10,7 +10,7 @@
 | Withdraw waiting input | No provider effect is needed for locally pending input. | `queue().remove` retains withdrawal evidence; active/injected input cannot be unsent. |
 | Cancel a turn | `session/cancel` interrupts ongoing work. | `Turn::stop` sends it, and the session goes on. A shutdown sends it too. |
 | Close an active session | Capability-gated `session/close` cancels work and releases that session's resources. | `Agent::close` cancels SDK waiting inputs with attribution and performs local binding shutdown: it sends `session/cancel`, then tears down the owned process. It does not send `session/close`. |
-| Load / resume a session | Capability-gated `session/load` restores context and replays history; `session/resume` restores context without replay. | The next message automatically resumes a closed context through `session/resume`; unsupported resume or missing history is an error. `AgentProvider::open(None)` explicitly creates a new context at the adapter boundary. |
+| Load / resume a session | Capability-gated `session/load` restores context and replays history; `session/resume` restores context without replay. | After a failure inside, the next message resumes the context through `session/resume`. An agent that was closed stays closed, and the next `open` of its session resumes it; unsupported resume or missing history is an error. `AgentProvider::open(None)` explicitly creates a new context at the adapter boundary. |
 | Delete a session | Remove stored session data/history according to the provider's deletion contract. | No deletion operation is implemented. Closing does not request history deletion. |
 
 `ExecutionSession::is_closed()` means this particular live session has permanently
@@ -331,7 +331,7 @@ completion and abort the process on a multi-thread runtime. A task whose
 one level down: its own panic is stored and dropped inside that catch, so a
 payload that panics twice when dropped escapes it.
 
-Tests are in the public `application` test binary, under
+Tests are in the engine crate's own tests, under
 `application::agent_execution::agents::review_regressions::caller_wakers`.
 Each one runs its journey first with a waker that does not panic, except the
 two multi-thread child processes: their clean passes are the sibling tests
@@ -807,10 +807,7 @@ failure; a later flush can publish that already-observed receipt without another
 audit delivery. No audit delivery is inferred from older untracked NotResumed
 history, and no provider/tool work is replayed.
 
-`AgentCloseReport::after_retry` joins an actual later observation from the same
-cleanup owner. Its resource observation supersedes earlier uncertainty while
-independent audit, scheduling and completion failures remain observable. The
-value itself releases no Agent resources. In particular, remote physical End
+A report releases no Agent resources. In particular, remote physical End
 must be reconciled through that SDK owner; Unconfirmed can still contain an
 unattempted executable-use guard. Public report projections are not release
 acknowledgements. SDK close/suspend also joins already-prepared decline receipts;

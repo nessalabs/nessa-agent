@@ -137,7 +137,7 @@ pub(crate) fn validate_saved_resumption(
 }
 
 /// Exact saved turns whose work is owed when no local execution owns it.
-/// This is the historical counterpart of `Agent::owed_turns`, sharing its
+/// This is the historical counterpart of `Recovery::list`, sharing its
 /// supersession rules. It grants no permission or instruction to resume. An
 /// exhausted chain remains owed until the host declines it; a running final
 /// attempt is therefore still an exact Stop target. A turn that only lacks its
@@ -174,7 +174,7 @@ pub fn ended_turns(snapshot: &SessionSnapshot) -> EndedTurns {
 }
 
 /// Those of [`owed_turn_ids`] that had ended and do not go on: only their result
-/// or ending is still to be saved (`Agent::settle_finished_turns`).
+/// or ending is still to be saved (`Recovery::settle`).
 pub fn finished_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
     owed_ids(snapshot, |owing| owing == Owing::Finish)
 }

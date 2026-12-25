@@ -49,7 +49,7 @@ What a program needs to run an agent is at the root: `AgentBuilder`, `Claude`,
 of its own, like our server. Each joins what the crates behind nessa-sdk say about
 it, so you never need to know which of them holds a name. Everything our own crates
 use from those crates is offered here, and each name is written out, so nothing becomes public by
-accident: `node scripts/check-architecture.mjs` refuses a `*` in [src/lib.rs](src/lib.rs), and a name that
+accident: `node scripts/check-architecture.mjs` refuses a `*` in [src/lib.rs](src/lib.rs) and a whole module other than the three under `acp`, and a name that
 our crates use and it lacks. A public name without a description does not compile.
 
 ## Cargo features
@@ -157,7 +157,8 @@ piped directly to a JSON reader.
 It needs no credentials and performs no provider requests.
 
 Host composition opens its selected file and calls
-`models::load_catalog(reader)` once at startup. Pass the
+`models::load_catalog(reader, agents)` once at startup, where `agents` is the `AgentRegistry`
+of the `nessa-types` crate beside this one. Pass the
 resulting `models::ModelCatalog` by ownership or `Arc` to
 consumers. Applications can import typed DTOs with `ModelCatalog::from_metadata`, or inject
 a validated domain `model_metadata::aggregates::Catalog` into `ModelCatalog::new`. All construction paths
@@ -309,7 +310,7 @@ bounded JSON and provider field checks.
   Outcome-scoped cleanup debt and panic supervision are implemented by the
   [owned-settlement table](../../docs/adr/todo/329-subagents.md#owned-settlement-and-supervision-625-646-649).
   Production gateway child composition remains separate work. `sessions` has
-  automatic snapshot management and `hooks` the typed callbacks registered on Agent.
+  automatic snapshot management and `hooks` the port a host implements to watch a turn.
 - `nessa-agent-ports/src/agent_execution/`: `agents` has the errors, `providers`
   injected execution ports, `sessions` the storage and streaming commit clock ports
   and the rules saved history keeps,

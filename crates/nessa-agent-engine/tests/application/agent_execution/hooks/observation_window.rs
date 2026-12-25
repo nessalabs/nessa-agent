@@ -1164,6 +1164,10 @@ async fn close_session_is_a_policy_refusal() {
         fixture.closes.lock().unwrap().as_slice(),
         [SessionCloseRequest::PolicyRefusal]
     );
+    assert_ne!(
+        fixture.agent.attachment_status().phase(),
+        nessa_agent_engine::agent_execution::agents::AttachmentPhase::Attached
+    );
 }
 
 #[tokio::test]

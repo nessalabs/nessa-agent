@@ -435,7 +435,6 @@ async fn automatic_stop_keeps_its_first_cause_when_explicit_close_overtakes_evid
             let closer = closer.clone();
             async move { agent.close(closer).await }
         });
-        // The waiting receipt settles only after explicit close has started and
         assert_eq!(
             timeout(Duration::from_secs(2), queued.wait())
                 .await

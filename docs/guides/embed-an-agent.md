@@ -183,8 +183,9 @@ you decide about each: `resume` or `decline`. A resumed agent is told that it wa
 looks at what is done already. A real program also reads the events of a resumed turn, because it may
 ask for permission again.
 
-One program at a time holds a session. Opening it a second time fails with `StartFault::Store` and
-`StorageError::Busy`.
+One program at a time holds the records folder; a second one gets `StorageError::Busy` from
+`initialize()`. Within a program, a session has one agent at a time, and opening it a second time fails
+with `StartFault::Store(StorageError::Busy)`.
 
 How you close decides what is owed:
 
@@ -218,7 +219,9 @@ its own, and each says what it is about:
 - a rule that refuses tool calls: `hooks::InvocationHook`, given to `AgentParts`
 - an agent program of your own: `providers::AgentProvider`, given to `AgentParts`
 
-`AgentBuilder` is a short way to fill `AgentParts`. `Agent::open(AgentParts { … })` takes all of them.
+`AgentBuilder` is a short way to fill `AgentParts` and covers only the first two. For the others, make the
+provider yourself, for Claude an `acp::binding::AcpBinding`, and call `Agent::open(AgentParts { … })`. A
+few of the names for this take types of the `nessa-types` crate, which is in the same repository.
 
 ```rust
 use nessa_sdk::hooks::{
@@ -253,7 +256,7 @@ Every public name is described in the crate's own documentation, which you read 
 cargo doc -p nessa-sdk --no-deps --open
 ```
 
-The whole list of names is [one file](../../crates/nessa-sdk/src/lib.rs). What a reader of the code
+The list of names is [one file](../../crates/nessa-sdk/src/lib.rs). What a reader of the code
 needs, such as what is saved when, is in the
 [execution guides](../../crates/nessa-sdk/docs/agent_execution/README.md), and the rules the API keeps
 are in [its plan](../../design/features/agents/agent-api.md).

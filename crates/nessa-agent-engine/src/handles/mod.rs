@@ -11,7 +11,7 @@
 //!              └──close───▶ CloseReport
 //! ```
 //! The handles add no state machine: each call is one call of
-//! [`agent_execution::agents::Agent`](crate::agent_execution::agents::Agent),
+//! the `Agent` in [`agent_execution::agents`](crate::agent_execution::agents),
 //! which decides everything. What they add is a name for each step, an error
 //! type for each operation, and events that belong to one turn.
 #![deny(missing_docs)]

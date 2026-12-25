@@ -1055,12 +1055,6 @@ async fn an_admission_while_no_runner_is_running_starts_one() {
     );
 }
 
-// Row six by removal, and the waiting half of row two (its selection is the
-// integration test's). While a direct invocation holds the slot, the runner
-// passes the pre-check and waits for it. Removing the input empties the queue
-// under it. When the slot is released the runner owns it until it is polled,
-// so a direct `invoke` in that window is Busy; once the runner has seen the
-// empty queue it exits and releases the slot.
 #[tokio::test]
 async fn a_runner_whose_queue_empties_while_it_waits_releases_the_slot_and_stops() {
     let audit = Arc::new(PausingSettlementAudit {
@@ -1211,9 +1205,6 @@ async fn a_runner_settles_a_stopped_owner_that_is_no_longer_queued() {
     agent.inner.lifecycle.complete_stop(&attempt).await;
 }
 
-// Row six, by close. While a direct invocation holds the slot, the runner
-// passes the pre-check and waits for it. Close then settles the queued input
-// and waits for the slot behind the runner. When the slot is released the
 #[tokio::test]
 async fn close_while_a_runner_waits_leaves_it_nothing_to_run_and_both_finish() {
     let audit = Arc::new(PausingSettlementAudit {
