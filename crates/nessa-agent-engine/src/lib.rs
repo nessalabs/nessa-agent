@@ -22,3 +22,10 @@ pub mod handles;
 #[doc(hidden)]
 pub use nessa_agent_ports::bounded_json;
 pub use nessa_agent_ports::{clock, dto, host_context, model_catalog, model_metadata_json};
+
+#[cfg(test)]
+#[path = "../tests/application/mod.rs"]
+mod application;
+#[cfg(test)]
+#[path = "../../../scripts/rust-test-support/subprocess.rs"]
+mod subprocess;
