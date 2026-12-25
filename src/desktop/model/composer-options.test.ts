@@ -4,6 +4,7 @@ import {
   defaultComposerModel,
   groupByProvider,
   providerLabel,
+  startLevelsFor,
   thinkingLevelsFor,
   offeredLevelIndex,
   levelRank,
@@ -23,7 +24,13 @@ function model(
     provider,
     modelId,
     displayName: modelId,
-    reasoning: effortLevels === null ? null : { effortLevels },
+    reasoning:
+      effortLevels === null
+        ? null
+        : {
+            effortLevels,
+            startLevels: effortLevels.filter((level) => level !== "none"),
+          },
     fastMode: false,
     maxContextWindowTokens: 200_000,
   }
@@ -93,6 +100,17 @@ describe("thinkingLevelsFor", () => {
     ])
     expect(levels.every((level) => level.description.length > 0)).toBe(true)
     expect(levels.some((level) => level.utmost)).toBe(false)
+  })
+
+  it("starts only at the levels the gateway says a chat can start at", () => {
+    const published = model("x", "y", ["none", "low", "high"])
+    const started = {
+      ...published,
+      reasoning: { effortLevels: ["none", "low", "high"], startLevels: ["high"] },
+    }
+    expect(values(startLevelsFor(started))).toEqual(["high"])
+    expect(startLevelsFor(model("x", "y", null))).toEqual([])
+    expect(startLevelsFor(undefined)).toEqual([])
   })
 
   it("marks only a level published past Max as Ultra, the utmost", () => {

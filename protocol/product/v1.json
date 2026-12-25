@@ -13577,6 +13577,18 @@
           "maxItems": 16,
           "description": "Reasoning effort levels the model catalogue verified, lowest first; empty when it has none. A session may offer fewer, as its agent advertises."
         },
+        "startLevels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "x-utf8MaxBytes": 32,
+            "description": "A reasoning effort level a conversation can start at."
+          },
+          "maxItems": 16,
+          "description": "The effort levels a new conversation can start at, lowest first: those of effortLevels that an agent offers when it opens."
+        },
         "fastMode": {
           "type": "boolean",
           "description": "Whether the model offers a fast mode."
@@ -13590,6 +13602,7 @@
         "imageInput",
         "approvalModes",
         "effortLevels",
+        "startLevels",
         "fastMode"
       ]
     },

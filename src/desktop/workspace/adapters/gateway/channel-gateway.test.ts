@@ -38,6 +38,7 @@ const runnable = (modelId: string) => ({
   reasoning: false,
   imageInput: false,
   effortLevels: [],
+  startLevels: [],
   fastMode: false,
   approvalModes: [],
 })

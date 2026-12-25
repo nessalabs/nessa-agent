@@ -26,6 +26,7 @@ describe("nativeHooksGateway", () => {
                 reasoning: false,
                 imageInput: false,
                 effortLevels: [],
+                startLevels: [],
                 fastMode: false,
                 approvalModes: [{ id: "ask", name: "Ask", description: "Asks first" }],
               },

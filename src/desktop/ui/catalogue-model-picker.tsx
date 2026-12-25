@@ -13,7 +13,7 @@ import {
   listedModel,
   offeredLevelIndex,
   shortModelName,
-  startsAt,
+  startLevelsFor,
   thinkingLevelsFor,
   type ComposerModel,
 } from "../model/composer-options"
@@ -71,6 +71,7 @@ function ProviderGlyph({ id, label }: { id: string; label: string }) {
 function levelPickerGroups(
   models: readonly ComposerModel[],
   mocked: ReadonlySet<string>,
+  levelsOf = thinkingLevelsFor,
 ): ModelLevelPickerGroup[] {
   return groupByProvider(models).map((provider) => {
     const agent = agentForProvider(provider.id)
@@ -88,7 +89,7 @@ function levelPickerGroups(
         shortLabel: mock
           ? `Mock ${shortModelName(model, models)}`
           : shortModelName(model, models),
-        levels: thinkingLevelsFor(model).map((level) => ({
+        levels: levelsOf(model).map((level) => ({
           value: level.value,
           label: level.label,
           ...(level.value === "none" ? { unlit: true } : {}),
@@ -191,11 +192,11 @@ function catalogueGroups(
   mocked: ReadonlySet<string>,
   levelled: boolean,
 ): ModelLevelPickerGroup[] {
-  return levelPickerGroups(models, mocked).map((group) => ({
+  const groups = levelPickerGroups(models, mocked, startLevelsFor)
+  if (levelled) return groups
+  return groups.map((group) => ({
     ...group,
-    models: group.models.map(({ levels, ...model }) =>
-      levelled ? { ...model, levels: levels?.filter(startsAt) ?? [] } : model,
-    ),
+    models: group.models.map(({ levels: _levels, ...model }) => model),
   }))
 }
 
@@ -230,9 +231,7 @@ export function CatalogueModelPicker({
     if (!levelled) return undefined
     if (level === null && value?.provider === providerId && value.modelId === modelId)
       return undefined
-    const levels = thinkingLevelsFor(listedModel(models, providerId, modelId)).filter(
-      startsAt,
-    )
+    const levels = startLevelsFor(listedModel(models, providerId, modelId))
     return levels[offeredLevelIndex(levels, level ?? defaultThinkingLevel)]?.value
   }
   return (

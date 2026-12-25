@@ -23,6 +23,7 @@ const model = {
   reasoning: false,
   imageInput: false,
   effortLevels: [],
+  startLevels: [],
   fastMode: false,
   approvalModes: [{ id: "ask" as const, name: "Ask", description: "Asks first" }],
 }

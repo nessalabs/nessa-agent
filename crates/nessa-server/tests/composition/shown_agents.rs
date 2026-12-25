@@ -133,6 +133,7 @@ fn option(agent: &str, model: &str) -> serde_json::Value {
             "imageInput": false,
             "approvalModes": [mode("ask"), mode("full")],
             "effortLevels": ["none", "medium", "high"],
+            "startLevels": ["medium", "high"],
             "fastMode": false
         }]
     })

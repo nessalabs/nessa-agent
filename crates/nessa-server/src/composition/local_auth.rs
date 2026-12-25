@@ -126,6 +126,8 @@ use nessa_sdk::session_storage::{InMemoryStorage, SqliteOwnershipStore};
 use nessa_sdk::subagents::{
     LiveCapacity, OwnershipCoordinator, OwnershipDependencies, OwnershipStore,
 };
+#[cfg(unix)]
+use nessa_sdk::EffortLevel;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_sync::replication::domain::Id as RecordId;
@@ -3215,6 +3217,11 @@ impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsLis
                     })
                     .map(|model| {
                         let modes = super::agent::offered_modes(agent, snapshot, &model.model_id);
+                        let effort_levels = model
+                            .reasoning
+                            .as_ref()
+                            .map(|reasoning| reasoning.effort_levels.clone())
+                            .unwrap_or_default();
                         AgentModelOption {
                             model_id: model.model_id.clone(),
                             display_name: model.display_name.clone(),
@@ -3227,11 +3234,15 @@ impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsLis
                             )
                             .is_some(),
                             approval_modes: modes.into_iter().map(wire_mode_choice).collect(),
-                            effort_levels: model
-                                .reasoning
-                                .as_ref()
-                                .map(|reasoning| reasoning.effort_levels.clone())
-                                .unwrap_or_default(),
+                            start_levels: effort_levels
+                                .iter()
+                                .filter(|level| {
+                                    EffortLevel::new((*level).clone())
+                                        .is_ok_and(|level| level.starts())
+                                })
+                                .cloned()
+                                .collect(),
+                            effort_levels,
                             fast_mode: model.fast_mode,
                         }
                     })

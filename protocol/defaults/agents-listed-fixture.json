@@ -12,6 +12,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": false
         },
         {
@@ -22,6 +23,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         },
         {
@@ -32,6 +34,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         },
         {
@@ -42,6 +45,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": false
         },
         {
@@ -52,6 +56,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         }
       ],
@@ -69,6 +74,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         },
         {
@@ -79,6 +85,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         },
         {
@@ -89,6 +96,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         },
         {
@@ -99,6 +107,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         },
         {
@@ -109,6 +118,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         }
       ],
@@ -126,6 +136,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         },
         {
@@ -136,6 +147,7 @@
           "imageInput": false,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         },
         {
@@ -146,6 +158,7 @@
           "imageInput": false,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         },
         {
@@ -156,6 +169,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         }
       ],
@@ -173,6 +187,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         },
         {
@@ -183,6 +198,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         },
         {
@@ -193,6 +209,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         }
       ],
@@ -210,6 +227,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh"],
+          "startLevels": ["low", "medium", "high", "xhigh"],
           "fastMode": false
         },
         {
@@ -220,6 +238,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high"],
+          "startLevels": ["low", "medium", "high"],
           "fastMode": false
         },
         {
@@ -230,6 +249,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh"],
+          "startLevels": ["low", "medium", "high", "xhigh"],
           "fastMode": false
         }
       ],

@@ -1,6 +1,6 @@
 -- Channels (`ChannelStore`), and which conversation is in which. A channel
--- is owned by a person or a group in one organization. A file at an older
--- version is not upgraded: the gateway starts its conversations again.
+-- is owned by a person or a group in one organization. A file older than
+-- the upgrade steps reach makes the gateway start its conversations again.
 CREATE TABLE channels (
     channel TEXT PRIMARY KEY NOT NULL,
     organization_id TEXT NOT NULL,

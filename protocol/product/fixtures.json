@@ -439,6 +439,7 @@
               }
             ],
             "effortLevels": ["low", "medium", "high"],
+            "startLevels": ["low", "medium", "high"],
             "fastMode": false
           }
         ]

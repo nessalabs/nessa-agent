@@ -1376,6 +1376,13 @@ fn spec_agent_031_agents_list_offers_only_what_the_snapshot_lists() {
         .collect();
     assert_eq!(names, ["claude", "codex"]);
     assert_eq!(both.default_agent, "claude");
+    let terra = both.items[1]
+        .models
+        .iter()
+        .find(|model| model.model_id == "gpt-5.6-terra")
+        .unwrap();
+    assert_eq!(terra.effort_levels[..2], ["none", "low"]);
+    assert_eq!(terra.start_levels, terra.effort_levels[1..]);
     let retired = listed(
         &config,
         &configured,

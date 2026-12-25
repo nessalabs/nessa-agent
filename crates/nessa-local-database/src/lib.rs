@@ -113,6 +113,9 @@ impl Schema {
     pub fn version(&self) -> u32 {
         self.version
     }
+    pub fn upgrades(&self, found: i64) -> bool {
+        self.upgrades_from(found).is_some()
+    }
     /// The steps from `found` on, when some step starts there.
     fn upgrades_from(&self, found: i64) -> Option<&'static [Upgrade]> {
         let first = self

@@ -126,10 +126,9 @@ fn startable_agent(
                         })
                         .collect(),
                     efforts: model
-                        .effort_levels
+                        .start_levels
                         .iter()
                         .filter_map(|level| EffortLevel::new(level.clone()).ok())
-                        .filter(EffortLevel::starts)
                         .collect(),
                 })
             })

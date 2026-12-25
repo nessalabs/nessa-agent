@@ -10,7 +10,7 @@ export interface ComposerModel {
   modelId: string
   displayName: string
   /** `null` for a model that does not reason; its levels, provider's order, where it does. */
-  reasoning: { effortLevels: readonly string[] } | null
+  reasoning: { effortLevels: readonly string[]; startLevels: readonly string[] } | null
   /** Whether the provider publishes a fast mode for the model. */
   fastMode: boolean
   maxContextWindowTokens: number
@@ -115,7 +115,12 @@ const levelWords: readonly { name: string; label: string; description: string }[
 
 export const defaultThinkingLevel = "medium"
 
-export const startsAt = ({ value }: { readonly value: string }) => value !== "none"
+export function startLevelsFor(
+  model: ComposerModel | undefined,
+): readonly ThinkingLevel[] {
+  const starts = model?.reasoning?.startLevels ?? []
+  return thinkingLevelsFor(model).filter(({ value }) => starts.includes(value))
+}
 
 /**
  * The levels a model accepts, least first: exactly those its catalogue entry

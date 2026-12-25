@@ -5146,6 +5146,8 @@ export interface AgentModelOption {
   approvalModes: ApprovalModeChoice[]
   /** Reasoning effort levels the model catalogue verified, lowest first; empty when it has none. A session may offer fewer, as its agent advertises. */
   effortLevels: string[]
+  /** The effort levels a new conversation can start at, lowest first: those of effortLevels that an agent offers when it opens. */
+  startLevels: string[]
   /** Whether the model offers a fast mode. */
   fastMode: boolean
 }
