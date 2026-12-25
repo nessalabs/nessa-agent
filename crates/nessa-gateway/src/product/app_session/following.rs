@@ -1,6 +1,8 @@
+use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ScopedAppSession};
 use nessa_auth::domain::OwnerRef;
 use nessa_contract_work::methods::names::ISSUES_FOLLOW;
+use nessa_contract_work::shapes::IssueErrorCode;
 use nessa_gateway_follows::{NotRead, Refusal};
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::protocol::RequestFrame;
@@ -57,12 +59,10 @@ impl AppAsk {
     ) -> Result<AuthenticatedSession, NotRead> {
         match self.asked(state).await {
             Ok(()) => Ok(self.identity().clone()),
-            Err(Stopped::Refused(code) | Stopped::Denied(code)) => {
-                Err(NotRead::Refused(Refusal {
-                    code,
-                    details: None,
-                }))
-            }
+            Err(Stopped::Refused(code) | Stopped::Denied(code)) => Err(NotRead::Refused(Refusal {
+                code,
+                details: None,
+            })),
             Err(Stopped::SessionEnds(_)) => Err(NotRead::Again(None)),
         }
     }
@@ -72,8 +72,40 @@ impl AppAsk {
         let asking = Asking::read(state, &self.session, &mut frame, self.right).await;
         asking
             .admit(state, &self.session, &self.frame.method)
-            .await
+            .await?;
+        if self.frame.method == ISSUES_FOLLOW
+            && plugins_board(state, &self.session).await?.owner != self.frame.params["owner"]
+        {
+            return Err(Stopped::Denied(SharedRefusal::NotAllowed.code()));
+        }
+        Ok(())
     }
+}
+
+struct Board {
+    owner: Value,
+    project: String,
+}
+
+async fn plugins_board(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+) -> Result<Board, Stopped> {
+    let project = own_project(state, session).await;
+    let owner = plugins_owner(state, project.as_deref())
+        .await
+        .map_err(|code| match code {
+            IssueErrorCode::Unavailable => Stopped::SessionEnds(AccessError::Unavailable),
+            _ => Stopped::Denied(code.as_str()),
+        })?;
+    let (kind, id) = match owner.subject() {
+        OwnerRef::Person(person) => ("person", person.as_str()),
+        OwnerRef::Group(group) => ("group", group.as_str()),
+    };
+    Ok(Board {
+        owner: json!({ "kind": kind, "id": id }),
+        project: project.unwrap_or_default(),
+    })
 }
 
 async fn on_the_plugins_board(
@@ -81,20 +113,13 @@ async fn on_the_plugins_board(
     session: &ScopedAppSession,
     frame: &mut RequestFrame,
 ) -> Result<(), Stopped> {
-    let own = own_project(state, session).await;
-    let owner = plugins_owner(state, own.as_deref())
-        .await
-        .map_err(|code| Stopped::Denied(code.as_str()))?;
+    let board = plugins_board(state, session).await?;
     let Value::Object(params) = &mut frame.params else {
         return Err(Stopped::Refused(SharedRefusal::InvalidRequest.code()));
     };
-    let (kind, id) = match owner.subject() {
-        OwnerRef::Person(person) => ("person", person.as_str()),
-        OwnerRef::Group(group) => ("group", group.as_str()),
-    };
-    params.insert("owner".into(), json!({ "kind": kind, "id": id }));
+    params.insert("owner".into(), board.owner);
     params
         .entry("projectId")
-        .or_insert_with(|| json!(own.unwrap_or_default()));
+        .or_insert_with(|| json!(board.project));
     Ok(())
 }

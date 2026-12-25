@@ -31,6 +31,7 @@ Sources:
 - A list answers records in revision order after a cursor. The cursor holds the
   revision reached and how many deletions there had been. A deletion leaves no
   row behind, so a cursor from before one starts again and says so (`restarted`).
+  The count begins at a random number, so a cursor from before a reinstall starts again too.
   Rejected: a row kept for each deleted record, which needs its own limit and
   its own clean-up.
 - A caller that wants changes as they happen follows them (`records.follow`,
@@ -75,7 +76,7 @@ Sources:
 ## Requirements
 
 - **PLUGREC-001**: A write takes the app's next revision when what it expects holds, and is otherwise refused with nothing changed. A revision is never used twice, and the app's count and bytes always equal its records'. `[provable]`
-- **PLUGREC-002**: A cursor continues only when no record was deleted since it was given and it is not ahead of the app; otherwise the list restarts. `[provable]`
+- **PLUGREC-002**: A cursor continues only when no record was deleted and the app was not installed again since it was given, or it had reached nothing yet; otherwise the list restarts. `[provable]`
 - **PLUGREC-003**: An app's page lists, reads, writes and deletes its own app's records while the person leaves `records.change` on, and only lists and reads them with `records.read`, and no other app's. Without it every record method is refused.
   Required scenarios: page-writes-and-lists, records-off-refused, other-app-sees-nothing
 - **PLUGREC-004**: An invalid key or prefix, a value that is not JSON or is too large, and a write past the app's count or bytes are each refused with nothing stored.

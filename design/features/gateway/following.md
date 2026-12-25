@@ -411,7 +411,7 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: chats-across-cuts-and-restarts
   Tier: pr
 - **FOLLOW-041**: A caller with a plugin's key follows only what its rights let it read, and never the grants or the chat list. The right is asked at the open and around every read, so nothing is read after the right is turned off or the plugin is removed or blocked.
-  Required scenarios: a-plugin-follows-only-what-its-rights-let-it-read, a-plugin-follows-no-chat-it-may-not-read, a-plugin-no-longer-let-in-is-told-nothing-more
+  Required scenarios: a-plugin-follows-only-what-its-rights-let-it-read, a-plugin-follows-no-chat-it-may-not-read, a-plugin-no-longer-let-in-is-told-nothing-more, a-right-turned-off-ends-the-follow, a-plugin-names-an-artifacts-chat
   Tier: pr
 - **FOLLOW-042**: Whoever holds a plugin's key and may read its records can follow them, with or without a page. Each write is told, also one an agent made, with the chat it came from. A place is the list's cursor, and a deletion starts the follow again.
   Required scenarios: a-plugins-records-keep-what-every-source-promises, a-plugins-page-is-told-what-itself-and-an-agent-write, a-deletion-starts-again-and-a-stop-tells-nothing-more, records-in-every-client, a-program-is-told-what-an-agent-writes, a-page-is-told-what-an-agent-writes
@@ -419,8 +419,8 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-043**: A call on a connection with a plugin's key holds up no follow, and calls keep their order. Access that ends during a call ends both.
   Required scenarios: a-call-under-way-holds-up-no-follow-and-calls-keep-their-order, a-blocked-plugin-ends-while-a-call-is-under-way
   Tier: pr
-- **FOLLOW-044**: A plugin follows the issues of its own project and of no other. It is told neither the source nor GitHub work.
-  Required scenarios: a-plugin-follows-the-tasks-of-its-own-project-and-no-other, a-plugin-with-no-project-follows-no-tasks
+- **FOLLOW-044**: A plugin follows the issues that `issues.list` lets it read: its own project's, or with `issues.read.everywhere` any project's on the same owner's board. When the plugin's own project goes, or moves to another owner, its follows of that board end. It is told neither the source nor GitHub work.
+  Required scenarios: a-plugin-follows-the-tasks-of-its-own-project-and-no-other, a-plugin-with-no-project-follows-no-tasks, a-plugin-that-lost-its-project-follows-no-other
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.

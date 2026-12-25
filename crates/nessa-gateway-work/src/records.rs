@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_app_package::{
-    read_record_value, RecordKey, RecordPrefix, RecordWriter,
-};
+use nessa_app_package::{read_record_value, RecordKey, RecordPrefix, RecordWriter};
 use nessa_contract_work::methods::{RecordsDelete, RecordsGet, RecordsList, RecordsSet};
 use nessa_contract_work::methods::{
     RecordsDeleteError, RecordsGetError, RecordsListError, RecordsSetError,

@@ -4,14 +4,12 @@ const longestName = 16
 const nameShape = /^[A-Za-z0-9_-]+$/
 
 export interface FollowLimits {
-  readonly follows: number
   readonly unheard: number
   readonly kept: number
   readonly keptBytes: number
 }
 
 export const followLimits: FollowLimits = {
-  follows: 64,
   unheard: 64,
   kept: 1_024,
   keptBytes: 8 * 1024 * 1024,
@@ -75,6 +73,9 @@ const endedAgain = (name: string): FollowTold => ({
   ended: true,
   payload: { again: true },
 })
+
+export const standing = ({ open, kept }: FrameFollows): number =>
+  open.length + kept.filter(({ told }) => told.ended).length
 
 export function told(
   follows: FrameFollows,

@@ -13,7 +13,8 @@ import { followLimits, followNameOf } from "./frame-follows"
 const limits: BridgeLimits = {
   calls: 1,
   bytes: 4_000,
-  following: { follows: 2, unheard: 1, kept: 1, keptBytes: 100 },
+  follows: 2,
+  following: { unheard: 1, kept: 1, keptBytes: 100 },
 }
 
 type Step = typeof bridgeStep
@@ -231,7 +232,7 @@ const invariants = [
   {
     name: "FollowsStayWithinTheirBounds",
     check: ({ bridge: { follows } }: World) =>
-      follows.open.length <= 2 &&
+      follows.open.length + follows.kept.filter(({ told }) => told.ended).length <= 2 &&
       follows.unheard <= 1 &&
       follows.kept.filter(({ told }) => !told.ended).length <= 1,
   },
@@ -313,13 +314,13 @@ describe("what a page follows, through its window (PAGECLIENT-011)", () => {
       "a slow page is posted everything",
       "FollowsStayWithinTheirBounds",
       (state, event) => {
-        const { follows, unheard, kept, keptBytes } = limits.following ?? followLimits
+        const { unheard, kept, keptBytes } = limits.following ?? followLimits
         const [next, effects] = bridgeStep(
           {
             ...state,
             limits: {
               ...limits,
-              following: { follows, unheard: unheard + 1, kept, keptBytes },
+              following: { unheard: unheard + 1, kept, keptBytes },
             },
           },
           event,

@@ -1,4 +1,5 @@
 use super::*;
+use crate::conversation::domain::ChannelId;
 use crate::product::following::Records;
 use nessa_app_package::{read_record_value, RecordKey, RecordPrefix, RecordWriter};
 use nessa_contract_work::methods::{RecordsGet, RecordsGetError};
@@ -410,5 +411,95 @@ async fn spec_follow_041_a_plugin_follows_no_chat_it_may_not_read() {
         } else {
             assert_eq!(code(&answered), "session_not_found", "{answered}");
         }
+    }
+}
+
+#[tokio::test]
+async fn spec_follow_041_a_right_turned_off_ends_the_follow() {
+    let gateway = with_an_app_that(PluginRight::RecordsRead).await;
+    let state = with_records(gateway.started());
+    let apps = state.accounts.apps.clone().unwrap();
+    let mut page = Page::open(&gateway, state).await;
+    page.ask("f1", "records.follow", json!({ "followId": "all" }))
+        .await;
+    assert_eq!(page.told().await["whole"], true);
+    gateway.turn_off();
+    agent_writes(&apps, "secret", json!("written after the right was off")).await;
+    loop {
+        match page.next().await {
+            Message::Text(told) => assert!(!told.contains("secret"), "{told}"),
+            close => {
+                assert_eq!(closed_for(close), "credential_revoked");
+                break;
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_follow_041_a_plugin_names_an_artifacts_chat() {
+    let gateway = with_an_app_that(PluginRight::ArtifactsRead).await;
+    let mut page = Page::open(&gateway, gateway.started_unchecked()).await;
+    let artifact = json!({ "followId": "f", "artifactId": "0123456789abcdef0123456789abcdef" });
+    let refused = page.ask("a1", "artifacts.follow", artifact).await;
+    assert_eq!(code(&refused), "invalid_request", "{refused}");
+    let in_a_chat = json!({ "followId": "f", "artifactId": "0123456789abcdef0123456789abcdef", "sessionId": NO_CHAT });
+    let opened = page.ask("a2", "artifacts.follow", in_a_chat).await;
+    assert_eq!(opened["ok"], true, "{opened}");
+}
+
+#[tokio::test]
+async fn spec_follow_044_a_plugin_that_lost_its_project_follows_no_other() {
+    let gateway = with_an_app_that(PluginRight::IssuesReadEverywhere).await;
+    let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+    let mut page = Page::open(&gateway, board.state.clone()).await;
+    for (id, project, title) in [("own", &board.own, "own"), ("more", &board.another, "another")] {
+        let follow = json!({ "followId": id, "projectId": project });
+        let opened = page.ask(id, "issues.follow", follow).await;
+        assert_eq!(opened["ok"], true, "{opened}");
+        let start = page.told().await;
+        assert_eq!(start["change"]["issue"]["title"], title, "{start}");
+    }
+    let own = ChannelId::new(&board.own).unwrap();
+    assert!(board.channels.remove(&own).await.unwrap());
+    issue_made(&board, "told to nobody").await;
+    for _ in 0..2 {
+        let ended = page.ended().await;
+        assert_eq!(ended["again"], false, "{ended}");
+        assert_eq!(ended["refusal"]["code"], "not_allowed", "{ended}");
+    }
+}
+
+async fn issue_made(board: &Board, title: &str) {
+    use nessa_auth::application::owner_moves::OwnerMoves;
+    use nessa_auth::domain::{Owner, OwnerRef};
+    use nessa_issues::application::CreateIssue;
+    use nessa_issues::domain::{Actor, Description, Labels, Priority, ProjectId, Title};
+    let person = PrincipalId::new("owner").unwrap();
+    let owner = Owner::new(
+        OrganizationId::new("organization").unwrap(),
+        OwnerRef::Person(person.clone()),
+    );
+    for project in [&board.own, &board.another] {
+        let issue = CreateIssue {
+            project: ProjectId::new(project).unwrap(),
+            title: Title::new(title).unwrap(),
+            description: Description::default(),
+            priority: Priority::None,
+            labels: Labels::default(),
+            parent: None,
+            external: Vec::new(),
+            lead: None,
+        };
+        let issues = board.state.issues.clone().unwrap();
+        issues
+            .create(
+                owner.clone(),
+                Actor::Person(person.clone()),
+                issue,
+                &OwnerMoves::default().steady().await,
+            )
+            .await
+            .unwrap();
     }
 }

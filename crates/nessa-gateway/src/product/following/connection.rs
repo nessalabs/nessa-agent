@@ -171,6 +171,9 @@ impl ConnectionFollows {
             let chat = chat
                 .transpose()
                 .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+            if chat.is_none() && matches!(asker, Asker::App(_)) {
+                return Err(SharedRefusal::InvalidRequest.code());
+            }
             let also = chat.clone().map_or(Also::OwnSession, Also::Chat);
             let source = OneArtifact::new(state, artifact, chat);
             let access = access(nessa_contract_work::methods::names::ARTIFACTS_FOLLOW, also);

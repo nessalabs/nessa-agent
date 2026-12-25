@@ -64,7 +64,8 @@ Sources:
 
 ## Limits
 
-- A page follows at most 64 things at a time. It says how far it has taken what it was told. Past 64
+- A page follows at most 64 things at a time, and the pages of one plugin share the 64 of
+  its connection. It says how far it has taken what it was told. Past 64
   changes it has not taken, the window keeps the rest for it, up to 1,024 or 8 MiB.
   Beyond that the follow ends and the page's loop opens it again.
 - The window holds 16 calls of a page at a time. A call that the page gave up on, by

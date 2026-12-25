@@ -4,6 +4,7 @@ import { tabAskOf, tabKindsOf, tabMethod, type TabAsk, type TabKind } from "./ap
 import {
   endsAll,
   followLimits,
+  standing,
   followNameOf,
   heardOne,
   isOpen,
@@ -32,6 +33,7 @@ export interface FrameCall {
 export interface BridgeLimits {
   readonly calls: number
   readonly bytes: number
+  readonly follows: number
   readonly following?: FollowLimits
 }
 
@@ -284,7 +286,7 @@ function followed(
   const pending = [...state.waiting, ...state.sent].filter(
     (each) => each.follow !== undefined && !isOpen(state.follows, each.follow),
   ).length
-  if (state.follows.open.length + pending >= limitsOf(state).follows)
+  if (standing(state.follows) + pending >= state.limits.follows)
     return [state, refuse(call, "follow_limit_reached")]
   const [next, effects] = taken(state, call)
   if (next === state) return [state, effects]

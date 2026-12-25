@@ -10,8 +10,8 @@ use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
 use nessa_contract_work::{
     limits::MAX_ISSUE_COUNTS_PROJECTS,
     shapes::{
-        IssueCard, IssueCounts, IssueErrorCode, IssueGithubMark, IssueGithubReads, IssueProjectCount,
-        IssueSourceState, IssuesFollowParams, IssuesFollowed,
+        IssueCard, IssueCounts, IssueErrorCode, IssueGithubMark, IssueGithubReads,
+        IssueProjectCount, IssueSourceState, IssuesFollowParams, IssuesFollowed,
     },
 };
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Row, Then, Woken};

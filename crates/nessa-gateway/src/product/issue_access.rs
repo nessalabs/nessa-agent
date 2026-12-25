@@ -521,6 +521,9 @@ pub(super) async fn plugins_owner(
     let own = own.ok_or(nessa_contract_work::shapes::IssueErrorCode::NotAllowed)?;
     match conversations(state)?.channel_owner(&own).await {
         Ok(Some(owner)) => Ok(owner),
+        Err(ConversationError::Unavailable | ConversationError::Storage(_)) => {
+            Err(nessa_contract_work::shapes::IssueErrorCode::Unavailable)
+        }
         Ok(None) | Err(_) => Err(nessa_contract_work::shapes::IssueErrorCode::NotAllowed),
     }
 }

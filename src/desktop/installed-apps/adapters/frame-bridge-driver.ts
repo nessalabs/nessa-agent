@@ -4,6 +4,7 @@ import {
   NessaRpcError,
   NessaSessionUnavailableError,
   pageMessages,
+  maxConnectionFollows,
   pluginFollows,
   pageSessionClosed,
   type PageCommand,
@@ -124,7 +125,11 @@ export function frameBridge(
   after: After = afterTimeout,
   isAttended: () => boolean = () => true,
 ): FrameBridge {
-  let state = openBridge(appId, shown, { calls: pendingLimit, bytes: retainedBytesLimit })
+  let state = openBridge(appId, shown, {
+    calls: pendingLimit,
+    bytes: retainedBytesLimit,
+    follows: maxConnectionFollows,
+  })
   let post: ((message: unknown) => void) | undefined
   let ended = false
   let keepPress = () => {}

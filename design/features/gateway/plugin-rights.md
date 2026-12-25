@@ -113,7 +113,7 @@ A **right** is a group, an access and a reach: `sessions.read`, `sessions.change
 - `terminals` is a person's terminals, everywhere only: a shell runs as the person and
   can go to any folder, so one that starts in the plugin's own project is no smaller
   a thing to allow. The plugin works in the person's own list, where the person sees
-  each terminal it opens and what it types. Nothing is pushed to a plugin, so
+  each terminal it opens and what it types. A terminal's screen is not pushed to a plugin, so
   `terminals.getText` answers a terminal's lines as text, and showing one in a view
   (`terminals.attach` and what goes with it) has no right. Reading is through a view
   that never takes the size, so a terminal the person looks at does not change.
