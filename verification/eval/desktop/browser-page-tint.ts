@@ -261,8 +261,11 @@ export async function headerTakesPageColor(
 const followedPage = `<!doctype html><title>Followed</title>
 <style>body{margin:0;background:#f0f2f5}header{height:60px;background:#fff}main{height:4000px}</style>
 <header>top</header><main>rest</main>`
+const lateHeader = `<!doctype html><title>Followed</title>
+<style>body{margin:0;height:4000px}header{position:fixed;inset:0 0 auto;height:60px;background:#fff}.down{background:#f0f2f5}</style>
+<header>top</header><script>addEventListener("scroll",()=>setTimeout(()=>document.querySelector("header").classList.toggle("down",scrollY>0),50))</script>`
 const FOLLOWS_WITHIN_MS = 400
-const SCROLLS = 8
+const SCROLLS = 6
 
 export async function headerFollowsPage(
   engine: Engine,
@@ -278,13 +281,17 @@ export async function headerFollowsPage(
     .replace("__NESSA_LONGEST__", "2048")
   const opened = await people.owner.window(engine, { host: "desktop" })
   const { page } = opened
-  const visited = await page.context().newPage()
+  const browser = page.context().browser()
+  assert.ok(browser, `${engine}: the window has its own browser`)
+  const visiting = await browser.newContext()
+  const visited = await visiting.newPage()
   try {
     let key = ""
+    let body = followedPage
     let reads = 0
     await visited.route("**/*", (route) =>
       new URL(route.request().url()).pathname === "/"
-        ? route.fulfill({ contentType: "text/html", body: followedPage })
+        ? route.fulfill({ contentType: "text/html", body })
         : route.abort(),
     )
     await visited.exposeFunction("nessaPosted", (body: string) => {
@@ -314,7 +321,10 @@ export async function headerFollowsPage(
         }
         host.__fakeBrowser = async (key, action) => {
           if (action.kind === "place" || action.kind === "close") return null
-          const answer = action.kind === "read" ? await host.nessaRead(key) : []
+          const answer =
+            action.kind === "read" || action.kind === "glance"
+              ? await host.nessaRead(key)
+              : []
           return {
             url: "https://followed.test/",
             favicon: null,
@@ -351,44 +361,52 @@ export async function headerFollowsPage(
         ),
       ).observe(bar, { attributes: true, attributeFilter: ["style"] })
     }, TOOLBAR)
-    const waits: { away: number[]; back: number[] } = { away: [], back: [] }
-    for (let turn = 0; turn < SCROLLS; turn += 1) {
-      const away = turn % 2 === 0
-      const color = away ? "rgb(240, 242, 245)" : "rgb(255, 255, 255)"
-      await new Promise((resolve) => setTimeout(resolve, 150 + turn * 90))
-      const began = await visited.evaluate(
-        (top) =>
-          new Promise<number>((resolve) => {
-            window.addEventListener(
-              "scroll",
-              (event) => resolve(performance.timeOrigin + event.timeStamp),
-              { once: true },
-            )
-            window.scrollTo(0, top)
-          }),
-        away ? 200 : 0,
-      )
-      await header(color, `the page's top after scroll ${turn + 1}`)
-      const shown = await waitFor(
-        () =>
-          page.evaluate(
-            () =>
-              (window as unknown as { __headerColors: { color: string; at: number }[] })
-                .__headerColors,
-          ),
-        (each) => each.at(-1)?.color === color,
-        abort,
-        `${engine}: the frame that showed ${color}`,
-      )
-      const at = shown.at(-1)?.at ?? Infinity
-      waits[away ? "away" : "back"].push(at - began)
+    for (const [name, html] of [
+      ["a page that scrolls under", followedPage],
+      ["a page that changes its header after a scroll", lateHeader],
+    ] as const) {
+      body = html
+      await visited.goto("https://followed.test/")
+      await header("rgb(255, 255, 255)", `the white top of ${name}`)
+      const waits: { away: number[]; back: number[] } = { away: [], back: [] }
+      for (let turn = 0; turn < SCROLLS; turn += 1) {
+        const away = turn % 2 === 0
+        const color = away ? "rgb(240, 242, 245)" : "rgb(255, 255, 255)"
+        await new Promise((resolve) => setTimeout(resolve, 150 + turn * 90))
+        const began = await visited.evaluate(
+          (top) =>
+            new Promise<number>((resolve) => {
+              window.addEventListener(
+                "scroll",
+                (event) => resolve(performance.timeOrigin + event.timeStamp),
+                { once: true },
+              )
+              window.scrollTo(0, top)
+            }),
+          away ? 200 : 0,
+        )
+        await header(color, `the page's top after scroll ${turn + 1}`)
+        const shown = await waitFor(
+          () =>
+            page.evaluate(
+              () =>
+                (window as unknown as { __headerColors: { color: string; at: number }[] })
+                  .__headerColors,
+            ),
+          (each) => each.at(-1)?.color === color,
+          abort,
+          `${engine}: the frame that showed ${color}`,
+        )
+        const at = shown.at(-1)?.at ?? Infinity
+        waits[away ? "away" : "back"].push(at - began)
+      }
+      console.log(`${engine}: header follows ${name}, ms: ${JSON.stringify(waits)}`)
+      for (const wait of [...waits.away, ...waits.back])
+        assert.ok(
+          wait < FOLLOWS_WITHIN_MS,
+          `${engine}: the header took ${wait}ms to follow the page`,
+        )
     }
-    console.log(`${engine}: header follows, ms: ${JSON.stringify(waits)}`)
-    for (const wait of [...waits.away, ...waits.back])
-      assert.ok(
-        wait < FOLLOWS_WITHIN_MS,
-        `${engine}: the header took ${wait}ms to follow the page`,
-      )
     const readsBefore = reads
     const seconds = await visited.evaluate(
       () =>
@@ -409,6 +427,6 @@ export async function headerFollowsPage(
     console.log(`${engine}: reads while scrolling: ${perSecond.toFixed(1)} a second`)
     assert.ok(perSecond <= 13, `${engine}: ${perSecond} reads a second while scrolling`)
   } finally {
-    await visited.close()
+    await visiting.close()
   }
 }

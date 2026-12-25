@@ -146,26 +146,25 @@
   )
   const later = window.setTimeout.bind(window)
   const repaintRest = 100
+  let owed = 0
   let resting = false
-  let repainted = false
   const tellRepaint = () => {
-    if (resting) {
-      repainted = true
-      return
-    }
-    resting = true
+    resting = owed > 0
+    if (!resting) return
+    owed -= 1
     post({ kind: "repainted" })
-    later(() => {
-      resting = false
-      if (!repainted) return
-      repainted = false
-      tellRepaint()
-    }, repaintRest)
+    later(tellRepaint, repaintRest)
   }
   const atTop = (node) =>
-    node === document || (node instanceof Element && node.getBoundingClientRect().top <= 1)
+    node === document ||
+    node === document.body ||
+    node === document.documentElement ||
+    (node instanceof Element && node.getBoundingClientRect().top <= 1)
   const onRepaint = (event) => {
-    if (event.isTrusted && (event.target === window || atTop(event.target))) tellRepaint()
+    if (!event.isTrusted || owed === 2) return
+    if (event.target !== window && !atTop(event.target)) return
+    owed = 2
+    if (!resting) tellRepaint()
   }
   if (window.top === window) {
     const early = { capture: true, passive: true }

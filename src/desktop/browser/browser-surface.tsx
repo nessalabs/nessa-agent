@@ -701,7 +701,7 @@ export function BrowserSurface({
         : moved
           ? browserFavicons.lookup(observed.url)
           : favicon.current
-      const named = observed.title ?? null
+      const named = observed.title ?? (cause === "page" && !moved ? title.current : null)
       if (
         moved ||
         favicon.current !== icon ||
@@ -795,7 +795,9 @@ export function BrowserSurface({
       if (stopped || !native.current || !visible.current || owner.current !== key) return
       const generation = navigation.current
       try {
-        const observed = await previewPane(key, { kind: "read" })
+        const observed = await previewPane(key, {
+          kind: cause === "page" ? "glance" : "read",
+        })
         if (
           !observed ||
           stopped ||

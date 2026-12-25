@@ -236,8 +236,9 @@ it("[TABSPLIT-006|unit|frame-again] reports each return to the same frame, and n
   }
 })
 
-it("[BROWSERTINT-006|unit|page-asks] asks for a read when its top may have changed, at once and then at most every 100ms", () => {
+it("[BROWSERTINT-006|unit|page-asks] asks for a read when its top may have changed, at once, at most every 100ms, and again once it is still", () => {
   const page = pageAt("https://example.com/")
+  page.shown.body = document.createElement("body")
   const box = (top: number) => {
     const element = document.createElement("div")
     element.getBoundingClientRect = () => ({ top }) as DOMRect
@@ -247,24 +248,27 @@ it("[BROWSERTINT-006|unit|page-asks] asks for a read when its top may have chang
   for (let step = 0; step < 30; step += 1) page.tell("scroll", { target: page.shown })
   expect(asks(), "the first step asks at once").toBe(1)
   expect(page.pass(), "one rest is running").toBe(1)
-  expect(asks(), "the last step is not lost").toBe(2)
-  page.pass()
-  expect(asks(), "nothing more once still").toBe(2)
+  expect(asks()).toBe(2)
+  page.tell("scroll", { target: page.shown })
+  for (let pass = 0; pass < 5; pass += 1) page.pass()
+  expect(asks(), "a step taken during a rest is asked for twice more").toBe(4)
   expect(page.pass(), "no timer is left").toBe(0)
   for (const [kind, target, more] of [
     ["scroll", box(300), 0],
-    ["scroll", box(0), 1],
+    ["scroll", box(0), 2],
     ["transitionend", box(300), 0],
-    ["transitionend", box(-60), 1],
-    ["DOMContentLoaded", page.shown, 1],
-    ["load", page.shown, 1],
-    ["pageshow", page.shown, 1],
+    ["transitionend", box(-60), 2],
+    ["transitionend", page.shown.body, 2],
+    ["DOMContentLoaded", page.shown, 2],
+    ["load", page.shown, 2],
+    ["pageshow", page.shown, 2],
   ] as const) {
     const before = asks()
     page.tell(kind, { target, isTrusted: false })
     page.tell(kind, { target })
-    expect(asks() - before, `${kind} ${more}`).toBe(more)
-    page.pass()
+    expect(asks() - before, `${kind} at once`).toBe(Math.min(more, 1))
+    for (let pass = 0; pass < 5; pass += 1) page.pass()
+    expect(asks() - before, `${kind} once still`).toBe(more)
   }
   const framed = pageAt("https://example.com/", true)
   framed.tell("scroll", { target: framed.shown })
