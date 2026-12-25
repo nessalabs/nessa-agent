@@ -22,7 +22,7 @@ import {
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
 import {
-  selectChannels,
+  selectProjects,
   selectWaitingDecisionCount,
 } from "../../workspace/adapters/store/selectors"
 import { useRowFocusKept } from "../../workspace/ui/row-focus"
@@ -88,7 +88,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const shown = useWorkspaceSelector((state) =>
     selectIssuesShown(state as unknown as { issues: IssuesState }),
   )
-  const channels = useWorkspaceSelector(selectChannels)
+  const channels = useWorkspaceSelector(selectProjects)
   const needs = useWorkspaceSelector(selectWaitingDecisionCount)
   const every = useEveryCopies()
   const { computers, filter, choose } = useComputers()

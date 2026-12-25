@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page, WebSocketRoute } from "playwright"
 import { story } from "../../src/index.ts"
 import { asApp } from "../client.ts"
+import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import {
   WITH_WINDOW,
@@ -48,10 +49,9 @@ export default story(
     world: agentWorld(),
   },
   async ({ people }) => {
+    const projectId = await asApp(people, secondProject)
     const opened = await asApp(people, (client) =>
-      client.issues
-        .create({ projectId: "default", title: TITLE })
-        .then(({ issue }) => issue),
+      client.issues.create({ projectId, title: TITLE }).then(({ issue }) => issue),
     )
     const window = await ownerWindow(people)
     const page = window.page

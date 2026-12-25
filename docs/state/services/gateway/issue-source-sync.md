@@ -72,9 +72,9 @@ tracks the build.
 | Whether a sync is running | the project's runner, in memory | ask the runner |
 | When the last sync of this version finished, and how | issue store, written under the version fence | show it |
 
-Every key is the owner (organization, owner kind and id) plus the project. Each
-person's default channel is called `default`, so a project id alone is
-never a key. Every `issues.*` call checks that the caller may use the
+Every key is the owner (organization, owner kind and id) plus the project. Work
+in no project has the project id `default` for every person, so a project id
+alone is never a key. Every `issues.*` call checks that the caller may use the
 project, the same check as the channel.
 
 The version moves on with every change of source, even back to an earlier

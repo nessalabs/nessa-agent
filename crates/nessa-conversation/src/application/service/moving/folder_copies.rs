@@ -1,9 +1,8 @@
 use super::super::{ConversationCaller, ConversationError, ConversationService};
 use super::channels::{ChannelError, CopyRefusal, FolderPack, SeedChunk, SeedState};
-use crate::application::{AccessAction, AccessResource, SettingsChange};
+use crate::application::{AccessAction, SettingsChange};
 use crate::domain::{ChannelId, ChannelPath};
 use sha2::{Digest, Sha256};
-use std::path::PathBuf;
 
 fn copy_key(caller: &ConversationCaller, id: &ChannelId) -> String {
     let mut digest = Sha256::new();
@@ -25,25 +24,6 @@ impl ConversationService {
         caller: &ConversationCaller,
         id: &ChannelId,
     ) -> Result<(ChannelPath, bool), ChannelError> {
-        if id.is_default() {
-            self.admit_channel(
-                caller,
-                AccessAction::ChannelSettings,
-                AccessResource::Channel {
-                    id: None,
-                    owner: &self.catalogue_owner(caller)?,
-                    made_for: None,
-                },
-            )?;
-            let folder = self
-                .inner
-                .workspace
-                .as_ref()
-                .ok_or(ChannelError::NotConfigured)?;
-            let path =
-                ChannelPath::new(PathBuf::from(folder)).map_err(|_| ChannelError::NotConfigured)?;
-            return Ok((path, false));
-        }
         self.channel_store().ok_or(ChannelError::Forbidden)?;
         let found = match self
             .channel_for_action(caller, id, AccessAction::ChannelSettings)
@@ -155,25 +135,6 @@ impl ConversationService {
         caller: &ConversationCaller,
         id: &ChannelId,
     ) -> Result<Vec<ChannelPath>, ChannelError> {
-        if id.is_default() {
-            self.admit_channel(
-                caller,
-                AccessAction::ChannelRead,
-                AccessResource::Channel {
-                    id: None,
-                    owner: &self.catalogue_owner(caller)?,
-                    made_for: None,
-                },
-            )?;
-            let folder = self
-                .inner
-                .workspace
-                .as_ref()
-                .ok_or(ChannelError::NotConfigured)?;
-            let path =
-                ChannelPath::new(PathBuf::from(folder)).map_err(|_| ChannelError::NotConfigured)?;
-            return Ok(vec![path]);
-        }
         self.channel_store().ok_or(ChannelError::Forbidden)?;
         let found = match self
             .channel_for_action(caller, id, AccessAction::ChannelRead)

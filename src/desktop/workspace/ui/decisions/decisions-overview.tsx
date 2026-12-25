@@ -35,7 +35,12 @@ import {
 } from "../../adapters/store/selectors"
 import { useRefreshDecisions } from "../chrome/decisions-source"
 import { gatewayModels } from "../../application/workspace-state"
-import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
+import { inProjectWords } from "../../model/project-words"
+import {
+  LOCAL_GATEWAY_ID,
+  isDefaultChannel,
+  parseQualifiedId,
+} from "../../model/gateway-id"
 import { sentBackByHelper } from "../../model/decisions"
 import { questionsWaitingIn } from "../../model/waiting-decisions"
 import {
@@ -186,6 +191,9 @@ export function DecisionsOverview({
           totals: insights.totals,
           vision: false,
         })
+  const made = insights.projects.filter(
+    (each) => !isDefaultChannel(each.projectId),
+  ).length
   return (
     <section
       className="decisions-view-page decisions-overview"
@@ -208,7 +216,7 @@ export function DecisionsOverview({
           ? project.vision
             ? ". Agents here read the project's vision doc and its rules."
             : ". No vision doc yet, so rules are how agents here learn what you want."
-          : `, across ${insights.projects.length} projects.`}
+          : `, across ${made === 1 ? "1 project" : `${made} projects`}.`}
       </p>
       {read.state === "failed" ? (
         <p className="decisions-overview-quiet" role="status">
@@ -669,7 +677,7 @@ function HelperSection({
         {inherited ? (
           <SettingsRow
             label="Inherited from All projects"
-            detail="Turn off the defaults above to set this project's own."
+            detail="Turn off the defaults above to choose separately here."
           >
             <dl
               className="decisions-overview-inherited"
@@ -993,7 +1001,7 @@ function ProjectParts({
       <HelperSection
         key={project.projectId}
         insights={insights}
-        projectName={project.name}
+        projectName={inProjectWords(project.projectId, project.name)}
       />
     </>
   )
@@ -1110,7 +1118,8 @@ function RulesSection({
       <section className="decisions-overview-section" aria-labelledby="decisions-rules">
         <h4 id="decisions-rules">Rules</h4>
         <p className="decisions-overview-quiet">
-          Every agent in {project.name} reads these before it asks you.
+          Agents working in {inProjectWords(project.projectId, project.name)} read these
+          before they ask you.
         </p>
         {rules === undefined ? (
           <p className="decisions-overview-quiet" role="status">

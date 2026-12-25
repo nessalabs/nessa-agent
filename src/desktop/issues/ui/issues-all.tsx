@@ -7,6 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import type { IssueCard } from "@nessa/client/internal"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectChannels, selectView } from "../../workspace/adapters/store/selectors"
+import { isDefaultChannel } from "../../workspace/model/gateway-id"
 import type { IssueStatusId } from "../model/board"
 import { everyCards, everyPhase } from "../model/every-project"
 import { shownStatus } from "../model/issue-copy"
@@ -84,7 +85,8 @@ export function AllIssuesView({
   const chosenTarget =
     chosen && channels.some((channel) => channel.id === chosen)
       ? chosen
-      : (channels[0]?.id ?? null)
+      : ((channels.find((channel) => isDefaultChannel(channel.id)) ?? channels[0])?.id ??
+        null)
   useFollowProject(chosenTarget)
   const target = useCanCreate(chosenTarget) ? chosenTarget : null
   const asking = useNewTask(chosenTarget)

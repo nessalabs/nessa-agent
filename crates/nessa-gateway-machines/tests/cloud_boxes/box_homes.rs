@@ -91,7 +91,7 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
             .await,
         Err(ChannelError::BoxNotFound)
     );
-    let Ok(PlacedChannel::Made(_, place)) = service
+    let Ok(PlacedChannel { place, .. }) = service
         .set_channel_home(&caller(), &root, 0, Some(twin(held.as_str())))
         .await
     else {

@@ -39,9 +39,7 @@ fn id(index: u16) -> String {
 
 #[test]
 fn spec_sessarea_060_a_long_list_is_paged_and_each_project_is_told_once() {
-    let ids: Vec<String> = std::iter::once(ChannelId::DEFAULT.to_owned())
-        .chain((0..1000).map(id))
-        .collect();
+    let ids: Vec<String> = (0..1000).map(id).collect();
     let mut seen: Vec<String> = Vec::new();
     let mut pages = 0;
     loop {

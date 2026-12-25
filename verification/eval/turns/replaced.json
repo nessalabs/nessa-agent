@@ -193,11 +193,6 @@
           "rule": "THREAD-007",
           "scenario": "made-with-coordinator-off",
           "tier": "merge"
-        },
-        {
-          "rule": "THREAD-007",
-          "scenario": "conversations-channel-coordinator",
-          "tier": "merge"
         }
       ]
     },

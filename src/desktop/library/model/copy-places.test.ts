@@ -12,7 +12,7 @@ const channel = (id: string, name: string): Channel => ({
   topic: "",
 })
 const channels: readonly Channel[] = [
-  channel("gateway-conversations", "Conversations"),
+  channel("gateway-conversations", "No project"),
   channel("trips", "Trips"),
   channel("gw:box:far", "Far"),
   {

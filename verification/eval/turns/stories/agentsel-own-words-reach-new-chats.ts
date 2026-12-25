@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { openSettings } from "../../src/window-settings.ts"
 import { chat, openChat } from "../pages/chat.ts"
 import {
   STEP_MS,
@@ -32,22 +33,8 @@ export default story(
     try {
       await openChat(window.page, mainId)
 
-      await window.page
-        .locator(".workspace-sidebar nav")
-        .getByText("Conversations", { exact: true })
-        .first()
-        .hover({ timeout: STEP_MS })
-      await window.page
-        .locator('[data-channel-settings-open="gateway-conversations"]')
-        .click({ timeout: STEP_MS })
-
-      const dialog = window.page.locator("[data-channel-settings]")
-      await dialog.waitFor({ state: "visible", timeout: STEP_MS })
-      await dialog
-        .locator('[data-channel-settings-tab="talk"]')
-        .click({ timeout: STEP_MS })
-
-      const control = dialog.locator('[data-reply-style="nessa"]')
+      await openSettings(window.page, abort, "Chat")
+      const control = window.page.locator('[data-reply-style="nessa"]')
       const threads = control.locator('[data-reply-style-role="session"]')
       const trigger = threads.locator("[data-choice-trigger]:enabled")
       await trigger.waitFor({ state: "visible", timeout: STEP_MS })
@@ -161,14 +148,12 @@ export default story(
         "focus to return to View button after Escape",
       )
 
-      for (let tries = 0; tries < 3 && (await dialog.count()) > 0; tries += 1) {
-        await window.page.keyboard.press("Escape")
-        await dialog.waitFor({ state: "detached", timeout: 2_000 }).catch(() => {})
-      }
-      if ((await dialog.count()) > 0) {
-        await dialog.getByRole("button", { name: "Close" }).click({ timeout: STEP_MS })
-        await dialog.waitFor({ state: "detached", timeout: STEP_MS })
-      }
+      const settings = window.page.locator(".settings")
+      await settings
+        .getByRole("button", { name: /^Back to/ })
+        .first()
+        .click({ timeout: STEP_MS })
+      await settings.waitFor({ state: "detached", timeout: STEP_MS })
 
       const beforeIds = new Set(
         (await client.sessions.list()).items.map((each) => each.sessionId),

@@ -12,6 +12,7 @@ import { GroupHeader } from "@nessa-ui/react/group-header"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { composing } from "../../../ui/composing"
 import { DesktopIcon } from "../../../ui/icons"
+import { isDefaultChannel } from "../../application/workspace-state"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannels, selectListedSessions } from "../../adapters/store/selectors"
 import { useNow } from "../../../../clock"
@@ -127,6 +128,7 @@ export function QuickSwitcher({
   const terminalShortcut = frame.shortcut("newTerminal")
   const channelName = (id: string) =>
     channels.find((channel) => channel.id === id)?.name ?? ""
+  const inProject = (id: string) => (isDefaultChannel(id) ? "" : ` in ${channelName(id)}`)
   // What a row shows, by what it is: a session, a channel, or a new session.
   const rowParts = (row: SwitcherRow) => {
     switch (row.kind) {
@@ -161,7 +163,7 @@ export function QuickSwitcher({
       case "newTerminal":
         return {
           leading: <DesktopIcon name="terminal" />,
-          title: `New terminal in ${channelName(row.channelId)}`,
+          title: `New terminal${inProject(row.channelId)}`,
           trailing: terminalShortcut ? <Kbd>{terminalShortcut}</Kbd> : null,
         }
       case "new":
@@ -169,11 +171,11 @@ export function QuickSwitcher({
           ? {
               leading: <DesktopIcon name="enter" />,
               title: `“${row.text}”`,
-              meta: `new chat in ${channelName(row.channelId)}`,
+              meta: `new chat${inProject(row.channelId)}`,
             }
           : {
               leading: <DesktopIcon name="newSession" />,
-              title: `New chat in ${channelName(row.channelId)}`,
+              title: `New chat${inProject(row.channelId)}`,
               trailing: newShortcut ? <Kbd>{newShortcut}</Kbd> : null,
             }
     }

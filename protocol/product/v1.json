@@ -6428,7 +6428,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project the session is in for its whole life, one projects.list returns: its agent works in that project's folder and is told the project's notes and resources. Omitted, or default, is the default project, whose folder is the gateway's configured workspace. A project other than default runs on the gateway's own machine, so it is refused invalid_request beside an environment. project_not_found when the caller has no such project. Ignored when the session already exists, which stays in the project it was created in."
+          "description": "The project the session is in for its whole life, one projects.list returns: its agent works in that project's folder and is told the project's notes and resources. Omitted, or default, puts the session in no project: it works in the gateway's configured workspace. A project other than default runs on the gateway's own machine, so it is refused invalid_request beside an environment. project_not_found when the caller has no such project. Ignored when the session already exists, which stays in the project it was created in."
         }
       },
       "required": ["sessionId", "requestId"]
@@ -8845,7 +8845,7 @@
           "minLength": 13,
           "maxLength": 13,
           "pattern": "^ch_[a-z2-7]{10}$",
-          "description": "The project the session was created in, one projects.list returns. Absent for a session in the default project."
+          "description": "The project the session was created in, one projects.list returns. Absent for a session in no project."
         },
         "ask": {
           "$ref": "#/$defs/OwnerAsk",
@@ -13817,7 +13817,7 @@
           "minLength": 1,
           "maxLength": 32,
           "x-utf8MaxBytes": 32,
-          "description": "The agent a session runs on when nothing names one: the gateway's agents.selected, or its one configured agent. Always one of agents. A surface starts a new session in the default project on this agent's defaultModel."
+          "description": "The agent a session runs on when nothing names one: the gateway's agents.selected, or its one configured agent. Always one of agents. A surface starts a new session in no project on this agent's defaultModel."
         },
         "nativeHooks": {
           "$ref": "#/$defs/AgentsNativeHooks",
@@ -18063,7 +18063,7 @@
           "minLength": 13,
           "maxLength": 13,
           "pattern": "^ch_[a-z2-7]{10}$",
-          "description": "The project the session was created in, one projects.list returns. Absent for a session in the default project."
+          "description": "The project the session was created in, one projects.list returns. Absent for a session in no project."
         },
         "ask": {
           "$ref": "#/$defs/OwnerAsk",
@@ -19518,14 +19518,14 @@
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
-          "description": "Who owns the project and every session in it: a person or a group. The default project is the caller's own."
+          "description": "Who owns the project and every session in it: a person or a group."
         },
         "projectId": {
           "type": "string",
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project's id: default for the default project, else ch_ and ten base32 characters the gateway chose."
+          "description": "The project's id: ch_ and ten base32 characters the gateway chose."
         },
         "name": {
           "type": "string",
@@ -19543,45 +19543,45 @@
         },
         "folderMade": {
           "type": "boolean",
-          "description": "The gateway made the folder, under its projects folder, because none was chosen. False for a chosen folder and for the default project's."
+          "description": "The gateway made the folder, under its projects folder, because none was chosen. False for a chosen folder."
         },
         "agent": {
           "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 32,
           "x-utf8MaxBytes": 32,
-          "description": "The agent a new session in the project starts on; null for the default project, whose new sessions start on whatever the surface picks."
+          "description": "The agent a new session in the project starts on."
         },
         "model": {
           "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The model a new session in the project starts on; null for the default project."
+          "description": "The model a new session in the project starts on."
         },
         "approvalMode": {
           "$ref": "#/$defs/ApprovalMode",
-          "description": "The preset a new session in the project starts with; ask for the default project."
+          "description": "The preset a new session in the project starts with."
         },
         "notes": {
           "type": "string",
           "maxLength": 8192,
           "x-utf8MaxBytes": 8192,
-          "description": "The person's notes, told to every agent in the project; empty for none and for the default project. They never change after the project is made, so a twin made with them says the same."
+          "description": "The person's notes, told to every agent in the project; empty for none. They never change after the project is made, so a twin made with them says the same."
         },
         "createdAtMs": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "When the project was made, in Unix milliseconds; 0 for the default project."
+          "description": "When the project was made, in Unix milliseconds."
         },
         "coordinatorSessionId": {
           "type": ["string", "null"],
-          "description": "Stable main-agent session identity. The default project's is the caller's own, chosen the first time their projects are read; null only when the gateway keeps no projects. Opening a project uses this session while coordinatorOn; New thread uses another identity."
+          "description": "Stable main-agent session identity. Opening a project uses this session while coordinatorOn; New thread uses another identity."
         },
         "coordinatorOn": {
           "type": "boolean",
-          "description": "Whether the project's coordinator is on; a made project and the default one start with it on, and the default one is also false when it has no coordinatorSessionId. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator)."
+          "description": "Whether the project's coordinator is on; a project starts with it on unless projects.create said otherwise. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator)."
         },
         "place": {
           "$ref": "#/$defs/ProjectPlace",
@@ -19589,7 +19589,7 @@
         },
         "twinOf": {
           "anyOf": [{ "$ref": "#/$defs/ProjectTwinOf" }, { "type": "null" }],
-          "description": "The root project this one is a twin of, as projects.create was told; null for any other project, and always for the default one."
+          "description": "The root project this one is a twin of, as projects.create was told; null for any other project."
         }
       },
       "required": [
@@ -19787,7 +19787,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["requestId", "to"],
-      "description": "Give a project, with every session in it, or a session in the default project, to another owner (owners.set). Name exactly one of projectId and sessionId. The caller must be in the owner the work leaves and in the one it goes to. Usage already spent stays with the owner it was spent under. Repeating a transfer finishes one that was cut short.",
+      "description": "Give a project, with every session in it, or a session in no project, to another owner (owners.set). Name exactly one of projectId and sessionId. The caller must be in the owner the work leaves and in the one it goes to. Usage already spent stays with the owner it was spent under. Repeating a transfer finishes one that was cut short.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -19801,14 +19801,14 @@
           "minLength": 13,
           "maxLength": 13,
           "pattern": "^ch_[a-z2-7]{10}$",
-          "description": "The stored project to give away. The default project cannot be given."
+          "description": "The project to give away."
         },
         "sessionId": {
           "type": "string",
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "A session in the default project to give away; it goes to the new owner's default project. One in a stored project is invalid_request: give its project."
+          "description": "A session in no project to give away; it stays in no project. One in a project is invalid_request: give its project."
         },
         "to": { "$ref": "#/$defs/WorkOwner" },
         "profileId": {
@@ -19933,7 +19933,7 @@
     "ProjectsSetCoordinatorParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Turn a project's coordinator on or off (projects.setCoordinator): a made project's, or the caller's own in the default project. Off keeps its main session and its threads; the project is no longer opened at it. On again, the same session is its coordinator. A project the caller may not change is refused not_allowed; the default project on a gateway that keeps no projects is refused not_allowed too, and on one with no workspace not_supported.",
+      "description": "Turn a project's coordinator on or off (projects.setCoordinator). Off keeps its main session and its threads; the project is no longer opened at it. On again, the same session is its coordinator. A project the caller may not change is refused not_allowed.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -19966,7 +19966,7 @@
     "ProjectsSetDefaultsParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Choose the agent and model a made project's new sessions start on (projects.setDefaults). Sessions already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken; anything else is refused invalid_request and nothing changes. A project the caller may not change, and the default project, are refused not_allowed.",
+      "description": "Choose the agent and model a project's new sessions start on (projects.setDefaults). Sessions already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken; anything else is refused invalid_request and nothing changes. A project the caller may not change is refused not_allowed.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -20009,7 +20009,7 @@
     "ProjectsSetHomeParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Choose where a project's new sessions start (projects.setHome): here, or the project's twin on one of this gateway's Cloud Boxes. Sessions already started stay where they are. Taken only from ifRevision (revision_moved otherwise), and to a box only while this gateway holds it being made or made (box_not_found otherwise). A box that is some project's home cannot be deleted. The default project can be changed too. A project the caller may not change is refused not_allowed.",
+      "description": "Choose where a project's new sessions start (projects.setHome): here, or the project's twin on one of this gateway's Cloud Boxes. Sessions already started stay where they are. Taken only from ifRevision (revision_moved otherwise), and to a box only while this gateway holds it being made or made (box_not_found otherwise). A box that is some project's home cannot be deleted. A project the caller may not change is refused not_allowed.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -20267,14 +20267,14 @@
     "ProjectsListResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One page of the caller's projects (projects.list): the default project first on the first page, then the rest in the order they were made.",
+      "description": "One page of the caller's projects (projects.list): in the order they were made.",
       "properties": {
         "items": {
           "type": "array",
           "minItems": 0,
           "maxItems": 1001,
           "items": { "$ref": "#/$defs/Project" },
-          "description": "This page's projects, as many as fit one frame. Only the first page holds the default project, and only when the gateway has a workspace."
+          "description": "This page's projects, as many as fit one frame."
         },
         "complete": {
           "type": "boolean",
@@ -22026,7 +22026,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "Stored project identity; omitted reads the Nessa level. The synthetic default project follows the Nessa level."
+          "description": "Stored project identity; omitted, or default, reads the Nessa level."
         }
       },
       "description": "Read how agents talk: the caller's Nessa-level choices and, for a project, its own."
@@ -22128,7 +22128,7 @@
     "TerminalsOpenParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Start a terminal for the person (terminals.open). projectId: a shell in that project's folder and place (⌘J); sessionId with command: runs the command where that session's agent works (Run). Neither: a shell in the default project. The gateway resolves the folder; a request never names one.",
+      "description": "Start a terminal for the person (terminals.open). projectId: a shell in that project's folder and place (⌘J); sessionId with command: runs the command where that session's agent works (Run). Neither: a shell in no project. The gateway resolves the folder; a request never names one.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -22142,7 +22142,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The project the shell starts in; omitted is the default project."
+          "description": "The project the shell starts in; omitted is no project."
         },
         "sessionId": {
           "type": "string",
@@ -22199,7 +22199,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The project it belongs to; omitted is the default project."
+          "description": "The project it belongs to; omitted is no project."
         },
         "sessionId": {
           "type": "string",
@@ -22892,7 +22892,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (project) the issue is in: default for the default project."
+          "description": "The project (project) the issue is in: default for no project."
         },
         "title": {
           "type": "string",
@@ -23274,7 +23274,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (project) the issue is in: default for the default project."
+          "description": "The project (project) the issue is in: default for no project."
         },
         "title": {
           "type": "string",
@@ -24301,7 +24301,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (project): default for the default project."
+          "description": "The project (project): default for no project."
         }
       },
       "description": "Where a project takes its issues from (issues.getSource)."
@@ -24321,7 +24321,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (project): default for the default project."
+          "description": "The project (project): default for no project."
         },
         "source": {
           "$ref": "#/$defs/IssueSource",
@@ -24353,7 +24353,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (project): default for the default project."
+          "description": "The project (project): default for no project."
         },
         "source": {
           "$ref": "#/$defs/IssueSourceView",
@@ -24388,7 +24388,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (project): default for the default project."
+          "description": "The project (project): default for no project."
         }
       },
       "description": "Ask for a sync of a project's GitHub source now (issues.syncSource). It answers at once; whoever follows the project's issues is told when it ends. With ifSourceRevision, poll one shareable provider page and return its committed outcome."
@@ -24470,7 +24470,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (project) the issue is in: default for the default project."
+          "description": "The project (project) the issue is in: default for no project."
         },
         "title": {
           "type": "string",
@@ -24765,7 +24765,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (project): default for the default project. Without it, every project the person may read is followed, with their open counts."
+          "description": "The project (project): default for no project. Without it, every project the person may read is followed, with their open counts."
         },
         "closedSince": {
           "type": "integer",
@@ -24821,7 +24821,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (project): default for the default project."
+          "description": "The project (project): default for no project."
         },
         "source": {
           "$ref": "#/$defs/IssueSourceView",
@@ -24945,7 +24945,7 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (project): default for the default project."
+          "description": "The project (project): default for no project."
         },
         "open": {
           "type": "integer",

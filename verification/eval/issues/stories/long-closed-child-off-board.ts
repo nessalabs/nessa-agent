@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
 import { asApp } from "../client.ts"
+import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import {
   WITH_WINDOW,
@@ -22,18 +23,18 @@ export default story(
     world: agentWorld(),
   },
   async ({ people }) => {
+    const projectId = await asApp(people, secondProject)
     const closed = await asApp(people, async (client) => {
-      const parent = (
-        await client.issues.create({ projectId: "default", title: "Old parent" })
-      ).issue
+      const parent = (await client.issues.create({ projectId, title: "Old parent" }))
+        .issue
       await client.issues.create({
-        projectId: "default",
+        projectId,
         title: "Still open",
         parentIssueId: parent.issueId,
       })
       const child = (
         await client.issues.create({
-          projectId: "default",
+          projectId,
           title: "Closed long ago",
           parentIssueId: parent.issueId,
         })

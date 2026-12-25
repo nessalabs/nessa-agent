@@ -1658,18 +1658,6 @@ impl ConversationService {
                 .map(|workspace| ChannelPath::new(workspace.into()))
                 .transpose()
                 .map_err(|_| ConversationError::Unavailable)?;
-            if let Some(store) = store {
-                match store
-                    .default_coordinator(&binding.organization_id, &binding.owner_id)
-                    .await
-                {
-                    Ok(coordinator) => coordinator_id = Some(coordinator.coordinator_id()),
-                    Err(error) => {
-                        tracing::warn!(helper = %source, ?error, "the helper could not find the project chat");
-                        unavailable.push("projectChat");
-                    }
-                }
-            }
         } else {
             let cid =
                 ChannelId::new(&binding.project_id).map_err(|_| ConversationError::NotFound)?;
