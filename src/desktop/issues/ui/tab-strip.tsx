@@ -10,7 +10,7 @@ import { agentTabActive, subscribeAgentTabs } from "../../browser/agent-activity
 import { shortcutOf } from "../../adapters/key-bindings"
 import { useWorkspaceDispatch } from "../../workspace/adapters/store/hooks"
 import { type ProjectTab, leadTab, portable } from "../model/project-tabs"
-import { type HeldPages, fullIndex } from "../model/page-panes"
+import { type HeldPages, fullIndex, stripIds } from "../model/page-panes"
 import { closeTab, selectTab, spinOffTab } from "../adapters/store/project-tabs-commands"
 import { issuesActions } from "../adapters/store/issues-store"
 import { heldAfterClose } from "../model/tab-width"
@@ -118,13 +118,7 @@ export function TabStrip({
       strip={strip}
       list={list}
       name={home.text}
-      ids={
-        !hasHome(project)
-          ? tabs.map((tab) => tab.id)
-          : tabs.length > 0
-            ? [leadTab, ...tabs.map((tab) => tab.id)]
-            : []
-      }
+      ids={stripIds(hasHome(project), tabs)}
       front={front}
       width={width}
       onChoose={choose}

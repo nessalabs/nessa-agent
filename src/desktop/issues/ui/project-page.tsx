@@ -11,11 +11,13 @@ import {
 } from "react"
 import { useDispatch } from "react-redux"
 import type { BrowserControls } from "../../browser/browser-view"
+import { takeKeyboardFromPages } from "../../browser/page-keyboard"
 import { publishBrowserTabs } from "../../../host/window"
 import { isMac } from "../../adapters/platform"
 import { useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { focusInFront, performanceFocusClock } from "../../workspace/adapters/dom/focus"
 import { lastInputWasKey } from "../../adapters/last-input"
 import { keysReach } from "../../workspace/ui/keys-in-front"
 import {
@@ -29,7 +31,11 @@ import {
 } from "../../workspace/adapters/store/selectors"
 import { type ProjectTab, leadTab, shownFront } from "../model/project-tabs"
 import { pagesOf, stripTabs } from "../model/page-panes"
-import { closeTab, openArtifactTab } from "../adapters/store/project-tabs-commands"
+import {
+  closeTab,
+  openArtifactTab,
+  selectTab,
+} from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
   selectLibraryOpening,
@@ -49,7 +55,13 @@ import { canPark, frontParked, heldBrowsers, parkingIn } from "../model/parked-t
 import { panesOf } from "../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../workspace/model/pane-item"
 import { closePane } from "../../workspace/adapters/store/commands"
-import { type TabCommand, type TabSurface, closeKeys, keysFor } from "./tab-keys"
+import {
+  type TabCommand,
+  type TabSurface,
+  closeKeys,
+  keysFor,
+  tabNumberOf,
+} from "./tab-keys"
 import { type TabPages, stepTabPages } from "../model/tab-pages"
 import {
   fileOf,
@@ -62,9 +74,10 @@ import {
 import { LibraryPlace } from "../../publish"
 import { SurfaceBoundary, lazySurface } from "../../lazy/lazy-surface"
 import { hasHome, homeOf, spaceOf } from "../model/space"
+import { keepFocusIn } from "./keep-focus"
 import { BrowserTab } from "./browser-tab"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
-import { isStripless, useHeldPages } from "./strip-shown"
+import { isStripless, stripShown, useHeldPages } from "./strip-shown"
 import { panelId, tabId } from "./tab-ids"
 import { TabStrip } from "./tab-strip"
 import "./project-page.css"
@@ -77,6 +90,17 @@ function surfaceOf(page: HTMLElement | null): TabSurface {
   return page?.closest("[data-surface]")?.getAttribute("data-surface") === "browser"
     ? "browser"
     : "window"
+}
+
+function inFront(root: Parameters<typeof selectInFront>[0]): string {
+  const shown = shownTabOf((root as unknown as WithIssues).issues.places)
+  return `${shown?.project} ${shown?.tab?.id} ${selectInFront(root)}`
+}
+
+function drawsCaret(tab: ProjectTab | undefined, project: string): boolean {
+  return tab === undefined
+    ? homeOf(project) === "lead"
+    : tab.kind === "chat" || tab.kind === "terminal"
 }
 
 export function ProjectPage({ project, panes }: { project: string; panes: ReactNode }) {
@@ -172,7 +196,25 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       const root = page.current
       const now = store.getState()
       if (!root || !keysReach(root, now) || selectWindowWidget(now) !== null) return false
-      if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
+      const number = tabNumberOf(command)
+      if (number !== null) {
+        const issues = now as unknown as WithIssues
+        const ids = stripShown(issues, project)
+        if (ids.length === 0) return false
+        const id = ids[number - 1]
+        if (id === undefined) return
+        const chosen = selectProjectTabs(issues, project).tabs.find(
+          (tab) => tab.id === id,
+        )
+        const caret = drawsCaret(chosen, project)
+        const before = inFront(now)
+        const keep = keepFocusIn(root)
+        workspaceDispatch(selectTab(project, id))
+        const moved = inFront(store.getState()) !== before
+        if (moved || caret) takeKeyboardFromPages()
+        if (!caret) keep()
+        else focusInFront(document, performanceFocusClock)
+      } else if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
       else if (command === "parkTab") {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
         const tab =
@@ -189,16 +231,10 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           return
         }
         if (shown.tab === null) return false
-        const before = document.activeElement
-        const held = before !== null && before !== document.body
+        const keep = keepFocusIn(root)
         if (shown.parked) dispatch(issuesActions.parkedClosed({ key: shown.parked.key }))
         else workspaceDispatch(closeTab(project, shown.tab.id))
-        requestAnimationFrame(() => {
-          const focused = document.activeElement
-          if (!held || (focused && focused !== document.body && focused.isConnected))
-            return
-          root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
-        })
+        keep()
       } else {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
         const at = shown?.project === project ? (frontPage ?? shown.tab?.id) : null

@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useReducer,
@@ -72,6 +73,7 @@ import type { BrowserBar, BrowserLocation } from "./browser-view"
 import { noReads, stepReads, type ReadCause } from "./model/page-reads"
 import { noTint, stepTint } from "./model/page-tint"
 import { pageTintProps } from "./page-tint-props"
+import { followPageKeyboard } from "./page-keyboard"
 import "./browser-view.css"
 
 /** What the window may ask of a mounted browser without reaching into it. */
@@ -289,6 +291,7 @@ export function BrowserSurface({
     }),
     [prepareCover, takePicture],
   )
+  useEffect(() => followPageKeyboard(() => (native.current ? owner.current : null)), [])
   useLayoutEffect(() => {
     const again = replayed.current?.takes === takes ? replayed.current : null
     replayed.current = null
