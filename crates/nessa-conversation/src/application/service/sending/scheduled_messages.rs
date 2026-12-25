@@ -35,6 +35,8 @@ pub const SCHEDULE_RETRY_MS: u64 = 1_000;
 /// The longest wait before a failed catch-up scan is tried again.
 pub const CATCH_UP_RETRY_MAX_MS: u64 = 60_000;
 
+const SCHEDULE_LOOK_AGAIN_MS: u64 = 30_000;
+
 /// How long renewal waits after `renew_fence` returns an error.
 pub const FENCE_RENEW_RETRY_MS: u64 = 1_000;
 
@@ -1917,7 +1919,10 @@ impl ConversationService {
             tokio::select! {
                 () = async {
                     match wait {
-                        Some(wait) => clock::sleep(Duration::from_millis(wait)).await,
+                        Some(wait) => {
+                            clock::sleep(Duration::from_millis(wait.min(SCHEDULE_LOOK_AGAIN_MS)))
+                                .await
+                        }
                         None => std::future::pending().await,
                     }
                 } => {}

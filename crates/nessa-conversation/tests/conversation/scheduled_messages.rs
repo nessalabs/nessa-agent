@@ -1561,6 +1561,28 @@ async fn a_failed_outcome_waits_out_its_backoff_and_the_replay_records_it() {
     assert_eq!(store.defers.lock().unwrap().len(), 2);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_continuation_is_sent_soon_after_a_machine_that_slept_past_it_wakes() {
+    let five_hours = 5 * 60 * 60 * 1_000;
+    let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
+    let store = Arc::new(RecordingStore::new(true));
+    let service = delivering(&clock, &store, "owner");
+    store
+        .retry_at_ms
+        .store(5_000 + five_hours, Ordering::SeqCst);
+    let retired = service.inner.retired.clone();
+    let task = tokio::spawn(async move { service.run_scheduled_messages().await });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(store.submits.load(Ordering::SeqCst), 0);
+
+    clock.0.fetch_add(five_hours, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let sent = store.submits.load(Ordering::SeqCst);
+    retired.send_replace(true);
+    task.await.unwrap();
+    assert_eq!(sent, 1, "the due continuation still waits for the timer");
+}
+
 #[tokio::test]
 async fn a_failed_outcome_after_submit_is_not_due_again_immediately() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));

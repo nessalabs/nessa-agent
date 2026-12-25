@@ -159,6 +159,7 @@ comes from the saved original request, including recovery under another caller.
 | A retryable source is canonically resumed, then its successor reaches a usage limit | The shared owed-history owner follows only validated canonical links and holds RunnerStopped work after the original queue position, including a tail saved before the successor | `a_canonical_successor_limit_withholds_an_earlier_runner_stopped_tail` |
 | A prepared decline is still unacknowledged when a later limit empties the ordinary owed list | Retry the original actor and independent audit/storage obligations; neither the limit nor an empty list acknowledges that decision | `a_later_limit_does_not_acknowledge_an_original_pending_decline` |
 | A scheduled continuation is admitted with a Person-sender invocation | Exact retained schedule command evidence distinguishes that automatic action from explicit person authority; it does not release a retained child report | `an_admitted_scheduled_continuation_is_not_an_explicit_person_turn` |
+| The machine sleeps past the due time | Delivered within 30 seconds of waking | `a_continuation_is_sent_soon_after_a_machine_that_slept_past_it_wakes` |
 | A genuine later person command uses scheduling-looking text or an execution name | Only equality with the original immutable automatic command binding excludes it; spelling and prompt text grant no origin | Positive controls in `an_admitted_scheduled_continuation_is_not_an_explicit_person_turn` |
 | A process left a schedule intent before SDK admission, then a distinct person command admits the same execution | The actual person receipt remains person authority; retained automatic intent with a different action binding cannot relabel it | `a_retained_schedule_intent_does_not_relabel_a_distinct_person_command` |
 | Schedule command evidence cannot be read or its retained tuple is malformed | Report admission returns the existing typed failure and retains its obligation; no missing read is treated as person authority | Schedule evidence read-failure and retained-evidence adapter controls |
@@ -476,7 +477,10 @@ turn with no saved result clears it.
     the plan commits, and the loop waits the failure column instead of
     reading the plan again. A committed terminal outcome
     publishes the conversation, including a refusal that did not change the
-    conversation. A write that does not commit does not publish.
+    conversation. A write that does not commit does not publish. The due time
+    is a wall-clock instant and the loop's timer stands still while the
+    machine sleeps, so the loop never waits more than 30 seconds
+    (`SCHEDULE_LOOK_AGAIN_MS`) before it reads the clock again.
 14. `begin_submit` is the only permission to submit. It moves `delivering` to
     `submitting` under a new lease, or adopts a `submitting` row whose lease
     has expired, and arms the id only after the commit. Cancel, defer, and a
