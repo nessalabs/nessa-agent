@@ -122,7 +122,7 @@ check for gaps, and the saved workflow.
   agents on the person's plan, and outlives the plugin. So there is no smaller reach
   that would be true: `workflows.read.everywhere` sees them, and
   `workflows.change.everywhere` also saves and runs them.
-- **An agent's step is an ordinary chat** in the person's default project, under the
+- **An agent's step is an ordinary chat** in no project, under the
   approvals setting Auto. It is archived when the step is done or stopped, so a list
   isn't filled with them, and stays listed when the step failed, so a person can see
   why. The page says where the chat is and doesn't open it: a plugin may open only

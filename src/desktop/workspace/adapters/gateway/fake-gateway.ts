@@ -53,24 +53,6 @@ export type FakeGatewayClient = GatewayClient &
     ): () => void
   }
 
-/** The default channel, as the gateway lists it first. */
-const defaultChannel: WireChannel = {
-  projectId: "default",
-  owner: { kind: "person", id: "person" },
-  name: "Conversations",
-  folder: "/workspace",
-  folderMade: false,
-  agent: null,
-  model: null,
-  approvalMode: "ask",
-  notes: "",
-  coordinatorSessionId: null,
-  coordinatorOn: false,
-  place: { revision: 0, homeBox: null, twins: [] },
-  twinOf: null,
-  createdAtMs: 0,
-}
-
 /** Canonical identities for named test conversations; display names stay separate. */
 export const gatewayConversationIds = {
   a: "00000000-0000-4000-8000-000000000001",
@@ -939,7 +921,7 @@ export function fakeGateway(
     projects: {
       list: ({ after } = {}) =>
         asked("listChannels", after === undefined ? [] : [after], () => {
-          const every = [defaultChannel, ...channels.map((held) => held.channel)]
+          const every = channels.map((held) => held.channel)
           const from = every.findIndex((channel) => channel.projectId === after) + 1
           const page = every.slice(from, from + (fake.channelsPerPage ?? every.length))
           const complete = from + page.length >= every.length

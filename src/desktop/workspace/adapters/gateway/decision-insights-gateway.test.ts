@@ -52,7 +52,7 @@ function makeOverview(
     projects: [
       {
         projectId: "default",
-        name: "general",
+        name: "No project",
         totals: {
           decided: 1,
           byYou: 1,
@@ -284,7 +284,7 @@ describe("decisionInsightsGateway", () => {
           projects: [
             {
               projectId: "default",
-              name: "general",
+              name: "No project",
               totals: {
                 decided: 1,
                 byYou: 1,
@@ -354,7 +354,7 @@ describe("decisionInsightsGateway", () => {
           projects: [
             {
               projectId: "default",
-              name: "general",
+              name: "No project",
               totals: {
                 decided: 1,
                 byYou: 1,

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
 import { asApp } from "../client.ts"
+import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import { WITH_WINDOW, openProjectTasks, ownerWindow, row } from "../window/issues-view.ts"
 import { subRowsRead } from "../window/sub-issues.ts"
@@ -13,16 +14,16 @@ export default story(
     world: agentWorld(),
   },
   async ({ people }) => {
+    const projectId = await asApp(people, secondProject)
     const [first, second] = await asApp(people, async (client) => {
-      const parent = (
-        await client.issues.create({ projectId: "default", title: "The parent" })
-      ).issue
+      const parent = (await client.issues.create({ projectId, title: "The parent" }))
+        .issue
       const made = []
       for (const part of ["Part one", "Part two"])
         made.push(
           (
             await client.issues.create({
-              projectId: "default",
+              projectId,
               title: part,
               parentIssueId: parent.issueId,
             })

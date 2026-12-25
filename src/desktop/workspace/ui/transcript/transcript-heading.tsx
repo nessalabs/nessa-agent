@@ -1,6 +1,7 @@
 import { conversationLeasePlace, conversationLeaseStatus } from "@nessa/client/internal"
 import type { RefObject } from "react"
 import type { TranscriptLease } from "../../model/transcript"
+import { isDefaultChannel } from "../../application/workspace-state"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel } from "../../adapters/store/selectors"
 import { useRememberedSession } from "../../adapters/store/remembered-session"
@@ -57,7 +58,8 @@ export function TranscriptHeading({
   )
   const listed = useListedChannel()
   if (!session) return null
-  const showChannel = channel !== undefined && channel.id !== listed
+  const showChannel =
+    channel !== undefined && channel.id !== listed && !isDefaultChannel(channel.id)
   const where = lease?.environment
   const place = where === undefined || where === "here" ? undefined : placeNote(lease)
   const note = lease && lease.state !== "live" ? leaseNote(lease) : undefined

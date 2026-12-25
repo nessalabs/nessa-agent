@@ -71,6 +71,7 @@ import {
   paneShowingItem,
   windowWidget,
   contentKind,
+  isDefaultChannel,
   answerOf,
   type Answer,
   type ContentKind,
@@ -217,6 +218,9 @@ export const selectChannels = createSelector(
         knownGatewayIds,
       ),
     ),
+)
+export const selectProjects = createSelector([selectChannels], (channels) =>
+  channels.filter((channel) => !isDefaultChannel(channel.id)),
 )
 const selectSessions = (state: Root) => state.workspace.sessions
 

@@ -34,6 +34,6 @@ pub use cookie_helper::{
 pub use policy::{
     blocked_document, finalize_decision, judge_surface, surface_message, Cause, Decision,
     EnforcementRecord, GatePosture, InstallFault, PolicyDiff, Surface, SurfaceVerdict, AUDIT_CAP,
-    BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW,
+    BLOCKED_DOWNLOAD, BLOCKED_LINK, BLOCKED_SITE, BLOCKED_WINDOW,
 };
 pub use revision::{can_install_revision, revision_follows, PolicyRevision};

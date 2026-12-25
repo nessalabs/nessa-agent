@@ -2420,7 +2420,7 @@ export interface SessionsCreateParams {
   approvalMode?: ApprovalMode
   /** Where this session's agent runs: here, the only place there is, since every gateway runs only its own agents (ADR 1417). Any other name is refused environment_not_configured; omitted runs it here. */
   environment?: string
-  /** The project the session is in for its whole life, one projects.list returns: its agent works in that project's folder and is told the project's notes and resources. Omitted, or default, is the default project, whose folder is the gateway's configured workspace. A project other than default runs on the gateway's own machine, so it is refused invalid_request beside an environment. project_not_found when the caller has no such project. Ignored when the session already exists, which stays in the project it was created in. */
+  /** The project the session is in for its whole life, one projects.list returns: its agent works in that project's folder and is told the project's notes and resources. Omitted, or default, puts the session in no project: it works in the gateway's configured workspace. A project other than default runs on the gateway's own machine, so it is refused invalid_request beside an environment. project_not_found when the caller has no such project. Ignored when the session already exists, which stays in the project it was created in. */
   projectId?: string
 }
 /** Session ready for read and admission. */
@@ -3259,7 +3259,7 @@ export interface SessionSummary {
   plan?: SessionPlanProgress
   /** Somebody archived the session and nothing has been said in it since. */
   archived: boolean
-  /** The project the session was created in, one projects.list returns. Absent for a session in the default project. */
+  /** The project the session was created in, one projects.list returns. Absent for a session in no project. */
   projectId?: string
   /** The question an agent in the session asked its owner with ask_owner, waiting for an answer. A person's next message in the session is the answer and removes it; a later ask replaces it. Absent when nothing is asked. */
   ask?: OwnerAsk
@@ -5238,7 +5238,7 @@ export interface AgentsSetNativeHooksResult {
 export interface AgentsListResult {
   /** Configured agents. */
   items: AgentOption[]
-  /** The agent a session runs on when nothing names one: the gateway's agents.selected, or its one configured agent. Always one of agents. A surface starts a new session in the default project on this agent's defaultModel. */
+  /** The agent a session runs on when nothing names one: the gateway's agents.selected, or its one configured agent. Always one of agents. A surface starts a new session in no project on this agent's defaultModel. */
   defaultAgent: string
   /** The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.follow reads the catalog again each time this choice changes. */
   nativeHooks: AgentsNativeHooks
@@ -6963,7 +6963,7 @@ export interface SessionRow {
   updatedAtMs: number
   /** Somebody archived the session and nothing has been said in it since. */
   archived: boolean
-  /** The project the session was created in, one projects.list returns. Absent for a session in the default project. */
+  /** The project the session was created in, one projects.list returns. Absent for a session in no project. */
   projectId?: string
   /** The question an agent in the session asked its owner with ask_owner, waiting for an answer. A person's next message in the session is the answer and removes it; a later ask replaces it. Absent when nothing is asked. */
   ask?: OwnerAsk
@@ -7499,33 +7499,33 @@ export const ProjectErrorCode = {
 export type ProjectErrorCode = (typeof ProjectErrorCode)[keyof typeof ProjectErrorCode]
 /** One project as a list names it: where its sessions' agents work and what a new session in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed. */
 export interface Project {
-  /** Who owns the project and every session in it: a person or a group. The default project is the caller's own. */
+  /** Who owns the project and every session in it: a person or a group. */
   owner: WorkOwner
-  /** The project's id: default for the default project, else ch_ and ten base32 characters the gateway chose. */
+  /** The project's id: ch_ and ten base32 characters the gateway chose. */
   projectId: string
   /** What the project is called. */
   name: string
   /** The absolute folder its sessions' agents work in, resolved. */
   folder: string
-  /** The gateway made the folder, under its projects folder, because none was chosen. False for a chosen folder and for the default project's. */
+  /** The gateway made the folder, under its projects folder, because none was chosen. False for a chosen folder. */
   folderMade: boolean
-  /** The agent a new session in the project starts on; null for the default project, whose new sessions start on whatever the surface picks. */
+  /** The agent a new session in the project starts on. */
   agent: string | null
-  /** The model a new session in the project starts on; null for the default project. */
+  /** The model a new session in the project starts on. */
   model: string | null
-  /** The preset a new session in the project starts with; ask for the default project. */
+  /** The preset a new session in the project starts with. */
   approvalMode: ApprovalMode
-  /** The person's notes, told to every agent in the project; empty for none and for the default project. They never change after the project is made, so a twin made with them says the same. */
+  /** The person's notes, told to every agent in the project; empty for none. They never change after the project is made, so a twin made with them says the same. */
   notes: string
-  /** When the project was made, in Unix milliseconds; 0 for the default project. */
+  /** When the project was made, in Unix milliseconds. */
   createdAtMs: number
-  /** Stable main-agent session identity. The default project's is the caller's own, chosen the first time their projects are read; null only when the gateway keeps no projects. Opening a project uses this session while coordinatorOn; New thread uses another identity. */
+  /** Stable main-agent session identity. Opening a project uses this session while coordinatorOn; New thread uses another identity. */
   coordinatorSessionId: string | null
-  /** Whether the project's coordinator is on; a made project and the default one start with it on, and the default one is also false when it has no coordinatorSessionId. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator). */
+  /** Whether the project's coordinator is on; a project starts with it on unless projects.create said otherwise. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator). */
   coordinatorOn: boolean
   /** Where the project's new sessions start, and its twins on Cloud Boxes. Only projects.setHome changes it. */
   place: ProjectPlace
-  /** The root project this one is a twin of, as projects.create was told; null for any other project, and always for the default one. */
+  /** The root project this one is a twin of, as projects.create was told; null for any other project. */
   twinOf: ProjectTwinOf | null
 }
 /** A project's project on one Cloud Box: the box, by its id in this gateway's Cloud Box store, and the project that box's gateway made. */
@@ -7585,13 +7585,13 @@ export interface WorkOwner {
   kind: "person" | "group"
   id: string
 }
-/** Give a project, with every session in it, or a session in the default project, to another owner (owners.set). Name exactly one of projectId and sessionId. The caller must be in the owner the work leaves and in the one it goes to. Usage already spent stays with the owner it was spent under. Repeating a transfer finishes one that was cut short. */
+/** Give a project, with every session in it, or a session in no project, to another owner (owners.set). Name exactly one of projectId and sessionId. The caller must be in the owner the work leaves and in the one it goes to. Usage already spent stays with the owner it was spent under. Repeating a transfer finishes one that was cut short. */
 export interface OwnersSetParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
-  /** The stored project to give away. The default project cannot be given. */
+  /** The project to give away. */
   projectId?: string
-  /** A session in the default project to give away; it goes to the new owner's default project. One in a stored project is invalid_request: give its project. */
+  /** A session in no project to give away; it stays in no project. One in a project is invalid_request: give its project. */
   sessionId?: string
   to: WorkOwner
   /** For work moving to a group: the profile its sessions run on there (owned by that group or by the organization). Required when a moving session is bound to a profile the new owner may not use; refused profile_not_usable otherwise. */
@@ -7642,7 +7642,7 @@ export interface ProjectsCreateResult {
   /** The project's issue source as stored, when it has one other than nessa. */
   issues?: IssueSourceView
 }
-/** Turn a project's coordinator on or off (projects.setCoordinator): a made project's, or the caller's own in the default project. Off keeps its main session and its threads; the project is no longer opened at it. On again, the same session is its coordinator. A project the caller may not change is refused not_allowed; the default project on a gateway that keeps no projects is refused not_allowed too, and on one with no workspace not_supported. */
+/** Turn a project's coordinator on or off (projects.setCoordinator). Off keeps its main session and its threads; the project is no longer opened at it. On again, the same session is its coordinator. A project the caller may not change is refused not_allowed. */
 export interface ProjectsSetCoordinatorParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -7655,7 +7655,7 @@ export interface ProjectsSetCoordinatorParams {
 export interface ProjectsSetCoordinatorResult {
   project: Project
 }
-/** Choose the agent and model a made project's new sessions start on (projects.setDefaults). Sessions already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken; anything else is refused invalid_request and nothing changes. A project the caller may not change, and the default project, are refused not_allowed. */
+/** Choose the agent and model a project's new sessions start on (projects.setDefaults). Sessions already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken; anything else is refused invalid_request and nothing changes. A project the caller may not change is refused not_allowed. */
 export interface ProjectsSetDefaultsParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -7670,7 +7670,7 @@ export interface ProjectsSetDefaultsParams {
 export interface ProjectsSetDefaultsResult {
   project: Project
 }
-/** Choose where a project's new sessions start (projects.setHome): here, or the project's twin on one of this gateway's Cloud Boxes. Sessions already started stay where they are. Taken only from ifRevision (revision_moved otherwise), and to a box only while this gateway holds it being made or made (box_not_found otherwise). A box that is some project's home cannot be deleted. The default project can be changed too. A project the caller may not change is refused not_allowed. */
+/** Choose where a project's new sessions start (projects.setHome): here, or the project's twin on one of this gateway's Cloud Boxes. Sessions already started stay where they are. Taken only from ifRevision (revision_moved otherwise), and to a box only while this gateway holds it being made or made (box_not_found otherwise). A box that is some project's home cannot be deleted. A project the caller may not change is refused not_allowed. */
 export interface ProjectsSetHomeParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -7763,9 +7763,9 @@ export interface ProjectsListParams {
   /** The cursor an earlier page returned: list the projects made after that one. An id the caller has no project under is refused invalid_request. */
   after?: string
 }
-/** One page of the caller's projects (projects.list): the default project first on the first page, then the rest in the order they were made. */
+/** One page of the caller's projects (projects.list): in the order they were made. */
 export interface ProjectsListResult {
-  /** This page's projects, as many as fit one frame. Only the first page holds the default project, and only when the gateway has a workspace. */
+  /** This page's projects, as many as fit one frame. */
   items: Project[]
   /** False when the frame bound left some out: the later ones made, listed from cursor. */
   complete: boolean
@@ -8624,7 +8624,7 @@ export interface ReplyStyleRoles {
 }
 /** Read how agents talk: the caller's Nessa-level choices and, for a project, its own. */
 export interface ReplyStylesGetParams {
-  /** Stored project identity; omitted reads the Nessa level. The synthetic default project follows the Nessa level. */
+  /** Stored project identity; omitted, or default, reads the Nessa level. */
   projectId?: string
 }
 /** default: remove this level's choice, so it follows the level above (Nessa's plain style above the Nessa level). plain, off, custom: keep that choice. */
@@ -8669,11 +8669,11 @@ export interface ReplyStyleEffective {
 export type TerminalId = string
 /** The window's id for one view of a terminal (a pane, or a Run block's output). Unique within this connection. */
 export type TerminalViewId = string
-/** Start a terminal for the person (terminals.open). projectId: a shell in that project's folder and place (⌘J); sessionId with command: runs the command where that session's agent works (Run). Neither: a shell in the default project. The gateway resolves the folder; a request never names one. */
+/** Start a terminal for the person (terminals.open). projectId: a shell in that project's folder and place (⌘J); sessionId with command: runs the command where that session's agent works (Run). Neither: a shell in no project. The gateway resolves the folder; a request never names one. */
 export interface TerminalsOpenParams {
   /** Stable action identifier; a retry answers the terminal the first call started. */
   requestId: string
-  /** The project the shell starts in; omitted is the default project. */
+  /** The project the shell starts in; omitted is no project. */
   projectId?: string
   /** The session whose agent's folder a Run starts in. */
   sessionId?: string
@@ -8692,7 +8692,7 @@ export interface TerminalSummary {
   title: string
   /** shell: opened with ⌘J. run: started by Run in a reply. */
   kind: "shell" | "run"
-  /** The project it belongs to; omitted is the default project. */
+  /** The project it belongs to; omitted is no project. */
   projectId?: string
   /** The session whose Run started it. */
   sessionId?: string
@@ -8988,7 +8988,7 @@ export interface Issue {
   issueId: string
   /** Counted per owner from 1, shown as #n. */
   number: number
-  /** The project (project) the issue is in: default for the default project. */
+  /** The project (project) the issue is in: default for no project. */
   projectId: string
   /** What the issue is called. */
   title: string
@@ -9150,7 +9150,7 @@ export interface IssuesCreateParams {
   requestId: string
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
-  /** The project (project) the issue is in: default for the default project. */
+  /** The project (project) the issue is in: default for no project. */
   projectId: string
   /** What the issue is called. Trimmed; may not be empty. */
   title: string
@@ -9547,14 +9547,14 @@ export interface IssueSyncStatus {
 export interface IssuesGetSourceParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
-  /** The project (project): default for the default project. */
+  /** The project (project): default for no project. */
   projectId: string
 }
 /** Choose where a project takes its issues from (issues.setSource). */
 export interface IssuesSetSourceParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
-  /** The project (project): default for the default project. */
+  /** The project (project): default for no project. */
   projectId: string
   /** The new source. A repository is resolved to GitHub's numeric id first. A new setting starts unread; issues already in the project stay, and mirrors of an earlier repository are no longer followed. */
   source: IssueSource
@@ -9565,7 +9565,7 @@ export interface IssuesSetSourceParams {
 export interface IssueSourceResult {
   /** Public identifier of the configured provider offered for this personal project by issues.getSource. It grants no access. */
   availableProvider?: string
-  /** The project (project): default for the default project. */
+  /** The project (project): default for no project. */
   projectId: string
   /** Where the project takes its issues from. */
   source: IssueSourceView
@@ -9578,7 +9578,7 @@ export interface IssuesSyncSourceParams {
   ifSourceRevision?: number
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
-  /** The project (project): default for the default project. */
+  /** The project (project): default for no project. */
   projectId: string
 }
 /** A sync was asked for. */
@@ -9599,7 +9599,7 @@ export interface IssueCard {
   issueId: string
   /** Counted per owner from 1, shown as #n. */
   number: number
-  /** The project (project) the issue is in: default for the default project. */
+  /** The project (project) the issue is in: default for no project. */
   projectId: string
   /** What the issue is called. */
   title: string
@@ -9698,7 +9698,7 @@ export interface IssuesFollowParams {
   after?: FollowPlace
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only a project shared with them, named with projectId. */
   owner?: WorkOwner
-  /** The project (project): default for the default project. Without it, every project the person may read is followed, with their open counts. */
+  /** The project (project): default for no project. Without it, every project the person may read is followed, with their open counts. */
   projectId?: string
   /** A fresh start also has the done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open ones. An issue that changes later is told whatever its status. */
   closedSince?: number
@@ -9720,7 +9720,7 @@ export interface IssuesFollowed {
 export interface IssueSourceState {
   /** Public identifier of the configured provider offered for this personal project, as issues.getSource answers it. It grants no access. */
   availableProvider?: string
-  /** The project (project): default for the default project. */
+  /** The project (project): default for no project. */
   projectId: string
   /** The project's issue source as it stands now. */
   source: IssueSourceView
@@ -9766,7 +9766,7 @@ export interface IssuesListChildrenResult {
 }
 /** One project the person may read that has issues. */
 export interface IssueProjectCount {
-  /** The project (project): default for the default project. */
+  /** The project (project): default for no project. */
   projectId: string
   /** Its issues not done or canceled. */
   open: number

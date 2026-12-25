@@ -112,6 +112,9 @@
   color: var(--foreground);
   border-bottom-color: transparent;
 }
+.workspace-browser-toolbar:has(+ .workspace-browser-notices:not(:empty)) {
+  border-bottom-color: transparent;
+}
 .workspace-browser-toolbar .desktop-icon-button:disabled {
   opacity: 0.35;
 }
@@ -159,49 +162,10 @@
   padding: 0.5rem;
   font-size: 0.85rem;
 }
-.workspace-browser-passkey {
-  font: inherit;
-  background: none;
-}
-.workspace-browser-passkey button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  text-decoration: underline;
-}
-
 .desktop-icon-button.workspace-browser-private[aria-pressed="true"],
 .desktop-icon-button.workspace-browser-private[aria-pressed="true"]:hover {
   color: var(--desktop-private-ink);
   background: color-mix(in srgb, var(--desktop-private-ink) 16%, transparent);
-}
-
-.workspace-browser-permission {
-  padding: 0.35rem 0.75rem 0.6rem;
-  font-size: 0.85rem;
-}
-
-.workspace-browser-permission ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.workspace-browser-permission li {
-  display: flex;
-  gap: 0.75rem;
-  align-items: baseline;
-  padding: 0.15rem 0;
-}
-
-.workspace-browser-permission button {
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  padding: 0;
 }
 
 .workspace-browser[hidden] {

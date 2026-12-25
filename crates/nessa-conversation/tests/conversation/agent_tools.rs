@@ -4749,34 +4749,6 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
         self.inner.set_coordinator_on(channel, on)
     }
 
-    fn default_coordinator(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-    ) -> ConversationFuture<'_, crate::domain::DefaultCoordinator> {
-        if self.fail_list.load(Ordering::SeqCst) {
-            return Box::pin(async { Err(ConversationError::Metadata) });
-        }
-        self.inner.default_coordinator(organization, owner)
-    }
-
-    fn set_default_coordinator_on(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-        on: bool,
-    ) -> ConversationFuture<'_, crate::domain::DefaultCoordinator> {
-        self.inner
-            .set_default_coordinator_on(organization, owner, on)
-    }
-
-    fn default_coordinator_of(
-        &self,
-        conversation: &ConversationId,
-    ) -> ConversationFuture<'_, Option<(OrganizationId, PrincipalId)>> {
-        self.inner.default_coordinator_of(conversation)
-    }
-
     fn channel_place(
         &self,
         owner: &nessa_auth::domain::Owner,

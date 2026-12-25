@@ -9,14 +9,14 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
-import { selectChannels } from "../../workspace/adapters/store/selectors"
+import { selectProjects } from "../../workspace/adapters/store/selectors"
 import { showProject } from "../adapters/store/project-tabs-commands"
 import { usePinnedProjects } from "./pinned-projects"
 import { ProjectContextMenu } from "./project-menu"
 import "./projects-page.css"
 
 export function ProjectsPage() {
-  const channels = useWorkspaceSelector(selectChannels)
+  const channels = useWorkspaceSelector(selectProjects)
   const dispatch = useWorkspaceDispatch()
   const ids = useMemo(() => channels.map((channel) => channel.id), [channels])
   const { pinnedNow, toggle } = usePinnedProjects(ids)

@@ -38,8 +38,8 @@ pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
 use futures_util::FutureExt;
 pub use moving::channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
-    CopyRefusal, DefaultChannel, FolderPack, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite,
-    PlacedChannel, SeedChunk, SeedState,
+    CopyRefusal, FolderPack, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite, PlacedChannel,
+    SeedChunk, SeedState,
 };
 pub use moving::group_owners::{
     ChannelWork, ChannelWorkStore, ChannelWorkStores, OwnerTransferred, TransferredWork,

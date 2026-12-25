@@ -324,11 +324,6 @@ impl ConversationService {
     /// Give `work` to `to`. The caller must be in the owner it leaves and in
     /// `to`, in one organization. Repeating a transfer
     /// that was cut short finishes it.
-    ///
-    /// # Errors
-    /// `Forbidden` when the policy refuses either side or there is no such
-    /// work, `InvalidInput` for a conversation in a stored channel (move the
-    /// channel) or a person's default-channel coordinator, `RequestConflict` when the work changed owner meanwhile.
     pub async fn transfer_owner(
         &self,
         caller: &ConversationCaller,
@@ -369,9 +364,7 @@ impl ConversationService {
                     .filter(|record| record.organization() == &caller.organization_id)
                     .ok_or(ChannelError::Forbidden)?;
                 if let Some(store) = self.channel_store() {
-                    if store.channel_of(id).await?.is_some()
-                        || store.default_coordinator_of(id).await?.is_some()
-                    {
+                    if store.channel_of(id).await?.is_some() {
                         return Err(ChannelError::InvalidInput);
                     }
                 }

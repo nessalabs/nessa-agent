@@ -1,11 +1,6 @@
 -- Channels (`ChannelStore`), and which conversation is in which. A channel
 -- is owned by a person or a group in one organization. A file at an older
 -- version is not upgraded: the gateway starts its conversations again.
--- A conversation with no row in `channel_conversations` is in the default
--- channel, which is never stored; its coordinator is kept, by owner, in
--- `default_coordinators`. A channel's id is made from its owner, the
--- owner's kind included, and request id, so a retried creation names the
--- same row.
 CREATE TABLE channels (
     channel TEXT PRIMARY KEY NOT NULL,
     organization_id TEXT NOT NULL,
@@ -68,25 +63,6 @@ CREATE TABLE conversation_reply_styles (
     -- as told: a conversation from before jobs has none and is told none.
     job TEXT CHECK (job IS NULL OR (length(job) > 0 AND length(CAST(job AS BLOB)) <= 8192))
 ) STRICT, WITHOUT ROWID;
--- The default channel's coordinator, one for each owner, made on the first
--- time the owner's channels are read.
-CREATE TABLE default_coordinators (
-    organization_id TEXT NOT NULL,
-    owner_id TEXT NOT NULL,
-    coordinator TEXT NOT NULL UNIQUE,
-    coordinator_on INTEGER NOT NULL DEFAULT 1 CHECK (coordinator_on IN (0, 1)),
-    PRIMARY KEY (organization_id, owner_id)
-) STRICT, WITHOUT ROWID;
--- A default coordinator's replacement, recorded in the same write that
--- erased its predecessor: which conversation retired, which took its place,
--- for whom, and why.
-CREATE TABLE default_coordinator_replacements (
-    retired TEXT PRIMARY KEY NOT NULL,
-    organization_id TEXT NOT NULL,
-    owner_id TEXT NOT NULL,
-    coordinator TEXT NOT NULL UNIQUE,
-    cause TEXT NOT NULL CHECK (cause = 'coordinator_conversation_erased')
-) STRICT;
 CREATE TABLE change_guides (
     root TEXT PRIMARY KEY NOT NULL,
     version TEXT NOT NULL CHECK (length(version) = 64),

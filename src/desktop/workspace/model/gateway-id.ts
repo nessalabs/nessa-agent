@@ -211,3 +211,7 @@ export function readsFrom(gateway: {
 }): boolean {
   return gateway.gatewayId === LOCAL_GATEWAY_ID || gateway.status === "connected"
 }
+
+export function isDefaultChannel(channelId: string): boolean {
+  return parseQualifiedId(channelId).rawId === DEFAULT_CHANNEL_ID
+}

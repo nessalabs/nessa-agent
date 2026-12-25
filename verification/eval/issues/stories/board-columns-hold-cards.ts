@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
 import { asApp } from "../client.ts"
+import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import {
   WITH_WINDOW,
@@ -27,8 +28,10 @@ export default story(
     world: agentWorld(),
   },
   async ({ people }) => {
+    const projectId = await asApp(people, secondProject)
     await asApp(people, async (client) => {
-      for (const [title, status] of SEEDED) await seedIssue(client, title, status)
+      for (const [title, status] of SEEDED)
+        await seedIssue(client, title, status, projectId)
     })
     const window = await ownerWindow(people)
     const page = window.page

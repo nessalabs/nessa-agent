@@ -41,7 +41,7 @@ const source: IssueSourceResult = {
 }
 
 describe("the issue port on a gateway client", () => {
-  it("names the default Conversations channel default, on any gateway", () => {
+  it("names no project default, on any gateway", () => {
     expect(gatewayProjectId(gatewayChannel.id)).toBe("default")
     expect(gatewayProjectId(qualifyEntityId("box", gatewayChannel.id))).toBe("default")
     expect(gatewayProjectId("ch_abcdefghij")).toBe("ch_abcdefghij")

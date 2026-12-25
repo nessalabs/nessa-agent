@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto"
 import type { WindowClient } from "@nessa/client/internal"
 import { LEAD_AGENT } from "./world.ts"
 
-export async function secondProject(client: WindowClient): Promise<string> {
+export async function secondProject(
+  client: WindowClient,
+  name = "Second project",
+): Promise<string> {
   const lead = (await client.agents.list()).items.find(
     (each) => each.agent === LEAD_AGENT,
   )
@@ -11,7 +14,7 @@ export async function secondProject(client: WindowClient): Promise<string> {
   const made = (
     await client.projects.create(
       {
-        name: "Second project",
+        name,
         agent: LEAD_AGENT,
         model: lead.defaultModel,
         coordinator: false,

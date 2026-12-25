@@ -24,6 +24,7 @@ import {
   selectFocusedChannel,
   selectShowAll,
 } from "../../adapters/store/selectors"
+import { isDefaultChannel } from "../../model/gateway-id"
 import { useBesideKey } from "../session-actions"
 import { branchCap, statusLabels } from "../../model/session-groups"
 import { StatusGlyph } from "../chrome/status-glyph"
@@ -64,7 +65,7 @@ export const ChannelBranch = memo(function ChannelBranch({
     shallowEqual,
   )
   if (!channel) return null
-  const label = `New chat in ${channel.name}`
+  const label = isDefaultChannel(channel.id) ? "New chat" : `New chat in ${channel.name}`
   // Folded, what waits or runs is said with the row's name: the kit lays it beside the control.
   const summary =
     !expanded && (activity.waiting > 0 || activity.running)

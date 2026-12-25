@@ -519,10 +519,8 @@ async fn spec_sessarea_063_settings_and_home_are_changed_and_told() {
     let project = a_project(&setup).await;
     let off = call(&setup.area, "projects.setCoordinator", &project).await;
     assert_eq!(off.unwrap()["project"]["coordinatorOn"], false);
-    let off = call(&setup.area, "projects.setCoordinator", "default").await;
-    let off = off.unwrap();
-    assert_eq!(off["project"]["projectId"], "default");
-    assert_eq!(off["project"]["coordinatorOn"], false);
+    let none = call(&setup.area, "projects.setCoordinator", "default").await;
+    assert_eq!(none, Err(("not_allowed", Applied::No)));
     let set = call(&setup.area, "projects.setDefaults", &project).await;
     assert_eq!(set.unwrap()["project"]["model"], "other");
 

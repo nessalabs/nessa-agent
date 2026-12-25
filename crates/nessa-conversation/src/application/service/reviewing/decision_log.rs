@@ -27,6 +27,7 @@ pub const OVERVIEW_DAYS: usize = 14;
 pub const MAX_OVERVIEW_PROJECTS: usize = 256;
 pub const MAX_OVERVIEW_RECENT: usize = 20;
 const DEFAULT_LOG_LIMIT: usize = 50;
+const NO_PROJECT: &str = "No project";
 pub const MAX_LOG_LIMIT: usize = 100;
 pub const MAX_DECISION_TAUGHT_BYTES: usize = 1088;
 pub(crate) const MAX_DECISION_PROJECT_ID_CHARS: usize = 128;
@@ -385,7 +386,7 @@ pub fn fold_overview(
             .push(row);
         meta_by_id.entry(row.project_id.clone()).or_insert_with(|| {
             let name = if row.project_id == ChannelId::DEFAULT {
-                "general".to_owned()
+                NO_PROJECT.to_owned()
             } else {
                 row.project_id.clone()
             };
@@ -850,13 +851,6 @@ impl ConversationService {
         let mut known_projects = Vec::new();
         match self.list_channels_admitted(&caller, &admission).await {
             Ok(listing) => {
-                if listing.default.is_some() {
-                    known_projects.push(ProjectOverviewMeta {
-                        project_id: ChannelId::DEFAULT.to_owned(),
-                        name: "general".to_owned(),
-                        vision: false,
-                    });
-                }
                 for channel in listing.channels {
                     known_projects.push(ProjectOverviewMeta {
                         project_id: channel.id().as_str().to_owned(),
@@ -1064,7 +1058,7 @@ mod tests {
             .map(|id| ProjectOverviewMeta {
                 project_id: (*id).to_owned(),
                 name: if *id == "default" {
-                    "general".to_owned()
+                    NO_PROJECT.to_owned()
                 } else {
                     (*id).to_owned()
                 },
@@ -1724,7 +1718,7 @@ mod tests {
         let known_projects = vec![
             ProjectOverviewMeta {
                 project_id: "default".into(),
-                name: "general".into(),
+                name: NO_PROJECT.into(),
                 vision: false,
             },
             ProjectOverviewMeta {
@@ -1977,10 +1971,7 @@ mod tests {
             .expect("decision_overview deadlocked behind hold_for_export")
             .unwrap()
             .unwrap();
-        assert!(overview
-            .projects
-            .iter()
-            .any(|project| project.project_id == ChannelId::DEFAULT && project.name == "general"));
+        assert!(overview.projects.is_empty());
 
         let hold = tokio::time::timeout(Duration::from_secs(2), export_task)
             .await

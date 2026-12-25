@@ -2002,7 +2002,7 @@ export type BrowserPage = {
   canGoBack: boolean
   canGoForward: boolean
   blocked?: string | null
-  passkeyFallback?: boolean
+  passkeyAsks?: number
 }
 
 export type ProfileQuery = { kind: "signIns" } | { kind: "signOut" } | { kind: "helpers" }
@@ -2113,6 +2113,7 @@ export function popupNotice(value: unknown): BrowserPopup | null {
 
 export interface BrowserPasskey {
   key: string
+  asks: number
 }
 
 export async function listenBrowserPasskey(
@@ -2122,23 +2123,24 @@ export async function listenBrowserPasskey(
   const { listen } = await import("@tauri-apps/api/event")
   return listen<unknown>(HOST_EVENTS.browserPasskey, ({ payload }) => {
     if (!payload || typeof payload !== "object") return
-    const key = (payload as { key?: unknown }).key
-    if (typeof key === "string") handler({ key })
+    const { key, asks } = payload as Partial<Record<string, unknown>>
+    if (typeof key === "string" && typeof asks === "number") handler({ key, asks })
   })
 }
 
-export function blockedNotice(value: unknown): { key: string; message: string } | null {
+export type BrowserBlocked = { key: string; message: string }
+
+export function blockedNotice(value: unknown): BrowserBlocked | null {
   if (!value || typeof value !== "object") return null
   if (!Object.hasOwn(value, "key") || !Object.hasOwn(value, "message")) return null
-  const key = (value as { key: unknown }).key
-  const message = (value as { message: unknown }).message
+  const { key, message } = value as Partial<Record<string, unknown>>
   if (typeof key !== "string" || typeof message !== "string" || message.length === 0)
     return null
   return { key, message }
 }
 
 export async function listenBrowserBlocked(
-  handler: (notice: { key: string; message: string }) => void,
+  handler: (notice: BrowserBlocked) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => undefined
   const { listen } = await import("@tauri-apps/api/event")
