@@ -203,7 +203,7 @@ impl StepAgents {
 }
 
 const BEFORE: &str = "Who does what in this project, for any kind of task. When you hand a step to a thread, pass create_thread exactly the agent, model and effort on its line, and access where the line names one:";
-const AFTER: &str = "Leave out a step the task doesn't need, and do small things yourself. When the person names another agent or model, use theirs. Use this from now on: it replaces any list you were given before.";
+const AFTER: &str = "Leave out a step the task doesn't need. When the person names another agent or model, use theirs. Use this from now on: it replaces any list you were given before.";
 
 fn named(step: Step) -> &'static str {
     match step {
