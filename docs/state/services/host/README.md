@@ -82,7 +82,7 @@ See [launch and the first screen](startup/launch-and-choose-the-first-surface.md
 
 A reply from a local port is not enough. For the managed gateway, Nessa checks that the running process is the one it prepared and registered. The runtime version's fingerprint, service generation, running instance and process ID must agree with the service's reported identity.
 
-Endpoint discovery also compares the saved connection address with the live gateway's health reply. Contradictory identities are refused rather than treated as ready. A matching reply establishes which gateway was found; sign-in and permission checks still happen separately. If no saved endpoint can be read, the caller's existing fallback applies, so that absence must not be described as successful validation.
+Endpoint discovery also compares the saved connection address with the live gateway's health reply. Contradictory identities are refused rather than treated as ready, and the native host's log says why. A matching reply establishes which gateway was found; sign-in and permission checks still happen separately. If no saved endpoint can be read, the caller's existing fallback applies, so that absence must not be described as successful validation.
 
 ```mermaid
 sequenceDiagram
@@ -105,6 +105,8 @@ See [gateway recovery](startup/recover-or-update-the-managed-gateway.md) and [en
 ## Choosing the credential store
 
 Nessa keeps provider keys separate for each local service setup. The configured data root, development or release stage, and service instance determine which store entry is used. A key saved for one setup should not silently replace another setup's key.
+
+A packaged app reads the data root and instance from its settings file. A development build reads them from `NESSA_DATA_DIR` and `NESSA_INSTANCE`, as its gateway does; see [gateway home](../../../../design/features/host/gateway-home.md).
 
 Before saving, Nessa checks that the store's destination matches the expected destination for that agent. A mismatch or an unreadable destination prevents the write. This checks where the key will go, not whether the provider will accept it. Native key storage is currently available on macOS; other native adapters report it as unavailable.
 

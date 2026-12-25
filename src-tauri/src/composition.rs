@@ -50,7 +50,7 @@ use crate::agent_credentials::{
 use crate::attachments::{
     self, AttachmentTickets, ChosenFiles, ContentTypes, DragBoard, FilePicker, Readiness,
 };
-use crate::gateway::domain::value_objects::ServiceConfiguration;
+use crate::gateway::domain::value_objects::{ServiceConfiguration, ServiceConfigurationError};
 use crate::gateway::{
     self,
     application::{Gateway, GatewayRuntimeDependencies, SystemMonotonicClock},
@@ -186,6 +186,7 @@ pub struct HostDependencies {
     pub installed_apps: Option<Arc<crate::installed_apps::InstalledApps>>,
     pub app_folders: Arc<dyn crate::app_folder::AppFolders>,
     pub ssh_hosts: Arc<crate::ssh_hosts::SshHosts>,
+    pub gateway_home: Option<Arc<str>>,
 }
 
 impl HostDependencies {
@@ -217,10 +218,16 @@ impl HostDependencies {
             .path()
             .home_dir()
             .map_err(|error| StartupRefusal::Home(error.to_string()))?;
+        let registers_gateway = !cfg!(debug_assertions);
+        let gateway_home = local_data::gateway_home(&home, &durable, registers_gateway, |name| {
+            std::env::var_os(name)
+        });
+        let launcher_scope = gateway_home.launcher_scope(&home, registers_gateway);
+        let run_home = (!registers_gateway).then(|| gateway_home.digest());
         let service_configuration = ServiceConfiguration::new(
             stage.clone(),
-            durable.data_root.unwrap_or_else(|| home.join(".nessa")),
-            durable.instance,
+            gateway_home.data_root,
+            gateway_home.instance,
             durable
                 .port
                 .or_else(|| crate::stage_port::stage_port(&stage))
@@ -244,7 +251,18 @@ impl HostDependencies {
                 })
                 .collect(),
         )
-        .map_err(|error| StartupRefusal::ServiceConfiguration(error.to_string()))?;
+        .map_err(|error| {
+            StartupRefusal::ServiceConfiguration(match error {
+                ServiceConfigurationError::Namespace(_) | ServiceConfigurationError::DataRoot
+                    if !registers_gateway =>
+                {
+                    format!(
+                        "{error}; this development run names it in NESSA_DATA_DIR and NESSA_INSTANCE"
+                    )
+                }
+                _ => error.to_string(),
+            })
+        })?;
         // A dynamic app's server finds this gateway as any Nessa client here
         // does: from the endpoint it publishes under this data root.
         let installed_apps = crate::installed_apps::native_installed_apps(
@@ -262,6 +280,7 @@ impl HostDependencies {
                     .map(str::to_owned),
                 instance: service_configuration.instance().map(str::to_owned),
             },
+            launcher_scope.as_deref(),
         );
         let service_namespace = service_namespace(
             Some(service_configuration.data_root().to_path_buf()),
@@ -309,7 +328,7 @@ impl HostDependencies {
 
         // A development build has no staged runtime to register, exactly as
         // before: the branch is on the profile, not on whether a path exists.
-        let gateway = if cfg!(debug_assertions) || !role.owns(crate::app_link::Duty::Gateway) {
+        let gateway = if !registers_gateway || !role.owns(crate::app_link::Duty::Gateway) {
             None
         } else {
             let runtime = place
@@ -495,6 +514,7 @@ impl HostDependencies {
             installed_apps,
             app_folders: crate::app_folder::native(app),
             ssh_hosts,
+            gateway_home: run_home.map(Arc::from),
         })
     }
 }

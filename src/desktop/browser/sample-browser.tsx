@@ -83,6 +83,7 @@ export function SampleBrowser({
           kind: "read",
           url: here.url,
           color: samplePageColor(here.url),
+          cause: "clock",
         })
       : noTint,
   )
