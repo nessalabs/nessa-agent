@@ -15,6 +15,7 @@ import {
   type RefObject,
 } from "react"
 import type { HostKind } from "../../../../host/features"
+import { takeKeyboardFromPages } from "../../../browser/page-keyboard"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useThemePreference } from "../../../adapters/theme-preference"
 import { useEdgePeek, type EdgePeekControls } from "../../../adapters/use-edge-peek"
@@ -194,6 +195,7 @@ function useWorkspaceKeys(
     const already = pane.key === focused()
     // Focusing goes back to the panes from the overview or a widget over them.
     dispatch(focusPane({ pane: pane.key }))
+    takeKeyboardFromPages()
     // Already the focused pane, its key does not move, so focus-follows has
     // nothing to follow: the caret is brought back from wherever it is — the
     // panel, say — here.

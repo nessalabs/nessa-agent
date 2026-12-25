@@ -63,7 +63,7 @@ its host.
 | --- | --- | --- |
 | The page's address, title and sound | the native page | a `read` every 800ms while shown, every 1s while hidden |
 | A picture of the page | the native page | a `snapshot`, answered with a PNG or JPEG data URL |
-| The colour at the page's top edge | the native page; the header's tint is changed only by `stepTint` (`src/desktop/browser/model/page-tint.ts`) | the same `read`; see [the header's colour](../../../../../design/features/desktop/browser-page-tint.md) |
+| The colour at the page's top edge | the native page; the header's tint is changed only by `stepTint` (`src/desktop/browser/model/page-tint.ts`) | the same `read`, asked for at once when the shown page says its top may have changed; see [the header's colour](../../../../../design/features/desktop/browser-page-tint.md) |
 | Which request a picture answers | the browser surface (`asked`, `navigation`) | stamped on the request, checked on the reply |
 | A tab's address, sound and picture, for its card and speaker | the project page, changed only by `stepTabPages` (`model/tab-pages.ts`) | `moved` from each location report, `pictured` from `onPicture`, `gone` from `onPageGone`, sent where the browser view lets its native page go |
 | Whether a card is open, waiting or warm | the tab strip (`stepCard` in `model/tab-card.ts`) | pointer, timer and tab events |

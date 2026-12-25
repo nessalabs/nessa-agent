@@ -11,6 +11,7 @@ import { noProseComments } from "./scripts/eslint/no-prose-comments.mjs"
 import { eslintFiles } from "./scripts/source-comments.mjs"
 import { oneClock } from "./scripts/eslint/one-clock.mjs"
 import { oneSurface } from "./scripts/eslint/one-surface.mjs"
+import { oneTitlebar } from "./scripts/eslint/one-titlebar.mjs"
 
 /** This repository's own rules. Each one is documented where it is written. */
 const nessa = {
@@ -21,6 +22,7 @@ const nessa = {
     "inherited-lookups": inheritedLookups,
     "one-clock": oneClock,
     "one-surface": oneSurface,
+    "one-titlebar": oneTitlebar,
     "no-prose-comments": noProseComments,
   },
 }
@@ -218,6 +220,10 @@ export default tseslint.config(
       "src/**/*.{test,stories}.{ts,tsx}",
     ],
     rules: { "nessa/one-surface": "error" },
+  },
+  {
+    files: ["src/desktop/**/*.{ts,tsx}"],
+    rules: { "nessa/one-titlebar": "error" },
   },
   {
     // The clock: the adapters that wrap the platform's clock, the composition
