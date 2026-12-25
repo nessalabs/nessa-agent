@@ -22,8 +22,8 @@ use crate::agent_execution::executions::{
     ExecutionEvent, ExecutionRequest, ExecutionUpdate, Submitter,
 };
 use crate::agent_execution::hooks::{
-    EvaluationSuffix, HookFailureKind, HookRegistration, InvocationHook, InvocationHooks,
-    PermissionHookThreadGuard, PermissionReviewDecision, ToolVerdict, PRE_TOOL_HOOK_DEADLINE,
+    EvaluationSuffix, HookFailureKind, InvocationHook, InvocationHooks, PermissionHookThreadGuard,
+    PermissionReviewDecision, ToolVerdict, PRE_TOOL_HOOK_DEADLINE,
 };
 use crate::agent_execution::permissions::{
     ActionContext, ApprovalAttribution, PermissionAnswer, PermissionAnswerFuture,
@@ -31,18 +31,18 @@ use crate::agent_execution::permissions::{
     QuestionAnswer,
 };
 use crate::agent_execution::providers::{
-    AgentProvider, ApprovalMode, CleanupReport, CloseOutcome, ExecutionEventStream,
-    ExecutionReportSource, ModelConfiguration, ObservationFailure, ObservationFailureCause,
-    OperationCapabilities, ProviderExecutionReply, ProviderIdentity, ProviderOperationFailure,
-    ProviderOperationResult, ProviderOperationStage, ProviderSession, ProviderSessionState,
-    SessionCloseRequest, SessionConfigurationKind,
+    AgentProvider, ApprovalMode, CleanupReport, ExecutionEventStream, ExecutionReportSource,
+    ModelConfiguration, ObservationFailure, ObservationFailureCause, OperationCapabilities,
+    ProviderExecutionReply, ProviderIdentity, ProviderOperationFailure, ProviderOperationResult,
+    ProviderOperationStage, ProviderSession, ProviderSessionState, SessionCloseRequest,
+    SessionConfigurationKind,
 };
 use crate::agent_execution::sessions::{
     AttachmentOpenFailureSource, HandoffId, InvocationCancellationEvent, MessageCommitSleep,
     ProviderContext, SessionManager, StorageError,
 };
 use crate::agent_execution::tools::ToolReviewInput;
-use crate::agent_execution::traces::{GenAiSpan, LocalTraceStore};
+use crate::agent_execution::traces::LocalTraceStore;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator, ToolChecking};
 use nessa_agent_domain::agent_execution::permissions::{
     PendingQuestion, PendingReview, PermissionAuthorityError, PermissionCancellationReason,
@@ -58,8 +58,7 @@ use nessa_agent_domain::{
     effective_capabilities::value_objects::EffectiveCapabilities,
 };
 use nessa_agent_ports::runner::{
-    answer_failure, applied_refusal, validate_configured_input, ConfigurationControl,
-    ProviderSessionControls as _,
+    answer_failure, applied_refusal, ConfigurationControl, ProviderSessionControls as _,
 };
 use std::{
     future::{poll_fn, Future},
@@ -468,31 +467,6 @@ pub(super) struct Inner {
     pub(super) lifecycle: Arc<SessionLifecycle>,
 }
 impl Agent {
-    /// The invocation currently owned by this process, if one is active.
-    /// This is local activity only; it does not add a persisted observation,
-    /// receipt, or provider outcome to a transcript.
-    pub fn active_execution_id(&self) -> Option<ExecutionId> {
-        self.inner.lifecycle.active()
-    }
-    /// The currently attached local worker's process group for a web preview.
-    /// The receiver closes on worker teardown. Every new open must resolve
-    /// the current worker again. An unavailable attachment returns none.
-    pub fn preview_group(&self) -> Option<tokio::sync::watch::Receiver<u32>> {
-        self.inner.lifecycle.preview_group()
-    }
-
-    /// Finished GenAI spans for `conversation_id`, in the order they closed.
-    ///
-    /// Empty when this agent's provider does not record traces, or when that
-    /// conversation has no finished turn yet. A turn still running is absent
-    /// until its agent span closes. This does not call the provider.
-    pub fn read_traces(&self, conversation_id: &str) -> Vec<GenAiSpan> {
-        self.inner
-            .traces
-            .clone()
-            .map(|store| store.read(conversation_id))
-            .unwrap_or_default()
-    }
     fn trace_conversation(&self) -> &str {
         self.inner.manager.id().as_str()
     }
@@ -595,58 +569,6 @@ impl Agent {
             .run_control_observed(permit, session.cancel_turn(id))
             .await
     }
-    /// Query a committed review against the exact live invocation's domain owner.
-    /// This does not alter history or reserve an answer. Absent backend authority
-    /// or a changed lifecycle returns false. Acquisition and membership are
-    /// synchronous and never wait behind provider commands or audit delivery.
-    ///
-    /// # Errors
-    /// Refuses foreign handles and reports typed owner/carrier faults.
-    pub fn pending_permission(
-        &self,
-        execution: &ExecutionId,
-        permission: &PermissionId,
-    ) -> Result<bool, PermissionAuthorityError> {
-        let Some((origin, attached)) = self.inner.lifecycle.permission_read_context(execution)
-        else {
-            return Ok(false);
-        };
-        let Some(authority) = attached.session.permission_authority()? else {
-            return Ok(false);
-        };
-        if authority.execution_id() != execution {
-            return Err(PermissionAuthorityError::IdentityMismatch);
-        }
-        let pending = authority.pending(permission);
-        if self
-            .inner
-            .lifecycle
-            .permission_read_context(execution)
-            .is_none_or(|(current, _)| current != origin)
-        {
-            return Ok(false);
-        }
-        pending
-    }
-    /// The reviews the live invocation still waits on, oldest first, each
-    /// with what a person is shown of it. Empty when no execution is active or
-    /// the backend exposes no review authority for it. The same owner as
-    /// [`Self::pending_permission`]: a committed review alone is never listed, and one
-    /// that a hook or a rule still decides about is.
-    ///
-    /// # Errors
-    /// Reports a poisoned owner, or a handle for another session.
-    pub fn pending_reviews(&self) -> Result<Vec<PendingReview>, PermissionAuthorityError> {
-        Ok(self.listed()?.0)
-    }
-    /// Every question the active execution's agent is waiting on, as its
-    /// adapter lists it, oldest first. Empty as for [`Self::pending_reviews`].
-    ///
-    /// # Errors
-    /// Reports a poisoned owner, or a handle for another session.
-    pub fn pending_questions(&self) -> Result<Vec<PendingQuestion>, PermissionAuthorityError> {
-        Ok(self.listed()?.1)
-    }
     /// Both of the live invocation that people were told of. Any other is still being
     /// saved, or a hook or a rule decides about it.
     pub(crate) fn pending(
@@ -699,22 +621,6 @@ impl Agent {
                 _ => {}
             }
         }
-    }
-    /// Whether this Agent currently has no running or queued work. This
-    /// snapshot does not reserve admission; a host must serialize subsequent
-    /// mode changes with its own turn-admission owner.
-    ///
-    /// Waiting for the scheduler lock registers the polling task's `Waker`
-    /// with it. A panic from that waker when another task releases the lock
-    /// is logged and does not fail that task. See "Caller wakers" in
-    /// docs/agent_execution/lifecycle.md.
-    pub async fn idle_for_approval_change(&self) -> bool {
-        let waiter = CallerWaiter::IdleForApprovalChange(self.inner.manager.id().clone());
-        contain_caller_wake(waiter, async {
-            let scheduler = self.inner.scheduler.lock().await;
-            scheduler.is_idle() && self.inner.lifecycle.active().is_none()
-        })
-        .await
     }
     /// The confirmed current preset, retained across attachment retirement.
     /// `None` means this provider makes no claim.
@@ -1175,85 +1081,6 @@ impl Agent {
         drop(scheduler);
         result
     }
-    /// Load and validate saved evidence without opening a provider context.
-    ///
-    /// `provider` supplies the selected immutable factory and model capabilities;
-    /// `session_manager` transfers its exclusive storage lease into this Agent;
-    /// `audit` receives mandatory attachment and scheduling evidence. Identity and
-    /// storage failures return [`AgentInitializationError`].
-    ///
-    /// Opening a new conversation, or recording that a restart cleared its saved
-    /// queue, is saved before this returns. When an earlier `prepare` left that
-    /// save unfinished — its decision durable, its completion refused or never
-    /// written — this call derives the same decision from the same saved state
-    /// and completes it. Identity and storage failures are reported first. When
-    /// the storage refuses that decision because the unfinished save's durable
-    /// units differ from it, or when initialization has nothing to save, this
-    /// returns
-    /// [`StorageError::Unresolved`](crate::agent_execution::sessions::StorageError::Unresolved)
-    /// with nothing written. Storage compares only durable units, so a longer
-    /// plan written directly through
-    /// [`SessionStorageLease::save_changes`](crate::agent_execution::sessions::SessionStorageLease::save_changes)
-    /// whose durable prefix is exactly this decision is completed as this
-    /// decision. Provider startup is a
-    /// separate, explicitly authorized operation through
-    /// [`Self::authorize_attachment`] and [`Self::start_attachment`].
-    ///
-    /// # Examples
-    /// A complete queued interaction after the host supplies its provider, storage,
-    /// and verified actor. The two final results stay separate so cleanup failure
-    /// cannot erase an already-known invocation outcome. No provider is called by
-    /// this documentation test.
-    /// ```
-    /// use std::{error::Error, sync::Arc};
-    /// use nessa_agent_engine::agent_execution::{
-    ///     agents::{Agent, AgentError, AttachmentRequest}, executions::{ExecutionAudit, ExecutionRequest, Submitter}, permissions::ActionContext,
-    ///     providers::{AgentProvider, CloseOutcome}, sessions::{SessionManager, SessionStorage},
-    /// };
-    /// use nessa_agent_domain::agent_execution::{executions::{ExecutionId, ExecutionOutcome}, prompts::{PromptText, UserMessage}};
-    /// # async fn chat(provider: Arc<dyn AgentProvider>, storage: Arc<dyn SessionStorage>, audit: Arc<dyn ExecutionAudit>, actor: ActionContext)
-    /// # -> Result<(Result<ExecutionOutcome, AgentError>, Result<CloseOutcome, AgentError>), Box<dyn Error>> {
-    /// let input = ExecutionRequest {
-    ///     execution_id: ExecutionId::new("first-message")?,
-    ///     user_message: UserMessage::text_only(PromptText::new("Hello!")?),
-    ///     estimated_input_tokens: 8, // Host estimate, including retained context.
-    ///     reserved_output_tokens: 128,
-    /// };
-    /// let manager = SessionManager::open(None, storage, Arc::new(nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock::new())).await?;
-    /// let agent = Agent::prepare(provider, manager, audit).await?;
-    /// let authorization = agent.authorize_attachment(AttachmentRequest::CallerRequested(actor.clone()))?;
-    /// agent.start_attachment(authorization)?.wait().await?;
-    /// let mut updates = agent.subscribe();
-    /// let outcome = async {
-    ///     let receipt = agent.enqueue(input, Submitter::owner(actor.clone())).await?;
-    ///     let waiting = receipt.wait();
-    ///     tokio::pin!(waiting);
-    ///     loop {
-    ///         tokio::select! {
-    ///             result = &mut waiting => break result,
-    ///             update = updates.next() => {
-    ///                 if let Some(update) = update? {
-    ///                     tracing::debug!(execution = update.execution_id().as_str(), "Agent update");
-    ///                 }
-    ///             }
-    ///         }
-    ///     }
-    /// }.await;
-    /// let cleanup = agent.close(actor).await; // Also runs after admission/reader failure.
-    /// # Ok((outcome, cleanup))
-    /// # }
-    /// ```
-    pub async fn prepare(
-        provider: Arc<dyn AgentProvider>,
-        mut session_manager: SessionManager,
-        audit: Arc<dyn ExecutionAudit>,
-    ) -> Result<Self, AgentInitializationError> {
-        let context = session_manager
-            .prepare(provider.as_ref())
-            .await
-            .map_err(|cause| AgentInitializationError::new(cause, None))?;
-        Self::prepared(provider, session_manager, context, audit).await
-    }
     /// The rest of [`Self::prepare`], for a session that was prepared for `provider`.
     pub(crate) async fn prepared(
         provider: Arc<dyn AgentProvider>,
@@ -1333,35 +1160,9 @@ impl Agent {
             .expect("current model binding")
             .clone()
     }
-    /// Whether the launch this agent's current provider starts is still
-    /// offered where it runs ([`AgentProvider::offered`]).
-    pub fn launch_offered(&self) -> bool {
-        self.current_provider().offered()
-    }
     /// The exact acknowledged provider/model/context identity used for subsequent work.
     pub fn provider_identity(&self) -> ProviderIdentity {
         self.current_provider().identity()
-    }
-
-    /// Whether this agent still owns provider or storage resources whose
-    /// physical release has not been confirmed.
-    ///
-    /// This fact is independent of the diagnostic category returned by the
-    /// operation that attempted cleanup. Callers that report cleanup state
-    /// should use it after a failed attachment or close.
-    pub fn attachment_cleanup_pending(&self) -> bool {
-        self.inner.lifecycle.attachment_needs_cleanup()
-    }
-
-    /// Whether this agent stopped itself and will take no more work until it
-    /// is closed: a failure blocked it for its owner's close (a review's
-    /// answer or withdrawal whose provider failure left cleanup required
-    /// among them), or its own cleanup or the evidence of it failed, so it
-    /// cannot open again by itself. A stop it will recover from, and a close
-    /// already under way, are not this. Its owner closes it, and a new agent
-    /// takes the work.
-    pub fn awaits_close(&self) -> bool {
-        self.inner.lifecycle.awaits_close()
     }
 
     /// Whether this agent may still own provider or storage resources: a
@@ -1601,15 +1402,6 @@ impl Agent {
     pub fn operation_capabilities(&self) -> OperationCapabilities {
         self.inner.lifecycle.operation_capabilities()
     }
-
-    /// Register a typed callback. Registration changes apply to the next invocation;
-    /// an in-flight invocation retains its complete original hook list.
-    pub fn add_hook<E, F>(&self, event: E, callback: F)
-    where
-        E: HookRegistration<F>,
-    {
-        self.add_invocation_hook(event.register(callback));
-    }
     /// Append a shared hook implementation for future invocations. Callbacks must
     /// return promptly; a hook shared across Agents may be called concurrently.
     pub fn add_invocation_hook(&self, hook: Arc<dyn InvocationHook>) {
@@ -1645,72 +1437,12 @@ impl Agent {
     pub(crate) fn close_for_good(&self) {
         self.inner.lifecycle.close_for_good();
     }
-    /// Execute one new input and persist its observations and backend settlement.
-    /// Text streams immediately; tool/review/terminal and settlement boundaries
-    /// save accumulated text. Process failure may lose text since the last save.
-    /// The host must verify the supplied caller attribution before invoking.
-    /// Overlap returns Busy; use [`Self::enqueue`] to accept follow-up work.
-    /// `input` supplies the unique execution identity, prompt, and token budgets;
-    /// `submitter` is host-verified attribution and how the turn was started.
-    /// Validation, hook, provider, or storage failures return AgentError. On its
-    /// first poll, successful admission transfers
-    /// work to the SDK. Dropping the waiting future
-    /// then leaves admission, execution, and persistence running. A never-polled
-    /// future has no effects. Keep the Tokio runtime alive until work or close
-    /// finishes. Immediate calls have no recoverable receipt; use [`Self::enqueue`]
-    /// when callers need to retrieve the result after losing their wait.
-    ///
-    /// The caller's `Waker` is woken when the operation's own task finishes;
-    /// a panic from it is logged and does not affect the operation. See
-    /// "Caller wakers" in docs/agent_execution/lifecycle.md.
-    pub fn invoke(
-        &self,
-        input: ExecutionRequest,
-        submitter: Submitter,
-    ) -> AgentFuture<'_, ExecutionOutcome> {
-        Box::pin(async move {
-            let invocation = self
-                .inner
-                .invocation
-                .clone()
-                .try_lock_owned()
-                .map_err(|_| AgentError::Busy)?;
-            let work = self.inner.lifecycle.accept_work()?;
-            work.takes(super::lifecycle::Named {
-                message: input.execution_id.clone(),
-                run: input.execution_id.clone(),
-            });
-            let scheduler = self.inner.scheduler.lock().await;
-            validate_configured_input(&self.capabilities(), &input)?;
-            drop(scheduler);
-            // Accepted work always reaches its owner, even if close overtakes
-            // this handoff. The supervisor saves the input and its stop evidence.
-            let agent = self.clone();
-            let waiter = CallerWaiter::Invocation(input.execution_id.clone());
-            contain_caller_wake(
-                waiter,
-                self.inner.manager.start(async move {
-                    // The task, not its waiter, owns the slot and the attachment.
-                    let _invocation = invocation;
-                    let _work = work;
-                    agent
-                        .supervise_invocation(input, submitter, None, &_work)
-                        .await
-                }),
-            )
-            .await
-            .map_err(|_| {
-                self.stop_control_admission();
-                AgentError::CleanupUncertain
-            })?
-        })
-    }
 
     pub(super) async fn supervise_invocation(
         &self,
         input: ExecutionRequest,
         submitter: Submitter,
-        saved_index: Option<usize>,
+        index: usize,
         work: &WorkPermit,
     ) -> Result<ExecutionOutcome, AgentError> {
         let id = input.execution_id.clone();
@@ -1733,7 +1465,7 @@ impl Agent {
             .ok()
             .map(|attached| attached.events);
         let _observations = self.inner.manager.observe_invocation(&id);
-        let mut execution = Box::pin(self.execute_invocation(input, submitter, saved_index, work));
+        let mut execution = Box::pin(self.execute_invocation(input, index, work));
         let outcome = poll_fn(|context| {
             match catch_unwind(AssertUnwindSafe(|| execution.as_mut().poll(context))) {
                 Ok(Poll::Pending) => Poll::Pending,
@@ -1863,25 +1595,6 @@ impl Agent {
         )))
     }
 
-    // A caller close or automatic stop can overtake saving/preparing an input.
-    // Scheduled inputs retain cancellation through their scheduling owner instead.
-    async fn record_undispatched_stop(
-        &self,
-        index: usize,
-        saved_index: Option<usize>,
-        work: &WorkPermit,
-    ) -> Result<(), StorageError> {
-        if saved_index.is_none() {
-            if let Some(cancellation) = work.cancellation() {
-                self.inner
-                    .manager
-                    .record_cancellation(index, cancellation)
-                    .await?;
-            }
-        }
-        Ok(())
-    }
-
     /// The captured stop that ended this turn, if one did.
     pub(super) async fn stop_behind(
         &self,
@@ -1906,14 +1619,10 @@ impl Agent {
     async fn finish_invocation(
         &self,
         index: usize,
-        saved_index: Option<usize>,
         work: &WorkPermit,
         result: &Result<ExecutionOutcome, AgentError>,
     ) -> Result<(), StorageError> {
-        let stop = match saved_index {
-            Some(_) => self.stop_behind(index, work, result).await,
-            None => None,
-        };
+        let stop = self.stop_behind(index, work, result).await;
         self.inner
             .manager
             .finish_stopped(index, result.clone(), stop)
@@ -1923,37 +1632,19 @@ impl Agent {
     async fn settle_undispatched_invocation(
         &self,
         index: usize,
-        saved_index: Option<usize>,
         work: &WorkPermit,
         mut result: Result<ExecutionOutcome, AgentError>,
     ) -> Result<ExecutionOutcome, AgentError> {
         if work.retire_turn() {
             result = Ok(ExecutionOutcome::Cancelled);
         }
-        if let Err(storage) = self
-            .record_undispatched_stop(index, saved_index, work)
-            .await
-        {
-            let failure = AgentError::StorageAfterExecution {
-                error: storage,
-                execution_result: Box::new(result),
-            };
-            result = Err(failure.bounded());
-        }
-        let finished = self
-            .finish_invocation(index, saved_index, work, &result)
-            .await;
-        let result = match finished {
+        let finished = self.finish_invocation(index, work, &result).await;
+        match finished {
             Ok(()) => result,
             Err(error) => Err(AgentError::StorageAfterExecution {
                 error,
                 execution_result: Box::new(result),
             }),
-        };
-        if saved_index.is_none() {
-            self.inner.manager.settle_submission(index, result).await
-        } else {
-            result
         }
     }
 
@@ -2024,35 +1715,27 @@ impl Agent {
     pub(super) async fn execute_invocation(
         &self,
         input: ExecutionRequest,
-        submitter: Submitter,
-        saved_index: Option<usize>,
+        index: usize,
         work: &WorkPermit,
     ) -> Result<ExecutionOutcome, AgentError> {
         let mut stop_notice = work.stop_notice();
-        // Configured model admission ran before the work permit was acquired.
-        // Once admitted, retain the input before any live attachment or adapter
-        // check that a concurrent close can invalidate.
-        let index = match saved_index {
-            Some(index) => index,
-            None => self.inner.manager.begin(input.clone(), submitter).await?,
-        };
         let stopped = || Ok(ExecutionOutcome::Cancelled);
         if work.turn_stopped() {
             return self
-                .settle_undispatched_invocation(index, saved_index, work, stopped())
+                .settle_undispatched_invocation(index, work, stopped())
                 .await;
         }
         let attached = match self.inner.lifecycle.attached_provider(work) {
             Ok(attached) => attached,
             Err(error) => {
                 return self
-                    .settle_undispatched_invocation(index, saved_index, work, Err(error))
+                    .settle_undispatched_invocation(index, work, Err(error))
                     .await;
             }
         };
         if let Err(error) = attached.session.validate(&input) {
             return self
-                .settle_undispatched_invocation(index, saved_index, work, Err(error))
+                .settle_undispatched_invocation(index, work, Err(error))
                 .await;
         }
         // Drop the registry guard before hook code runs: a hook may register another.
@@ -2084,7 +1767,7 @@ impl Agent {
         let admitted = before_gate.is_ok();
         if work.turn_stopped() || (!admitted && work.retire_turn()) {
             let settled = self
-                .settle_undispatched_invocation(index, saved_index, work, stopped())
+                .settle_undispatched_invocation(index, work, stopped())
                 .await;
             return if admitted {
                 self.settle_after_hooks(&hooks, &session_id, &input, index, settled)
@@ -2095,19 +1778,9 @@ impl Agent {
         }
         let initiation = match before_gate {
             Ok(initiation) => initiation,
-            Err(mut error) => {
-                if let Err(storage) = self
-                    .record_undispatched_stop(index, saved_index, work)
-                    .await
-                {
-                    error = AgentError::StorageAfterExecution {
-                        error: storage,
-                        execution_result: Box::new(Err(error)),
-                    }
-                    .bounded();
-                }
+            Err(error) => {
                 let finished = self
-                    .finish_invocation(index, saved_index, work, &Err(error.clone()))
+                    .finish_invocation(index, work, &Err(error.clone()))
                     .await;
                 return match finished {
                     Ok(()) => Err(error),
@@ -2165,22 +1838,10 @@ impl Agent {
         };
         let (dispatched, mut taking) = match dispatched {
             Ok(dispatched) => dispatched,
-            Err(mut error) => {
+            Err(error) => {
                 work.retire_turn();
-                if let Err(storage) = self
-                    .record_undispatched_stop(index, saved_index, work)
-                    .await
-                {
-                    error = AgentError::StorageAfterExecution {
-                        error: storage,
-                        execution_result: Box::new(Err(error)),
-                    }
-                    .bounded();
-                }
                 let result = Err(error);
-                let finished = self
-                    .finish_invocation(index, saved_index, work, &result)
-                    .await;
+                let finished = self.finish_invocation(index, work, &result).await;
                 let settled = match finished {
                     Ok(()) => result,
                     Err(error) => Err(AgentError::StorageAfterExecution {
@@ -2715,14 +2376,6 @@ impl Agent {
             // encounters Pending. It never awaits an observation arriving later.
             self.inner.manager.reject_dispatch(&input.execution_id);
         }
-        if !work.execution_started() {
-            if let Err(error) = self
-                .record_undispatched_stop(index, saved_index, work)
-                .await
-            {
-                storage_failure.get_or_insert(error);
-            }
-        }
         if observation_failure.is_none() {
             if let (Some(reported), Some(settled)) = (terminal, provider_result.as_ref()) {
                 if let Some(error) = told_two_endings(reported, settled) {
@@ -2757,10 +2410,7 @@ impl Agent {
             None => result.expect("backend settled"),
         }
         .map_err(AgentError::bounded);
-        if let Err(error) = self
-            .finish_invocation(index, saved_index, work, &result)
-            .await
-        {
+        if let Err(error) = self.finish_invocation(index, work, &result).await {
             storage_failure.get_or_insert(error);
         }
         let result = match storage_failure {
@@ -3067,24 +2717,6 @@ impl Agent {
         let attempt = self.start_shutdown_naming_fence(request);
         self.inner.lifecycle.complete_stop(&attempt).await
     }
-
-    /// Answer one question the agent asked, or decline it.
-    ///
-    /// Runs as a control like an answered review: admitted once, supervised,
-    /// and continuing even if its caller stops waiting — the agent is holding a
-    /// request open and must be told something. Success is that the answer was
-    /// written, never that the agent acted on it.
-    ///
-    /// The caller's `Waker` is woken when the operation's own task finishes;
-    /// a panic from it is logged and does not affect the operation. See
-    /// "Caller wakers" in docs/agent_execution/lifecycle.md.
-    pub fn answer_question(
-        &self,
-        answer: QuestionAnswer,
-    ) -> impl Future<Output = Result<(), AgentError>> + Send + '_ {
-        let answered = self.answer_question_known(answer);
-        async { answered.await.map_err(|(error, _known)| error) }
-    }
     /// [`Self::answer_question`], and on failure whether the question still waits:
     /// `Pending` when the agent is known to have been sent nothing, otherwise `Unknown`.
     pub(crate) fn answer_question_known(
@@ -3270,45 +2902,6 @@ impl Agent {
         })
     }
 
-    /// Clean up the current provider attachment. Saved history remains available;
-    /// the provider may resume the same context on a later explicit invocation.
-    /// `actor` supplies host-verified attribution for pending-work cancellation.
-    /// Stops waiting work and waits for dispatched work and provider cleanup.
-    /// Direct invocation is supervised independently of its waiter; close joins
-    /// its invocation ownership and settlement even after that waiter is dropped.
-    /// Concurrent explicit and failure cleanup share one provider shutdown attempt.
-    /// In-flight control response waits are interrupted before cleanup is joined.
-    /// StorageDuringClose retains evidence failure plus the cleanup outcome.
-    /// Once polled, close continues even if its caller stops waiting. Retries and
-    /// final handle drop preserve the attachment's first shutdown cause and known
-    /// initiator until cleanup is confirmed; a resumed attachment owns a new cause.
-    /// Scheduling and attachment audit observations have separate per-record
-    /// 30-second deadlines. Expiry retains [`AgentError::AuditFailure`]. This is
-    /// an evidence bound; provider cleanup and storage keep their own contracts.
-    ///
-    /// The caller's `Waker` is woken when the operation's own task finishes;
-    /// a panic from it is logged and does not affect the operation. See
-    /// "Caller wakers" in docs/agent_execution/lifecycle.md.
-    pub fn close(&self, actor: ActionContext) -> AgentFuture<'_, CloseOutcome> {
-        Box::pin(async move { self.close_scheduled(actor, Close::Now).await })
-    }
-
-    /// [`Self::close`] for the host's own shutdown or restart, not to end this
-    /// agent's work: the running turn and every queued one are recorded
-    /// cancelled with [`SchedulingCause::Suspended`](nessa_agent_domain::agent_execution::executions::SchedulingCause::Suspended), which leaves them owed,
-    /// and the host continues them on the next start ([`Self::owed_turns`],
-    /// [`Self::resume_turn`]). A
-    /// close by `actor` that came first keeps its own cause, so a person's
-    /// stop stays final (`a_suspend_after_a_persons_close_keeps_the_close_final`).
-    /// Cleanup, evidence and failures are otherwise exactly as [`Self::close`].
-    ///
-    /// The caller's `Waker` is woken when the operation's own task finishes;
-    /// a panic from it is logged and does not affect the operation. See
-    /// "Caller wakers" in docs/agent_execution/lifecycle.md.
-    pub fn suspend(&self, actor: ActionContext) -> AgentFuture<'_, CloseOutcome> {
-        Box::pin(async move { self.close_scheduled(actor, Close::ForRestart).await })
-    }
-
     /// Close the way `how` says, and report what was released and recorded.
     ///
     /// [`Close::WhenIdle`] takes no new message or setting from here on, and
@@ -3330,18 +2923,6 @@ impl Agent {
     /// Independent audit, completion and cancellation-save failures remain in
     /// the report. [`super::AgentCloseReport::into_result`] gives the ordinary
     /// close result without changing any resource observation.
-    ///
-    /// ```no_run
-    /// # async fn close(agent: &nessa_agent_engine::agent_execution::agents::Agent) -> Result<(), nessa_agent_engine::agent_execution::agents::AgentError> {
-    /// use nessa_agent_engine::agent_execution::agents::Close;
-    /// use nessa_agent_engine::agent_execution::permissions::ActionContext;
-    /// let actor = ActionContext::new("owner", "host", "close")?;
-    /// let report = agent.close_report(Close::WhenIdle, actor).await?;
-    /// let resources = report.cleanup().resources();
-    /// let _ = resources;
-    /// report.into_result()?;
-    /// # Ok(()) }
-    /// ```
     pub fn close_report(
         &self,
         how: Close,
@@ -3355,27 +2936,6 @@ impl Agent {
     pub fn install_owned_lifetime(&self, gate: Arc<dyn OwnedLifetime>) -> Result<(), AgentError> {
         self.inner.lifecycle.install_owned_lifetime(gate)
     }
-
-    /// End this ownership lifetime. The call seals descendant admission, stops
-    /// this attachment, and joins the descendant drain. A bare agent has no gate
-    /// and behaves as [`Self::close`]. `Agent::close` itself stays attachment-only
-    /// and does not seal children.
-    ///
-    /// The caller's `Waker` is woken when the operation's own task finishes;
-    /// a panic from it is logged and does not affect the operation. See
-    /// "Caller wakers" in docs/agent_execution/lifecycle.md.
-    pub fn end_owned_lifetime(&self, actor: ActionContext) -> AgentFuture<'_, CloseOutcome> {
-        Box::pin(async move {
-            let gate = self.inner.lifecycle.owned_gate();
-            let Some(gate) = gate else {
-                return self.close_scheduled(actor, Close::Now).await;
-            };
-            let seal = gate.seal_for_host(&actor).await;
-            let cleanup = self.close_scheduled(actor, Close::Now).await;
-            let descendants = gate.join_descendants().await;
-            combine_owned_close(seal, cleanup, descendants)
-        })
-    }
 }
 
 /// What applying a permission-review refusal did.
@@ -3385,31 +2945,6 @@ struct AppliedVerdict {
     closed: Option<bool>,
     /// A failure to report from this invocation, closed or not.
     failure: Option<AgentError>,
-}
-
-fn combine_owned_close(
-    seal: Result<(), AgentError>,
-    cleanup: Result<CloseOutcome, AgentError>,
-    descendants: Result<(), AgentError>,
-) -> Result<CloseOutcome, AgentError> {
-    let mut failure = seal.err();
-    if let Err(error) = descendants {
-        failure = Some(match failure {
-            None => error,
-            Some(first) => AgentError::MultipleOperationFailures {
-                first_error: Box::new(first),
-                subsequent_error: Box::new(error),
-            },
-        });
-    }
-    match (cleanup, failure) {
-        (Ok(outcome), None) => Ok(outcome),
-        (Ok(_), Some(error)) | (Err(error), None) => Err(error),
-        (Err(error), Some(later)) => Err(AgentError::MultipleOperationFailures {
-            first_error: Box::new(error),
-            subsequent_error: Box::new(later),
-        }),
-    }
 }
 
 /// Optional live subscription. Dropping it does not stop invocation or persistence.

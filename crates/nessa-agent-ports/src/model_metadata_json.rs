@@ -9,27 +9,35 @@ use serde::Deserialize;
 use std::sync::Arc;
 use std::{error::Error, fmt, io::Read};
 
+/// A catalog file.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CatalogDocument {
+    /// The day the entries were last checked.
     pub verified_on: String,
+    /// Every model in it.
     pub models: Vec<ModelMetadataDto>,
 }
 
 impl CatalogDocument {
+    /// Read a catalog file.
     pub fn parse(bytes: &[u8]) -> Result<Self, LoadCatalogError> {
         serde_json::from_slice(bytes).map_err(LoadCatalogError::Json)
     }
 
+    /// The catalog it describes, for `agents`.
     pub fn catalog(self, agents: Arc<AgentRegistry>) -> Result<ModelCatalog, LoadCatalogError> {
         ModelCatalog::from_metadata(self.verified_on, self.models, agents)
             .map_err(LoadCatalogError::Invalid)
     }
 }
 
+/// Why a catalog file cannot be used.
 #[derive(Debug)]
 pub enum LoadCatalogError {
+    /// It is not JSON of the expected shape.
     Json(serde_json::Error),
+    /// What it says is refused.
     Invalid(CatalogError),
 }
 
@@ -51,6 +59,7 @@ impl Error for LoadCatalogError {
     }
 }
 
+/// Read a catalog file and check it.
 pub fn load_catalog(
     reader: impl Read,
     agents: Arc<AgentRegistry>,

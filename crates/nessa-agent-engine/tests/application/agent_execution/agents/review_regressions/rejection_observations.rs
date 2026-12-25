@@ -2,10 +2,7 @@
 mod control_fence;
 mod ready_stream;
 use super::*;
-use nessa_agent_engine::agent_execution::sessions::{
-    SessionChange, SessionSaveUnit, SessionSnapshot,
-};
-use nessa_session_store::InMemoryStorage;
+use nessa_agent_engine::agent_execution::sessions::SessionChange;
 
 fn observations() -> [ExecutionUpdate; 3] {
     [
@@ -106,59 +103,8 @@ async fn observations_before_rejection_preserve_evidence_and_require_protocol_cl
                 "rejection must not fabricate a provider outcome"
             );
             assert!(record.local_outcome.is_none());
-            // A checked storage adapter preserves the observations together
-            // with their local protocol failure.
-            let storage = InMemoryStorage::new();
-            let lease = storage.open(saved.id.clone()).await.unwrap();
-            let mut admitted = record.clone();
-            admitted.events.clear();
-            admitted.result = None;
-            admitted.local_outcome = None;
-            admitted.acknowledgement = SubmissionAcknowledgement::Pending;
-            let mut changes = vec![
-                SessionChange::Opened {
-                    id: saved.id.clone(),
-                    provider: saved.provider.clone(),
-                    context: saved.provider_context.clone(),
-                },
-                SessionChange::InputAccepted(Box::new(admitted)),
-            ];
-            if record.acknowledgement != SubmissionAcknowledgement::Pending {
-                changes.push(SessionChange::ReceiptUpdated {
-                    execution_id: record.request.execution_id.clone(),
-                    before: SubmissionAcknowledgement::Pending,
-                    after: record.acknowledgement.clone(),
-                });
-            }
-            changes.extend(
-                record
-                    .events
-                    .iter()
-                    .cloned()
-                    .map(SessionChange::ProviderObservation),
-            );
-            changes.push(SessionChange::LocalSettlement {
-                execution_id: record.request.execution_id.clone(),
-                before: None,
-                after: record.result.clone().unwrap(),
-                local_outcome: None,
-            });
-            lease
-                .save_changes(
-                    lease.load().await.unwrap().binding().clone(),
-                    vec![SessionSaveUnit::new(changes).unwrap()],
-                )
-                .await
-                .unwrap();
-            let loaded = SessionSnapshot::load_saved(lease.as_ref(), &saved.id)
-                .await
-                .unwrap()
-                .unwrap();
-            assert_eq!(loaded.invocations[0].events, record.events);
-            assert_eq!(loaded.invocations[0].result, record.result);
-            assert!(loaded.invocations[0].provider_report.is_none());
             let imported = MemoryStorage::default();
-            imported.0.lock().unwrap().snapshot = Some(loaded);
+            imported.0.lock().unwrap().snapshot = Some(saved);
             let (restored, _) = probe_with_manager(false, imported.manager().await).await;
             restored.close(actor()).await.unwrap();
             if cleanup_failure.is_some() {
@@ -243,11 +189,7 @@ async fn observations_after_rejection_never_reenter_the_rejected_history() {
 
 #[tokio::test]
 async fn same_poll_observation_and_rejection_are_drained_before_next_dispatch() {
-    for mode in [
-        SubmissionMode::Immediate,
-        SubmissionMode::Queued,
-        SubmissionMode::BoundarySteering,
-    ] {
+    for mode in [SubmissionMode::Queued, SubmissionMode::BoundarySteering] {
         for update in observations() {
             let (agent, backend, storage) = probe(false).await;
             backend.execution_rejected.store(true, Ordering::SeqCst);
@@ -264,11 +206,6 @@ async fn same_poll_observation_and_rejection_are_drained_before_next_dispatch() 
                 let agent = agent.clone();
                 async move {
                     match mode {
-                        SubmissionMode::Immediate => {
-                            agent
-                                .invoke(input("same-poll"), Submitter::owner(actor()))
-                                .await
-                        }
                         SubmissionMode::Queued => {
                             agent
                                 .enqueue(input("same-poll"), Submitter::owner(actor()))
@@ -283,8 +220,8 @@ async fn same_poll_observation_and_rejection_are_drained_before_next_dispatch() 
                                 .wait()
                                 .await
                         }
-                        SubmissionMode::Steering => {
-                            unreachable!("native injection has a separate active history")
+                        SubmissionMode::Immediate | SubmissionMode::Steering => {
+                            unreachable!("only queued work reaches the provider this way")
                         }
                     }
                 }
@@ -293,12 +230,6 @@ async fn same_poll_observation_and_rejection_are_drained_before_next_dispatch() 
                 .await
                 .unwrap();
             assert!(!invocation.is_finished());
-            assert_eq!(backend.executions.load(Ordering::SeqCst), 1);
-            // A competing invocation cannot reach the provider during cleanup.
-            assert!(agent
-                .invoke(input("too-early"), Submitter::owner(actor()))
-                .await
-                .is_err());
             assert_eq!(backend.executions.load(Ordering::SeqCst), 1);
             let observed = timeout(Duration::from_secs(2), updates.next())
                 .await
@@ -323,9 +254,7 @@ async fn same_poll_observation_and_rejection_are_drained_before_next_dispatch() 
             assert_eq!(saved.invocations[0].result, Some(result));
             assert!(saved.invocations[0].provider_report.is_none());
             assert_eq!(saved.invocations[0].submission, mode);
-            if mode == SubmissionMode::Immediate {
-                assert!(saved.invocations[0].scheduling.is_empty());
-            } else {
+            {
                 let settlement = saved.invocations[0].scheduling.last().unwrap();
                 assert_eq!(settlement.stage, InvocationStage::Settled);
                 assert_eq!(

@@ -1658,12 +1658,6 @@ async fn published_context_is_not_dispatchable_before_audit_acknowledgement() {
 
     let status = agent.attachment_status();
     assert_eq!(status.phase(), AttachmentPhase::Starting);
-    assert_eq!(
-        agent
-            .invoke(request("direct-before-audit"), Submitter::owner(actor()))
-            .await,
-        Err(AgentError::AttachmentUnavailable(AttachmentPhase::Starting))
-    );
     let queued = agent
         .enqueue(request("queued-before-audit"), Submitter::owner(actor()))
         .await

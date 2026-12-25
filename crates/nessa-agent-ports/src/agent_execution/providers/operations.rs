@@ -403,7 +403,7 @@ impl OperationCapabilities {
     /// Which of the model's catalogue effort levels the connected agent
     /// offers. None until negotiation completes, and none again while a
     /// connection is being restored. Read as levels through
-    /// `Agent::effort_levels`.
+    /// `Settings::efforts`.
     pub fn effort_levels(self) -> OfferedEffortLevels {
         self.provider.effort_levels
     }

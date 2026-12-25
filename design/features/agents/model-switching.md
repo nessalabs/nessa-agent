@@ -33,7 +33,7 @@ Every message runs only on the selection it was written for.
   `SessionAgentSource::resolve_for` before any write (stepping down to
   `ask` when `prior_mode` is `ApprovalModeUnavailable`), persisted on the
   pending `agent_switches` row, used to plan every opening, and verified after
-  `Agent::prepare` before `authorize_attachment`. Because the SDK writes the
+  `Agent::open` before `Agent::start_after`. Because the SDK writes the
   `Switch` record only during attach, a saved `Switch` proves `target_mode`
   without changing SDK session storage.
 - **Typed refusal survives lost answers.** On switch opening failure,
@@ -117,7 +117,7 @@ Every message runs only on the selection it was written for.
 
 ### Approval mode on a switch (§2.4)
 
-- **MODEL-050**: A switch resolves `target_mode` through `resolve_for` before any write (stepping down to `ask` when `prior_mode` is unavailable), persists `target_mode` on S, verifies `agent.approval_mode()` and `model_id()` after `Agent::prepare` before `authorize_attachment`, and commits `target_mode` on settlement without re-resolving if catalog offerings change later.
+- **MODEL-050**: A switch resolves `target_mode` through `resolve_for` before any write (stepping down to `ask` when `prior_mode` is unavailable), persists `target_mode` on S, verifies `settings().approval_mode()` and `settings().model()` after `Agent::open` before `Agent::start_after`, and commits `target_mode` on settlement without re-resolving if catalog offerings change later.
   Required scenarios: full-to-ask-only-step-down, crash-after-attach-settles-target-mode, catalog-drops-target-before-save, catalog-drops-target-after-save, catalog-restores-prior-ignored, verify-mismatch-clean-close, verify-mismatch-cleanup-uncertain
 
 ### Initiation lock and lock-free settlement (§2.5)

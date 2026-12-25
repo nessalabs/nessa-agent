@@ -39,13 +39,13 @@ pub enum ModelChangeCause {
     /// sent.
     ///
     /// Set by the provider adapter on post-send RPC error or timeout, or by
-    /// `Agent::set_model` when post-acknowledgement verification rejects the
+    /// `Settings::use_provider` when post-acknowledgement verification rejects the
     /// returned identity, capabilities, effort level, or normalized provider.
     /// Always [`super::ProviderOperationStage::EffectUncertain`].
     ProviderAnswer,
     /// Recording required configuration-control or interleaved turn audit evidence failed.
     ///
-    /// Set by `Agent::set_model` either before sending (when the initial
+    /// Set by `Settings::use_provider` either before sending (when the initial
     /// `Requested` audit fails, [`super::ProviderOperationStage::BeforeEffect`])
     /// or after native entry (when `Acknowledged` or final `Applied`, `Failed`,
     /// or `Refused` audit fails,
@@ -53,7 +53,7 @@ pub enum ModelChangeCause {
     Audit,
     /// Admitted work has not yet started executing on the native session.
     ///
-    /// Set by `Agent::set_model` before sending when queued, selected, or
+    /// Set by `Settings::use_provider` before sending when queued, selected, or
     /// preparing work is present. Always
     /// [`super::ProviderOperationStage::BeforeEffect`].
     UnstartedWork,
@@ -75,7 +75,7 @@ pub enum ModelChangeCause {
     /// The target or acknowledged approval mode is incompatible with the
     /// active invocation's tool requirements.
     ///
-    /// Set by `Agent::set_model` before sending when the target mode is
+    /// Set by `Settings::use_provider` before sending when the target mode is
     /// incompatible ([`super::ProviderOperationStage::BeforeEffect`]), or after
     /// acknowledgement if the provider stepped to an incompatible mode
     /// ([`super::ProviderOperationStage::EffectUncertain`]).
@@ -83,14 +83,14 @@ pub enum ModelChangeCause {
     /// Persisting the acknowledged model change to durable session storage
     /// failed after the provider acknowledged it.
     ///
-    /// Set by `Agent::set_model` when durable session storage rejects the
+    /// Set by `Settings::use_provider` when durable session storage rejects the
     /// model-change record. Always
     /// [`super::ProviderOperationStage::EffectUncertain`].
     Persistence,
     /// The model-change control was interrupted by session close, channel
     /// drop, stale evidence, an interleaved turn failure, or task panic.
     ///
-    /// Set by `Agent::set_model` or the provider adapter when lifecycle
+    /// Set by `Settings::use_provider` or the provider adapter when lifecycle
     /// admission refuses an unavailable or closed session
     /// ([`super::ProviderOperationStage::BeforeEffect`]), or when a running
     /// control is interrupted, closed, or panics

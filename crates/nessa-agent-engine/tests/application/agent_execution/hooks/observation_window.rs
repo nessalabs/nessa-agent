@@ -1164,13 +1164,9 @@ async fn close_session_is_a_policy_refusal() {
         fixture.closes.lock().unwrap().as_slice(),
         [SessionCloseRequest::PolicyRefusal]
     );
-    let second = fixture
-        .agent
-        .invoke(second_request(), Submitter::owner(close_action()))
-        .await;
-    assert!(
-        matches!(second, Err(AgentError::AttachmentUnavailable(_))),
-        "closing the session left it usable: {second:?}"
+    assert_ne!(
+        fixture.agent.attachment_status().phase(),
+        nessa_agent_engine::agent_execution::agents::AttachmentPhase::Attached
     );
 }
 

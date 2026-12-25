@@ -26,8 +26,8 @@ pub enum Close {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentCloseReport {
     cleanup: CleanupReport,
-    scheduling: Result<(), AgentError>,
-    decline: Result<(), AgentError>,
+    pub(super) scheduling: Result<(), AgentError>,
+    pub(super) decline: Result<(), AgentError>,
 }
 
 impl AgentCloseReport {
@@ -45,22 +45,12 @@ impl AgentCloseReport {
             ..self
         }
     }
-    /// Historical decline evidence, independent of provider cleanup and pending cancellation.
-    pub fn decline(&self) -> &Result<(), AgentError> {
-        &self.decline
-    }
 
     /// This transaction's actual provider cleanup and independent evidence.
     /// Inspect the complete resources value: a physical outcome can coexist
     /// with a retained executable-use release owner.
     pub fn cleanup(&self) -> &CleanupReport {
         &self.cleanup
-    }
-
-    /// Pending-work cancellation persistence and audit acknowledgement.
-    /// Failure here never substitutes for the cleanup resource observation.
-    pub fn scheduling(&self) -> &Result<(), AgentError> {
-        &self.scheduling
     }
 
     /// Project the transaction into the ordinary close result.
@@ -83,42 +73,6 @@ impl AgentCloseReport {
                 },
             }),
         }
-    }
-
-    /// Replace a physical resource observation with the real encompassing
-    /// environment owner's answer, preserving scheduling and other evidence.
-    /// This consumes the report; it does not mutate or release the Agent's
-    /// retained cleanup owner. Callers must retain any independent SDK owner.
-    pub fn with_cleanup(self, cleanup: CleanupReport) -> Self {
-        Self { cleanup, ..self }
-    }
-
-    /// Join a later observation from the same cleanup owner. Only its actual
-    /// resource report supersedes the earlier resource observation. Independent
-    /// evidence failures from either attempt remain observable, with cached
-    /// identical failures represented once. This value releases no owner.
-    pub fn after_retry(self, retry: Self) -> Self {
-        let audit =
-            join_acknowledgements(self.cleanup.audit().clone(), retry.cleanup.audit().clone());
-        let completion = join_failures(
-            self.cleanup.completion_failure().cloned(),
-            retry.cleanup.completion_failure().cloned(),
-        );
-        let operation = join_failures(
-            self.cleanup.operation_failure().cloned(),
-            retry.cleanup.operation_failure().cloned(),
-        );
-        let cleanup = self
-            .cleanup
-            .with_resources(retry.cleanup.resources().clone())
-            .with_audit(audit)
-            .with_completion_failure(completion)
-            .with_operation_failure(operation);
-        Self::new(
-            cleanup,
-            join_acknowledgements(self.scheduling, retry.scheduling),
-        )
-        .with_decline(join_acknowledgements(self.decline, retry.decline))
     }
 }
 

@@ -4,13 +4,13 @@
 
 | Term | Meaning in ACP | Current Nessa SDK behavior |
 | --- | --- | --- |
-| Create a session | `session/new` creates an agent conversation context. | `Agent::prepare(provider, manager, audit)` restores durable local evidence without provider I/O; an attributed attachment authorization starts provider opening separately. |
-| Run an execution / prompt turn | `session/prompt` runs a user message within that context. | `Agent::invoke()`; normal completion leaves the session available for another execution. |
-| Queue / steer input | Provider-specific controls may extend prompt delivery. | `enqueue` and `enqueue_steering` wait for invocation boundaries; `steer` uses supported native injection. See [scheduling](scheduling.md). |
-| Withdraw waiting input | No provider effect is needed for locally pending input. | `remove_queued` retains withdrawal evidence; active/injected input cannot be unsent. |
-| Cancel a turn | `session/cancel` interrupts ongoing work. | Sent internally during shutdown. There is no public cancel-only operation that preserves the live handle yet. |
-| Close an active session | Capability-gated `session/close` cancels work and releases that session's resources. | `Agent::close(action)` cancels SDK waiting inputs with attribution and performs local binding shutdown: it sends `session/cancel`, then tears down the owned process. It does not send `session/close`. |
-| Load / resume a session | Capability-gated `session/load` restores context and replays history; `session/resume` restores context without replay. | `Agent::invoke()` automatically resumes a closed context through `session/resume`; unsupported resume or missing history is an error. `AgentProvider::open(None)` explicitly creates a new context at the adapter boundary. |
+| Create a session | `session/new` creates an agent conversation context. | `Agent::open` restores durable local evidence without provider I/O; `Agent::start` starts the agent program. |
+| Run an execution / prompt turn | `session/prompt` runs a user message within that context. | `Agent::send()`; normal completion leaves the session available for another execution. |
+| Queue / steer input | Provider-specific controls may extend prompt delivery. | `Agent::send` waits for its turn; `Agent::steer` uses supported native injection, or waits first in the queue. See [scheduling](scheduling.md). |
+| Withdraw waiting input | No provider effect is needed for locally pending input. | `queue().remove` retains withdrawal evidence; active/injected input cannot be unsent. |
+| Cancel a turn | `session/cancel` interrupts ongoing work. | `Turn::stop` sends it, and the session goes on. A shutdown sends it too. |
+| Close an active session | Capability-gated `session/close` cancels work and releases that session's resources. | `Agent::close` cancels SDK waiting inputs with attribution and performs local binding shutdown: it sends `session/cancel`, then tears down the owned process. It does not send `session/close`. |
+| Load / resume a session | Capability-gated `session/load` restores context and replays history; `session/resume` restores context without replay. | After a failure inside, the next message resumes the context through `session/resume`. An agent that was closed stays closed, and the next `open` of its session resumes it; unsupported resume or missing history is an error. `AgentProvider::open(None)` explicitly creates a new context at the adapter boundary. |
 | Delete a session | Remove stored session data/history according to the provider's deletion contract. | No deletion operation is implemented. Closing does not request history deletion. |
 
 `ExecutionSession::is_closed()` means this particular live session has permanently
@@ -214,7 +214,7 @@ settlement of accepted work are separate completion boundaries.
 
 ### Live approval control orderings
 
-`Agent::set_approval_mode` uses the existing `SessionLifecycle` control runner.
+`settings().set_approval_mode` uses the existing `SessionLifecycle` control runner.
 Its owned task holds the scheduler lock and work permit through acknowledgement
 and generation-correlated publication, independently of the caller's waiter.
 The backend owns verified native application; the SDK owns admission's mode.
@@ -321,12 +321,9 @@ repairs lifecycle state after one.
 
 Every public Agent wait whose caller waker an SDK task wakes polls through
 `contain_caller_wake`; the waits that only await caller-supplied provider and
-storage ports are listed under "Not covered" below. This includes
-`AgentInitializationError::retry_cleanup` (whose cleanup handle is always empty
-today, so its wrapper cannot yet be exercised). That includes the operations
-that spawn their owner and await its `JoinHandle`: `invoke`, `enqueue`, `enqueue_steering`, `steer`,
-`reorder_queued`, `remove_queued`, `close`, `set_approval_mode`, `set_effort_level`,
-`answer_permission`, `cancel_permission` and `answer_question`. Tokio wakes a
+storage ports are listed under "Not covered" below. That includes the operations
+that spawn their owner and await its `JoinHandle`: a send, a steer, a change of the queue or
+of a setting, an answer to a review, and a close. Tokio wakes a
 `JoinHandle` waiter inside its own `catch_unwind`, but it drops the caught
 payload outside it. A payload whose drop panics would then escape the task's
 completion and abort the process on a multi-thread runtime. A task whose
@@ -334,7 +331,7 @@ completion and abort the process on a multi-thread runtime. A task whose
 one level down: its own panic is stored and dropped inside that catch, so a
 payload that panics twice when dropped escapes it.
 
-Tests are in the public `application` test binary, under
+Tests are in the engine crate's own tests, under
 `application::agent_execution::agents::review_regressions::caller_wakers`.
 Each one runs its journey first with a waker that does not panic, except the
 two multi-thread child processes: their clean passes are the sibling tests
@@ -358,14 +355,14 @@ of the healthy waiter and exactly one physical close.
 
 | Public wait | Published or released by | What each owner keeps when the caller's waker panics | Test |
 | --- | --- | --- | --- |
-| `QueuedInvocation::wait` (and `QueueAdmission::wait`), after normal completion | The queue runner | The stored result, scheduling evidence and slot/work retirement are unchanged. The runner continues to the next queued item | `panicking_receipt_consumer_preserves_independent_queued_work`: the independent tail dispatches (two dispatches) and settles `Completed`, and both stored records end `Settled` |
+| The receipt behind `Turn::result`, after normal completion | The queue runner | The stored result, scheduling evidence and slot/work retirement are unchanged. The runner continues to the next queued item | `panicking_receipt_consumer_preserves_independent_queued_work`: the independent tail dispatches (two dispatches) and settles `Completed`, and both stored records end `Settled` |
 | Other waiters on the same receipt (same-submission retries) | The queue runner | All sixteen are woken and read the retained result | Same test. Which waiters Tokio would drop without the wrapper depends on its randomly chosen notification bucket, so this assertion detects sibling loss with high probability, not on every run. The tail-dispatch assertion fails on every run |
 | The same receipt wait, panicking with a payload whose drop also panics | The queue runner | As above | Same test, third pass |
-| `QueuedInvocation::wait`, after withdrawal | `remove_queued`'s task | The withdrawal still returns `Removed` and keeps its `Withdrawn` evidence; the receipt resolves `Closed` | `panicking_receipt_consumer_does_not_fail_its_withdrawal` |
+| The same receipt, after withdrawal | `remove_queued`'s task | The withdrawal still returns `Removed` and keeps its `Withdrawn` evidence; the receipt resolves `Closed` | `panicking_receipt_consumer_does_not_fail_its_withdrawal` |
 | `AgentEvents::next` | The invocation that publishes the update | The invocation settles `Completed`, the attachment stays attached and later queued work runs. The update stays queued for the next poll | `panicking_event_subscriber_does_not_stop_the_invocation_that_published` |
 | `AttachmentCancellation::wait` | `close`, while it holds the lifecycle lock | Close returns normally, the lifecycle lock is not poisoned, and the Agent can attach and invoke again | `panicking_attachment_cancellation_waiter_does_not_interrupt_close` |
 | `ProviderOpenControl::wait`, polled by a provider during open | `close`, while it holds the lifecycle lock | Close returns normally and the lifecycle lock is not poisoned | `panicking_provider_open_stop_waiter_does_not_interrupt_close` |
-| `Agent::queued_ids`, `Agent::idle_for_approval_change` | Any task releasing the scheduler lock; the test uses an admission | The admission returns its receipt and the input runs | `panicking_lock_waiter_does_not_fail_the_admission_that_released_it`, one case each |
+| `queued_messages` | Any task releasing the scheduler lock; the test uses an admission | The admission returns its receipt and the input runs | `panicking_lock_waiter_does_not_fail_the_admission_that_released_it`, one case each |
 | `SessionManager::snapshot` | Any save releasing the evidence lock; the test uses an admission | As above | Same test, `CommittedSnapshot` case |
 | `AttachmentWait::wait`, plain panic | The attachment task, as its last action, holding no lock | The attachment is attached and runs work | `panicking_attachment_waiter_leaves_the_attachment_attached`, which also passes without the wrapper |
 | `AttachmentWait::wait`, panic whose payload panics twice when dropped, on a multi-thread runtime | The attachment task, whose `JoinHandle` the Agent does not keep | The runtime keeps running; the attachment is attached and runs work | `twice_panicking_payload_attachment_waiter_does_not_abort_the_runtime`, which runs `triple_fault_attachment_waiter_child` in a child process. Without the wrapper the child aborts with SIGABRT |
@@ -405,7 +402,7 @@ statement.
 
 Not covered:
 
-- `Agent::prepare`, `SessionManager::open` and `SessionSnapshot::load_saved`.
+- `Agent::open`, `SessionManager::open` and `SessionSnapshot::load_saved`.
   They await caller-supplied provider and storage ports. Those ports' tasks,
   when the port is this SDK's record storage, are the rows above. A port the
   caller supplies owns its own tasks; this primitive is not inside the
@@ -422,7 +419,7 @@ Not covered:
 
 ## Live model and permission configuration
 
-`Agent::set_model(target, actor)` retains the existing native provider session and
+`settings().use_provider(target)` retains the existing native provider session and
 any active execution. `ModelChange::between` checks the exact prior/target model
 identities and provider-owned stable execution-context proof. Normal preparation
 still refuses an arbitrary identity mismatch; only an explicit model-change fact
@@ -452,7 +449,7 @@ An Executing turn alone still permits supported native model control and keeps i
 original execution and trace identity; later admission records the current
 configured model. The trace store belongs to the Agent
 lifetime, so replacing a model factory cannot orphan a span started earlier.
-`Agent::set_approval_mode(mode, actor)` also permits an active owner turn. Neither
+`settings().set_approval_mode(mode)` also permits an active owner turn. Neither
 control answers, replaces or cancels existing permission requests. A checked grant
 must continue to use Ask (the harness's own hooks, when on, still run): leaving Ask is refused before
 dispatch, and a model acknowledgement that unexpectedly relaxes it fences the
@@ -473,7 +470,7 @@ as a pure, validated clone retaining their host/lease/credential authority and
 trace store. A changed setting is preflighted through that port before native
 mutation. Restore needs no clone when the supplied factory already has the exact
 saved configuration; otherwise unsupported normalization fails before opening.
-`Agent::capabilities` returns an owned current snapshot, not a lifetime-long model
+`about().model_limits()` returns an owned current snapshot, not a lifetime-long model
 promise. Keep identity/capabilities from one control result together when applying
 host projections.
 
@@ -750,11 +747,10 @@ and the first fixed run's two stale storage assertions remain separate records.
 This evidence covers executable task completion, not audit delivery after
 runtime destruction.
 
-## Reports from supervised close and suspend
+## Reports from a supervised close
 
-`Agent::close_report(how, actor)` returns an `AgentCloseReport` from the same
-supervised transaction used by `close` and `suspend`. It adds no cleanup owner or
-retry. `Close::Now` ends the work for good, `Close::ForRestart` leaves it owed, and
+The engine's `close_report(how, actor)` returns an `AgentCloseReport`, and `Agent::close` makes its
+`CloseReport` from it. There is one supervised transaction for every `Close`. `Close::Now` ends the work for good, `Close::ForRestart` leaves it owed, and
 `Close::WhenIdle` first waits for the work already taken while it takes no more. Dropping the caller stops its wait, while
 the transaction continues on the owning Tokio runtime. The outer error means
 that transaction did not return a report.
@@ -792,7 +788,7 @@ remote and SDK release acknowledgements.
 
 ## Historical decline acknowledgement
 
-`decline_turn` supervises its receipt through caller loss. It first saves a
+`recovery().decline` supervises its receipt through caller loss. It first saves a
 `DeclineDecision` preparation containing the original attributed terminal edge.
 Only an acknowledged preparation can apply NotResumed and publish its audit.
 Once the terminal edge is applied locally, audit is attempted independently even
@@ -811,10 +807,7 @@ failure; a later flush can publish that already-observed receipt without another
 audit delivery. No audit delivery is inferred from older untracked NotResumed
 history, and no provider/tool work is replayed.
 
-`AgentCloseReport::after_retry` joins an actual later observation from the same
-cleanup owner. Its resource observation supersedes earlier uncertainty while
-independent audit, scheduling and completion failures remain observable. The
-value itself releases no Agent resources. In particular, remote physical End
+A report releases no Agent resources. In particular, remote physical End
 must be reconciled through that SDK owner; Unconfirmed can still contain an
 unattempted executable-use guard. Public report projections are not release
 acknowledgements. SDK close/suspend also joins already-prepared decline receipts;

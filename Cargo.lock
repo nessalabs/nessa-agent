@@ -6350,7 +6350,6 @@ dependencies = [
  "nessa-account-key",
  "nessa-agent-credentials",
  "nessa-agent-launch",
- "nessa-agent-ports",
  "nessa-app-package",
  "nessa-apps-core",
  "nessa-artifacts",

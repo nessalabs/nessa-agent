@@ -229,7 +229,7 @@ so they end where the lifecycle ends and there is no separate span map (gate
 
 | Span or event | Opened where | Held by | Closed where |
 |---|---|---|---|
-| `nessa.session` | `Agent::prepare` | `Agent::Inner` | `close()` completes or last handle drops |
+| `nessa.session` | `Agent::open` | `Agent::Inner` | `close()` completes or last handle drops |
 | `nessa.attachment{generation}` | `start_attachment` | `SessionLifecycle` attachment state | attached / failed / closed transition |
 | `nessa.execution{execution_id, kind, provider}` | admission (`enqueue`, `enqueue_steering`, `invoke`), parent = caller's current span | `Scheduler::pending[id]` then `ActiveInvocation` (`scheduling.rs:197-240`) | `ActiveInvocation::drop`, which already calls `finish_execution` |
 | `nessa.tool{tool_id, kind}` | first `ToolCallUpdate` for an id | the domain `ToolCall` entity's application wrapper | status `Completed` or `Failed`, or execution end |

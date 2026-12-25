@@ -10,7 +10,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::AttachmentCause,
 };
 use nessa_agent_engine::agent_execution::{
-    agents::{AdmissionEvidence, Agent, AttachmentRequest},
+    agents::inside::{AdmissionEvidence, Agent, AttachmentRequest},
     executions::Submitter,
     sessions::SessionManager,
 };

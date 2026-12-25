@@ -1,7 +1,7 @@
 use super::support::*;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_engine::agent_execution::{
-    agents::SteeringDelivery,
+    agents::inside::SteeringDelivery,
     hooks::{BeforeInvocation, InvocationContext},
     sessions::{
         SessionChange, SessionLoad, SessionManager, SessionSaveGeneration, SessionSaveReceipt,
@@ -1171,7 +1171,7 @@ async fn repeated_oversized_prompts_leave_the_same_context_ready_for_valid_input
         ));
         assert_eq!(
             &invocation.acknowledgement,
-            &SubmissionAcknowledgement::Pending
+            &SubmissionAcknowledgement::Acknowledged
         );
     }
     assert_eq!(

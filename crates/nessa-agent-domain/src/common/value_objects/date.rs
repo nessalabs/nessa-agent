@@ -1,5 +1,6 @@
 use std::{error::Error, fmt};
 
+/// The text is not a month or a day.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DateError;
 impl fmt::Display for DateError {
@@ -16,6 +17,7 @@ impl Error for DateError {}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Date(String);
 impl Date {
+    /// `value` as a date: `YYYY-MM` or `YYYY-MM-DD`.
     pub fn new(value: String) -> Result<Self, DateError> {
         let complete = match value.len() {
             7 => format!("{value}-01"),
@@ -32,9 +34,11 @@ impl Date {
         }
         Ok(Self(value))
     }
+    /// The date as it was given.
     pub fn as_str(&self) -> &str {
         &self.0
     }
+    /// Whether it names a day, and not only a month.
     pub fn is_day(&self) -> bool {
         self.0.len() == 10
     }

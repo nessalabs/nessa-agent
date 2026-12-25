@@ -1,17 +1,16 @@
 # Nessa SDK
 
-The first implemented slice of [ADR 0008](../../docs/adr/todo/0008-agent-client-api.md)
-includes the public Agent entry point, session storage, hooks, queueing/steering,
-idempotent retries, model metadata, and effective capability snapshots. Three local
-ACP adapters implement the execution provider port, one each for Claude, Codex
-and Opencode, over one shared runtime. See the [execution guides](docs/agent_execution/README.md) for lifecycle, permissions,
-prompts, and transport; the [Claude guide](docs/claude-acp.md) covers provider setup
-and verified native limits, and the [Codex guide](docs/codex-acp.md) and
-[Opencode guide](docs/opencode-acp.md) cover what is each of those providers'
-own.
-Shared conversation coordination and its durable event stream, harness settings
-readers, and gateway/UI integration remain future work; local session snapshots
-are already implemented.
+nessa-sdk runs a coding agent inside a Rust program: it starts the agent's own program in a folder,
+passes messages on, brings back what the agent says and asks, and keeps the session.
+
+- [Embed an agent](../../docs/guides/embed-an-agent.md) is where to begin. Its code is compiled by this
+  crate's tests.
+- `cargo doc -p nessa-sdk --no-deps --open` describes every public name, and
+  [src/lib.rs](src/lib.rs) is the list of them.
+- [The execution guides](docs/agent_execution/README.md) say how it works inside, for people who change
+  it, and [the plan of the API](../../design/features/agents/agent-api.md) has the rules it keeps.
+- What is one agent's own: [Claude](docs/claude-acp.md), [Codex](docs/codex-acp.md) and
+  [Opencode](docs/opencode-acp.md).
 
 ## Outside examples
 
@@ -42,26 +41,6 @@ curl -N -X PUT -H "Authorization: Bearer $OUTSIDE_SERVER_KEY" \
   --data "Say hello" http://127.0.0.1:8080/sessions/main/messages/first
 ```
 
-## Start an agent
-
-`AgentBuilder::new(Claude::at("claude-agent-acp"), folder)` needs nothing more.
-Know three of its defaults:
-
-- **Nothing is audited.** `audit(sink)` keeps a record of every message, answer and close.
-- Sessions are in memory and gone with the process. `sessions(store)` keeps them, and
-  you shut that store down after you closed the agent.
-- The agent asks before it changes a file.
-
-`Claude` runs on macOS and Linux.
-
-Claude can't run shell commands this way: its own shell is refused, because nothing
-here could stop what a command leaves running ([Claude guide](docs/claude-acp.md)).
-
-`send` gives a `Turn`. Its `next()` gives what the agent says, does and asks, and
-`result()` how it ended. Answer what it asks with `agent.reviews()`. A failed call
-says with `applied()` whether it may have happened all the same. The
-[agent API plan](../../design/features/agents/agent-api.md) has the rules.
-
 ## Names
 
 What a program needs to run an agent is at the root: `AgentBuilder`, `Claude`,
@@ -69,9 +48,9 @@ What a program needs to run an agent is at the root: `AgentBuilder`, `Claude`,
 `nessa_sdk::sessions` and `nessa_sdk::permissions`, are for a host that brings parts
 of its own, like our server. Each joins what the crates behind nessa-sdk say about
 it, so you never need to know which of them holds a name. Everything our own crates
-use from those crates is offered here: `node scripts/check-architecture.mjs` refuses
-a name that isn't. `nessa_sdk::agents::Agent` is the engine's older entry point. It
-goes once our server uses the one at the root.
+use from those crates is offered here, and each name is written out, so nothing becomes public by
+accident: `node scripts/check-architecture.mjs` refuses a `*` in [src/lib.rs](src/lib.rs) and a whole module other than the three under `acp`, and a name that
+our crates use and it lacks. A public name without a description does not compile.
 
 ## Cargo features
 
@@ -86,7 +65,7 @@ All three are on unless you say `default-features = false`.
 | `postgres` | Saved sessions in Postgres. Turns on `sessions`. |
 
 `test-support` is for our own tests. A store of your own implements the
-traits in `nessa-agent-ports` and needs none of these. `pnpm sdk:features:check` compiles the crate with
+traits in `nessa_sdk::sessions` and needs none of these. `pnpm sdk:features:check` compiles the crate with
 none, with each alone, and the examples that need none.
 
 ## Model data
@@ -178,7 +157,8 @@ piped directly to a JSON reader.
 It needs no credentials and performs no provider requests.
 
 Host composition opens its selected file and calls
-`models::load_catalog(reader)` once at startup. Pass the
+`models::load_catalog(reader, agents)` once at startup, where `agents` is the `AgentRegistry`
+of the `nessa-types` crate beside this one. Pass the
 resulting `models::ModelCatalog` by ownership or `Arc` to
 consumers. Applications can import typed DTOs with `ModelCatalog::from_metadata`, or inject
 a validated domain `model_metadata::aggregates::Catalog` into `ModelCatalog::new`. All construction paths
@@ -253,9 +233,6 @@ and keep accepted turns stable. The Agent and execution domain enforce local
 lifecycle rules; the host remains responsible for authorization.
 Native steering, context restoration, binding availability, and provider-specific
 settings are not inferred from model facts.
-
-See [the Agent entry point](docs/agent_execution/agent.md) for provider selection,
-automatic session storage, hooks, invocation, and UI integration.
 
 ## DDD layers
 
@@ -333,7 +310,7 @@ bounded JSON and provider field checks.
   Outcome-scoped cleanup debt and panic supervision are implemented by the
   [owned-settlement table](../../docs/adr/todo/329-subagents.md#owned-settlement-and-supervision-625-646-649).
   Production gateway child composition remains separate work. `sessions` has
-  automatic snapshot management and `hooks` the typed callbacks registered on Agent.
+  automatic snapshot management and `hooks` the port a host implements to watch a turn.
 - `nessa-agent-ports/src/agent_execution/`: `agents` has the errors, `providers`
   injected execution ports, `sessions` the storage and streaming commit clock ports
   and the rules saved history keeps,
@@ -516,16 +493,15 @@ host chooses its storage and durability contract. Answer records retain exact
 decisions and attribution before wire effects, then their delivery observation.
 Cancellation records retain the
 original request, review input, reason, and client/provider/runtime origin.
-Explicit `Agent::close` calls require an `ActionContext`. Audit delivery is
+`Agent::close` is recorded with who asked. Audit delivery is
 independent of the UI event reader, so dropping that reader does not discard
-cancellation evidence. The smoke example supplies an explicitly non-durable
-tracing sink and omits raw tool arguments from its output.
+cancellation evidence.
 
 The same `Session` client automatically restores a closed context before its next
 execution, using `session/resume` after verified cleanup. It never replaces missing
 history with a new conversation. Each restored connection gets fresh domain and
 wire state; permission IDs remain unique across those connections.
-`Agent::cancel_permission` supports attributed guard withdrawals with validated
+`reviews().withdraw` supports attributed guard withdrawals with validated
 custom reason codes and explanations. See the guide's lifecycle and audit tables.
 
 Tool values have separate roles: `ToolCallUpdate` is immutable sparse input
@@ -547,14 +523,6 @@ Cancellation causes likewise expose immutable payloads through
 `PermissionCancellationReason::view`. A request owns its resolution state;
 `PermissionRequest::state` returns a borrowed `PermissionStateView` that keeps the
 selected option and decision tied to that request.
-
-Queue follow-ups with `Agent::enqueue`, prioritize a later correction with
-`enqueue_steering`, or use advertised native injection with `steer`. Pending
-inputs can be withdrawn through `remove_queued` without deleting their evidence.
-Read `queued_ids` and use `reorder_queued` to change their complete order within
-each priority class while keeping their IDs, receipts and audit history.
-See [queueing and steering](docs/agent_execution/scheduling.md) for lifecycle,
-audit, and provider capability guarantees. Gateway wiring remains separate.
 
 ## Startup metrics
 

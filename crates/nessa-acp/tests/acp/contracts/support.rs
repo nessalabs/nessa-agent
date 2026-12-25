@@ -8,7 +8,7 @@ pub(super) use nessa_agent_domain::agent_execution::{
 };
 pub(super) use nessa_agent_domain::common::value_objects::TokenLimits;
 pub(super) use nessa_agent_domain::model_metadata::entities::ModelMetadata;
-pub(super) use nessa_agent_engine::agent_execution::agents::*;
+pub(super) use nessa_agent_engine::agent_execution::agents::{inside::*, *};
 pub(super) use nessa_agent_engine::agent_execution::executions::ExecutionUpdate;
 pub(super) use nessa_agent_engine::agent_execution::executions::*;
 pub(super) use nessa_agent_engine::agent_execution::permissions::*;

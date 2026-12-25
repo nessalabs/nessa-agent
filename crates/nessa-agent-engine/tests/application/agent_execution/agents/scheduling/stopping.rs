@@ -51,7 +51,7 @@ async fn a_stop_that_a_close_kept_counts_although_the_agent_then_refuses_it() {
     let provider = Arc::new(StandInAgent::new(capabilities().clone()));
     let agent = attached(provider.clone()).await;
     let lifecycle = &agent.inner.lifecycle;
-    let work = lifecycle.accept_work().unwrap();
+    let work = lifecycle.accept_preparation().unwrap();
     let id = ExecutionId::new("refused").unwrap();
     lifecycle
         .start_execution(id.clone(), provider, &work)
@@ -76,7 +76,7 @@ async fn the_stop_that_a_close_kept_is_named_although_another_is_answered_first(
     let provider = Arc::new(StandInAgent::new(capabilities().clone()));
     let agent = attached(provider.clone()).await;
     let lifecycle = &agent.inner.lifecycle;
-    let work = lifecycle.accept_work().unwrap();
+    let work = lifecycle.accept_preparation().unwrap();
     let id = ExecutionId::new("twice").unwrap();
     let execution = lifecycle.start_execution(id.clone(), provider, &work);
     execution.unwrap();

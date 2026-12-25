@@ -1,7 +1,6 @@
 //! Recovers an existing submission without repeating provider effects.
 //! Saved intent verifies retries; live receipts share one settlement notification.
 
-use super::scheduling::QueuedInvocation;
 use super::{
     resumed_turn_id, AdmissionEvidence, AdmissionEvidenceFailure, AgentError, MessageRecord,
     QueueAdmission, SteeringDelivery, SteeringEvidence,
@@ -110,7 +109,8 @@ async fn successor_receipt(
         let next = resumed_turn_id(&snapshot.invocations, &id)?;
         let queued = |result, evidence| {
             Ok(SteeringDelivery::Queued(QueueAdmission::new(
-                QueuedInvocation::new(input.execution_id.clone(), result),
+                input.execution_id.clone(),
+                result,
                 evidence,
             )))
         };
@@ -156,7 +156,8 @@ pub(super) async fn recover(
     }
     let queued = |result, evidence| {
         Ok(SteeringDelivery::Queued(QueueAdmission::new(
-            QueuedInvocation::new(input.execution_id.clone(), result),
+            input.execution_id.clone(),
+            result,
             evidence,
         )))
     };

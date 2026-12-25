@@ -38,7 +38,11 @@ pub use invocation::{
 };
 pub use nessa_agent_ports::agent_execution::hooks::{HookError, HookFailure};
 
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../../../tests/application/agent_execution/hooks/callbacks.rs"]
 mod callbacks;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 pub use callbacks::{
     AfterInvocation, AfterInvocationEvent, BeforeInvocation, BeforePermissionReview,
     HookRegistration,

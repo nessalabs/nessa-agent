@@ -20,7 +20,7 @@ The gateway looks at every live conversation every few seconds
   tests move it by hand.
 - Its agent can resume a provider session (`session_resume`). One that cannot
   would lose its context on the next start, so it is never parked.
-- Its agent is attached and idle (`Agent::is_idle`): nothing queued, nothing
+- Its agent is attached and idle (`state().unfinished()` is empty): nothing queued, nothing
   running. A permission review or a question belongs to a running turn, so a
   conversation waiting on one is never idle.
 - Nobody follows its view (`LiveChanges::followed`). A window or phone showing

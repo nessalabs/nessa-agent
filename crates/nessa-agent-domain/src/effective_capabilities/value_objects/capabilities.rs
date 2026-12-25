@@ -12,15 +12,20 @@ pub struct BindingRestrictions {
     limits: TokenLimits,
 }
 impl BindingRestrictions {
+    /// What a model can do, and how much of it.
     pub fn new(features: ModelFeatures, limits: TokenLimits) -> Self {
         Self { features, limits }
     }
 }
 
+/// A kind of content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modality {
+    /// Written words.
     Text,
+    /// Pictures.
     Image,
+    /// Sound.
     Audio,
 }
 
@@ -45,23 +50,38 @@ pub enum CapabilityRequirement {
     FastMode,
 }
 
+/// Why a request does not fit a model.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CapabilityError {
+    /// A limit was set higher than the model's own.
     ConfiguredLimitExceeded {
+        /// Which limit.
         limit: &'static str,
+        /// What it was set to.
         configured: u32,
+        /// The model's own.
         maximum: u32,
     },
+    /// The model and the way it is reached share no kind of input.
     NoInputModality,
+    /// The model and the way it is reached share no kind of output.
     NoOutputModality,
+    /// The model cannot do this.
     Unsupported(CapabilityRequirement),
+    /// The answer was given no room, or more than the model allows.
     InvalidOutputBudget {
+        /// The room that was asked for.
         requested: u32,
+        /// The most there is.
         maximum: u32,
     },
+    /// The input and the room for the answer are more than the model holds.
     ContextWindowExceeded {
+        /// What the input takes.
         input_tokens: u64,
+        /// The room kept for the answer.
         output_tokens: u32,
+        /// What the model holds.
         maximum: u32,
     },
 }
@@ -154,12 +174,15 @@ impl EffectiveCapabilities {
             effort_levels,
         })
     }
+    /// The model these are for.
     pub fn model(&self) -> &ModelKey {
         &self.model
     }
+    /// What it can do.
     pub fn features(&self) -> ModelFeatures {
         self.features
     }
+    /// How much it takes and gives.
     pub fn limits(&self) -> TokenLimits {
         self.limits
     }
@@ -173,6 +196,7 @@ impl EffectiveCapabilities {
     pub fn effort_levels(&self) -> Option<&EffortLevels> {
         self.effort_levels.as_ref()
     }
+    /// Whether it can do `requirement`.
     pub fn supports(&self, requirement: CapabilityRequirement) -> bool {
         match requirement {
             CapabilityRequirement::Input(modality) => supports(self.features.input(), modality),

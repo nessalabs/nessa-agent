@@ -2,17 +2,27 @@ use super::value_objects::ModelKey;
 use crate::common::value_objects::{DateError, TokenLimitsError, UrlError};
 use std::{error::Error, fmt};
 
+/// Why a model or a catalog was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MetadataError {
+    /// A field has a value it cannot have.
     Invalid {
+        /// Which field.
         field: &'static str,
+        /// What is wrong with it.
         reason: &'static str,
     },
+    /// A date cannot be read.
     InvalidDate(DateError),
+    /// An address cannot be read.
     InvalidUrl(UrlError),
+    /// The limits do not go together.
     InvalidTokenLimits(TokenLimitsError),
+    /// No provider has this name.
     UnsupportedProvider(String),
+    /// The catalog has no model.
     EmptyCatalog,
+    /// Two entries have the same key.
     Duplicate(ModelKey),
 }
 impl fmt::Display for MetadataError {

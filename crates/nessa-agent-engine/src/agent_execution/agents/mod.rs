@@ -1,12 +1,11 @@
-//! Agent is the public entry point for invocation, hooks, observations, and controls.
+//! The runner behind the [`handles`](crate::handles): invocation, hooks, observations, and controls.
 //!
 //! ```text
-//! caller -> supervised initialization -> Agent
-//!              |-> AgentInitializationError -> attachment cleanup retry
+//! handles::Agent -> supervised initialization -> Agent
 //! Agent -> SessionManager -> SessionStorageLease
 //!       |-> AgentProvider -> provider session + event reader
 //!       |-> saved submission identity -> shared retry receipt
-//!       |-> supervised direct invocation / bounded queue -> invocation hooks
+//!       |-> bounded queue -> invocation hooks
 //!       |-> queue settlement -> bounded audit observation -> original work retirement
 //!                                                        |-> receipt publication
 //!       |-> control admission -> provider acknowledgement -> local validation / saved receipt
@@ -56,13 +55,11 @@ mod scheduling;
 mod stopping;
 mod submissions;
 
-pub(crate) use agent::WeakAgent;
-pub use agent::{Agent, AgentEvents};
-pub use attachment::{
-    AttachmentAuthorization, AttachmentCancellation, AttachmentRequest, AttachmentWait,
-};
-pub use closing::{AgentCloseReport, Close};
-pub use initialization::AgentInitializationError;
+pub(crate) use agent::{Agent, WeakAgent};
+pub(crate) use attachment::{AttachmentAuthorization, AttachmentRequest, AttachmentWait};
+pub(crate) use closing::AgentCloseReport;
+pub use closing::Close;
+pub(crate) use initialization::AgentInitializationError;
 pub(crate) use lifecycle::Stopped;
 pub(crate) use live_events::{Fed, TurnFeed};
 pub(crate) use message::Followed;
@@ -79,8 +76,7 @@ pub use nessa_agent_ports::agent_execution::agents::{
 use nessa_agent_ports::agent_execution::agents::{saved_resumption, saved_turns};
 pub use reading::{Phase, Stage};
 pub(crate) use recovery::{NextRun, RecoveryFailure};
-pub use resumption::{Declined, OwedTurn, Resumed};
-pub use scheduling::{
+pub(crate) use scheduling::{
     AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueRemoval, QueueReorder,
     SteeringDelivery, SteeringEvidence,
 };
@@ -88,4 +84,20 @@ pub(crate) use stopping::StopFailure;
 pub use stopping::StoppedTurn;
 pub(crate) use submissions::Settlement;
 
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../../../tests/application/agent_execution/agents/calls.rs"]
+#[allow(missing_docs)]
+mod calls;
 mod models;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub mod inside {
+    pub use super::{
+        agent::Agent,
+        attachment::{AttachmentRequest, AttachmentWait},
+        resumption::{OwedTurn, Resumed},
+        scheduling::{AdmissionEvidence, QueueAdmission, QueueRemoval, SteeringDelivery},
+    };
+}
+#[cfg(test)]
+pub(crate) use resumption::{Declined, OwedTurn, Resumed};

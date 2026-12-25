@@ -466,7 +466,6 @@ async fn panicking_provider_open_stop_waiter_does_not_interrupt_close() {
 #[derive(Clone, Copy, Debug)]
 enum LockWaiter {
     QueuedIds,
-    IdleForApprovalChange,
     SetApprovalMode,
     CommittedSnapshot,
 }
@@ -475,7 +474,6 @@ enum LockWaiter {
 async fn panicking_lock_waiter_does_not_fail_the_admission_that_released_it() {
     for waiter in [
         LockWaiter::QueuedIds,
-        LockWaiter::IdleForApprovalChange,
         LockWaiter::SetApprovalMode,
         LockWaiter::CommittedSnapshot,
     ] {
@@ -498,9 +496,6 @@ async fn panicking_lock_waiter_does_not_fail_the_admission_that_released_it() {
             let mut waiting: Pin<Box<dyn Future<Output = ()> + Send + '_>> = match waiter {
                 LockWaiter::QueuedIds => Box::pin(async {
                     agent.queued_ids().await;
-                }),
-                LockWaiter::IdleForApprovalChange => Box::pin(async {
-                    agent.idle_for_approval_change().await;
                 }),
                 LockWaiter::SetApprovalMode => Box::pin(async {
                     let _ = agent
@@ -726,7 +721,6 @@ fn triple_fault_attachment_waiter_child() {
 /// Public operations that spawn their owner and await its `JoinHandle`.
 #[derive(Clone, Copy, Debug)]
 enum JoinedOperation {
-    Invoke,
     Enqueue,
     EnqueueSteering,
     Steer,
@@ -739,8 +733,7 @@ enum JoinedOperation {
     CancelPermission,
     AnswerQuestion,
 }
-const JOINED_OPERATIONS: [JoinedOperation; 12] = [
-    JoinedOperation::Invoke,
+const JOINED_OPERATIONS: [JoinedOperation; 11] = [
     JoinedOperation::Enqueue,
     JoinedOperation::EnqueueSteering,
     JoinedOperation::Steer,
@@ -760,14 +753,6 @@ impl JoinedOperation {
         let session = agent.session_manager().id().as_str().to_owned();
         let execution = ExecutionId::new("joined").unwrap();
         match self {
-            Self::Invoke => (
-                Box::pin(async {
-                    let _ = agent
-                        .invoke(input("joined"), Submitter::owner(actor()))
-                        .await;
-                }),
-                "invocation joined".into(),
-            ),
             Self::Enqueue => (
                 Box::pin(async {
                     let _ = agent

@@ -437,12 +437,6 @@ async fn invocation_modes_keep_owned_work_and_real_settlement_after_waiter_loss_
         bounded(backend.dispatched.notified()).await;
         caller.abort();
         assert!(caller.await.unwrap_err().is_cancelled());
-        assert_eq!(
-            agent
-                .invoke(request("overlap"), Submitter::owner(actor()))
-                .await,
-            Err(AgentError::Busy)
-        );
         bounded(agent.close(actor())).await.unwrap();
         let saved = storage.snapshot();
         assert_eq!(saved.invocations.len(), 1, "{mode:?}");

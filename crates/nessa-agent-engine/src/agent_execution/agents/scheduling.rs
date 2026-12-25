@@ -59,15 +59,6 @@ pub enum QueueReorder {
     PriorityConflict,
 }
 
-/// Receipt for admitted work. Dropping it stops waiting, not execution.
-/// Accepted inputs are saved before this receipt is returned. The owning Tokio
-/// runtime must remain alive; process/runtime shutdown does not replay unfinished
-/// work automatically. Use Agent::close before shutting down the runtime.
-pub struct QueuedInvocation {
-    id: ExecutionId,
-    result: watch::Receiver<Settlement>,
-}
-
 /// Why mandatory queue-admission evidence was not acknowledged.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdmissionEvidenceFailure {
@@ -109,31 +100,29 @@ pub enum SteeringEvidence {
     Failed(AdmissionEvidenceFailure),
 }
 
-/// Owned queue admission with its stable receipt and evidence acknowledgement.
+/// Admitted work: where its settlement is published, and whether its admission
+/// was recorded. Dropping it stops waiting, not execution.
 pub struct QueueAdmission {
-    receipt: QueuedInvocation,
-    evidence: AdmissionEvidence,
+    pub(super) id: ExecutionId,
+    pub(super) result: watch::Receiver<Settlement>,
+    pub(super) evidence: AdmissionEvidence,
 }
 impl QueueAdmission {
-    pub(super) fn new(receipt: QueuedInvocation, evidence: AdmissionEvidence) -> Self {
-        Self { receipt, evidence }
+    pub(super) fn new(
+        id: ExecutionId,
+        result: watch::Receiver<Settlement>,
+        evidence: AdmissionEvidence,
+    ) -> Self {
+        Self {
+            id,
+            result,
+            evidence,
+        }
     }
-    /// Stable execution identity retained by the owned receipt.
-    pub fn id(&self) -> &ExecutionId {
-        self.receipt.id()
-    }
-    /// Independent audit/storage acknowledgement for this admission.
-    pub fn evidence(&self) -> &AdmissionEvidence {
-        &self.evidence
-    }
-    /// Consume this receipt and wait for invocation settlement.
-    /// Inspect [`Self::evidence`] first when acknowledgement details matter.
-    pub async fn wait(self) -> Result<ExecutionOutcome, AgentError> {
-        self.receipt.wait().await
-    }
-    /// Where the settlement is published, and whether the admission was recorded.
-    pub(crate) fn into_parts(self) -> (watch::Receiver<Settlement>, AdmissionEvidence) {
-        (self.receipt.result, self.evidence)
+    pub(crate) fn into_parts(
+        self,
+    ) -> (ExecutionId, watch::Receiver<Settlement>, AdmissionEvidence) {
+        (self.id, self.result, self.evidence)
     }
     fn retain_storage_failure(&mut self, storage: StorageError) {
         match &mut self.evidence {
@@ -158,46 +147,6 @@ impl SteeringEvidence {
             }
             Self::Failed(failure) => failure.retain_storage(storage),
         }
-    }
-}
-impl QueuedInvocation {
-    pub(super) fn new(id: ExecutionId, result: watch::Receiver<Settlement>) -> Self {
-        Self { id, result }
-    }
-    /// Identity supplied in the admitted request; use it to correlate saved evidence.
-    pub fn id(&self) -> &ExecutionId {
-        &self.id
-    }
-
-    /// Waits for settlement and invocation hooks. Errors include provider, hook,
-    /// persistence, and explicit session-close failures. Closed can indicate local
-    /// cancellation or provider disconnection; it does not confirm external cleanup.
-    /// SubmissionUnresolved means the runner vanished without settlement.
-    ///
-    /// Publication retires this receipt's original accepted-work owner and its
-    /// invocation slot, as coordinated by the queue runner and Pending publisher.
-    /// Independent work can still make a direct invocation Busy; the receipt does
-    /// not establish universal admission readiness or confirmed provider cleanup.
-    ///
-    /// A panic raised by the polling task's `Waker` when the result is published
-    /// stays with this wait: it is logged, that one wake is lost, and the result
-    /// stays retained for the next poll. The publisher, other waiters on the same
-    /// receipt, and other queued work are unaffected. See "Caller wakers" in
-    /// docs/agent_execution/lifecycle.md for what is not contained.
-    pub async fn wait(self) -> Result<ExecutionOutcome, AgentError> {
-        let Self { id, mut result } = self;
-        contain_caller_wake(CallerWaiter::Receipt(id), async move {
-            loop {
-                if let Some(settled) = result.borrow_and_update().clone() {
-                    return settled.result;
-                }
-                result
-                    .changed()
-                    .await
-                    .map_err(|_| AgentError::SubmissionUnresolved)?;
-            }
-        })
-        .await
     }
 }
 
@@ -225,7 +174,7 @@ pub enum QueueRemoval {
 }
 
 pub(super) struct Scheduler {
-    queue: InvocationQueue,
+    pub(super) queue: InvocationQueue,
     pending: HashMap<ExecutionId, Pending>,
     running: bool,
     receipts: HashMap<ExecutionId, SubmissionReceipt>,
@@ -419,52 +368,6 @@ impl Agent {
         failure
     }
 
-    /// Saves `input` with its `submitter` (the verified caller and how the turn
-    /// was started), then schedules a sequential invocation.
-    ///
-    /// Ordinary inputs default to FIFO across all Agent clones; explicit
-    /// reorder_queued calls may replace order within a priority class. At
-    /// most 64 inputs may wait; a full queue returns a Scheduling error. Retrying
-    /// the same execution ID, input, submitter, and operation joins its original receipt,
-    /// even after settlement. Changed intent returns SubmissionConflict. Restored
-    /// unresolved delivery returns SubmissionUnresolved without resending it;
-    /// one the host resumed ([`Self::resume_turn`]) answers as its successor.
-    /// WorkStatus is supervised once polled, including while saving input.
-    /// Validation/storage errors prevent admission. Each dispatched input runs the
-    /// normal invocation hooks. Dropping the returned receipt does not cancel it.
-    /// Queued work is retained but is never replayed by itself after restart:
-    /// the host asks [`Self::owed_turns`] and decides what to resume.
-    ///
-    /// # Examples
-    /// ```
-    /// use nessa_agent_engine::agent_execution::{
-    ///     agents::{Agent, AgentError}, executions::{ExecutionRequest, Submitter}, permissions::ActionContext,
-    /// };
-    /// # async fn submit(agent: &Agent, input: ExecutionRequest, actor: ActionContext) -> Result<(), AgentError> {
-    /// let receipt = agent.enqueue(input, Submitter::owner(actor)).await?;
-    /// let outcome = receipt.wait().await?;
-    /// # let _ = outcome;
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// The caller's `Waker` is woken when the operation's own task finishes;
-    /// a panic from it is logged and does not affect the operation. See
-    /// "Caller wakers" in docs/agent_execution/lifecycle.md.
-    pub async fn enqueue(
-        &self,
-        input: ExecutionRequest,
-        submitter: Submitter,
-    ) -> Result<QueueAdmission, AgentError> {
-        self.enqueue_kind(
-            input,
-            submitter,
-            InvocationKind::Queued,
-            NoteCandidates::default(),
-        )
-        .await
-    }
-
     /// [`Self::enqueue`], with the host's verdict on the conversation's
     /// pending `next_turn` notes: which authors it checked and still allows,
     /// and which lost the right to leave them.
@@ -518,29 +421,6 @@ impl Agent {
         )
         .await
     }
-
-    /// Copy pending IDs in dispatch order under the scheduler's admission lock.
-    /// Running/injected/removed inputs are excluded; the copy grants no authority.
-    ///
-    /// Waiting for the scheduler lock registers the polling task's `Waker`
-    /// with it. A panic from that waker when another task releases the lock
-    /// is logged and does not fail that task. See "Caller wakers" in
-    /// docs/agent_execution/lifecycle.md.
-    pub async fn queued_ids(&self) -> Vec<ExecutionId> {
-        let waiter = CallerWaiter::QueuedIds(self.inner.manager.id().clone());
-        contain_caller_wake(waiter, async {
-            self.inner
-                .scheduler
-                .lock()
-                .await
-                .queue
-                .pending()
-                .into_iter()
-                .map(|(id, _)| id)
-                .collect()
-        })
-        .await
-    }
     /// What waits, the next one first: the id each message was sent under, and that of
     /// the run that waits.
     pub(crate) async fn queued_messages(&self) -> Vec<(ExecutionId, ExecutionId)> {
@@ -551,46 +431,6 @@ impl Agent {
             waiting
                 .map(|(run, _)| (scheduler.pending[&run].message.clone(), run))
                 .collect()
-        })
-        .await
-    }
-    /// Copy locally owned unfinished execution identities under the scheduler
-    /// boundary, including the dequeue-to-dispatch handoff and the active turn.
-    /// This grants no cancellation authority and never retargets to a later turn.
-    /// A copied execution may finish immediately afterward; exact controls must
-    /// recheck it. Restored work without a local receipt is excluded.
-    pub async fn unsettled_execution_ids(&self) -> Vec<ExecutionId> {
-        let waiter = CallerWaiter::QueuedIds(self.inner.manager.id().clone());
-        contain_caller_wake(waiter, async {
-            let scheduler = self.inner.scheduler.lock().await;
-            let mut ids = self
-                .inner
-                .manager
-                .pick_invocations(|_, record, _| {
-                    (scheduler
-                        .receipts
-                        .contains_key(&record.request.execution_id)
-                        && record.result.is_none()
-                        && record.scheduling.last().is_some_and(|edge| {
-                            matches!(
-                                edge.stage,
-                                InvocationStage::Queued | InvocationStage::Running
-                            )
-                        }))
-                    .then(|| record.request.execution_id.clone())
-                })
-                .await;
-            for (id, _) in scheduler.queue.pending() {
-                if !ids.contains(&id) {
-                    ids.push(id);
-                }
-            }
-            if let Some(active) = self.inner.lifecycle.active() {
-                if !ids.contains(&active) {
-                    ids.push(active);
-                }
-            }
-            ids
         })
         .await
     }
@@ -614,24 +454,6 @@ impl Agent {
     /// Closed and changes nothing, while interruption after retention may leave
     /// an audited live order that close then drains. This does not replay pending
     /// work after restart.
-    ///
-    /// # Examples
-    /// ```
-    /// use nessa_agent_engine::agent_execution::{
-    ///     agents::{Agent, AgentError, QueueReorder}, permissions::ActionContext,
-    /// };
-    /// use nessa_agent_domain::agent_execution::executions::ExecutionId;
-    /// # async fn reorder(agent: &Agent, desired: Vec<ExecutionId>, actor: ActionContext) -> Result<(), AgentError> {
-    /// match agent.reorder_queued(desired, actor).await? {
-    ///     QueueReorder::Applied | QueueReorder::Unchanged => {},
-    ///     QueueReorder::QueueChanged | QueueReorder::PriorityConflict => {
-    ///         let current = agent.queued_ids().await;
-    ///         // Present current order and let the caller choose a fresh command.
-    ///         # let _ = current;
-    ///     }
-    /// }
-    /// # Ok(()) }
-    /// ```
     ///
     /// The caller's `Waker` is woken when the operation's own task finishes;
     /// a panic from it is logged and does not affect the operation. See
@@ -926,7 +748,7 @@ impl Agent {
         Ok(QueueRemoval::Removed)
     }
 
-    async fn enqueue_kind(
+    pub(super) async fn enqueue_kind(
         &self,
         input: ExecutionRequest,
         submitter: Submitter,
@@ -1039,7 +861,7 @@ impl Agent {
         let effort_level = self.effort_level();
         let notice = submitter.admission.clone();
         let message = self.message_id(&id).await;
-        let receipt = Self::accept_pending(
+        let result = Self::accept_pending(
             &mut scheduler,
             message,
             input,
@@ -1089,7 +911,7 @@ impl Agent {
             .await;
         let acknowledged = failure.is_none();
         let evidence = failure.map_or(AdmissionEvidence::Acknowledged, AdmissionEvidence::Failed);
-        let mut admission = QueueAdmission::new(receipt, evidence);
+        let mut admission = QueueAdmission::new(id.clone(), result, evidence);
         if let Some(SubmissionReceipt::Queued {
             evidence: retained, ..
         }) = scheduler.receipts.get_mut(&id)
@@ -1142,7 +964,7 @@ impl Agent {
         kind: InvocationKind,
         target: Option<ExecutionId>,
         work: WorkPermit,
-    ) -> QueuedInvocation {
+    ) -> watch::Receiver<Settlement> {
         let (reply, result) = watch::channel(None);
         let id = input.execution_id.clone();
         work.takes(Named {
@@ -1169,7 +991,7 @@ impl Agent {
                 _work: work,
             },
         );
-        QueuedInvocation { id, result }
+        result
     }
     pub(super) fn start_runner(&self, scheduler: &mut Scheduler) {
         if !scheduler.running {
@@ -1362,7 +1184,7 @@ impl Agent {
                 self.supervise_invocation(
                     pending.input.clone(),
                     pending.submitter.clone(),
-                    Some(pending.index),
+                    pending.index,
                     &pending._work,
                 )
                 .await
@@ -1918,7 +1740,7 @@ impl Agent {
                         .provider_generation()
                 );
                 let effort_level = configured.effort_level();
-                let receipt = Self::accept_pending(
+                let result = Self::accept_pending(
                     &mut scheduler,
                     id.clone(),
                     input,
@@ -1969,7 +1791,7 @@ impl Agent {
                 let acknowledged = failure.is_none();
                 let evidence =
                     failure.map_or(AdmissionEvidence::Acknowledged, AdmissionEvidence::Failed);
-                let mut admission = QueueAdmission::new(receipt, evidence);
+                let mut admission = QueueAdmission::new(id.clone(), result, evidence);
                 if let Some(SubmissionReceipt::Queued {
                     evidence: retained, ..
                 }) = scheduler.receipts.get_mut(&id)
@@ -2669,16 +2491,6 @@ impl Agent {
                 Some(error),
             ),
         }
-    }
-
-    pub(super) async fn close_scheduled(
-        &self,
-        actor: ActionContext,
-        mode: Close,
-    ) -> Result<CloseOutcome, AgentError> {
-        self.close_scheduled_report(actor, mode)
-            .await?
-            .into_result()
     }
 
     async fn deliver_cancellation_receipt(&self, index: usize) -> Result<(), AgentError> {
