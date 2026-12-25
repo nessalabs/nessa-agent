@@ -2,11 +2,12 @@ use super::access::not_admitted;
 use crate::product::{app_session::AppAsk, socket::admit_now, state::ProductRouteState};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::NotRead;
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub(in crate::product) enum Asker {
     Person(AuthenticatedSession),
-    App(AppAsk),
+    App(Arc<AppAsk>),
 }
 
 impl Asker {

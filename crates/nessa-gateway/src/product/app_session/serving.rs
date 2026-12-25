@@ -205,7 +205,7 @@ impl App {
         match AppAsk::open(&self.state, &self.session, frame, right).await {
             Ok(ask) => {
                 let frame = ask.frame().clone();
-                Ok(follows.answer(&self.state, &Asker::App(ask), &frame)?)
+                Ok(follows.answer(&self.state, &Asker::App(Arc::new(ask)), &frame)?)
             }
             Err(Stopped::Refused(code)) => Ok(follows.refuse(&id, code)?),
             Err(Stopped::Denied(code)) => {
