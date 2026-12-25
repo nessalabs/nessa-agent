@@ -68,7 +68,8 @@ export default story(
 
             await page.keyboard.press("Escape")
             await opened.waitFor({ state: "detached" })
-            assert.equal(await page.locator(DIAGRAM).count(), 1, "the issue stays open")
+            const issue = page.locator('[role="dialog"][aria-modal="true"]')
+            assert.ok(await issue.isVisible(), "the issue stays open")
             process.stderr.write(
               `github-issues-page ${colorScheme}: diagram ${Math.round(drawn.width)}px in ${Math.round(drawn.room)}px, box ${drawn.box}, label ${drawn.label}, opened at y=${panel.y}\n`,
             )
