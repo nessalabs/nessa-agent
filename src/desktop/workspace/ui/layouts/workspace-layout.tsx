@@ -196,7 +196,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                           />
                         )}
                       </div>
-                      <div className="workspace-titlebar-space" data-tauri-drag-region />
+                      <div className="workspace-titlebar-space" />
                       {extraShown && TitlebarView ? (
                         <div ref={extraSlot} className="workspace-titlebar-extra">
                           <TitlebarView />

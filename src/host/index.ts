@@ -155,6 +155,8 @@ export {
   sandboxSchemeRegistered,
   setDesktopColorScheme,
   setDesktopZoom,
+  moveWindow,
+  toggleWindowZoom,
   setFrosted,
   startResizeFromLeftEdge,
   windowSize,

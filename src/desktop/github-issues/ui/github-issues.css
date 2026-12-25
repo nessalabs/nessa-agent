@@ -106,14 +106,6 @@
   background-color: color-mix(in oklab, var(--foreground, #f2f2f2) 35%, transparent);
 }
 
-.gh-titlebar-drag {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--desktop-titlebar-height, 38px);
-}
-
 .gh-inner {
   max-width: 920px;
   margin: 0 auto;

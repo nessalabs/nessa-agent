@@ -398,6 +398,18 @@ export async function setDesktopZoom(zoom: number): Promise<void> {
   await invoke("desktop_zoom", { zoom })
 }
 
+export async function moveWindow(): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("plugin:window|start_dragging")
+}
+
+export async function toggleWindowZoom(): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("plugin:window|internal_toggle_maximize")
+}
+
 export async function setDesktopColorScheme(
   choice: "system" | "light" | "dark",
 ): Promise<void> {

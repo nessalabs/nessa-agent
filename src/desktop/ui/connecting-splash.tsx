@@ -57,7 +57,6 @@ export function ConnectingSplash({ connecting }: { connecting: boolean }) {
       data-cover="connecting"
       data-nessa-connecting=""
       data-leaving={leaving || undefined}
-      data-tauri-drag-region
       aria-busy="true"
     >
       <LoadingText className="connecting-splash-text">Connecting</LoadingText>

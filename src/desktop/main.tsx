@@ -56,6 +56,8 @@ import {
   sandboxSchemeRegistered,
   setDesktopColorScheme,
   setDesktopZoom,
+  moveWindow,
+  toggleWindowZoom,
   signInToProvider,
   providerLoginAvailable,
   saveFile,
@@ -88,6 +90,7 @@ import { faviconSiteIcon } from "./workspace/adapters/favicon-site-icon"
 import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
 import { hostAppGateway, hostGateway } from "./adapters/host-gateway"
 import { RootBoundary } from "../startup/ui/root-boundary"
+import { followTitlebar } from "./adapters/titlebar"
 import { followColorScheme } from "./adapters/color-scheme-preference"
 import { ColorSchemeCodeBlocks } from "./ui/color-scheme-code-blocks"
 import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
@@ -283,6 +286,8 @@ function startWindow(
   }
   followColorScheme(setDesktopColorScheme)
   void installMenuShortcuts()
+  if (hasNativeHost())
+    followTitlebar(document, { move: moveWindow, zoom: toggleWindowZoom })
   // The app zooms its own page with ⌘=, ⌘- and ⌘0. A
   // browser's zoom is the browser's, so there the window binds none of it.
   const windowZoom: WindowZoomHost | null = hasNativeHost()

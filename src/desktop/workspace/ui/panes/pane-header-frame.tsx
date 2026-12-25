@@ -7,12 +7,6 @@ import { IconButton } from "../../../ui/icon-button"
 import { useWorkspaceFrame } from "../workspace-frame"
 import { headerBar } from "./header-bar"
 
-/**
- * The bar atop a session's pane and a widget over the window: its name at
- * the start, a spacer that moves the window or carries the pane
- * (`headerBar`), what a session's widgets add, and its actions at the end.
- * The two headers differ only in what they put in it.
- */
 export function PaneHeaderFrame({
   pane,
   multi,
@@ -50,7 +44,7 @@ export function PaneHeaderFrame({
       >
         {name}
       </div>
-      <span className="workspace-spacer" {...bar.spacer} />
+      <span className="workspace-spacer" />
       {accessories}
       <div className="workspace-pane-actions">{actions}</div>
     </header>

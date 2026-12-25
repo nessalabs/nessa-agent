@@ -61,7 +61,10 @@ is about to sleep and moves only a button that is off the row. `tauri.conf.json`
 The inset is macOS-only; browser and other hosts use ordinary header padding.
 The surface uses the design system's dark theme. Back/forward controls are
 disabled because the window keeps no navigation history yet.
-Its drag region and double-click maximize have desktop-scoped capabilities.
+On every page the window's top row moves the window and zooms it on a
+double-click, except on a control ([its rules](../design/features/desktop/titlebar.md));
+`src/desktop/adapters/titlebar.ts` is the one place that does it, with
+desktop-scoped capabilities.
 
 `desktop.html` mounts `src/desktop/main.tsx`, which builds the window's
 dependencies (`dependencies.ts`) and store (`store.ts`) and renders
