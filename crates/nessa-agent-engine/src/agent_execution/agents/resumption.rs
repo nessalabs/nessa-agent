@@ -2,8 +2,8 @@
 //! retry can fix cut off.
 //!
 //! ```text
-//! host opens the Agent again -> owed_turns -> OwedTurn per cut-off turn
-//! host checks who may resume it -> resume_turn
+//! host opens the agent again -> owed_messages -> OwedTurn per cut-off turn
+//! host checks who may resume it -> resume_message
 //!     |-> cut off (no result, nothing running it): record Cancelled(Interrupted)
 //!     |-> derived successor id (Resumption) -> accept_work as an ordinary queued turn
 //!     '-> TurnResumed audit: Continued { successor } | Exhausted

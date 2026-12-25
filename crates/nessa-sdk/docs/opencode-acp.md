@@ -19,7 +19,7 @@ Identical to the other two bindings in shape. The host supplies a selected
 `ModelMetadata`, explicit `TokenLimits`, an
 `acp::sessions::AcpConfig`, and an `Arc<dyn ExecutionAudit>` to
 `AcpBinding<Opencode>::new`. The factory is immutable, and
-`Agent::prepare(provider, manager, audit)` loads durable evidence; `authorize_attachment` and `start_attachment` open or resume the context.
+`Agent::open(AgentParts { … })` loads durable evidence, and `start` opens or resumes the context.
 
 ```text
 host -> Agent(provider, SessionManager)

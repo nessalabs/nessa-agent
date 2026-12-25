@@ -2,7 +2,7 @@
 //! the ports in nessa-agent-ports.
 //!
 //! ```text
-//! caller -> agent_execution::agents::Agent -> injected provider
+//! caller -> handles::Agent -> the runner in agent_execution::agents -> injected provider
 //!                    |-> sessions::SessionManager -> injected storage
 //!                    |-> hooks
 //! caller -> agent_execution::subagents::OwnershipCoordinator -> child Agent

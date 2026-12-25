@@ -9,7 +9,7 @@ permissions, prompts, and shared transport contracts.
 The host loads its model catalog and supplies a selected `ModelMetadata`, explicit
 `TokenLimits`, `acp::sessions::AcpConfig`, and an injected
 `Arc<dyn ExecutionAudit>` to `AcpBinding<Claude>::new`. The factory is
-immutable. `Agent::prepare(provider, manager, audit)` loads durable evidence. A separate attributed attachment opens a new provider context or resumes
+immutable. `Agent::open(AgentParts { … })` loads durable evidence. `start` opens a new provider context or resumes
 the context saved under the manager's local session key. There are no global
 backend handles, environment reads in the adapter, or fallback models.
 
@@ -31,7 +31,7 @@ bookkeeping and delegates execution invariants to the domain session. Conversati
 acceptance, durable turn identity, receipts, and transcript lifecycle remain separate.
 The host must authorize prompts and permission answers before invoking this port.
 Agent drains the event reader independently of UI subscribers. The host must await
-`Agent::close(actor)` before shutting down its async runtime. Dropping every session handle requests cleanup but cannot
+`Agent::close` before shutting down its async runtime. Dropping every session handle requests cleanup but cannot
 provide an awaited cleanup guarantee after the runtime itself has stopped.
 
 Failure-initiated shutdown keeps invocation settlement separate from process cleanup.

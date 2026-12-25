@@ -461,7 +461,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
 - **When it is refused.** Inside `submit_as`, under the per-conversation
   submission lock every submission takes, just before the enqueue: if the
   conversation is not idle — the predicate `setApprovalMode` already uses
-  (`idle_for_approval_change`: nothing runs and nothing waits) — the app's
+  (`state().unfinished()` is empty: nothing runs and nothing waits) — the app's
   message is refused `turn_running`. An app's message never queues and never
   fills the queue.
 - **What M10 guarantees.** A message admitted in one opening is never sent

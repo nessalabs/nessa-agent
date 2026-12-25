@@ -1,13 +1,14 @@
 # Queueing and steering
 
 All surfaces should address one Agent owner for a conversation. Agent clones share
-one provider attachment, a bounded pending queue, hooks, and a storage lease.
+one provider attachment, a bounded pending queue, hooks, and a storage lease. The names here are the
+engine's; [the overview](README.md) says which public call reaches each.
 Gateway authorization/routing remains separate integration work.
 
 ```text
-Agent::enqueue --------> ordinary FIFO --+
-Agent::enqueue_steering -> priority FIFO -+-> one invocation -> hooks -> provider
-Agent::steer -----------> native injection into active invocation
+enqueue ---------------> ordinary FIFO --+
+enqueue_steering        -> priority FIFO -+-> one invocation -> hooks -> provider
+steer ------------------> native injection into active invocation
                           |-> explicitly unconsumed -> priority FIFO
 ```
 
@@ -19,22 +20,19 @@ by admission under the SDK lock, not by timestamps from different devices.
 
 | Operation | When input runs | Caller stops waiting | Retry contract |
 | --- | --- | --- | --- |
-| `invoke` | Immediately, or Busy | Admission, execution, and persistence continue once the invocation slot is acquired | No receipt recovery; use `enqueue` when retries are required |
 | `enqueue` | FIFO after active work unless explicitly reordered | Admission and accepted work continue | Same submission returns the original receipt/result |
 | `enqueue_steering` | Next invocation boundary, ahead of ordinary pending input | Admission and accepted work continue | Same submission returns the original receipt/result |
 | `steer` | Native active injection; confirmed unconsumed input enters priority queue | Accepted delivery continues | Same submission returns original delivery/result |
 | `remove_queued` | Only while input is pending | Await acknowledgement to know removal completed | Already removed or dispatched returns NotPending |
-| `queued_ids` | Current pending dispatch order | Read-only snapshot under the scheduler lock | Refresh before a new order command |
+| `queued_messages` | Current pending dispatch order | Read-only snapshot under the scheduler lock | Refresh before a new order command |
 | `reorder_queued` | Replaces the complete pending order within each priority | Accepted command continues | Unchanged order retries any outstanding evidence write |
-| `close` | Stops waiting work and cleans up dispatched work | Supervised cleanup continues | Repeated close does not delete or replay history |
+| `close_report` | Stops waiting work and cleans up dispatched work | Supervised cleanup continues | Repeated close does not delete or replay history |
 
 Submitted input, actor, and initiation (whether the owner or a share grant
 started the turn, and whether its tools were checked) are saved before dispatch. Queued operations also retain
-scheduling evidence and final receipt results. Immediate invocation has no queue
-receipt; dropping its waiting future does not cancel SDK-owned work. A never-polled
-future has no effects. Close joins settlement independently of whether the caller
-still polls its invocation. Losing the wait does not mean input was rejected;
-a new ID submits distinct work. Use queued submission for recoverable result receipts.
+scheduling evidence and final receipt results. Close joins settlement independently of whether
+the caller still waits. Losing the wait does not mean input was rejected; a new ID submits
+distinct work.
 
 Live observations require an execution whose provider attempt was actually polled
 by this Agent. Queued admission, hook/preparation failure, and explicit provider
@@ -52,24 +50,10 @@ If a storage panic interrupted draining, confirmed cleanup drains
 already-ready evidence within existing bounds before retiring the owner. Stored queued or
 injected records cannot contain their own provider output before dispatch.
 
-## Calling the SDK
+## Admission
 
-```rust,ignore
-let first = agent.enqueue(first_request, Submitter::owner(verified_actor.clone())).await?;
-let next = agent.enqueue(next_request, Submitter::owner(verified_actor.clone())).await?;
-// Both are accepted and saved; execution proceeds even if these receipts drop.
-let first_outcome = first.wait().await?;
-let next_outcome = next.wait().await?;
-
-// Explicitly wait for the next invocation boundary, ahead of ordinary follow-ups.
-let correction = agent
-    .enqueue_steering(correction_request, Submitter::owner(verified_actor))
-    .await?;
-let outcome = correction.wait().await?;
-```
-
-`invoke` remains the immediate operation: overlapping work returns `Busy`. Use
-`enqueue` when a busy Agent must accept a follow-up. There are at most 64 pending
+A caller sends with `agent.send(message)` or `agent.steer(message)`, and the `Turn` it gets is the
+receipt: dropping it stops nothing. There are at most 64 pending
 inputs, excluding the active invocation. Admission validates capability limits
 and the actual 4 MiB UTF-8 message limit independently of token estimates, then
 saves exact input, submitter, operation, and initial state before returning a receipt.
@@ -178,10 +162,9 @@ separate contract. Neither path is replaced by the Agent observer. ContextPublis
 evidence remains inside the existing opening/publication resource guard; physical
 cleanup joins that transaction after its bounded observation releases the guard.
 
-## The queue runner and direct invocation
+## The queue runner
 
-Queued work and direct `invoke` share one invocation slot. `invoke` takes it
-without waiting and returns `Busy` if it is held. The queue runner waits for it.
+Every message goes through the queue, and one invocation slot lets one of them run at a time.
 An attachment that completes starts the runner, and the runner loops after each
 item, whether or not anything is queued. A runner with nothing queued and no
 pending owner exits without taking the slot. That check, `running`,
@@ -198,14 +181,14 @@ integration test is
 `application::agent_execution::agents::review_regressions::scheduled_panics` in
 the `application` test binary.
 
-| Runner reaches | Scheduler, read under its lock | Runner does | A direct `invoke` at that moment | Test |
-| --- | --- | --- | --- | --- |
-| Start | Nothing queued and no pending owner | Clears `running` and exits without the slot | Is not refused as `Busy` by the runner | `scheduling::tests::an_idle_queue_runner_leaves_the_invocation_slot_to_a_direct_invoke`, `scheduled_panics::dispatch_save_panic_does_not_inherit_previous_close_actor` |
-| Start | Queued input, while a direct invocation holds the slot | Waits for the slot, then selects under the scheduler lock | The direct invocation already holds the slot | `scheduling::tests::a_runner_whose_queue_empties_while_it_waits_releases_the_slot_and_stops`, `scheduled_panics::dispatch_save_panic_does_not_inherit_previous_close_actor` |
-| An admission while no runner is running | `running` is false | Admission starts a new runner under the same lock | Unaffected | `scheduling::tests::an_admission_while_no_runner_is_running_starts_one` |
-| Start | An owner left in `pending` with no queue entry, after a cancellation's settlement was cut short, not yet stopped | With nothing else queued, takes the slot, passes over the owner, then clears `running` and exits. The next `cancel_pending` collects owners whether or not they are queued | `Busy` until the runner exits | `scheduling::tests::a_runner_settles_a_stopped_owner_that_is_no_longer_queued`, second runner |
-| Start | The same owner, stopped | Takes the slot, releases it before the stopped-owner drain, then retires each stopped permit before publication | The stopped receipt exposes its actual lifecycle refusal rather than the runner's obsolete `Busy` | `scheduling::tests::a_runner_settles_a_stopped_owner_that_is_no_longer_queued`, third runner; `receipt_readiness::stopped_waiting_receipt_exposes_cleanup_refusal_without_runner_busy` |
-| The slot, after removal or close emptied the queue while it waited | Nothing queued | Takes the slot, then clears `running` and exits: after a close it releases the empty slot before its closed-lifecycle drain | `Busy` until the runner has been polled: it held the slot for work that existed when it began waiting | `scheduling::tests::a_runner_whose_queue_empties_while_it_waits_releases_the_slot_and_stops` (removal), `scheduling::tests::close_while_a_runner_waits_leaves_it_nothing_to_run_and_both_finish` (close), `scheduling::tests::a_runner_settles_a_stopped_owner_that_is_no_longer_queued`, first runner |
+| Runner reaches | Scheduler, read under its lock | Runner does | Test |
+| --- | --- | --- | --- |
+| Start | Nothing queued and no pending owner | Clears `running` and exits without the slot | `scheduled_panics::dispatch_save_panic_does_not_inherit_previous_close_actor` |
+| Start | Queued input, while another invocation holds the slot | Waits for the slot, then selects under the scheduler lock | `scheduling::tests::a_runner_whose_queue_empties_while_it_waits_releases_the_slot_and_stops`, `scheduled_panics::dispatch_save_panic_does_not_inherit_previous_close_actor` |
+| An admission while no runner is running | `running` is false | Admission starts a new runner under the same lock | `scheduling::tests::an_admission_while_no_runner_is_running_starts_one` |
+| Start | An owner left in `pending` with no queue entry, after a cancellation's settlement was cut short, not yet stopped | With nothing else queued, takes the slot, passes over the owner, then clears `running` and exits. The next `cancel_pending` collects owners whether or not they are queued | `scheduling::tests::a_runner_settles_a_stopped_owner_that_is_no_longer_queued`, second runner |
+| Start | The same owner, stopped | Takes the slot, releases it before the stopped-owner drain, then retires each stopped permit before publication | `scheduling::tests::a_runner_settles_a_stopped_owner_that_is_no_longer_queued`, third runner |
+| The slot, after removal or close emptied the queue while it waited | Nothing queued | Takes the slot, then clears `running` and exits: after a close it releases the empty slot before its closed-lifecycle drain | `scheduling::tests::a_runner_whose_queue_empties_while_it_waits_releases_the_slot_and_stops` (removal), `scheduling::tests::close_while_a_runner_waits_leaves_it_nothing_to_run_and_both_finish` (close), `scheduling::tests::a_runner_settles_a_stopped_owner_that_is_no_longer_queued`, first runner |
 
 ### Original receipt and ownership retirement (#405)
 
@@ -215,24 +198,20 @@ notification; failure drains remove that same owner from the scheduler first.
 Panic recovery finishes runner bookkeeping before publishing its selected result.
 Preselection stopped work and automatic attachment recovery release the runner's
 empty slot before their independently owned receipt settlement. A different live
-invocation retains its own slot and can still make a direct invocation `Busy`.
+invocation retains its own slot.
 
-Before this change, the runner could publish a queued item's receipt before
-releasing its invocation slot. A direct `invoke` just after the receipt resolved
-could therefore return stale `Busy`. The ownership contract and its public
-regression cases are listed below.
 Tests below are in the public `application` test binary, under
 `application::agent_execution::agents::review_regressions::receipt_readiness`.
 
-| Original receipt reaches | Required owner ordering before notification | Direct invocation at notification | Public regression |
+| Original receipt reaches | Required owner ordering before notification | What the lifecycle answers then | Public regression |
 | --- | --- | --- | --- |
-| Normal selected completion, ordinary or boundary steering | Its existing persistence and recovery return, then its invocation slot and accepted-work permit retire | Admitted if no independent invocation owns the slot | `completed_queue_receipt_admits_immediate_invocation_without_stale_busy` |
+| Normal selected completion, ordinary or boundary steering | Its existing persistence and recovery return, then its invocation slot and accepted-work permit retire | The next message is admitted | `completed_queue_receipt_admits_the_next_invocation` |
 | Completed selected work whose provider required cleanup | Existing physical cleanup confirms; original accepted-work permit retires so the lifecycle can apply its recovery policy | `AttachmentUnavailable(Absent)` for the retired attachment; public automatic recovery admits subsequent work | `completed_queue_receipt_retires_work_after_confirmed_attachment_cleanup` |
 | Selection, dispatch-save or terminal-save panic | Existing recovery retains the panic error; terminal-save failure also retains `Completed` in `ExecutionObservation`. Runner bookkeeping finishes; original slot and work retire | `Closed` from the actual lifecycle fence; explicit recovery admits subsequent work | `panicked_queue_receipt_exposes_actual_refusal_after_original_retirement` |
-| Stopped waiting work before selection | The runner owns no selected invocation; its empty slot retires before the existing stopped-owner drain, and each original permit retires before its own notification | `Closed` from unconfirmed cleanup, without an obsolete runner `Busy` | `stopped_waiting_receipt_exposes_cleanup_refusal_without_runner_busy` |
+| Stopped waiting work before selection | The runner owns no selected invocation; its empty slot retires before the existing stopped-owner drain, and each original permit retires before its own notification | `Closed` from unconfirmed cleanup | `stopped_waiting_receipt_is_cancelled_when_cleanup_is_unconfirmed` |
 | Waiting work after failed automatic attachment | Runner releases its empty invocation slot before starting the independently owned attachment; each failed waiting permit retires before publication inside that producer | Exact `AttachmentUnavailable(Failed(Provider))`; no replacement execution | `failed_automatic_attachment_receipt_exposes_exact_attachment_refusal` |
-| Failed selected invocation cancels its waiting tail | Each tail receipt retires only its own permit; the selected original retains its terminal-persistence owner | `Busy` from that independent selected invocation | `failed_invocation_tail_receipt_preserves_independent_settlement_busy` |
-| Caller withdraws waiting work during a direct invocation | Original withdrawal evidence and permit retire; independent direct invocation retains its slot | `Busy` from the actual direct provider work; exact withdrawal caller retained | `withdrawn_receipt_preserves_busy_from_independent_active_invocation` |
+| Failed selected invocation cancels its waiting tail | Each tail receipt retires only its own permit; the selected original retains its terminal-persistence owner | The selected invocation still settles | `failed_invocation_tail_receipt_is_cancelled_beside_its_failed_original` |
+| Caller withdraws waiting work while another invocation runs | Original withdrawal evidence and permit retire; the running invocation retains its slot | The running invocation goes on; exact withdrawal caller retained | `withdrawn_receipt_leaves_the_active_invocation_running` |
 
 This chart describes existing owners and their implemented coordination. `Retired`
 means the original work permit is dropped, not a new runtime flag. The slot region
@@ -340,13 +319,12 @@ recorded result and no live owner returns `SubmissionUnresolved`; the SDK never 
 have happened. Once the host has resumed such a turn (below), a retry answers as its successor. Late receipt errors are retained for subsequent snapshot saves; if
 storage remains unavailable through a crash, only the last persisted evidence can
 be recovered, not an error response that never reached storage. No manual snapshot
-inspection is required before retrying. This contract covers scheduled admission and steering; immediate `invoke` remains a
-supervised operation without receipt recovery.
+inspection is required before retrying.
 
 ## Resuming turns a restart or a failure cut off
 
 The SDK never replays a turn by itself; the host decides what to continue.
-`owed_turns()` lists every turn whose work is owed:
+`recovery().list()` names every turn whose work is owed:
 
 - one still Queued or Running with no result and nothing in this process running
   it (a crash cut it off);
@@ -363,9 +341,9 @@ The SDK never replays a turn by itself; the host decides what to continue.
 A steered message counts here once it was put in the queue because the agent did
 not take it, unless a later message ran; then only its ending is recorded. One the agent may hold is
 never sent again. A turn that the agent finished before the process died is listed
-until its ending is saved, but `resume_turn` and
-`decline_turn` only write its result and ending down: the first answers
-`NotOwed`, the second `Declined::AlreadyFinished`. `settle_finished_turns` does that for
+until its ending is saved, but a resume and a decline of it
+only write its result and ending down: the first answers
+`NotOwed`, the second is done with it. `recovery().settle()` does that for
 all of them at once and decides nothing, so a host calls it before it asks about stops,
 permission or the provider.
 
@@ -373,14 +351,14 @@ A turn a policy stopped by refusing a tool counts as finished once that refusal 
 saved, whatever ending or failure came with it: it is never carried on, and only what is
 missing of its result and ending is written down. The messages queued behind it are still owed.
 
-`suspend(actor)` is the host's own shutdown: it stops the Agent like `close`,
+`Close::ForRestart` is the host's own shutdown: it stops the agent like `Close::Now`,
 but records the stopped turns as `Cancelled(Suspended)` instead of
 `SessionClosed`, so they are owed. A person's close and a withdrawal stay final;
-a suspend after a close keeps the close's cause.
+a `ForRestart` after a `Now` keeps the close's cause.
 
 The ending of a stopped turn is saved together with its result.
 
-`resume_turn(turn, actor)` first gives a cut-off turn its missing ending, which is
+`recovery().resume(id)` first gives a cut-off turn its missing ending, which is
 `Cancelled(Interrupted)` when nothing saved says more, then queues a successor turn: a notice that says why the turn stopped (a
 restart or a failure, and whether the provider had it), then the original
 request (a successor's own notice is replaced, never stacked), under the
@@ -397,14 +375,14 @@ says that no successor follows, not how the turn ended: read that from the
 turn's ending edge, `InvocationRecord::ending`, so a failure that is not
 resumed is still a failure. A spent
 chain gets it and is audited `Exhausted`. The host checks who may resume a turn
-(a share grant still in force, say) before calling it; `decline_turn` gives one
+(a share grant still in force, say) before calling it; `recovery().decline(id)` gives one
 it will not resume the same edge and audits `Declined`, so each turn is decided
-once. Each decision records one `TurnResumed` audit record. `is_idle()` says when every
+once. Each decision records one `TurnResumed` audit record. `state().unfinished()` is empty when every
 admitted turn has settled, so a host can tell when nothing is left to resume.
 
 ## Native steering
 
-Read `agent.operation_capabilities().native_steering` to discover negotiated
+Read `about().operations().native_steering` to discover negotiated
 support. This is a support snapshot, not a guarantee that the target is still
 active; [operation capabilities](agent.md#model-capabilities-and-provider-operations)
 are refreshed during restoration.
@@ -433,8 +411,8 @@ The active invocation retains its immutable configured-provider owner, rather
 than looking up an older model by name or copying a separate capabilities cache.
 An acknowledged model transition changes that active steering binding only for
 `SubsequentResponses`; `NextTurn` leaves it with the active turn. Model control
-holds the Scheduler lock through acknowledgement and publication. Both queued
-selection (`run_queue`) and direct invocation (`invoke`) need that same lock
+holds the Scheduler lock through acknowledgement and publication. Queued
+selection (`run_queue`) needs that same lock
 before execution, so the original active turn may finish during acknowledgement
 but a new active turn cannot replace it. This existing admission owner is the
 barrier; binding publication adds no separate generation or execution-ID rule.
@@ -501,13 +479,13 @@ as a failure; it does not imply that the input remains queued.
 ## Hooks and lifecycle
 
 Every dispatched queued invocation uses the normal before/after invocation hooks.
-A before-hook rejection prevents dispatch and skips after hooks, as for `invoke`.
+A before-hook rejection prevents dispatch and skips after hooks.
 Native injection does not start a second invocation hook pair. Optional callbacks
 are extension points; mandatory ordering and persistence remain scheduler rules.
 
 Dropping a receipt or a surface subscriber does not stop accepted work. Queue
 workers retain the Agent until admitted work settles or is cancelled. Keep its
-Tokio runtime alive and await `Agent::close(actor)` before shutdown. Concurrent
+Tokio runtime alive and await `Agent::close` before shutdown. Concurrent
 close calls and retries retain the first shutdown cause and actor. If automatic
 cleanup already owns shutdown, queued inputs retain `RunnerStopped` without
 caller attribution even when a later explicit close joins. After cleanup and the
@@ -598,8 +576,7 @@ are corrupt history, not an alternate compatibility format.
 
 ## Changing pending order
 
-Read `Agent::queued_ids()`, then pass the complete desired ID list and verified
-`ActionContext` to `Agent::reorder_queued`. Inputs keep their original IDs, text,
+`queue().list()` names what waits, and `queue().reorder(order)` takes the complete desired order. Inputs keep their original IDs, text,
 receipts and priority. Steering always stays ahead of ordinary work. Changed membership
 returns `QueueChanged`; crossing the priority boundary returns `PriorityConflict`.
 If membership is unchanged, the latest accepted desired order wins, even if another

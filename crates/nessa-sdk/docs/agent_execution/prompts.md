@@ -132,8 +132,8 @@ advertised `promptCapabilities.image` at `initialize`, reported as
 The model's recorded limits, the binding's image offer, the retained text
 limit (4 MiB of UTF-8, `ExecutionRequest::validate_message_size`), an app the
 message names, and a context sent to a model with no text input are checked
-when a message is submitted, before it is accepted, by `Agent::invoke`,
-`enqueue`, `enqueue_steering`, and `steer`. A refusal there saved nothing,
+when a message is submitted, before it is accepted, by `enqueue`,
+`enqueue_steering`, and `steer`. A refusal there saved nothing,
 queued nothing, and sent nothing.
 
 | Refused because | Error |
@@ -213,7 +213,7 @@ message always fits one frame, a message alone can never be refused this way.
 that one is the buffer an agent subprocess can make the host allocate: raising
 the frame size to carry images does not raise what an agent can demand.
 
-Each `Agent::invoke(ExecutionRequest { user_message, .. })` sends only that new
+Each `ExecutionRequest` sends only its new
 user message on `session/prompt`. The ACP agent maintains history and emits the
 assistant response; the client does not resend earlier messages or append assistant
 messages itself. Create streamed output values with `MessageChunk::text(...)` or

@@ -42,7 +42,7 @@ it.]\n\n";
 /// initiation and the continuation request must agree. This
 /// reads a relationship, not runtime completion or permission to resume; later
 /// person input cannot erase an acknowledged successor. Use [`owed_turn_ids`]
-/// for historical resumption eligibility and `Agent::unsettled_execution_ids`
+/// for historical resumption eligibility and `State::unfinished`
 /// for unfinished work admitted by a live Agent.
 pub fn resumed_turn_id(
     history: &[InvocationRecord],

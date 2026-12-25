@@ -1,12 +1,11 @@
-//! Agent is the public entry point for invocation, hooks, observations, and controls.
+//! The runner behind the [`handles`](crate::handles): invocation, hooks, observations, and controls.
 //!
 //! ```text
-//! caller -> supervised initialization -> Agent
-//!              |-> AgentInitializationError -> attachment cleanup retry
+//! handles::Agent -> supervised initialization -> Agent
 //! Agent -> SessionManager -> SessionStorageLease
 //!       |-> AgentProvider -> provider session + event reader
 //!       |-> saved submission identity -> shared retry receipt
-//!       |-> supervised direct invocation / bounded queue -> invocation hooks
+//!       |-> bounded queue -> invocation hooks
 //!       |-> queue settlement -> bounded audit observation -> original work retirement
 //!                                                        |-> receipt publication
 //!       |-> control admission -> provider acknowledgement -> local validation / saved receipt

@@ -82,7 +82,7 @@ fn resumptions(backend: &WorkflowBackend) -> Vec<TurnResumption> {
 }
 
 #[tokio::test]
-async fn a_turn_cut_off_mid_run_is_continued_by_one_successor() {
+async fn spec_embed_015_a_repeated_message_comes_behind_its_notice() {
     let saved = cut_off_while_running("cut").await;
     let (agent, backend, storage, _hold) = restore_holding(saved).await;
     let owed = agent.owed_turns().await;

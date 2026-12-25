@@ -1,10 +1,26 @@
 # Agent execution
 
-The implemented SDK execution slice coordinates an external harness through
-application-owned ports behind the public `Agent` entry point. Domain objects protect identities and transitions;
-adapters own provider translation, subprocesses, and delivery. Durable conversation
-acceptance through a shared event stream, replay, gateway RPCs, and UI wiring remain
-separate proposed work. Local snapshots and submission retry recovery are implemented.
+How nessa-sdk works inside, for people who change it. To use it in a program of your own, read
+[Embed an agent](../../../../docs/guides/embed-an-agent.md) instead.
+
+The engine runs an external agent program through ports that the application owns. Domain
+objects protect identities and transitions; adapters own provider translation, subprocesses and
+delivery. A caller holds the handles (`Agent`, `Turn`, `Reviews` and the others). Behind them is
+one runner, which only the engine can name, and these guides use its names:
+
+| A caller's call | What it reaches in the engine |
+| --- | --- |
+| `AgentBuilder::open`, `Agent::open(AgentParts)` | `prepared`: load the session, no provider I/O |
+| `start`, `start_after` | `authorize_attachment`, then `start_attachment` |
+| `send` | `enqueue_with_notes` |
+| `steer` | `steer` when a turn runs that can take it, else `enqueue_steering` |
+| `Turn::next` | the turn's own feed of saved observations |
+| `Turn::stop` | `stop_turn`: a saved `StopAsked`, then a withdrawal or a cancel |
+| `queue().list`, `reorder`, `remove` | `queued_messages`, `reorder_queued`, `remove_queued` |
+| `reviews().choose`, `answer`, `withdraw` | `answer_permission`, `answer_question_known`, `cancel_permission` |
+| `settings()` | `set_model`, `set_approval_mode`, `set_effort_level` |
+| `recovery()` | `owed_messages`, `resume_message`, `decline_message`, `settle_known` |
+| `close(how)` | `close_report(how)` |
 
 | Guide | Responsibility |
 | --- | --- |

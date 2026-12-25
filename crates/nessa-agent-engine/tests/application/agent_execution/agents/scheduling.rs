@@ -1214,8 +1214,6 @@ async fn a_runner_settles_a_stopped_owner_that_is_no_longer_queued() {
 // Row six, by close. While a direct invocation holds the slot, the runner
 // passes the pre-check and waits for it. Close then settles the queued input
 // and waits for the slot behind the runner. When the slot is released the
-// runner owns it first, finds the lifecycle closed and exits. Close then takes
-// the slot and completes.
 #[tokio::test]
 async fn close_while_a_runner_waits_leaves_it_nothing_to_run_and_both_finish() {
     let audit = Arc::new(PausingSettlementAudit {

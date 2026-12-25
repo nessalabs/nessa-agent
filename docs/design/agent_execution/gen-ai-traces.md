@@ -5,7 +5,7 @@ OpenTelemetry GenAI semantic conventions. The spans are derived from the
 session updates and permission events the ACP worker already decodes. The
 recorder does not call the harness and does not open a network connection.
 
-`LocalTraceStore` keeps the finished spans. `Agent::read_traces` returns the
+`LocalTraceStore` keeps the finished spans, and its `read` returns the
 ones for a conversation, in the order they closed. The gateway's agent holds
 a lease fence around the binding, and the fence returns that binding's store.
 Claude's credential wrapper owns one store and passes it into every binding

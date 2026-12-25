@@ -83,13 +83,12 @@ pub mod commands {
 pub mod executions {
     pub use nessa_agent_domain::agent_execution::{
         executions::{
-            aggregates, entities, value_objects, AgentSource, ExecutionId, ExecutionOutcome,
-            GrantInitiator, HostTurnFacts, Initiation, Initiator, InvocationCancellation,
-            InvocationCancellationError, InvocationKind, InvocationQueue, InvocationStage,
-            MessageChunk, MessageId, MessageKind, QueueMutation, QueueOrderChange, QueueOrderError,
-            QueueRemovalCause, Resumption, SchedulingCause, SchedulingError, SchedulingInitiator,
-            SchedulingTransition, SchedulingTransitionError, SharedInitiator, SubmissionMode,
-            ToolChecking,
+            AgentSource, ExecutionId, ExecutionOutcome, GrantInitiator, HostTurnFacts, Initiation,
+            Initiator, InvocationCancellation, InvocationCancellationError, InvocationKind,
+            InvocationQueue, InvocationStage, MessageChunk, MessageId, MessageKind, QueueMutation,
+            QueueOrderChange, QueueOrderError, QueueRemovalCause, Resumption, SchedulingCause,
+            SchedulingError, SchedulingInitiator, SchedulingTransition, SchedulingTransitionError,
+            SharedInitiator, SubmissionMode, ToolChecking,
         },
         ExecutionError,
     };
@@ -188,17 +187,16 @@ pub mod models {
 /// For a host: what an agent may do, and asking a person.
 pub mod permissions {
     pub use nessa_agent_domain::agent_execution::permissions::{
-        entities, value_objects, wait_ms, CustomPermissionCancellationReason,
-        DeadlineDenyPreference, DeadlineReason, PendingQuestion, PendingReview,
-        PermissionApplicationId, PermissionAuthority, PermissionAuthorityError,
-        PermissionCancellationReason, PermissionCancellationReasonView, PermissionDeadlinePolicy,
-        PermissionDeadlineSettlement, PermissionDecision, PermissionEffect, PermissionId,
-        PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
-        PermissionRequest, PermissionReviewDeadline, PermissionScope, PermissionScopeView,
-        PermissionSessionId, PermissionStateView, PermissionToolClass, RefusalOutcome,
-        ReviewContent, ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
-        MAX_OPEN_REVIEWS, MAX_PERMISSION_DEADLINE, STANDARD_ALLOW_REASON, STANDARD_DENY_REASON,
-        STANDARD_STOP_REASON,
+        wait_ms, CustomPermissionCancellationReason, DeadlineDenyPreference, DeadlineReason,
+        PendingQuestion, PendingReview, PermissionApplicationId, PermissionAuthority,
+        PermissionAuthorityError, PermissionCancellationReason, PermissionCancellationReasonView,
+        PermissionDeadlinePolicy, PermissionDeadlineSettlement, PermissionDecision,
+        PermissionEffect, PermissionId, PermissionOfferPolicy, PermissionOption,
+        PermissionOptionId, PermissionOptions, PermissionRequest, PermissionReviewDeadline,
+        PermissionScope, PermissionScopeView, PermissionSessionId, PermissionStateView,
+        PermissionToolClass, RefusalOutcome, ReviewContent, ReviewDecline, ReviewDeclineId,
+        ReviewDeclineReason, ReviewDeclineStage, MAX_OPEN_REVIEWS, MAX_PERMISSION_DEADLINE,
+        STANDARD_ALLOW_REASON, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
     };
     pub use nessa_agent_ports::agent_execution::permissions::{
         is_remember_option, once_option, ActionContext, ApprovalAttribution, ApprovalBasis,
@@ -215,11 +213,11 @@ pub mod permissions {
 /// For a host: what is sent to an agent.
 pub mod prompts {
     pub use nessa_agent_domain::agent_execution::prompts::{
-        builders, value_objects, AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown,
-        CarriedHistory, CarriedTurn, ImageReference, LinkedFile, McpAppSource, MessageSender,
-        NoteAuthor, NoteContext, ProjectRuleContext, PromptContribution, PromptContributionView,
-        PromptSource, PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder,
-        UploadedFileReference, UserMessage,
+        AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory, CarriedTurn,
+        ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext,
+        ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource,
+        PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder, UploadedFileReference,
+        UserMessage,
     };
 }
 
@@ -258,19 +256,18 @@ pub mod providers {
 /// For a host: questions an agent asks a person.
 pub mod questions {
     pub use nessa_agent_domain::agent_execution::questions::{
-        value_objects, AcceptedAnswer, AgentQuestion, AnswerOption, AnswerShape, Question,
-        QuestionCancellation, QuestionChoice, QuestionId, QuestionRefusalReason, QuestionResponse,
-        MAX_KEY_BYTES, MAX_OPEN_ASK_COST, MAX_OPEN_QUESTIONS, MAX_TEXT_BYTES,
+        AcceptedAnswer, AgentQuestion, AnswerOption, AnswerShape, Question, QuestionCancellation,
+        QuestionChoice, QuestionId, QuestionRefusalReason, QuestionResponse, MAX_KEY_BYTES,
+        MAX_OPEN_ASK_COST, MAX_OPEN_QUESTIONS, MAX_TEXT_BYTES,
     };
 }
 
 /// For a host: a session's history, and the port its storage implements.
 pub mod sessions {
     pub use nessa_agent_domain::agent_execution::sessions::{
-        aggregates, value_objects, AttachmentCause, ExecutionFinish, ExecutionSession,
-        ExecutionSessionId, ProviderContext, ProviderContextAdmissionError,
-        ProviderContextEvidenceError, ProviderContextRecord, SessionClosure, SessionClosureResult,
-        SessionId,
+        AttachmentCause, ExecutionFinish, ExecutionSession, ExecutionSessionId, ProviderContext,
+        ProviderContextAdmissionError, ProviderContextEvidenceError, ProviderContextRecord,
+        SessionClosure, SessionClosureResult, SessionId,
     };
     pub use nessa_agent_engine::agent_execution::sessions::{
         is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource,
@@ -318,10 +315,10 @@ pub mod subagents {
 /// For a host: the tools an agent calls, and what they answer.
 pub mod tools {
     pub use nessa_agent_domain::agent_execution::tools::{
-        entities, value_objects, FileLocation, FilePath, McpCallArguments, McpTool, ToolCall,
-        ToolCallId, ToolCallInput, ToolCallUpdate, ToolContent, ToolContentView, ToolKind,
-        ToolObservation, ToolStatus, MAX_MCP_ARGUMENTS_BYTES, MAX_MCP_NAME_BYTES,
-        MAX_STRUCTURED_RESULT_BYTES, MAX_TOOL_INPUT_BYTES,
+        FileLocation, FilePath, McpCallArguments, McpTool, ToolCall, ToolCallId, ToolCallInput,
+        ToolCallUpdate, ToolContent, ToolContentView, ToolKind, ToolObservation, ToolStatus,
+        MAX_MCP_ARGUMENTS_BYTES, MAX_MCP_NAME_BYTES, MAX_STRUCTURED_RESULT_BYTES,
+        MAX_TOOL_INPUT_BYTES,
     };
     pub use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 }
@@ -409,3 +406,7 @@ pub mod session_storage {
         SqliteOwnershipStore,
     };
 }
+
+#[cfg(all(doctest, feature = "acp", feature = "sessions"))]
+#[doc = include_str!("../../../docs/guides/embed-an-agent.md")]
+mod embedding_guide {}
