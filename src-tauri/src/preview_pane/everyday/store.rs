@@ -285,11 +285,7 @@ impl EverydayStores {
         {
             return SettleOrAsk::Held;
         }
-        match self
-            .permission_map(private)
-            .get(&(origin.clone(), prompt))
-            .copied()
-        {
+        match self.remembered(&origin, prompt, private) {
             Some(PermissionAnswer::Allow) => SettleOrAsk::Settle(Settle::Allow),
             Some(PermissionAnswer::Deny) => SettleOrAsk::Settle(Settle::Deny),
             None => {
@@ -305,6 +301,17 @@ impl EverydayStores {
                 SettleOrAsk::Ask
             }
         }
+    }
+
+    pub(in crate::preview_pane) fn remembered(
+        &self,
+        origin: &SiteOrigin,
+        prompt: SitePrompt,
+        private: bool,
+    ) -> Option<PermissionAnswer> {
+        self.permission_map(private)
+            .get(&(origin.clone(), prompt))
+            .copied()
     }
 
     pub(in crate::preview_pane) fn pending_request(&self, key: &str) -> Option<String> {

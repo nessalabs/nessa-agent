@@ -27,6 +27,7 @@ import { refusalText } from "./refusal-text"
 import { PeopleSection, type PeopleList } from "./people-section"
 import { TeamMark } from "./team-marks"
 import "./teams.css"
+import { composing } from "../../ui/composing"
 
 type TeamPageProps = {
   tree: TeamTree
@@ -264,7 +265,7 @@ function OneTeamPage({
                   if (document.hasFocus()) commit()
                 }}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return
+                  if (composing(event)) return
                   if (event.key === "Enter") commit()
                   if (event.key === "Escape") {
                     event.preventDefault()
@@ -362,7 +363,7 @@ function OneTeamPage({
                   if (document.hasFocus()) commit()
                 }}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return
+                  if (composing(event)) return
                   if (event.key === "Enter") commit()
                   if (event.key === "Escape") {
                     event.preventDefault()

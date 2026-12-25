@@ -134,9 +134,8 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
       }
     })
   }, [changes, sessionId, artifactId, latest])
-  const version =
-    shown.version ??
-    (unavailable.has("version") && fallback ? versionOfFile(fallback) : undefined)
+  const chatsCopy = useMemo(() => fallback && versionOfFile(fallback), [fallback])
+  const version = shown.version ?? (unavailable.has("version") ? chatsCopy : undefined)
   return {
     shown,
     version,

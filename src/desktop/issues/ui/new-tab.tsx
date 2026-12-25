@@ -49,6 +49,7 @@ import { Kbd } from "@nessa-ui/react/kbd"
 import { isGeneral } from "../model/general-tabs"
 import { useSidebarView } from "../../workspace"
 import "./new-tab.css"
+import { composing } from "../../ui/composing"
 
 export function NewTab({
   project,
@@ -160,7 +161,7 @@ export function NewTab({
               setAt(0)
             }}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing || event.keyCode === 229) return
+              if (composing(event)) return
               if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 if (rows.length === 0) return
                 event.preventDefault()

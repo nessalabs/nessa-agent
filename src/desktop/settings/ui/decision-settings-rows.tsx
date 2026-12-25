@@ -3,6 +3,7 @@ import { Input } from "@nessa-ui/react/input"
 import { useContext, useEffect, useId, useRef, useState } from "react"
 import type { EasyChoiceSettings } from "../adapters/decision-settings-gateway"
 import { easyChoiceOptions } from "../../workspace/model/decision-insights"
+import { composing } from "../../ui/composing"
 import { setting } from "../model/settings-catalogue"
 import { useRefreshDecisions } from "../../workspace/ui/chrome/decisions-source"
 import { Choice, Group, ItemRow } from "./settings-controls"
@@ -149,7 +150,7 @@ export function DecisionSettingsRows() {
                 if (problem) setProblem("")
               }}
               onKeyDown={(event) => {
-                if (event.key !== "Enter") return
+                if (event.key !== "Enter" || composing(event)) return
                 event.preventDefault()
                 commit(amount, unit)
               }}

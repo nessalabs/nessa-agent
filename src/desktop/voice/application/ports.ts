@@ -82,6 +82,13 @@ export class VoiceStartRefused extends Error {
   }
 }
 
+export class VoiceCallUnknown extends Error {
+  constructor() {
+    super("The gateway no longer knows this call.")
+    this.name = "VoiceCallUnknown"
+  }
+}
+
 export type VoiceReadAnswer =
   | { readonly kind: "read"; readonly text: string; readonly next?: number }
   | { readonly kind: "refused"; readonly sentence: string }

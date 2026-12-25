@@ -5,10 +5,8 @@ import {
   type ProviderBoardCard,
   type ProviderIssueDiscussion,
 } from "@nessa/client"
-import {
-  ReplyMarkdown,
-  type ReplyMarkdownComponents,
-} from "@nessa-ui/react/reply-markdown"
+import type { ReplyMarkdownComponents } from "@nessa-ui/react/reply-markdown"
+import { AgentMarkdown } from "../../../conversation"
 import { ChangeReview } from "../../ui/change-review"
 import type { ChangeReviewMode } from "@nessa-ui/react/change-review"
 import { CodeBlock } from "@nessa-ui/react/code-block"
@@ -348,9 +346,9 @@ function fence({ code }: { code: string }) {
 
 function Prose({ children }: { children: string }) {
   return (
-    <ReplyMarkdown components={prose} renderFence={fence} dir="auto">
+    <AgentMarkdown components={prose} renderFence={fence} dir="auto">
       {children}
-    </ReplyMarkdown>
+    </AgentMarkdown>
   )
 }
 
@@ -547,14 +545,14 @@ function Revision({
                           {thread.line} · {thread.resolved ? "Resolved" : "Open"}
                         </span>
                         {thread.comments.map((comment, j) => (
-                          <ReplyMarkdown
+                          <AgentMarkdown
                             components={prose}
                             renderFence={fence}
                             dir="auto"
                             key={j}
                           >
                             {comment}
-                          </ReplyMarkdown>
+                          </AgentMarkdown>
                         ))}
                       </div>
                     ))}

@@ -38,6 +38,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "./menu"
+import { composing } from "./composing"
 
 const noImages: readonly DraftImage[] = []
 
@@ -120,7 +121,8 @@ export function Composer({
   onModelChange,
   modelDisabled = false,
   modelNote,
-  onSend,
+  onSend: offeredSend,
+  unsendable,
   onStop,
   access,
   voice,
@@ -148,6 +150,7 @@ export function Composer({
   modelNote?: ComposerNote
   /** Sends a turn; without it nothing can be sent and the send button says so. */
   onSend?: (text: string) => void
+  unsendable?: ComposerNote
   /**
    * Given while the conversation's agent is at work on a turn: the send
    * button becomes Stop, which calls it. Return still sends a draft, which
@@ -188,6 +191,7 @@ export function Composer({
   profile?: ComposerProfile
 }) {
   const draft = text
+  const onSend = unsendable ? undefined : offeredSend
   const formRef = useRef<HTMLFormElement>(null)
   const field = () => formRef.current?.querySelector<HTMLElement>(composerFieldSelector)
 
@@ -225,8 +229,8 @@ export function Composer({
   const simplified = useFeature("simplified-composer")
   const [pickerOpen, setPickerOpen] = useState(false)
   const notes = profile
-    ? [modelNote, attached?.note]
-    : [modelNote, access?.note, attached?.note]
+    ? [modelNote, attached?.note, unsendable]
+    : [modelNote, access?.note, attached?.note, unsendable]
   const warning = notes.find((note) => note?.tone === "warning")
 
   const picker = (
@@ -316,12 +320,7 @@ export function Composer({
             }}
             onKeyDown={(event) => {
               // Return sends; Shift-Return, and Return while composing an IME word, do not.
-              if (
-                event.key !== "Enter" ||
-                event.shiftKey ||
-                event.nativeEvent.isComposing
-              )
-                return
+              if (event.key !== "Enter" || event.shiftKey || composing(event)) return
               event.preventDefault()
               // One press, one act: a held key's repeats do nothing
               // (`takesAnswerKey` in `workspace/model/overview/walk.ts` owns the rule).
@@ -429,7 +428,8 @@ export function Composer({
                 type="button"
                 className="desktop-send"
                 aria-label="Stop"
-                {...tooltip("Stop", { side: "above" })}
+                {...said(unsendable)}
+                {...tooltip(unsendable?.text ?? "Stop", { side: "above" })}
                 disabled={onStop.stopping === true}
                 onClick={onStop.stop}
               >
@@ -441,10 +441,11 @@ export function Composer({
                 type="submit"
                 className="desktop-send"
                 aria-label="Send"
-                {...tooltip(onSend ? "Send" : "Chat isn’t connected yet", {
-                  shortcut: onSend ? "↩" : undefined,
-                  side: "above",
-                })}
+                {...said(unsendable)}
+                {...tooltip(
+                  unsendable?.text ?? (onSend ? "Send" : "Chat isn’t connected yet"),
+                  { shortcut: onSend ? "↩" : undefined, side: "above" },
+                )}
                 disabled={!onSend || empty}
               >
                 <DesktopIcon name="send" />
@@ -483,7 +484,7 @@ export function Composer({
  * A control's note, for whoever cannot hover it: its words as the control's
  * description, and a warning marked on it (`data-attention`, `styles.css`).
  */
-function said(note: ComposerNote | undefined) {
+export function said(note: ComposerNote | undefined) {
   if (!note) return {}
   return {
     "aria-description": note.text,

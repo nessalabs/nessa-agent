@@ -1,5 +1,5 @@
 import { Button } from "@nessa-ui/react/button"
-import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
+import { AgentMarkdown } from "../../../../conversation"
 import {
   joinBlocks,
   mergeConflicts,
@@ -90,7 +90,7 @@ function Side({
 function Blocks({ blocks, quiet }: { blocks: ArtifactBlocks; quiet?: boolean }) {
   return (
     <div className="artifact-merge-blocks" data-quiet={quiet || undefined}>
-      <ReplyMarkdown>{joinBlocks(blocks)}</ReplyMarkdown>
+      <AgentMarkdown>{joinBlocks(blocks)}</AgentMarkdown>
     </div>
   )
 }

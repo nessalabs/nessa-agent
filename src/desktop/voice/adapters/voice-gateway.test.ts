@@ -1,5 +1,6 @@
 import { NessaRpcError, NessaVoiceError, type VoiceApi } from "@nessa/client"
 import { expect, it } from "vitest"
+import { VoiceCallUnknown } from "../application/ports"
 import { voiceGateway, voiceKeyGateway } from "./voice-gateway"
 
 const refusing = (code: string) =>
@@ -48,4 +49,20 @@ it("answers a decision call's read, or says why it was refused", async () => {
       ),
     ).read("g", askId, "list_files", {}),
   ).toEqual({ kind: "refused", sentence: "This call can’t read anymore." })
+})
+
+it("DVOICE-006: only a call the gateway no longer knows is told apart from a failed renewal", async () => {
+  const renewing = (code: string) =>
+    voiceGateway(async () => ({
+      voice: {
+        renewCall: () =>
+          Promise.reject(
+            new NessaVoiceError("voice.renewCall", new NessaRpcError(code, code)),
+          ),
+      } as unknown as VoiceApi,
+    })).renewCall("g")
+  await expect(renewing("voice_grant_unknown")).rejects.toBeInstanceOf(VoiceCallUnknown)
+  await expect(renewing("temporarily_unavailable")).rejects.toBeInstanceOf(
+    NessaVoiceError,
+  )
 })

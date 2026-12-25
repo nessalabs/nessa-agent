@@ -5,6 +5,7 @@ import { expect, it } from "vitest"
 const longest = 300
 const source = readFileSync("src-tauri/src/browser-page.js", "utf8")
   .replace("__NESSA_CHANNEL__", '"abc"')
+  .replace("__NESSA_SETTLING__", '"key"')
   .replace("__NESSA_LONGEST__", String(longest))
 
 type Listener = (event: unknown) => void

@@ -10,6 +10,7 @@ use std::sync::mpsc;
 mod agent;
 #[cfg(unix)]
 mod bridge;
+mod capture;
 mod content_process;
 mod cookie_helper;
 mod download;
@@ -1210,6 +1211,7 @@ struct PageRules<'a> {
     key: &'a str,
     private: bool,
     channel: &'a str,
+    settling: &'a str,
     gate: &'a Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
 }
 
@@ -1232,7 +1234,7 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
     let commands = rules.commands.clone();
     let key = rules.key.to_owned();
     let private = rules.private;
-    let script = everyday::page_script(rules.channel);
+    let script = everyday::page_script(rules.channel, rules.settling);
     let gate = Rc::clone(rules.gate);
     let download_notice = rules.popups.notifier();
     let builder = rules.popups.secure_page(builder, move |request| {
@@ -1488,6 +1490,7 @@ struct BrowserChild {
     everyday: Rc<std::cell::RefCell<everyday::EverydayStores>>,
     host: &'static dyn Host,
     channel: String,
+    settling: String,
     blocked: std::cell::Cell<Option<&'static str>>,
     swipes: swipe::Swipes,
     trail: std::cell::RefCell<nessa_browser_contracts::everyday::Trail>,
@@ -1557,7 +1560,8 @@ impl NativeBrowser for WryBrowser {
             .unwrap_or_default();
         #[cfg(not(target_os = "linux"))]
         let visible = bounds.is_some();
-        let channel = everyday::page_channel();
+        let channel = everyday::page_secret();
+        let settling = everyday::page_secret();
         let view = {
             let rules = PageRules {
                 popups: &popups,
@@ -1567,6 +1571,7 @@ impl NativeBrowser for WryBrowser {
                 key,
                 private,
                 channel: &channel,
+                settling: &settling,
                 gate: &self.gate,
             };
             #[cfg(target_os = "linux")]
@@ -1706,6 +1711,7 @@ impl NativeBrowser for WryBrowser {
             everyday: Rc::clone(&self.everyday),
             host: self.host,
             channel,
+            settling,
             blocked: std::cell::Cell::new(blocked),
         })
     }

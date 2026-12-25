@@ -26,6 +26,7 @@
 import { hostedTokensOf } from "./hosted-credential"
 import {
   NessaClient,
+  NessaConnectionClosedError,
   NessaGatewayIdentityError,
   type ArtifactChanged,
   type AttachmentApi,
@@ -719,7 +720,13 @@ export function createGatewayRegistry(
         } else if (state.status === "reconnecting") {
           say({ kind: "reconnecting", mount: version })
         } else if (state.status === "closed") {
-          if (isAuthError(state.error)) {
+          const credential = credentialOf(entry.record.gatewayId)
+          const refreshable =
+            state.error instanceof NessaConnectionClosedError &&
+            state.error.closeReason === "credential_expired" &&
+            credential !== null &&
+            hostedTokensOf(credential)?.refreshToken !== undefined
+          if (isAuthError(state.error) && !refreshable) {
             say({ kind: "authRefused", mount: version, detail: CREDENTIALS_REJECTED })
           } else if (state.error instanceof NessaGatewayIdentityError) {
             say({ kind: "wrongGateway", mount: version, detail: state.error.message })

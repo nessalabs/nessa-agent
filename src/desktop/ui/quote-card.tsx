@@ -6,6 +6,7 @@ import { composerFieldSelector } from "../model/composer-field"
 import { DesktopIcon } from "./icons"
 import { tooltip } from "./tooltip"
 import "./quote-card.css"
+import { composing } from "./composing"
 
 export interface QuoteCardProps {
   readonly passage: QuotedPassage
@@ -119,12 +120,7 @@ export default function QuoteCard({
               setRefused(!onEdit(event.target.value))
             }}
             onKeyDown={(event) => {
-              if (
-                event.key !== "Enter" ||
-                event.shiftKey ||
-                event.nativeEvent.isComposing
-              )
-                return
+              if (event.key !== "Enter" || event.shiftKey || composing(event)) return
               event.preventDefault()
               finish()
             }}

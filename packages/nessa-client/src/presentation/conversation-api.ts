@@ -828,9 +828,14 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   if (filesProblem) throw new TypeError(`Invalid message files: ${filesProblem}`)
   // The copied payload decides whether text may be blank, not a changing source.
   if (images.length === 0 && files.length === 0 && uploads.length === 0)
-    boundedText(text, "Message", 8192)
-  else if (typeof text !== "string" || utf8.encode(text).byteLength > 8192)
-    throw new TypeError("Message must contain at most 8192 UTF-8 bytes")
+    boundedText(text, "Message", bounds.maxMessageTextBytes)
+  else if (
+    typeof text !== "string" ||
+    utf8.encode(text).byteLength > bounds.maxMessageTextBytes
+  )
+    throw new TypeError(
+      `Message must contain at most ${bounds.maxMessageTextBytes} UTF-8 bytes`,
+    )
   const expectedAskId = input.expectedAskId
   if (expectedAskId !== undefined && !validOwnerAskId(expectedAskId))
     throw new TypeError("Invalid expected ask ID")
@@ -1378,7 +1383,7 @@ export function createConversationApi(
     message: (id, text, delivery, options = {}) => {
       validConversationId(id)
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
-      boundedText(text, "Note", 8192)
+      boundedText(text, "Note", bounds.maxMessageTextBytes)
       if (delivery !== "record_only" && delivery !== "next_turn")
         throw new TypeError("Note delivery must be record_only or next_turn")
       return mutate(

@@ -897,6 +897,10 @@ const bounds = {
   maxSharePage: sharePage,
   maxImageBytes: image.size.maximum,
   imageMimeTypes: image.mimeType.enum,
+  maxMessageTextBytes: agreeing("message text bytes", [
+    schema.$defs.ConversationSendParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.ConversationMessageParams.properties.text["x-utf8MaxBytes"],
+  ]),
   maxMessageImages: arrayBound("attachments", "ImageAttachment", "maxItems"),
   maxMessageImageBytes: arrayBound("attachments", "ImageAttachment", "x-maxTotalBytes"),
   maxUploadBytes: schema.$defs.AttachmentBeginParams.properties.size.maximum,

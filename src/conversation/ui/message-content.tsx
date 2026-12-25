@@ -1,9 +1,9 @@
 import * as React from "react"
 import { Clipboard } from "lucide-react"
-import { MessageMarkdown } from "@nessa-ui/react/message-markdown"
 import { Button } from "@nessa-ui/react/button"
 import type { MessageContent } from "../model"
 import { pastedTextLabel } from "./composer-content"
+import { AgentMessageMarkdown } from "./agent-markdown"
 import { MessageImages } from "./message-images"
 
 type MarkdownNode = {
@@ -122,7 +122,7 @@ export function MessageContentView({
     <>
       {/* An image-only turn has no text; an empty Markdown block would only add a gap. */}
       {document.source.trim() ? (
-        <MessageMarkdown
+        <AgentMessageMarkdown
           className="text-inherit [&_p]:whitespace-pre-wrap [&_a]:text-inherit [&_blockquote]:text-inherit [&_th]:text-foreground [&_code]:text-foreground"
           remarkPlugins={[document.plugin]}
           components={{
@@ -158,7 +158,7 @@ export function MessageContentView({
           }}
         >
           {document.source}
-        </MessageMarkdown>
+        </AgentMessageMarkdown>
       ) : null}
       <MessageImages content={content} conversationId={conversationId} />
     </>

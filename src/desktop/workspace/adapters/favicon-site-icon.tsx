@@ -1,7 +1,7 @@
-import { Favicon } from "@nessa-ui/react/favicon"
+import { browserFavicons } from "../../browser/favicon-cache"
 import type { SiteIcon } from "../ui/transcript/site-icon"
 
-/** The window's `SiteIcon`: the kit's lazy favicon, which sends no referrer. */
-export const faviconSiteIcon: SiteIcon = ({ href, fallback }) => (
-  <Favicon href={href} fallback={fallback} className="workspace-step-favicon" />
-)
+export const faviconSiteIcon: SiteIcon = ({ href, fallback }) => {
+  const icon = URL.canParse(href) ? browserFavicons.peek(href) : null
+  return icon ? <img className="workspace-step-favicon" src={icon} alt="" /> : fallback
+}

@@ -6,10 +6,8 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import {
-  ReplyMarkdown,
-  type ReplyMarkdownComponents,
-} from "@nessa-ui/react/reply-markdown"
+import type { ReplyMarkdownComponents } from "@nessa-ui/react/reply-markdown"
+import { AgentMarkdown } from "../../../conversation"
 import {
   ArrowUp,
   CircleDot,
@@ -94,18 +92,18 @@ export function GithubMarkdown({
         segment.kind === "details" ? (
           <details key={index} className="gh-md-details" open={segment.open || undefined}>
             <summary className="gh-md-summary">
-              <ReplyMarkdown components={components}>{segment.summary}</ReplyMarkdown>
+              <AgentMarkdown components={components}>{segment.summary}</AgentMarkdown>
             </summary>
             {segment.body ? (
               <div className="gh-md-details-body">
-                <ReplyMarkdown components={components}>{segment.body}</ReplyMarkdown>
+                <AgentMarkdown components={components}>{segment.body}</AgentMarkdown>
               </div>
             ) : null}
           </details>
         ) : (
-          <ReplyMarkdown key={index} components={components}>
+          <AgentMarkdown key={index} components={components}>
             {segment.text}
-          </ReplyMarkdown>
+          </AgentMarkdown>
         ),
       )}
     </div>

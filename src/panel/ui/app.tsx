@@ -21,7 +21,6 @@ import {
   SheetAction,
   SheetBody,
 } from "@nessa-ui/react/sheet"
-import { MessageMarkdown } from "@nessa-ui/react/message-markdown"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 
 import {
@@ -37,6 +36,7 @@ import {
   waitsOnPerson,
   textContent,
   toEditor,
+  AgentMessageMarkdown,
 } from "../../conversation"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
 import { PanelOwnerAsk } from "./owner-ask"
@@ -84,7 +84,7 @@ import { WaveformIcon } from "./waveform-icon"
 
 // Draft and stream updates must not reparse the unchanged pasted document.
 const AttachmentPreview = React.lazy(() => import("./attachment-preview"))
-const PastedMarkdown = React.memo(MessageMarkdown)
+const PastedMarkdown = React.memo(AgentMessageMarkdown)
 
 /**
  * The panel's shape.

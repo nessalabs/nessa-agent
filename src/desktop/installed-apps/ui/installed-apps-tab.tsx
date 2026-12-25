@@ -18,6 +18,7 @@ import {
   RowAction,
   Toggle,
 } from "../../settings/ui/settings-controls"
+import { composing } from "../../ui/composing"
 import { refusalWords } from "../adapters/installed-apps-gateway"
 import {
   appMayRun,
@@ -316,7 +317,7 @@ export function InstalledAppsTab() {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key !== "Enter") return
+                if (event.key !== "Enter" || composing(event)) return
                 event.preventDefault()
                 void create()
               }}

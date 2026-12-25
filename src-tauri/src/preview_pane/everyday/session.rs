@@ -287,7 +287,7 @@ impl BrowserChild {
     }
 
     fn settle(&self, request: &str, settle: Settle) {
-        let Some(script) = settle_script(request, settle) else {
+        let Some(script) = settle_script(&self.settling, request, settle) else {
             return;
         };
         let _ = self.view.evaluate_script(&script);

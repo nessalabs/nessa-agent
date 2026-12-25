@@ -1,6 +1,8 @@
 /** The session commands: sending, approvals, and pin, archive, rename, delete. */
 import { describe, expect, it, vi } from "vitest"
 
+import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client"
+import { QUOTED_SELECTION_LIMITS } from "../../model/quoted-selections"
 import { emptyTranscript } from "../../model/transcript"
 import { makeDesktopStore, type DesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
@@ -39,6 +41,7 @@ import {
   resendMessage,
   retryOpening,
   sendMessage,
+  sendOrKeep,
   setComposerText,
 } from "./commands"
 import { workspaceActions } from "./slice"
@@ -53,6 +56,67 @@ function retryRefusedOpening(store: DesktopStore, sessionId: string) {
 }
 
 describe("sending", () => {
+  it.each(["an open chat", "a new chat"])(
+    "[SENDFAIL-003|unit|too-long-kept] keeps a message too long to send in the composer of %s",
+    async (where) => {
+      const { store, source } = await ready()
+      if (where === "a new chat") store.dispatch(newSession())
+      const [sessionId] = shown(store)
+      const send = (text: string) => {
+        store.dispatch(setComposerText({ sessionId, text }))
+        const draft = store.getState().workspace.composerText[sessionId]
+        return store.dispatch(
+          sendMessage({ initiator: "person", sessionId, selection: { draft } }),
+        )
+      }
+      const most = "é".repeat(MAX_MESSAGE_TEXT_BYTES / 2)
+      expect(await send(`${most}x`)).toBe("too-long")
+      expect(store.getState().workspace.composerText[sessionId]?.text).toBe(`${most}x`)
+      expect(store.getState().workspace.outbox[sessionId]).toBeUndefined()
+      expect(store.getState().workspace.drafts[sessionId] !== undefined).toBe(
+        where === "a new chat",
+      )
+      expect(source.calls.some((call) => call[0] === "send")).toBe(false)
+      expect(await send(most)).toBe("sent")
+      expect(store.getState().workspace.composerText[sessionId]).toBeUndefined()
+    },
+  )
+
+  it("[SENDFAIL-003|unit|too-long-kept] puts what a new chat was asked back in its composer", async () => {
+    const { store } = await ready()
+    store.dispatch(newSession())
+    const [sessionId] = shown(store)
+    const text = "x".repeat(MAX_MESSAGE_TEXT_BYTES + 1)
+    store.dispatch(sendOrKeep(sessionId, text))
+    await settle()
+    expect(store.getState().workspace.composerText[sessionId]?.text).toBe(text)
+    expect(store.getState().workspace.outbox[sessionId]).toBeUndefined()
+  })
+
+  it("holds the room quotes are given to the bound on a message", () => {
+    expect(QUOTED_SELECTION_LIMITS.messageBytes).toBe(MAX_MESSAGE_TEXT_BYTES)
+  })
+
+  it("[SENDFAIL-003|unit|too-long-kept] leaves nothing too long to be sent again", async () => {
+    const { store, source } = await ready()
+    const [sessionId] = shown(store)
+    const messageId = "answer"
+    expect(
+      await store.dispatch(
+        sendMessage({
+          initiator: "person",
+          sessionId,
+          messageId,
+          text: "x".repeat(MAX_MESSAGE_TEXT_BYTES + 1),
+        }),
+      ),
+    ).toBe("too-long")
+    expect(
+      await store.dispatch(resendMessage({ initiator: "person", sessionId, messageId })),
+    ).toBe("not-asked")
+    expect(source.calls.some((call) => call[0] === "send")).toBe(false)
+  })
+
   it("starts a draft with its first message and asks the source to start it under the same id", async () => {
     const { store, source } = await ready()
     store.dispatch(newSession())

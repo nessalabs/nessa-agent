@@ -1,8 +1,7 @@
 import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { useNow } from "../../../../clock"
-import { undoLabels } from "../../../../conversation"
+import { AgentMarkdown, undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
 import {
   DropdownMenu,
@@ -111,7 +110,7 @@ export function DecisionDoc({
         >
           <h4>Context</h4>
           <div className="decision-doc-prose">
-            <ReplyMarkdown>{ask.background}</ReplyMarkdown>
+            <AgentMarkdown>{ask.background}</AgentMarkdown>
           </div>
         </section>
       ) : null}
@@ -212,7 +211,7 @@ function Option({
       ) : null}
       {choice.detail ? (
         <div className="decision-doc-prose">
-          <ReplyMarkdown>{choice.detail}</ReplyMarkdown>
+          <AgentMarkdown>{choice.detail}</AgentMarkdown>
         </div>
       ) : null}
       {gains.length || costs.length || notes.length ? (

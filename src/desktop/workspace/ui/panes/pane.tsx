@@ -137,7 +137,7 @@ export const Pane = memo(function Pane({
           selection,
         }),
       ).then((outcome) => {
-        if (outcome === "not-asked") {
+        if (outcome === "not-asked" || outcome === "too-long") {
           restoreFocus()
           setArriving((current) => (current?.from === from ? null : current))
         }

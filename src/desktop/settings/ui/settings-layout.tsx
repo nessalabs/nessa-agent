@@ -15,6 +15,7 @@ import {
   type RefObject,
 } from "react"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
+import { composing } from "../../ui/composing"
 import { DesktopAmbient } from "../../ui/ambient-light"
 import { IdentityButton, IdentityRow } from "../../ui/identity"
 import { EdgePeekStrip } from "../../ui/edge-peek-strip"
@@ -264,6 +265,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={(event) => {
+                    if (composing(event)) return
                     const firstDisplayed = groupedResults[0]?.items[0]?.match
                     if (event.key === "Enter" && firstDisplayed) {
                       go(firstDisplayed)

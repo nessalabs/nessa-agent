@@ -518,6 +518,7 @@ export {
   MAX_MESSAGE_FILES,
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_IMAGES,
+  MAX_MESSAGE_TEXT_BYTES,
   MAX_UPLOAD_BYTES,
   type StoredAttachment,
   uploadedFileName,

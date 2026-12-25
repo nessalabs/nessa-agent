@@ -7,11 +7,13 @@ import {
   activateFileTab,
   closeFileTab,
   FileBrowser,
+  FileBrowserMarkdown,
   openFileTab,
   pruneFileTabs,
   type FileBrowserFile,
+  type FileBrowserProps,
 } from "@nessa-ui/react/file-browser"
-import { useReadHeldFile } from "../../../../conversation"
+import { agentMarkdownElements, useReadHeldFile } from "../../../../conversation"
 import { setArtifactChoices, setViewFileTabs } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectTranscript } from "../../adapters/store/selectors"
@@ -25,6 +27,12 @@ import { publishedKeys } from "../chrome/chat-context"
 import { useOutputsMenu } from "./outputs-menu"
 import type { ViewFrame } from "./view-frame"
 import { SaveHeldFile } from "./save-held-file"
+
+const outputRenderers: FileBrowserProps["renderers"] = {
+  markdown: (props) => (
+    <FileBrowserMarkdown {...props} components={agentMarkdownElements} />
+  ),
+}
 
 export function ChatOutputs({
   sessionId,
@@ -90,6 +98,7 @@ export function ChatOutputs({
         onClose={(id) => set(closeFileTab(shown, id))}
         onActivate={(id) => set(activateFileTab(shown, id))}
         load={load}
+        renderers={outputRenderers}
         label="Outputs"
       >
         {({ preview }) => {
