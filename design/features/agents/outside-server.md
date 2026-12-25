@@ -32,9 +32,10 @@ the message by this request, so it can be sent again. Send it under the same id:
 second request with that id may be on its way to the agent that comes next, and the
 two are one message. Where the
 server could not ask the session's records, it is true. It is also true when a cut
-message could not go on, because it is still owed. A 409 then says that something holds it
-back: it was cut by a failure and a later message came after it, or a usage limit has not
-passed. One that a restart cut goes on also after a later message. A repeated answer to a
+message could not go on, because it is still owed. A 409 then says that something holds
+it back: a failure cut it and a later message ran, or it waited behind a message that hit
+a usage limit. Waiting does not help then: send the words under a new id. One that a
+restart cut goes on also after a later message. A repeated answer to a
 review is told that no such review waits, also when the first one was taken.
 Requests that reach no session, such as an unknown path, get axum's own answers.
 

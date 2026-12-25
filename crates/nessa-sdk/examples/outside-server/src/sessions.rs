@@ -89,7 +89,10 @@ impl Sessions {
         let _ = agent.start().await;
         let sent = go_on(&agent, message).await;
         let broken = sent.as_ref().is_err_and(Refusal::agent_is_gone)
-            && agent.state().phase() != Phase::Recovering;
+            && matches!(
+                agent.state().phase(),
+                Phase::NeedsClose | Phase::Closing | Phase::Closed
+            );
         let used = Arc::downgrade(&agent);
         drop(agent);
         if broken {

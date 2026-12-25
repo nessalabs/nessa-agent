@@ -18,7 +18,7 @@ model:
   config: tla/services/sdk/OutsideServer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-25T04:46:48.014Z
+  date: 2026-12-25T05:04:35.314Z
   config: tla/services/sdk/OutsideServer.cfg
   modelDigest: 95fcb1ba3c6a85f25cbeb98a307a42bc447c35eb6e35bd71369fa2ae115dadd3
   states: 148
@@ -103,8 +103,8 @@ stateDiagram-v2
     Running --> Over: it ended, and that is saved
     Running --> Cut: a restart, or its agent broke
     Cut --> Running: the same PUT, which calls recovery().resume
-    Cut --> HeldBack: a failure cut it, and another message was sent later or a usage limit has not passed
-    HeldBack --> Cut: what held it back is gone
+    Cut --> HeldBack: a failure cut it and a later message ran, or it waited behind a message that hit a usage limit
+    HeldBack --> Cut: the later message was itself cut before it ran
     HeldBack --> HeldBack: the same PUT answers 409
     Over --> Over: the same PUT answers with the ending
 ```
