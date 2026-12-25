@@ -1,4 +1,5 @@
 //! Original tickets and cancellation-independent physical ownership.
+use super::calls::Calls;
 use super::ports::{ProductConnector, ProductInterrupt, ProductWake};
 use super::worker::{self, Open, Route};
 use crate::local_product::HostedAddress;
@@ -6,11 +7,13 @@ use crate::read_only_sync::application::GatewayError;
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_product_values::shapes::ConnectionReady;
+use nessa_product_values::{ProductLane, TimeLimit, ORDINARY_TIME_LIMIT};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES};
 use nessa_protocol::product::passive_read::{encode_request, ReadEncodeError};
 use nessa_protocol::product_contract::{connection_outcome, ConnectionOutcome};
 use nessa_protocol::protocol::{unique_value, EventFrame, RequestFrame, ResponseFrame};
+use serde_json::Value;
 use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::ops::Deref;
@@ -147,6 +150,14 @@ impl ProductLimits {
             frame_ms,
         })
     }
+    fn wait_ms(&self, method: &str, params: &Value) -> u64 {
+        let limit = TimeLimit::of_method(method);
+        if limit.of(params) <= ORDINARY_TIME_LIMIT {
+            return self.request_ms;
+        }
+        let wait = u64::try_from(limit.wait_for(params).as_millis()).unwrap_or(u64::MAX);
+        wait.max(self.request_ms)
+    }
 }
 impl Default for ProductLimits {
     fn default() -> Self {
@@ -173,8 +184,7 @@ pub(super) struct State {
     pub(super) interrupt: Option<Arc<dyn ProductInterrupt>>,
     pub(super) next_id: u64,
     pub(super) permits: usize,
-    pub(super) queue: VecDeque<Arc<Ticket>>,
-    pub(super) active: Option<(Arc<Ticket>, bool)>,
+    pub(super) calls: Calls,
     pub(super) events: VecDeque<(EventFrame, usize)>,
     pub(super) event_bytes: usize,
     pub(super) event_count: usize,
@@ -258,12 +268,7 @@ impl Owner {
             store_failure(&mut state, cause);
             state.drained = true;
             state.interrupt.take();
-            let mut tickets = Vec::new();
-            if let Some(active) = state.active.take() {
-                tickets.push(active);
-            }
-            tickets.extend(state.queue.drain(..).map(|ticket| (ticket, false)));
-            tickets
+            state.calls.end(cause)
         };
         // All tickets share one wake. Keep observers behind their ticket
         // locks until that callback's outcome has joined the owner's cause;
@@ -274,15 +279,12 @@ impl Owner {
             .collect();
         self.notify();
         let cause = lock(&self.state).failure.unwrap_or(cause);
-        for ((ticket, dispatched), state) in tickets.iter().zip(&mut states) {
-            ticket.settle(
-                state,
-                if *dispatched {
-                    ProductCompletion::Uncertain(cause)
-                } else {
-                    ProductCompletion::NotDispatched(cause)
-                },
-            );
+        for ((ticket, completion), state) in tickets.iter().zip(&mut states) {
+            let completion = match completion {
+                ProductCompletion::NotDispatched(_) => ProductCompletion::NotDispatched(cause),
+                _ => ProductCompletion::Uncertain(cause),
+            };
+            ticket.settle(state, completion);
         }
     }
 }
@@ -396,8 +398,7 @@ impl ProductSession {
                 interrupt: None,
                 next_id: 1,
                 permits: 0,
-                queue: VecDeque::new(),
-                active: None,
+                calls: Calls::default(),
                 events: VecDeque::new(),
                 event_bytes: 0,
                 event_count: 0,
@@ -510,12 +511,13 @@ impl ProductSession {
         // Consume the protocol's unique-key/value-budget decoder as outer owner.
         RequestFrame::decode(&text).map_err(|_| ProductFailure::InvalidRequest)?;
         let deadline = now
-            .checked_add(owner.limits.request_ms)
+            .checked_add(owner.limits.wait_ms(method, &params))
             .ok_or(ProductFailure::TimedOut)?;
         let ticket = Arc::new(Ticket {
             id,
             text,
             deadline,
+            lane: ProductLane::of_method(method),
             owner: Arc::downgrade(owner),
             settled: Condvar::new(),
             state: Mutex::new(TicketState {
@@ -525,7 +527,7 @@ impl ProductSession {
         });
         state.next_id = next;
         state.permits += 1;
-        state.queue.push_back(ticket.clone());
+        state.calls.wait(ticket.clone());
         drop(state);
         owner.notify();
         Ok(ProductTicket { ticket })
@@ -609,6 +611,7 @@ pub(super) struct Ticket {
     pub(super) id: u64,
     pub(super) text: String,
     pub(super) deadline: u64,
+    pub(super) lane: ProductLane,
     owner: Weak<Owner>,
     // Publication fallback when the injected wake port itself has failed.
     settled: Condvar,

@@ -195,6 +195,81 @@ async fn spec_away_010_a_failure_there_is_told() {
 }
 
 #[tokio::test]
+async fn spec_away_010_a_turn_that_is_sent_again_there_is_still_the_same_turn() {
+    for first in ["failed", "cancelled", "unresolved"] {
+        let world = placed(World::new()).await;
+        let far = &world.cloud.far;
+        far.does([Does::EndsFirst(first, Box::new(Does::Answers("done")))]);
+        let (ended, heard) = world.turn("one").await;
+        assert_eq!(ended, Ok("Completed".into()), "{first}");
+        let text = heard.text();
+        assert!(
+            text.starts_with("begun") && text.ends_with("done"),
+            "{text}"
+        );
+        assert_eq!(far.asked("sessions.send").len(), 1);
+        assert_eq!(world.record().running, None);
+        assert_eq!(world.record().away.work(), Work::Home);
+    }
+}
+
+#[tokio::test]
+async fn spec_away_010_stop_ends_the_try_that_runs_there() {
+    let world = placed(World::new()).await;
+    let far = &world.cloud.far;
+    far.does([Does::EndsFirst("failed", Box::new(Does::Runs))]);
+    let working = |text: &str| text.contains("working");
+    let ended = stopped_once(&world, working).await;
+    assert_eq!(format!("{:?}", ended.unwrap()), "Cancelled");
+    let stops = far.asked("turns.stop");
+    assert_eq!(stops.len(), 1);
+    assert_ne!(stops[0]["turnId"], far.asked("sessions.send")[0]["turnId"]);
+    assert_eq!(world.record().away.work(), Work::Home);
+}
+
+#[tokio::test]
+async fn spec_away_013_a_restart_stops_the_try_that_runs_there() {
+    let mut world = placed(World::new()).await;
+    let does = Does::EndsFirst("cancelled", Box::new(Does::Runs));
+    world.cloud.far.does([does]);
+    let aways = world.aways.clone();
+    let heard = Arc::new(Heard::default());
+    let told = heard.clone();
+    let (_stop, stopped) = watch::channel(false);
+    let running = tokio::spawn(async move { aways.turn(&turn("one"), &*told, stopped).await });
+    while heard.text().is_empty() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    running.abort();
+    let _ = running.await;
+    world.again(|_| {});
+    world.aways.look().await;
+    assert_eq!(world.record().away.work(), Work::Home);
+    world.turn("two").await.0.unwrap();
+}
+
+async fn stopped_once(
+    world: &World,
+    heard_it: impl Fn(&str) -> bool,
+) -> Result<nessa_agent_domain::agent_execution::executions::ExecutionOutcome, AwayError> {
+    let heard = Heard::default();
+    let (stop, stopped) = watch::channel(false);
+    let asked = turn("one");
+    let running = async {
+        tokio::join!(world.aways.turn(&asked, &heard, stopped), async {
+            while !heard_it(&heard.text()) {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            stop.send_replace(true);
+        })
+        .0
+    };
+    tokio::time::timeout(Duration::from_secs(10), running)
+        .await
+        .expect("the turn ends")
+}
+
+#[tokio::test]
 async fn spec_away_011_a_review_is_declined_and_said() {
     let world = World::new();
     world

@@ -87,7 +87,7 @@ sequenceDiagram
 
 ## The live thread cap
 
-`create_thread` counts, under the thread admission lock, the calling agent's
+`create_thread` counts, under its family's thread admission lock, the calling agent's
 open children that are at work (their agent is running a turn) or were made
 and not yet given work. At or past `subagents.maxLiveThreads` it refuses with
 `thread_limit_reached`. Inside its turn the agent sends a made thread its

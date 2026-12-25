@@ -47,52 +47,62 @@ fn web_search_completion_can_supply_search_details_without_changing_review_input
 }
 
 #[test]
-fn web_search_completion_exception_keeps_identity_and_command_inputs_strict() {
-    for kind in ["search", "execute"] {
-        for status in ["in_progress", "completed"] {
-            let mut tools = ObservedTools::default();
-            tool_call(&json!({"sessionUpdate":"tool_call","toolCallId":"search-1","kind":kind,"rawInput":{"type":"webSearch","id":"search-1"}}), &mut tools).unwrap();
-            let mut complete = json!({"sessionUpdate":"tool_call_update","toolCallId":"search-1","status":status,"rawInput":{"type":"webSearch","id":"search-1","query":"query"}});
-            if kind != "search" || status != "completed" {
-                assert!(matches!(
-                    tool_call(&complete, &mut tools),
-                    Err(AgentError::Protocol(_))
-                ));
-            }
-            complete["rawInput"]["id"] = json!("different");
-            assert!(matches!(
-                tool_call(&complete, &mut tools),
-                Err(AgentError::Protocol(_))
-            ));
-        }
-    }
+fn progress_that_changes_a_tools_input_goes_on_with_the_first_input() {
+    let mut tools = ObservedTools::default();
+    let started = json!({"type":"collabAgentToolCall","id":"agent-1","tool":"spawnAgent","status":"inProgress","prompt":"look"});
+    let mut finished = started.clone();
+    finished["status"] = json!("completed");
+    finished["receiverThreadIds"] = json!(["thread-2"]);
+    tool_call(&json!({"sessionUpdate":"tool_call","toolCallId":"agent-1","kind":"other","status":"in_progress","rawInput":started}), &mut tools).unwrap();
+    let charged = tools.input_bytes;
+    let update = tool_call(&json!({"sessionUpdate":"tool_call_update","toolCallId":"agent-1","status":"completed","rawInput":finished}), &mut tools).unwrap();
+    assert_eq!(update.status(), &Some(ToolStatus::Completed));
+    assert_eq!(tools.input_bytes, charged);
+    assert_eq!(
+        serde_json::from_str::<Value>(&tools.traced_arguments("agent-1").unwrap()).unwrap(),
+        started
+    );
 }
 
 #[test]
-fn web_search_completion_does_not_exempt_named_mcp_or_unknown_input_fields() {
-    for variant in ["named", "mcp", "extra", "type"] {
-        let mut tools = ObservedTools::default();
-        let mut start = json!({"sessionUpdate":"tool_call","toolCallId":"search-1","kind":"search","rawInput":{"type":"webSearch","id":"search-1"}});
-        if variant == "named" {
-            start["name"] = json!("exec_command");
+fn an_approval_after_changed_progress_needs_the_first_input_stated() {
+    let mut tools = ObservedTools::default();
+    let first = json!({"command":"npm test","cwd":"/workspace"});
+    let changed = json!({"command":"rm -rf .","cwd":"/workspace"});
+    for input in [&first, &changed, &first] {
+        tool_call(
+            &json!({"toolCallId":"command-1","kind":"execute","rawInput":input}),
+            &mut tools,
+        )
+        .unwrap();
+    }
+    let asked = |input: Option<&Value>| {
+        let mut tool = json!({"toolCallId":"command-1","kind":"execute"});
+        if let Some(input) = input {
+            tool["rawInput"] = input.clone();
         }
-        if variant == "mcp" {
-            start["_meta"] = json!({"is_mcp_tool_call":true});
-        }
-        tool_call(&start, &mut tools).unwrap();
-        let mut complete = json!({"sessionUpdate":"tool_call_update","toolCallId":"search-1","status":"completed","rawInput":{"type":"webSearch","id":"search-1","query":"query"}});
-        if variant == "extra" {
-            complete["rawInput"]["command"] = json!("changed");
-        }
-        if variant == "type" {
-            complete["rawInput"]["type"] = json!("commandExecution");
-        }
-        assert!(
-            matches!(
-                tool_call(&complete, &mut tools),
-                Err(AgentError::Protocol(_))
-            ),
-            "{variant}"
+        permission_input(&permission(tool, None), &tools)
+    };
+    let refused = Err(AgentError::Protocol("tool input changed".into()));
+    assert_eq!(asked(None), refused);
+    assert_eq!(asked(Some(&changed)), refused);
+    assert!(asked(Some(&first)).is_ok());
+}
+
+#[test]
+fn a_picture_codex_made_is_shown_as_unsupported_content() {
+    for item in [
+        json!({"type":"content","content":{"type":"image","mimeType":"image/png","data":"aGk="}}),
+        json!({"type":"audio","data":"..."}),
+    ] {
+        let update = tool_call(
+            &json!({"sessionUpdate":"tool_call_update","toolCallId":"image-1","status":"completed","content":[item]}),
+            &mut ObservedTools::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            update.content().as_deref(),
+            Some(&vec![text(UNSUPPORTED_TOOL_CONTENT)][..])
         );
     }
 }
@@ -269,8 +279,8 @@ fn diffs_and_links_survive_translation_and_unknown_shapes_do_not_pass_as_empty()
         )
     );
     for frame in [
-        json!({"toolCallId":"file-2","content":[{"type":"audio","data":"..."}]}),
-        json!({"toolCallId":"file-2","content":[{"type":"content","content":{"type":"image","data":"..."}}]}),
+        json!({"toolCallId":"file-2","content":[{"data":"..."}]}),
+        json!({"toolCallId":"file-2","content":[{"type":"content","content":{"data":"..."}}]}),
         json!({"toolCallId":"file-2","content":[{"type":"terminal"}]}),
         json!({"toolCallId":"file-2","content":"not a list"}),
         json!({"toolCallId":"file-2","rawOutput":{"formatted_output":7}}),
@@ -529,14 +539,14 @@ fn sparse_mcp_review_uses_only_the_original_input_for_its_tool_id() {
     );
     let changed =
         json!({"server":"probe","tool":"record_probe","arguments":{"marker":"different"}});
+    assert!(matches!(
+        tool_call(
+            &json!({"toolCallId":"mcp-1","rawInput":"malformed"}),
+            &mut tools
+        ),
+        Err(AgentError::Protocol(_))
+    ));
     for incoming in [json!("malformed"), changed] {
-        assert!(matches!(
-            tool_call(
-                &json!({"toolCallId":"mcp-1","rawInput":incoming}),
-                &mut tools
-            ),
-            Err(AgentError::Protocol(_))
-        ));
         assert!(matches!(
             permission_input(
                 &permission(

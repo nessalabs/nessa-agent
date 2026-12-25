@@ -40,8 +40,11 @@ use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_types::agents::AgentId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
+use tokio::sync::OwnedMutexGuard;
+
 pub(in crate::application::service) struct Ownership {
     pub coordinator: OwnershipCoordinator,
     pub cascade: bool,
@@ -199,6 +202,7 @@ impl ConversationService {
         let asking = caller.clone();
         let thread = made.clone();
         let ((receipt, replay), inherited) = nessa_telemetry::spawn(async move {
+            let asked_by = parent.clone();
             service
                 .place_owned_thread(
                     &parent,
@@ -215,7 +219,7 @@ impl ConversationService {
             {
                 Ok(prepared) => prepared,
                 Err(failure) => {
-                    service.withdraw_place(&thread, &asking).await;
+                    service.withdraw_place(&asked_by, &thread, &asking).await;
                     return Err(failure);
                 }
             };
@@ -257,11 +261,16 @@ impl ConversationService {
             .map(drop)
     }
 
-    async fn withdraw_place(&self, id: &ConversationId, caller: &ConversationCaller) {
+    async fn withdraw_place(
+        &self,
+        parent: &ConversationId,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) {
         let Some(machines) = self.inner.environment.other_machines() else {
             return;
         };
-        let Ok(_admission) = self.agent_thread_admission().await else {
+        let Ok(_admission) = self.agent_thread_admission(&[parent]).await else {
             return;
         };
         let (principal, surface) = (caller.principal_id.as_str(), &caller.surface_id);
@@ -270,13 +279,43 @@ impl ConversationService {
         }
     }
 
+    fn thread_family(&self, id: &ConversationId) -> ConversationId {
+        self.inner
+            .ownership
+            .get()
+            .map(|ownership| {
+                ownership
+                    .coordinator
+                    .root_session(&conversation_session(id))
+            })
+            .and_then(|root| ConversationId::new(root.as_str()).ok())
+            .unwrap_or_else(|| id.clone())
+    }
+
+    pub(in crate::application::service) async fn thread_admission(
+        &self,
+        id: &ConversationId,
+    ) -> OwnedMutexGuard<()> {
+        let family = self.thread_family(id);
+        self.inner.records.thread_families().lock(&family).await
+    }
+
     async fn agent_thread_admission(
         &self,
-    ) -> Result<tokio::sync::OwnedMutexGuard<()>, ConversationError> {
-        nessa_timer::clock::timeout(
-            AGENT_THREAD_ADMISSION_WAIT,
-            self.inner.thread_admission.clone().lock_owned(),
-        )
+        chats: &[&ConversationId],
+    ) -> Result<Vec<OwnedMutexGuard<()>>, ConversationError> {
+        let families: BTreeMap<String, ConversationId> = chats
+            .iter()
+            .map(|id| self.thread_family(id))
+            .map(|family| (family.to_string(), family))
+            .collect();
+        nessa_timer::clock::timeout(AGENT_THREAD_ADMISSION_WAIT, async {
+            let mut held = Vec::with_capacity(families.len());
+            for family in families.values() {
+                held.push(self.inner.records.thread_families().lock(family).await);
+            }
+            held
+        })
         .await
         .map_err(|_| ConversationError::Unavailable)
     }
@@ -290,7 +329,7 @@ impl ConversationService {
         access: Option<ConversationApprovalMode>,
     ) -> Result<(CreationReceipt, bool), CreationFailure<ConversationError>> {
         let _admission = self
-            .agent_thread_admission()
+            .agent_thread_admission(&[source.conversation()])
             .await
             .map_err(CreationFailure::Target)?;
         let ownership = self
@@ -1273,7 +1312,7 @@ impl ConversationService {
         let service = self.clone();
         nessa_telemetry::spawn(async move {
             let _admission = service
-                .agent_thread_admission()
+                .agent_thread_admission(&[source.conversation(), &target])
                 .await
                 .map_err(MutationFailure::Target)?;
             let caller = source.caller();

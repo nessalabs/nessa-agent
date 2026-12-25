@@ -31,6 +31,7 @@ type Scenario =
   | "malformed-ready"
   | "send-error"
   | "late-ready"
+  | "gone-after-ready"
 let scenarios: Scenario[]
 let sockets: FakeSocket[]
 class FakeSocket extends EventTarget {
@@ -81,6 +82,7 @@ class FakeSocket extends EventTarget {
     const frame = JSON.parse(raw)
     this.sent.push(frame)
     if (this.scenario === "timeout") return
+    if (this.scenario === "gone-after-ready" && this.sent.length > 1) return
     if (this.scenario === "send-error") throw new Error("transport failed")
     if (this.scenario === "late-ready") {
       setTimeout(
@@ -152,6 +154,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const settle = () => vi.advanceTimersByTimeAsync(120_000)
+
 async function connect(
   retry?: import("../application/connect-retry.js").ProductConnectRetryOptions,
 ) {
@@ -161,7 +165,7 @@ async function connect(
       (client) => ({ client, error: undefined }),
       (error: Error) => ({ client: undefined, error }),
     )
-  await vi.runAllTimersAsync()
+  await settle()
   return result
 }
 
@@ -184,7 +188,7 @@ describe("product connection recovery", () => {
         },
       },
     })
-    await vi.runAllTimersAsync()
+    await settle()
     const client = await result
     expect(order).toEqual(["endpoint", "credential:ws://127.0.0.1:9137"])
     expect(sockets[0].url).toBe("ws://127.0.0.1:9137/connection")
@@ -256,10 +260,10 @@ describe("product connection recovery", () => {
         reconnect: { initialDelayMs: 0, maxDelayMs: 0, jitter: false },
       }),
     })
-    await vi.runAllTimersAsync()
+    await settle()
     const client = await connecting
     sockets[0].close(1012)
-    await vi.runAllTimersAsync()
+    await settle()
     expect(sockets.map((socket) => socket.url)).toEqual([
       "ws://127.0.0.1:9137/connection",
       "ws://127.0.0.1:9138/connection",
@@ -342,7 +346,7 @@ describe("product connection recovery", () => {
   it("[GROUPS-009|test|on-the-gateway-of-now] rejects a different gateway before restoring a pinned client's events or RPCs", async () => {
     scenarios = ["ready", "different-gateway"]
     const connecting = connectWindow({ ...options, pinGatewayIdentity: true })
-    await vi.runAllTimersAsync()
+    await settle()
     const client = await connecting
     const states = vi.fn()
     const listed = vi.fn()
@@ -350,7 +354,7 @@ describe("product connection recovery", () => {
     client.on("terminals.listChanged", listed)
 
     sockets[0].close(1012)
-    await vi.runAllTimersAsync()
+    await settle()
     sockets[1].message({
       type: "event",
       event: "terminals.listChanged",
@@ -389,13 +393,43 @@ describe("product connection recovery", () => {
     expect(listed).not.toHaveBeenCalled()
   })
 
+  it("[CALL-012|test|gone-gateway] connects again when a connected gateway no longer answers", async () => {
+    scenarios = ["gone-after-ready", "ready"]
+    const connecting = connectWindow(options)
+    await vi.advanceTimersByTimeAsync(1_000)
+    const client = await connecting
+    const states: string[] = []
+    client.onConnectionStateChange(({ status }) => states.push(status))
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(states).toEqual(["reconnecting", "connected"])
+    expect(sockets).toHaveLength(2)
+    expect(sockets[0].sent.map(({ method }) => method)).toEqual([
+      "connection.authenticate",
+      "connection.get",
+    ])
+    expect(sockets[0].readyState).toBe(3)
+    client.close()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("[CALL-012|test|quiet-gateway] keeps a quiet connection whose gateway answers", async () => {
+    const connecting = connectWindow(options)
+    await vi.advanceTimersByTimeAsync(1_000)
+    const client = await connecting
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(sockets).toHaveLength(1)
+    expect(client.connectionState.status).toBe("connected")
+    client.close()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it("lets an unpinned client recover across gateway identities", async () => {
     scenarios = ["ready", "different-gateway"]
     const connecting = connectWindow(options)
-    await vi.runAllTimersAsync()
+    await settle()
     const client = await connecting
     sockets[0].close(1012)
-    await vi.runAllTimersAsync()
+    await settle()
     expect(client.productSession.gatewayId).toBe("different-gateway")
     expect(client.connectionState.status).toBe("connected")
     client.close()
@@ -407,7 +441,7 @@ describe("product connection recovery", () => {
       stage: "prod",
       endpointSource: { load: async () => "wss://gateway.example.test" },
     })
-    await vi.runAllTimersAsync()
+    await settle()
     const client = await connecting
     expect(sockets[0]?.url).toBe("wss://gateway.example.test/connection")
     client.close()
@@ -441,8 +475,8 @@ describe("product connection recovery", () => {
     expect(sockets[0].readyState).toBe(3)
     expect(sockets[1].sent[0].params.nonce).toBe("nonce-1")
     expect(sockets.every((socket) => socket.url.endsWith("/connection"))).toBe(true)
-    expect(vi.getTimerCount()).toBe(0)
     client?.close()
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it("stops after three attempts and cleans up all timers and sockets", async () => {
@@ -521,7 +555,7 @@ describe("product connection recovery", () => {
         ),
       ),
     )
-    await vi.runAllTimersAsync()
+    await settle()
     const values = await result
     expect(values.filter((value) => value === "rejected")).toHaveLength(permanent)
     expect(values.filter((value) => value === "ready")).toHaveLength(250 - permanent)

@@ -541,9 +541,18 @@ async fn a_rejected_bearer_refreshes_the_handed_generation() {
     memory
         .push_route("https://as.example/token", Ok(token_body("replacement")))
         .await;
-    let refreshed = owner.rejected(server(), "Bearer").await.unwrap().unwrap();
+    let refreshed = owner
+        .rejected(server(), Some(1), "Bearer")
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(refreshed.generation, 2);
     assert_eq!(refreshed.access_token, "replacement");
+    owner.bearer(server()).await.unwrap().unwrap();
+    let posts = memory.posts().await.len();
+    let late = owner.rejected(server(), Some(1), "Bearer").await;
+    assert_eq!(late, Ok(Some(refreshed)));
+    assert_eq!(memory.posts().await.len(), posts);
 }
 
 async fn assert_refresh_token_survives_two_expiries(
@@ -608,7 +617,7 @@ async fn assert_refresh_token_survives_two_expiries(
         .await;
     // The injected clock starts at 1,000 ms. Each token lives for 60 seconds.
     let first = if rejected {
-        owner.rejected(server(), "Bearer").await
+        owner.rejected(server(), Some(1), "Bearer").await
     } else {
         memory.advance_to(61_000).await;
         owner.bearer(server()).await
@@ -974,7 +983,7 @@ async fn a_token_published_after_revoke_is_deleted() {
         .await;
     let refreshing = {
         let owner = owner.clone();
-        tokio::spawn(async move { owner.rejected(server(), "Bearer").await })
+        tokio::spawn(async move { owner.rejected(server(), Some(1), "Bearer").await })
     };
     tokio::time::timeout(Duration::from_secs(5), async {
         while records.waiting.load(Ordering::SeqCst) < 1 {
@@ -1011,7 +1020,7 @@ async fn dropping_a_refresh_waiter_does_not_cancel_the_flight() {
         .await;
     let waiter = {
         let owner = owner.clone();
-        tokio::spawn(async move { owner.rejected(server(), "Bearer").await })
+        tokio::spawn(async move { owner.rejected(server(), Some(1), "Bearer").await })
     };
     tokio::time::timeout(Duration::from_secs(5), async {
         while http.entered.load(Ordering::SeqCst) < 1 {
@@ -1855,7 +1864,9 @@ async fn refresh_refuses_mismatched_secret_generation_before_dispatch() {
                     )
                     .await;
                 let result = if rejected {
-                    owner.rejected(server(), "Bearer error=invalid_token").await
+                    owner
+                        .rejected(server(), Some(2), "Bearer error=invalid_token")
+                        .await
                 } else {
                     memory.set_now(2_001);
                     owner.bearer(server()).await

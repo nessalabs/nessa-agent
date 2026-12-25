@@ -173,7 +173,9 @@ the final commit, and the store tests check the early puts
 - Only the last change per handle in one page is applied.
 - Times are the issues clock's milliseconds. The sync's audit fills page by
   page, so a sync cut off by the exchange timeout still records what it
-  committed.
+  committed. The built-in GitHub sync then ends as `paging` and runs again at
+  once from the saved cursor; with no page committed it ends as `unreachable`
+  and waits for the next trigger or the timer.
 - `provider_open` releases every shared mirror whose scope is not attested or
   whose registration is not the current one, and drops scan rows of scopes
   from another source version.
