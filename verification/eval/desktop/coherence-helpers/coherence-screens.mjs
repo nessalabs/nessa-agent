@@ -558,6 +558,22 @@ export const screens = [
     sources: ["src/desktop/issues/ui/project-menu.tsx", "src/desktop/ui/menu/"],
   },
   {
+    name: "issues-project-settings",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page
+        .locator(".issues-side .issues-side-row", { hasText: "desktop-app" })
+        .first()
+        .click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Project settings…" }).click()
+      await page.getByRole("dialog").waitFor()
+    },
+    sources: ["src/desktop/workspace/ui/channel-settings/"],
+  },
+  {
     name: "chat-menu-plugin-commands",
     page: "/desktop.html",
     ready: css.workspace,

@@ -160,7 +160,7 @@ export function switcherRows({
       const title = fuzzy(trimmed, session.title)
       const context = fuzzy(
         trimmed,
-        `${session.title} ${channelName(session.channelId)} ${agentName(agentOf(session.model))}`,
+        `${session.title} ${isDefaultChannel(session.channelId) ? "" : channelName(session.channelId)} ${agentName(agentOf(session.model))}`,
       )
       if (!title && !context) return null
       return {

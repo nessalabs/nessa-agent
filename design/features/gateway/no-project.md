@@ -8,8 +8,8 @@ want to be able to create local one off issues that needs no projects", and
 "only thing i wanted here was to get rid of that conversations as a default
 project".
 
-Work is in a project somebody made, or in none. A chat in no project is in
-Recents; a task in no project is under Tasks. "No project" is not a project of
+Work is in a project somebody made, or in none. A chat in no project is
+found under New tab, Chats, and in Recents while it is open; a task in no project is under Tasks. "No project" is not a project of
 its own, so nothing lists it as one and it has no settings.
 
 ## Observations and assumptions
@@ -19,8 +19,8 @@ its own, so nothing lists it as one and it has no settings.
   project" ([channels](../../../docs/design/channels.md)).
 - A chat in no project works in the gateway's own workspace, on the computer the
   gateway runs on. It has no home to change.
-- The lead chat a person had in Conversations keeps its messages and is in
-  Recents with the other chats. Its agent keeps the instructions it was started
+- The lead chat a person had in Conversations keeps its messages and is
+  listed with the other chats. Its agent keeps the instructions it was started
   with, as every chat does, so it still speaks as a lead.
 - Two choices still take `default`: where its tasks come from
   (`issues.setSource`) and the decision helper's rules. The window offers the

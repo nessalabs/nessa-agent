@@ -52,8 +52,8 @@ export default story(
     assert.equal(await page.locator(PROJECT_CARD).count(), 1)
     const listed = await page.locator(ISSUES_PROJECT_ROW).allInnerTexts()
     assert.deepEqual(
-      listed.filter((name) => name.trim() !== PROJECT),
-      [],
+      listed.map((name) => name.trim().split("\n").at(-1)),
+      [PROJECT],
       "the sidebar lists no project nobody made",
     )
 
