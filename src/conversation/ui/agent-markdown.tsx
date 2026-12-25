@@ -44,7 +44,7 @@ function MarkdownImage({ src, alt, title }: React.ComponentProps<"img">) {
           size="24"
           wrap
           data-remote-image=""
-          className="my-0.5 max-w-full items-start rounded-md px-2 py-1 text-left align-middle"
+          className="my-0.5 max-w-full items-start rounded-md px-2 py-1 text-left align-middle focus-visible:[outline:var(--desktop-focus-outline,1.5px_solid_var(--ring))]! focus-visible:outline-offset-2!"
           title={url.href}
           aria-busy={state === "loading"}
           onClick={(event) => {
