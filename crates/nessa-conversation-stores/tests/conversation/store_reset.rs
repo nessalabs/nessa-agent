@@ -2,7 +2,7 @@
 //! a newer one (docs/state/services/storage/conversation-store-reset.md).
 use super::*;
 use crate::infrastructure::LocalConversationStore;
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 
 fn version(schema: Result<Schema, OpenError>) -> i64 {
     i64::from(schema.unwrap().version())

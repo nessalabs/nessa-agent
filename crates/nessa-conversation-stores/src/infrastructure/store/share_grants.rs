@@ -29,7 +29,7 @@ use crate::domain::{Capabilities, ShareAccess, ToolChoice, ToolPolicy, ToolPrese
 use nessa_auth::application::ports::AccessHold;
 use nessa_auth::domain::{CredentialId, PrincipalId, MAX_IDENTIFIER_BYTES};
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
+use nessa_data::local::rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

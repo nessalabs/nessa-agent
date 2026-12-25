@@ -5,9 +5,9 @@ use std::io::Read;
 use std::path::Path;
 
 use super::snapshot_file::HeldDatabase;
-use nessa_local_database::rusqlite::backup::{Backup, StepResult};
-use nessa_local_database::rusqlite::ffi::{self, sqlite3_int64};
-use nessa_local_database::rusqlite::{Connection, OpenFlags, Transaction};
+use nessa_data::local::rusqlite::backup::{Backup, StepResult};
+use nessa_data::local::rusqlite::ffi::{self, sqlite3_int64};
+use nessa_data::local::rusqlite::{Connection, OpenFlags, Transaction};
 use sha2::{Digest, Sha256};
 
 /// A session file larger than this is named and left out of the cut.
@@ -539,7 +539,7 @@ fn one_stream(
     );
     let (stream_key, incarnation, floor, tail) = match found {
         Ok(row) => row,
-        Err(nessa_local_database::rusqlite::Error::QueryReturnedNoRows) => {
+        Err(nessa_data::local::rusqlite::Error::QueryReturnedNoRows) => {
             return Err(MaterializeError::Missing);
         }
         Err(_) => return Err(MaterializeError::Unreadable),
@@ -614,7 +614,7 @@ fn copy_stream_into(
     dest.execute(
         "INSERT INTO event_streams(stream_key, public_id, incarnation, floor, tail)
          VALUES (?1, ?2, ?3, ?4, ?5)",
-        nessa_local_database::rusqlite::params![
+        nessa_data::local::rusqlite::params![
             stream_key,
             stream.conversation_id,
             incarnation,
@@ -626,7 +626,7 @@ fn copy_stream_into(
     dest.execute(
         "INSERT INTO event_stream_names(public_id, latest_incarnation, active_stream_key)
          VALUES (?1, ?2, ?3)",
-        nessa_local_database::rusqlite::params![stream.conversation_id, incarnation, stream_key],
+        nessa_data::local::rusqlite::params![stream.conversation_id, incarnation, stream_key],
     )
     .map_err(|_| MaterializeError::Unreadable)?;
     let mut copied = 0u64;
@@ -642,7 +642,7 @@ fn copy_stream_into(
         dest.execute(
             "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
              VALUES (?1, ?2, ?3, ?4, ?5, zeroblob(?6))",
-            nessa_local_database::rusqlite::params![
+            nessa_data::local::rusqlite::params![
                 stream_key,
                 record.offset,
                 record.event_id,
@@ -829,7 +829,7 @@ impl Drop for SqliteMalloc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_local_database::rusqlite::types::ValueRef;
+    use nessa_data::local::rusqlite::types::ValueRef;
 
     #[cfg(target_os = "linux")]
     #[test]
@@ -852,7 +852,7 @@ mod tests {
         connection
             .execute(
                 "INSERT INTO event_streams VALUES (1,'conv',?1,?2,?3,0)",
-                nessa_local_database::rusqlite::params![
+                nessa_data::local::rusqlite::params![
                     vec![1u8; 16],
                     0u64.to_be_bytes().as_slice(),
                     1u64.to_be_bytes().as_slice()
@@ -868,7 +868,7 @@ mod tests {
         connection
             .execute(
                 "INSERT INTO event_records VALUES (1,?1,'event','schema',1,?2)",
-                nessa_local_database::rusqlite::params![
+                nessa_data::local::rusqlite::params![
                     1u64.to_be_bytes().as_slice(),
                     b"bounded payload".as_slice()
                 ],
@@ -906,7 +906,7 @@ mod tests {
         connection
             .execute(
                 "INSERT INTO event_records VALUES (1, ?1, 'event', ?2, 1, zeroblob(0))",
-                nessa_local_database::rusqlite::params![
+                nessa_data::local::rusqlite::params![
                     2u64.to_be_bytes().as_slice(),
                     "s".repeat(STREAM_METADATA_LIMIT as usize + 1)
                 ],
@@ -1175,7 +1175,7 @@ mod tests {
             .execute(
                 "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
                  VALUES (7, ?1, 'wide', 'nessa.record', 3, ?2)",
-                nessa_local_database::rusqlite::params![offset_wide.as_slice(), wide.as_slice()],
+                nessa_data::local::rusqlite::params![offset_wide.as_slice(), wide.as_slice()],
             )
             .unwrap();
         connection

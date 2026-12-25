@@ -2,8 +2,8 @@
 //! build, and leave it alone when any is newer
 //! (docs/state/services/storage/conversation-store-reset.md).
 
-use nessa_local_database::rusqlite::{Connection, OpenFlags};
-use nessa_local_database::{OpenError, Schema};
+use nessa_data::local::rusqlite::{Connection, OpenFlags};
+use nessa_data::local::{OpenError, Schema};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 

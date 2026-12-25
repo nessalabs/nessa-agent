@@ -140,7 +140,7 @@ async fn recovery_joins_captured_adapted_identities_instead_of_raw_registry_fact
         .await
         .unwrap();
     service.read(id.clone(), caller()).await.unwrap();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     raw.execute_batch("CREATE TRIGGER refuse_adapted_terminal BEFORE UPDATE OF state ON model_requests BEGIN SELECT RAISE(ABORT,'controlled terminal failure'); END;").unwrap();
     let actor = caller();
     let target = ConversationModelId::new("second-model").unwrap();

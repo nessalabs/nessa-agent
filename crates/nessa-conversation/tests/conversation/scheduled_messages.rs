@@ -54,7 +54,7 @@ use nessa_agent_ports::agent_execution::commands::{
 use nessa_agent_ports::agent_execution::sessions::{SessionStorage, StorageError, StorageFuture};
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 
 use super::{
     renew_while_held, schedule_caller, HistoryGeneration, PlanToken, PreferenceCommandOutcome,

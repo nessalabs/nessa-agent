@@ -1167,7 +1167,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
     cache.select_live_grants(move || Some(selection.clone()));
 
     if matches!(case, FocusedReadCase::CatalogueInterrupted { .. }) {
-        nessa_local_database::rusqlite::Connection::open(root.path().join("cache/cache.sqlite3"))
+        nessa_data::local::rusqlite::Connection::open(root.path().join("cache/cache.sqlite3"))
             .unwrap()
             .execute_batch(
                 "CREATE TRIGGER refuse_third_record BEFORE INSERT ON transcript_records

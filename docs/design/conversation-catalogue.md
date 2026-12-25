@@ -6,7 +6,7 @@ and latest visible change revision. A deletion keeps the original creation key
 and advances the change revision once, when the tombstone first fences it.
 Changing a tombstone's erasure progress does not change the catalogue value.
 
-The existing alpha schema is replaced as a whole. `nessa-local-database` refuses
+The existing alpha schema is replaced as a whole. `nessa-data` refuses
 an older file with `OpenError::Version` and leaves it untouched. An operator must
 explicitly move or remove old local alpha metadata after deciding what to keep;
 opening it never imports or resets ownership or deletion evidence. A new file

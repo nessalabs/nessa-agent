@@ -69,8 +69,7 @@ zeroize = "=1.9.0"
 [dev-dependencies]
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
-nessa-sql = { path = "../nessa-sql" }
-nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-data = { path = "../nessa-data", features = ["encryption"] }
 cedar-policy = { version = "=4.12.0", default-features = false }
 dunce = "1"
 flate2 = "1"

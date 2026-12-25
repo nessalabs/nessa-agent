@@ -873,7 +873,7 @@ impl Reader {
     }
     /// Change B's cache of `key` by hand, as damage or a restore would.
     fn tamper(&self, key: &DeviceKey, statement: &str) {
-        nessa_local_database::rusqlite::Connection::open(self.cache_path(key))
+        nessa_data::local::rusqlite::Connection::open(self.cache_path(key))
             .unwrap()
             .execute_batch(statement)
             .unwrap();
@@ -2508,8 +2508,7 @@ async fn a_held_read_lists_when_the_records_change_not_on_every_tick() {
 
 fn receiver_epoch(directory: &Path, receiver: &str) -> u64 {
     let connection =
-        nessa_local_database::rusqlite::Connection::open(directory.join("receivers.sqlite3"))
-            .unwrap();
+        nessa_data::local::rusqlite::Connection::open(directory.join("receivers.sqlite3")).unwrap();
     let epoch: i64 = connection
         .query_row(
             "SELECT access_epoch FROM receivers WHERE receiver_id = ?1",
@@ -2522,7 +2521,7 @@ fn receiver_epoch(directory: &Path, receiver: &str) -> u64 {
 
 fn grant_rows(directory: &Path) -> Vec<String> {
     let path = directory.join("metadata.grants.sqlite3");
-    let connection = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(path).unwrap();
     let mut statement = connection
         .prepare("SELECT resource_id FROM share_grants ORDER BY resource_id")
         .unwrap();
@@ -3059,7 +3058,7 @@ fn conversation_rows(root: &Path, id: &str) -> usize {
             if path.extension().and_then(|ext| ext.to_str()) != Some("sqlite3") {
                 continue;
             }
-            let Ok(connection) = nessa_local_database::rusqlite::Connection::open(&path) else {
+            let Ok(connection) = nessa_data::local::rusqlite::Connection::open(&path) else {
                 continue;
             };
             let rows: i64 = connection
@@ -3076,7 +3075,7 @@ fn conversation_rows(root: &Path, id: &str) -> usize {
 }
 
 fn metadata_rows(path: &Path, id: &str) -> i64 {
-    let connection = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(path).unwrap();
     connection
         .query_row(
             "SELECT COUNT(*) FROM conversations WHERE id=?1",

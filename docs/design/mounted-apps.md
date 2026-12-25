@@ -57,7 +57,7 @@ There is **no second mini-app system**, **no second runtime**, and **no second s
 Mount state is owned exclusively by the gateway (single authority, Gate 13):
 
 - **SQLite migration (`crates/nessa-app-package/src/infrastructure/installed_store.rs` & `installed_store.sql`):**
-  - Bump `PRAGMA user_version = 2` and register a `v1 → v2` migration via `Schema::with_upgrades` (`crates/nessa-local-database/src/lib.rs:90`) adding the `installed_app_mounts (app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id), sidebar INTEGER NOT NULL DEFAULT 0 CHECK (sidebar IN (0, 1))) STRICT` table (updating `validate_shape` accordingly).
+  - Bump `PRAGMA user_version = 2` and register a `v1 → v2` migration via `Schema::with_upgrades` (`crates/nessa-data/src/local/mod.rs:90`) adding the `installed_app_mounts (app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id), sidebar INTEGER NOT NULL DEFAULT 0 CHECK (sidebar IN (0, 1))) STRICT` table (updating `validate_shape` accordingly).
   - `InstalledAppStore::remove()` deletes from `installed_app_mounts`, `installed_app_assets`, and `installed_apps` in one transaction so mount state is cleaned up atomically on uninstall.
 - **Wire shape (`protocol/product/manifest.json` + generated Rust/TS types):**
   - `InstalledPlugin` carries `mountedSidebar?: boolean` (omitted when `false`).

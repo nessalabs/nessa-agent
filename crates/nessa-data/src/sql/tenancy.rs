@@ -1,12 +1,10 @@
+use crate::local::rusqlite::{self, params, Connection, OptionalExtension, TransactionBehavior};
+use crate::local::{OpenError, Schema};
 use async_trait::async_trait;
 use nessa_deployment::application::{
     decide, OrgTenancy, Revision, TenancyApplied, TenancyError, TenancyStore,
 };
 use nessa_deployment::DeploymentId;
-use nessa_local_database::rusqlite::{
-    self, params, Connection, OptionalExtension, TransactionBehavior,
-};
-use nessa_local_database::{OpenError, Schema};
 use std::{
     path::Path,
     sync::{Mutex, MutexGuard},
@@ -30,7 +28,7 @@ type Stored = (String, String, String, i64, i64);
 
 impl SqliteTenancy {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let connection = nessa_local_database::open(path, &Schema::new(SCHEMA)?)?;
+        let connection = crate::local::open(path, &Schema::new(SCHEMA)?)?;
         Ok(Self {
             connection: Mutex::new(connection),
         })

@@ -60,7 +60,7 @@ what the code holds.
 ## Verification
 
 - `prop_tenancy_002` in `crates/nessa-deployment/src/application/tenancy.rs`.
-- `spec_tenancy_003_*` in `crates/nessa-deployment/src/infrastructure/memory_tenancy.rs`, `crates/nessa-sql/tests/tenancy.rs` and `crates/nessa-postgres/tests/tenancy.rs`.
+- `spec_tenancy_003_*` in `crates/nessa-deployment/src/infrastructure/memory_tenancy.rs`, `crates/nessa-data/tests/tenancy.rs` and `crates/nessa-postgres/tests/tenancy.rs`.
 - `spec_tenancy_004_*` in `crates/nessa-postgres/tests/tenancy.rs`. The Postgres tests need `NESSA_POSTGRES_URL`; the `store-contract` workflow sets it.
 - `crates/nessa-deployment/tests/cell_protocol.rs` for the wire.
 - Eval story `verification/eval/enterprise/stories/pair-tenancy-race.ts` (replacing `tenancyRace.mjs`): four writer processes race seeded puts on one deployment's row in a real Postgres while one of them is killed; the story checks from what they printed that each revision was committed once, on the revision before it, that the epoch never fell, the organization never moved and nothing followed Gone, and that the row left is the last commit. Then two deployments write through their role pools at once and every reach into the other's schema is denied. The rule it judges by has its own negative controls in `verification/eval/enterprise/tenancy-race.test.ts`.

@@ -3,7 +3,7 @@ use crate::application::{
     ConversationCreations, ConversationError, ConversationFuture, CreationCount,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_local_database::rusqlite::params;
+use nessa_data::local::rusqlite::params;
 use nessa_types::app_identity::DEFAULT_APP_NAMESPACE;
 
 impl ConversationCreations for LocalConversationStore {

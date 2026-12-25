@@ -7,7 +7,7 @@ use crate::domain::{
     ProviderFields, Status, WITHDRAWN_TITLE,
 };
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 
 const REPOSITORY: u64 = 7;
 
@@ -94,7 +94,7 @@ impl World {
                 "INSERT INTO provider_adoptions (organization_id, owner_kind, owner_id, project, \
                  registration, scope, number, issue, item, seen) \
                  VALUES ('org', 'person', 'p', 'ch_a', ?6, ?1, ?2, ?3, ?4, ?5)",
-                nessa_local_database::rusqlite::params![
+                nessa_data::local::rusqlite::params![
                     scope(),
                     i64::try_from(number).unwrap(),
                     opened.id.as_str(),

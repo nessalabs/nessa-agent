@@ -1,7 +1,7 @@
 //! Host catalogue transactions share the record cache connection and deletion fences.
 use super::{catalogue_rows, raw_records, rows, ReadOnlyCache};
 use crate::read_only_sync::application::{CacheError, CataloguePresence};
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_sync::replication::{
     catalogue::{
         catalogue_progress_after_begin, catalogue_progress_after_page,

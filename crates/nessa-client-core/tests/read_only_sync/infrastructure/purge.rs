@@ -4,7 +4,7 @@
 use super::{fixtures::*, ReadOnlyCache};
 use crate::read_only_sync::application::device::{CachePurges, PurgeReceipt};
 use nessa_auth::domain::{ResourceId, MAX_IDENTIFIER_BYTES};
-use nessa_local_database::rusqlite::params;
+use nessa_data::local::rusqlite::params;
 use nessa_session_records::physical_record_schema;
 use nessa_sync::replication::{
     application::{ReplicaStore, StoreError},

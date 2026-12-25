@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
 import test from "node:test"
 import {
   PACKAGE_DENYLISTS,
@@ -126,4 +128,21 @@ test("the device client stays portable and cannot reach the gateway, including r
     rustDependencyGraphViolations(graph, ["nessa-client-core"], PACKAGE_DENYLISTS)[0],
     /reaches denied package "nessa-server"/,
   )
+})
+
+test("[DATA-001|test|client-builds-no-postgres] the client stores its tables without building Postgres", () => {
+  const tree = (name) =>
+    execFileSync(
+      "cargo",
+      ["tree", "--locked", "-p", name, "-e", "normal", "--prefix", "none", "-f", "{p}"],
+      {
+        cwd: fileURLToPath(new URL("../..", import.meta.url)),
+        encoding: "utf8",
+        maxBuffer: 1 << 26,
+      },
+    )
+  const postgres = /^(?:nessa-postgres|tokio-postgres) /m
+  assert.match(tree("nessa-client-core"), /^nessa-data /m)
+  assert.doesNotMatch(tree("nessa-client-core"), postgres)
+  assert.match(tree("nessa-server"), postgres)
 })

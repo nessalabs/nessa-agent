@@ -789,7 +789,7 @@ async fn spec_model_032_s9_recover_applied() {
         .await
         .unwrap();
     let actor = caller();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     raw.execute_batch("CREATE TRIGGER block_observation BEFORE UPDATE OF application ON model_requests BEGIN SELECT RAISE(ABORT,'fail'); END;").unwrap();
     let target = ConversationModelId::new("second-model").unwrap();
     assert!(matches!(
@@ -829,7 +829,7 @@ async fn spec_model_032_s9_recover_applied() {
     assert_eq!(record.model(), &target);
     assert_eq!(record.approval_mode(), ConversationApprovalMode::Ask);
     assert!(provider.target_error.lock().unwrap().is_some());
-    let db = nessa_local_database::rusqlite::Connection::open(schedule).unwrap();
+    let db = nessa_data::local::rusqlite::Connection::open(schedule).unwrap();
     let invalidations: i64 = db.query_row("SELECT count(*) FROM usage_limit_invalidation WHERE request_id = ?1 AND selection_kind = 'model'",[&actor.action_id], |row|row.get(0)).unwrap();
     assert_eq!(invalidations, 1);
     service.shutdown().await.unwrap();

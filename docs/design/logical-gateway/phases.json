@@ -271,7 +271,7 @@
         "crates/nessa-conversation-stores/src/infrastructure/window_control_audit.rs"
       ],
       "creates": [
-        "crates/nessa-sql/",
+        "crates/nessa-data/",
         "crates/nessa-secrets/",
         "crates/nessa-conversation-stores/src/infrastructure/postgres/",
         "crates/nessa-conversation/src/application/ports/",

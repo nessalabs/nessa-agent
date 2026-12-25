@@ -912,13 +912,16 @@ current user and are not group/other writable; the private leaf remains owned by
 the current user at mode `0700`. Creation, parent synchronization, traversal, and
 later binding checks all use directory handles without following links.
 
-`crates/nessa-local-database` opens one private SQLite file for one context and
-nothing else: a private directory and file through `nessa-local-storage`,
-foreign keys, a rollback journal synced in full, `secure_delete`, and the
-context's schema at the one version its definition states, refusing any other.
-It has no tables of its own and no migrations; each context owns its schema, and
-a schema change ships its own move. See the
-[local-database crate](../crates/nessa-local-database/README.md) and
+`crates/nessa-data` is where every context keeps its tables. `src/local/` opens
+one private SQLite file: a private directory and file through
+`nessa-local-storage`, foreign keys, a rollback journal synced in full,
+`secure_delete`, optional encryption, and the context's schema at the version its
+definition states. `src/sql/` is `SqlStore`, one fenced store written once for
+SQLite or, with the `postgres` feature, Postgres. Both bring an older store
+forward by the steps its schema carries and refuse any other version. The
+crate owns no context's tables; each context owns its schema and its steps. See the
+[data crate](../crates/nessa-data/README.md),
+[its rules](../design/features/gateway/data-crate.md) and
 [ADR 196](adr/done/196-conversation-metadata-database.md).
 
 `crates/nessa-protocol` is the contract between the gateway and its clients:
@@ -1528,7 +1531,7 @@ raise the list bound, and it does not open a provider. `LocalConversationStore`
 (`infrastructure/store.rs`) answers it, and is the repository and the
 `ConversationSummaries` store too: ownership records, tombstones and summaries are
 tables of one private SQLite file, `conversations/metadata.sqlite3`, defined
-once in `infrastructure/schema.sql` and opened by `crates/nessa-local-database`
+once in `infrastructure/schema.sql` and opened by `crates/nessa-data`
 ([ADR 196](adr/done/196-conversation-metadata-database.md)).
 A waiting decision in `owner_decisions` links an attempted answer to its
 execution and caller. `application/service/tools/agent_tools.rs` reconciles that
@@ -2338,7 +2341,7 @@ given and the record of every change. `application/store.rs` is `ArtifactStore`,
 the order of steps between two ports it owns: `ArtifactRecords`, one database
 transaction per change, and `ArtifactBytes`, one file per version under a name
 used once. `infrastructure/sql/` is the records on SQLite and Postgres through
-`nessa-sql`, `infrastructure/files.rs` the bytes in a private directory. Behind
+`nessa-data`, `infrastructure/files.rs` the bytes in a private directory. Behind
 the `test-support` feature, `infrastructure/memory/` stands in for both and
 `infrastructure/faults.rs` makes either port slow, offline, deposed, malformed,
 absent or unsure of its outcome. `domain/comments.rs` is what a comment may be
@@ -3266,7 +3269,7 @@ vocabulary: domain identities/order, application catch-up and ports, and
 infrastructure adapters for the existing `GithubConnections` token owner,
 HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
-success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
+success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-data::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
 `nessa-gateway-work/src/github/standing.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition

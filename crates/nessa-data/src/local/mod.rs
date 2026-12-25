@@ -49,27 +49,34 @@
 //! cause. A version no step starts from is refused as above. Nothing reads
 //! an older shape: an upgrade brings the file to the current one first
 //! (docs/adr/todo/202-versioned-local-datasets.md, "Migrations").
-// Outside tests, time is read only through nessa_timer::clock and a process is
-// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
-#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #[cfg(feature = "encryption")]
 mod encryption;
+#[cfg(feature = "encryption")]
+pub(crate) use encryption::unlock;
 #[cfg(feature = "encryption")]
 pub use encryption::{open_encrypted, DatabaseKey};
 
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
-use std::{fmt, io, path::Path};
+use std::{borrow::Cow, fmt, io, path::Path, sync::Arc};
 
 pub use rusqlite;
 
-type SchemaValidation = fn(&Connection) -> Result<(), OpenError>;
+type Validate = dyn Fn(&Connection) -> Result<(), OpenError> + Send + Sync;
+
+#[derive(Clone)]
+struct SchemaValidation(Arc<Validate>);
+impl fmt::Debug for SchemaValidation {
+    fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
+        output.write_str("SchemaValidation")
+    }
+}
 
 /// A context's tables, and the version they are.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Schema {
     version: u32,
     definition: &'static str,
-    upgrades: &'static [Upgrade],
+    upgrades: Cow<'static, [Upgrade]>,
     validate: Option<SchemaValidation>,
 }
 impl Schema {
@@ -80,16 +87,20 @@ impl Schema {
         Ok(Self {
             version: stated_version(definition).ok_or(OpenError::UnversionedSchema)?,
             definition,
-            upgrades: &[],
+            upgrades: Cow::Borrowed(&[]),
             validate: None,
         })
     }
     /// The steps that bring an older file to this version, oldest first. Each
     /// states the version it sets, one above the one before it, and the last
     /// sets this schema's own (`upgrades_must_chain_to_the_schemas_version`).
-    pub fn with_upgrades(self, upgrades: &'static [Upgrade]) -> Result<Self, OpenError> {
+    pub fn with_upgrades(
+        self,
+        upgrades: impl Into<Cow<'static, [Upgrade]>>,
+    ) -> Result<Self, OpenError> {
+        let upgrades = upgrades.into();
         let mut next = upgrades.first().map(|upgrade| upgrade.from);
-        for upgrade in upgrades {
+        for upgrade in upgrades.iter() {
             let reached = stated_version(upgrade.statements);
             if Some(upgrade.from) != next || reached != upgrade.from.checked_add(1) {
                 return Err(OpenError::UnversionedSchema);
@@ -104,8 +115,11 @@ impl Schema {
     /// Validate the resulting current shape inside the opening transaction,
     /// before schema commit or persistent journal configuration. The callback
     /// runs for fresh, current and successfully upgraded schemas.
-    pub fn with_validation(mut self, validate: fn(&Connection) -> Result<(), OpenError>) -> Self {
-        self.validate = Some(validate);
+    pub fn with_validation(
+        mut self,
+        validate: impl Fn(&Connection) -> Result<(), OpenError> + Send + Sync + 'static,
+    ) -> Self {
+        self.validate = Some(SchemaValidation(Arc::new(validate)));
         self
     }
 
@@ -114,7 +128,7 @@ impl Schema {
         self.version
     }
     /// The steps from `found` on, when some step starts there.
-    fn upgrades_from(&self, found: i64) -> Option<&'static [Upgrade]> {
+    fn upgrades_from(&self, found: i64) -> Option<&[Upgrade]> {
         let first = self
             .upgrades
             .iter()
@@ -187,6 +201,8 @@ pub enum OpenError {
     /// had. `cause` is SQLite's own: a busy or I/O failure can clear, and a
     /// file the step cannot apply to (a table already there) cannot.
     Upgrade { from: u32, cause: rusqlite::Error },
+    /// The opener's own validation turned this caller away, not the file.
+    Refused,
     /// A definition that does not state one version above 0, which could not
     /// be told from an empty file, or upgrades that do not step one version
     /// at a time up to it.
@@ -211,6 +227,7 @@ impl fmt::Display for OpenError {
                 output,
                 "database could not be upgraded from schema version {from}: {cause}"
             ),
+            Self::Refused => output.write_str("the store refused this opener"),
             Self::UnversionedSchema => output.write_str(
                 "a schema must state one version above 0, as `PRAGMA user_version = N;`, \
                  and its upgrades must step one version at a time up to it",
@@ -230,17 +247,17 @@ impl From<rusqlite::Error> for OpenError {
     }
 }
 
-enum Accepted {
+enum Accepted<'a> {
     /// At the schema's version.
     Current,
     /// At an older version these steps bring to the schema's.
-    Older(&'static [Upgrade]),
+    Older(&'a [Upgrade]),
     /// No version and no tables: the schema is still to be given.
     Empty,
 }
 
 /// Whether the file is one this schema opens, or refused as another version.
-fn accepted(connection: &Connection, schema: &Schema) -> Result<Accepted, OpenError> {
+fn accepted<'a>(connection: &Connection, schema: &'a Schema) -> Result<Accepted<'a>, OpenError> {
     // Read as SQLite keeps it, a signed integer, so a negative one is another
     // version rather than a value this code cannot hold.
     let found: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -349,7 +366,7 @@ fn open_with_policy(
         if problem != "ok" {
             return Err(OpenError::Damaged(problem));
         }
-        if let Some(validate) = schema.validate {
+        if let Some(SchemaValidation(validate)) = &schema.validate {
             validate(&transaction)?;
         }
         transaction.commit()?;
@@ -377,7 +394,7 @@ fn open_with_policy(
             return Err(OpenError::Damaged(problem));
         }
         if upgrades.is_empty() {
-            if let Some(validate) = schema.validate {
+            if let Some(SchemaValidation(validate)) = &schema.validate {
                 validate(&transaction)?;
             }
             drop(transaction);
@@ -404,7 +421,7 @@ fn open_with_policy(
                 });
             }
         }
-        if let Some(validate) = schema.validate {
+        if let Some(SchemaValidation(validate)) = &schema.validate {
             validate(&transaction)?;
         }
         transaction.commit()?;
@@ -426,7 +443,7 @@ fn open_with_policy(
             expected: schema.version,
         });
     }
-    if let Some(validate) = schema.validate {
+    if let Some(SchemaValidation(validate)) = &schema.validate {
         validate(&transaction)?;
     }
     transaction.commit()?;

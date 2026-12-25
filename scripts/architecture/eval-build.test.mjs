@@ -59,7 +59,7 @@ test("a feature that reaches eval through another feature is refused too", () =>
   assert.deepEqual(
     cargoFailures(
       "crates/nessa-server/Cargo.toml",
-      '[features]\neval = ["nessa-sql/eval"]\ndefault = ["fast"]\nfast = ["eval"]\n',
+      '[features]\neval = ["nessa-data/eval"]\ndefault = ["fast"]\nfast = ["eval"]\n',
     ),
     [
       "crates/nessa-server/Cargo.toml: feature default enables eval; only a feature named eval may (docs/design/eval-suite.md, Eval binary)",
@@ -89,9 +89,9 @@ test("a feature that reaches eval through another feature is refused too", () =>
   )
 })
 
-test("the guard also reads the eval features of nessa-server and nessa-sql, table-form dependencies and grouped imports", () => {
+test("the guard also reads the eval features of nessa-server and nessa-data, table-form dependencies and grouped imports", () => {
   assert.equal(
-    cargoFailures("src-tauri/Cargo.toml", '[features]\ndefault = ["nessa-sql/eval"]\n')
+    cargoFailures("src-tauri/Cargo.toml", '[features]\ndefault = ["nessa-data/eval"]\n')
       .length,
     1,
   )

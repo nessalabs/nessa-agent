@@ -10,7 +10,7 @@ use crate::application::{
 };
 use crate::domain::{Destination, LifecycleChange, RegistrationLifecycle, RegistrationPhase};
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Result as SqlResult, Row, Transaction,
 };
 use std::sync::Arc;

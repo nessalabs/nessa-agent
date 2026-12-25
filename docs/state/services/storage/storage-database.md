@@ -8,8 +8,8 @@ summary: "Nessa opens its private database only when the file and format are
   acceptable."
 parent: storage
 sources:
-  - crates/nessa-local-database/src/lib.rs
-  - crates/nessa-local-database/tests/open.rs
+  - crates/nessa-data/src/local/mod.rs
+  - crates/nessa-data/tests/open.rs
 diagramLinks: {}
 model:
   spec: tla/services/storage/DatabaseOpen.tla
@@ -55,7 +55,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../crates/nessa-local-database/src/lib.rs)
+[Source](../../../../crates/nessa-data/src/local/mod.rs)
 
 ## Model coverage
 

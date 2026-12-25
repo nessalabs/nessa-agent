@@ -2,7 +2,7 @@
 //!
 //! `LocalConversationStore` keeps ownership records, tombstones and summaries
 //! with approval-mode requests in one private SQLite database (`schema.sql`, opened by
-//! `nessa-local-database`), and is the repository, the summaries and the
+//! `nessa-data`), and is the repository, the summaries and the
 //! listing and the reader-scoped catalogue at once. Paired lists acquire
 //! their bounded rows and scoped head in one transaction (L9 in
 //! `docs/design/record-subscriptions.md`). An admission snapshot reads the

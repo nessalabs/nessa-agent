@@ -108,7 +108,7 @@ nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-sdk = { path = "../nessa-sdk", features = ["postgres"] }
 nessa-sync = { workspace = true }
 nessa-images = { path = "../nessa-images" }
-nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-data = { path = "../nessa-data", features = ["encryption", "postgres"] }
 zeroize = "=1.9.0"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
@@ -151,7 +151,6 @@ nessa-kms-aws = { path = "../nessa-kms-aws" }
 nessa-cognito-aws = { path = "../nessa-cognito-aws" }
 nessa-aws = { path = "../nessa-aws" }
 nessa-aws-setup = { path = "../nessa-aws-setup" }
-nessa-sql = { path = "../nessa-sql" }
 nessa-sandbox = { path = "../nessa-sandbox" }
 
 [target.'cfg(unix)'.dependencies]

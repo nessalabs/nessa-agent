@@ -5,7 +5,7 @@ use crate::domain::{
     Place, Refused, Standing, StoreProblem, There, Trouble,
 };
 use async_trait::async_trait;
-use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
+use nessa_data::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
 use nessa_sync::publishing::application::{Cause, Changed, Facts, Record};
 use nessa_telemetry::{Fact as Told, Run};
 use std::sync::Arc;
@@ -125,6 +125,7 @@ CREATE TABLE events(
     credential text,
     at bigint NOT NULL);
 CREATE INDEX events_by_account ON events(account, seq);",
+    steps: &[],
 };
 
 #[derive(Clone)]

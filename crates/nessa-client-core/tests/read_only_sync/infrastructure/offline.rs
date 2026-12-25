@@ -10,7 +10,7 @@ use crate::read_only_sync::application::{
     CacheError,
 };
 use crate::retained::{RetainedCache, RetainedTranscript};
-use nessa_local_database::rusqlite::params;
+use nessa_data::local::rusqlite::params;
 use nessa_protocol::clock::Clock;
 use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::application::ReplicaStore;
@@ -632,14 +632,14 @@ fn offline_catalogue_bounds_aggregate_before_payload_acquisition() {
         .connection
         .execute(
             "UPDATE catalogue_entries SET payload=?1 WHERE creation=?2",
-            nessa_local_database::rusqlite::params![first_payload, 1u64.to_be_bytes().as_slice()],
+            nessa_data::local::rusqlite::params![first_payload, 1u64.to_be_bytes().as_slice()],
         )
         .unwrap();
     cache
         .connection
         .execute(
             "UPDATE catalogue_entries SET payload=?1 WHERE creation=?2",
-            nessa_local_database::rusqlite::params![second_payload, 2u64.to_be_bytes().as_slice()],
+            nessa_data::local::rusqlite::params![second_payload, 2u64.to_be_bytes().as_slice()],
         )
         .unwrap();
     let scope = catalogue_scope();
@@ -667,7 +667,7 @@ fn offline_catalogue_bounds_identifier_lookahead_before_text_acquisition() {
     let pass = start(&mut cache, 1);
     CatalogueStore::apply_page(&mut cache, page(pass, vec![value(1, false)])).unwrap();
     // Add a malformed next row while retaining the first page's valid value.
-    cache.connection.execute("INSERT INTO catalogue_entries SELECT receiver,origin,stream,?1,?2,?2,0,payload FROM catalogue_entries",nessa_local_database::rusqlite::params!["x".repeat(super::rows::MAX_STORED_ID_BYTES+1),2u64.to_be_bytes().as_slice()]).unwrap();
+    cache.connection.execute("INSERT INTO catalogue_entries SELECT receiver,origin,stream,?1,?2,?2,0,payload FROM catalogue_entries",nessa_data::local::rusqlite::params!["x".repeat(super::rows::MAX_STORED_ID_BYTES+1),2u64.to_be_bytes().as_slice()]).unwrap();
     let scope = catalogue_scope();
     super::rows::IDENTIFIER_TEXT_READS.with(|count| count.set(0));
     super::catalogue_rows::PAYLOAD_READS.with(|count| count.set(0));

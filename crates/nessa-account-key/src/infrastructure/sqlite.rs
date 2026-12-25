@@ -5,10 +5,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use fs2::FileExt;
 use nessa_cloud_sealing::{Entropy, Halves};
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior,
 };
-use nessa_local_database::{open_encrypted, DatabaseKey, Schema};
+use nessa_data::local::{open_encrypted, DatabaseKey, Schema};
 use nessa_vault::application::Vault;
 use nessa_vault::domain::{EntryName, Failure as VaultFailure};
 use zeroize::Zeroizing;
@@ -160,7 +160,7 @@ impl KeptStore for EncryptedStore {
     }
 }
 
-fn known_key(row: &Row<'_>, at: usize) -> nessa_local_database::rusqlite::Result<KnownKey> {
+fn known_key(row: &Row<'_>, at: usize) -> nessa_data::local::rusqlite::Result<KnownKey> {
     Ok(KnownKey {
         version: row.get(at)?,
         halves: Halves {
@@ -261,7 +261,7 @@ fn list_name(key: SeenKey<'_>) -> ListName {
     [key.account, key.owner, key.key].map(str::to_owned)
 }
 
-fn list_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<(i64, KeySeen)> {
+fn list_row(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<(i64, KeySeen)> {
     Ok((
         row.get(2)?,
         KeySeen {

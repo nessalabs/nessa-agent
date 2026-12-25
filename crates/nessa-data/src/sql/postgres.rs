@@ -1,4 +1,4 @@
-use crate::{
+use super::{
     placeholders::numbered,
     value::{values, Value},
     Access, Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
@@ -6,7 +6,8 @@ use crate::{
 use bytes::{BufMut, BytesMut};
 use nessa_deployment::Fenced;
 use nessa_postgres::{
-    ensure_schema, BlockingDatabase, Fence, FenceCell, SchemaComponent, SchemaLayout,
+    ensure_fenced_schema, BlockingDatabase, Fence, FenceCell, SchemaComponent, SchemaLayout,
+    SchemaStep,
 };
 use std::{
     error::Error,
@@ -91,7 +92,11 @@ async fn opened(
 const READ_ONLY: &str = "a read-only handle does not write";
 
 impl PostgresEngine {
-    pub(crate) fn open(target: &PostgresTarget, schema: SqlSchema) -> Result<Self, SqlError> {
+    pub(crate) fn open(
+        target: &PostgresTarget,
+        schema: SqlSchema,
+        epoch: Epoch,
+    ) -> Result<Self, SqlError> {
         let engine = Self {
             database: target.database.clone(),
             schema: target.schema.clone(),
@@ -104,13 +109,27 @@ impl PostgresEngine {
         let component = component(schema)?;
         let pool = engine.database.pool().clone();
         let name = target.schema.clone();
-        engine.database.run(async move {
-            ensure_schema(&pool, &name, FENCE).await?;
-            ensure_schema(&pool, &name, component).await?;
-            Ok::<_, SqlError>(())
-        })??;
+        let fence = engine.fence.clone();
+        let steps = steps(schema)?;
+        admitted(engine.database.run(async move {
+            ensure_fenced_schema(&pool, &name, (FENCE, &fence), epoch, component, &steps).await
+        })??)?;
         Ok(engine)
     }
+}
+
+fn steps(schema: SqlSchema) -> Result<Vec<SchemaStep>, SqlError> {
+    schema
+        .steps
+        .iter()
+        .map(|step| {
+            Ok(SchemaStep {
+                from: i32::try_from(step.from)
+                    .map_err(|_| SqlError::Invalid("schema version too large".into()))?,
+                statements: step.postgres,
+            })
+        })
+        .collect()
 }
 
 fn component(schema: SqlSchema) -> Result<SchemaComponent, SqlError> {
@@ -222,7 +241,7 @@ impl Engine for PostgresEngine {
                 transaction.batch_execute(&search_path).await?;
                 if let Access::Fenced(epoch) = access {
                     let answer = fence.check(&transaction, epoch).await?;
-                    if !crate::fence_off() {
+                    if !super::fence_off() {
                         admitted(answer)?;
                     }
                 }
@@ -369,7 +388,7 @@ impl Tx for PostgresTx {
 
     fn query(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, SqlError> {
         if self.read_only {
-            crate::selects(sql)?;
+            super::selects(sql)?;
         }
         let params = values(params)?;
         let sql = numbered(sql);

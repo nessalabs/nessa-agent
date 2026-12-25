@@ -1,11 +1,10 @@
-use crate::{
+use super::{
     value::{values, Value},
     Access, Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
 };
+use crate::local::rusqlite::{self, types::Value as SqliteValue, Connection, TransactionBehavior};
+use crate::local::OpenError;
 use nessa_deployment::Fenced;
-use nessa_local_database::rusqlite::{
-    self, types::Value as SqliteValue, Connection, TransactionBehavior,
-};
 use std::{
     io,
     path::{Path, PathBuf},
@@ -17,28 +16,56 @@ const FENCE: &str = "CREATE TABLE IF NOT EXISTS nessa_store_fence(
     epoch INTEGER NOT NULL CHECK(epoch >= 0));
 INSERT INTO nessa_store_fence(singleton, epoch) VALUES(1, 0) ON CONFLICT DO NOTHING;";
 
+#[derive(Clone)]
+pub(crate) enum Key {
+    None,
+    #[cfg(feature = "encryption")]
+    Held(Arc<crate::local::DatabaseKey>),
+}
+
+impl Key {
+    fn unlock(&self, _connection: &Connection) -> Result<(), SqlError> {
+        match self {
+            Self::None => Ok(()),
+            #[cfg(feature = "encryption")]
+            Self::Held(key) => Ok(crate::local::unlock(_connection, key)?),
+        }
+    }
+
+    fn open(&self, path: &Path, schema: &crate::local::Schema) -> Result<Connection, SqlError> {
+        Ok(match self {
+            Self::None => crate::local::open(path, schema)?,
+            #[cfg(feature = "encryption")]
+            Self::Held(key) => crate::local::open_encrypted(path, schema, key)?,
+        })
+    }
+}
+
 pub(crate) struct SqliteEngine {
     connection: Mutex<Connection>,
     path: PathBuf,
     version: u32,
+    key: Key,
 }
 
 pub(crate) struct SqliteReader {
     path: PathBuf,
     version: u32,
+    key: Key,
 }
 
 const READ_ONLY: &str = "a read-only handle does not write";
 
 impl SqliteReader {
     pub(crate) fn new(path: &Path, schema: SqlSchema) -> Result<Self, SqlError> {
-        Ok(Self::at(path, schema.stated()?.version()))
+        Ok(Self::at(path, schema.stated()?.version(), Key::None))
     }
 
-    fn at(path: &Path, version: u32) -> Self {
+    fn at(path: &Path, version: u32, key: Key) -> Self {
         Self {
             path: path.to_path_buf(),
             version,
+            key,
         }
     }
 
@@ -69,10 +96,12 @@ impl SqliteReader {
             }
             Err(error) => return Err(SqlError::Unavailable(error.to_string())),
         };
-        Ok(Connection::open_with_flags(
+        let connection = Connection::open_with_flags(
             &path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
-        )?)
+        )?;
+        self.key.unlock(&connection)?;
+        Ok(connection)
     }
 
     fn opened(&self, transaction: &rusqlite::Transaction<'_>) -> Result<(), SqlError> {
@@ -117,20 +146,34 @@ impl Engine for SqliteReader {
     }
 
     fn reader(&self) -> Arc<dyn Engine> {
-        Arc::new(Self::at(&self.path, self.version))
+        Arc::new(Self::at(&self.path, self.version, self.key.clone()))
     }
 }
 
 impl SqliteEngine {
-    pub(crate) fn open(path: &Path, schema: SqlSchema) -> Result<Self, SqlError> {
-        let stated = schema.stated()?;
-        let connection = nessa_local_database::open(path, &stated).map_err(SqlError::Open)?;
+    pub(crate) fn open(
+        path: &Path,
+        schema: SqlSchema,
+        epoch: Epoch,
+        key: Key,
+    ) -> Result<Self, SqlError> {
+        let stated = schema.stated()?.with_validation(move |file| {
+            let held = fence_in(file)?;
+            if held.is_some_and(|held| epoch.against(held) == Fenced::Deposed) {
+                return Err(OpenError::Refused);
+            }
+            Ok(())
+        });
+        let connection = key.open(path, &stated)?;
         connection.execute_batch(FENCE)?;
-        Ok(Self {
+        let engine = Self {
             connection: Mutex::new(connection),
             path: path.to_path_buf(),
             version: stated.version(),
-        })
+            key,
+        };
+        engine.raise(epoch)?;
+        Ok(engine)
     }
 
     fn connection(&self) -> Result<MutexGuard<'_, Connection>, SqlError> {
@@ -140,30 +183,38 @@ impl SqliteEngine {
     }
 }
 
+fn fence_in(connection: &Connection) -> rusqlite::Result<Option<u64>> {
+    let fenced: i64 = connection.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'nessa_store_fence'",
+        [],
+        |row| row.get(0),
+    )?;
+    if fenced == 0 {
+        return Ok(None);
+    }
+    let held: i64 =
+        connection.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))?;
+    u64::try_from(held)
+        .map(Some)
+        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, held))
+}
+
 pub(crate) fn stored_fence(path: &Path) -> Result<u64, SqlError> {
     if !path.is_file() {
         return Ok(0);
     }
-    let read = || -> rusqlite::Result<i64> {
+    let read = || -> rusqlite::Result<Option<u64>> {
         let connection =
             Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-        let fenced: i64 = connection.query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'nessa_store_fence'",
-            [],
-            |row| row.get(0),
-        )?;
-        if fenced == 0 {
-            return Ok(0);
-        }
-        connection.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))
+        fence_in(&connection)
     };
-    let epoch = read().map_err(|error| match error.sqlite_error_code() {
+    let held = read().map_err(|error| match error.sqlite_error_code() {
         Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt) => {
-            SqlError::Open(nessa_local_database::OpenError::Unreadable(error))
+            SqlError::Open(OpenError::Unreadable(error))
         }
         _ => SqlError::from(error),
     })?;
-    u64::try_from(epoch).map_err(|_| SqlError::Conversion(format!("fence {epoch}")))
+    Ok(held.unwrap_or(0))
 }
 
 fn fence(transaction: &rusqlite::Transaction<'_>) -> Result<u64, SqlError> {
@@ -182,7 +233,7 @@ impl Engine for SqliteEngine {
         };
         let transaction = connection.transaction_with_behavior(behavior)?;
         if let Access::Fenced(epoch) = access {
-            if epoch.against(fence(&transaction)?) == Fenced::Deposed && !crate::fence_off() {
+            if epoch.against(fence(&transaction)?) == Fenced::Deposed && !super::fence_off() {
                 return Err(SqlError::Deposed);
             }
         }
@@ -211,7 +262,7 @@ impl Engine for SqliteEngine {
     }
 
     fn reader(&self) -> Arc<dyn Engine> {
-        Arc::new(SqliteReader::at(&self.path, self.version))
+        Arc::new(SqliteReader::at(&self.path, self.version, self.key.clone()))
     }
 }
 
@@ -243,7 +294,7 @@ impl Tx for SqliteTx<'_> {
 
     fn query(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, SqlError> {
         if self.1 {
-            crate::selects(sql)?;
+            super::selects(sql)?;
         }
         let params = bound(params)?;
         let mut statement = self.0.prepare(sql)?;

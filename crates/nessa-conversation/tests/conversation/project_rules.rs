@@ -3899,7 +3899,7 @@ async fn spec_sessarea_026_a_question_refused_after_it_was_saved_may_have_been_a
         )
     };
     let store = h._dir.path().join("conversations/metadata.sqlite3");
-    let store = nessa_local_database::rusqlite::Connection::open(store).unwrap();
+    let store = nessa_data::local::rusqlite::Connection::open(store).unwrap();
     store
         .execute_batch(&format!(
             "CREATE TRIGGER deleted_meanwhile AFTER INSERT ON project_rule_questions BEGIN

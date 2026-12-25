@@ -21,8 +21,8 @@ use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES};
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::rusqlite::{params, Connection, StatementStatus};
-use nessa_local_database::{OpenError, Schema};
+use nessa_data::local::rusqlite::{params, Connection, StatementStatus};
+use nessa_data::local::{OpenError, Schema};
 use nessa_session_view::domain::conversation_catalogue_schema;
 use nessa_session_view::domain::{
     conversation_catalogue_stream, ConversationApprovalMode, ConversationModelId,
@@ -242,11 +242,11 @@ fn an_alpha_v1_database_is_refused_without_migrating_its_rows() {
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("metadata.sqlite3");
-    let old = nessa_local_database::Schema::new(
+    let old = nessa_data::local::Schema::new(
         "CREATE TABLE conversations (id TEXT PRIMARY KEY NOT NULL) STRICT;\nPRAGMA user_version = 1;",
     )
     .unwrap();
-    let connection = nessa_local_database::open(&path, &old).unwrap();
+    let connection = nessa_data::local::open(&path, &old).unwrap();
     connection
         .execute("INSERT INTO conversations (id) VALUES ('old-chat')", [])
         .unwrap();
@@ -265,10 +265,10 @@ fn an_alpha_v2_database_is_refused_without_erasing_ownership() {
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("metadata.sqlite3");
-    let old = nessa_local_database::Schema::new(
+    let old = nessa_data::local::Schema::new(
         "CREATE TABLE conversations (id TEXT PRIMARY KEY NOT NULL) STRICT;\nPRAGMA user_version = 2;",
     ).unwrap();
-    let connection = nessa_local_database::open(&path, &old).unwrap();
+    let connection = nessa_data::local::open(&path, &old).unwrap();
     connection
         .execute("INSERT INTO conversations (id) VALUES ('retained')", [])
         .unwrap();
@@ -1240,7 +1240,7 @@ fn a_file_that_is_not_a_database_is_refused_as_unreadable() {
     assert!(matches!(
         LocalConversationStore::open(&path),
         Err(crate::infrastructure::ConversationStoreOpenError::Metadata(
-            nessa_local_database::OpenError::Unreadable(_)
+            nessa_data::local::OpenError::Unreadable(_)
         ))
     ));
 }
@@ -3229,11 +3229,11 @@ fn a_version_4_database_is_refused_without_erasing_its_grants() {
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("metadata.sqlite3");
-    let old = nessa_local_database::Schema::new(
+    let old = nessa_data::local::Schema::new(
         "CREATE TABLE read_grants (receiver_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role = 'read')) STRICT;\nPRAGMA user_version = 4;",
     )
     .unwrap();
-    let connection = nessa_local_database::open(&path, &old).unwrap();
+    let connection = nessa_data::local::open(&path, &old).unwrap();
     connection
         .execute(
             "INSERT INTO read_grants (receiver_id, role) VALUES ('phone', 'read')",
@@ -3255,7 +3255,7 @@ fn a_version_5_database_is_refused_without_erasing_its_grants() {
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("metadata.sqlite3");
-    let old = nessa_local_database::Schema::new(
+    let old = nessa_data::local::Schema::new(
         "CREATE TABLE share_grants (
             receiver_id TEXT NOT NULL,
             role TEXT NOT NULL CHECK (role IN ('read', 'comment', 'drive'))
@@ -3263,7 +3263,7 @@ fn a_version_5_database_is_refused_without_erasing_its_grants() {
          PRAGMA user_version = 5;",
     )
     .unwrap();
-    let connection = nessa_local_database::open(&path, &old).unwrap();
+    let connection = nessa_data::local::open(&path, &old).unwrap();
     connection
         .execute(
             "INSERT INTO share_grants (receiver_id, role) VALUES ('phone', 'drive')",

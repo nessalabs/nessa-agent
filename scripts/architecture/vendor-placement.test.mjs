@@ -16,7 +16,7 @@ import {
 const fixture = (name) =>
   readFileSync(new URL(`./fixtures/vendor-placement/${name}`, import.meta.url), "utf8")
 
-const ADAPTERS = ["crates/nessa-local-database"]
+const ADAPTERS = ["crates/nessa-data"]
 const rules = (path, name) =>
   vendorPlacementViolations(path, fixture(name), ADAPTERS).map((v) => v.rule)
 const root = fileURLToPath(new URL("../..", import.meta.url))
@@ -50,7 +50,7 @@ test("adapter paths, adapter crates and composition may name vendor crates", () 
     "crates/nessa-x/src/infrastructure/store.rs",
     "crates/nessa-x/src/infrastructure.rs",
     "crates/nessa-x/src/adapters/postgres/pool.rs",
-    "crates/nessa-local-database/src/lib.rs",
+    "crates/nessa-data/src/local/mod.rs",
     "crates/nessa-server/src/composition/stores/mod.rs",
   ]) {
     assert.equal(adapterPath(path, ADAPTERS), true, path)
@@ -161,7 +161,7 @@ test("a vendor crate renamed in a manifest is refused outside adapter crates", (
     [5, 6],
   )
   assert.deepEqual(
-    cargoRenameViolations("crates/nessa-local-database/Cargo.toml", manifest, ADAPTERS),
+    cargoRenameViolations("crates/nessa-data/Cargo.toml", manifest, ADAPTERS),
     [],
   )
   assert.match(
@@ -190,7 +190,7 @@ test("a crate is an adapter crate when its own manifest says so", () => {
 
 test("the repository's adapter crates are declared in their manifests", async () => {
   const { crateManifests } = await import("./logical-gateway.mjs")
-  assert.ok(adapterCrates(crateManifests(root)).includes("crates/nessa-local-database"))
+  assert.ok(adapterCrates(crateManifests(root)).includes("crates/nessa-data"))
 })
 
 test("an allowlist file may only lose entries", () => {

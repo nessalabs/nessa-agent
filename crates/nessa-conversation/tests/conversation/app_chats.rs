@@ -1105,7 +1105,7 @@ async fn spec_appchats_003_a_steered_turn_continued_after_a_usage_limit_stays_st
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("scheduled-chat-messages.sqlite3");
     let store = crate::infrastructure::LocalScheduledMessages::open(&path).unwrap();
-    nessa_local_database::rusqlite::Connection::open(&path)
+    nessa_data::local::rusqlite::Connection::open(&path)
         .unwrap()
         .execute(
             "INSERT INTO preference (id, enabled, revision, settled) VALUES (1, 1, 1, 1)",

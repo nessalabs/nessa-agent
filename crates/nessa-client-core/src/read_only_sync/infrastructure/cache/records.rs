@@ -8,7 +8,7 @@ use crate::read_only_sync::{
 };
 use nessa_agent_ports::agent_execution::sessions::{CommittedStatus, StorageError};
 use nessa_auth::application::ports::Clock;
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{Connection, TransactionBehavior},
     OpenError, Schema,
 };
@@ -196,7 +196,7 @@ impl ReadOnlyCache {
         policy: CachePolicy,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, CacheError> {
-        Self::open_with(path, policy, clock, nessa_local_database::open)
+        Self::open_with(path, policy, clock, nessa_data::local::open)
     }
 
     #[cfg(feature = "joined-record-pilot")]
@@ -205,7 +205,7 @@ impl ReadOnlyCache {
         policy: CachePolicy,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, CacheError> {
-        Self::open_with(path, policy, clock, nessa_local_database::open_current)
+        Self::open_with(path, policy, clock, nessa_data::local::open_current)
     }
 
     fn open_with(
@@ -777,7 +777,9 @@ fn open_error(error: OpenError) -> CacheError {
         | OpenError::Upgrade { cause: error, .. }
         | OpenError::ConfigurationAfterCommit { cause: error, .. } => rows::database_error(error),
         OpenError::UnversionedSchema => CacheError::InvalidPolicy,
-        OpenError::Directory(_) | OpenError::File(_) => CacheError::Unavailable,
+        OpenError::Directory(_) | OpenError::File(_) | OpenError::Refused => {
+            CacheError::Unavailable
+        }
     }
 }
 

@@ -1,5 +1,5 @@
-use crate::{DeploymentRole, Pool, PostgresError};
-use nessa_deployment::{CellId, DeploymentId};
+use crate::{DeploymentRole, Fence, Pool, PostgresError};
+use nessa_deployment::{CellId, DeploymentId, Epoch, Fenced};
 use sha2::{Digest, Sha256};
 
 #[derive(Clone, Copy, Debug)]
@@ -7,6 +7,12 @@ pub struct SchemaComponent {
     pub name: &'static str,
     pub version: i32,
     pub create: &'static str,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SchemaStep {
+    pub from: i32,
+    pub statements: &'static str,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -85,23 +91,50 @@ pub async fn ensure_schema(
     schema: &str,
     component: SchemaComponent,
 ) -> Result<(), PostgresError> {
+    let create = prepared(pool, schema).await?;
+    let mut client = pool.get().await?;
+    let transaction = client.transaction().await?;
+    ensure_in(&transaction, schema, component, &[], create).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+pub async fn ensure_fenced_schema(
+    pool: &Pool,
+    schema: &str,
+    (table, fence): (SchemaComponent, &Fence),
+    epoch: Epoch,
+    component: SchemaComponent,
+    steps: &[SchemaStep],
+) -> Result<Fenced, PostgresError> {
+    let create = prepared(pool, schema).await?;
+    let mut client = pool.get().await?;
+    let transaction = client.transaction().await?;
+    ensure_in(&transaction, schema, table, &[], create).await?;
+    transaction
+        .batch_execute(&format!("SET LOCAL search_path TO \"{schema}\""))
+        .await?;
+    if fence.raise(&transaction, epoch).await? == Fenced::Deposed {
+        return Ok(Fenced::Deposed);
+    }
+    ensure_in(&transaction, schema, component, steps, false).await?;
+    transaction.commit().await?;
+    Ok(Fenced::Holds)
+}
+
+async fn prepared(pool: &Pool, schema: &str) -> Result<bool, PostgresError> {
     if !valid_identifier(schema) {
         return Err(PostgresError::Invalid(format!("schema name {schema:?}")));
     }
     let lock = format!("nessa-schema:{schema}");
     let locked = "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))";
-    let create = match pool.role() {
-        None => true,
+    match pool.role() {
+        None => Ok(true),
         Some(role) => {
             assign_schema(pool, role, schema, locked, &lock).await?;
-            false
+            Ok(false)
         }
-    };
-    let mut client = pool.get().await?;
-    let transaction = client.transaction().await?;
-    ensure_in(&transaction, schema, component, create).await?;
-    transaction.commit().await?;
-    Ok(())
+    }
 }
 
 pub(crate) const VERSIONS: &str = "nessa_schema_versions";
@@ -138,6 +171,7 @@ pub(crate) async fn ensure_in(
     transaction: &tokio_postgres::Transaction<'_>,
     schema: &str,
     component: SchemaComponent,
+    steps: &[SchemaStep],
     create: bool,
 ) -> Result<(), PostgresError> {
     lock(transaction, schema).await?;
@@ -168,6 +202,9 @@ pub(crate) async fn ensure_in(
     };
     match found {
         Some(_) if standing.matches() => {}
+        Some(found) if steps.iter().any(|step| step.from == found) => {
+            upgrade(transaction, schema, component, steps, found).await?;
+        }
         Some(found) => {
             return Err(PostgresError::SchemaMismatch {
                 schema: schema.into(),
@@ -197,6 +234,48 @@ pub(crate) async fn ensure_in(
                 .await?;
         }
     }
+    Ok(())
+}
+
+async fn upgrade(
+    transaction: &tokio_postgres::Transaction<'_>,
+    schema: &str,
+    component: SchemaComponent,
+    steps: &[SchemaStep],
+    found: i32,
+) -> Result<(), PostgresError> {
+    transaction
+        .batch_execute(&format!("SET LOCAL search_path TO \"{schema}\""))
+        .await?;
+    let mut reached = found;
+    for step in steps.iter().skip_while(|step| step.from != found) {
+        if step.from != reached {
+            break;
+        }
+        transaction
+            .batch_execute(
+                &step
+                    .statements
+                    .replace("{schema}", &format!("\"{schema}\"")),
+            )
+            .await
+            .map_err(|error| PostgresError::from_step(schema, component.name, step.from, error))?;
+        reached += 1;
+    }
+    if reached != component.version {
+        return Err(PostgresError::SchemaMismatch {
+            schema: schema.into(),
+            component: component.name,
+            found,
+            expected: component.version,
+        });
+    }
+    transaction
+        .execute(
+            &format!("UPDATE \"{schema}\".{VERSIONS} SET version=$2 WHERE component=$1"),
+            &[&component.name, &component.version],
+        )
+        .await?;
     Ok(())
 }
 

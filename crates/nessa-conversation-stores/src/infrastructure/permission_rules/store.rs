@@ -1,7 +1,7 @@
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
-use nessa_local_database::rusqlite::{params, OptionalExtension};
-use nessa_local_database::{rusqlite, OpenError, Schema};
+use nessa_data::local::rusqlite::{params, OptionalExtension};
+use nessa_data::local::{rusqlite, OpenError, Schema};
 use std::path::Path;
 
 use crate::application::StoredPermissionRule;
@@ -132,7 +132,7 @@ struct AuditWrite<'a> {
 impl RuleStore {
     pub(super) fn open(path: &Path) -> Result<Self, OpenError> {
         let schema = Schema::new(DEFINITION)?;
-        let connection = nessa_local_database::open(path, &schema)?;
+        let connection = nessa_data::local::open(path, &schema)?;
         Ok(Self {
             connection,
             #[cfg(any(test, feature = "test-support"))]

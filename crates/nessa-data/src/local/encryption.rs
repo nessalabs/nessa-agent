@@ -23,6 +23,10 @@ impl DatabaseKey {
         value
     }
 }
+pub(crate) fn unlock(db: &Connection, key: &DatabaseKey) -> Result<(), OpenError> {
+    apply_key(db, key.raw().as_str())
+}
+
 pub(super) fn apply_key(db: &Connection, raw: &str) -> Result<(), OpenError> {
     // The raw key is constructed from bytes only; never enable SQL tracing here.
     db.pragma_update(None, "key", raw)?;

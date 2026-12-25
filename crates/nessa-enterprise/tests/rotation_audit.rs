@@ -2,6 +2,7 @@ mod common;
 
 use common::TestClock;
 use nessa_auth::domain::pairing::DeviceKey;
+use nessa_data::{PostgresTarget, SqlStore};
 use nessa_deployment_core::Epoch;
 use nessa_deployment_core::Initiator;
 use nessa_enterprise::application::{operator_of, AuditAppended, AuthorityAudit};
@@ -14,7 +15,6 @@ use nessa_enterprise::infrastructure::memory::MemoryAuthority;
 use nessa_enterprise::infrastructure::sql::{
     decode_authority_audit, encode_authority_audit, SqlEnterpriseStore, SCHEMA,
 };
-use nessa_sql::{PostgresTarget, SqlStore};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 

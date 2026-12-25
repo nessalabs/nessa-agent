@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Transaction};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
@@ -364,7 +364,7 @@ fn change_life(
 }
 
 fn all<Row>(
-    rows: impl Iterator<Item = nessa_local_database::rusqlite::Result<Result<Row, StoreProblem>>>,
+    rows: impl Iterator<Item = nessa_data::local::rusqlite::Result<Result<Row, StoreProblem>>>,
 ) -> Result<Vec<Row>, StoreProblem> {
     rows.map(|row| row.map_err(unavailable)?).collect()
 }

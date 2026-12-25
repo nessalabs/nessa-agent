@@ -58,10 +58,10 @@ use nessa_auth::domain::{
     AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId, MAX_IDENTIFIER_BYTES,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     params, Connection, Error, OptionalExtension, Row, TransactionBehavior,
 };
-use nessa_local_database::{rusqlite, OpenError, Schema};
+use nessa_data::local::{rusqlite, OpenError, Schema};
 use nessa_session_view::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
     ConversationModelId, ConversationPreview, ConversationSummary, ConversationTitle,
@@ -261,7 +261,7 @@ impl LocalConversationStore {
                 cause,
             }
         })?;
-        let connection = nessa_local_database::open(path, &schema()?)?;
+        let connection = nessa_data::local::open(path, &schema()?)?;
         grant_database::attach(&connection, &grant_path).map_err(|cause| {
             ConversationStoreOpenError::Grants {
                 path: grant_path.clone(),

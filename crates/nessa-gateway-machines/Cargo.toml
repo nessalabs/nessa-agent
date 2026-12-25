@@ -20,7 +20,7 @@ nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-compute = { path = "../nessa-compute" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
-nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-data = { path = "../nessa-data", features = ["encryption"] }
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-login-shell = { path = "../nessa-login-shell" }
 nessa-processes = { path = "../nessa-processes" }

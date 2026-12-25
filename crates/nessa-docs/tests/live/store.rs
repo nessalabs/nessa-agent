@@ -14,13 +14,13 @@ use nessa_artifacts::infrastructure::{
     RecordsFault, SqlArtifactRecords, SCHEMA,
 };
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_data::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 use nessa_docs::application::{DocVersions, LiveDocs, NewVersion, VersionRefusal};
 use nessa_docs::domain::{Author, DocId, DocRefusal, NoRoom, ThreadId};
 use nessa_docs::infrastructure::ArtifactVersions;
 use nessa_docs::stand_ins::MemoryVersions;
 use nessa_docs_core::version_ledger::VersionBy;
 use nessa_docs_core::version_timer::VERSION_AFTER_MS;
-use nessa_sql::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 use std::sync::Arc;
 
 struct Shelf {
