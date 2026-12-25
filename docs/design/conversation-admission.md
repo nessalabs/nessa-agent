@@ -174,12 +174,12 @@ pruning or deletion of handed or settled evidence.
 `ExecutionRequest` still contains the caller's context estimate and output
 reservation because they are part of stable retry identity. The server currently
 constructs its conservative full-context reservation from
-`Agent::capabilities().limits()`. To keep that construction available before
+`agent.about().model_limits()`. To keep that construction available before
 open, `AgentProvider` gains one read-only accessor for the
 `EffectiveCapabilities` it already constructs and retains. Claude, Codex, and
 Opencode providers already hold this exact value beside their configuration and
 clone it into `ProviderSession` during `open`; no second policy value or gateway
-capability source is introduced. `Agent::capabilities` reads the retained
+capability source is introduced. `About::model_limits` reads the retained
 configured value. Attachment verifies that the opened session reports the same
 value before enabling dispatch.
 
@@ -397,7 +397,7 @@ The other-mode row applies its preset only once the agent is idle. Attachment
 starts the queue runner before the attachment join returns. Until that runner
 observes an empty queue, `running` stays set.
 `ConversationService::set_approval_mode` then refuses `turnRunning`.
-`Agent::set_approval_mode` returns `Busy` from `apply_approval_mode` before it
+`Settings::set_approval_mode` returns `Busy` from `apply_approval_mode` before it
 asks the provider, so a test parked on the provider's mode-started signal does
 not wake. The other-mode test and the enqueue test wait
 until `state().unfinished()` is empty first. The enqueue test fails if that wait ends
@@ -412,7 +412,7 @@ admission before it stops anything.
 
 | When | Stop | Message | Test |
 | --- | --- | --- | --- |
-| Attachment has joined, and the runner it started has not yet observed an empty queue | Has not begun | The other-mode case applies its preset only after the agent is idle. While `running` is still set, the service's mode change is the turn-running refusal. `Agent::set_approval_mode` returns `Busy` from `apply_approval_mode` before the provider | `a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed` and `a_desktop_stop_waits_for_a_message_waiting_in_the_enqueue` wait until `state().unfinished()` is empty. The enqueue test fails if the wait ends before the provider is asked. `a_mode_change_after_a_turn_is_running_is_audited_and_refused` is the turn-running refusal |
+| Attachment has joined, and the runner it started has not yet observed an empty queue | Has not begun | The other-mode case applies its preset only after the agent is idle. While `running` is still set, the service's mode change is the turn-running refusal. `Settings::set_approval_mode` returns `Busy` from `apply_approval_mode` before the provider | `a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed` and `a_desktop_stop_waits_for_a_message_waiting_in_the_enqueue` wait until `state().unfinished()` is empty. The enqueue test fails if the wait ends before the provider is asked. `a_mode_change_after_a_turn_is_running_is_audited_and_refused` is the turn-running refusal |
 | A send arrives while a stop is closing the agent | Marked before it, its apps ended; reads answer | Refused as closed, before the mode is verified and with nothing recorded (an app's message is recorded refused `mcp_cancelled`, row M10 of `mcp-app-calls.md`); the next send after the release opens the conversation again. A retry of a message the agent already has is answered with its own delivery | `a_send_during_a_desktop_stop_is_refused_and_the_next_opens_again`, `an_owner_marked_as_stopping_is_handed_no_message`, `a_retry_of_a_message_the_stopping_owner_has_recovers_its_delivery`, `a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed` |
 | A person’s close holds the lock; the real submission future is polled into the FIFO queue before the stop starts; the submission then replaces the owner | Marks and stops the owner live when it takes the lock | Settles on that owner | `a_desktop_stop_stops_the_owner_live_when_it_takes_the_lock` |
 | A retained lock reference or an unpolled owned-lock future exists while the close holds the lock; stop is polled first | The stop can acquire before the unpolled future: reference counts do not establish FIFO admission | Row 2 bounds and asserts inherited cooperative-budget exhaustion, then must poll the actual submission task without a cooperative yield while the close holds the lock; a pending poll with its lock reference establishes that wait | `an_unpolled_lock_future_does_not_establish_waiter_order`; row 2’s controlled poll in `a_desktop_stop_stops_the_owner_live_when_it_takes_the_lock` |

@@ -14,15 +14,17 @@ use std::sync::Arc;
 /// A check attached with [`Self::with_after_save`] is not part of that
 /// identity. [`Agent::steer`](crate::handles::Agent::steer)
 /// calls it after the input is durable and before the turn is injected into
-/// the provider or queued for a later boundary. Dropping the submitter
-/// without that call drops the check. [`Agent::send`](crate::handles::Agent::send)
+/// the provider or queued for a later boundary. When the agent cannot take a
+/// message into a turn that runs, `steer` queues the message and does not call
+/// it. Dropping the submitter without that call drops the check. [`Agent::send`](crate::handles::Agent::send)
 /// does not call it.
 ///
 /// A notice attached with [`Self::when_admitted`] is not part of that
 /// identity either. A fresh queue admission calls it once, while the
 /// scheduler lock is still held, before the runner is started. A recovered
 /// retry does not call it. [`Agent::steer`](crate::handles::Agent::steer)
-/// does not call it.
+/// calls it only when it queues the message because the agent cannot take one
+/// into a turn that runs.
 #[derive(Clone)]
 pub struct Submitter {
     /// Caller attribution verified by the host. Audit, scheduling and queue
@@ -36,8 +38,9 @@ pub struct Submitter {
     /// with [`Self::with_host_facts`].
     pub host_facts: Option<HostTurnFacts>,
     /// Host check run by [`Agent::steer`](crate::handles::Agent::steer)
-    /// after the save and before injection. Absent for a turn the host does
-    /// not re-check. Not compared on retry.
+    /// after the save and before injection, when the agent can take a message
+    /// into a turn that runs. Absent for a turn the host does not re-check.
+    /// Not compared on retry.
     pub(crate) after_save: Option<Arc<dyn AfterSaveCheck>>,
     /// The approval mode the turn must run at, checked at admission against
     /// the mode the agent would run it at. Not compared on retry.
