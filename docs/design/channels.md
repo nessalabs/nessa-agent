@@ -142,7 +142,10 @@ channel keeps); after it, the chat's own row is in the same place. A search
 lists only what it finds, so it leaves the row out.
 
 The coordinator is told its job (`StyleRole::job`) in Nessa's own launch
-prompt as `nessa/role`, after the channel's notes and before the style. The
+prompt as `nessa/role`, after the channel's notes and before the style. It
+answers what this chat, the channel's notes and files, or its own knowledge
+answers; it continues the thread that already has the work, and starts one only
+for new work, which it does not do itself. The
 job text is pinned with the role and style when the conversation is created
 (`conversation_reply_styles.job`) and read back as kept, never re-derived:
 switching the coordinator, rewording the job later, or upgrading a file whose

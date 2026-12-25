@@ -72,3 +72,17 @@ fn custom_text_is_trimmed_and_bounded() {
     );
     assert_eq!(StyleRole::parse("owner"), None);
 }
+
+#[test]
+fn a_coordinator_answers_itself_continues_a_thread_or_starts_one() {
+    let job = StyleRole::Coordinator.job().unwrap();
+    for rule in [
+        "answer yourself, and start no thread",
+        "continue that thread with send_message",
+        "do not do it yourself: start a thread with create_thread",
+        "Give it the person's own words, quoted exactly",
+        "Only in a turn the person started can you start, message, check or close threads",
+    ] {
+        assert!(job.contains(rule), "missing: {rule}");
+    }
+}
