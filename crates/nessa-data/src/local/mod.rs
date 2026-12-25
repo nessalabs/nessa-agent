@@ -61,13 +61,14 @@ use std::{borrow::Cow, fmt, io, path::Path, sync::Arc};
 
 pub use rusqlite;
 
-type Validate = dyn Fn(&Connection) -> Result<(), OpenError> + Send + Sync;
+type SchemaValidation = fn(&Connection) -> Result<(), OpenError>;
+type Admit = dyn Fn(&Connection) -> Result<(), OpenError> + Send + Sync;
 
 #[derive(Clone)]
-struct SchemaValidation(Arc<Validate>);
-impl fmt::Debug for SchemaValidation {
+struct Admission(Arc<Admit>);
+impl fmt::Debug for Admission {
     fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
-        output.write_str("SchemaValidation")
+        output.write_str("Admission")
     }
 }
 
@@ -78,6 +79,7 @@ pub struct Schema {
     definition: &'static str,
     upgrades: Cow<'static, [Upgrade]>,
     validate: Option<SchemaValidation>,
+    admit: Option<Admission>,
 }
 impl Schema {
     /// `definition` holds the statements that create every table and index,
@@ -89,6 +91,7 @@ impl Schema {
             definition,
             upgrades: Cow::Borrowed(&[]),
             validate: None,
+            admit: None,
         })
     }
     /// The steps that bring an older file to this version, oldest first. Each
@@ -115,12 +118,24 @@ impl Schema {
     /// Validate the resulting current shape inside the opening transaction,
     /// before schema commit or persistent journal configuration. The callback
     /// runs for fresh, current and successfully upgraded schemas.
-    pub fn with_validation(
-        mut self,
-        validate: impl Fn(&Connection) -> Result<(), OpenError> + Send + Sync + 'static,
-    ) -> Self {
-        self.validate = Some(SchemaValidation(Arc::new(validate)));
+    pub fn with_validation(mut self, validate: fn(&Connection) -> Result<(), OpenError>) -> Self {
+        self.validate = Some(validate);
         self
+    }
+
+    pub(crate) fn with_admission(
+        mut self,
+        admit: impl Fn(&Connection) -> Result<(), OpenError> + Send + Sync + 'static,
+    ) -> Self {
+        self.admit = Some(Admission(Arc::new(admit)));
+        self
+    }
+
+    fn admit(&self, connection: &Connection) -> Result<(), OpenError> {
+        match &self.admit {
+            Some(Admission(admit)) => admit(connection),
+            None => Ok(()),
+        }
     }
 
     /// The version the definition states.
@@ -201,7 +216,7 @@ pub enum OpenError {
     /// had. `cause` is SQLite's own: a busy or I/O failure can clear, and a
     /// file the step cannot apply to (a table already there) cannot.
     Upgrade { from: u32, cause: rusqlite::Error },
-    /// The opener's own validation turned this caller away, not the file.
+    /// The store turned this opener away, not the file.
     Refused,
     /// A definition that does not state one version above 0, which could not
     /// be told from an empty file, or upgrades that do not step one version
@@ -366,7 +381,7 @@ fn open_with_policy(
         if problem != "ok" {
             return Err(OpenError::Damaged(problem));
         }
-        if let Some(SchemaValidation(validate)) = &schema.validate {
+        if let Some(validate) = schema.validate {
             validate(&transaction)?;
         }
         transaction.commit()?;
@@ -393,11 +408,12 @@ fn open_with_policy(
         if problem != "ok" {
             return Err(OpenError::Damaged(problem));
         }
+        schema.admit(&transaction)?;
         if upgrades.is_empty() {
-            if let Some(SchemaValidation(validate)) = &schema.validate {
+            if let Some(validate) = schema.validate {
                 validate(&transaction)?;
             }
-            drop(transaction);
+            transaction.commit()?;
             connection.pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))?;
             return Ok(connection);
         }
@@ -421,7 +437,7 @@ fn open_with_policy(
                 });
             }
         }
-        if let Some(SchemaValidation(validate)) = &schema.validate {
+        if let Some(validate) = schema.validate {
             validate(&transaction)?;
         }
         transaction.commit()?;
@@ -435,6 +451,7 @@ fn open_with_policy(
     }
     // The definition sets its own version, inside the same transaction, and
     // what it set is what it said it would.
+    schema.admit(&transaction)?;
     transaction.execute_batch(schema.definition)?;
     let applied: i64 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if applied != i64::from(schema.version) {
@@ -443,7 +460,7 @@ fn open_with_policy(
             expected: schema.version,
         });
     }
-    if let Some(SchemaValidation(validate)) = &schema.validate {
+    if let Some(validate) = schema.validate {
         validate(&transaction)?;
     }
     transaction.commit()?;

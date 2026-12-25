@@ -154,8 +154,8 @@ kept in `installed_trust_lowered` until that is recorded
 (`spec_plugin_005_a_version_5_stores_team_installs_without_a_source_become_local`).
 
 A store on `SqlStore` carries its steps in `SqlSchema::steps`, each written for
-SQLite and for Postgres. The check that the opener is not deposed runs in the
-transaction that upgrades, so an older leader changes nothing
+SQLite and for Postgres. The transaction that upgrades
+raises the fence first, so an older leader changes nothing
 ([data crate](../../../design/features/gateway/data-crate.md), DATA-002).
 
 | Row | Found | Result | Test |

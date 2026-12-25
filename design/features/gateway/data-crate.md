@@ -15,11 +15,11 @@ feature.
 
 - **DATA-001**: A program that asks for no Postgres builds none of it, and the stored files, their versions and their fences are the ones the two earlier crates made.
   Required scenarios: client-builds-no-postgres
-- **DATA-002**: A store at a version one of its schema's steps starts from is brought to the current version, keeping its rows, in one transaction with the check that the opener is not deposed. A deposed opener or a failed step leaves the store at its version, readable by the build that made it. After an upgrade an earlier leader's write is refused, and an earlier build's reader and opener answer that the version is not theirs.
+- **DATA-002**: A store at a version one of its schema's steps starts from is brought to the current version, keeping its rows, in one transaction that first raises the fence to the opener's epoch. A deposed opener or a failed step leaves the store at its version, readable by the build that made it. After an upgrade an earlier leader's write is refused, and an earlier build's reader and opener answer that the version is not theirs.
   Required scenarios: sqlite-store-is-brought-forward-and-fenced, postgres-store-is-brought-forward-and-fenced
 - **DATA-003**: Steps that do not go one version at a time up to the schema's own are refused before a file is made.
   Required scenarios: steps-that-fall-short-are-refused-before-a-file-is-made
-- **DATA-004**: An encrypted store converts a plain file once, bringing it forward on the way, and afterwards opens and reads only with its key. A deposed opener converts nothing.
+- **DATA-004**: An encrypted store converts a plain file once, bringing it forward on the way, and afterwards opens and reads only with its key. A deposed opener converts nothing, and a plain handle an earlier leader still holds is refused, so no write is lost between the copy and the exchange.
   Required scenarios: encrypted-store-converts-a-plain-older-file
 
 ## State and order
@@ -28,14 +28,15 @@ feature.
 | --- | --- | --- |
 | Nothing | any | Created at the current version, fence raised |
 | Current version | fence at or below its epoch | Opened, fence raised |
+| Current version | deposed | `Deposed`, nothing changed |
 | Older, a step starts there | fence at or below its epoch | Every step, then opened, fence raised |
 | Older, a step starts there | deposed | `Deposed`, nothing changed |
 | Older, a step fails | fence at or below its epoch | `Upgrade` naming the step, nothing changed |
 | Older, no step starts there, or newer | any | Refused as another version, nothing changed |
 
-On Postgres the fence is raised in the same transaction, before the first step.
-A writer holds the fence row for its whole transaction, so an upgrade waits for
-the last write of the earlier leader and refuses the next one.
+On both engines the version is looked at first, then the fence is raised, then
+the steps run, all in one transaction. A write takes the same lock, so an upgrade
+waits for the last write of the earlier leader and refuses the next one.
 
 ## Plan
 

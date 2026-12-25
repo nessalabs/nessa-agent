@@ -2079,7 +2079,7 @@ lifecycle ownership, and semantic DTO relationships still require compilation
 and review.
 
 `scripts/check-runtime-dependencies.mjs` separately follows Cargo's resolved
-package IDs from the server, SDK, auth, local-storage, local-database, images, and MCP packages.
+package IDs from the server, SDK, auth, local-storage, data, images, and MCP packages.
 It rejects reachable Tauri desktop-framework packages under the default and
 all-feature workspace configurations, including renamed and transitive edges,
 while allowing the unrelated desktop application graph. Cargo metadata includes
@@ -3269,7 +3269,7 @@ vocabulary: domain identities/order, application catch-up and ports, and
 infrastructure adapters for the existing `GithubConnections` token owner,
 HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
-success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-data::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
+success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa_data::local::open_encrypted` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
 `nessa-gateway-work/src/github/standing.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition

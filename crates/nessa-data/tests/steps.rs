@@ -3,7 +3,7 @@ use nessa_data::{
     params, BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlError, SqlReader, SqlSchema,
     SqlStep, SqlStore,
 };
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 const FIRST: SqlSchema = SqlSchema {
     name: "step_items",
@@ -23,15 +23,21 @@ PRAGMA user_version = 2;",
 const THIRD: SqlSchema = SqlSchema {
     name: "step_items",
     sqlite: "PRAGMA user_version = 3;
-CREATE TABLE items(id TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 5, note TEXT);",
-    postgres: "CREATE TABLE items(id text PRIMARY KEY, n bigint NOT NULL DEFAULT 5, note text);",
+CREATE TABLE items(id TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 5, note TEXT);
+CREATE TABLE seen(epoch INTEGER NOT NULL);",
+    postgres: "CREATE TABLE items(id text PRIMARY KEY, n bigint NOT NULL DEFAULT 5, note text);
+CREATE TABLE seen(epoch bigint NOT NULL);",
     steps: &[
         TO_SECOND,
         SqlStep {
             from: 2,
             sqlite: "ALTER TABLE items ADD COLUMN note TEXT;
+CREATE TABLE seen(epoch INTEGER NOT NULL);
+INSERT INTO seen SELECT epoch FROM nessa_store_fence;
 PRAGMA user_version = 3;",
-            postgres: "ALTER TABLE items ADD COLUMN note text;",
+            postgres: "ALTER TABLE items ADD COLUMN note text;
+CREATE TABLE seen(epoch bigint NOT NULL);
+INSERT INTO seen SELECT epoch FROM nessa_store_fence;",
         },
     ],
 };
@@ -53,7 +59,7 @@ fn epoch(value: u64) -> Epoch {
     Epoch::new(value).unwrap()
 }
 
-type Open<'a> = dyn Fn(SqlSchema, u64) -> Result<SqlStore, SqlError> + 'a;
+type Open<'a> = dyn Fn(SqlSchema, u64) -> Result<SqlStore, SqlError> + Sync + 'a;
 type Read<'a> = dyn Fn(SqlSchema) -> SqlReader + 'a;
 
 fn ids(store: &SqlStore) -> Vec<String> {
@@ -82,7 +88,9 @@ fn suite(open: &Open<'_>, read: &Read<'_>) {
     let old = open(FIRST, 2).unwrap();
     add(&old, "kept").unwrap();
 
-    assert!(matches!(open(THIRD, 1).err(), Some(SqlError::Deposed)));
+    for schema in [THIRD, BROKEN, FIRST] {
+        assert!(matches!(open(schema, 1).err(), Some(SqlError::Deposed)));
+    }
     assert_eq!(current(&read(FIRST)).unwrap(), 1);
 
     let failed = open(BROKEN, 3).err();
@@ -99,8 +107,29 @@ fn suite(open: &Open<'_>, read: &Read<'_>) {
     assert_eq!(current(&read(FIRST)).unwrap(), 1);
     add(&old, "after a failed upgrade").unwrap();
 
-    let new = open(THIRD, 3).unwrap();
-    assert_eq!(ids(&new), ["after a failed upgrade", "kept"]);
+    let new = std::thread::scope(|scope| {
+        let upgrade = old
+            .write(|tx| -> Result<_, SqlError> {
+                let upgrade = scope.spawn(|| open(THIRD, 3));
+                std::thread::sleep(Duration::from_millis(300));
+                assert!(!upgrade.is_finished());
+                tx.execute(
+                    "INSERT INTO items(id) VALUES(?1)",
+                    params!["during the upgrade"],
+                )?;
+                Ok(upgrade)
+            })
+            .unwrap();
+        upgrade.join().unwrap().unwrap()
+    });
+    assert_eq!(
+        ids(&new),
+        ["after a failed upgrade", "during the upgrade", "kept"]
+    );
+    let seen: i64 = new
+        .read(|tx| tx.query_one("SELECT epoch FROM seen", params![])?.get(0))
+        .unwrap();
+    assert_eq!(seen, 3);
     let filled: i64 = new
         .read(|tx| {
             tx.query_one("SELECT n FROM items WHERE id = ?1", params!["kept"])?
@@ -115,23 +144,30 @@ fn suite(open: &Open<'_>, read: &Read<'_>) {
             expected: 1
         })
     ));
-    assert_eq!(current(&read(THIRD)).unwrap(), 2);
+    assert_eq!(current(&read(THIRD)).unwrap(), 3);
     assert!(matches!(add(&old, "late"), Err(SqlError::Deposed)));
 
     drop(new);
-    assert_eq!(ids(&open(THIRD, 3).unwrap()).len(), 2);
-    let older_build = open(FIRST, 4).err();
-    assert!(
-        matches!(
-            older_build,
-            Some(
-                SqlError::SchemaMismatch { found: 3, .. }
-                    | SqlError::Open(OpenError::Version { found: 3, .. })
-            )
-        ),
-        "{older_build:?}"
-    );
-    assert_eq!(current(&read(THIRD)).unwrap(), 2);
+    assert_eq!(ids(&open(THIRD, 3).unwrap()).len(), 3);
+    for at in [1, 4] {
+        let older_build = open(FIRST, at).err();
+        assert!(
+            matches!(
+                older_build,
+                Some(
+                    SqlError::SchemaMismatch { found: 3, .. }
+                        | SqlError::Open(OpenError::Version { found: 3, .. })
+                )
+            ),
+            "{older_build:?}"
+        );
+    }
+    assert_eq!(current(&read(THIRD)).unwrap(), 3);
+    add(
+        &open(THIRD, 3).unwrap(),
+        "the refused opener raised nothing",
+    )
+    .unwrap();
 }
 
 fn private(directory: &tempfile::TempDir) -> PathBuf {
@@ -186,11 +222,8 @@ fn spec_data_004_encrypted_store_converts_a_plain_older_file() {
     let directory = tempfile::tempdir().unwrap();
     let path = private(&directory);
     let key = || Arc::new(DatabaseKey::new([7; 32]));
-    add(
-        &SqlStore::sqlite(&path, FIRST, epoch(2)).unwrap(),
-        "readable-before",
-    )
-    .unwrap();
+    let plain = SqlStore::sqlite(&path, FIRST, epoch(2)).unwrap();
+    add(&plain, "readable-before").unwrap();
     let encrypted = |at, key| SqlStore::sqlite_encrypted(&path, THIRD, epoch(at), key);
 
     assert!(matches!(encrypted(1, key()).err(), Some(SqlError::Deposed)));
@@ -201,8 +234,9 @@ fn spec_data_004_encrypted_store_converts_a_plain_older_file() {
 
     let store = encrypted(3, key()).unwrap();
     assert_eq!(ids(&store), ["readable-before"]);
+    assert!(matches!(add(&plain, "late"), Err(SqlError::Deposed)));
+    drop(plain);
     assert_eq!(current(&store.reader()).unwrap(), 1);
-    assert_eq!(current(&store.reader().clone()).unwrap(), 1);
     drop(store);
 
     let bytes = std::fs::read(&path).unwrap();

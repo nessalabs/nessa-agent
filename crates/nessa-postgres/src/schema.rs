@@ -114,6 +114,7 @@ pub async fn ensure_fenced_schema(
     transaction
         .batch_execute(&format!("SET LOCAL search_path TO \"{schema}\""))
         .await?;
+    standing(&transaction, schema, component, steps).await?;
     if fence.raise(&transaction, epoch).await? == Fenced::Deposed {
         return Ok(Fenced::Deposed);
     }
@@ -187,33 +188,12 @@ pub(crate) async fn ensure_in(
                component text PRIMARY KEY, version integer NOT NULL);"
         ))
         .await?;
-    let found: Option<i32> = transaction
-        .query_opt(
-            &format!("SELECT version FROM \"{schema}\".{VERSIONS} WHERE component=$1"),
-            &[&component.name],
-        )
-        .await?
-        .map(|row| row.get(0));
-    let standing = nessa_deployment::application::SchemaVersion {
-        schema: schema.into(),
-        component: component.name,
-        found,
-        expected: component.version,
-    };
-    match found {
-        Some(_) if standing.matches() => {}
-        Some(found) if steps.iter().any(|step| step.from == found) => {
+    match standing(transaction, schema, component, steps).await? {
+        Standing::Current => {}
+        Standing::Older(found) => {
             upgrade(transaction, schema, component, steps, found).await?;
         }
-        Some(found) => {
-            return Err(PostgresError::SchemaMismatch {
-                schema: schema.into(),
-                component: component.name,
-                found,
-                expected: component.version,
-            })
-        }
-        None => {
+        Standing::Absent => {
             transaction
                 .batch_execute(&format!("SET LOCAL search_path TO \"{schema}\""))
                 .await?;
@@ -235,6 +215,44 @@ pub(crate) async fn ensure_in(
         }
     }
     Ok(())
+}
+
+enum Standing {
+    Absent,
+    Current,
+    Older(i32),
+}
+
+async fn standing(
+    transaction: &tokio_postgres::Transaction<'_>,
+    schema: &str,
+    component: SchemaComponent,
+    steps: &[SchemaStep],
+) -> Result<Standing, PostgresError> {
+    let found: Option<i32> = transaction
+        .query_opt(
+            &format!("SELECT version FROM \"{schema}\".{VERSIONS} WHERE component=$1"),
+            &[&component.name],
+        )
+        .await?
+        .map(|row| row.get(0));
+    let version = nessa_deployment::application::SchemaVersion {
+        schema: schema.into(),
+        component: component.name,
+        found,
+        expected: component.version,
+    };
+    match found {
+        None => Ok(Standing::Absent),
+        Some(_) if version.matches() => Ok(Standing::Current),
+        Some(found) if steps.iter().any(|step| step.from == found) => Ok(Standing::Older(found)),
+        Some(found) => Err(PostgresError::SchemaMismatch {
+            schema: schema.into(),
+            component: component.name,
+            found,
+            expected: component.version,
+        }),
+    }
 }
 
 async fn upgrade(

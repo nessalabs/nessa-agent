@@ -157,23 +157,20 @@ impl SqliteEngine {
         epoch: Epoch,
         key: Key,
     ) -> Result<Self, SqlError> {
-        let stated = schema.stated()?.with_validation(move |file| {
-            let held = fence_in(file)?;
-            if held.is_some_and(|held| epoch.against(held) == Fenced::Deposed) {
-                return Err(OpenError::Refused);
+        let mine = stored(epoch)?;
+        let stated = schema.stated()?.with_admission(move |file| {
+            file.execute_batch(FENCE)?;
+            match raised(file, epoch, mine)? {
+                Fenced::Holds => Ok(()),
+                Fenced::Deposed => Err(OpenError::Refused),
             }
-            Ok(())
         });
-        let connection = key.open(path, &stated)?;
-        connection.execute_batch(FENCE)?;
-        let engine = Self {
-            connection: Mutex::new(connection),
+        Ok(Self {
+            connection: Mutex::new(key.open(path, &stated)?),
             path: path.to_path_buf(),
             version: stated.version(),
             key,
-        };
-        engine.raise(epoch)?;
-        Ok(engine)
+        })
     }
 
     fn connection(&self) -> Result<MutexGuard<'_, Connection>, SqlError> {
@@ -192,11 +189,7 @@ fn fence_in(connection: &Connection) -> rusqlite::Result<Option<u64>> {
     if fenced == 0 {
         return Ok(None);
     }
-    let held: i64 =
-        connection.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))?;
-    u64::try_from(held)
-        .map(Some)
-        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, held))
+    fence(connection).map(Some)
 }
 
 pub(crate) fn stored_fence(path: &Path) -> Result<u64, SqlError> {
@@ -217,10 +210,23 @@ pub(crate) fn stored_fence(path: &Path) -> Result<u64, SqlError> {
     Ok(held.unwrap_or(0))
 }
 
-fn fence(transaction: &rusqlite::Transaction<'_>) -> Result<u64, SqlError> {
-    let fence: i64 =
-        transaction.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))?;
-    u64::try_from(fence).map_err(|_| SqlError::Conversion(format!("fence {fence}")))
+fn fence(connection: &Connection) -> rusqlite::Result<u64> {
+    let held: i64 =
+        connection.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))?;
+    u64::try_from(held).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, held))
+}
+
+fn stored(epoch: Epoch) -> Result<i64, SqlError> {
+    i64::try_from(epoch.get())
+        .map_err(|_| SqlError::Invalid("epoch does not fit a stored integer".into()))
+}
+
+fn raised(connection: &Connection, epoch: Epoch, mine: i64) -> rusqlite::Result<Fenced> {
+    let answer = epoch.against(fence(connection)?);
+    if answer == Fenced::Holds {
+        connection.execute("UPDATE nessa_store_fence SET epoch = ?1", [mine])?;
+    }
+    Ok(answer)
 }
 
 impl Engine for SqliteEngine {
@@ -247,12 +253,9 @@ impl Engine for SqliteEngine {
     fn raise(&self, epoch: Epoch) -> Result<(), SqlError> {
         let mut connection = self.connection()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let mine = i64::try_from(epoch.get())
-            .map_err(|_| SqlError::Invalid("epoch does not fit a stored integer".into()))?;
-        if epoch.against(fence(&transaction)?) == Fenced::Deposed {
+        if raised(&transaction, epoch, stored(epoch)?)? == Fenced::Deposed {
             return Err(SqlError::Deposed);
         }
-        transaction.execute("UPDATE nessa_store_fence SET epoch = ?1", [mine])?;
         transaction.commit()?;
         Ok(())
     }
