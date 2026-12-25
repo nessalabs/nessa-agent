@@ -20,6 +20,7 @@ import { browserPlace } from "./browser-viewport"
 import { useBrowserOverlay } from "./overlay-hold"
 import { PageCoverImage } from "./page-cover-image"
 import { usePageCover, type CoveredView } from "./use-page-cover"
+import "./address-bar.css"
 import "./popup-window.css"
 
 const placeMs = 100

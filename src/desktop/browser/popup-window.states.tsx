@@ -23,7 +23,7 @@ function Framed({ site }: { site: PopupSite }) {
 export default {
   title: "Browser/Site window",
   about: "The frame around a window a web page opened, such as a sign-in.",
-  widths: [1280],
+  widths: [560],
 } satisfies Feature
 
 export const SignIn: State = {
