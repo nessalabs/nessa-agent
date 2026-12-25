@@ -577,7 +577,7 @@ flowchart LR
 | 5 `surface` | delete the old methods and `AgentError`, port by port; list every public name; deny missing docs; the architecture check for nessa-server | every producer of `AgentError`: nessa-acp, nessa-agent-ports, the engine; EMBED-011, 012, 013, 020 |
 | 6 `plugin-guide`, built | [Your first plugin](../../../docs/guides/your-first-plugin.md): from an empty folder to something live in ten minutes, its code run by a story (PLUGIN-024) | `docs/guides` |
 | 7 `cloud-logging`, built | DEVRUN-010 for a Cloud Box and for renting from AWS | nessa-aws-setup and `cloud_boxes` in nessa-gateway-machines |
-| 8 `outside-resume` | OUTSIDE-008 | the outside example and its script. It lists reviews, so it needs part 2 as well |
+| 8 `outside-resume`, built | OUTSIDE-008 | the outside example and its script. It lists reviews, so it needs part 2 as well |
 | 9 `docs` | embedding guide, reference from the contract and Rustdoc, state pages | documents only |
 
 - **Two builders at a time in the engine, no more.** Parts 1 and 2 both change

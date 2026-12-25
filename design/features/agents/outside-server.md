@@ -18,7 +18,7 @@ carries the key in `OUTSIDE_SERVER_KEY`.
 
 | Request | Does |
 | --- | --- |
-| `PUT /sessions/{session}/messages/{message}` | Sends the text in its body, and answers with what the agent does, one JSON object on each line. The last line says how the turn ended. The same request again joins the same message. |
+| `PUT /sessions/{session}/messages/{message}` | Sends the text in its body, and answers with what the agent does, one JSON object on each line. The last line says how the turn ended. The same request again joins the same message. When a restart or a failure cut the message, it goes on, and the answer is the rest of it. |
 | `GET /sessions/{session}/reviews` | Lists what the agent waits on a person for. |
 | `POST /sessions/{session}/messages/{message}/reviews/{review}` | Answers one of them with `allow` or `deny`. A question can only be denied. |
 | `DELETE /sessions/{session}/agent` | Ends the agent program. The next message starts one that continues the session. |
@@ -31,7 +31,9 @@ second field is nessa-sdk's `applied()`: when it is false, the agent was not giv
 the message by this request, so it can be sent again. Send it under the same id: a
 second request with that id may be on its way to the agent that comes next, and the
 two are one message. Where the
-server could not ask the session's records, it is true. A repeated answer to a
+server could not ask the session's records, it is true. It is also true when a cut
+message could not go on: the agent had it before. A message that was sent later holds a
+cut one back for good, and the answer is then a 409. A repeated answer to a
 review is told that no such review waits, also when the first one was taken.
 Requests that reach no session, such as an unknown path, get axum's own answers.
 
@@ -52,14 +54,8 @@ sessions.rs   owns which agent each session has
 | OUTSIDE-005 | A caller that hangs up while its session opens leaves a session the next message can use. | `hungUp`, there |
 | OUTSIDE-006 | A request without the key reaches no session. | `strangers`, there |
 | OUTSIDE-007 | Whether a message may have happened is read from the session, also when its agent cannot start: one that ran is answered with its ending, and a new one says that nothing happened. | `brokenAgent`, `killedAgent` and `firstRun`, there; `src/sessions/tests.rs` for a server that stops and for a session open somewhere else. A failed answer to a review and a request that broke off are held by review |
+| OUTSIDE-008 | After a restart, a message that waited for a review is resumed once, under the id its caller sent, and the caller reads the rest of it with that id. The review it stopped at is asked again and can be answered. | `goesOn`, there: two callers ask for `m4` at once. `killedAgent` has the message that a later one holds back. The states are on [the page](../../../docs/state/services/sdk/outside-server.md#a-message-that-was-cut) |
 | OUTSIDE-009 | The short example cuts a message that waits for a review, starts again and goes on with it under its id. The old review takes no answer, the new one does, and the message is then over. | `go_on` in `examples/outside`, read by `conversationFailures` in `scripts/outside-example.mjs` |
-
-One more arrives in part 8 of the
-[agent API plan](agent-api.md#plan):
-
-| ID | Rule | Check |
-| --- | --- | --- |
-| OUTSIDE-008 | After a restart, a message that waited for a review is resumed once, under the id its caller sent, and the caller reads the rest of it with that id. The review it stopped at is asked again and can be answered. | message `m4` in `scripts/outside-server.mjs`, and a state on the page |
 
 `just outside-example` runs all of these but the model, in about two minutes, most
 of it building. CI runs the same script for every change that reaches nessa-sdk.
@@ -71,7 +67,7 @@ of it building. CI runs the same script for every change that reaches nessa-sdk.
   the review it is for and to no other.
 - **A turn that a restart cut could not be run again.** `Close::ForRestart` left it
   owed, and nothing on the root `Agent` resumed it. `recovery()` does now, and the short
-  example uses it (OUTSIDE-009). This server gets it with OUTSIDE-008.
+  example uses it (OUTSIDE-009), and so does this server (OUTSIDE-008).
 
 ## Assumptions and limits
 

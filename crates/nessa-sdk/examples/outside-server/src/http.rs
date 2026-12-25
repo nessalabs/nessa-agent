@@ -10,7 +10,8 @@ use axum::{
 };
 use futures_util::stream;
 use nessa_sdk::{
-    Applied, ExecutionOutcome, NewTurn, Review, ReviewError, SendError, Turn, TurnEvent,
+    Applied, ExecutionOutcome, NewTurn, RecoveryError, Review, ReviewError, SendError, Turn,
+    TurnEvent,
 };
 use serde_json::{json, Value};
 use std::{convert::Infallible, sync::Arc};
@@ -191,6 +192,18 @@ fn refused(refusal: &Refusal) -> Response {
                 | SendError::Recovering
                 | SendError::NeedsClose
                 | SendError::NotReady(_) => StatusCode::SERVICE_UNAVAILABLE,
+                _ => StatusCode::INTERNAL_SERVER_ERROR,
+            },
+            error.to_string(),
+        ),
+        Refusal::GoOn(error) => (
+            match error {
+                RecoveryError::HeldBack | RecoveryError::Exhausted => StatusCode::CONFLICT,
+                RecoveryError::Refused(_) => StatusCode::BAD_REQUEST,
+                RecoveryError::Full => StatusCode::TOO_MANY_REQUESTS,
+                RecoveryError::Closed | RecoveryError::NotReady(_) => {
+                    StatusCode::SERVICE_UNAVAILABLE
+                }
                 _ => StatusCode::INTERNAL_SERVER_ERROR,
             },
             error.to_string(),

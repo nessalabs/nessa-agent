@@ -169,10 +169,36 @@ async function hungUp(server) {
   }
 }
 
-async function secondRun(server, id) {
+async function goesOn(server, asked) {
+  const again = await Promise.all(
+    [1, 2].map(() => server.send("main", "m4", "Write it down")),
+  )
+  const late = patience()
+  let waiting = []
+  while (waiting.length === 0 && !late.aborted) {
+    await setTimeout(20)
+    waiting = (await server.reviews("main")).body
+  }
+  assert.equal(waiting.length, 1, "the message was resumed once")
+  const [review] = waiting
+  assert.equal(review.message, "m4")
+  assert.notEqual(review.id, asked.id)
+  assert.equal((await server.answer("main", asked, "allow")).status, 404)
+  assert.equal((await server.answer("main", review, "allow")).status, 204)
+  for (const events of await Promise.all(again.map(whole))) {
+    assert.equal(saidIn(events).match(/Allowed\./g)?.length, 1)
+    assert.deepEqual(events.at(-1), COMPLETED)
+  }
+  const over = await whole(await server.send("main", "m4", "Write it down"))
+  assert.equal(saidIn(over), "", "a message that is over must not run again")
+  assert.deepEqual(over.at(-1), COMPLETED)
+}
+
+async function secondRun(server, id, asked) {
   const known = await whole(await server.send("main", "m1", "Which session"))
   assert.deepEqual(known.at(-1), COMPLETED)
   assert.equal(saidIn(known), "", "a message sent again must not run again")
+  await goesOn(server, asked)
   const resumed = await whole(await server.send("main", "m5", "Which session"))
   assert.equal(saidIn(resumed), `session/resume ${id}`)
   assert.deepEqual(resumed.at(-1), COMPLETED)
@@ -264,6 +290,8 @@ async function killedAgent(parts) {
     assert.equal(mayHaveHappened, true)
     const next = await whole(await server.send("killed", "m2", "Which session"))
     assert.deepEqual(next.at(-1), COMPLETED)
+    const passed = await server.send("killed", "m1", "Write it down")
+    assert.deepEqual(await refusal(passed), { status: 409, mayHaveHappened: true })
     await server.stop()
   } finally {
     server.kill()
@@ -281,7 +309,7 @@ export async function talkToServer({ program, agent, records }) {
       mayHaveHappened: true,
     })
     server = await startServer(parts)
-    await secondRun(server, id)
+    await secondRun(server, id, cut.review)
     await server.stop()
   } finally {
     server.kill()

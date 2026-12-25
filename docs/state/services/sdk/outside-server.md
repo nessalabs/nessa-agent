@@ -18,7 +18,7 @@ model:
   config: tla/services/sdk/OutsideServer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T21:07:51.826Z
+  date: 2026-12-25T04:46:48.014Z
   config: tla/services/sdk/OutsideServer.cfg
   modelDigest: 95fcb1ba3c6a85f25cbeb98a307a42bc447c35eb6e35bd71369fa2ae115dadd3
   states: 148
@@ -90,10 +90,28 @@ stateDiagram-v2
 | a message ran | it is sent again while the agent cannot start | the session's record answers it. The server asks `send` also when `start` failed, and never decides itself whether a message ran |
 | a turn waits for a review | the server is told to stop | the turn is cut, its caller gets the ending, and the session still owes it |
 | an agent program cannot be ended | the server is told to stop | the server names the session, shuts the records down and ends with an error |
+| a message was cut | two callers send it again | one of them makes it go on, and both read the one turn |
+| a message was cut | a later message is sent first | the later one runs. The cut one is held back, and sending it again says so |
 
-A session that still owes a turn does not run it by itself after the restart. The server
-does not call `recovery()` of the
-[agent API](../../../../design/features/agents/agent-api.md) yet; that is OUTSIDE-008.
+## A message that was cut
+
+```mermaid
+stateDiagram-v2
+    [*] --> Running: PUT
+    Running --> Over: it ended, and that is saved
+    Running --> Cut: a restart, or its agent broke
+    Cut --> Running: the same PUT, which calls recovery().resume
+    Cut --> HeldBack: another message was sent later
+    HeldBack --> HeldBack: the same PUT answers 409
+    Over --> Over: the same PUT answers with the ending
+```
+
+Opening a session runs nothing. It only writes down the endings that were known and
+not saved. A person who wants a cut message to go on sends it again, so the server keeps
+no list of its own: `send` finds the message, and `recovery()` says whether it is owed.
+When its new agent does not start, the agent is replaced like any broken one, and the
+message stays cut. That a message goes on at most once at a time is the rule of
+[Send one message](agent-send.md), which has the model.
 
 ## Bounded rule model
 

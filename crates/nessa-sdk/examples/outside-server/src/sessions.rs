@@ -1,7 +1,7 @@
 use futures_util::future::join_all;
 use nessa_sdk::{
     sessions::SessionStorage, Actor, Agent, AgentBuilder, Applied, Claude, Close, NewTurn,
-    SendError, StartError, Turn,
+    RecoveryError, SendError, StartError, Turn,
 };
 use std::{
     collections::HashMap,
@@ -15,14 +15,35 @@ pub enum Refusal {
     Stopping,
     Open(StartError),
     Send(SendError),
+    GoOn(RecoveryError),
+}
+
+impl From<SendError> for Refusal {
+    fn from(error: SendError) -> Self {
+        Self::Send(error)
+    }
+}
+
+impl From<RecoveryError> for Refusal {
+    fn from(error: RecoveryError) -> Self {
+        Self::GoOn(error)
+    }
 }
 
 impl Refusal {
     pub fn may_have_happened(&self) -> bool {
         match self {
-            Self::Stopping | Self::Open(_) => true,
+            Self::Stopping | Self::Open(_) | Self::GoOn(_) => true,
             Self::Send(error) => error.applied() != Applied::No,
         }
+    }
+
+    fn agent_is_broken(&self) -> bool {
+        matches!(
+            self,
+            Self::Send(SendError::Closed | SendError::NeedsClose | SendError::NotReady(_))
+                | Self::GoOn(RecoveryError::Closed | RecoveryError::NotReady(_))
+        )
     }
 }
 
@@ -66,17 +87,13 @@ impl Sessions {
     pub async fn send(&self, session: &str, message: NewTurn) -> Result<Turn, Refusal> {
         let agent = self.open(session).await?;
         let _ = agent.start().await;
-        let sent = agent.send(message).await;
-        let broken = matches!(
-            sent,
-            Err(SendError::Closed | SendError::NeedsClose | SendError::NotReady(_))
-        );
+        let sent = go_on(&agent, message).await;
         let used = Arc::downgrade(&agent);
         drop(agent);
-        if broken {
+        if sent.as_ref().is_err_and(Refusal::agent_is_broken) {
             self.let_go_of(session, &used).await;
         }
-        sent.map_err(Refusal::Send)
+        sent
     }
 
     pub async fn running(&self, session: &str) -> Option<Arc<InUse>> {
@@ -112,6 +129,9 @@ impl Sessions {
             .open()
             .await
             .map_err(Refusal::Open)?;
+        if let Err(error) = agent.recovery().settle().await {
+            eprintln!("{session}: {error}");
+        }
         let (until_dropped, unused) = oneshot::channel();
         let agent = Arc::new(InUse {
             agent,
@@ -134,6 +154,18 @@ impl Sessions {
         if agents.get(session).is_some_and(same) {
             let _ = close(agents, session, Close::ForRestart).await;
         }
+    }
+}
+
+async fn go_on(agent: &Agent, message: NewTurn) -> Result<Turn, Refusal> {
+    let sent = agent.send(message).await?;
+    match agent.recovery().resume(sent.id()).await {
+        Ok(turn)
+        | Err(RecoveryError::Unrecorded {
+            turn: Some(turn), ..
+        }) => Ok(turn),
+        Err(RecoveryError::NotOwed) => Ok(agent.turn(sent.id()).await.unwrap_or(sent)),
+        Err(error) => Err(error.into()),
     }
 }
 
