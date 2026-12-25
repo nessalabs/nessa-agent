@@ -107,7 +107,7 @@ the token, its role and Nessa's nonce, plus a nonce of its own, and Nessa
 answers that the same way only after the panel's proof checks out, so a
 process that took a stale port learns nothing and gets nothing. Only then
 does the panel decide what to say. The panel accepts a Nessa of its own version, even after the app was
-replaced on disk under both of them. For a Nessa of another version it says
+replaced on disk under both of them. A development Nessa also names its gateway home, and a panel that uses another one leaves whatever its version; the model does not cover that. For a Nessa of another version it says
 it is leaving and exits when it is not the build on disk, so Nessa can start
 the new one, and otherwise refuses to link: that is an old Nessa still running
 after the app was replaced, which links again once it restarts. When Nessa starts the panel it keeps trying for a few
@@ -201,13 +201,13 @@ stateDiagram-v2
         Running --> Running: Nessa connects / take Nessa's state as it is now
         Running --> Running: Nessa's state changes / take the new state
         Running --> Running: Connection closes / not connected: below setup, no update, unmanaged startup
-        Running --> PanelOff: Nessa names another build / say leaving, exit
+        Running --> PanelOff: Nessa names another build or gateway home / say leaving, exit
         Running --> PanelOff: Quit Nessa Panel
     }
 ```
 
 When Nessa is ready it connects to the panel. If the panel came from the
-bundle an update replaced, it exits and Nessa launches the new one.
+bundle an update replaced, or a development Nessa names another [gateway home](../../../../../design/features/host/gateway-home.md) than the panel uses, it exits and Nessa launches the new one.
 A panel that is running when Nessa quits keeps running; its **Open Nessa app**
 launches Nessa again.
 

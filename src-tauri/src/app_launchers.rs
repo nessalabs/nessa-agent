@@ -122,12 +122,16 @@ impl AppLaunchers {
         config: &Path,
         data: &Path,
         stage: &str,
+        gateway_home: Option<&str>,
         nessa_folder: &Path,
     ) -> io::Result<Self> {
         let host = nessa_folder.join(format!("{APP_HOST}{}", std::env::consts::EXE_SUFFIX));
-        let scope = (stage != "prod").then_some(stage);
+        let scope = match gateway_home {
+            None => (stage != "prod").then(|| stage.to_owned()),
+            Some(home) => Some(format!("{stage}-{home}")),
+        };
         let launchers = if cfg!(target_os = "macos") {
-            let folder = match scope {
+            let folder = match &scope {
                 None => "Nessa Apps".to_owned(),
                 Some(stage) => format!("Nessa Apps ({stage})"),
             };
@@ -136,15 +140,19 @@ impl AppLaunchers {
                 home.join("Applications").join(folder),
                 None,
                 host,
-                scope,
+                scope.as_deref(),
             )
         } else {
+            let folder = match gateway_home {
+                None => "installed-apps".to_owned(),
+                Some(home) => format!("installed-apps-{home}"),
+            };
             Self::new(
                 Layout::Folder,
-                config.join("installed-apps"),
+                config.join(folder),
                 cfg!(target_os = "linux").then(|| data.join("applications")),
                 host,
-                scope,
+                scope.as_deref(),
             )
         };
         Ok(launchers)
@@ -981,6 +989,32 @@ fn desktop_entry(app: &str, executable: &Path, folder: &Path) -> String {
 mod tests {
     use super::*;
     use nessa_app_package::{read_launcher_record, scaffold_package};
+
+    #[test]
+    fn spec_gwhome_004_a_gateway_home_keeps_its_launchers_in_a_folder_of_its_own() {
+        let native = |home| {
+            AppLaunchers::native(
+                Path::new("/home"),
+                Path::new("/config"),
+                Path::new("/data"),
+                "dev",
+                home,
+                Path::new("/nessa"),
+            )
+            .unwrap()
+        };
+        let (plain, main, other) = (native(None), native(Some("main")), native(Some("other")));
+        assert_eq!(plain.stage.as_deref(), Some("dev"));
+        assert_eq!(main.stage.as_deref(), Some("dev-main"));
+        assert_ne!(plain.root, main.root);
+        assert_ne!(main.root, other.root);
+        let usual = if cfg!(target_os = "macos") {
+            "/home/Applications/Nessa Apps (dev)"
+        } else {
+            "/config/installed-apps"
+        };
+        assert_eq!(plain.root, Path::new(usual));
+    }
 
     fn starter(app: &str) -> VerifiedPackage {
         scaffold_package(app.to_owned(), "1.0.0".to_owned(), None).unwrap()
