@@ -259,8 +259,14 @@ describe("words for what was cut", () => {
     [["completed", "cancelled"], "done"],
     [["failed"], "stopped"],
     [["injected"], "stopped"],
+    [["failed", "failed", "completed"], "done"],
+    [["failed", "failed", "failed"], "stopped"],
   ])("[WORKFLOW-026|test|ends] a chat with %j stands at %s", (statuses, standing) => {
-    const messages = statuses.map((status, turn) => ({ turnId: `t${turn}`, status }))
+    const messages = statuses.map((status, turn) => ({
+      turnId: `t${turn}`,
+      status,
+      ...(turn > 0 && statuses[0] === "failed" ? { resumedFrom: `t${turn - 1}` } : {}),
+    }))
     const chat = { messages, pending: [], permissions: [], questions: [] }
     expect(standingIn(chat as unknown as Parameters<typeof standingIn>[0], "t0")).toBe(
       standing,

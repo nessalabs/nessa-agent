@@ -45,11 +45,17 @@ export function chatOf(projectId: string, workflowId: string, deleted: number): 
   ].join("-")
 }
 
-const isOf = (turnId: string) => (turn: SeenChat["messages"][number]) =>
-  turn.turnId === turnId || turn.resumedFrom === turnId
+function triesOf(messages: SeenChat["messages"], turnId: string) {
+  const ids = new Set([turnId])
+  return messages.filter((turn) => {
+    const isOne = ids.has(turn.turnId) || ids.has(turn.resumedFrom ?? "")
+    if (isOne) ids.add(turn.turnId)
+    return isOne
+  })
+}
 
 export const hasArrived = ({ messages, pending }: SeenChat, turnId: string) =>
-  messages.some(isOf(turnId)) || pending.some((input) => input.turnId === turnId)
+  triesOf(messages, turnId).length > 0 || pending.some((input) => input.turnId === turnId)
 
 export function standingIn(chat: SeenChat, turnId?: string): WritingStands {
   const { messages, permissions, questions } = chat
@@ -60,6 +66,6 @@ export function standingIn(chat: SeenChat, turnId?: string): WritingStands {
   )
   if (goesOn || messages.length === 0) return "writing"
   const ended = messages.filter(({ status }) => status !== "injected")
-  const mine = turnId === undefined ? undefined : ended.filter(isOf(turnId)).at(-1)
+  const mine = turnId === undefined ? undefined : triesOf(ended, turnId).at(-1)
   return (mine ?? ended.at(-1))?.status === "completed" ? "done" : "stopped"
 }

@@ -742,7 +742,7 @@ export function openStage(parts: StageParts) {
       if (other) endWriting?.()
       setNodes()
       setTies()
-      if (width === 0) measure()
+      measure()
       if (other || before?.mode !== next.mode) {
         follows = true
         begin()
