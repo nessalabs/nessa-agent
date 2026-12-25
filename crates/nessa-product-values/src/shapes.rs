@@ -858,6 +858,8 @@ pub enum FollowErrorCode {
     WorkflowNotFound,
     #[serde(rename = "workflow_run_not_found")]
     WorkflowRunNotFound,
+    #[serde(rename = "turn_not_found")]
+    TurnNotFound,
     #[serde(rename = "events_unsupported")]
     EventsUnsupported,
     #[serde(rename = "event_history_pruned")]
@@ -875,6 +877,7 @@ impl FollowErrorCode {
             Self::IssueNotPermitted => "issue_not_permitted",
             Self::WorkflowNotFound => "workflow_not_found",
             Self::WorkflowRunNotFound => "workflow_run_not_found",
+            Self::TurnNotFound => "turn_not_found",
             Self::EventsUnsupported => "events_unsupported",
             Self::EventHistoryPruned => "event_history_pruned",
             Self::EventHistoryGap => "event_history_gap",

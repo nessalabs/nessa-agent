@@ -685,6 +685,13 @@ impl ScheduledMessageStore for RecordingStore {
             }
         })
     }
+    fn continuation(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<crate::application::Continuation>> {
+        Box::pin(async { Ok(None) })
+    }
     fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Ok(None) })
     }
@@ -790,7 +797,7 @@ struct TwoOwners {
 impl ConversationListing for TwoOwners {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -837,6 +844,13 @@ impl ConversationListing for TwoOwners {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
@@ -986,6 +1000,13 @@ impl ScheduledMessageStore for NotifyOnDue {
         _: u64,
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
+    }
+    fn continuation(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<crate::application::Continuation>> {
+        Box::pin(async { Ok(None) })
     }
     fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Ok(None) })
@@ -2457,7 +2478,7 @@ struct SettleThenFail {
 impl ConversationListing for SettleThenFail {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -2501,6 +2522,13 @@ impl ConversationListing for SettleThenFail {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {
@@ -2714,6 +2742,13 @@ impl ScheduledMessageStore for ScriptedSchedule {
     ) -> ConversationFuture<'_, bool> {
         store_error()
     }
+    fn continuation(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<crate::application::Continuation>> {
+        Box::pin(async { Ok(None) })
+    }
     fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Ok(None) })
     }
@@ -2893,7 +2928,7 @@ struct FailThenPlan {
 impl ConversationListing for FailThenPlan {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -2955,6 +2990,13 @@ impl ConversationListing for FailThenPlan {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async {

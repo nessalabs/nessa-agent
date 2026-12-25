@@ -863,7 +863,7 @@ impl ConversationRepository for MemoryRepository {
             .filter(|record| {
                 record.deletion().is_none()
                     && record.owner().organization() == organization
-                    && record.made_for() == Some(app)
+                    && of_app(record, app)
             })
             .map(|record| record.id().clone())
             .collect();
@@ -1172,10 +1172,14 @@ pub struct MemoryListing {
     pub repository: Arc<MemoryRepository>,
     pub summaries: Arc<MemorySummaries>,
 }
+fn of_app(record: &Conversation, app: &PrincipalId) -> bool {
+    record.made_for() == Some(app)
+}
+
 impl ConversationListing for MemoryListing {
     fn changes(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        catalogue: &crate::application::Catalogue,
         archived: bool,
         since: u64,
         after: Option<crate::application::ChangeCursor>,
@@ -1193,7 +1197,11 @@ impl ConversationListing for MemoryListing {
             .lock()
             .unwrap()
             .values()
-            .filter(|record| record.allows(owner))
+            .filter(|record| record.allows(&catalogue.owner))
+            .filter(|record| {
+                let app = catalogue.only_of_app.as_ref();
+                app.is_none_or(|app| of_app(record, app))
+            })
             .map(|record| {
                 (
                     revisions.get(record.id()).copied().unwrap_or(0),
@@ -1331,6 +1339,20 @@ impl ConversationListing for MemoryListing {
             Ok(listed)
         })
     }
+    fn owners_of_app(
+        &self,
+        organization: &OrganizationId,
+        app: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        let mut owners = Vec::new();
+        for record in self.repository.records.lock().unwrap().values() {
+            let theirs = record.owner().organization() == organization && of_app(record, app);
+            if theirs && record.deletion().is_none() && !owners.contains(record.owner()) {
+                owners.push(record.owner().clone());
+            }
+        }
+        Box::pin(async move { Ok(owners) })
+    }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         let mut owners = Vec::new();
         for record in self.repository.records.lock().unwrap().values() {
@@ -1404,7 +1426,7 @@ pub struct Unlisted;
 impl ConversationListing for Unlisted {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -1438,6 +1460,13 @@ impl ConversationListing for Unlisted {
         _: usize,
         _: &Reader,
     ) -> ConversationFuture<'_, ObservedConversations> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async { Err(ConversationError::Metadata) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {

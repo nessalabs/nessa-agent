@@ -1559,7 +1559,7 @@ struct AskedLimit(std::sync::Mutex<Vec<usize>>);
 impl ConversationListing for AskedLimit {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -1601,6 +1601,13 @@ impl ConversationListing for AskedLimit {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
@@ -1654,7 +1661,7 @@ struct Answering(Vec<ListedConversation>);
 impl ConversationListing for Answering {
     fn changes(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &crate::application::Catalogue,
         _: bool,
         _: u64,
         _: Option<crate::application::ChangeCursor>,
@@ -1707,6 +1714,13 @@ impl ConversationListing for Answering {
                 cursor: None,
             })
         })
+    }
+    fn owners_of_app(
+        &self,
+        _: &OrganizationId,
+        _: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
@@ -2325,7 +2339,7 @@ async fn changes_since(
                 owner(),
                 false,
                 &scope,
-                &catalogue,
+                &crate::application::Catalogue::whole(catalogue.clone()),
                 crate::application::ChangePage {
                     since,
                     after,
@@ -2387,6 +2401,7 @@ async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_
     let person = PrincipalId::new("person").unwrap();
     let catalogue =
         nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let catalogue = crate::application::Catalogue::whole(catalogue);
     let scope = crate::application::ListScope {
         reader: &Reader::Owner,
         owner: &person,
@@ -2434,7 +2449,7 @@ async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_
         stored.store.as_ref(),
         &mine[1],
         &crate::application::OwnerTransfer {
-            from: catalogue.clone(),
+            from: catalogue.owner.clone(),
             to: group,
             initiator: person.clone(),
             surface: "test".to_owned(),
@@ -2507,7 +2522,7 @@ async fn an_unreadable_row_counts_toward_its_page_so_the_rows_after_it_are_still
                 owner(),
                 false,
                 &scope,
-                &catalogue,
+                &crate::application::Catalogue::whole(catalogue.clone()),
                 crate::application::ChangePage {
                     since: 0,
                     after,

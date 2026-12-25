@@ -517,6 +517,7 @@ export const pluginGroups = {
     listAll: "sessions.listAll",
     send: "sessions.send",
     steer: "sessions.steer",
+    removeTurn: "turns.remove",
     stopTurn: "turns.stop",
     getReceipt: "sessions.getReceipt",
     getNote: "sessions.getNote",
@@ -529,6 +530,8 @@ export const pluginGroups = {
     getTranscript: "sessions.getTranscript",
     searchTranscript: "sessions.searchTranscript",
     getActiveTurn: "sessions.getActiveTurn",
+    setModel: "sessions.setModel",
+    setAgent: "sessions.setAgent",
     fork: "sessions.fork",
     listChanges: "changes.list",
     readChangeFile: "changes.readFile",
@@ -662,7 +665,12 @@ export const pluginGroups = {
 export const pluginFollows = {
   records: { follow: "records.follow" },
   agents: { follow: "agents.follow" },
-  sessions: { followView: "sessions.followView", follow: "sessions.follow" },
+  sessions: {
+    followView: "sessions.followView",
+    followTurnView: "turns.followView",
+    followList: "sessions.followList",
+    follow: "sessions.follow",
+  },
   issues: { follow: "issues.follow" },
   artifacts: { follow: "artifacts.follow" },
   workflows: {
@@ -680,6 +688,7 @@ export const internalMethods = {
   "follows.stop": "following",
   "grants.follow": "following",
   "sessions.followView": "following",
+  "turns.followView": "following",
   "sessions.followList": "following",
   "sessions.follow": "following",
   "issues.follow": "following",

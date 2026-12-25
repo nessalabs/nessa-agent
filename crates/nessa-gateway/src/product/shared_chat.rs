@@ -2047,7 +2047,7 @@ mod tests {
     impl crate::conversation::application::ConversationListing for FullPage {
         fn changes(
             &self,
-            _: &nessa_auth::domain::Owner,
+            _: &crate::conversation::application::Catalogue,
             _: bool,
             _: u64,
             _: Option<crate::conversation::application::ChangeCursor>,
@@ -2133,6 +2133,15 @@ mod tests {
                     cursor: None,
                 })
             })
+        }
+
+        fn owners_of_app(
+            &self,
+            _: &nessa_auth::domain::OrganizationId,
+            _: &nessa_auth::domain::PrincipalId,
+        ) -> crate::conversation::application::ConversationFuture<'_, Vec<nessa_auth::domain::Owner>>
+        {
+            Box::pin(async { Ok(Vec::new()) })
         }
 
         fn owners(

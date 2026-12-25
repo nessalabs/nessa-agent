@@ -12,6 +12,7 @@ import { probes as integration } from "./probes/integration.mjs"
 import { probes as macFirstLaunch } from "./probes/mac-first-launch.mjs"
 import { probes as installOwnership } from "./probes/install-ownership.mjs"
 import { probes as issueRequest } from "./probes/issue-request.mjs"
+import { probes as turnEnd } from "./probes/turn-end.mjs"
 import { probes as issuesCore } from "./probes/issues-core.mjs"
 import { probes as issuesSource } from "./probes/issues-source.mjs"
 import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
@@ -225,6 +226,7 @@ const probes = [
   ...macFirstLaunch,
   ...installOwnership,
   ...issueRequest,
+  ...turnEnd,
   ...issuesCore,
   ...issuesSource,
   ...issuesDesktop,

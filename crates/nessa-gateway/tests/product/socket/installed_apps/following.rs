@@ -1,8 +1,8 @@
 use super::super::super::subscriptions::following::workflows::{asks, following, StandIn};
 use super::*;
 use crate::conversation::domain::ChannelId;
-use crate::product::MOST_CALLS_WAITING;
 use crate::product::following::Records;
+use crate::product::MOST_CALLS_WAITING;
 use nessa_app_package::{read_record_value, RecordKey, RecordPrefix, RecordWriter};
 use nessa_contract_work::methods::{RecordsGet, RecordsGetError};
 use nessa_contract_work::shapes::{RecordsGetParams, RecordsGetResult};
@@ -435,8 +435,11 @@ async fn spec_follow_041_a_plugin_follows_no_chat_it_may_not_read() {
     let gateway = with_an_app_that(PluginRight::SessionsRead).await;
     let board = with_a_board(&gateway, gateway.started_unchecked()).await;
     let mut page = Page::open(&gateway, board.state.clone()).await;
-    for method in ["sessions.follow", "sessions.followView"] {
-        let params = json!({ "followId": method, "sessionId": NO_CHAT });
+    for method in ["sessions.follow", "sessions.followView", "turns.followView"] {
+        let mut params = json!({ "followId": method, "sessionId": NO_CHAT });
+        if method == "turns.followView" {
+            params["turnId"] = json!("any");
+        }
         let answered = page.ask(method, method, params).await;
         if answered["ok"] == true {
             let ended = page.ended().await;
@@ -487,7 +490,10 @@ async fn spec_follow_044_a_plugin_that_lost_its_project_follows_no_other() {
     let gateway = with_an_app_that(PluginRight::IssuesReadEverywhere).await;
     let board = with_a_board(&gateway, gateway.started_unchecked()).await;
     let mut page = Page::open(&gateway, board.state.clone()).await;
-    for (id, project, title) in [("own", &board.own, "own"), ("more", &board.another, "another")] {
+    for (id, project, title) in [
+        ("own", &board.own, "own"),
+        ("more", &board.another, "another"),
+    ] {
         let follow = json!({ "followId": id, "projectId": project });
         let opened = page.ask(id, "issues.follow", follow).await;
         assert_eq!(opened["ok"], true, "{opened}");
@@ -513,7 +519,10 @@ async fn spec_follow_044_a_board_that_can_not_be_looked_up_is_no_denial() {
         let (database, table) = if away == "setup" {
             (gateway.database(), "installed_app_setup")
         } else {
-            (board.folder.path().join("gateway/channels.sqlite3"), "channels")
+            (
+                board.folder.path().join("gateway/channels.sqlite3"),
+                "channels",
+            )
         };
         nessa_local_database::rusqlite::Connection::open(database)
             .unwrap()

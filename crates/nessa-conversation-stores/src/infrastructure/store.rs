@@ -34,16 +34,17 @@ use crate::application::{
     SurfaceScreeningUpdate, WaitingAutoPick,
 };
 use crate::application::{
-    CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey, CataloguePage,
-    CataloguePageRequest, CatalogueValue, ChangeCursor, Changed, ChangedConversations,
-    ConversationAccessPolicyEvaluator, ConversationAdmissionSnapshot, ConversationAdmissionToken,
-    ConversationAgentSwitch, ConversationAgentSwitchState, ConversationCatalogue,
-    ConversationCreation, ConversationCreationDisposition, ConversationError, ConversationFuture,
-    ConversationListing, ConversationModeApplication, ConversationModeRequest,
-    ConversationModeRequestState, ConversationModelApplication, ConversationModelRequest,
-    ConversationModelRequestState, ConversationRepository, ConversationSummaries,
-    ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
-    OwnerTransfer, Reader, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, WatchCatalogue,
+    Catalogue, CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey,
+    CataloguePage, CataloguePageRequest, CatalogueValue, ChangeCursor, Changed,
+    ChangedConversations, ConversationAccessPolicyEvaluator, ConversationAdmissionSnapshot,
+    ConversationAdmissionToken, ConversationAgentSwitch, ConversationAgentSwitchState,
+    ConversationCatalogue, ConversationCreation, ConversationCreationDisposition,
+    ConversationError, ConversationFuture, ConversationListing, ConversationModeApplication,
+    ConversationModeRequest, ConversationModeRequestState, ConversationModelApplication,
+    ConversationModelRequest, ConversationModelRequestState, ConversationRepository,
+    ConversationSummaries, ListedConversation, ListedConversations, ObservationCursor,
+    ObservedConversations, OwnerTransfer, Reader, UnfinishedDeletions, UnfinishedMark,
+    UnfinishedTurns, WatchCatalogue,
 };
 use crate::domain::{
     Conversation, ConversationDeletion, ConversationRole, Creation, DeletionContradiction,
@@ -536,7 +537,7 @@ type ChangeRow = (i64, Option<ChangeCursor>, Option<Changed>);
 
 fn departures(
     connection: &Connection,
-    owner: &Owner,
+    (owner, app): (&Owner, Option<&str>),
     reader: &Reader,
     (after_revision, after_id): (i64, &str),
     until: i64,
@@ -549,6 +550,10 @@ fn departures(
                AND (t.departure_revision > ?4
                     OR (t.departure_revision = ?4 AND t.conversation_id > ?5))
                AND t.departure_revision <= ?6
+               AND (?9 IS NULL OR EXISTS (
+                    SELECT 1 FROM conversations AS c
+                    WHERE c.id = t.conversation_id
+                      AND (c.made_for = ?9 OR c.creator_id = ?9)))
                AND (?7 IS NULL OR {})
              ORDER BY t.departure_revision LIMIT ?8",
             share_grants::granted("t.conversation_id", "?7"),
@@ -566,6 +571,7 @@ fn departures(
                 until,
                 granted_to(reader),
                 limit,
+                app,
             ],
             |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
         )
@@ -3527,16 +3533,17 @@ impl ConversationListing for LocalConversationStore {
 
     fn changes(
         &self,
-        owner: &Owner,
+        catalogue: &Catalogue,
         archived: bool,
         since: u64,
         after: Option<ChangeCursor>,
         limit: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ChangedConversations> {
-        let owner = owner.clone();
+        let Catalogue { owner, only_of_app } = catalogue.clone();
         let reader = reader.clone();
         self.run(move |connection| {
+            let app = only_of_app.as_ref().map(PrincipalId::as_str);
             let since = i64::try_from(since).map_err(|_| ConversationError::InvalidInput)?;
             let fetch = limit
                 .checked_add(1)
@@ -3565,7 +3572,7 @@ impl ConversationListing for LocalConversationStore {
             let mut rows = if since > 0 {
                 departures(
                     &transaction,
-                    &owner,
+                    (&owner, app),
                     &reader,
                     (after_revision, &after_id),
                     until,
@@ -3586,6 +3593,7 @@ impl ConversationListing for LocalConversationStore {
                        AND c.role = 'standard'
                        AND (c.change_revision > ?4 OR (c.change_revision = ?4 AND c.id > ?5))
                        AND c.change_revision <= ?8
+                       AND (?9 IS NULL OR c.made_for = ?9 OR c.creator_id = ?9)
                        AND (?7 IS NULL OR {})
                      ORDER BY c.change_revision, c.id LIMIT ?6",
                     acquisition::conversation("c."),
@@ -3605,6 +3613,7 @@ impl ConversationListing for LocalConversationStore {
                     fetch,
                     granted_to(&reader),
                     until,
+                    app,
                 ])
                 .map_err(failed)?;
             let width = StoredConversation::WIDTH;
@@ -3691,6 +3700,36 @@ impl ConversationListing for LocalConversationStore {
                 rows,
                 next,
             })
+        })
+    }
+
+    fn owners_of_app(
+        &self,
+        organization: &OrganizationId,
+        app: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<Owner>> {
+        let organization = organization.as_str().to_owned();
+        let app = app.as_str().to_owned();
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT DISTINCT owner_kind, owner_id FROM conversations
+                     WHERE organization_id = ?1 AND (made_for = ?2 OR creator_id = ?2)
+                       AND NOT EXISTS (SELECT 1 FROM deletions AS d
+                                       WHERE d.conversation_id = conversations.id)
+                     ORDER BY owner_kind, owner_id",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([&organization, &app], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(failed)?;
+            rows.map(|row| {
+                let (kind, id) = row.map_err(failed)?;
+                stored_owner(organization.clone(), &kind, &id).ok_or(ConversationError::Metadata)
+            })
+            .collect()
         })
     }
 
@@ -4348,7 +4387,7 @@ mod tests {
                 caller.clone(),
                 false,
                 &scope,
-                &owner,
+                &Catalogue::whole(owner.clone()),
                 ChangePage {
                     since: 0,
                     after: None,
@@ -4397,7 +4436,7 @@ mod tests {
                 caller,
                 false,
                 &scope,
-                &owner,
+                &Catalogue::whole(owner.clone()),
                 ChangePage {
                     since: before.head.revision,
                     after: None,

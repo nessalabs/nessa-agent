@@ -38,6 +38,8 @@ use uuid::Uuid;
 mod finished_turns;
 #[path = "resumption/held_reports.rs"]
 mod held_reports;
+#[path = "resumption/turn_standing.rs"]
+mod turn_standing;
 
 const BOUND: Duration = Duration::from_secs(5);
 

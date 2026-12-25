@@ -183,6 +183,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "remoteGateways.getCredential",
     "grants.follow",
     "sessions.followView",
+    "turns.followView",
     "sessions.followList",
     "grants.set",
     "grants.revoke",
@@ -669,6 +670,7 @@ pub enum ProductMethod {
     RemoteGatewaysGetCredential,
     GrantsFollow,
     SessionsFollowView,
+    TurnsFollowView,
     SessionsFollowList,
     GrantsSet,
     GrantsRevoke,
@@ -1152,6 +1154,7 @@ impl ProductMethod {
         ProductMethod::RemoteGatewaysGetCredential,
         ProductMethod::GrantsFollow,
         ProductMethod::SessionsFollowView,
+        ProductMethod::TurnsFollowView,
         ProductMethod::SessionsFollowList,
         ProductMethod::GrantsSet,
         ProductMethod::GrantsRevoke,
@@ -1637,6 +1640,7 @@ impl ProductMethod {
             "remoteGateways.getCredential" => Some(ProductMethod::RemoteGatewaysGetCredential),
             "grants.follow" => Some(ProductMethod::GrantsFollow),
             "sessions.followView" => Some(ProductMethod::SessionsFollowView),
+            "turns.followView" => Some(ProductMethod::TurnsFollowView),
             "sessions.followList" => Some(ProductMethod::SessionsFollowList),
             "grants.set" => Some(ProductMethod::GrantsSet),
             "grants.revoke" => Some(ProductMethod::GrantsRevoke),
@@ -2122,6 +2126,7 @@ impl ProductMethod {
             ProductMethod::RemoteGatewaysGetCredential => "remoteGateways.getCredential",
             ProductMethod::GrantsFollow => "grants.follow",
             ProductMethod::SessionsFollowView => "sessions.followView",
+            ProductMethod::TurnsFollowView => "turns.followView",
             ProductMethod::SessionsFollowList => "sessions.followList",
             ProductMethod::GrantsSet => "grants.set",
             ProductMethod::GrantsRevoke => "grants.revoke",
@@ -2606,6 +2611,7 @@ impl ProductMethod {
             ProductMethod::RemoteGatewaysGetCredential => Some("machines.manage"),
             ProductMethod::GrantsFollow => Some("sharing.read"),
             ProductMethod::SessionsFollowView => Some("sessions.read"),
+            ProductMethod::TurnsFollowView => Some("sessions.read"),
             ProductMethod::SessionsFollowList => Some("sessions.read"),
             ProductMethod::GrantsSet => Some("sharing.manage"),
             ProductMethod::GrantsRevoke => Some("sharing.manage"),
@@ -2982,7 +2988,11 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
-            ProductMethod::TurnsRemove => None,
+            ProductMethod::TurnsRemove => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sessions,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::TurnsStop => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Sessions,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -3300,7 +3310,16 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
-            ProductMethod::SessionsFollowList => None,
+            ProductMethod::TurnsFollowView => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sessions,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::SessionsFollowList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sessions,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::GrantsSet => None,
             ProductMethod::GrantsRevoke => None,
             ProductMethod::GrantsList => None,
@@ -3401,8 +3420,16 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
-            ProductMethod::SessionsSetModel => None,
-            ProductMethod::SessionsSetAgent => None,
+            ProductMethod::SessionsSetModel => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sessions,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::SessionsSetAgent => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sessions,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::SessionsStartFresh => None,
             ProductMethod::SessionsFork => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Sessions,
@@ -4148,6 +4175,7 @@ impl ProductMethod {
             ProductMethod::RemoteGatewaysGetCredential => false,
             ProductMethod::GrantsFollow => false,
             ProductMethod::SessionsFollowView => false,
+            ProductMethod::TurnsFollowView => false,
             ProductMethod::SessionsFollowList => false,
             ProductMethod::GrantsSet => false,
             ProductMethod::GrantsRevoke => false,
@@ -4632,6 +4660,7 @@ impl ProductMethod {
             ProductMethod::RemoteGatewaysGetCredential => false,
             ProductMethod::GrantsFollow => false,
             ProductMethod::SessionsFollowView => true,
+            ProductMethod::TurnsFollowView => false,
             ProductMethod::SessionsFollowList => false,
             ProductMethod::GrantsSet => false,
             ProductMethod::GrantsRevoke => false,
@@ -5116,6 +5145,7 @@ impl ProductMethod {
             ProductMethod::RemoteGatewaysGetCredential => true,
             ProductMethod::GrantsFollow => false,
             ProductMethod::SessionsFollowView => false,
+            ProductMethod::TurnsFollowView => false,
             ProductMethod::SessionsFollowList => false,
             ProductMethod::GrantsSet => true,
             ProductMethod::GrantsRevoke => true,
@@ -5600,6 +5630,7 @@ impl ProductMethod {
             ProductMethod::RemoteGatewaysGetCredential => ProductLane::Requests,
             ProductMethod::GrantsFollow => ProductLane::Requests,
             ProductMethod::SessionsFollowView => ProductLane::Requests,
+            ProductMethod::TurnsFollowView => ProductLane::Requests,
             ProductMethod::SessionsFollowList => ProductLane::Requests,
             ProductMethod::GrantsSet => ProductLane::Requests,
             ProductMethod::GrantsRevoke => ProductLane::Requests,
@@ -6767,6 +6798,9 @@ impl ProductMethod {
             }
             ProductMethod::SessionsFollowView => {
                 decodes::<nessa_contract_sessions::methods::SessionsFollowView>(params)
+            }
+            ProductMethod::TurnsFollowView => {
+                decodes::<nessa_contract_sessions::methods::TurnsFollowView>(params)
             }
             ProductMethod::SessionsFollowList => {
                 decodes::<nessa_contract_sessions::methods::SessionsFollowList>(params)

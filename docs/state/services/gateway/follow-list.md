@@ -68,6 +68,11 @@ moves between them meanwhile may be found in both or in neither. So a chat that
 left one is looked up once more before it is told as gone, and the place names only the
 numbers the walk met. What was written later is found by the next read.
 
+A program without the everywhere right reads two kinds of catalogue in part: the
+person's, and that of each team one of its chats was given to. The store gives it only
+the rows of chats made for it, removals too, so it never learns another chat's id, and
+another chat's damaged row can't break its list.
+
 Each change after the start has a place of its own. A follow that is cut goes on
 after the last change taken. No two changes of a catalogue have the same number,
 also not one that moves a chat out of it, so each leads on. When the reader has so many

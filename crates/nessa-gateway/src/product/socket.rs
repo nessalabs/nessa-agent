@@ -934,6 +934,7 @@ fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
         | ProductMethod::SessionsFollow
         | ProductMethod::SessionsFollowView
         | ProductMethod::SessionsFollowList
+        | ProductMethod::TurnsFollowView
         | ProductMethod::FollowsStop
         | ProductMethod::GrantsFollow
         | ProductMethod::IssuesFollow

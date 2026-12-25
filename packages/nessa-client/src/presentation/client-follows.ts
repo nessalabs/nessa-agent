@@ -1,4 +1,5 @@
 import type { Follower } from "../application/connection-follows.js"
+import { answerOf, type Answer, type AnswerOptions } from "../application/answer.js"
 import type { Following, FollowOptions } from "../application/following.js"
 import {
   ProductMethod,
@@ -12,6 +13,7 @@ import {
   type IssuesFollowed,
   type IssuesFollowParams,
   type PluginRecord,
+  type TurnFollowed,
   type WorkflowRun,
   type WorkflowRunsListResult,
   type WorkflowsListResult,
@@ -25,6 +27,7 @@ import {
 import { conversationEvent } from "../protocol/event-validate.js"
 import { issueFollowed } from "../protocol/issue-validate.js"
 import { checkedChange } from "../protocol/product-shape.js"
+import { turnFollowed } from "../protocol/turn-validate.js"
 import { neverBack } from "./never-back.js"
 
 export type IssuesToFollow = Omit<IssuesFollowParams, "followId" | "after">
@@ -36,6 +39,11 @@ export type SessionEventsOptions = Omit<FollowOptions, "shown"> & {
 
 export type SessionViewOptions = Omit<FollowOptions, "after" | "shown"> & {
   readonly shown?: SessionViewCursor
+}
+
+export type TurnToFollow = {
+  readonly sessionId: string
+  readonly turnId: string
 }
 
 type PictureOptions = Omit<FollowOptions, "after">
@@ -72,6 +80,8 @@ export type ClientFollows = {
       what?: { readonly archived?: boolean },
       options?: FollowOptions,
     ): Following<SessionsListFollowed>
+    followTurnView(turn: TurnToFollow, options?: PictureOptions): Following<TurnFollowed>
+    answer(turn: TurnToFollow, options?: AnswerOptions): Promise<Answer>
   }
   readonly workflows: {
     followList(options?: PictureOptions): Following<WorkflowsListResult>
@@ -88,15 +98,26 @@ type Allowed = typeof pluginFollows
 export type PluginFollows = {
   readonly [Group in keyof Allowed]: Pick<
     ClientFollows[Group],
-    keyof Allowed[Group] & keyof ClientFollows[Group]
+    (keyof Allowed[Group] | "answer") & keyof ClientFollows[Group]
   >
 }
 
-export const pluginClientFollows = (follower: Follower): PluginFollows => {
-  const { sessions, ...open } = clientFollows(follower)
-  const { follow, followView } = sessions
-  return { ...open, sessions: { follow, followView } }
-}
+export const pluginClientFollows: (follower: Follower) => PluginFollows = (follower) =>
+  clientFollows(follower)
+
+const followTurnView = (
+  follower: Follower,
+  { sessionId, turnId }: TurnToFollow,
+  options?: PictureOptions,
+) =>
+  follower.follow(
+    {
+      method: ProductMethod.TurnsFollowView,
+      params: { sessionId, turnId },
+      read: turnFollowed,
+    },
+    options,
+  )
 
 export const clientFollows = (follower: Follower): ClientFollows => ({
   agents: {
@@ -179,6 +200,9 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
         },
         options,
       ),
+    followTurnView: (turn, options) => followTurnView(follower, turn, options),
+    answer: (turn, options) =>
+      answerOf((signal) => followTurnView(follower, turn, signal && { signal }), options),
   },
   workflows: {
     followList: (options) =>

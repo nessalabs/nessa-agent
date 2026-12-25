@@ -18,7 +18,6 @@ use nessa_agent_ports::agent_execution::sessions::{
 };
 use nessa_contract_sessions::{
     limits::{MAX_FOLLOWED_EVENT_KINDS, MIN_FOLLOWED_EVENT_KINDS},
-    methods::names::SESSIONS_FOLLOW,
     shapes::{SessionEvent, SessionEventKind, SessionsFollowParams},
 };
 use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Refusal, Row, Then, Woken};
@@ -38,6 +37,7 @@ pub(super) struct EventsAccess {
     pub asker: Asker,
     pub conversation: ConversationId,
     pub follow_id: String,
+    pub method: &'static str,
 }
 
 #[async_trait]
@@ -46,7 +46,7 @@ impl Access for EventsAccess {
 
     async fn admit(&self) -> Result<ConversationCaller, NotRead> {
         let _turn = request_turn(&self.state).await?;
-        let session = self.asker.admit(&self.state, SESSIONS_FOLLOW).await?;
+        let session = self.asker.admit(&self.state, self.method).await?;
         admit_conversation(&self.state, &session, &self.conversation)
             .await
             .map_err(not_admitted)?;

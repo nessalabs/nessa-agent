@@ -1928,6 +1928,11 @@
       "repeat": "safe",
       "errors": ["follow_limit_reached"]
     },
+    "turns.followView": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached", "turn_not_found"]
+    },
     "sessions.followList": {
       "changes": false,
       "repeat": "safe",

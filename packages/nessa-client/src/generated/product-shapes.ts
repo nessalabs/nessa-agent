@@ -766,6 +766,9 @@ export type ProductShapeName =
   | "TranscriptPage"
   | "TranscriptTool"
   | "TranscriptTurn"
+  | "TurnFollowed"
+  | "TurnOutcome"
+  | "TurnState"
   | "UploadedFileAttachment"
   | "UsageGetSummaryResult"
   | "UsageListModelRequestsResult"
@@ -1041,6 +1044,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "remoteGateways.getCredential": ["RemoteGatewaysGetCredentialResult"],
   "grants.follow": ["EmptyResult"],
   "sessions.followView": ["EmptyResult"],
+  "turns.followView": ["EmptyResult"],
   "sessions.followList": ["EmptyResult"],
   "grants.set": ["GrantsSetResult"],
   "grants.revoke": ["SessionMutationResult"],
@@ -1344,6 +1348,7 @@ export const productMethodChanges = {
   "agents.follow": "AgentsListResult",
   "grants.follow": "GrantFollowed",
   "sessions.followView": "SessionViewFollowed",
+  "turns.followView": "TurnFollowed",
   "sessions.followList": "SessionsListFollowed",
   "sessions.follow": "SessionEvent",
   "issues.follow": "IssuesFollowed",
@@ -2823,6 +2828,11 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"toolId":{"type":["string"],"maxLength":32768},"title":{"type":["string"],"maxLength":32768},"status":{"type":["string"],"maxLength":32768},"input":{"type":["string"],"maxLength":32768},"details":{"type":["string"],"maxLength":32768}},"required":["toolId","title","status","input","details"]}',
   TranscriptTurn:
     '{"type":["object"],"additionalProperties":false,"properties":{"turn":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnId":{"type":["string"],"maxLength":32768},"said":{"type":["string"],"maxLength":32768},"reply":{"type":["string"],"maxLength":32768},"tools":{"type":["array"],"items":{"$ref":"TranscriptTool"},"maxItems":100},"attachments":{"type":["array"],"items":{"$ref":"TranscriptAttachment"},"maxItems":100},"clipped":{"type":["boolean"]}},"required":["turn","said","reply","clipped"]}',
+  TurnFollowed:
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"TurnState"},"turnId":{"type":["string"],"minLength":1,"maxLength":256},"outcome":{"$ref":"TurnOutcome"},"text":{"type":["string"]}},"required":["state"]}',
+  TurnOutcome:
+    '{"type":["string"],"enum":["completed","output_limit","request_limit","refused","cancelled","failed"]}',
+  TurnState: '{"type":["string"],"enum":["working","waiting_for_person","ended"]}',
   UploadedFileAttachment:
     '{"type":["object"],"additionalProperties":false,"properties":{"digest":{"type":["string"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mediaType":{"type":["string"],"minLength":3,"maxLength":127,"pattern":"^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"},"size":{"type":["integer"],"minimum":1,"maximum":67108864},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^/\\\\\\\\\\\\u0000-\\\\u001f\\\\u007f-\\\\u009f]+$"}},"required":["digest","mediaType","size","name"]}',
   UsageGetSummaryResult:

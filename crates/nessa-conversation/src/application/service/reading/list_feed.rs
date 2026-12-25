@@ -2,8 +2,8 @@ use super::super::{
     list_entries, listed_ids, ConversationCaller, ConversationError, ConversationService,
 };
 use crate::application::{
-    CatalogueHead, ChangeCursor, Changed, ConversationAccessPolicyEvaluator, ListedConversation,
-    Reader,
+    Catalogue, CatalogueHead, ChangeCursor, Changed, ConversationAccessPolicyEvaluator,
+    ListedConversation, Reader,
 };
 use nessa_auth::domain::{Owner, PrincipalId};
 use nessa_conversation_core::ConversationId;
@@ -37,21 +37,30 @@ pub struct ListScope<'a> {
 }
 
 impl ConversationService {
+    pub async fn catalogues_of(
+        &self,
+        caller: &ConversationCaller,
+        reader: &Reader,
+        own: Owner,
+    ) -> Result<Vec<Catalogue>, ConversationError> {
+        match reader {
+            Reader::Owner => self.reached_catalogues(caller, own).await,
+            _ => Ok(vec![Catalogue::whole(own)]),
+        }
+    }
+
     pub async fn list_changes(
         &self,
         caller: ConversationCaller,
         archived: bool,
         scope: &ListScope<'_>,
-        catalogue: &Owner,
+        catalogue: &Catalogue,
         page: ChangePage,
     ) -> Result<ListChanges, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
         let own = Owner::person(caller.organization_id.clone(), scope.owner.clone());
-        let reached = match scope.reader {
-            Reader::Owner => self.reached_owners(&caller, own)?,
-            _ => vec![own],
-        };
+        let reached = self.catalogues_of(&caller, scope.reader, own).await?;
         if !reached.contains(catalogue) {
             return Err(ConversationError::InvalidInput);
         }
@@ -129,17 +138,18 @@ impl ConversationService {
             return Ok(Vec::new());
         }
         let own = Owner::person(caller.organization_id.clone(), scope.owner.clone());
-        let reached = match scope.reader {
-            Reader::Owner => self.reached_owners(&caller, own)?,
-            _ => vec![own],
-        };
+        let reached = self.catalogues_of(&caller, scope.reader, own).await?;
         let listed = self
             .inner
             .listing
             .listed(ids, archived, scope.reader)
             .await?
             .into_iter()
-            .filter(|row| reached.iter().any(|owner| row.conversation.allows(owner)))
+            .filter(|row| {
+                reached
+                    .iter()
+                    .any(|one| row.conversation.allows(&one.owner))
+            })
             .collect();
         let admitted =
             self.admitted_for(listed, &caller, scope.reader, scope.owner, scope.policy)?;

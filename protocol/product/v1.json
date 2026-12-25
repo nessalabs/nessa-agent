@@ -15071,12 +15071,13 @@
         "issue_not_permitted",
         "workflow_not_found",
         "workflow_run_not_found",
+        "turn_not_found",
         "events_unsupported",
         "event_history_pruned",
         "event_history_gap",
         "event_too_large"
       ],
-      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. workflow_not_found and workflow_run_not_found: it is gone, or not the caller's. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read."
+      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. workflow_not_found and workflow_run_not_found: it is gone, or not the caller's. turn_not_found: the session has no such turn. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read."
     },
     "SessionsSetApprovalModeParams": {
       "type": "object",
@@ -17830,6 +17831,73 @@
         }
       },
       "description": "Follow the caller's list of sessions. A fresh start has every row, last changed first; then each row that changes or leaves. What runs and what other gateways share is told beside the rows, whole on every open and again where it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
+    },
+    "TurnsFollowViewParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["followId", "sessionId", "turnId"],
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "turnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The turn that sent the message."
+        }
+      },
+      "description": "Follow how one message stands until it is finished for good, without opening its agent. It is told at once and again when it changes. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
+    },
+    "TurnState": {
+      "type": "string",
+      "enum": ["working", "waiting_for_person", "ended"],
+      "description": "working: the message waits its turn, runs, or will go on after a restart or a usage limit. waiting_for_person: the session waits for a person to allow something or to answer. ended: nothing of the message goes on."
+    },
+    "TurnOutcome": {
+      "type": "string",
+      "enum": [
+        "completed",
+        "output_limit",
+        "request_limit",
+        "refused",
+        "cancelled",
+        "failed"
+      ],
+      "description": "How a message ended. output_limit and request_limit: the agent stopped at a limit, so what it said may be cut short."
+    },
+    "TurnFollowed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the message stands. A text too long for one frame comes in several changes, in order, each with a part of it and more: true on all but the last. A change that comes with whole: true starts over.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/TurnState"
+        },
+        "turnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Once ended, the turn that gave the answer. It is another one than the followed turn when the message went on after a restart or a usage limit, or was given to a turn that was running."
+        },
+        "outcome": {
+          "$ref": "#/$defs/TurnOutcome",
+          "description": "Once ended, how."
+        },
+        "text": {
+          "type": "string",
+          "description": "Once ended, what the agent said after its last tool call. Absent when it said nothing."
+        }
+      },
+      "required": ["state"]
     },
     "SessionViewFollowed": {
       "type": "object",

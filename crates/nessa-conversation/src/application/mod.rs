@@ -199,7 +199,9 @@ mod agent_switches;
 mod model_changes;
 mod owner_phone_policy;
 pub use metadata_target::ConversationMetadataReader;
-pub use ports::{ConversationAdmissionSnapshot, ConversationAdmissionToken, ReviewNoticeClaim};
+pub use ports::{
+    Catalogue, ConversationAdmissionSnapshot, ConversationAdmissionToken, ReviewNoticeClaim,
+};
 #[cfg(any(test, feature = "contract-tests"))]
 pub mod contract_tests;
 mod passive_read;
@@ -426,19 +428,19 @@ pub use service::{
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
-    ChannelStore, ChannelWork, ChannelWorkStore, ChannelWorkStores, ConversationAgent,
-    ConversationAgentFuture, ConversationAgentSource, ConversationAgents, ConversationCaller,
-    ConversationDeletionBudgets, ConversationDependencies, ConversationLimits, ConversationService,
-    CopyRefusal, DefaultChannel, DeletionsLeft, Drain, FailureBackoff, FailureRetry, FolderPack,
-    FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes, HostNoteError,
-    HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead,
-    McpAppResource, OwnerTransferred, PendingReport, PinnedStart, PlaceWrite, PlacedChannel,
-    PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt, PreferenceReading,
-    PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry, RecordedPreference,
-    ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor,
-    ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
+    ChannelStore, ChannelWork, ChannelWorkStore, ChannelWorkStores, Continuation,
+    ConversationAgent, ConversationAgentFuture, ConversationAgentSource, ConversationAgents,
+    ConversationCaller, ConversationDeletionBudgets, ConversationDependencies, ConversationLimits,
+    ConversationService, CopyRefusal, DefaultChannel, DeletionsLeft, Drain, FailureBackoff,
+    FailureRetry, FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold,
+    HomeBoxes, HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate,
+    McpAppMessage, McpAppRead, McpAppResource, OwnerTransferred, PendingReport, PinnedStart,
+    PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
+    PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
+    RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
+    ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
     ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SubmissionMode,
-    ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, UnsettledEnable,
+    ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding, UnsettledEnable,
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
 pub use service::{

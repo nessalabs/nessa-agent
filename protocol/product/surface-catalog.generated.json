@@ -97,6 +97,10 @@
       "reason": "Follows one conversation by a stream of events after the answer. One call would drop the stream."
     },
     {
+      "method": "turns.followView",
+      "reason": "Follows how one message stands by a stream of events after the answer. One call would drop the stream."
+    },
+    {
       "method": "sessions.followList",
       "reason": "Follows the conversation list by a stream of events after the answer. One call would drop the stream."
     },

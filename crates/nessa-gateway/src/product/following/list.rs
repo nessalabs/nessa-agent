@@ -4,7 +4,7 @@ use super::{
     parts::in_parts,
 };
 use crate::conversation::application::{
-    CatalogueChangeWatch, CatalogueHead, CatalogueWatchState, ChangeCursor, ChangePage,
+    Catalogue, CatalogueChangeWatch, CatalogueHead, CatalogueWatchState, ChangeCursor, ChangePage,
     ConversationCaller, ConversationError, ConversationService, ListChange, ListScope, Reader,
 };
 use crate::product::{
@@ -247,12 +247,18 @@ impl Followed for ConversationList {
             scope: &scope,
             archived: self.archived,
         };
-        let owners = reading.owners()?;
+        let catalogues = reading.catalogues().await?;
+        let owners: Vec<_> = catalogues.iter().map(|one| one.owner.clone()).collect();
         self.watch(&owners)?;
-        let reach = reading.reach(&owners).await?;
+        let reach = reading.reach(&catalogues, &owners).await?;
         let at = after.and_then(|place| self.places.read(&reach, owners.len(), place));
         let since = at.as_ref();
-        let read = async { Ok((reading.found(&owners, since).await?, reading.live().await?)) };
+        let read = async {
+            Ok((
+                reading.found(&catalogues, since).await?,
+                reading.live().await?,
+            ))
+        };
         let (mut found, live) = match read.await {
             Ok(read) => read,
             Err(error) => {
@@ -321,29 +327,27 @@ impl Followed for ConversationList {
 }
 
 impl Reading<'_> {
-    fn owners(&self) -> Result<Vec<Owner>, NotRead> {
+    async fn catalogues(&self) -> Result<Vec<Catalogue>, NotRead> {
         let own = Owner::person(self.who.organization_id.clone(), self.scope.owner.clone());
-        let mut owners = match self.scope.reader {
-            Reader::Owner => self
-                .service
-                .reached_catalogues(&self.who, own)
-                .map_err(not_read)?,
-            _ => vec![own],
-        };
-        owners.sort_by_cached_key(|owner| {
-            let subject = owner.subject();
-            (subject.kind(), subject.id().to_owned())
-        });
-        owners.dedup();
-        Ok(owners)
+        self.service
+            .catalogues_of(&self.who, &self.scope.reader, own)
+            .await
+            .map_err(not_read)
     }
 
-    async fn reach(&self, owners: &[Owner]) -> Result<Reach, NotRead> {
+    async fn reach(&self, catalogues: &[Catalogue], owners: &[Owner]) -> Result<Reach, NotRead> {
         let policy = self.state.reads.conversation_access.as_ref();
         let policy = policy.map_or("", |policy| policy.built_from());
         let mut reader = vec![policy.to_owned(), self.who.principal_id.as_str().to_owned()];
         match &self.scope.reader {
-            Reader::Owner => reader.push("owner".to_owned()),
+            Reader::Owner => {
+                reader.push("owner".to_owned());
+                for part in catalogues.iter().filter(|one| one.only_of_app.is_some()) {
+                    let subject = part.owner.subject();
+                    reader.push(subject.kind().to_owned());
+                    reader.push(subject.id().to_owned());
+                }
+            }
             Reader::OwnerPhone(phone) => {
                 reader.push("phone".to_owned());
                 reader.push(phone.receiver().receiver_id.clone());
@@ -376,16 +380,16 @@ impl Reading<'_> {
 
     async fn found(
         &self,
-        owners: &[Owner],
+        catalogues: &[Catalogue],
         since: Option<&Position>,
     ) -> Result<Found, ConversationError> {
         if let Some(since) = since {
-            if let Some(found) = self.walk(owners, Some(since)).await? {
+            if let Some(found) = self.walk(catalogues, Some(since)).await? {
                 return Ok(found);
             }
         }
         for _ in 0..START_TRIES {
-            if let Some(found) = self.walk(owners, None).await? {
+            if let Some(found) = self.walk(catalogues, None).await? {
                 return Ok(found);
             }
         }
@@ -394,14 +398,15 @@ impl Reading<'_> {
 
     async fn walk(
         &self,
-        owners: &[Owner],
+        catalogues: &[Catalogue],
         since: Option<&Position>,
     ) -> Result<Option<Found>, ConversationError> {
         let mut incarnation = since.map(|since| since.incarnation.clone());
-        let mut marks = since.map_or_else(|| vec![0; owners.len()], |since| since.marks.clone());
+        let mut marks =
+            since.map_or_else(|| vec![0; catalogues.len()], |since| since.marks.clone());
         let mut told = Vec::new();
         let mut unreadable = false;
-        for (at, owner) in owners.iter().enumerate() {
+        for (at, catalogue) in catalogues.iter().enumerate() {
             let from = marks[at];
             let mut changes = Vec::new();
             let mut after: Option<ChangeCursor> = None;
@@ -413,7 +418,13 @@ impl Reading<'_> {
                 };
                 let page = self
                     .service
-                    .list_changes(self.who.clone(), self.archived, &self.scope(), owner, page)
+                    .list_changes(
+                        self.who.clone(),
+                        self.archived,
+                        &self.scope(),
+                        catalogue,
+                        page,
+                    )
                     .await?;
                 let CatalogueHead {
                     incarnation: store,

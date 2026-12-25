@@ -71,18 +71,20 @@ no network, so its script and style are inside it.
         const turnId = crypto.randomUUID()
         await sessions.create({ sessionId, projectId })
         await sessions.send({ sessionId, turnId, text, attachments: [], files: [] })
-        for (;;) {
-          const chat = await sessions.get({ sessionId })
-          const turn = chat.messages.at(-1)
-          const said = turn?.parts.filter((part) => part.kind === "text") ?? []
-          answer.textContent = said.map((part) => part.text).join("") || "Thinking…"
-          if (chat.permissions.length > 0 || chat.questions.length > 0)
-            answer.textContent = "The agent is waiting for you in its chat."
-          if (turn?.status === "completed") return
-          const goesOn = ["queued", "running"].includes(turn?.status) || turn?.retryOwed
-          if (turn && !goesOn) throw new Error(turn.error ?? "The agent stopped.")
-          await new Promise((resolve) => setTimeout(resolve, 500))
-        }
+        const { outcome, text: said } = await sessions.answer(
+          { sessionId, turnId },
+          {
+            onState: (state) => {
+              answer.textContent =
+                state === "working"
+                  ? "Thinking…"
+                  : "The agent is waiting for you in its chat."
+            },
+          },
+        )
+        if (["failed", "cancelled", "refused"].includes(outcome))
+          throw new Error(`The agent stopped (${outcome}).`)
+        answer.textContent = said ?? "The agent said nothing."
       }
 
       send.addEventListener("click", async () => {

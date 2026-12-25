@@ -82,7 +82,7 @@ client.close()
 - The parameters and answers still have the gateway's names of today, such as
   `sessionId`.
 
-- `client.sessions.follow`, `followView` and `followList`, `client.agents.follow`,
+- `client.sessions.follow`, `followView`, `followTurnView` and `followList`, `client.agents.follow`,
   `client.artifacts.follow`, `client.issues.follow`, `client.workflows.followList`,
   `followRunList` and `followRunView` and, with a plugin's key,
   `client.records.follow` follow what changes. Each is a
@@ -109,6 +109,22 @@ await client.sessions.send({
   attachments: [],
   files: [],
 })
+const { outcome, text } = await client.sessions.answer({ sessionId, turnId })
+console.log(outcome, text)
+```
+
+`sessions.answer` waits until nothing of the message goes on, also after a lost
+connection, a restarted gateway or a usage limit, and gives the whole of what the agent
+said after its last tool call. `outcome` is `completed`, `output_limit`, `request_limit`,
+`refused`, `cancelled` or `failed`. `turnId` is the turn that gave the answer, which is
+another one when the message went on in a new turn. `onState` tells `working` and
+`waiting_for_person`, when the agent needs a person to allow or answer something. It sends
+nothing, so it can be asked again at any time, for any turn of the session. An aborted
+`signal` ends only the wait; `sessions.stopTurn` stops the turn. `sessions.followTurnView`
+is the same as a loop. The rules are in
+[Get an agent's answer](../../design/features/gateway/answer.md).
+
+```ts
 const events = client.sessions.follow(sessionId, { from: "first" })
 for await (const { start, changes } of events) {
   if (start) console.log("from the beginning")
@@ -368,7 +384,8 @@ await artifacts.addVersion(
 A call no plugin may make is not there, and does not compile.
 
 A plugin follows with the same loops as any program, each with the permission that
-reading needs: `sessions.follow`, `sessions.followView`, `artifacts.follow`,
+reading needs: `sessions.follow`, `sessions.followView`, `sessions.followTurnView`,
+`sessions.followList` (its own chats), `artifacts.follow`,
 `issues.follow` (its own project's), `agents.follow`, `records.follow`,
 `workflows.followList`, `workflows.followRunList` and `workflows.followRunView`.
 

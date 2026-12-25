@@ -52,6 +52,7 @@ pub mod names {
     pub const SESSIONS_LIST_CATALOG: &str = "sessions.listCatalog";
     pub const SESSIONS_GET_CATALOG_ENTRY: &str = "sessions.getCatalogEntry";
     pub const SESSIONS_FOLLOW_VIEW: &str = "sessions.followView";
+    pub const TURNS_FOLLOW_VIEW: &str = "turns.followView";
     pub const SESSIONS_FOLLOW_LIST: &str = "sessions.followList";
     pub const PERMISSION_RULES_LIST: &str = "permissionRules.list";
     pub const PERMISSION_RULES_REVOKE: &str = "permissionRules.revoke";
@@ -136,6 +137,7 @@ pub mod names {
         SESSIONS_LIST_CATALOG,
         SESSIONS_GET_CATALOG_ENTRY,
         SESSIONS_FOLLOW_VIEW,
+        TURNS_FOLLOW_VIEW,
         SESSIONS_FOLLOW_LIST,
         PERMISSION_RULES_LIST,
         PERMISSION_RULES_REVOKE,
@@ -2304,6 +2306,20 @@ impl ErrorCode for SessionsFollowViewError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnsFollowViewError {
+    FollowLimitReached,
+    TurnNotFound,
+}
+impl ErrorCode for TurnsFollowViewError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+            Self::TurnNotFound => "turn_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionsFollowListError {
     FollowLimitReached,
 }
@@ -4290,6 +4306,17 @@ impl Method for SessionsFollowView {
     type Params = shapes::SessionsFollowViewParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = SessionsFollowViewError;
+}
+pub struct TurnsFollowView;
+impl Method for TurnsFollowView {
+    const NAME: &'static str = names::TURNS_FOLLOW_VIEW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::TurnsFollowViewParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = TurnsFollowViewError;
 }
 pub struct SessionsFollowList;
 impl Method for SessionsFollowList {

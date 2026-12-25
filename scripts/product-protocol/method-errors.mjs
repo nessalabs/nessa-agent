@@ -207,6 +207,7 @@ export const methodErrorEnums = {
     "sessions.follow",
     "sessions.followList",
     "sessions.followView",
+    "turns.followView",
     "grants.follow",
     "issues.follow",
     "workflows.followList",
