@@ -3,8 +3,8 @@ use std::{path::Path, sync::Arc, time::Duration};
 use crate::support::*;
 use nessa_workflows::{
     application::{
-        Asker, ChangeProblem, DoesForm, EventKind, Keep, NewRun, NoTime, RunHead, Scheduled,
-        StartsForm, StoreProblem, Taking, WorkflowStore,
+        Asker, ChangeProblem, DoesForm, EventKind, Keep, NewRun, NoTime, RunHead, RunProblem,
+        Scheduled, StartsForm, StoreProblem, Taking, WorkflowStore,
     },
     domain::{
         life::{End, Standing},
@@ -493,6 +493,10 @@ async fn spec_workflow_032_asks_whoever_changes_what_is_said_in_a_chat() {
     let not_theirs = says(NOT_THEIRS, "Look again", "0 9 * * *");
     let refused = timed.save(&not_theirs, Some(3)).await;
     assert_eq!(refused, Err(ChangeProblem::NoSuchSession));
+    let older = timed.save(&not_theirs, Some(2)).await;
+    assert_eq!(older, Err(ChangeProblem::RevisionMoved { now: Some(3) }));
+    let ahead = timed.desk.workflows.start(new_run("ahead", 4)).await;
+    assert_eq!(ahead, Err(RunProblem::RevisionMoved { now: Some(3) }));
     let kept = timed.desk.workflows.workflow(me(), &refunds()).await;
     assert_eq!(kept.unwrap().revision, 3);
     asked();

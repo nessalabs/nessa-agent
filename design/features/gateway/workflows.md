@@ -88,9 +88,11 @@ check for gaps, and the saved workflow.
   there only while its page is open. Cedar decides (`workflows.start_due`).
 - **What is said in a chat comes only from who may write there.** Whoever saves a
   workflow with other steps or links, or starts it with something to start with, is
-  asked for as if they sent the message to each chat in it themselves. So a plugin says
-  nothing through a workflow that it can't say without one, also not by changing what a
-  workflow of its person says. A workflow's name and time aren't said in the chat, so the
+  asked for as if they sent the message to each chat in it themselves. So a plugin
+  can't have a workflow write in a chat that it may not write in, also not by changing
+  what a workflow of its person says. An agent that a workflow opens a chat for works for
+  the person, with their tools, as before: that is what `workflows.change.everywhere`
+  gives. A workflow's name and time aren't said in the chat, so the
   page can change them for any workflow, also when a chat in it was deleted.
 - **A schedule can't run on unnoticed.** Five minutes apart at the least, 500 starts a
   day for one person counted from the record (so deleting and making again changes

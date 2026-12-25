@@ -199,7 +199,7 @@ impl Workflows {
         let now = self.times.now();
         let next = workflow.starts().map(|starts| self.times.next(starts, now));
         let next = next.transpose().map_err(ChangeProblem::NoTime)?.flatten();
-        self.may_ask(asker, id, workflow).await?;
+        self.may_ask(asker, id, workflow, over).await?;
         let saving = Saving { over, next, keep };
         let saved = self
             .store
@@ -214,11 +214,16 @@ impl Workflows {
         asker: &Asker,
         id: &WorkflowId,
         workflow: &Workflow,
+        over: Option<u64>,
     ) -> Result<(), ChangeProblem> {
         if workflow.sessions().next().is_none() {
             return Ok(());
         }
         let kept = self.store.workflow(&asker.owner, id).await?;
+        let now = kept.as_ref().map(|kept| kept.revision);
+        if now != over {
+            return Err(ChangeProblem::RevisionMoved { now });
+        }
         if kept.is_some_and(|kept| does_the_same(&kept.workflow, workflow)) {
             return Ok(());
         }
@@ -299,6 +304,9 @@ impl Workflows {
             if is_told && !may.await? {
                 return Err(RunProblem::NoSuchSession);
             }
+        } else if self.store.run(&new.id).await?.is_none() {
+            let now = Some(kept.revision);
+            return Err(RunProblem::RevisionMoved { now });
         }
         let run = self.store.begin(new).await?;
         if run.life.is_looked_after() {

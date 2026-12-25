@@ -2474,10 +2474,9 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
             .unwrap();
         let chain = tokio::time::timeout(BOUND, async {
             loop {
-                let read =
-                    fixture
-                        .service
-                        .read_turn_chain(&caller("read"), id.clone(), turn.clone(), 0);
+                let reader = caller("read");
+                let service = &fixture.service;
+                let read = service.read_turn_chain(&reader, id.clone(), turn.clone(), 0);
                 if let Ok(chain) = read.await {
                     return chain;
                 }
