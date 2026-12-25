@@ -138,7 +138,7 @@ export default story(
     await page.keyboard.press("Escape")
     await artifact.waitFor({ state: "detached" })
     const folded = page
-      .getByRole("main", { name: "No project" })
+      .getByRole("main", { name: "Conversations" })
       .locator(`[data-thread-ask="${thread}"]`)
     await folded.getByRole("button", { name: "Comment on ‘Plan’" }).waitFor()
     assert.equal(

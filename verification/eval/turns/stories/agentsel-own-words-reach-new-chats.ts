@@ -149,7 +149,10 @@ export default story(
       )
 
       const settings = window.page.locator(".settings")
-      await window.page.keyboard.press("Escape")
+      await settings
+        .getByRole("button", { name: /^Back to/ })
+        .first()
+        .click({ timeout: STEP_MS })
       await settings.waitFor({ state: "detached", timeout: STEP_MS })
 
       const beforeIds = new Set(
