@@ -15,6 +15,16 @@
           "fastMode": false
         },
         {
+          "modelId": "claude-opus-5-5",
+          "displayName": "Claude Opus 5.5",
+          "maxContextWindowTokens": 1000000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
           "modelId": "claude-opus-5",
           "displayName": "Claude Opus 5",
           "maxContextWindowTokens": 1000000,
@@ -54,6 +64,16 @@
         {
           "modelId": "gpt-6-astra",
           "displayName": "GPT-6 Astra",
+          "maxContextWindowTokens": 1050000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
+          "modelId": "gpt-6.1-sol",
+          "displayName": "GPT-6.1 Sol",
           "maxContextWindowTokens": 1050000,
           "reasoning": true,
           "imageInput": true,
@@ -229,6 +249,5 @@
     "overrideState": "none"
   },
   "snapshotId": 1,
-  "gatewayEpoch": "00000000000000000000000000000000",
-  "runtimes": []
+  "gatewayEpoch": "00000000000000000000000000000000"
 }

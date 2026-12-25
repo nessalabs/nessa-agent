@@ -607,6 +607,7 @@ async fn spec_prul_002_group_member_edits_retires_and_posts_chat() {
                 environment: None,
                 channel: Some(channel_id.clone()),
                 fork: false,
+                effort: None,
             },
         )
         .await
@@ -2700,6 +2701,7 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
                 environment: None,
                 channel: None,
                 fork: false,
+                effort: None,
             },
         )
         .await

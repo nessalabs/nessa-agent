@@ -67,6 +67,8 @@ pub mod names {
     pub const PROJECTS_WRITE_FOLDER_PACK: &str = "projects.writeFolderPack";
     pub const REPLY_STYLES_GET: &str = "replyStyles.get";
     pub const REPLY_STYLES_SET: &str = "replyStyles.set";
+    pub const STEP_AGENTS_GET: &str = "stepAgents.get";
+    pub const STEP_AGENTS_SET: &str = "stepAgents.set";
     pub const SESSIONS_FOLLOW: &str = "sessions.follow";
     pub const SESSIONS_GET_EARLIER: &str = "sessions.getEarlier";
     pub const SESSIONS_GET_IDENTITY: &str = "sessions.getIdentity";
@@ -152,6 +154,8 @@ pub mod names {
         PROJECTS_WRITE_FOLDER_PACK,
         REPLY_STYLES_GET,
         REPLY_STYLES_SET,
+        STEP_AGENTS_GET,
+        STEP_AGENTS_SET,
         SESSIONS_FOLLOW,
         SESSIONS_GET_EARLIER,
         SESSIONS_GET_IDENTITY,
@@ -2554,6 +2558,46 @@ impl ReadBack for ProjectsWriteFolderPackError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepAgentsGetError {
+    ProjectNotFound,
+}
+impl ErrorCode for StepAgentsGetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
+impl ReadBack for StepAgentsGetError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepAgentsSetError {
+    ProjectNotFound,
+}
+impl ErrorCode for StepAgentsSetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
+impl ReadBack for StepAgentsSetError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionsFollowError {
     FollowLimitReached,
     EventsUnsupported,
@@ -4471,6 +4515,28 @@ impl Method for ReplyStylesSet {
     type Params = shapes::ReplyStylesSetParams;
     type Answer = shapes::ReplyStyles;
     type Error = UnlistedCode;
+}
+pub struct StepAgentsGet;
+impl Method for StepAgentsGet {
+    const NAME: &'static str = names::STEP_AGENTS_GET;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::StepAgentsGetParams;
+    type Answer = shapes::StepAgents;
+    type Error = StepAgentsGetError;
+}
+pub struct StepAgentsSet;
+impl Method for StepAgentsSet {
+    const NAME: &'static str = names::STEP_AGENTS_SET;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::StepAgentsSetParams;
+    type Answer = shapes::StepAgents;
+    type Error = StepAgentsSetError;
 }
 pub struct SessionsFollow;
 impl Method for SessionsFollow {

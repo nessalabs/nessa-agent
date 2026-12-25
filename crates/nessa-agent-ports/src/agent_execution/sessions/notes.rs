@@ -156,6 +156,10 @@ impl HostMark {
     /// Longest key, in bytes.
     pub const MAX_KEY_BYTES: usize = NoteContext::MAX_ABOUT_KEY_BYTES;
 
+    /// The kind of a note Nessa itself leaves for the agent. It is nobody's
+    /// words, so a transcript never shows it as something a person said.
+    pub const NESSA: &str = "nessa";
+
     /// A mark of `kind` naming `key`: each not blank and within its bound;
     /// otherwise [`NoteValueError::Mark`].
     pub fn new(kind: impl Into<String>, key: impl Into<String>) -> Result<Self, NoteValueError> {

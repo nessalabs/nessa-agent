@@ -214,6 +214,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "projects.writeFolderPack",
     "replyStyles.get",
     "replyStyles.set",
+    "stepAgents.get",
+    "stepAgents.set",
     "sessions.follow",
     "sessions.getEarlier",
     "sessions.getIdentity",
@@ -703,6 +705,8 @@ pub enum ProductMethod {
     ProjectsWriteFolderPack,
     ReplyStylesGet,
     ReplyStylesSet,
+    StepAgentsGet,
+    StepAgentsSet,
     SessionsFollow,
     SessionsGetEarlier,
     SessionsGetIdentity,
@@ -1189,6 +1193,8 @@ impl ProductMethod {
         ProductMethod::ProjectsWriteFolderPack,
         ProductMethod::ReplyStylesGet,
         ProductMethod::ReplyStylesSet,
+        ProductMethod::StepAgentsGet,
+        ProductMethod::StepAgentsSet,
         ProductMethod::SessionsFollow,
         ProductMethod::SessionsGetEarlier,
         ProductMethod::SessionsGetIdentity,
@@ -1677,6 +1683,8 @@ impl ProductMethod {
             "projects.writeFolderPack" => Some(ProductMethod::ProjectsWriteFolderPack),
             "replyStyles.get" => Some(ProductMethod::ReplyStylesGet),
             "replyStyles.set" => Some(ProductMethod::ReplyStylesSet),
+            "stepAgents.get" => Some(ProductMethod::StepAgentsGet),
+            "stepAgents.set" => Some(ProductMethod::StepAgentsSet),
             "sessions.follow" => Some(ProductMethod::SessionsFollow),
             "sessions.getEarlier" => Some(ProductMethod::SessionsGetEarlier),
             "sessions.getIdentity" => Some(ProductMethod::SessionsGetIdentity),
@@ -2165,6 +2173,8 @@ impl ProductMethod {
             ProductMethod::ProjectsWriteFolderPack => "projects.writeFolderPack",
             ProductMethod::ReplyStylesGet => "replyStyles.get",
             ProductMethod::ReplyStylesSet => "replyStyles.set",
+            ProductMethod::StepAgentsGet => "stepAgents.get",
+            ProductMethod::StepAgentsSet => "stepAgents.set",
             ProductMethod::SessionsFollow => "sessions.follow",
             ProductMethod::SessionsGetEarlier => "sessions.getEarlier",
             ProductMethod::SessionsGetIdentity => "sessions.getIdentity",
@@ -2652,6 +2662,8 @@ impl ProductMethod {
             ProductMethod::ProjectsWriteFolderPack => Some("projects.change"),
             ProductMethod::ReplyStylesGet => Some("projects.read"),
             ProductMethod::ReplyStylesSet => Some("projects.change"),
+            ProductMethod::StepAgentsGet => Some("projects.read"),
+            ProductMethod::StepAgentsSet => Some("projects.change"),
             ProductMethod::SessionsFollow => Some("sessions.read"),
             ProductMethod::SessionsGetEarlier => Some("sessions.read"),
             ProductMethod::SessionsGetIdentity => Some("sessions.history"),
@@ -3405,6 +3417,8 @@ impl ProductMethod {
             ProductMethod::ProjectsWriteFolderPack => None,
             ProductMethod::ReplyStylesGet => None,
             ProductMethod::ReplyStylesSet => None,
+            ProductMethod::StepAgentsGet => None,
+            ProductMethod::StepAgentsSet => None,
             ProductMethod::SessionsFollow => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Sessions,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4220,6 +4234,8 @@ impl ProductMethod {
             ProductMethod::ProjectsWriteFolderPack => false,
             ProductMethod::ReplyStylesGet => false,
             ProductMethod::ReplyStylesSet => false,
+            ProductMethod::StepAgentsGet => false,
+            ProductMethod::StepAgentsSet => false,
             ProductMethod::SessionsFollow => false,
             ProductMethod::SessionsGetEarlier => false,
             ProductMethod::SessionsGetIdentity => false,
@@ -4707,6 +4723,8 @@ impl ProductMethod {
             ProductMethod::ProjectsWriteFolderPack => false,
             ProductMethod::ReplyStylesGet => false,
             ProductMethod::ReplyStylesSet => false,
+            ProductMethod::StepAgentsGet => false,
+            ProductMethod::StepAgentsSet => false,
             ProductMethod::SessionsFollow => true,
             ProductMethod::SessionsGetEarlier => true,
             ProductMethod::SessionsGetIdentity => false,
@@ -5194,6 +5212,8 @@ impl ProductMethod {
             ProductMethod::ProjectsWriteFolderPack => true,
             ProductMethod::ReplyStylesGet => false,
             ProductMethod::ReplyStylesSet => true,
+            ProductMethod::StepAgentsGet => false,
+            ProductMethod::StepAgentsSet => true,
             ProductMethod::SessionsFollow => false,
             ProductMethod::SessionsGetEarlier => false,
             ProductMethod::SessionsGetIdentity => false,
@@ -5681,6 +5701,8 @@ impl ProductMethod {
             ProductMethod::ProjectsWriteFolderPack => ProductLane::Requests,
             ProductMethod::ReplyStylesGet => ProductLane::Requests,
             ProductMethod::ReplyStylesSet => ProductLane::Requests,
+            ProductMethod::StepAgentsGet => ProductLane::Requests,
+            ProductMethod::StepAgentsSet => ProductLane::Requests,
             ProductMethod::SessionsFollow => ProductLane::Requests,
             ProductMethod::SessionsGetEarlier => ProductLane::Requests,
             ProductMethod::SessionsGetIdentity => ProductLane::Requests,
@@ -6917,6 +6939,12 @@ impl ProductMethod {
             }
             ProductMethod::ReplyStylesSet => {
                 decodes::<nessa_contract_sessions::methods::ReplyStylesSet>(params)
+            }
+            ProductMethod::StepAgentsGet => {
+                decodes::<nessa_contract_sessions::methods::StepAgentsGet>(params)
+            }
+            ProductMethod::StepAgentsSet => {
+                decodes::<nessa_contract_sessions::methods::StepAgentsSet>(params)
             }
             ProductMethod::SessionsFollow => {
                 decodes::<nessa_contract_sessions::methods::SessionsFollow>(params)

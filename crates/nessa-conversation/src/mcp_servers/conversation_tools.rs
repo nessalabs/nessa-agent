@@ -25,6 +25,7 @@ pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
 use crate::timer::clock;
 use nessa_agent_domain::agent_execution::{executions::Initiator, sessions::SessionId};
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::{
     commands::{
         CreationFailure, CreationStage, CreationStorage, MutationFailure, MutationOutcome,
@@ -173,6 +174,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                         "requestId": identity,
                         "agent": {"type": "string", "enum": listed},
                         "model": {"type": "string"},
+                        "effort": {"type": "string", "description": "The thinking level it works at, one its model lists, such as medium or high. Left out, the agent uses its own. A level the model does not list answers invalid_request and makes nothing."},
                         "access": {"type": "string", "enum": ["ask", "auto", "full"], "description": "The access the thread starts at, at most this conversation's own."},
                         "where": {"type": "string", "description": "Where its turns run: here (default), new for a cloud machine of its own, or the id of a cloud box the person has. An unknown id is refused with the ones there are."},
                     },
@@ -679,6 +681,8 @@ struct Create {
     agent: Option<AgentId>,
     #[serde(default, deserialize_with = "supplied")]
     model: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
+    effort: Option<String>,
     #[serde(default, deserialize_with = "supplied")]
     access: Option<String>,
     #[serde(default, rename = "where", deserialize_with = "supplied")]
@@ -1272,6 +1276,12 @@ async fn run(
             let args: Create = parse(arguments)?;
             let access = args.access()?;
             let elsewhere = args.elsewhere();
+            let effort = args
+                .effort
+                .clone()
+                .map(EffortLevel::new)
+                .transpose()
+                .map_err(|_| code(ConversationError::InvalidInput))?;
             let request = request(args.request_id.clone(), &call)?;
             let target = thread(&identity(&source, &request, "thread"))?;
             let action = identity(&source, &request, "create");
@@ -1311,6 +1321,7 @@ async fn run(
                         environment: args.place.filter(|_| elsewhere),
                         channel: None,
                         fork: false,
+                        effort,
                     },
                 )
                 .await

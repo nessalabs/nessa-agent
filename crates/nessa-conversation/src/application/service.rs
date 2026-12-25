@@ -35,6 +35,7 @@ use crate::domain::{Conversation, ConversationDeletion, ToolSource};
 use creating::opening_resources::OpeningResources;
 pub use creating::owned_threads::CREATE_STEP;
 pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
+pub use creating::step_agents::{StartableAgents, StepAgentStore};
 use futures_util::FutureExt;
 pub use moving::channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
@@ -50,6 +51,7 @@ use nessa_agent_domain::agent_execution::{
     leases::{LeaseCleanup, LeaseEndCause, SandboxProfiles},
     prompts::{McpAppSource, MessageSender},
 };
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_engine::handles::{
     Agent, Applied, EvidenceFault, Permission, Phase, ProviderFault, Question, Review, StartFault,
 };
@@ -338,6 +340,8 @@ pub struct RequestedConversation {
     pub agent: Option<RequestedAgent>,
     pub model: Option<String>,
     pub approval_mode: Option<ConversationApprovalMode>,
+    /// The thinking level its agent starts at; `None` leaves the agent's own.
+    pub effort: Option<EffortLevel>,
     /// Where it runs, as asked: `None` or `here`. Kept as asked: any other
     /// name is refused, since every conversation runs on this gateway
     /// (ADR 1417).

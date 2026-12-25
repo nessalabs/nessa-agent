@@ -1,9 +1,5 @@
 // @vitest-environment jsdom
-/**
- * A made channel's coordinator, switched in its settings: a switch in flight
- * holds the row, and a refusal says why. The sheet's other pages (Where it
- * runs, How agents talk) are walked by the conversation stress step `style`.
- */
+/** A project's settings: its pages, and who does what in it. */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -12,11 +8,20 @@ import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 import type { Channel } from "../../model/workspace-index"
+import { fixtureCatalog } from "../../adapters/in-memory/fixture-catalog"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { loadWorkspace } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
 import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
 import { ChannelSettingsHost } from "./channel-settings"
-import { ChannelCoordinatorControl } from "./channel-settings-sheet"
+import ChannelSettingsSheet from "./channel-settings-sheet"
+import { changeFeatures } from "../../../app-mode"
+import {
+  workSteps,
+  type StepAgent,
+  type StepChange,
+  type StepPick,
+} from "../../model/step-agents"
 
 let root: Root
 let host: HTMLDivElement
@@ -29,31 +34,38 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
+  changeFeatures({ kind: "preset", id: "everything" })
+  changeFeatures({ kind: "mode", mode: "simple" })
 })
 
-let index = testIndex()
-let channel = index.channels[0] as Channel
+const steps: readonly StepAgent[] = workSteps.map((step) => {
+  const suggested: StepPick = step.endsWith("review")
+    ? { model: { provider: "openai", modelId: "gpt-5.6-sol" }, level: "medium" }
+    : { model: { provider: "anthropic", modelId: "claude-opus-5" }, level: "high" }
+  return { step, suggested, used: suggested }
+})
 
-const openMenus = () => document.querySelectorAll('[role="menu"]').length
-
-async function closeMenus() {
-  if (openMenus() === 0) return
-  await act(async () => {
-    ;(document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-    )
-  })
+const row = (step: string) => {
+  const found = document.querySelector<HTMLElement>(`[data-step-agent="${step}"]`)
+  if (!found) throw new Error(`no ${step}`)
+  return found
+}
+const trigger = (step: string) => {
+  const found = row(step).querySelector<HTMLButtonElement>(
+    '[data-slot="model-level-picker-trigger"]',
+  )
+  if (!found) throw new Error(`no picker for ${step}`)
+  return found
+}
+const press = async (target: HTMLElement | null | undefined) => {
+  if (!target) throw new Error("nothing to press")
+  await act(async () => target.click())
+  await act(settle)
 }
 
-/** The coordinator switch over a store whose made channel is on. */
-async function switchShown(
-  setCoordinator: (id: string, on: boolean) => Promise<Channel>,
-) {
-  index = testIndex()
-  const found = index.channels.find((each) => each.id !== "default") as Channel
-  channel = { ...found, coordinatorOn: true, coordinatorConversationId: "main" }
-  const listed = index.channels as Channel[]
-  listed[listed.indexOf(found)] = channel
+async function sheetShown(channels: Partial<ChannelSource>) {
+  const index = testIndex()
+  const channel = index.channels[0] as Channel
   let next = 0
   const store = makeDesktopStore({
     workspace: fakeSource(index),
@@ -64,72 +76,125 @@ async function switchShown(
     questionFlights: createQuestionFlights(),
     channels: {
       create: () => Promise.reject(new Error("unused")),
-      setCoordinator,
-    } as ChannelSource,
+      ...channels,
+    },
   })
   await store.dispatch(loadWorkspace())
   await settle()
+  store.dispatch(
+    workspaceActions.catalogListed({
+      gatewayId: LOCAL_GATEWAY_ID,
+      catalog: fixtureCatalog,
+    }),
+  )
   await act(async () => {
     root.render(
       <Provider store={store}>
-        <ChannelCoordinatorControl channelId={channel.id} />
+        <ChannelSettingsSheet
+          channelId={channel.id}
+          name={channel.name}
+          home={null}
+          onClose={() => {}}
+          onClosed={() => {}}
+        />
       </Provider>,
     )
   })
   await act(settle)
+  return channel
 }
+const tab = (page: string) =>
+  document.querySelector<HTMLElement>(`[data-channel-settings-tab="${page}"]`)
 
-async function chooseCoordinator(label: "On" | "Off") {
-  await closeMenus()
-  const button = host.querySelector("[data-channel-coordinator] [data-choice-trigger]")
-  if (!(button instanceof HTMLButtonElement)) throw new Error("no coordinator menu")
-  await act(async () => {
-    button.focus()
-    button.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-    )
-  })
-  const found = [
-    ...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
-  ].find((each) => each.textContent === label)
-  if (!found) throw new Error(`no ${label}`)
-  await act(async () => found.click())
-  await act(settle)
-}
-
-it("switches the coordinator off and on, keeping the same main chat", async () => {
-  const asked: boolean[] = []
-  await switchShown(async (_id, on) => {
-    asked.push(on)
-    // The source lists it switched too, as the gateway's list does.
-    const switched = { ...channel, coordinatorOn: on }
-    const listed = index.channels as Channel[]
-    listed[listed.findIndex((each) => each.id === channel.id)] = switched
-    return switched
-  })
-  const group = () => host.querySelector("[data-channel-coordinator]")
-  expect(group()?.getAttribute("data-coordinator-on")).toBe("true")
-  await chooseCoordinator("Off")
-  expect(asked).toEqual([false])
-  expect(group()?.getAttribute("data-coordinator-on")).toBe("false")
-  expect(group()?.textContent).toContain("Its chat and threads stay.")
-  // Choosing what it already is asks nothing.
-  await chooseCoordinator("Off")
-  expect(asked).toEqual([false])
-  await chooseCoordinator("On")
-  expect(asked).toEqual([false, true])
-  expect(group()?.getAttribute("data-coordinator-on")).toBe("true")
+it("[WHODOES-010|component|advanced-only] lists who does what only while its feature is on", async () => {
+  await sheetShown({ stepAgents: async () => steps })
+  expect(tab("steps")).toBeNull()
+  await act(async () => changeFeatures({ kind: "mode", mode: "advanced" }))
+  await press(tab("steps"))
+  expect(
+    [...document.querySelectorAll("[data-step-agent]")].map((each) =>
+      each.getAttribute("data-step-agent"),
+    ),
+  ).toEqual([...workSteps])
+  await act(async () => changeFeatures({ kind: "feature", id: "step-agents", on: false }))
+  expect(tab("steps")).toBeNull()
+  expect(tab("general")?.getAttribute("aria-selected")).toBe("true")
 })
 
-it("says a refused switch is not the person's to make", async () => {
-  await switchShown(() => Promise.reject(new ChannelCreationError("not_allowed")))
-  await chooseCoordinator("Off")
-  expect(host.querySelector("[role=alert]")?.textContent).toBe(
+it("[WHODOES-010|component|pick-and-go-back] saves a pick and goes back to the suggestion", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  let kept = steps
+  const asked: StepChange[] = []
+  await sheetShown({
+    stepAgents: async () => kept,
+    setStepAgents: async (_id, change) => {
+      asked.push(change)
+      kept = kept.map(({ picked: _picked, ...each }) => {
+        const own = change.steps.includes(each.step) ? change.pick : _picked
+        return own
+          ? { ...each, picked: own, used: own }
+          : { ...each, used: each.suggested }
+      })
+      return kept
+    },
+  })
+  await press(tab("steps"))
+  const page = document.querySelector("[data-step-agents]")
+  expect(page?.getAttribute("data-picked")).toBe("0")
+  const before = trigger("work").textContent
+  await press(trigger("work"))
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (each) => each.getAttribute("aria-selected") !== "true",
+  )
+  await press(option)
+  expect(asked).toHaveLength(1)
+  expect(asked[0]?.steps).toEqual(["work"])
+  expect(trigger("work").textContent).not.toBe(before)
+  expect(page?.getAttribute("data-picked")).toBe("1")
+  await press(document.querySelector<HTMLElement>("[data-step-agents-suggested]"))
+  expect(asked[1]).toEqual({ steps: ["work"] })
+  expect(trigger("work").textContent).toBe(before)
+  expect(page?.getAttribute("data-picked")).toBe("0")
+})
+
+it("[WHODOES-010|component|refused-pick] says why a pick wasn't saved, and shows what is", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  await sheetShown({
+    stepAgents: async () => steps,
+    setStepAgents: () => Promise.reject(new ChannelCreationError("not_allowed")),
+  })
+  await press(tab("steps"))
+  const before = trigger("docs").textContent
+  await press(trigger("docs"))
+  await press(
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (each) => each.getAttribute("aria-selected") !== "true",
+    ),
+  )
+  expect(document.querySelector("[data-step-agents] [role=alert]")?.textContent).toBe(
     "You can’t change this project.",
   )
-  expect(
-    host.querySelector("[data-channel-coordinator]")?.getAttribute("data-coordinator-on"),
-  ).toBe("true")
+  expect(trigger("docs").textContent).toBe(before)
+})
+
+it("[WHODOES-010|component|unread] offers to read again when the agents can't be read", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  let answers = 0
+  await sheetShown({
+    stepAgents: () => {
+      answers += 1
+      return answers === 1
+        ? Promise.reject(new ChannelCreationError("unavailable"))
+        : Promise.resolve(steps)
+    },
+  })
+  await press(tab("steps"))
+  await press(
+    [...document.querySelectorAll<HTMLElement>("button")].find(
+      (each) => each.textContent === "Try again",
+    ),
+  )
+  expect(document.querySelectorAll("[data-step-agent]")).toHaveLength(workSteps.length)
 })
 
 it("clears the host request when its channel disappears from the workspace", async () => {

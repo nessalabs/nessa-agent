@@ -120,9 +120,10 @@ style, then clears the choice.
 ## Its coordinator
 
 A made channel has a coordinator: the main agent that starts threads and keeps
-the person up to date. It is on unless the person turns it off when making
-the channel (`projects.create` with `coordinator: false`), and it can be
-switched at any time in the channel's settings (`projects.setCoordinator`).
+the person up to date. The window always makes a project with it on and
+offers no switch. A client can still make a channel without one
+(`projects.create` with `coordinator: false`) and switch it at any time
+(`projects.setCoordinator`).
 Only the owner switches it: the gateway checks Cedar's channel-settings
 action and audits each switch as
 `channel_coordinator`, from what it was to what it became. Switches are taken

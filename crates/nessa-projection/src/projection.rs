@@ -1088,6 +1088,7 @@ impl Projection {
                     snapshot.notes[shown..]
                         .iter()
                         .zip(&snapshot.note_states()[shown..])
+                        .filter(|(note, _)| !records::is_from_nessa(note))
                         .map(|(note, state)| records::note(note, state))
                         .collect()
                 }),

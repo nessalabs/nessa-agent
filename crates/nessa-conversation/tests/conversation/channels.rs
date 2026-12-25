@@ -27,6 +27,9 @@ use nessa_types::agents::AgentId;
 use std::collections::HashSet;
 use std::sync::Mutex;
 
+#[path = "who_does_what.rs"]
+mod who_does_what;
+
 const CODEX_MODEL: &str = "gpt-5.6-terra";
 
 /// What each resolution asked for, and where.
@@ -39,6 +42,7 @@ struct RecordingSource {
     asked: Mutex<Vec<Asked>>,
     /// The style each opening was told, in order.
     styles: Mutex<Vec<Option<String>>>,
+    briefs: Mutex<Vec<crate::application::AgentBrief>>,
 }
 
 impl RecordingSource {
@@ -117,6 +121,7 @@ impl ConversationAgentSource for RecordingSource {
         brief: &'a crate::application::AgentBrief,
     ) -> ConversationAgentFuture<'a> {
         self.styles.lock().unwrap().push(brief.style.clone());
+        self.briefs.lock().unwrap().push(brief.clone());
         match &brief.place {
             None => self.resolve_for(agent, model, mode),
             Some(place) => self.resolve_in(agent, model, mode, place),
@@ -284,6 +289,7 @@ impl Fixture {
             factory: Arc::new(ProviderFactory::default()),
             asked: Mutex::new(Vec::new()),
             styles: Mutex::new(Vec::new()),
+            briefs: Mutex::new(Vec::new()),
         });
         Self::over(
             directory,
@@ -340,6 +346,7 @@ impl Fixture {
             factory: Arc::new(ProviderFactory::default()),
             asked: Mutex::new(Vec::new()),
             styles: Mutex::new(Vec::new()),
+            briefs: Mutex::new(Vec::new()),
         });
         Self::over(
             directory,
@@ -436,6 +443,16 @@ impl Fixture {
             )
             .await
             .unwrap()
+    }
+
+    async fn role_and_style(
+        &self,
+        id: &ConversationId,
+    ) -> Result<(Option<String>, Option<String>), ConversationError> {
+        let start = self.service.pinned_start(id).await?;
+        Ok(start
+            .map(|start| (start.job, start.style.instructions(start.role)))
+            .unwrap_or_default())
     }
 
     fn asked(&self) -> Vec<Asked> {
@@ -1625,7 +1642,7 @@ async fn a_conversation_keeps_the_style_it_started_with_and_only_the_owner_sets_
         .await
         .unwrap();
     assert_eq!(
-        fixture.service.role_and_style(&id).await.unwrap(),
+        fixture.role_and_style(&id).await.unwrap(),
         (None, Some("Answer in one line.".to_owned()))
     );
     // The channel's coordinator was pinned off: it is told its job and no
@@ -1644,7 +1661,7 @@ async fn a_conversation_keeps_the_style_it_started_with_and_only_the_owner_sets_
         .await
         .unwrap();
     assert_eq!(
-        fixture.service.role_and_style(&coordinator).await.unwrap(),
+        fixture.role_and_style(&coordinator).await.unwrap(),
         (StyleRole::Coordinator.job().map(str::to_owned), None)
     );
     assert!(StyleRole::Coordinator.job().is_some());
@@ -3722,3 +3739,123 @@ async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_c
 
 #[path = "app_chats.rs"]
 mod app_chats;
+
+struct Offered;
+
+impl crate::application::StartableAgents for Offered {
+    fn startable(
+        &self,
+    ) -> crate::application::ConversationFuture<'_, Option<Vec<crate::domain::StartableAgent>>>
+    {
+        let model = ConversationModelId::new(CODEX_MODEL).unwrap();
+        let offered = crate::domain::StartableAgent {
+            agent: AgentId::CODEX,
+            default_model: model.clone(),
+            models: vec![crate::domain::StartableModel {
+                model,
+                name: "Offered".to_owned(),
+                modes: vec![ConversationApprovalMode::Auto],
+                efforts: Vec::new(),
+            }],
+        };
+        Box::pin(async move { Ok(Some(vec![offered])) })
+    }
+}
+
+fn in_channel(channel: &Channel) -> RequestedConversation {
+    RequestedConversation {
+        channel: Some(channel.id().clone()),
+        ..RequestedConversation::default()
+    }
+}
+
+#[tokio::test]
+async fn spec_whodoes_005_the_main_agent_starts_with_it() {
+    let fixture = Fixture::new();
+    let kept = LocalChannelStore::open(
+        &fixture
+            ._directory
+            .path()
+            .join("gateway")
+            .join("channels.sqlite3"),
+    )
+    .unwrap();
+    fixture.service.bind_step_agents(Arc::new(kept));
+    fixture.service.bind_startable_agents(Arc::new(Offered));
+    let channel = fixture.channel("steps", None).await;
+    for id in [channel.coordinator_id(), new_id()] {
+        fixture.source.briefs.lock().unwrap().clear();
+        fixture
+            .service
+            .create(id.clone(), caller("person", "open"), in_channel(&channel))
+            .await
+            .unwrap();
+        let briefs = std::mem::take(&mut *fixture.source.briefs.lock().unwrap());
+        let last = briefs.last().unwrap();
+        if id == channel.coordinator_id() {
+            let told = last.steps.as_deref().unwrap();
+            assert!(told.contains("agent \"codex\""), "{told}");
+            assert!(told.contains(CODEX_MODEL), "{told}");
+            assert!(last.job.is_some());
+        } else {
+            assert_eq!(last.steps, None);
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_whodoes_008_starts_at_the_level() {
+    use crate::conversation_test_support::LEVELLED_MODEL;
+    use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
+    let fixture = Fixture::new();
+    let channel = fixture.channel("levels", None).await;
+    let level = |name: &str| Some(EffortLevel::new(name.to_owned()).unwrap());
+    let asking = |model: &str, name: &str| RequestedConversation {
+        model: Some(model.to_owned()),
+        effort: level(name),
+        ..in_channel(&channel)
+    };
+    for (model, name) in [
+        (LEVELLED_MODEL, "xhigh"),
+        (LEVELLED_MODEL, "none"),
+        (CODEX_MODEL, "high"),
+    ] {
+        let id = new_id();
+        let refused = fixture
+            .service
+            .create(id.clone(), caller("person", "refused"), asking(model, name))
+            .await;
+        assert!(matches!(refused, Err(ConversationError::InvalidInput)));
+        assert!(super::super::super::load_conversation(
+            fixture.service.inner.metadata.as_ref(),
+            &id
+        )
+        .await
+        .unwrap()
+        .is_none());
+    }
+    let id = new_id();
+    fixture.source.briefs.lock().unwrap().clear();
+    fixture
+        .service
+        .create(
+            id.clone(),
+            caller("person", "levelled"),
+            asking(LEVELLED_MODEL, "high"),
+        )
+        .await
+        .unwrap();
+    let last = |fixture: &Fixture| {
+        let briefs = std::mem::take(&mut *fixture.source.briefs.lock().unwrap());
+        briefs.last().unwrap().effort.clone()
+    };
+    assert_eq!(last(&fixture), level("high"));
+    fixture.service.shutdown().await.unwrap();
+    let fixture = fixture.restarted();
+    fixture
+        .service
+        .resolve(&id, &caller("person", "again"))
+        .await
+        .unwrap();
+    assert_eq!(last(&fixture), level("high"));
+}

@@ -748,6 +748,9 @@ export type ProductShapeName =
   | "SharesListReceivedResult"
   | "SharesListResult"
   | "SharesListSessionsResult"
+  | "StepAgent"
+  | "StepAgents"
+  | "StepPick"
   | "TabKind"
   | "TeamConnector"
   | "TerminalId"
@@ -797,6 +800,7 @@ export type ProductShapeName =
   | "WindowPublishResult"
   | "WindowShowResult"
   | "WorkOwner"
+  | "WorkStep"
   | "WorkflowForm"
   | "WorkflowGap"
   | "WorkflowLink"
@@ -1079,6 +1083,8 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "projects.writeFolderPack": ["ProjectsWriteFolderPackResult"],
   "replyStyles.get": ["ReplyStyles"],
   "replyStyles.set": ["ReplyStyles"],
+  "stepAgents.get": ["StepAgents"],
+  "stepAgents.set": ["StepAgents"],
   "sessions.follow": ["EmptyResult"],
   "sessions.getEarlier": ["SessionEarlier"],
   "sessions.getIdentity": ["SessionIdentity"],
@@ -2799,6 +2805,12 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":64,"items":{"$ref":"ShareView"}},"serverNowMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["items","serverNowMs"]}',
   SharesListSessionsResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":200,"items":{"$ref":"SessionSummary"}},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  StepAgent:
+    '{"type":["object"],"additionalProperties":false,"required":["step"],"properties":{"step":{"$ref":"WorkStep"},"suggested":{"$ref":"StepPick"},"picked":{"$ref":"StepPick"},"used":{"$ref":"StepPick"}}}',
+  StepAgents:
+    '{"type":["object"],"additionalProperties":false,"required":["projectId","steps"],"properties":{"projectId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"},"steps":{"type":["array"],"items":{"$ref":"StepAgent"},"minItems":5,"maxItems":5}}}',
+  StepPick:
+    '{"type":["object"],"additionalProperties":false,"required":["agent","model"],"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"effort":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32}}}',
   TabKind: '{"type":["string"],"enum":["page","session"]}',
   TeamConnector:
     '{"type":["object"],"additionalProperties":false,"properties":{"connectorId":{"type":["string"],"pattern":"^cn_[a-z2-7]{10}$","minLength":13,"maxLength":13},"ownerId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"kind":{"$ref":"ConnectorKind"},"name":{"type":["string"],"minLength":1,"maxLength":80},"url":{"type":["string"],"maxLength":2048},"installationId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"status":{"$ref":"ConnectorStatus"},"generation":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"attachedTo":{"type":["array"],"maxItems":256,"items":{"type":["string"],"pattern":"^pf_[a-z2-7]{10}$","minLength":13,"maxLength":13}}},"required":["connectorId","ownerId","kind","name","status","attachedTo"]}',
@@ -2891,6 +2903,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ReferenceKind"},"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["kind","sessionId"]}',
   WorkOwner:
     '{"type":["object"],"additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"type":["string"],"enum":["person","group"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
+  WorkStep:
+    '{"type":["string"],"enum":["planning","plan_review","work","work_review","docs"]}',
   WorkflowForm:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":80},"steps":{"type":["array"],"maxItems":64,"items":{"$ref":"WorkflowStep"}},"links":{"type":["array"],"maxItems":192,"items":{"$ref":"WorkflowLink"}},"starts":{"$ref":"WorkflowStarts"}},"required":["name","steps","links"]}',
   WorkflowGap:

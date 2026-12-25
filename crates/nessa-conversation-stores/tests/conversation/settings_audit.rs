@@ -100,6 +100,53 @@ async fn an_app_revoke_names_its_server_and_a_contradicting_rewrite_is_refused()
 }
 
 #[tokio::test]
+async fn spec_whodoes_004_recorded() {
+    use crate::domain::StepPicks;
+    use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
+    use nessa_conversation_core::step_agents::Step;
+    use nessa_session_view::domain::ConversationModelId;
+    use nessa_types::agents::AgentId;
+    let directory = tempfile::tempdir().unwrap();
+    let directory = directory.path().join("settings");
+    let audit = DurableSettingsAudit::new(directory.clone(), Arc::new(At(1))).unwrap();
+    let pick = |effort: Option<&str>| StepPick {
+        agent: AgentId::CODEX,
+        model: ConversationModelId::new("gpt-6.1-sol").unwrap(),
+        effort: effort.map(|level| EffortLevel::new(level.to_owned()).unwrap()),
+    };
+    let channel = ChannelId::from_random([1; 10]);
+    audit
+        .record(SettingsAuditRecord {
+            operation_id: "op-4".into(),
+            caller: caller(),
+            change: SettingsChange::StepAgents {
+                channel: channel.clone(),
+                steps: vec![Step::Work, Step::Docs],
+                before: StepPicks::default().with(&[Step::Work], Some(&pick(None))),
+                requested: Some(pick(Some("high"))),
+            },
+            outcome: SettingsOutcome::Requested,
+        })
+        .await
+        .unwrap();
+    let kept = read(&directory, "settings-op-4-requested");
+    assert_eq!(kept["kind"], "step_agents");
+    assert_eq!(
+        kept["target"],
+        json!({ "channelId": channel.as_str(), "steps": ["work", "docs"] })
+    );
+    let shown =
+        |effort: Value| json!({ "agent": "codex", "model": "gpt-6.1-sol", "effort": effort });
+    assert_eq!(
+        kept["transition"],
+        json!({
+            "before": { "work": shown(Value::Null), "docs": null },
+            "requested": shown(json!("high")),
+        })
+    );
+}
+
+#[tokio::test]
 async fn spec_devrun_010_a_setting_is_told_without_what_a_person_typed() {
     let directory = tempfile::tempdir().unwrap();
     let audit =

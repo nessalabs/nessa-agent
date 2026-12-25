@@ -76,6 +76,7 @@ import type {
 } from "../model/channel-draft"
 import type { PaneRoom } from "../../split-panes/model/pane-sizing"
 import type { QuestionChoice, Transcript } from "../model/transcript"
+import type { StepAgent, StepChange } from "../model/step-agents"
 import type { Decision } from "../model/decisions"
 import type {
   DecisionInsights,
@@ -539,13 +540,15 @@ export interface ChannelSource {
   create(draft: ChannelDraft, requestId: string): Promise<Channel>
   /** Whether `create` takes the draft's issue source (a gateway that mirrors GitHub). */
   readonly issueSources?: boolean
-  /**
-   * Turn a made channel's coordinator on or off. Off keeps its chat and
-   * threads; on again answers the same main conversation id. Absent where
-   * channels cannot be changed.
-   */
-  setCoordinator?(channelId: string, on: boolean, requestId: string): Promise<Channel>
   setDefaults?(channelId: string, model: ModelRef, requestId: string): Promise<Channel>
+  /** Who does each step of a project's work, in the order the work goes. */
+  stepAgents?(channelId: string): Promise<readonly StepAgent[]>
+  /** Saves one change of them, answering every step as it is now. */
+  setStepAgents?(
+    channelId: string,
+    change: StepChange,
+    requestId: string,
+  ): Promise<readonly StepAgent[]>
   /**
    * Where a project's new sessions start, from the version the window read:
    * its own gateway (`null`), or its twin on a box. Refused `place-changed`

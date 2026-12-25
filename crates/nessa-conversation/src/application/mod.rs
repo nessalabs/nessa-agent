@@ -440,9 +440,10 @@ pub use service::{
     PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
     RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
     ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
-    ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SubmissionMode,
-    ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding, UnsettledEnable,
-    UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
+    ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest,
+    StartableAgents, StepAgentStore, SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn,
+    TransferredWork, TurnStanding, UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS,
+    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
 pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,

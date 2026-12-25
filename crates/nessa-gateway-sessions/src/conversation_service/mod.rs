@@ -8,6 +8,7 @@ mod reading;
 mod reply_styles;
 mod running;
 mod sending;
+mod step_agents;
 mod upkeep;
 mod voice;
 
@@ -26,6 +27,7 @@ pub use reading::ServiceHistory;
 pub use reply_styles::ServiceReplyStyles;
 pub use running::ServiceRunning;
 pub use sending::ServiceSending;
+pub use step_agents::ServiceStepAgents;
 pub use upkeep::ServiceUpkeep;
 pub use voice::ServiceDecisions;
 

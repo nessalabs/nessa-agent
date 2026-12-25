@@ -1480,6 +1480,7 @@ pub(super) async fn product_state(
         agents.shown.listing = Some(agents_catalog);
         agents.shown.native_hooks = Some(native_hooks);
         agents.shown.launch_sources = Some(launch_sources);
+        service.bind_startable_agents(Arc::new(agents.clone()));
         let review_audit = DurableReviewNoticeAudit::new(
             directory.join("audit").join("review-notices"),
             Arc::new(SystemClock),
@@ -2875,6 +2876,7 @@ async fn conversations(
         Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
     )));
     service.bind_reply_styles(channel_file.clone());
+    service.bind_step_agents(channel_file.clone());
     // Channels and which conversation is in which; a channel with no chosen
     // folder works in `<data>/channels/<id>`.
     service.bind_channels(

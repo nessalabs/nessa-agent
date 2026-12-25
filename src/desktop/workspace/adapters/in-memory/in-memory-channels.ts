@@ -11,6 +11,7 @@ import {
   type ChannelDraft,
   type ChannelFailure,
 } from "../../model/channel-draft"
+import type { StepAgent } from "../../model/step-agents"
 import type { Channel } from "../../model/workspace-index"
 
 export interface InMemoryChannels extends ChannelSource {
@@ -23,13 +24,16 @@ export interface InMemoryChannels extends ChannelSource {
 export function inMemoryChannels({
   add,
   icons = {},
+  suggested = [],
 }: {
   add: (channel: Omit<Channel, "sectionId">) => Channel
   icons?: Readonly<Record<string, string>>
+  suggested?: readonly StepAgent[]
 }): InMemoryChannels {
   const calls: { requestId: string; draft: ChannelDraft }[] = []
   const made = new Map<string, Channel>()
   let refusal: ChannelFailure | null = null
+  const steps = new Map<string, readonly StepAgent[]>()
   return {
     calls,
     refuse(failure) {
@@ -65,14 +69,23 @@ export function inMemoryChannels({
       made.set(requestId, channel)
       return Promise.resolve(channel)
     },
-    setCoordinator(channelId, on) {
-      for (const [requestId, channel] of made) {
-        if (channel.id !== channelId) continue
-        const changed: Channel = { ...channel, coordinatorOn: on }
-        made.set(requestId, changed)
-        return Promise.resolve(changed)
-      }
-      return Promise.reject(new ChannelCreationError("not_allowed"))
+    stepAgents(channelId) {
+      return Promise.resolve(steps.get(channelId) ?? suggested)
+    },
+    setStepAgents(channelId, change) {
+      const changed = (steps.get(channelId) ?? suggested).map((agent) => {
+        if (!change.steps.includes(agent.step)) return agent
+        const { step, suggested: usual } = agent
+        const used = change.pick ?? usual
+        return {
+          step,
+          ...(usual && { suggested: usual }),
+          ...(change.pick && { picked: change.pick }),
+          ...(used && { used }),
+        }
+      })
+      steps.set(channelId, changed)
+      return Promise.resolve(changed)
     },
     setDefaults(channelId, model) {
       for (const [requestId, channel] of made) {

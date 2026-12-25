@@ -8,6 +8,7 @@ mod reply_style;
 mod setting_level;
 mod settings_scope;
 mod share_access;
+mod step_agents;
 mod tool_call;
 mod vm_lifetime;
 pub use channel::{
@@ -37,4 +38,7 @@ pub use reply_style::{
 };
 pub use setting_level::{Setting, SettingLevel};
 pub use settings_scope::SettingsScope;
+pub use step_agents::{
+    startable, StartableAgent, StartableModel, StepAgent, StepAgents, StepPick, StepPicks,
+};
 pub use vm_lifetime::{RestCause, VmLifetime, VmLifetimeSettings};

@@ -58,6 +58,7 @@ use nessa_catalog::application::{CatalogReader, CatalogSnapshot};
 use nessa_sdk::acp::sessions::AcpConfig;
 use nessa_sdk::permissions::{PermissionDeadlinePolicy, MAX_PERMISSION_DEADLINE};
 use nessa_sdk::providers::ExecutableUseSnapshot;
+use nessa_sdk::EffortLevel;
 #[cfg(unix)]
 use nessa_sdk::{
     models::{ImageInputLimits, ModelMetadata},
@@ -135,6 +136,17 @@ pub(super) struct AgentsConfig {
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub role_job: Option<String>,
+    /// Who does each step of the project's work (a coordinator's), as pinned
+    /// when its conversation was started, told after its job. Never
+    /// configured.
+    #[serde(skip)]
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub who_does_what: Option<String>,
+    /// The thinking level its conversation was started at, sent when its
+    /// model lists it. Never configured.
+    #[serde(skip)]
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub effort: Option<EffortLevel>,
     /// The account the agent runs on (`AgentBrief::account`), from the
     /// registry; `None` runs it on `default`, as configured. Set only on the
     /// copy of this configuration one conversation's agent is built from.
@@ -1438,6 +1450,14 @@ pub(super) mod build {
             ),
             None => builder,
         };
+        let builder = match &config.who_does_what {
+            Some(steps) => builder.text(
+                PromptSource::new(PromptSourceKind::User, "nessa/who-does-what")
+                    .map_err(|e| RunError::Agent(e.to_string()))?,
+                format!("\n\n{steps}"),
+            ),
+            None => builder,
+        };
         let builder = match &config.reply_style {
             Some(style) => builder.text(
                 PromptSource::new(PromptSourceKind::User, "nessa/reply-style")
@@ -1887,6 +1907,7 @@ pub(super) mod build {
                     audit: audit.clone(),
                     prompt: Some(prompt),
                     approval_mode,
+                    effort: config.effort.clone(),
                     native_hooks: dependencies.native_hooks.switch(agent),
                     state_directory,
                     sign_in_folder: environment.sign_in_folder.clone(),

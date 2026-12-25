@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import type { OwnerChoice, TeamOwner } from "../model/owner"
 import type { Shown } from "../model/team-reads"
+import { DesktopIcon } from "../../ui/icons"
 import { MoveOwnerDialog } from "./move-owner-dialog"
 import { PeopleSection, type PeopleList } from "./people-section"
 import { OwnerMark } from "./team-marks"
@@ -31,17 +32,16 @@ export function ProjectAccess({
           <span className="teams-row-text">
             <span className="teams-row-name">Owner</span>
           </span>
-          <span className="teams-row-side teams-owner">
+          <button
+            type="button"
+            className="teams-owner-button"
+            aria-label={`Owner: ${owner.name}. Change owner`}
+            onClick={() => setPicking(true)}
+          >
             <OwnerMark owner={owner.owner} name={owner.name} />
             <span className="teams-owner-name">{owner.name}</span>
-            <button
-              type="button"
-              className="teams-text-button"
-              onClick={() => setPicking(true)}
-            >
-              Change…
-            </button>
-          </span>
+            <DesktopIcon name="chevronRight" size={12} />
+          </button>
         </div>
       </div>
       <PeopleSection

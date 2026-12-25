@@ -52,6 +52,12 @@ impl EffortLevel {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+    /// Whether a conversation can start at this level. `none`, which providers
+    /// publish for no thinking at all, is a level of their API that no agent
+    /// offers when it opens.
+    pub fn starts(&self) -> bool {
+        self.0 != "none"
+    }
 }
 
 /// The effort levels a model is published to accept, least effort first, as

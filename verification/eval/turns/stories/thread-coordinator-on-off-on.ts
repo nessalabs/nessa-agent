@@ -84,7 +84,7 @@ export default story(
     )
     assert.equal(await startRow.count(), 0)
 
-    await switchCoordinator(page, client, made, false, abort)
+    await switchCoordinator(client, made, false, abort)
 
     await world.agent("claude").queueTurn({
       steps: [{ do: "text", chunks: ["SYS=", "${session.systemPrompt}"] }, { do: "end" }],
@@ -114,7 +114,7 @@ export default story(
 
     await assertCoordinatorPinned(page, made, false, abort)
 
-    await switchCoordinator(page, client, made, true, abort)
+    await switchCoordinator(client, made, true, abort)
     await assertCoordinatorPinned(page, made, true, abort)
 
     const dock = await openChat(page, coordinatorId)

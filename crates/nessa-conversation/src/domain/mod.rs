@@ -38,12 +38,13 @@ pub use scheduled_message::{
     ObservedUsageLimit, OpenContinuation,
 };
 pub use value_objects::{
-    choose_icon, find_icon, looks_like_picture, rank_icon, walks_into, Capabilities, Capability,
-    Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
-    ChannelPath, ChannelPlace, ChannelRefusal, ChannelRequest, ChannelResources, ChannelTwin,
-    Cloud, ConversationDeletion, DeletionContradiction, IconCandidate, PlaceBox,
+    choose_icon, find_icon, looks_like_picture, rank_icon, startable, walks_into, Capabilities,
+    Capability, Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
+    ChannelParts, ChannelPath, ChannelPlace, ChannelRefusal, ChannelRequest, ChannelResources,
+    ChannelTwin, Cloud, ConversationDeletion, DeletionContradiction, IconCandidate, PlaceBox,
     ProviderSessionErasure, ProviderSessionLink, ReplyStyle, ReplyStyleSettings, RestCause,
-    RoleStyles, Setting, SettingLevel, SettingsScope, ShareAccess, ShareAccessError, StyleRole,
+    RoleStyles, Setting, SettingLevel, SettingsScope, ShareAccess, ShareAccessError,
+    StartableAgent, StartableModel, StepAgent, StepAgents, StepPick, StepPicks, StyleRole,
     StyleText, ToolCall, ToolChoice, ToolPolicy, ToolPolicyError, ToolPreset, ToolRules,
     ToolSource, TwinOf, VmLifetime, VmLifetimeSettings, COPY_CHUNK_BYTES, MAX_CHANNELS_PER_OWNER,
     MAX_CHANNEL_NAME_CHARS, MAX_CHANNEL_NOTES_BYTES, MAX_CHANNEL_PATH_BYTES,

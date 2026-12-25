@@ -28,6 +28,7 @@ import {
   sampleDecisions,
   sampleDecisionInsights,
   sampleDecisionsCall,
+  sampleStepAgents,
   sampleTrips,
   sampleWidgetSession,
   sampleWorkspaceIndex,
@@ -130,6 +131,7 @@ function sampleParts(
     channels: inMemoryChannels({
       add: (channel) => source.addChannel(channel),
       icons: { "desktop-app": nessaMark },
+      suggested: sampleStepAgents,
     }),
     issues: sampleIssues(now),
     decisions: sampleDecisions({ now, live: source.ownerDecisions }),

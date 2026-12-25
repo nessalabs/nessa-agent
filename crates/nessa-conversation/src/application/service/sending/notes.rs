@@ -6,12 +6,18 @@ use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_engine::agent_execution::sessions::NoteRecordError;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::{
-    CommittedSession, NoteCandidates, NoteDelivery, NoteRecord, NoteRequest, NoteState, NoteText,
-    StorageError,
+    CommittedSession, HostMark, NoteCandidates, NoteDelivery, NoteRecord, NoteRequest, NoteState,
+    NoteText, StorageError,
 };
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
+
+fn from_nessa(note: &NoteRecord) -> bool {
+    note.mark
+        .as_ref()
+        .is_some_and(|mark| mark.kind() == HostMark::NESSA)
+}
 
 impl ConversationService {
     /// Bind the share grants a waiting note's author is checked against
@@ -33,16 +39,21 @@ impl ConversationService {
         let Some(snapshot) = live.agent.session().snapshot().await else {
             return NoteCandidates::default();
         };
-        let (marked, waiting): (Vec<NoteRecord>, Vec<NoteRecord>) = snapshot
+        let (own, others): (Vec<_>, Vec<_>) = snapshot
             .notes
             .iter()
+            .cloned()
             .zip(snapshot.note_states())
+            .partition(|(note, _)| from_nessa(note));
+        let (marked, waiting): (Vec<NoteRecord>, Vec<NoteRecord>) = others
+            .into_iter()
             .filter(|(_, state)| *state == NoteState::Pending)
-            .map(|(note, _)| note.clone())
+            .map(|(note, _)| note)
             .partition(|note| note.mark.is_some());
         let mut candidates = self.request_note_candidates(id, &waiting).await;
         self.host_note_candidates(id, &marked, &mut candidates)
             .await;
+        self.tell_steps(id, live, &own, &mut candidates).await;
         candidates
     }
 

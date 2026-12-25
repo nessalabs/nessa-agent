@@ -21,6 +21,7 @@ use nessa_agent_domain::agent_execution::subagents::{
     LifetimeCause, LifetimeState, OwnershipError, OwnershipSnapshot, PhysicalFact, PolicyRead,
     SpawnBinding, SpawnOrigin, SpawnProgress, SpawnRequestId, TaskReceiptId, MAX_READ_PAGE,
 };
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_engine::agent_execution::subagents::{
     CloseCommand, OwnershipCoordinator, SpawnCommand,
 };
@@ -92,6 +93,8 @@ struct Preparation {
     channel: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     access: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    effort: Option<String>,
 }
 impl Preparation {
     fn caller(&self) -> Result<ConversationCaller, ConversationError> {
@@ -125,6 +128,12 @@ impl Preparation {
                 .transpose()
                 .map_err(|_| ConversationError::InvalidInput)?,
             fork: false,
+            effort: self
+                .effort
+                .clone()
+                .map(EffortLevel::new)
+                .transpose()
+                .map_err(|_| ConversationError::InvalidInput)?,
         })
     }
 }
@@ -195,6 +204,7 @@ impl ConversationService {
             environment: requested.environment,
             channel: None,
             access: access.map(|mode| mode.as_str().to_owned()),
+            effort: requested.effort.map(|level| level.as_str().to_owned()),
         };
         let service = self.clone();
         let made = id.clone();

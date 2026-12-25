@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { makeChannel } from "../pages/channels.ts"
 
 export default story(
@@ -24,7 +24,12 @@ export default story(
         quiet.coordinatorSessionId.length > 0,
       "a channel made without a coordinator names no main chat to turn on",
     )
-    assert.equal(await window.page.locator('[data-list-group="coordinator"]').count(), 0)
+    await waitFor(
+      () => window.page.locator('[data-list-group="coordinator"]').count(),
+      (count) => count === 0,
+      abort,
+      "the project to stop listing its coordinator",
+    )
     assert.deepEqual(window.errors(), [])
   },
 )

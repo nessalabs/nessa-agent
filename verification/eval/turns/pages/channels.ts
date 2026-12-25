@@ -27,48 +27,16 @@ export async function makeChannel(
   assert.ok(made !== undefined, `the gateway did not list channel ${options.name}`)
   assert.equal(made.coordinatorOn, true, "every new project starts with its coordinator")
   assert.ok(made.coordinatorSessionId !== undefined)
-  return coordinator ? made : switchCoordinator(page, client, made, false, abort)
+  return coordinator ? made : switchCoordinator(client, made, false, abort)
 }
 
 export async function switchCoordinator(
-  page: Page,
   client: PersonClient,
-  channel: ListedChannel & { readonly windowId?: string },
+  channel: ListedChannel,
   on: boolean,
   abort: AbortSignal,
 ): Promise<ListedChannel> {
-  const dialog = page.locator("[data-channel-settings]")
-  const shown = channel.windowId ?? channel.projectId
-  try {
-    await page
-      .locator(".workspace-sidebar nav")
-      .getByText(channel.name, { exact: true })
-      .first()
-      .hover({ timeout: STEP_MS })
-    await page
-      .locator(`[data-channel-settings-open="${shown}"]`)
-      .click({ timeout: STEP_MS })
-    const control = dialog.locator(`[data-channel-coordinator="${shown}"]`)
-    await control
-      .locator("[data-choice-trigger]:enabled")
-      .waitFor({ state: "visible", timeout: STEP_MS })
-    await control.locator("[data-choice-trigger]").click({ timeout: STEP_MS })
-    await page
-      .locator(`[role="menuitemradio"][data-value="${on ? "on" : "off"}"]`)
-      .click({ timeout: STEP_MS })
-    await page.locator('[role="menu"]').waitFor({ state: "hidden", timeout: STEP_MS })
-    await waitFor(
-      async () => (await control.getAttribute("data-coordinator-on")) === String(on),
-      (matched) => matched,
-      abort,
-      `channel settings to show coordinator ${on ? "on" : "off"}`,
-    )
-  } finally {
-    for (let tries = 0; tries < 3 && (await dialog.count()) > 0; tries += 1) {
-      await page.keyboard.press("Escape")
-      await dialog.waitFor({ state: "detached", timeout: 2_000 }).catch(() => {})
-    }
-  }
+  await client.projects.setCoordinator({ projectId: channel.projectId, on })
   const updated = await waitFor(
     async () => {
       const { channels } = await everyProject(client)

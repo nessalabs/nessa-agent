@@ -1,4 +1,9 @@
-import { channelRules, type Project, type ReplyStyles } from "../../generated/product.js"
+import {
+  channelRules,
+  type Project,
+  type ReplyStyles,
+  type StepAgents,
+} from "../../generated/product.js"
 import { canonicalBase64 } from "../passive-read-validate.js"
 
 export function channel({ place }: Project): void {
@@ -51,4 +56,11 @@ export function replyStyles(answer: ReplyStyles): void {
     )
   )
     throw new TypeError("Invalid reply styles")
+}
+
+const steps = ["planning", "plan_review", "work", "work_review", "docs"]
+
+export function stepAgents(answer: StepAgents): void {
+  if (answer.steps.some(({ step }, place) => step !== steps[place]))
+    throw new TypeError("Invalid step agents")
 }
