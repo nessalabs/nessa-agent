@@ -57,6 +57,8 @@ nessa-gateway-work = { path = "../nessa-gateway-work" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-compute = { path = "../nessa-compute" }
+nessa-workflows = { path = "../nessa-workflows" }
+nessa-workflows-keel = { path = "../nessa-workflows-keel" }
 nessa-gateway = { path = "../nessa-gateway" }
 nessa-lambda-client = { path = "../nessa-lambda-client" }
 tempfile = "3"

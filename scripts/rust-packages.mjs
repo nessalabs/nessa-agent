@@ -105,6 +105,9 @@ export const NOT_SHARED = Object.freeze({
   "nessa-host-pattern": onLinux,
   "nessa-model-egress": onLinux,
   "nessa-placement": onLinux,
+  "nessa-workflows": onLinux,
+  "nessa-workflows-core": onLinux,
+  "nessa-workflows-keel": onLinux,
   "nessa-terminal-helper": nowhere("A program with no tests of its own."),
 })
 

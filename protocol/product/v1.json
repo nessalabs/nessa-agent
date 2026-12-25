@@ -11294,7 +11294,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "items": { "$ref": "#/$defs/PluginRight" },
-          "maxItems": 38,
+          "maxItems": 40,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: plugins.issueCredential issues a credential that holds them and nothing else."
         },
@@ -11412,6 +11412,8 @@
         "projects.change.everywhere",
         "compute.read.everywhere",
         "compute.change.everywhere",
+        "workflows.read.everywhere",
+        "workflows.change.everywhere",
         "everything"
       ],
       "description": "One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has. A group with nothing that is the app's own, such as usage, reaches only everywhere. Such a right is critical: off until the person turns it on. sessions.change.everywhere includes chats whose agent has full access to this computer, and starting one so."
@@ -11768,7 +11770,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 38,
+          "maxItems": 40,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts, and what is not listed is on. Absent leaves off everything it requests that reaches everywhere."
@@ -11918,7 +11920,7 @@
         "requested": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 38,
+          "maxItems": 40,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "What the installed package asks for, in a fixed order. Empty for an app that asks for nothing."
@@ -11926,7 +11928,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 38,
+          "maxItems": 40,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "Which of those the person turned off."
@@ -11980,7 +11982,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 38,
+          "maxItems": 40,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "Every permission now turned off."
         }
@@ -12049,7 +12051,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 38,
+          "maxItems": 40,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts, and what is not listed is on. Absent keeps what was off, and leaves off what the version newly requests that reaches everywhere, unless a right that stays on already gives it. Without reviewedDigest it is refused as invalid_request: what was off stays off."
@@ -12074,7 +12076,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 38,
+          "maxItems": 40,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "When the version asks again, what is off unless the person says otherwise: what they turned off that it still requests, and what it newly requests that reaches everywhere, unless a right that stays on already gives it."
@@ -12082,7 +12084,7 @@
         "added": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 38,
+          "maxItems": 40,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "When the version asks again, what it requests that the installed version did not."
@@ -12167,7 +12169,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "items": { "$ref": "#/$defs/PluginRight" },
-          "maxItems": 38,
+          "maxItems": 40,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -12477,7 +12479,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/PluginRight" },
           "minItems": 1,
-          "maxItems": 38,
+          "maxItems": 40,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }
@@ -12585,11 +12587,7 @@
           "pattern": "^[a-z0-9][a-z0-9_-]*$",
           "description": "The app's identity."
         },
-        "stopped": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Sessions stopped."
-        }
+        "stopped": { "type": "integer", "minimum": 0, "description": "Sessions stopped." }
       },
       "required": ["requestId", "pluginId", "stopped"]
     },
@@ -32428,6 +32426,723 @@
         }
       },
       "required": ["state", "output", "outputBytes"]
+    },
+    "WorkflowStepKind": {
+      "type": "string",
+      "enum": ["start", "script", "agent", "if", "ask", "stop"],
+      "description": "What a step does. start: where a run begins, once in each workflow. script: computes a value. agent: gives work to an agent in a session of its own. if: chooses the yes or the no by a script that gives true or false. ask: asks the person yes or no, and waits. stop: a deliberate end."
+    },
+    "WorkflowWay": {
+      "type": "string",
+      "enum": ["yes", "no"],
+      "description": "Which way a link is taken, after an if or an ask."
+    },
+    "WorkflowStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One step of a workflow.",
+      "properties": {
+        "stepId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The step, unique in its workflow."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "What a person reads on the map."
+        },
+        "kind": { "$ref": "#/$defs/WorkflowStepKind", "description": "What it does." },
+        "text": {
+          "type": "string",
+          "maxLength": 16384,
+          "description": "Plain words: what an agent is asked, what an if stands for, or the question of an ask. Left out for the other kinds."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 16384,
+          "description": "The JavaScript function of a script or an if. It is given { start, steps, now } and gives a JSON value; for an if, true or false. Left out for the other kinds."
+        },
+        "place": {
+          "$ref": "#/$defs/WorkflowPlace",
+          "description": "Where a person put it on the map. Left out where the map finds a place itself."
+        }
+      },
+      "required": ["stepId", "name", "kind"]
+    },
+    "WorkflowPlace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A step's middle on the map, in points from the start.",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": -32768,
+          "maximum": 32767,
+          "description": "To the right."
+        },
+        "y": { "type": "integer", "minimum": -32768, "maximum": 32767, "description": "Down." }
+      },
+      "required": ["x", "y"]
+    },
+    "WorkflowLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One step comes after another.",
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The step before."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The step after."
+        },
+        "when": {
+          "$ref": "#/$defs/WorkflowWay",
+          "description": "Which way, when the step before is an if or an ask. Left out otherwise."
+        }
+      },
+      "required": ["from", "to"]
+    },
+    "WorkflowForm": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A workflow as it is saved: its steps and what comes after what. At most 48 KiB as JSON.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "What a person calls it."
+        },
+        "steps": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/WorkflowStep" },
+          "description": "Its steps, in the order they are listed."
+        },
+        "links": {
+          "type": "array",
+          "maxItems": 192,
+          "items": { "$ref": "#/$defs/WorkflowLink" },
+          "description": "What comes after what. No link leads back to an earlier step."
+        }
+      },
+      "required": ["name", "steps", "links"]
+    },
+    "WorkflowMissing": {
+      "type": "string",
+      "enum": [
+        "nothing_after_start",
+        "nothing_leads_here",
+        "no_script",
+        "no_words",
+        "yes_leads_nowhere",
+        "no_leads_nowhere"
+      ],
+      "description": "What a step still misses before the workflow can run. nothing_after_start: no step comes after the start. nothing_leads_here: no way from the start leads to it. no_script: its script is empty. no_words: what it asks is empty. yes_leads_nowhere, no_leads_nowhere: nothing comes after that way."
+    },
+    "WorkflowGap": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One thing a workflow misses.",
+      "properties": {
+        "stepId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The step, unique in its workflow."
+        },
+        "missing": {
+          "$ref": "#/$defs/WorkflowMissing",
+          "description": "What is missing."
+        }
+      },
+      "required": ["stepId", "missing"]
+    },
+    "WorkflowSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One saved workflow, without its steps.",
+      "properties": {
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it."
+        },
+        "name": { "type": "string", "description": "What a person calls it." },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How often it was saved."
+        },
+        "changedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was last saved, in Unix milliseconds."
+        }
+      },
+      "required": ["workflowId", "name", "revision", "changedAtMs"]
+    },
+    "WorkflowsListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The person's workflows (workflows.list).",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/WorkflowSummary" },
+          "description": "The last changed first."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when some were left out because the answer would not fit one frame."
+        }
+      },
+      "required": ["items", "complete"]
+    },
+    "WorkflowsGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read one workflow (workflows.get).",
+      "properties": {
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it."
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Read it as this run has it, which later saves don't change. Left out, as it is saved now."
+        }
+      },
+      "required": ["workflowId"]
+    },
+    "WorkflowsGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One workflow.",
+      "properties": {
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The revision read."
+        },
+        "form": { "$ref": "#/$defs/WorkflowForm", "description": "Its steps and links." },
+        "gaps": {
+          "x-whole": "crates/nessa-workflows-core/src/gaps.rs#MAX_GAPS",
+          "maxItems": 256,
+          "type": "array",
+          "items": { "$ref": "#/$defs/WorkflowGap" },
+          "description": "What it misses. It runs only when this is empty."
+        }
+      },
+      "required": ["workflowId", "revision", "form", "gaps"]
+    },
+    "WorkflowsSaveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Create a workflow, or replace the one that is there (workflows.save). A run that began keeps the workflow it began with.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it."
+        },
+        "form": { "$ref": "#/$defs/WorkflowForm", "description": "Its steps and links." },
+        "ifRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision it replaces, or 0 for a new one. Refused revision_moved when another is there."
+        }
+      },
+      "required": ["requestId", "workflowId", "form", "ifRevision"]
+    },
+    "WorkflowsSaveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What was saved.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The revision now."
+        },
+        "gaps": {
+          "x-whole": "crates/nessa-workflows-core/src/gaps.rs#MAX_GAPS",
+          "maxItems": 256,
+          "type": "array",
+          "items": { "$ref": "#/$defs/WorkflowGap" },
+          "description": "What it misses. It is saved all the same, and runs only when this is empty."
+        }
+      },
+      "required": ["revision", "gaps"]
+    },
+    "WorkflowsDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Delete a workflow and its runs for good (workflows.delete).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it."
+        }
+      },
+      "required": ["requestId", "workflowId"]
+    },
+    "WorkflowRunStanding": {
+      "type": "string",
+      "enum": ["running", "stopping", "done", "failed", "stopped"],
+      "description": "Where a run is. stopping: it was asked to stop and has not ended."
+    },
+    "WorkflowRunSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One run of a workflow, without its steps.",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The run: up to 64 letters, digits, dashes and underscores, chosen by who started it."
+        },
+        "standing": {
+          "$ref": "#/$defs/WorkflowRunStanding",
+          "description": "Where it is."
+        },
+        "tries": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "How often it was tried."
+        },
+        "startedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it began, in Unix milliseconds."
+        },
+        "endedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it ended, in Unix milliseconds. Absent while it goes on."
+        }
+      },
+      "required": ["runId", "standing", "tries", "startedAtMs"]
+    },
+    "WorkflowRunsListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read a workflow's last runs (workflowRuns.list).",
+      "properties": {
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it."
+        }
+      },
+      "required": ["workflowId"]
+    },
+    "WorkflowRunsListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The last runs of a workflow.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/WorkflowRunSummary" },
+          "description": "The newest first."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when there are earlier runs."
+        }
+      },
+      "required": ["items", "complete"]
+    },
+    "WorkflowStepStanding": {
+      "type": "string",
+      "enum": ["next", "now", "asking", "done", "passed_by", "failed", "cut_off"],
+      "description": "Where a step is. next: it has not begun. now: it is being done. asking: it waits for the person's yes or no. done: it gave its value. passed_by: the run went another way. failed: it ended the run. cut_off: it was being done when the run ended."
+    },
+    "WorkflowStepFailure": {
+      "type": "string",
+      "enum": [
+        "script_threw",
+        "script_too_slow",
+        "script_too_big",
+        "not_json",
+        "not_yes_or_no",
+        "gave_too_much",
+        "scripts_unavailable",
+        "agent_unavailable",
+        "agent_failed",
+        "broken"
+      ],
+      "description": "Why a step failed. script_threw: its script threw. script_too_slow, script_too_big: past the time or the memory a script has. not_json: it gave something that is not JSON. not_yes_or_no: the script of an if gave neither true nor false. gave_too_much: it gave more than 16 KiB. scripts_unavailable: scripts can't run here. agent_unavailable: no agent took the work. agent_failed: the agent ended without a reply. broken: Nessa's own fault."
+    },
+    "WorkflowRunStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where one step of a run is.",
+      "properties": {
+        "stepId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The step, unique in its workflow."
+        },
+        "standing": {
+          "$ref": "#/$defs/WorkflowStepStanding",
+          "description": "Where it is."
+        },
+        "way": {
+          "$ref": "#/$defs/WorkflowWay",
+          "description": "The way an if or an ask took."
+        },
+        "gave": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "The start of what it gave, as JSON text of at most 240 characters. workflowRuns.getStep answers all of it."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session its agent works in."
+        },
+        "failure": {
+          "$ref": "#/$defs/WorkflowStepFailure",
+          "description": "Why it failed."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "What the script or the agent said about the failure."
+        }
+      },
+      "required": ["stepId", "standing"]
+    },
+    "WorkflowRunParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Name one run.",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The run: up to 64 letters, digits, dashes and underscores, chosen by who started it."
+        }
+      },
+      "required": ["runId"]
+    },
+    "WorkflowRunChangeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Name one run and the request to change it (workflowRuns.stop, workflowRuns.retry).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The run: up to 64 letters, digits, dashes and underscores, chosen by who started it."
+        }
+      },
+      "required": ["requestId", "runId"]
+    },
+    "WorkflowRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One run and where each of its steps is (workflowRuns.get).",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The run: up to 64 letters, digits, dashes and underscores, chosen by who started it."
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The revision of the workflow it runs."
+        },
+        "standing": {
+          "$ref": "#/$defs/WorkflowRunStanding",
+          "description": "Where it is."
+        },
+        "tries": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "How often it was tried."
+        },
+        "startedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it began, in Unix milliseconds."
+        },
+        "endedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it ended, in Unix milliseconds. Absent while it goes on."
+        },
+        "steps": {
+          "x-whole": "crates/nessa-workflows-core/src/workflow.rs#MAX_STEPS",
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/WorkflowRunStep" },
+          "description": "Its steps, in the workflow's order."
+        }
+      },
+      "required": [
+        "runId",
+        "workflowId",
+        "revision",
+        "standing",
+        "tries",
+        "startedAtMs",
+        "steps"
+      ]
+    },
+    "WorkflowRunsGetStepParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read what one step of a run gave (workflowRuns.getStep).",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The run: up to 64 letters, digits, dashes and underscores, chosen by who started it."
+        },
+        "stepId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The step, unique in its workflow."
+        }
+      },
+      "required": ["runId", "stepId"]
+    },
+    "WorkflowRunsGetStepResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What one step gave.",
+      "properties": {
+        "json": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "All of it, as JSON text. Absent when it gave nothing yet."
+        }
+      },
+      "required": []
+    },
+    "WorkflowRunsStartParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Start a run (workflowRuns.start). The same runId again, with the same params, answers the run that began.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The run: up to 64 letters, digits, dashes and underscores, chosen by who started it."
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The workflow: up to 64 letters, digits, dashes and underscores, chosen by who made it."
+        },
+        "ifRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The revision to run. Refused revision_moved when it was saved since."
+        },
+        "inputJson": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "What the run starts with, as JSON text. Left out, null."
+        }
+      },
+      "required": ["requestId", "runId", "workflowId", "ifRevision"]
+    },
+    "WorkflowRunsAnswerParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Answer a waiting question of a run (workflowRuns.answer).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The run: up to 64 letters, digits, dashes and underscores, chosen by who started it."
+        },
+        "stepId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The step, unique in its workflow."
+        },
+        "yes": { "type": "boolean", "description": "The answer." }
+      },
+      "required": ["requestId", "runId", "stepId", "yes"]
+    },
+    "WorkflowProblem": {
+      "type": "string",
+      "enum": [
+        "too_large",
+        "name_length",
+        "too_many_steps",
+        "too_many_links",
+        "step_id",
+        "step_parts",
+        "step_name_length",
+        "words_too_long",
+        "script_too_long",
+        "repeated_step",
+        "not_one_start",
+        "link_to_nowhere",
+        "repeated_link",
+        "wrong_way",
+        "leads_to_start",
+        "goes_on_after_stop",
+        "circle"
+      ],
+      "description": "Why a workflow can't be saved. The limits: 64 steps, 192 links, 80 characters in a name, 48 KiB in all."
+    },
+    "WorkflowInvalidDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Attached to a refusal coded workflow_invalid.",
+      "properties": {
+        "problem": { "$ref": "#/$defs/WorkflowProblem", "description": "What is wrong." },
+        "stepId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The step it is about."
+        }
+      },
+      "required": ["problem"]
+    },
+    "WorkflowErrorCode": {
+      "type": "string",
+      "enum": [
+        "workflow_not_found",
+        "workflow_run_not_found",
+        "workflow_invalid",
+        "workflow_unfinished",
+        "workflow_running",
+        "workflow_limit_reached",
+        "workflow_run_limit_reached",
+        "workflow_run_ended",
+        "workflow_run_not_failed",
+        "workflow_not_asked",
+        "workflow_answered"
+      ],
+      "description": "Why the gateway refused a workflow method. workflow_not_found, workflow_run_not_found: no such one of this person's. workflow_invalid: its steps and links can't be drawn; details say why. workflow_unfinished: it misses something, so it doesn't run; workflows.get says what. workflow_running: a run of it has not ended, so it can't be deleted. workflow_limit_reached: 200 workflows. workflow_run_limit_reached: 20 runs that have not ended. workflow_run_ended: the run had already ended. workflow_run_not_failed: only a failed run is tried again. workflow_not_asked: that step asks nothing now. workflow_answered: it was already answered the other way."
     }
   }
 }

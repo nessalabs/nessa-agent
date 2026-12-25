@@ -31,6 +31,7 @@ nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 nessa-vault = { path = "../nessa-vault" }
+nessa-workflows = { path = "../nessa-workflows" }
 async-trait = "0.1"
 base64 = "0.22"
 futures-util = "0.3"
@@ -51,8 +52,10 @@ nessa-conversation = { path = "../nessa-conversation", features = ["test-support
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
+nessa-session-store = { path = "../nessa-session-store" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+nessa-workflows-keel = { path = "../nessa-workflows-keel" }
 hex = "0.4"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "sync"] }
