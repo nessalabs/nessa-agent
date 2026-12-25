@@ -310,6 +310,7 @@ authority: each retained reader holds its permit beside its task handle through
 reaping or close joining. Initialization identity and GET/POST reader admission share one reader-registry
 lock with close;
 readers own the response and inbound sender, with no strong reference back to the session.
+A call still waiting for its headers is a registered task of its own (J29).
 Before a request POST (including initialize), a capacity permit is reserved, or the call
 is refused with `Busy` before exchange. Buffered JSON/202/failure releases that permit;
 a streamed JSON or SSE response holds it through reader teardown. Notification and ping-reply
@@ -338,11 +339,10 @@ error. This is a client resource-lifetime policy: the specification recommends
 server closure after the response, but trailing notices are not invalid protocol.
 Notices and server requests before the matching response retain their order and
 can elicit another POST. Events after the matching response are not consumed.
-Caller cancellation stops an admitted reader directly, independently of delivery
-of the best-effort upstream cancellation; a delivered queued cancellation also catches
-reader admission after caller loss. When caller loss precedes response headers
-and the outgoing queue cannot accept cancellation, a late reader remains bounded
-and close-owned; this slice does not add a cancellation ledger. Completed handles
+Caller cancellation stops a call waiting for its headers and an admitted reader
+directly, independently of delivery of the best-effort upstream cancellation; a
+delivered queued cancellation also catches reader admission after caller loss.
+This slice does not add a cancellation ledger. Completed handles
 are reaped at admission.
 
 Reader termination has one outcome policy: a matching response completes normally;
@@ -357,7 +357,7 @@ when the inbound channel is backpressured.
 | P1 | Active reader receives notices/ping, then matching result/error; peer holds body | Forward preceding events and matching response, release body; repeated successful calls retain bounded readers | `post_result_releases_held_body`, `post_error_releases_held_body`, `post_ping_before_result_remains_live` |
 | P2 | Active reader receives another id's response, same-id server request or nonterminal envelope | Forward it without ending this reader; retain until its own response/EOF/cancel/close | `post_other_response_does_not_retire_reader` |
 | P3 | Request-correlated JSON/SSE body completes without its matching terminal (streamed or buffered), or body failure; uncorrelated body ends normally | Forward other valid evidence, then publish typed `Unconfirmed` for the unanswered call; release body and settle deadline-less calls. Uncorrelated EOF is normal. Private recovery refuses invalid initialize as `SessionExpired` (P14) | `post_eof_and_failure_settle_deadline_less_call`, `post_matched_response_before_eof_settles_normally`, `post_uncorrelated_eof_releases_normally`, `j2_complete_body_without_own_terminal_settles_deadline_less_call`, `j2_matching_json_result_and_error_remain_accepted`, `j2_neighbor_reply_is_preserved_before_unconfirmed_completion` |
-| P4 | Caller disappears during active read | Abort local reader; best-effort remote notification remains separate | `post_caller_cancellation_releases_body`, `post_cancellation_with_full_outgoing_queue_releases_active_body`, `post_cancellation_during_headers_releases_late_body` |
+| P4 | Caller disappears during active read | Abort local reader; best-effort remote notification remains separate | `post_caller_cancellation_releases_body`, `post_cancellation_with_full_outgoing_queue_releases_active_body`, `post_cancellation_during_headers_drops_the_exchange` |
 | P5 | Close/drop while reader waits (including startup tools/list) or blocked inbound send; drop from an ordinary thread | Fence admission, abort and join owned readers before finished; repeated close shares completion | `post_close_joins_held_and_blocked_readers`, `post_finished_waits_for_reader_destruction`, `post_drop_releases_body`, `post_drop_outside_runtime_context_joins_body` |
 | P6 | POST exchange returns streamed body after close drained readers | Reject late admission with `Closed`, drop body | `post_late_body_after_close_is_dropped` |
 | P7 | Reader handles fill their independent bound; pending calls need not remain | Refuse next request before exchange; completed/aborted readers regain capacity | `post_reader_bound_refuses_before_exchange_and_recovers` |
@@ -422,7 +422,8 @@ Identity publication does not change call admission. Recovery is
 registered before its initialize exchange. While it is initializing,
 ordinary calls are refused with `Busy`; cancellation and server replies remain
 available. The registered startup owner performs the fresh initialize exchange;
-ordinary frames and the initialized notification use the serialized writer.
+ordinary frames and the initialized notification use the serialized writer,
+which starts each call in a task of its own and waits for everything else (J29).
 A private `RecoveryReady` event uses that existing bounded writer queue to send
 initialized; it creates no additional general frame sender. Recovery is bounded
 by the injected clock's initialization budget, and never replays the failed call.
@@ -567,8 +568,22 @@ Direct local cancellation remains independent of its best-effort remote
 notification. The HTTP owner remains the authority
 for captured binding, recovery admission, deadlines and close.
 
+A server that answers with plain JSON sends its headers only when the tool has
+finished, so a call's headers have no bound of their own: the exchange is asked
+to wait `UntilAnswered`, and the caller's deadline, its cancellation, or close
+ends the wait. `initialize`, notifications, peer replies, GET and DELETE keep the
+adapter's header bound. A call goes out from its own registered task, which holds
+the call's capacity permit and the session until headers arrive; close, connection
+drop and caller cancellation abort it. A call whose exchange fails is
+`Unconfirmed` and fails alone. So does a lost notification after the handshake:
+it says nothing about the session. A lost `initialize`, initialized notification
+or peer reply still ends it. Calls in flight together can all meet the same
+expired session: the first starts the one recovery, and a 404 that answers a
+retired session id only fails its own call.
+
 A panic in any other HTTP session task that runs custom adapter code uses
-that same owner (J28). Those tasks are the streamed POST reply reader, the
+that same owner (J28). Those tasks are a call waiting for its headers, the
+streamed POST reply reader, the
 legacy SSE reader, the modern GET server stream, and recovery. Each catches
 the panic, settles itself as panicked, and asks `shutdown_and_end` for
 `ServerGone`. Only then does a dedicated thread, not a task on the session
@@ -595,6 +610,7 @@ panic there still releases the claim.
 | J26 | Explicit close or control POST failure wins before queued saturated answer dispatch | No downstream answer/initialized effect; explicit HTTP close raises its existing shutdown fence before committing the first Shared end cause, then publishes watch outside State before waking responses. Later competing causes cannot replace the first commit. Admission checked open before that commit may race queue insertion, but HTTP effects remain fenced | `j26_close_or_writer_failure_refuses_queued_saturated_reply`, `j26_close_fences_http_and_publishes_before_response_wakes`, existing J19 close-fence tests |
 | J27 | A custom HTTP exchange panics the writer, or that task is aborted, while a call and recovery are in flight. No later inbound message is required. An explicit close may commit before the panic or after it. Drop or close may run while the writer is stuck inside an exchange. DELETE may panic after the writer panic. A `RecoveryReady` may already be queued when the writer panics | The watch is not an end owner. The writer catches a panic on every await it performs, discards the payload, and settles itself as panicked. It then raises the existing HTTP shutdown fence, which refuses new posts, joins body readers, and DELETEs a claimed id once, asks `Shared.end` for `ServerGone`, and then logs a fixed marker and the server id on a thread the session runtime does not run. A recovery completion the writer drops, whether it is still queued or owned by `finish_recovery` during any of the writer's awaits, waits for the writer settlement outside the recovery deadline, so an already-due deadline does not replace it with `Timeout`. Panic resolves `ServerGone`. A clean finish or cancellation resolves `Unconfirmed`. A panic that still fails the task is settled by the watch, which asks the same owner and then logs the same marker. That fence runs before the end is recorded, so a wake inside the record already sees it. Pending calls wake with that cause. A later close cannot replace it. A close that already committed stays `Closed`, and the panic still DELETEs a claimed id once. Joining a cancellation does not fence the session or record a cause. Drop and close abort the HTTP writer before the watch, so a held exchange cannot retain the session: the session is released and a claimed id is deleted once. Recovery that has released its previous id and not claimed the next does not DELETE. A panic in DELETE still releases the claim and signals finished, and a later opening can claim that session id | `j27_writer_panic_ends_without_later_input`, `j27_cancelled_writer_does_not_record_an_end`, `j27_drop_releases_a_held_writer_and_deletes_once`, `j27_close_releases_a_held_writer_and_deletes_once`, `j27_delete_panic_releases_the_claim_for_reuse`, `j27_queued_recovery_keeps_the_writer_panic`, `j27_finish_recovery_panic_defers_to_the_writer`, `j27_due_recovery_deadline_defers_to_the_writer`, `connection::end_tests::closed_cause_survives_a_panicked_writer`, `connection::end_tests::writer_panic_log_follows_the_recorded_end`, `connection::end_tests::writer_watch_fences_before_recording_the_end` |
 | J28 | A custom adapter panics the streamed POST reply reader, the legacy SSE reader, the modern GET server stream, or the recovery task. No later inbound message arrives. The recovery deadline may already be due in the same poll as the panic. The legacy reader may drop its endpoint sender as the panic unwinds | The task catches the panic and discards the payload, then settles itself as panicked. It asks the existing owner, through `shutdown_and_end`, for `ServerGone`. Only then does a dedicated thread, not a task on the session runtime, log a fixed marker and the server id under the dispatcher that was current when the panic was recorded. Cleanup yields while it reads a bearer and while DELETE is in flight, so a log left on the runtime can run before the claim is released and a subscriber that blocks there stalls both. The marker does not include the panic message. The watch joins a panic that still fails the task and asks that same owner. It does not log on that joined task. It is not a second end owner. The legacy writer waits for that settlement before a missing endpoint can become `Handshake`. Recovery does not publish `Timeout` or leave later calls `Busy`. A clean stream end still reports its existing cause. Request and response debug output stays redacted. DELETE still runs only after an end was requested, and a panic there still releases the claim | `reply_reader_panic_ends_server_gone`, `legacy_stream_panic_ends_server_gone`, `server_stream_panic_ends_server_gone`, `recovery_panic_ends_server_gone`, `session_task_watch_records_escaped_panic`, `blocking_panic_log_does_not_hold_the_session_claim`, `current_thread_yielding_cleanup_finishes_while_the_panic_log_blocks` |
+| J29 | A call's headers are held past the adapter's bound, are lost, panic, or answer 404 beside other calls of the same session; its caller or the connection goes away meanwhile | Other calls and the cancellation go out and are answered. A lost exchange fails its own call `Unconfirmed` and leaves the session open. One recovery runs; a late 404 for the retired id fails its own call `SessionExpired`. A panic ends `ServerGone`. Drop and close abort the call and DELETE once | `j29_a_call_holding_its_headers_holds_nothing_else`, `j29_a_lost_call_fails_alone`, `j29_calls_that_expire_together_recover_once`, `j29_a_call_panic_ends_server_gone`, `j29_dropping_a_connection_releases_its_held_call`, adapter `a_call_waits_for_headers_past_the_bound` |
 
 J4/J5/J10's no-claim requirements describe bodies without an early claim for a peer answer.
 An already answered request may own provisional cleanup but cannot validate

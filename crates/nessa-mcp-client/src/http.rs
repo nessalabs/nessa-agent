@@ -41,7 +41,7 @@
 #![deny(missing_docs)]
 
 use super::connection::{
-    catch_task_panic, log_task_panic_off_runtime, HttpTask, Outgoing, OutgoingQueue, PanicEnd,
+    catch_task_panic, log_task_panic_off_runtime, HttpTask, Outgoing, OutgoingQueue, SessionOwner,
 };
 use super::framing::MAX_FRAME_BYTES;
 use super::sse::{self, SseError, SseParser};
@@ -49,7 +49,7 @@ use super::wire;
 use super::McpError;
 use super::RemoteMcpUrl;
 use super::{Bearer, RemoteAuthorization};
-use super::{HttpExchange, HttpMethod, HttpRequest, HttpResponse};
+use super::{HeaderWait, HttpExchange, HttpMethod, HttpRequest, HttpResponse};
 use nessa_agent_ports::agent_execution::mcp_servers::{BodyRead, INITIALIZE_TIMEOUT};
 use nessa_agent_ports::clock::{within, Clock, ClockInstant};
 use serde_json::{json, Value};
@@ -189,9 +189,10 @@ pub struct HttpSession {
     /// recovery completion waits for this instead of deciding an end cause.
     writer_settled: watch::Sender<Option<bool>>,
     /// Set by the connection before any session task runs. A task panic asks
-    /// this owner to record [`McpError::ServerGone`]. Absent only when a
-    /// session is exercised without a connection.
-    panic_end: Mutex<Option<Arc<PanicEnd>>>,
+    /// this owner to record [`McpError::ServerGone`], and a call sent from its
+    /// own task gives it that call's outcome. Absent only when a session is
+    /// exercised without a connection.
+    owner: Mutex<Option<Arc<SessionOwner>>>,
 }
 
 #[derive(Clone)]
@@ -222,7 +223,8 @@ struct PostReader {
     request_id: Option<u64>,
     task: TrackedTask,
     /// Held until this handle is reaped or joined, including after abort.
-    _permit: OwnedSemaphorePermit,
+    /// `None` for a call waiting for its headers: its task holds the permit.
+    _permit: Option<OwnedSemaphorePermit>,
 }
 
 /// The watch joins the work. Shutdown aborts the work, then joins the watch.
@@ -293,7 +295,7 @@ impl HttpSession {
             post_capacity: Arc::new(Semaphore::new(MAX_POST_STREAMS)),
             finished: watch::channel(false).0,
             writer_settled: watch::channel(None).0,
-            panic_end: Mutex::new(None),
+            owner: Mutex::new(None),
         });
         (session, incoming)
     }
@@ -304,11 +306,15 @@ impl HttpSession {
         self.server
     }
 
-    /// Install the connection's panic record. `Connection::open_http` calls
+    /// Install the connection's owner record. `Connection::open_http` calls
     /// this before the writer starts, so every later session task can reach
     /// the same end owner.
-    pub(crate) fn install_panic_end(&self, end: Arc<PanicEnd>) {
-        *self.panic_end.lock().expect("panic end") = Some(end);
+    pub(crate) fn install_owner(&self, owner: Arc<SessionOwner>) {
+        *self.owner.lock().expect("session owner") = Some(owner);
+    }
+
+    fn installed_owner(&self) -> Option<Arc<SessionOwner>> {
+        self.owner.lock().expect("session owner").clone()
     }
 
     /// Settle is the caller's step, already done. Fence and record
@@ -320,9 +326,8 @@ impl HttpSession {
     /// A session exercised without a connection has no end owner; the marker
     /// is still logged from that same thread.
     fn record_task_panic(&self, task: HttpTask) {
-        let end = self.panic_end.lock().expect("panic end").clone();
-        if let Some(end) = end {
-            end.end(self);
+        if let Some(owner) = self.installed_owner() {
+            owner.end(self);
         }
         log_task_panic_off_runtime(self.server(), task);
     }
@@ -434,97 +439,124 @@ impl HttpSession {
                 url: endpoint,
                 headers,
                 body: Vec::new(),
+                header_wait: HeaderWait::Bounded,
             };
             let _ = exchange.exchange(request).await;
         });
     }
 
-    /// Send one newline-framed JSON-RPC message.
-    pub async fn dispatch(&self, frame: &[u8]) -> SendOutcome {
-        self.dispatch_frame(frame, PostPurpose::Ordinary).await
+    /// Send one newline-framed JSON-RPC message and wait for its headers.
+    #[cfg(all(test, unix))]
+    pub(crate) async fn dispatch(&self, frame: &[u8]) -> SendOutcome {
+        self.dispatch_frame(frame, false).await
+    }
+
+    /// Send one message from the connection's writer. A call goes out from a
+    /// task of its own, which tells the installed owner what came of it, so a
+    /// peer that answers late holds up neither the next frame nor a
+    /// cancellation. Every other message is waited for, in order.
+    pub(crate) async fn dispatch_from_writer(&self, frame: &[u8]) -> SendOutcome {
+        self.dispatch_frame(frame, true).await
+    }
+
+    async fn dispatch_frame(&self, frame: &[u8], calls_apart: bool) -> SendOutcome {
+        let post = match Post::read(frame, None) {
+            Ok(post) => post,
+            Err(error) => return SendOutcome::End(error),
+        };
+        let permit = match self.admit(&post) {
+            Ok(permit) => permit,
+            Err(refused) => return refused,
+        };
+        if calls_apart && matches!(post.purpose, PostPurpose::Call) {
+            self.start_call(post, permit)
+        } else {
+            self.send(post, permit).await
+        }
     }
 
     pub(crate) async fn dispatch_reply(&self, frame: &[u8], context: ReplyContext) -> SendOutcome {
-        self.dispatch_frame(frame, PostPurpose::PeerReply(context))
-            .await
+        let post = match Post::read(frame, Some(context)) {
+            Ok(post) => post,
+            Err(error) => return SendOutcome::End(error),
+        };
+        match self.admit(&post) {
+            Ok(permit) => self.send(post, permit).await,
+            Err(refused) => refused,
+        }
     }
 
-    async fn dispatch_frame(&self, frame: &[u8], purpose: PostPurpose) -> SendOutcome {
+    fn admit(&self, post: &Post) -> Result<Option<OwnedSemaphorePermit>, SendOutcome> {
+        if self.closing.load(Ordering::SeqCst) {
+            return Err(SendOutcome::End(McpError::Closed));
+        }
+        if let Some(id) = post.cancels {
+            self.cancel_post(id);
+        }
+        if !post.is_request() {
+            return Ok(None);
+        }
+        let busy = || SendOutcome::FailCall {
+            id: post.id,
+            error: McpError::Busy,
+        };
+        if self
+            .phase
+            .lock()
+            .expect("http phase")
+            .recovery
+            .blocks_requests()
+        {
+            return Err(busy());
+        }
+        self.reap_post_readers();
+        self.post_capacity
+            .clone()
+            .try_acquire_owned()
+            .map(Some)
+            .map_err(|_| busy())
+    }
+
+    /// The task holds the session until the call's headers and any buffered
+    /// body are read. [`Self::shutdown`] and [`Self::cancel_post`] abort it.
+    fn start_call(&self, post: Post, permit: Option<OwnedSemaphorePermit>) -> SendOutcome {
+        let mut readers = self.readers.lock().expect("http readers");
         if self.closing.load(Ordering::SeqCst) {
             return SendOutcome::End(McpError::Closed);
         }
-        let bytes = frame.strip_suffix(b"\n").unwrap_or(frame).trim_ascii();
-        let message: Value = match serde_json::from_slice(bytes) {
-            Ok(message) => message,
-            Err(_) => {
-                return SendOutcome::End(McpError::Malformed(
-                    "an outgoing MCP frame is not JSON".into(),
-                ))
-            }
+        let Some(session) = self.weak.upgrade() else {
+            return SendOutcome::End(McpError::Closed);
         };
-        let method = message
-            .get("method")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        let peer_reply = matches!(purpose, PostPurpose::PeerReply(_));
-        let id = (!peer_reply)
-            .then(|| message.get("id").and_then(Value::as_u64))
-            .flatten();
-        if method.as_deref() == Some("notifications/cancelled") {
-            if let Some(id) = message
-                .get("params")
-                .and_then(|params| params.get("requestId"))
-                .and_then(Value::as_u64)
-            {
-                self.cancel_post(id);
-            }
-        }
-        if method.is_some()
-            && id.is_some()
-            && self
-                .phase
-                .lock()
-                .expect("http phase")
-                .recovery
-                .blocks_requests()
-        {
-            return SendOutcome::FailCall {
-                id,
-                error: McpError::Busy,
-            };
-        }
+        let request_id = post.id;
+        let (task, _) = spawn_tracked(
+            &self.runtime,
+            self.weak.clone(),
+            HttpTask::Call,
+            async move {
+                let outcome = session.send(post, permit).await;
+                if let Some(owner) = session.installed_owner() {
+                    owner.settle(&session, outcome);
+                }
+            },
+        );
+        readers.post.push(PostReader {
+            request_id,
+            task,
+            _permit: None,
+        });
+        SendOutcome::Done
+    }
+
+    async fn send(&self, post: Post, permit: Option<OwnedSemaphorePermit>) -> SendOutcome {
         let legacy = self.phase.lock().expect("http phase").legacy_post.clone();
-        if let Some(post) = legacy {
-            return self.post_legacy(&post, bytes, id).await;
+        if let Some(endpoint) = legacy {
+            return self.post_legacy(&endpoint, &post).await;
         }
-        let permit = if id.is_some() && method.is_some() {
-            self.reap_post_readers();
-            match self.post_capacity.clone().try_acquire_owned() {
-                Ok(permit) => Some(permit),
-                Err(_) => {
-                    return SendOutcome::FailCall {
-                        id,
-                        error: McpError::Busy,
-                    }
-                }
-            }
-        } else {
-            None
-        };
-        match self.post_modern(bytes, purpose).await {
-            Ok(Modern::Response(attempt)) => {
-                self.deliver_body(attempt, method.as_deref(), id, permit)
-                    .await
-            }
+        match self.post_modern(&post.body, post.purpose.clone()).await {
+            Ok(Modern::Response(attempt)) => self.deliver_body(attempt, &post, permit).await,
             Ok(Modern::Accepted) => SendOutcome::Done,
-            Ok(Modern::Legacy) => self.enter_legacy(bytes, id).await,
-            Err(error) => {
-                if peer_reply {
-                    SendOutcome::End(error)
-                } else {
-                    self.terminal(id, error)
-                }
-            }
+            Ok(Modern::Legacy) => self.enter_legacy(&post).await,
+            Err(error) => post.refused(error),
         }
     }
 
@@ -545,18 +577,10 @@ impl HttpSession {
             .retain(|reader| !reader.task.is_finished());
     }
 
-    fn terminal(&self, id: Option<u64>, error: McpError) -> SendOutcome {
-        match error {
-            McpError::SessionExpired => SendOutcome::FailCall { id, error },
-            other => SendOutcome::End(other),
-        }
-    }
-
     async fn deliver_body(
         &self,
         attempt: PostResponse,
-        method: Option<&str>,
-        id: Option<u64>,
+        post: &Post,
         permit: Option<OwnedSemaphorePermit>,
     ) -> SendOutcome {
         let PostResponse {
@@ -565,6 +589,8 @@ impl HttpSession {
             origin,
             failure,
         } = attempt;
+        let id = post.id;
+        let initialize = post.is_initialize();
         let status = response.status;
         if status == 202 {
             return SendOutcome::Done;
@@ -577,9 +603,9 @@ impl HttpSession {
                 return SendOutcome::End(error);
             }
             if error == McpError::SessionExpired {
-                return self.recover(id, permit);
+                return self.recover(id, permit, &origin);
             }
-            return if status == 401 || method == Some("initialize") {
+            return if status == 401 || initialize {
                 SendOutcome::End(error)
             } else {
                 SendOutcome::FailCall { id, error }
@@ -593,7 +619,7 @@ impl HttpSession {
             ));
         }
         if matches!(response.body, super::HttpBody::Stream(_)) {
-            let request_id = method.and(id);
+            let request_id = id;
             let mut readers = self.readers.lock().expect("http readers");
             readers.post.retain(|reader| !reader.task.is_finished());
             if self.closing.load(Ordering::SeqCst) {
@@ -605,7 +631,6 @@ impl HttpSession {
             };
             let inbound = self.inbound.clone();
             let weak = self.weak.clone();
-            let initialize = method == Some("initialize");
             let (task, _) = spawn_tracked(
                 &self.runtime,
                 self.weak.clone(),
@@ -631,7 +656,7 @@ impl HttpSession {
             readers.post.push(PostReader {
                 request_id,
                 task,
-                _permit: permit,
+                _permit: Some(permit),
             });
             return SendOutcome::Done;
         }
@@ -643,7 +668,7 @@ impl HttpSession {
         match consume_body(
             response,
             event_stream,
-            BodyPurpose::public(method.and(id), method == Some("initialize")),
+            BodyPurpose::public(id, initialize),
             &self.weak,
             &self.inbound,
             &origin,
@@ -693,6 +718,12 @@ impl HttpSession {
                     return Err(error.clone());
                 }
                 None
+            }
+            PostPurpose::Call => {
+                if phase.recovery.blocks_requests() {
+                    return Err(McpError::Busy);
+                }
+                phase.binding.clone()
             }
             PostPurpose::Ordinary => phase.binding.clone(),
         };
@@ -745,13 +776,18 @@ impl HttpSession {
                 url: self.url.as_str().to_owned(),
                 headers,
                 body: body.to_vec(),
+                header_wait: if matches!(purpose, PostPurpose::Call) {
+                    HeaderWait::UntilAnswered
+                } else {
+                    HeaderWait::Bounded
+                },
             },
             context,
             ReplyContext { binding, version },
         ))
     }
 
-    async fn enter_legacy(&self, initialize: &[u8], id: Option<u64>) -> SendOutcome {
+    async fn enter_legacy(&self, initialize: &Post) -> SendOutcome {
         let bearer = match self.authorization.bearer(self.server).await {
             Ok(bearer) => bearer,
             Err(error) => return SendOutcome::End(error),
@@ -767,6 +803,7 @@ impl HttpSession {
                 url: self.url.as_str().to_owned(),
                 headers,
                 body: Vec::new(),
+                header_wait: HeaderWait::Bounded,
             })
             .await
         {
@@ -823,10 +860,12 @@ impl HttpSession {
             phase.legacy_post = Some(post.as_str().to_owned());
             phase.open = true;
         }
-        self.post_legacy(post.as_str(), initialize, id).await
+        self.post_legacy(post.as_str(), initialize).await
     }
 
-    async fn post_legacy(&self, post: &str, body: &[u8], id: Option<u64>) -> SendOutcome {
+    async fn post_legacy(&self, endpoint: &str, post: &Post) -> SendOutcome {
+        let body = post.body.as_slice();
+        let id = post.id;
         let bearer = match self.authorization.bearer(self.server).await {
             Ok(bearer) => bearer,
             Err(error) => return SendOutcome::End(error),
@@ -839,9 +878,10 @@ impl HttpSession {
             .exchange
             .exchange(HttpRequest {
                 method: HttpMethod::Post,
-                url: post.to_owned(),
+                url: endpoint.to_owned(),
                 headers,
                 body: body.to_vec(),
+                header_wait: HeaderWait::Bounded,
             })
             .await
         {
@@ -868,9 +908,10 @@ impl HttpSession {
                             .exchange
                             .exchange(HttpRequest {
                                 method: HttpMethod::Post,
-                                url: post.to_owned(),
+                                url: endpoint.to_owned(),
                                 headers,
                                 body: body.to_vec(),
+                                header_wait: HeaderWait::Bounded,
                             })
                             .await
                         {
@@ -883,10 +924,10 @@ impl HttpSession {
                                 self.refuse_scope(again, Some(&retry)).await
                             }
                             Ok(again) if again.status >= 500 => {
-                                server_error(body_is_initialize(body), id)
+                                server_error(post.is_initialize(), id)
                             }
                             Ok(_) => SendOutcome::End(McpError::Unauthorized),
-                            Err(_) => SendOutcome::End(lost_exchange(body)),
+                            Err(_) => post.refused(lost_exchange(body)),
                         }
                     }
                     Ok(None) | Err(McpError::Unauthorized) => {
@@ -895,12 +936,12 @@ impl HttpSession {
                     Err(error) => SendOutcome::End(error),
                 }
             }
-            Ok(response) if response.status >= 500 => server_error(body_is_initialize(body), id),
+            Ok(response) if response.status >= 500 => server_error(post.is_initialize(), id),
             Ok(_) => SendOutcome::FailCall {
                 id,
                 error: McpError::Unreachable,
             },
-            Err(_) => SendOutcome::End(lost_exchange(body)),
+            Err(_) => post.refused(lost_exchange(body)),
         }
     }
 
@@ -1033,6 +1074,7 @@ impl HttpSession {
                         url,
                         headers,
                         body: Vec::new(),
+                        header_wait: HeaderWait::Bounded,
                     })
                     .await
                 {
@@ -1056,12 +1098,23 @@ impl HttpSession {
         });
     }
 
-    fn recover(&self, id: Option<u64>, permit: Option<OwnedSemaphorePermit>) -> SendOutcome {
+    fn recover(
+        &self,
+        id: Option<u64>,
+        permit: Option<OwnedSemaphorePermit>,
+        origin: &ReplyContext,
+    ) -> SendOutcome {
         let mut readers = self.readers.lock().expect("http readers");
         if self.closing.load(Ordering::SeqCst) {
             return SendOutcome::End(McpError::Closed);
         }
         let mut phase = self.phase.lock().expect("http phase");
+        if !same_binding(&phase.binding, &origin.binding) {
+            return SendOutcome::FailCall {
+                id,
+                error: McpError::SessionExpired,
+            };
+        }
         if phase.recovery != Recovery::Available {
             return SendOutcome::End(McpError::SessionExpired);
         }
@@ -1211,7 +1264,7 @@ impl HttpSession {
         readers.post.push(PostReader {
             request_id: None,
             task,
-            _permit: permit,
+            _permit: Some(permit),
         });
         let _ = registered.send(());
         SendOutcome::FailCall {
@@ -1806,16 +1859,93 @@ fn check_reply_binding(phase: &Phase, reply: &ReplyContext) -> Result<(), McpErr
     if let Recovery::Failed(error) = &phase.recovery {
         return Err(error.clone());
     }
-    match (&phase.binding, &reply.binding) {
-        (None, None) => Ok(()),
-        (Some(current), Some(captured)) if Arc::ptr_eq(current, captured) => Ok(()),
-        _ => Err(McpError::SessionExpired),
+    if same_binding(&phase.binding, &reply.binding) {
+        Ok(())
+    } else {
+        Err(McpError::SessionExpired)
+    }
+}
+
+fn same_binding(
+    current: &Option<Arc<SessionBinding>>,
+    captured: &Option<Arc<SessionBinding>>,
+) -> bool {
+    match (current, captured) {
+        (None, None) => true,
+        (Some(current), Some(captured)) => Arc::ptr_eq(current, captured),
+        _ => false,
+    }
+}
+
+/// One JSON-RPC message on its way out.
+struct Post {
+    body: Vec<u8>,
+    method: Option<String>,
+    /// The request's id. `None` for a notification and for a peer reply.
+    id: Option<u64>,
+    /// The request a `notifications/cancelled` names.
+    cancels: Option<u64>,
+    purpose: PostPurpose,
+}
+
+impl Post {
+    fn read(frame: &[u8], reply: Option<ReplyContext>) -> Result<Self, McpError> {
+        let body = frame.strip_suffix(b"\n").unwrap_or(frame).trim_ascii();
+        let message: Value = serde_json::from_slice(body)
+            .map_err(|_| McpError::Malformed("an outgoing MCP frame is not JSON".into()))?;
+        let method = message
+            .get("method")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let id = message
+            .get("id")
+            .and_then(Value::as_u64)
+            .filter(|_| reply.is_none() && method.is_some());
+        let purpose = match reply {
+            Some(context) => PostPurpose::PeerReply(context),
+            None if id.is_some() && method.as_deref() != Some("initialize") => PostPurpose::Call,
+            None => PostPurpose::Ordinary,
+        };
+        Ok(Self {
+            body: body.to_vec(),
+            cancels: (method.as_deref() == Some("notifications/cancelled"))
+                .then(|| message.pointer("/params/requestId").and_then(Value::as_u64))
+                .flatten(),
+            method,
+            id,
+            purpose,
+        })
+    }
+
+    fn is_request(&self) -> bool {
+        self.id.is_some()
+    }
+
+    fn is_initialize(&self) -> bool {
+        self.method.as_deref() == Some("initialize")
+    }
+
+    /// What an exchange that produced no response does. A lost call, or a lost
+    /// notification after the handshake, says nothing about the session.
+    fn refused(&self, error: McpError) -> SendOutcome {
+        let handshake = self.is_initialize()
+            || self.method.as_deref() == Some("notifications/initialized")
+            || matches!(self.purpose, PostPurpose::PeerReply(_));
+        match error {
+            McpError::SessionExpired | McpError::Busy | McpError::Unconfirmed if !handshake => {
+                SendOutcome::FailCall { id: self.id, error }
+            }
+            other => SendOutcome::End(other),
+        }
     }
 }
 
 #[derive(Clone)]
 enum PostPurpose {
+    /// `initialize`, and every notification.
     Ordinary,
+    /// Any other request of this client's own.
+    Call,
     PeerReply(ReplyContext),
     RecoveryInitialize,
 }

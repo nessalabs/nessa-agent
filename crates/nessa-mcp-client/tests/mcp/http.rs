@@ -7,7 +7,8 @@ use crate::{
     Bearer, McpServers, RemoteAuthorization, RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem,
 };
 use crate::{
-    HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest, HttpResponse,
+    HeaderWait, HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest,
+    HttpResponse,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::clock::RuntimeClock;
@@ -1304,6 +1305,7 @@ fn request_debug_omits_the_bearer_and_the_body() {
             ("Content-Type".into(), "application/json".into()),
         ],
         body: body.to_vec(),
+        header_wait: HeaderWait::Bounded,
     };
     let text = format!("{request:?}");
     assert!(!text.contains("bearer-secret"), "{text}");
@@ -1325,6 +1327,7 @@ fn request_debug_omits_the_bearer_and_the_body() {
         url: "https://user:secret-user@[::1]:9443/secret-path".into(),
         headers: vec![("Authorization".into(), "Bearer bearer-secret".into())],
         body: Vec::new(),
+        header_wait: HeaderWait::Bounded,
     };
     let ipv6_text = format!("{ipv6:?}");
     assert!(ipv6_text.contains("https://[::1]:9443"), "{ipv6_text}");
