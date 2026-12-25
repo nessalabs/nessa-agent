@@ -86,6 +86,7 @@ export interface BrowserControls {
   focusAddress(): void
   takePicture?(): void
   prepareCover?(): void
+  yieldKeyboard?(): void
 }
 
 export type BrowserPicture = { url: string; image: string }
@@ -438,6 +439,10 @@ export function BrowserSurface({
         void takePicture()
       },
       prepareCover,
+      yieldKeyboard() {
+        const key = owner.current
+        if (key) void previewPane(key, { kind: "yield" }).catch(() => undefined)
+      },
     }),
     [prepareCover, takePicture],
   )

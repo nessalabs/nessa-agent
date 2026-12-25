@@ -41,12 +41,14 @@ export function tabNumberOf(command: TabCommand): number | null {
   return tabNumbers.get(command) ?? null
 }
 
+export const numberKeys: readonly Binding<TabCommand>[] = numbers.map((number) =>
+  bind({ code: `Digit${number}`, command: true }, `goToTab${number}`),
+)
+
 export const pageKeys: readonly Binding<TabCommand>[] = [
   bind({ code: "KeyT", command: true }, "newTab"),
   bind({ code: "KeyP", command: true, alt: true }, "parkTab"),
-  ...numbers.map((number) =>
-    bind({ code: `Digit${number}`, command: true }, `goToTab${number}`),
-  ),
+  ...numberKeys,
 ]
 
 export const closeKeys: Readonly<Record<TabSurface, readonly Binding<TabCommand>[]>> = {

@@ -23,6 +23,7 @@ sources:
   - src/desktop/issues/ui/tab-list.tsx
   - src/desktop/issues/ui/tab-button.tsx
   - src/desktop/issues/ui/tab-keys.ts
+  - src/desktop/issues/ui/keep-focus.ts
   - src/desktop/issues/ui/new-tab.tsx
   - src/desktop/issues/ui/library-new-tab.tsx
   - src/desktop/issues/ui/home-tab.tsx
@@ -283,7 +284,9 @@ last, and a number past the last tab does nothing. When no row is drawn (a
 project with only its lead, or a single tab in Recents), the page leaves the
 chord alone and Command-1 to Command-4 stay the window's pane keys. The caret
 goes to the chat or terminal that comes forward; if any other tab takes the
-focused element away, focus goes to that tab.
+focused element away, focus goes to that tab. The number of the chat or
+terminal already in front brings the caret back to it. A shared project's row
+(`shared-project.tsx`) answers the same keys.
 
 Command-W and Command-1 to Command-4 are the chords a tab takes over from the
 window (`takesOver`).
@@ -311,8 +314,11 @@ no pane under the page closes, and a repeat closes nothing, on the lead too.
 When the caret is inside the web page a browser tab draws, that native view
 gets the key first, as it does for every window key. On a Mac the app menu
 (`src-tauri/src/app_menu.rs`) holds Command-T, Command-L, Command-W and
-Command-1 to Command-9, gives the keyboard back to Nessa's page and passes the
-key on. Windows and Linux have no such menu, so there these keys work once
+Command-1 to Command-9 and passes the key on, because the default menu would
+close the whole window on Command-W and the page would swallow the rest. The
+first three give the keyboard back to Nessa's page at once. A number leaves it
+in the web page until something else is in front, so a number that changes
+nothing never interrupts typing there. Windows and Linux have no such menu, so there these keys work once
 Nessa's own page has the keyboard.
 
 ## Tab widths

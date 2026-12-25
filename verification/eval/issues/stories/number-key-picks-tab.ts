@@ -7,6 +7,7 @@ import {
   projectChatInWindow,
   shownPage,
   stripTabs,
+  yieldedPages,
 } from "../../desktop/linked-pages.ts"
 import { MAC_USER_AGENT } from "../../desktop/pages/workspace.ts"
 
@@ -69,11 +70,29 @@ export default story(
     await caret(".workspace-terminal-pane", "the terminal")
     await page.keyboard.press("Meta+Digit3")
     await reach(3, "in a terminal")
+    await caret('.project-tabs [aria-selected="true"]', "the browser's tab")
 
     await pressInPage(page, shown.key)
+    const yields = (await yieldedPages(page)).length
+    await pressInMenu(page, 9)
+    await pressInMenu(page, 3)
+    await page.evaluate(
+      () =>
+        new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    )
+    assert.equal(
+      (await yieldedPages(page)).length,
+      yields,
+      "a number that changes nothing leaves the keyboard in the web page",
+    )
     await pressInMenu(page, 2)
     await reach(2, "from the app menu, as a web page with the keyboard sends it,")
     await caret("[data-composer-field]", "the chat's message box")
+    assert.deepEqual(
+      (await yieldedPages(page)).slice(yields),
+      [shown.key],
+      "the web page gives the keyboard up once",
+    )
 
     await page.keyboard.type("half a thought")
     await page.keyboard.press("Meta+Digit4")

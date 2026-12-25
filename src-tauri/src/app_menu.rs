@@ -1,14 +1,4 @@
 //! The native macOS application menu.
-//!
-//! Tauri's default macOS menu binds `⌘W` to `PredefinedMenuItem::close_window`,
-//! which AppKit handles before any webview sees a keydown event and therefore
-//! dismisses the whole desktop window instead of closing the active tab. In
-//! addition, when an embedded browser's native child `WKWebView` holds
-//! keyboard focus, `⌘T`, `⌘L`, and `⌘W` never reach the parent shell webview.
-//! Owning those shortcuts in the app menu solves both: AppKit routes them here
-//! regardless of which child webview is first responder, we return first
-//! responder to the shell webview, and we forward the shortcut to the focused
-//! window's single key-binding owner.
 
 #[cfg(target_os = "macos")]
 use crate::host;
@@ -57,6 +47,11 @@ const GO_TO_TAB: [(&str, MenuShortcut); 9] = [
     go_to_tab("menu.go-to-tab-8", "Digit8", "8"),
     go_to_tab("menu.go-to-tab-9", "Digit9", "9"),
 ];
+
+#[cfg(any(target_os = "macos", test))]
+fn takes_keyboard(shortcut: MenuShortcut) -> bool {
+    !GO_TO_TAB.iter().any(|(_, tab)| *tab == shortcut)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuAction {
@@ -234,7 +229,9 @@ pub fn handle(app: &AppHandle<Wry>, event: MenuEvent) {
     };
     match route(window.label(), action) {
         Dispatch::Forward(shortcut) => {
-            focus_shell_webview(&window);
+            if takes_keyboard(shortcut) {
+                focus_shell_webview(&window);
+            }
             let _ = app.emit_to(window.label(), host::MENU_SHORTCUT, shortcut);
         }
         Dispatch::CloseWindow => {
@@ -279,6 +276,7 @@ mod tests {
             };
             assert_eq!(shortcut.code, format!("Digit{number}"));
             assert_eq!(shortcut.key, number.to_string());
+            assert!(!takes_keyboard(shortcut));
             for label in [
                 crate::desktop_window::DESKTOP_WINDOW,
                 crate::panel::MAIN_WINDOW,
@@ -286,6 +284,9 @@ mod tests {
                 assert_eq!(route(label, action), Dispatch::Forward(shortcut));
             }
             assert_eq!(route(crate::panel::SETUP_WINDOW, action), Dispatch::Ignore);
+        }
+        for shortcut in [NEW_TAB_SHORTCUT, FOCUS_ADDRESS_SHORTCUT, CLOSE_TAB_SHORTCUT] {
+            assert!(takes_keyboard(shortcut));
         }
         assert_eq!(MenuAction::from_id("menu.go-to-tab-0"), None);
         assert_eq!(MenuAction::from_id("menu.go-to-tab-10"), None);

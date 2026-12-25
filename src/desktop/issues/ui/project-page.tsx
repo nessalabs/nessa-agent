@@ -16,6 +16,7 @@ import { isMac } from "../../adapters/platform"
 import { useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { focusInFront, performanceFocusClock } from "../../workspace/adapters/dom/focus"
 import { keysReach } from "../../workspace/ui/keys-in-front"
 import {
   useWorkspaceDispatch,
@@ -71,6 +72,7 @@ import {
 import { LibraryPlace } from "../../publish"
 import { SurfaceBoundary, lazySurface } from "../../lazy/lazy-surface"
 import { hasHome, homeOf, spaceOf } from "../model/space"
+import { keepFocusIn } from "./keep-focus"
 import { BrowserTab } from "./browser-tab"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
 import { isStripless, stripShown, useHeldPages } from "./strip-shown"
@@ -86,17 +88,6 @@ function surfaceOf(page: HTMLElement | null): TabSurface {
   return page?.closest("[data-surface]")?.getAttribute("data-surface") === "browser"
     ? "browser"
     : "window"
-}
-
-function keepFocusIn(root: HTMLElement): () => void {
-  const before = document.activeElement
-  const held = before !== null && before !== document.body
-  return () =>
-    void requestAnimationFrame(() => {
-      const focused = document.activeElement
-      if (!held || (focused && focused !== document.body && focused.isConnected)) return
-      root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
-    })
 }
 
 function drawsCaret(tab: ProjectTab | undefined, project: string): boolean {
@@ -192,6 +183,17 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   useLayoutEffect(() => setTabSurface(surfaceOf(page.current)), [])
   const workspaceDispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
+  const yieldOnceMoved = (pageId: string) => {
+    const inFront = () => {
+      const now = store.getState()
+      const tab = shownTabOf((now as unknown as WithIssues).issues.places)
+      return `${tab?.project} ${tab?.tab?.id} ${selectInFront(now)}`
+    }
+    const before = inFront()
+    requestAnimationFrame(() => {
+      if (inFront() !== before) addresses.current.get(pageId)?.yieldKeyboard?.()
+    })
+  }
   useKeyBindings(
     keysFor(frontPage ? "browser" : (front?.kind ?? "lead"), tabSurface),
     (command: TabCommand, event: globalThis.KeyboardEvent) => {
@@ -200,6 +202,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       if (!root || !keysReach(root, now) || selectWindowWidget(now) !== null) return false
       const number = tabNumberOf(command)
       if (number !== null) {
+        if (pageDrawn !== null) yieldOnceMoved(pageDrawn)
         const issues = now as unknown as WithIssues
         const ids = stripShown(issues, project)
         if (ids.length === 0) return false
@@ -208,9 +211,13 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         const chosen = selectProjectTabs(issues, project).tabs.find(
           (tab) => tab.id === id,
         )
-        const keep = drawsCaret(chosen, project) ? () => undefined : keepFocusIn(root)
-        workspaceDispatch(selectTab(project, id))
-        keep()
+        if (!drawsCaret(chosen, project)) {
+          const keep = keepFocusIn(root)
+          workspaceDispatch(selectTab(project, id))
+          keep()
+        } else if (!parked && id === shownId && frontPage === null)
+          focusInFront(document, performanceFocusClock)
+        else workspaceDispatch(selectTab(project, id))
       } else if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
       else if (command === "parkTab") {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
