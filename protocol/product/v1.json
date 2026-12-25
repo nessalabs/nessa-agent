@@ -17002,7 +17002,6 @@
         "number",
         "repository",
         "title",
-        "body",
         "state",
         "labels",
         "author",
@@ -17029,11 +17028,6 @@
           "minLength": 1,
           "maxLength": 512,
           "description": "Issue title."
-        },
-        "body": {
-          "type": "string",
-          "maxLength": 4096,
-          "description": "Issue body text, trimmed to the feed payload limit."
         },
         "state": {
           "type": "string",
@@ -17098,7 +17092,6 @@
         "number",
         "repository",
         "title",
-        "body",
         "state",
         "review",
         "reviewers",
@@ -17134,11 +17127,6 @@
           "minLength": 1,
           "maxLength": 512,
           "description": "Pull request title."
-        },
-        "body": {
-          "type": "string",
-          "maxLength": 4096,
-          "description": "Pull request description text, trimmed to the feed payload limit."
         },
         "state": {
           "type": "string",
@@ -17248,6 +17236,8 @@
         "repositories",
         "issues",
         "pullRequests",
+        "moreIssuesIn",
+        "morePullRequestsIn",
         "truncated",
         "fetchedAtMs"
       ],
@@ -17276,9 +17266,29 @@
           "items": { "$ref": "#/$defs/GithubFeedPull" },
           "description": "Pull requests returned in this feed snapshot."
         },
+        "moreIssuesIn": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 140
+          },
+          "description": "Repositories with open issues this feed leaves out; github.listIssues reads them."
+        },
+        "morePullRequestsIn": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 140
+          },
+          "description": "Repositories with open pull requests this feed leaves out."
+        },
         "truncated": {
           "type": "boolean",
-          "x-continues": "repositories issues pullRequests",
+          "x-continues": "repositories issues pullRequests moreIssuesIn morePullRequestsIn",
           "description": "True when the feed was trimmed to fit the frame or repository cap."
         },
         "fetchedAtMs": {
@@ -17289,6 +17299,90 @@
         }
       },
       "description": "Issues and pull requests read from the signed-in GitHub account (github.getFeed)."
+    },
+    "GithubListIssuesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "state"],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "closed"],
+          "description": "Which of the repository's issues to list."
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "Where the last answer stopped; from the first issue when left out."
+        }
+      },
+      "description": "Parameters for github.listIssues."
+    },
+    "GithubListIssuesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/GithubFeedIssue" },
+          "description": "The repository's issues, without its pull requests. Open ones newest first, closed ones last changed first. It can be empty while there is more."
+        },
+        "next": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "Send it back as after to read on; left out when there is nothing more."
+        }
+      },
+      "description": "One part of a repository's issues (github.listIssues)."
+    },
+    "GithubGetDescriptionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "number"],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Issue or pull request number to read the description of."
+        }
+      },
+      "description": "Parameters for github.getDescription."
+    },
+    "GithubGetDescriptionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["body", "truncated"],
+      "properties": {
+        "body": {
+          "type": "string",
+          "maxLength": 65536,
+          "description": "The Markdown its author wrote; empty when there is none."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "True when the end was left out to fit the answer."
+        }
+      },
+      "description": "What an issue or pull request says (github.getDescription)."
     },
     "GithubListCommentsParams": {
       "type": "object",

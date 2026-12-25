@@ -6,7 +6,13 @@ import {
   type GithubAddReactionParams,
   type GithubRefusalCode as GithubRefusal,
 } from "@nessa/client/internal"
-import { fromGatewayFeed, type GithubFeedData } from "../model/github-issues-model"
+import {
+  fromGatewayFeed,
+  withListedIssues,
+  type GithubFeedData,
+  type ListedIssues,
+  type RawFeedIssue,
+} from "../model/github-issues-model"
 
 export type GithubFeedCalls = Pick<ClientGroups, "issues">
 
@@ -18,6 +24,10 @@ export type GithubCommentsOutcome =
       readonly comments: readonly GithubFeedComment[]
       readonly truncated: boolean
     }
+  | { readonly ok: false; readonly sentence: string }
+
+export type GithubDescriptionOutcome =
+  | { readonly ok: true; readonly description: GithubDescription }
   | { readonly ok: false; readonly sentence: string }
 
 export type GithubAddCommentOutcome =
@@ -50,9 +60,16 @@ export interface GithubCommentsSnapshot {
   readonly truncated: boolean
 }
 
+export interface GithubDescription {
+  readonly body: string
+  readonly truncated: boolean
+}
+
 export interface GithubFeedGateway {
   peek?(repositories?: readonly string[]): GithubFeedData | undefined
   read(repositories?: readonly string[]): Promise<GithubFeedOutcome>
+  peekDescription?(repository: string, number: number): GithubDescription | undefined
+  readDescription?(repository: string, number: number): Promise<GithubDescriptionOutcome>
   peekComments?(repository: string, number: number): GithubCommentsSnapshot | undefined
   readComments?(repository: string, number: number): Promise<GithubCommentsOutcome>
   addComment?(
@@ -88,6 +105,8 @@ const refusals: Readonly<Partial<Record<GithubRefusal, string>>> = {
 
 const MAX_FEED_CACHE = 10
 const MAX_COMMENTS_CACHE = 50
+const MAX_LISTED_PARTS = 20
+const LISTED_AT_ONCE = 4
 
 function feedCacheKey(repositories?: readonly string[]): string {
   if (!repositories || repositories.length === 0) return ""
@@ -99,6 +118,45 @@ function feedCacheKey(repositories?: readonly string[]): string {
 
 function commentsCacheKey(repository: string, number: number): string {
   return `${repository.toLowerCase()}#${number}`
+}
+
+async function listOpenIssues(
+  calls: GithubFeedCalls,
+  repository: string,
+): Promise<ListedIssues> {
+  const issues: RawFeedIssue[] = []
+  let after: number | undefined
+  try {
+    for (let part = 0; part < MAX_LISTED_PARTS; part += 1) {
+      const answer = await calls.issues.listGithubIssues({
+        repository,
+        state: "open",
+        ...(after === undefined ? {} : { after }),
+      })
+      issues.push(...answer.items)
+      after = answer.next
+      if (after === undefined) return { repository, issues, complete: true }
+    }
+  } catch {
+    return { repository, issues, complete: false }
+  }
+  return { repository, issues, complete: false }
+}
+
+async function listEachOpenIssue(
+  calls: GithubFeedCalls,
+  repositories: readonly string[],
+): Promise<readonly ListedIssues[]> {
+  const waiting = [...repositories]
+  const listed: ListedIssues[] = []
+  const next = async (): Promise<void> => {
+    const repository = waiting.shift()
+    if (repository === undefined) return
+    listed.push(await listOpenIssues(calls, repository))
+    return next()
+  }
+  await Promise.all(Array.from({ length: LISTED_AT_ONCE }, next))
+  return listed
 }
 
 function remember<V>(cache: Map<string, V>, key: string, value: V, limit: number) {
@@ -115,6 +173,7 @@ export function githubFeedGateway(options: {
 }): GithubFeedGateway {
   const feedCache = new Map<string, GithubFeedData>()
   const commentsCache = new Map<string, GithubCommentsSnapshot>()
+  const descriptionCache = new Map<string, GithubDescription>()
   const feedReadSeq = new Map<string, number>()
   const commentsSeq = new Map<string, number>()
   let cacheEpoch = 0
@@ -127,6 +186,7 @@ export function githubFeedGateway(options: {
     cacheEpoch += 1
     feedCache.clear()
     commentsCache.clear()
+    descriptionCache.clear()
     feedReadSeq.clear()
     commentsSeq.clear()
   }
@@ -155,13 +215,14 @@ export function githubFeedGateway(options: {
       const seq = (feedReadSeq.get(key) ?? 0) + 1
       feedReadSeq.set(key, seq)
       try {
-        const { issues } = await options.connected()
-        const result = await issues.getGithubFeed(
+        const calls = await options.connected()
+        const result = await calls.issues.getGithubFeed(
           repositories && repositories.length > 0
             ? { repositories: [...repositories] }
             : {},
         )
-        const data = fromGatewayFeed(result)
+        const listed = await listEachOpenIssue(calls, result.moreIssuesIn)
+        const data = fromGatewayFeed(withListedIssues(result, listed))
         if (epoch === cacheEpoch && feedReadSeq.get(key) === seq) {
           remember(feedCache, key, data, MAX_FEED_CACHE)
         }
@@ -184,6 +245,34 @@ export function githubFeedGateway(options: {
           ok: false,
           kind,
           sentence,
+        }
+      }
+    },
+    peekDescription(repository, number) {
+      return descriptionCache.get(commentsCacheKey(repository, number))
+    },
+    async readDescription(repository, number) {
+      const epoch = cacheEpoch
+      try {
+        const { issues } = await options.connected()
+        const { body, truncated } = await issues.getGithubDescription({
+          repository,
+          number,
+        })
+        const description = { body, truncated }
+        if (epoch === cacheEpoch) {
+          remember(
+            descriptionCache,
+            commentsCacheKey(repository, number),
+            description,
+            MAX_COMMENTS_CACHE,
+          )
+        }
+        return { ok: true, description }
+      } catch (cause) {
+        return {
+          ok: false,
+          sentence: errorSentence(cause, "Couldn’t load the description from GitHub."),
         }
       }
     },

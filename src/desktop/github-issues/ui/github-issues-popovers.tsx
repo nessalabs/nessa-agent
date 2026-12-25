@@ -29,6 +29,7 @@ import {
   UserCheck,
 } from "lucide-react"
 import {
+  CHECKS_LABELS,
   DEFAULT_BUCKET_ORDER,
   ISSUE_GROUP_LABELS,
   PR_BUCKETS,
@@ -484,11 +485,15 @@ export function StatusPopover({
           )
         })
       ) : (
-        <div className="gh-run ok">
-          <CircleCheck />
+        <div className={`gh-run ${pull.checks === "fail" ? "bad" : "ok"}`}>
+          {pull.checks === "fail" ? <CircleX /> : <CircleCheck />}
           <span className="nm">
             <b>
-              {ok.length > 0 ? `All ${ok.length} checks passed` : "No failing checks"}
+              {ok.length > 0
+                ? `All ${ok.length} checks passed`
+                : pull.checks === "fail"
+                  ? CHECKS_LABELS.fail
+                  : "No failing checks"}
             </b>
           </span>
         </div>

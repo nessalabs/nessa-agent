@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import {
   ArrowRight,
@@ -27,7 +27,8 @@ import {
   type GithubPullItem,
 } from "../model/github-issues-model"
 import { GithubActivity, GithubMarkdown } from "./github-activity"
-import { useGithubOpenUrl } from "./github-issues-context"
+import type { GithubDescriptionOutcome } from "../adapters/github-feed-gateway"
+import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
 
 export function StateGlyph({ item }: { item: FeedItem }) {
   if (item.kind === "issue") {
@@ -125,6 +126,46 @@ function LinkCard({
   )
 }
 
+function Description({ item }: { item: FeedItem }) {
+  const gateway = useGithubFeedGateway()
+  const openUrl = useGithubOpenUrl()
+  const url = safeHttpsUrl(item.url)
+  const [outcome, setOutcome] = useState<GithubDescriptionOutcome | null>(() => {
+    const description = gateway?.peekDescription?.(item.fullRepo, item.number)
+    return description ? { ok: true, description } : null
+  })
+  useEffect(() => {
+    let left = false
+    void gateway?.readDescription?.(item.fullRepo, item.number).then((read) => {
+      if (!left) setOutcome((shown) => (read.ok || !shown?.ok ? read : shown))
+    })
+    return () => {
+      left = true
+    }
+  }, [gateway, item.fullRepo, item.number])
+
+  if (!gateway?.readDescription) return null
+  if (!outcome) return <div className="gh-md-note">Loading the description…</div>
+  if (!outcome.ok) return <div className="gh-md-note">{outcome.sentence}</div>
+  const { body, truncated } = outcome.description
+  if (!body.trim()) return <div className="gh-md-note">No description.</div>
+  return (
+    <>
+      <GithubMarkdown body={body} className="gh-md-desc" />
+      {truncated ? (
+        <div className="gh-md-note">
+          The end is too long to show here.
+          {url ? (
+            <button type="button" className="gh-inline" onClick={() => openUrl(url)}>
+              Read it on GitHub
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  )
+}
+
 export function GithubDetailModal({
   item,
   viewerLogin,
@@ -199,7 +240,9 @@ export function GithubDetailModal({
 
         <div className="gh-mbody">
           <div className="gh-mmain">
-            <h2 id="gh-modal-title">{item.title}</h2>
+            <h2 id="gh-modal-title" className="gh-mtitle">
+              {item.title}
+            </h2>
             {item.kind === "pr" ? (
               <div className="gh-branch">
                 <code>{item.branch}</code>
@@ -209,9 +252,7 @@ export function GithubDetailModal({
                 <span className="gh-del">−{item.deletions.toLocaleString()}</span>
               </div>
             ) : null}
-            {item.body ? (
-              <GithubMarkdown body={item.body} className="gh-md-desc" />
-            ) : null}
+            <Description key={`description-${item.key}`} item={item} />
             <LinkCard target={linkedItem} onJump={onJump} />
             {item.kind === "issue" ? (
               renderIssueThread ? (
@@ -309,7 +350,7 @@ export function GithubDetailModal({
                     <ChecksGlyph status={item.checks} />
                     <span style={{ color: "var(--gh-muted)" }}>
                       {failingRuns.length > 0
-                        ? `${failingRuns.length} of ${item.checkRuns.length} failing`
+                        ? `${failingRuns.length} failing`
                         : CHECKS_LABELS[item.checks]}
                     </span>
                     {failingRuns.length > 0 ? (

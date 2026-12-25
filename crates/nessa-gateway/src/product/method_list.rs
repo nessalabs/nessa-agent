@@ -168,6 +168,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "github.disconnect",
     "github.listRepositories",
     "github.getFeed",
+    "github.listIssues",
+    "github.getDescription",
     "github.listComments",
     "github.addComment",
     "github.addReaction",
@@ -654,6 +656,8 @@ pub enum ProductMethod {
     GithubDisconnect,
     GithubListRepositories,
     GithubGetFeed,
+    GithubListIssues,
+    GithubGetDescription,
     GithubListComments,
     GithubAddComment,
     GithubAddReaction,
@@ -1137,6 +1141,8 @@ impl ProductMethod {
         ProductMethod::GithubDisconnect,
         ProductMethod::GithubListRepositories,
         ProductMethod::GithubGetFeed,
+        ProductMethod::GithubListIssues,
+        ProductMethod::GithubGetDescription,
         ProductMethod::GithubListComments,
         ProductMethod::GithubAddComment,
         ProductMethod::GithubAddReaction,
@@ -1622,6 +1628,8 @@ impl ProductMethod {
             "github.disconnect" => Some(ProductMethod::GithubDisconnect),
             "github.listRepositories" => Some(ProductMethod::GithubListRepositories),
             "github.getFeed" => Some(ProductMethod::GithubGetFeed),
+            "github.listIssues" => Some(ProductMethod::GithubListIssues),
+            "github.getDescription" => Some(ProductMethod::GithubGetDescription),
             "github.listComments" => Some(ProductMethod::GithubListComments),
             "github.addComment" => Some(ProductMethod::GithubAddComment),
             "github.addReaction" => Some(ProductMethod::GithubAddReaction),
@@ -2107,6 +2115,8 @@ impl ProductMethod {
             ProductMethod::GithubDisconnect => "github.disconnect",
             ProductMethod::GithubListRepositories => "github.listRepositories",
             ProductMethod::GithubGetFeed => "github.getFeed",
+            ProductMethod::GithubListIssues => "github.listIssues",
+            ProductMethod::GithubGetDescription => "github.getDescription",
             ProductMethod::GithubListComments => "github.listComments",
             ProductMethod::GithubAddComment => "github.addComment",
             ProductMethod::GithubAddReaction => "github.addReaction",
@@ -2591,6 +2601,8 @@ impl ProductMethod {
             ProductMethod::GithubDisconnect => Some("issues.manage"),
             ProductMethod::GithubListRepositories => Some("issues.manage"),
             ProductMethod::GithubGetFeed => Some("issues.manage"),
+            ProductMethod::GithubListIssues => Some("issues.manage"),
+            ProductMethod::GithubGetDescription => Some("issues.manage"),
             ProductMethod::GithubListComments => Some("issues.manage"),
             ProductMethod::GithubAddComment => Some("issues.manage"),
             ProductMethod::GithubAddReaction => Some("issues.manage"),
@@ -3261,6 +3273,8 @@ impl ProductMethod {
             ProductMethod::GithubDisconnect => None,
             ProductMethod::GithubListRepositories => None,
             ProductMethod::GithubGetFeed => None,
+            ProductMethod::GithubListIssues => None,
+            ProductMethod::GithubGetDescription => None,
             ProductMethod::GithubListComments => None,
             ProductMethod::GithubAddComment => None,
             ProductMethod::GithubAddReaction => None,
@@ -4075,6 +4089,8 @@ impl ProductMethod {
             ProductMethod::GithubDisconnect => false,
             ProductMethod::GithubListRepositories => false,
             ProductMethod::GithubGetFeed => false,
+            ProductMethod::GithubListIssues => false,
+            ProductMethod::GithubGetDescription => false,
             ProductMethod::GithubListComments => false,
             ProductMethod::GithubAddComment => false,
             ProductMethod::GithubAddReaction => false,
@@ -4559,6 +4575,8 @@ impl ProductMethod {
             ProductMethod::GithubDisconnect => true,
             ProductMethod::GithubListRepositories => false,
             ProductMethod::GithubGetFeed => false,
+            ProductMethod::GithubListIssues => false,
+            ProductMethod::GithubGetDescription => false,
             ProductMethod::GithubListComments => false,
             ProductMethod::GithubAddComment => true,
             ProductMethod::GithubAddReaction => true,
@@ -5043,6 +5061,8 @@ impl ProductMethod {
             ProductMethod::GithubDisconnect => ProductLane::Requests,
             ProductMethod::GithubListRepositories => ProductLane::Requests,
             ProductMethod::GithubGetFeed => ProductLane::Requests,
+            ProductMethod::GithubListIssues => ProductLane::Requests,
+            ProductMethod::GithubGetDescription => ProductLane::Requests,
             ProductMethod::GithubListComments => ProductLane::Requests,
             ProductMethod::GithubAddComment => ProductLane::Requests,
             ProductMethod::GithubAddReaction => ProductLane::Requests,
@@ -5478,6 +5498,12 @@ impl ProductMethod {
                 within::<nessa_contract_work::methods::GithubListRepositories>()
             }
             ProductMethod::GithubGetFeed => within::<nessa_contract_work::methods::GithubGetFeed>(),
+            ProductMethod::GithubListIssues => {
+                within::<nessa_contract_work::methods::GithubListIssues>()
+            }
+            ProductMethod::GithubGetDescription => {
+                within::<nessa_contract_work::methods::GithubGetDescription>()
+            }
             ProductMethod::GithubListComments => {
                 within::<nessa_contract_work::methods::GithubListComments>()
             }
@@ -6180,6 +6206,12 @@ impl ProductMethod {
             }
             ProductMethod::GithubGetFeed => {
                 decodes::<nessa_contract_work::methods::GithubGetFeed>(params)
+            }
+            ProductMethod::GithubListIssues => {
+                decodes::<nessa_contract_work::methods::GithubListIssues>(params)
+            }
+            ProductMethod::GithubGetDescription => {
+                decodes::<nessa_contract_work::methods::GithubGetDescription>(params)
             }
             ProductMethod::GithubListComments => {
                 decodes::<nessa_contract_work::methods::GithubListComments>(params)

@@ -7,7 +7,6 @@ use nessa_github::domain::{parse_rfc3339, CommitSha};
 use serde_json::Value;
 
 pub(super) const MAX_COMMENT_BODY_CHARS: usize = 8192;
-const MAX_BODY_CHARS: usize = 2000;
 const MAX_DETAIL_CHARS: usize = 400;
 const MAX_LABELS: usize = 32;
 const MAX_REVIEWERS: usize = 32;
@@ -79,7 +78,6 @@ pub(super) fn parse_issue(repository: &str, value: &Value) -> Option<GithubFeedI
         .map(|s| truncate_chars(s, 256))
         .filter(|s| !s.is_empty());
     let labels = parse_labels(&value["labels"]);
-    let body = truncate_chars(value["body"].as_str().unwrap_or(""), MAX_BODY_CHARS);
     let comments = value["comments"].as_u64().unwrap_or(0);
     let created_at_ms = parse_ts_ms(value["created_at"].as_str());
     let updated_at_ms = parse_ts_ms(value["updated_at"].as_str()).max(created_at_ms);
@@ -92,7 +90,6 @@ pub(super) fn parse_issue(repository: &str, value: &Value) -> Option<GithubFeedI
         number,
         repository: repository.to_owned(),
         title,
-        body,
         state,
         labels,
         assignee,
@@ -132,9 +129,7 @@ pub(super) fn parse_pull(
     let branch = non_empty(value["head"]["ref"].as_str().unwrap_or(""), "HEAD", 256);
     let base = non_empty(value["base"]["ref"].as_str().unwrap_or(""), "main", 256);
     let head_sha = value["head"]["sha"].as_str().and_then(CommitSha::parse);
-    let body_raw = value["body"].as_str().unwrap_or("");
-    let linked_issue = extract_linked_issue(body_raw);
-    let body = truncate_chars(body_raw, MAX_BODY_CHARS);
+    let linked_issue = extract_linked_issue(value["body"].as_str().unwrap_or(""));
     let labels = parse_labels(&value["labels"]);
     let mut reviewers: Vec<String> = Vec::new();
     if let Some(req) = value["requested_reviewers"].as_array() {
@@ -173,7 +168,6 @@ pub(super) fn parse_pull(
             number,
             repository: repository.to_owned(),
             title,
-            body,
             state,
             review,
             reviewers,

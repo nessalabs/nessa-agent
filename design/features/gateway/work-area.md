@@ -53,8 +53,8 @@ owns which crate may name which.
   Required scenarios: each-github-failure-on-each-method, each-bad-request, an-unreadable-write
 - **WORKAREA-018**: Repositories and comments are told as GitHub has them, cut to what one answer holds, and say when they were cut. Comments and reactions are written as asked; removing a reaction that is gone succeeds.
   Required scenarios: every-installation, a-long-list, long-comments, each-write
-- **WORKAREA-019**: A feed joins a pull request to the issue it closes, is told as long as one repository could be read, and says when it was cut.
-  Required scenarios: joined, no-repositories-named, nothing-read, a-long-feed
+- **WORKAREA-019**: A feed joins a pull request to the issue it closes, is told as long as one repository could be read, and says when it was cut. Open issues and pull requests are told before closed ones. A feed names each repository whose open issues, and each whose open pull requests, it doesn't all tell. When rows and checks don't both fit, checks are left out first, and failing ones last.
+  Required scenarios: joined, no-repositories-named, nothing-read, a-long-feed, open-before-closed, more-open-issues, many-checks
 - **WORKAREA-020**: Only a plugin reaches `records.*`, and only its own records, whoever else the gate admits. A write or a delete that the store or the audit failed is unknown.
   Required scenarios: only-a-plugin, no-plugins-here, a-full-store, who-is-audited, own-records, a-failed-audit, a-failed-write
 - **WORKAREA-021**: Listing, opening, making, renaming, moving, deleting and linking an artifact are the area's. They ask the conversation service through the port `Artifacts`, behind the same door as the folders.
@@ -105,6 +105,8 @@ owns which crate may name which.
   Required scenarios: every-refusal, plugins-and-visitors
 - **WORKAREA-044**: A range of a file is read from the one chat or the one artifact that the request names, through the port `HeldFiles`. A request that names both or neither, or a file that can't exist, is refused before anything is looked for.
   Required scenarios: from-a-chat-and-from-an-artifact, a-bad-request, every-refusal
+- **WORKAREA-045**: A repository's open or closed issues are listed to the end, a part at a time and without its pull requests. What an issue or a pull request says is told whole. When one answer can't hold it, the end is left out and the answer says so.
+  Required scenarios: every-open-issue, closed-issues, a-long-description
 
 ## Plan
 
@@ -221,7 +223,7 @@ What still sits in `nessa-gateway`, and why:
   `src/artifacts/service.rs`. What a page of the Library holds: `tests/artifacts/library.rs`.
 - WORKAREA-020: `spec_workarea_020_…`, `spec_plugrec_003_…` and `spec_plugrec_007_…` in
   `crates/nessa-gateway-work/tests/records.rs`.
-- WORKAREA-013 to 019: tests named `spec_workarea_<number>_…` in
+- WORKAREA-013 to 019 and 045: tests named `spec_workarea_<number>_…` in
   `crates/nessa-gateway-work/tests/github_methods.rs`. They ask through the way in,
   over the real `GithubConnections` with a scripted GitHub, vault, store, audit and
   live events. What the real relay's refusals become is checked in

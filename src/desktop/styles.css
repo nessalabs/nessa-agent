@@ -91,6 +91,7 @@ body {
   --desktop-titlebar-height: calc(
     2 * var(--desktop-control-edge) + var(--desktop-control-size)
   );
+  --nessa-viewer-top: calc(var(--desktop-titlebar-height) + 10px);
   --desktop-window-controls-inset: var(--desktop-control-edge);
   /*
    * The titlebar's safe area: where the window's own controls end — the

@@ -77,6 +77,8 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "connectors.revoke": 70_000 + travelMs,
     "github.listRepositories": 120_000 + travelMs,
     "github.getFeed": 120_000 + travelMs,
+    "github.listIssues": 120_000 + travelMs,
+    "github.getDescription": 120_000 + travelMs,
     "github.listComments": 120_000 + travelMs,
     "github.addComment": 120_000 + travelMs,
     "github.addReaction": 120_000 + travelMs,

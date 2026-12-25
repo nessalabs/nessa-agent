@@ -1885,6 +1885,20 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     errors: ["vault_locked", "github_not_connected", "github_unreachable"],
     answeredWithin: { ms: 120000 },
   },
+  "github.listIssues": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["vault_locked", "github_not_connected", "github_unreachable"],
+    answeredWithin: { ms: 120000 },
+  },
+  "github.getDescription": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["vault_locked", "github_not_connected", "github_unreachable"],
+    answeredWithin: { ms: 120000 },
+  },
   "github.listComments": {
     changes: false,
     repeat: "safe",

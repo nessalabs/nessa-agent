@@ -1830,6 +1830,18 @@
       "answeredWithin": 120,
       "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
     },
+    "github.listIssues": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 120,
+      "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
+    },
+    "github.getDescription": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 120,
+      "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
+    },
     "github.listComments": {
       "changes": false,
       "repeat": "safe",

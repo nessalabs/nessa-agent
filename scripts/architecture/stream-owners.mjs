@@ -220,6 +220,8 @@ export const streamOwners = [
     patterns: [
       ...callsOf([
         "github.getFeed",
+        "github.listIssues",
+        "github.getDescription",
         "github.listComments",
         "github.addComment",
         "github.addReaction",

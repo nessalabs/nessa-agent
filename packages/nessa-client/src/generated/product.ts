@@ -6584,8 +6584,6 @@ export interface GithubFeedIssue {
   repository: string
   /** Issue title. */
   title: string
-  /** Issue body text, trimmed to the feed payload limit. */
-  body: string
   /** Current GitHub issue state. */
   state: "open" | "closed"
   /** Label names attached to the issue. */
@@ -6613,8 +6611,6 @@ export interface GithubFeedPull {
   repository: string
   /** Pull request title. */
   title: string
-  /** Pull request description text, trimmed to the feed payload limit. */
-  body: string
   /** Current pull request lifecycle state. */
   state: "open" | "draft" | "merged" | "closed"
   /** Aggregated review decision state. */
@@ -6660,10 +6656,44 @@ export interface GithubGetFeedResult {
   issues: GithubFeedIssue[]
   /** Pull requests returned in this feed snapshot. */
   pullRequests: GithubFeedPull[]
+  /** Repositories with open issues this feed leaves out; github.listIssues reads them. */
+  moreIssuesIn: string[]
+  /** Repositories with open pull requests this feed leaves out. */
+  morePullRequestsIn: string[]
   /** True when the feed was trimmed to fit the frame or repository cap. */
   truncated: boolean
   /** Timestamp in Unix milliseconds when the feed was fetched. */
   fetchedAtMs: number
+}
+/** Parameters for github.listIssues. */
+export interface GithubListIssuesParams {
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** Which of the repository's issues to list. */
+  state: "open" | "closed"
+  /** Where the last answer stopped; from the first issue when left out. */
+  after?: number
+}
+/** One part of a repository's issues (github.listIssues). */
+export interface GithubListIssuesResult {
+  /** The repository's issues, without its pull requests. Open ones newest first, closed ones last changed first. It can be empty while there is more. */
+  items: GithubFeedIssue[]
+  /** Send it back as after to read on; left out when there is nothing more. */
+  next?: number
+}
+/** Parameters for github.getDescription. */
+export interface GithubGetDescriptionParams {
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** Issue or pull request number to read the description of. */
+  number: number
+}
+/** What an issue or pull request says (github.getDescription). */
+export interface GithubGetDescriptionResult {
+  /** The Markdown its author wrote; empty when there is none. */
+  body: string
+  /** True when the end was left out to fit the answer. */
+  truncated: boolean
 }
 /** Parameters for github.listComments. */
 export interface GithubListCommentsParams {
@@ -13768,6 +13798,8 @@ export const ProductMethod = {
   GithubDisconnect: "github.disconnect",
   GithubListRepositories: "github.listRepositories",
   GithubGetFeed: "github.getFeed",
+  GithubListIssues: "github.listIssues",
+  GithubGetDescription: "github.getDescription",
   GithubListComments: "github.listComments",
   GithubAddComment: "github.addComment",
   GithubAddReaction: "github.addReaction",
@@ -14492,6 +14524,8 @@ export const productReadyMethods = [
   "github.disconnect",
   "github.listRepositories",
   "github.getFeed",
+  "github.listIssues",
+  "github.getDescription",
   "github.listComments",
   "github.addComment",
   "github.addReaction",
@@ -14974,6 +15008,8 @@ export const productMethodGrants = {
   "github.disconnect": "issues.manage",
   "github.listRepositories": "issues.manage",
   "github.getFeed": "issues.manage",
+  "github.listIssues": "issues.manage",
+  "github.getDescription": "issues.manage",
   "github.listComments": "issues.manage",
   "github.addComment": "issues.manage",
   "github.addReaction": "issues.manage",

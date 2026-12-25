@@ -10,7 +10,6 @@ export interface RawFeedIssue {
   readonly number: number
   readonly repository: string
   readonly title: string
-  readonly body: string
   readonly state: string
   readonly labels: readonly string[]
   readonly assignee?: string
@@ -26,7 +25,6 @@ export interface RawFeedPull {
   readonly number: number
   readonly repository: string
   readonly title: string
-  readonly body: string
   readonly state: string
   readonly review: string
   readonly reviewers: readonly string[]
@@ -51,7 +49,8 @@ export interface RawFeedResult {
   readonly repositories: readonly string[]
   readonly issues: readonly RawFeedIssue[]
   readonly pullRequests: readonly RawFeedPull[]
-  readonly truncated: boolean
+  readonly moreIssuesIn: readonly string[]
+  readonly morePullRequestsIn: readonly string[]
   readonly fetchedAtMs: number
 }
 
@@ -84,7 +83,6 @@ export interface GithubIssueItem {
   readonly repo: string
   readonly fullRepo: string
   readonly title: string
-  readonly body: string
   readonly state: IssueState
   readonly open: boolean
   readonly labels: readonly string[]
@@ -104,7 +102,6 @@ export interface GithubPullItem {
   readonly repo: string
   readonly fullRepo: string
   readonly title: string
-  readonly body: string
   readonly state: PullState
   readonly open: boolean
   readonly review: ReviewStatus
@@ -132,7 +129,8 @@ export interface GithubFeedData {
   readonly repositories: readonly string[]
   readonly issues: readonly GithubIssueItem[]
   readonly pulls: readonly GithubPullItem[]
-  readonly truncated: boolean
+  readonly moreIssuesIn: readonly string[]
+  readonly morePullsIn: readonly string[]
   readonly fetchedAtMs: number
 }
 
@@ -166,7 +164,7 @@ export const PR_BUCKETS: readonly BucketMeta[] = [
   { id: "ready", label: "Ready to merge", dot: "var(--gh-green)" },
   { id: "yours", label: "Your PRs", dot: "var(--gh-muted)" },
   { id: "waiting", label: "Waiting on others", dot: "var(--gh-faint)" },
-  { id: "drafts", label: "Drafts", dot: "#3a3a3a" },
+  { id: "drafts", label: "Drafts", dot: "var(--gh-faint)" },
 ]
 
 export const DEFAULT_BUCKET_ORDER: readonly Exclude<PrBucketId, "all">[] = [
@@ -266,7 +264,6 @@ function normalizeIssue(raw: RawFeedIssue, displayRepo: string): GithubIssueItem
     repo: displayRepo,
     fullRepo: raw.repository,
     title: raw.title,
-    body: raw.body,
     state,
     open: state === "open",
     labels: raw.labels,
@@ -296,7 +293,6 @@ function normalizePull(raw: RawFeedPull, displayRepo: string): GithubPullItem {
     repo: displayRepo,
     fullRepo: raw.repository,
     title: raw.title,
-    body: raw.body,
     state,
     open: state === "open" || state === "draft",
     review,
@@ -330,8 +326,50 @@ export function fromGatewayFeed(result: RawFeedResult): GithubFeedData {
     pulls: result.pullRequests.map((pull) =>
       normalizePull(pull, labelFor(pull.repository)),
     ),
-    truncated: result.truncated,
+    moreIssuesIn: result.moreIssuesIn,
+    morePullsIn: result.morePullRequestsIn,
     fetchedAtMs: result.fetchedAtMs,
+  }
+}
+
+export interface ListedIssues {
+  readonly repository: string
+  readonly issues: readonly RawFeedIssue[]
+  readonly complete: boolean
+}
+
+export function withListedIssues(
+  feed: RawFeedResult,
+  listed: readonly ListedIssues[],
+): RawFeedResult {
+  const keyOf = (issue: RawFeedIssue) => `${issue.repository}#${issue.number}`
+  const pullFor = new Map<string, string>(
+    feed.pullRequests.flatMap((pull) =>
+      pull.linkedIssue === undefined
+        ? []
+        : [
+            [
+              `${pull.repository}#${pull.linkedIssue}`,
+              `${pull.repository}#${pull.number}`,
+            ] as const,
+          ],
+    ),
+  )
+  const known = new Set(feed.issues.map(keyOf))
+  const added = new Map<string, RawFeedIssue>()
+  for (const issue of listed.flatMap((each) => each.issues)) {
+    const key = keyOf(issue)
+    if (known.has(key)) continue
+    const linkedPr = pullFor.get(key)
+    added.set(key, linkedPr === undefined ? issue : { ...issue, linkedPr })
+  }
+  const complete = new Set(
+    listed.filter((each) => each.complete).map((each) => each.repository),
+  )
+  return {
+    ...feed,
+    issues: [...feed.issues, ...added.values()],
+    moreIssuesIn: feed.moreIssuesIn.filter((repository) => !complete.has(repository)),
   }
 }
 

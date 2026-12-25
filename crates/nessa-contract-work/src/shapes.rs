@@ -1781,7 +1781,6 @@ pub struct GithubFeedIssue {
     pub number: u64,
     pub repository: String,
     pub title: String,
-    pub body: String,
     pub state: String,
     pub labels: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1800,7 +1799,6 @@ pub struct GithubFeedPull {
     pub number: u64,
     pub repository: String,
     pub title: String,
-    pub body: String,
     pub state: String,
     pub review: String,
     pub reviewers: Vec<String>,
@@ -1827,8 +1825,37 @@ pub struct GithubGetFeedResult {
     pub repositories: Vec<String>,
     pub issues: Vec<GithubFeedIssue>,
     pub pull_requests: Vec<GithubFeedPull>,
+    pub more_issues_in: Vec<String>,
+    pub more_pull_requests_in: Vec<String>,
     pub truncated: bool,
     pub fetched_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubListIssuesParams {
+    pub repository: String,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubListIssuesResult {
+    pub items: Vec<GithubFeedIssue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubGetDescriptionParams {
+    pub repository: String,
+    pub number: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubGetDescriptionResult {
+    pub body: String,
+    pub truncated: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
