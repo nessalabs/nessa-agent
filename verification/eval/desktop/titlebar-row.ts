@@ -84,6 +84,7 @@ export async function rowActsAsTitlebar(
     await act()
     const acts = async () => (await host.asked()).windowActs.slice(before)
     const what = `${where}: ${wanted.join()} at ${sample.x},${sample.y} on ${sample.name}`
+    if (wanted.length === 0) await page.waitForTimeout(40)
     for (let look = 0; look < 200 && (await acts()).length < wanted.length; look += 1)
       await page.waitForTimeout(10)
     assert.deepEqual(await acts(), wanted, what)

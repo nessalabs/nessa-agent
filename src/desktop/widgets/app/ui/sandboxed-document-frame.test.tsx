@@ -270,7 +270,7 @@ describe("a press in the page (APPPANE-003)", () => {
       control: false,
       scrollEnds: [],
     }
-    const params = { proof: proofGiven(), ...press }
+    const params = { proof: proofGiven(), said: press }
     const heard: unknown[] = []
     const take = (event: Event) => {
       heard.push((event as CustomEvent).detail)
@@ -282,11 +282,15 @@ describe("a press in the page (APPPANE-003)", () => {
     post.mockClear()
     say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, proof: "guessed" } })
     say({ jsonrpc: "2.0", method: pageTitlebar, params }, window)
-    say({ jsonrpc: "2.0", method: pageTitlebar, params: { ...params, type: "close" } })
     say({
       jsonrpc: "2.0",
       method: pageTitlebar,
-      params: { ...params, at: { x: 1, y: "4" } },
+      params: { ...params, said: { ...press, type: "close" } },
+    })
+    say({
+      jsonrpc: "2.0",
+      method: pageTitlebar,
+      params: { ...params, said: { ...press, at: { x: 1, y: -4 } } },
     })
     expect(heard).toEqual([])
     expect(post).not.toHaveBeenCalled()

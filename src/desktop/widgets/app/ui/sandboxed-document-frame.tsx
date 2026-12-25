@@ -175,9 +175,9 @@ window.addEventListener("pointerdown",function(event){
 field=null;
 if(event.isTrusted)host.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
 },true);
-var pressing=false,call=Reflect.apply,matches=Element.prototype.matches,path=Event.prototype.composedPath,styleOf=getComputedStyle;
-function titlebar(said){host.postMessage({jsonrpc:"2.0",method:"${pageTitlebar}",params:Object.assign({proof:proof},said)},"*")}
-function at(event){return{x:event.clientX,y:event.clientY}}
+var pressing=false,call=Reflect.apply,matches=Element.prototype.matches,path=Event.prototype.composedPath,styleOf=getComputedStyle,left=Object.getOwnPropertyDescriptor(MouseEvent.prototype,"clientX").get,top=Object.getOwnPropertyDescriptor(MouseEvent.prototype,"clientY").get;
+function titlebar(said){host.postMessage({jsonrpc:"2.0",method:"${pageTitlebar}",params:{proof:proof,said:said}},"*")}
+function at(event){return{x:call(left,event,[]),y:call(top,event,[])}}
 window.addEventListener("mousedown",function(event){
 pressing=event.isTrusted&&event.button===0;
 if(!pressing)return;
@@ -282,10 +282,11 @@ function methodOf(data: unknown): { method: string; params: unknown } | undefine
 }
 
 function titlebarPress(params: unknown): FramePress | undefined {
-  if (!params || typeof params !== "object") return undefined
-  const said = params as Record<string, unknown>
+  const said = (params as { said?: unknown } | undefined)?.said as
+    Record<string, unknown> | undefined
+  if (!said || typeof said !== "object") return undefined
   const { x, y } = (said.at ?? {}) as { x?: unknown; y?: unknown }
-  if (typeof x !== "number" || typeof y !== "number") return undefined
+  if (typeof x !== "number" || typeof y !== "number" || y < 0) return undefined
   const at = { x, y }
   switch (said.type) {
     case "press":
