@@ -21,6 +21,22 @@ const nessa = {
   },
 }
 
+const drawnByAgentMarkdown =
+  "it asks no site for a picture until it is pressed (src/conversation/ui/agent-markdown.tsx)."
+
+const markdownSeam = [
+  {
+    selector:
+      "JSXOpeningElement[name.name='FilePreview']:not(:has(> JSXAttribute[name.name='renderers']))",
+    message: `Give FilePreview the agentFileRenderers: ${drawnByAgentMarkdown}`,
+  },
+  {
+    selector:
+      "JSXOpeningElement[name.name='DocumentEditor']:not(:has(> JSXAttribute[name.name='renderImage']))",
+    message: `Give DocumentEditor renderImage={agentDocumentImage}: ${drawnByAgentMarkdown}`,
+  },
+]
+
 const tauriSeam = {
   "no-restricted-imports": [
     "error",
@@ -33,8 +49,12 @@ const tauriSeam = {
         {
           name: "@nessa-ui/react/reply-markdown",
           importNames: ["ReplyMarkdown"],
-          message:
-            "Draw Markdown with AgentMarkdown (src/conversation/ui/agent-markdown.tsx): it asks no site for a picture until it is pressed.",
+          message: `Draw Markdown with AgentMarkdown: ${drawnByAgentMarkdown}`,
+        },
+        {
+          name: "@nessa-ui/react/message-markdown",
+          importNames: ["MessageMarkdown"],
+          message: `Draw Markdown with AgentMessageMarkdown: ${drawnByAgentMarkdown}`,
         },
       ],
       patterns: [
@@ -248,6 +268,10 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/**/*.tsx"],
+    rules: { "no-restricted-syntax": ["error", ...markdownSeam] },
+  },
+  {
     files: ["src/conversation/ui/agent-markdown.tsx"],
     rules: {
       "no-restricted-imports": [
@@ -363,6 +387,7 @@ export default tseslint.config(
     rules: {
       "no-restricted-syntax": [
         "error",
+        ...markdownSeam,
         {
           selector:
             "CallExpression[callee.property.name='useEffect'], CallExpression[callee.name='useEffect']",

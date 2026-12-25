@@ -1,6 +1,13 @@
 import * as React from "react"
 import { Globe, Image as ImageIcon } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
+import type { DocumentEditorProps } from "@nessa-ui/react/document-editor"
+import type { FilePreviewRendererMap } from "@nessa-ui/react/file-preview/file-preview-context"
+import { FilePreviewMarkdown } from "@nessa-ui/react/file-preview/file-preview-markdown"
+import {
+  MessageMarkdown,
+  type MessageMarkdownProps,
+} from "@nessa-ui/react/message-markdown"
 import {
   ReplyMarkdown,
   type ReplyMarkdownComponents,
@@ -25,7 +32,8 @@ function MarkdownImage({ src, alt, title }: React.ComponentProps<"img">) {
   const label = alt?.trim() ?? ""
   const url = webAddress(src)
   if (typeof src !== "string" || !url) return label ? <span>{label}</span> : null
-  if (ownAddress(url)) return <img src={src} alt={label} title={title} />
+  if (url.protocol === "data:" || ownAddress(url))
+    return <img src={src} alt={label} title={title} />
   const state = asked?.src === src ? asked.state : undefined
   return (
     <>
@@ -93,7 +101,7 @@ function MarkdownLink({
   )
 }
 
-export const offlineMarkdown = { a: MarkdownLink, img: MarkdownImage }
+const offlineMarkdown = { a: MarkdownLink, img: MarkdownImage }
 
 export function AgentMarkdown({ components, ...props }: ReplyMarkdownProps) {
   const drawn = React.useMemo<ReplyMarkdownComponents>(
@@ -101,4 +109,18 @@ export function AgentMarkdown({ components, ...props }: ReplyMarkdownProps) {
     [components],
   )
   return <ReplyMarkdown {...props} components={drawn} />
+}
+
+export function AgentMessageMarkdown({ components, ...props }: MessageMarkdownProps) {
+  const drawn = React.useMemo(() => ({ ...offlineMarkdown, ...components }), [components])
+  return <MessageMarkdown {...props} components={drawn} />
+}
+
+export const agentDocumentImage: NonNullable<DocumentEditorProps["renderImage"]> = ({
+  src,
+  alt,
+}) => <MarkdownImage src={src} alt={alt} />
+
+export const agentFileRenderers: FilePreviewRendererMap = {
+  markdown: (props) => <FilePreviewMarkdown {...props} components={offlineMarkdown} />,
 }

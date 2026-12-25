@@ -29,7 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "@nessa-ui/react/dropdown-menu"
 import { hasNativeHost, writeClipboardText } from "../../../../host"
-import { useSaveHeldFile } from "../../../../conversation"
+import { agentDocumentImage, useSaveHeldFile } from "../../../../conversation"
 import { previewLink } from "../../adapters/store/link-commands"
 import { pagesOpenHere } from "../link-preview/use-link-clicks"
 import { openInBrowser } from "../../../settings/adapters/boat-gateway"
@@ -799,6 +799,7 @@ function MarkdownArtifact({
           className="artifact-document"
           defaultMarkdown={initial}
           readOnly={!editing}
+          renderImage={agentDocumentImage}
           onMarkdownChange={(next) => onChange(next, loadedBase)}
           onOpenLink={(href) => {
             try {
