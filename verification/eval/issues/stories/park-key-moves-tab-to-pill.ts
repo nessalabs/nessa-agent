@@ -67,6 +67,26 @@ export default story(
       0,
       "no strip tab is in front while a parked tab shows",
     )
+    const pill = await page.locator(PILL).evaluate((each) => {
+      const name = each.querySelector(".project-park-front")
+      const count = each.querySelector(".project-park-count")
+      if (!name || !count) return null
+      const text = document.createRange()
+      text.selectNodeContents(name)
+      const box = name.getBoundingClientRect()
+      const drawn = text.getBoundingClientRect()
+      return {
+        cut: drawn.width > box.width + 1,
+        before: drawn.left - box.left,
+        after: count.getBoundingClientRect().left - drawn.right,
+      }
+    })
+    assert.ok(pill, "the pill names the shown tab beside its count")
+    assert.equal(pill.cut, false, "a short name is not cut off")
+    assert.ok(
+      pill.before <= 1 && pill.after <= 8,
+      `the pill leaves empty space around a short name: ${JSON.stringify(pill)}`,
+    )
 
     await page.locator(`${PROJECT_TAB}[data-tab="tasks"]`).click({ timeout: 10_000 })
     assert.equal(await waitForFront(page, "tasks", abort), "tasks")
