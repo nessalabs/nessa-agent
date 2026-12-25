@@ -11,6 +11,7 @@ import {
 } from "react"
 import { useDispatch } from "react-redux"
 import type { BrowserControls } from "../../browser/browser-view"
+import { takeKeyboardFromPages } from "../../browser/page-keyboard"
 import { publishBrowserTabs } from "../../../host/window"
 import { isMac } from "../../adapters/platform"
 import { useKeyBindings } from "../../adapters/key-bindings"
@@ -88,6 +89,11 @@ function surfaceOf(page: HTMLElement | null): TabSurface {
   return page?.closest("[data-surface]")?.getAttribute("data-surface") === "browser"
     ? "browser"
     : "window"
+}
+
+function inFront(root: Parameters<typeof selectInFront>[0]): string {
+  const shown = shownTabOf((root as unknown as WithIssues).issues.places)
+  return `${shown?.project} ${shown?.tab?.id} ${selectInFront(root)}`
 }
 
 function drawsCaret(tab: ProjectTab | undefined, project: string): boolean {
@@ -183,17 +189,6 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   useLayoutEffect(() => setTabSurface(surfaceOf(page.current)), [])
   const workspaceDispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
-  const yieldOnceMoved = (pageId: string) => {
-    const inFront = () => {
-      const now = store.getState()
-      const tab = shownTabOf((now as unknown as WithIssues).issues.places)
-      return `${tab?.project} ${tab?.tab?.id} ${selectInFront(now)}`
-    }
-    const before = inFront()
-    requestAnimationFrame(() => {
-      if (inFront() !== before) addresses.current.get(pageId)?.yieldKeyboard?.()
-    })
-  }
   useKeyBindings(
     keysFor(frontPage ? "browser" : (front?.kind ?? "lead"), tabSurface),
     (command: TabCommand, event: globalThis.KeyboardEvent) => {
@@ -202,7 +197,6 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       if (!root || !keysReach(root, now) || selectWindowWidget(now) !== null) return false
       const number = tabNumberOf(command)
       if (number !== null) {
-        if (pageDrawn !== null) yieldOnceMoved(pageDrawn)
         const issues = now as unknown as WithIssues
         const ids = stripShown(issues, project)
         if (ids.length === 0) return false
@@ -211,13 +205,14 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         const chosen = selectProjectTabs(issues, project).tabs.find(
           (tab) => tab.id === id,
         )
-        if (!drawsCaret(chosen, project)) {
-          const keep = keepFocusIn(root)
-          workspaceDispatch(selectTab(project, id))
-          keep()
-        } else if (!parked && id === shownId && frontPage === null)
-          focusInFront(document, performanceFocusClock)
-        else workspaceDispatch(selectTab(project, id))
+        const caret = drawsCaret(chosen, project)
+        const before = inFront(now)
+        const keep = keepFocusIn(root)
+        workspaceDispatch(selectTab(project, id))
+        const moved = inFront(store.getState()) !== before
+        if (moved || caret) takeKeyboardFromPages()
+        if (!caret) keep()
+        else focusInFront(document, performanceFocusClock)
       } else if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
       else if (command === "parkTab") {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)

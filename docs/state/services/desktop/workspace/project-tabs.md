@@ -24,6 +24,7 @@ sources:
   - src/desktop/issues/ui/tab-button.tsx
   - src/desktop/issues/ui/tab-keys.ts
   - src/desktop/issues/ui/keep-focus.ts
+  - src/desktop/browser/page-keyboard.ts
   - src/desktop/issues/ui/new-tab.tsx
   - src/desktop/issues/ui/library-new-tab.tsx
   - src/desktop/issues/ui/home-tab.tsx
@@ -317,8 +318,9 @@ gets the key first, as it does for every window key. On a Mac the app menu
 Command-1 to Command-9 and passes the key on, because the default menu would
 close the whole window on Command-W and the page would swallow the rest. The
 first three give the keyboard back to Nessa's page at once. A number leaves it
-in the web page until something else is in front, so a number that changes
-nothing never interrupts typing there. Windows and Linux have no such menu, so there these keys work once
+in the web page until something else is in front or the caret goes to a chat
+(`src/desktop/browser/page-keyboard.ts`), so a number with no tab, or the
+page's own, never interrupts typing there. Windows and Linux have no such menu, so there these keys work once
 Nessa's own page has the keyboard.
 
 ## Tab widths

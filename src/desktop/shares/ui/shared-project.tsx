@@ -7,6 +7,7 @@ import { TabButton } from "../../issues/ui/tab-button"
 import { placeTabLabel } from "../../issues/ui/tab-label"
 import { ProjectTabList, useTabWidth } from "../../issues/ui/tab-list"
 import "../../issues/ui/project-page.css"
+import { takeKeyboardFromPages } from "../../browser/page-keyboard"
 import { useKeyBindings } from "../../adapters/key-bindings"
 import { keepFocusIn } from "../../issues/ui/keep-focus"
 import { numberKeys, tabNumberOf } from "../../issues/ui/tab-keys"
@@ -132,6 +133,7 @@ function SharedProjectPage({
       if (tab === undefined || tab === front) return
       const keep = keepFocusIn(root.current)
       choose(tab)
+      takeKeyboardFromPages()
       keep()
     },
     { over: true },

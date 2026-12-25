@@ -29,7 +29,8 @@ export default story(
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
-  async ({ world, people, abort }) => {
+  async ({ world, people, abort: run }) => {
+    const abort = AbortSignal.any([run, AbortSignal.timeout(60_000)])
     const owner = await people.owner.app()
     const { page } = await people.owner.window("chromium", {
       host: "desktop",

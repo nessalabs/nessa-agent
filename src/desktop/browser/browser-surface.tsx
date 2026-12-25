@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useReducer,
@@ -78,6 +79,7 @@ import { browserFavicons } from "./favicon-cache"
 import type { BrowserBar, BrowserLocation } from "./browser-view"
 import { noTint, stepTint } from "./model/page-tint"
 import { pageTintProps } from "./page-tint-props"
+import { followPageKeyboard } from "./page-keyboard"
 import "./browser-view.css"
 
 /** What the window may ask of a mounted browser without reaching into it. */
@@ -86,7 +88,6 @@ export interface BrowserControls {
   focusAddress(): void
   takePicture?(): void
   prepareCover?(): void
-  yieldKeyboard?(): void
 }
 
 export type BrowserPicture = { url: string; image: string }
@@ -439,13 +440,10 @@ export function BrowserSurface({
         void takePicture()
       },
       prepareCover,
-      yieldKeyboard() {
-        const key = owner.current
-        if (key) void previewPane(key, { kind: "yield" }).catch(() => undefined)
-      },
     }),
     [prepareCover, takePicture],
   )
+  useEffect(() => followPageKeyboard(() => (native.current ? owner.current : null)), [])
   useLayoutEffect(() => {
     const again = replayed.current?.takes === takes ? replayed.current : null
     replayed.current = null
