@@ -142,8 +142,8 @@ say so first. Each default has a builder method. A host such as nessa-server set
 
 - **EMBED-035**: What a host that serves many people names itself is kept. Its own request id is on every record of what was asked under it, a message that it built goes to the agent as it is, and an answer is recorded with why the host gave it. The host reads which run of a message the session's records mean, whether a running turn can be stopped, and which reviews wait that nobody was told of yet.
   Required scenarios: a-host-names-its-own-requests, a-host-sees-a-review-before-people-are-told
-- **EMBED-036**: A host can make something ready before the program starts. `start_after(ready)` puts the agent in `Starting` at once, so messages are taken and a second start joins, and the program starts when `ready` has ended. A close ends the wait, and then no program starts.
-  Required scenarios: a-start-waits-for-what-the-host-makes-ready, a-close-ends-a-start-that-waits
+- **EMBED-036**: A host can make something ready before the program starts. `start_after(ready)` puts the agent in `Starting` at once, so messages are taken and a second start joins, and the program starts when `ready` has ended. A close ends the wait, and so does dropping the last handle, and then no program starts.
+  Required scenarios: a-start-waits-for-what-the-host-makes-ready, a-close-ends-a-start-that-waits, a-start-that-waits-ends-when-nobody-holds-its-agent
 
 ### Rules that arrive with the code
 
@@ -625,6 +625,9 @@ flowchart LR
   is one type of our server's, `StopFault`, which names every cause and says whether the chat may be opened
   again. The warm-up keeps what failed first and, as text, what failed after. The log line of a chat
   that could not be read has `causes` in the words of every other refusal, where it had a hint of its own.
+  A chat whose agent did not start shows what went wrong first, also when its program could not be
+  ended after that: `cleanup` is shown only when nothing else is known. An agent that ended by itself and
+  waits for its close is put away like any idle one.
   The example `claude_acp` of nessa-sdk showed the old calls and is gone; `examples/outside` shows the new ones.
 - **Each part** adds its story to the evaluation or stress suite before it joins: the
   steer stories (MIDTURN-002) and the random run of sends, steers, stops, answers and

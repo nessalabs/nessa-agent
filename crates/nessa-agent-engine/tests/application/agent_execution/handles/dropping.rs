@@ -142,6 +142,29 @@ async fn spec_embed_008_a_start_nobody_waits_for_ends() {
 }
 
 #[tokio::test]
+async fn spec_embed_036_a_start_that_waits_ends_when_nobody_holds_its_agent() {
+    for queued in [false, true] {
+        let host = Host::new();
+        let program = Arc::new(stand_in([]));
+        let agent = Agent::open(host.parts(program.clone()).await);
+        let agent = agent.await.unwrap();
+        let (is_ready, ready) = tokio::sync::oneshot::channel::<()>();
+        let starting = agent.start_after(async { drop(ready.await) });
+        let turn = match queued {
+            true => Some(agent.send("hello").await.unwrap()),
+            false => None,
+        };
+        drop((agent, starting));
+        drop(open_again(&host, stand_in([])).await);
+        if let Some(turn) = turn {
+            assert!(within(turn.result()).await.unwrap_err().owed());
+        }
+        assert!(is_ready.is_closed());
+        assert!(program.opened().is_empty());
+    }
+}
+
+#[tokio::test]
 async fn spec_embed_008_a_program_that_is_not_released_keeps_the_session() {
     let host = Host::new();
     let program = Asking::new();

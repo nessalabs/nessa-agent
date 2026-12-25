@@ -338,8 +338,6 @@ pub enum StopFailure {
     /// The stop budget ran out while the stop was still under way: it may yet
     /// be confirmed, so a deletion waiting on it is carried on.
     OverBudget,
-    /// The stop itself failed, whatever the error — a close that answered
-    /// [`AgentError::Deadline`] of its own included.
     Failed(StopFault),
 }
 
@@ -373,8 +371,6 @@ pub struct DeletionFailures {
     /// it is what a deletion is carried on for until the lease is let go
     /// (`a_deletion_left_for_a_held_lease_is_finished_once_it_is_let_go`).
     pub history_leased_elsewhere: bool,
-    /// The agent could not be asked to delete its own record of the provider
-    /// session, or refused: `ConversationError::Agent` with the typed cause.
     pub provider: Option<ConversationError>,
     /// Every agent slot on this gateway was taken, so the agent was not asked.
     /// Only the gateway's own slot bound sets this — no agent's answer can —

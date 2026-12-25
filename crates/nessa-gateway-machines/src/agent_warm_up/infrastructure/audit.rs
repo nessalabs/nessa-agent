@@ -97,7 +97,9 @@ fn provider(why: &ProviderFault) -> Value {
             "needsAPerson": limit.needs_a_person(),
             "resetsAtMs": limit.resets_at_ms(),
         }),
-        ProviderFault::Refused { code, .. } => json!({"kind": "provider", "code": code}),
+        ProviderFault::Refused { code, said } => {
+            json!({"kind": "provider", "code": code, "diagnostic": said})
+        }
         ProviderFault::Lost(detail) => json!({"kind": "transport", "diagnostic": detail}),
         ProviderFault::BrokeProtocol(detail) => json!({"kind": "protocol", "diagnostic": detail}),
         ProviderFault::Silent => json!({"kind": "deadline"}),

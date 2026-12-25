@@ -22,7 +22,7 @@ use nessa_agent_domain::agent_execution::prompts::{
 };
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_agent_engine::handles::{
-    HostTurn, InputRefusal, NewTurn, Phase, QueueError, SendError, StartFault, Steered, Turn,
+    HostTurn, InputRefusal, NewTurn, QueueError, SendError, StartFault, Steered, Turn,
 };
 use nessa_agent_ports::agent_execution::commands::MutationPlan;
 use nessa_agent_ports::agent_execution::executions::{
@@ -64,11 +64,6 @@ async fn mode_holds(live: &LiveConversation) -> bool {
     committed.is_some_and(|mode| {
         live.agent.settings().approval_mode() == Some(provider_approval_mode(mode))
     })
-}
-
-fn needs_close_after_running(live: &LiveConversation) -> bool {
-    let state = live.agent.state();
-    state.phase() == Phase::NeedsClose && state.start_fault().is_none()
 }
 
 /// What a turn that completed said last, as the saved session records it.
@@ -644,7 +639,7 @@ impl ConversationService {
                     || owner.stopping.load(Ordering::SeqCst)
                 {
                     None
-                } else if needs_close_after_running(&live)
+                } else if live.ended_by_itself()
                     || (super::resumption::stuck(&live).await && service.settles(&live).await)
                 {
                     Some(Reopen::Ended)

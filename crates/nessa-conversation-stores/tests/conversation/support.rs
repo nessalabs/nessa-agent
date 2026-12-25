@@ -1902,6 +1902,7 @@ pub struct ProviderFactory {
     pub consume_before_answer_gate: AtomicBool,
     /// Return the controller's actual confirmed selection for successful corpus fixtures.
     pub answer_succeeds: AtomicBool,
+    pub answer_failure_needs_close: AtomicBool,
     pub answer_started: Notify,
     pub answer_gate: Mutex<Option<Receiver<()>>>,
     pub answer_failure: Mutex<Option<(AgentError, PermissionSelectionState)>>,
@@ -3314,10 +3315,14 @@ impl ProviderSessionBackend for Backend {
                         )
                     })?;
             }
+            let needs_close = &self.factory.answer_failure_needs_close;
+            let session = if needs_close.load(Ordering::SeqCst) {
+                ProviderSessionState::CleanupRequired
+            } else {
+                ProviderSessionState::Usable
+            };
             Err(ProviderOperationFailure::permission_answer(
-                error,
-                ProviderSessionState::Usable,
-                selection,
+                error, session, selection,
             ))
         })
     }

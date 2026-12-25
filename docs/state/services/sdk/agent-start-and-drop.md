@@ -98,6 +98,7 @@ stateDiagram-v2
 | `start()` runs | a close | the start is cut and answers that it was closed |
 | `start_after(ready)` waits | a message, or another start | the message is queued, and the start joins the one that waits |
 | `start_after(ready)` waits | a close | the wait ends, no program starts, and the start answers that it was closed |
+| `start_after(ready)` waits | the last handle is dropped | the wait ends, no program starts, and a queued message stays owed |
 | an opened agent has a queued message | the last handle is dropped | nobody can start it, so it closes and the message stays owed |
 | a start step fails | the program is already running | the program is released first; then `StartError` answers |
 | a start fails | releasing the program fails too | `StartError::Left` carries the `Agent`; closing it tries again |

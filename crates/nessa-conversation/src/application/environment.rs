@@ -950,16 +950,6 @@ impl LiveLease {
     ///
     /// The caller runs this on a task of its own, so a caller that stops
     /// waiting does not stop the lease from being accounted for.
-    ///
-    /// A lease record that cannot be saved does not stop the close, and it
-    /// stays retained. The close then writes every record still retained,
-    /// those of an earlier close that failed to save included, and answers
-    /// success only once they are durable. Otherwise a close that confirmed
-    /// cleanup answers [`AgentError::StorageDuringClose`] carrying that
-    /// cleanup (a failed cleanup is carried the same way, and its agent is
-    /// kept for the next close): its agent is let go, and the lease, which the records do not
-    /// show ended, is accounted for by the next opening, as one an earlier
-    /// run left (`l7_a_close_whose_cleanup_record_cannot_be_saved_says_so_and_the_next_opening_accounts_for_it`).
     pub async fn close(
         &self,
         agent: &Agent,
@@ -1007,7 +997,9 @@ impl LiveLease {
         if matches!(release, LeaseRelease::Released(_)) && !report_of(&closed).released() {
             let retry = clock::timeout_at(release_deadline, agent.close(how));
             if let Ok(retried) = retry.await {
-                closed = retried;
+                if let Err(first) = std::mem::replace(&mut closed, retried) {
+                    tracing::warn!(lease = self.lease.as_str(), %first, "an agent's first close failed, and it was closed again");
+                }
             }
         }
         let report = report_of(&closed);

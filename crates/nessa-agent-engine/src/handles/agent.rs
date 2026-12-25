@@ -110,6 +110,7 @@ struct Inner {
     models: Option<Models>,
     runtime: Handle,
     start: Mutex<Option<StartAnswer>>,
+    held: watch::Sender<()>,
 }
 
 impl Drop for Inner {
@@ -217,6 +218,7 @@ impl Agent {
                 models,
                 runtime: Handle::current(),
                 start: Mutex::new(None),
+                held: watch::channel(()).0,
             }),
             actor,
         }
@@ -317,6 +319,7 @@ impl Agent {
             }
         };
         let manager = self.inner.engine.session_manager();
+        let mut held = self.inner.held.subscribe();
         manager.start(async move {
             let closed = allowed.cancellation().wait();
             tokio::select! {
@@ -326,6 +329,7 @@ impl Agent {
                     return;
                 }
                 () = ready => {}
+                _ = held.changed() => return,
             }
             let started = match engine.start_attachment(allowed) {
                 Ok(wait) => wait.wait().await,

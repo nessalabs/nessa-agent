@@ -1000,6 +1000,10 @@ enum AttachmentOwner {
     Finished(Result<(), CreationTaskFault>),
 }
 impl LiveConversation {
+    fn ended_by_itself(&self) -> bool {
+        let state = self.agent.state();
+        state.phase() == Phase::NeedsClose && state.start_fault().is_none()
+    }
     fn opened_reviews(&self) -> Vec<Review> {
         self.agent.reviews().opened().unwrap_or_default()
     }
@@ -1352,7 +1356,7 @@ fn report_opening_failure(id: &ConversationId, error: &StartFault) {
         report.message
     );
 }
-pub(super) fn startup_failure(fault: &StartFault, held: bool) -> ConversationStartupFailure {
+pub(super) fn startup_failure(fault: &StartFault, unreleased: bool) -> ConversationStartupFailure {
     use ConversationStartupFailureCode as Code;
     let exit = match fault {
         StartFault::Provider(ProviderFault::Exited(exit)) => Some(ConversationAgentExit {
@@ -1367,7 +1371,7 @@ pub(super) fn startup_failure(fault: &StartFault, held: bool) -> ConversationSta
         StartFault::NotOffered => Code::AgentUnavailable,
         StartFault::ContextNotRestored { .. } => Code::ContextNotRestored,
         StartFault::Provider(ProviderFault::Exited(_)) => Code::AgentExited,
-        StartFault::Interrupted if held => Code::Cleanup,
+        StartFault::Interrupted if unreleased => Code::Cleanup,
         _ => Code::Provider,
     };
     let message = match code {
@@ -1397,14 +1401,15 @@ pub(super) fn startup_failure(fault: &StartFault, held: bool) -> ConversationSta
 fn lifecycle_view(agent: &Agent) -> ConversationLifecycle {
     let state = agent.state();
     let held = state.may_hold_program();
+    let unreleased = held && matches!(state.phase(), Phase::NeedsClose | Phase::Closed);
     let failure = state
         .start_fault()
-        .map(|fault| startup_failure(fault, held));
+        .map(|fault| startup_failure(fault, unreleased));
     let phase = match state.phase() {
         _ if failure.is_some() => ConversationLifecyclePhase::Failed,
         Phase::Starting => ConversationLifecyclePhase::Starting,
         Phase::Ready => ConversationLifecyclePhase::Attached,
-        _ if held => ConversationLifecyclePhase::Attached,
+        Phase::NeedsClose if held => ConversationLifecyclePhase::Attached,
         _ => ConversationLifecyclePhase::Absent,
     };
     ConversationLifecycle {
@@ -1414,7 +1419,7 @@ fn lifecycle_view(agent: &Agent) -> ConversationLifecycle {
             let missing = StartFault::Unrecorded(EvidenceFault::Audit);
             ConversationAttachmentEvidenceFailure {
                 code: ConversationAttachmentEvidenceFailureCode::Audit,
-                message: startup_failure(&missing, held).message,
+                message: startup_failure(&missing, unreleased).message,
             }
         }),
     }

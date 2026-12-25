@@ -252,7 +252,7 @@ impl ConversationService {
     }
 
     async fn could_release(&self, live: &LiveConversation) -> bool {
-        live.agent.state().phase() == Phase::Ready
+        (live.agent.state().phase() == Phase::Ready || live.ended_by_itself())
             && live.app_reviews.entries().is_empty()
             && live.agent.state().unfinished().is_empty()
     }

@@ -1126,6 +1126,12 @@ fn a_failed_start_is_shown_by_its_kind() {
             "Attachment state could not be saved.",
         ),
         (
+            StartFault::Provider(ProviderFault::BrokeProtocol("torn".into())),
+            true,
+            Code::Provider,
+            "The agent provider could not attach.",
+        ),
+        (
             StartFault::Interrupted,
             true,
             Code::Cleanup,
