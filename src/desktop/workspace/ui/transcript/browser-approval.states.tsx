@@ -14,6 +14,7 @@ import { noTint, stepTint } from "../../../browser/model/page-tint"
 import "../../../browser/browser-view.css"
 
 const sessionId = "b"
+let looks = 0
 
 const actAsk: Approval = {
   id: "review-9",
@@ -106,7 +107,7 @@ function WithStore({
   }, [approvals, refused])
   if (!store) return null
   return (
-    <ClockProvider now={() => 1_700_000_000_000} elapsed={() => 0}>
+    <ClockProvider now={() => 1_700_000_000_000} elapsed={() => (looks += 1_000)}>
       <Provider store={store}>{children}</Provider>
     </ClockProvider>
   )

@@ -27,11 +27,13 @@ afterEach(() => {
   host.remove()
 })
 
-async function show(lines: ReactNode) {
+async function show(lines: ReactNode, active = true) {
   await act(async () =>
     root.render(
       <ClockProvider now={now} elapsed={now}>
-        <BrowserNotices tint={noTint}>{lines}</BrowserNotices>
+        <BrowserNotices tint={noTint} active={active}>
+          {lines}
+        </BrowserNotices>
       </ClockProvider>,
     ),
   )
@@ -80,6 +82,15 @@ it("BROWSERNOTICE-003 a question takes no answer in its first moment", async () 
   await show([question("two"), notice])
   await press("Allow")
   expect(allow).toHaveBeenCalledOnce()
+
+  await show(question("behind another tab"), false)
+  elapsed += 60_000
+  await show(question("behind another tab"))
+  await press("Allow")
+  expect(allow).toHaveBeenCalledOnce()
+  elapsed += answerAfterMs
+  await press("Allow")
+  expect(allow).toHaveBeenCalledTimes(2)
 })
 
 it("BROWSERNOTICE-004 closed answers stay closed until they change or the page is opened anew", async () => {
@@ -95,6 +106,10 @@ it("BROWSERNOTICE-004 closed answers stay closed until they change or the page i
   expect(host.textContent).toBe("")
   await show(memory("first", "deny"))
   expect(host.textContent).toBe("")
+  await show(memory("first", "allow"))
+  expect(host.textContent).toContain("Microphone allowed")
+  await press("Dismiss")
+  await show(<PermissionMemory key="first" rows={[]} onReset={() => {}} />)
   await show(memory("first", "allow"))
   expect(host.textContent).toContain("Microphone allowed")
   await press("Dismiss")

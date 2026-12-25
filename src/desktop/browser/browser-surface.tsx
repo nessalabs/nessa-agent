@@ -186,6 +186,7 @@ export function BrowserSurface({
   const replayed = useRef<{ takes: string; page: LivePage } | null>(null)
   const [remembered, setRemembered] = useState<PermissionRow[]>([])
   const answersFor = useRef<string | null>(null)
+  const ownPiece = useRef<string | null>(null)
   const [label, setLabel] = useState<{ title: string | null; favicon: string | null }>({
     title: null,
     favicon: null,
@@ -236,7 +237,7 @@ export function BrowserSurface({
       ask !== asked.current ||
       generation !== navigation.current ||
       !page?.snapshot ||
-      page.url !== current.current
+      page.url !== (ownPiece.current ?? current.current)
     )
       return
     pictureListener.current?.({ url: page.url, image: page.snapshot })
@@ -245,7 +246,7 @@ export function BrowserSurface({
     key: () => owner.current,
     shown: () => visible.current,
     settled: () => native.current && !opening.current,
-    url: () => current.current,
+    url: () => ownPiece.current ?? current.current,
     generation: () => navigation.current,
     snapshot: (key) => previewPane(key, { kind: "snapshot", full: true }),
     place: (key, bounds) => previewPane(key, { kind: "place", bounds }),
@@ -304,6 +305,7 @@ export function BrowserSurface({
       noticeStep({ kind: "viewHanded" })
       native.current = true
       current.current = handed.url
+      ownPiece.current = null
       resume.current = ""
       title.current = handed.title
       favicon.current = handed.favicon
@@ -478,13 +480,13 @@ export function BrowserSurface({
     answersFor.current = null
     if (originOf(from) === originOf(to)) return
     setPermission(null)
-    setRemembered([])
+    setRemembered((rows) => (rows.length ? [] : rows))
   }, [])
   const readAnswers = useCallback((key: string, to: string) => {
     if (answersFor.current === to) return
     answersFor.current = to
     void loadPermissions(key).then((rows) => {
-      if (owner.current === key && current.current === to) setRemembered(rows)
+      if (owner.current === key && answersFor.current === to) setRemembered(rows)
     })
   }, [])
   const visit = useCallback(
@@ -529,6 +531,7 @@ export function BrowserSurface({
         native.current = true
         const from = current.current
         current.current = url
+        ownPiece.current = null
         siteChanged(from, url)
         favicon.current = browserFavicons.lookup(url)
         title.current = null
@@ -576,8 +579,11 @@ export function BrowserSurface({
         observed.url.startsWith("blob:")
       ) {
         noticeStep({ kind: "read", moved: false, asks: observed.passkeyAsks })
+        ownPiece.current = observed.url || null
+        siteChanged(current.current, observed.url)
         return false
       }
+      ownPiece.current = null
       const moved = current.current !== observed.url
       noticeStep({ kind: "read", moved, asks: observed.passkeyAsks })
       const icon = observed.faviconSettled
@@ -959,7 +965,7 @@ export function BrowserSurface({
           }}
         />
       ) : null}
-      <BrowserNotices tint={tint}>
+      <BrowserNotices tint={tint} active={active}>
         {permission && permission.key === owner.current ? (
           <PermissionPrompt
             key={permission.request}

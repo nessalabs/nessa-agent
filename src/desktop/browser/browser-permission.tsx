@@ -45,15 +45,15 @@ export function PermissionMemory({
   rows: readonly PermissionRow[]
   onReset: () => void
 }) {
-  const [closed, setClosed] = useState("")
+  const [closed, setClosed] = useState<string | null>(null)
   const first = rows[0]
-  if (!first) return null
   const said = rows
     .map(
       (row) => `${titled(row.prompt)} ${row.answer === "allow" ? "allowed" : "denied"}`,
     )
     .join(", ")
-  if (closed === said) return null
+  if (closed !== null && closed !== said) setClosed(null)
+  if (!first || closed === said) return null
   return (
     <NoticeBar
       icon={iconOf(first.prompt)}

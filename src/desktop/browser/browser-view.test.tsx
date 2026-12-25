@@ -882,5 +882,14 @@ it("shows a typed page only its own answers, though the view is still on the las
   await wait()
   expect(text()).toContain("Camera denied")
   expect(asked.at(-1)).toBe("https://b.test/")
+
+  at = "about:blank"
+  await wait()
+  await wait()
+  expect(text()).toBe("")
+  at = "https://b.test/"
+  await wait()
+  await wait()
+  expect(text()).toContain("Camera denied")
   answerOutsideApp(null)
 })

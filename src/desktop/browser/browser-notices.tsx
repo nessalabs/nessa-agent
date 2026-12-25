@@ -12,9 +12,11 @@ export const answerAfterMs = 500
 
 export function BrowserNotices({
   tint,
+  active = true,
   children,
 }: {
   tint: PageTint
+  active?: boolean
   children: ReactNode
 }) {
   const { style, ...ink } = pageTintProps(tint)
@@ -23,7 +25,7 @@ export function BrowserNotices({
   const now = useElapsed()
   useLayoutEffect(() => {
     const element = place.current
-    if (!element) return
+    if (!element || !active) return
     const look = () => {
       const line = element.firstElementChild
       if (line !== shown.current.line) shown.current = { line, since: now() }
@@ -31,8 +33,11 @@ export function BrowserNotices({
     look()
     const watcher = new MutationObserver(look)
     watcher.observe(element, { childList: true })
-    return () => watcher.disconnect()
-  }, [now])
+    return () => {
+      watcher.disconnect()
+      shown.current = { line: null, since: 0 }
+    }
+  }, [active, now])
   return (
     <div
       ref={place}
