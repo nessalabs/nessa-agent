@@ -1,6 +1,6 @@
 [package]
 name = "nessa-app"
-version = "0.2.2"
+version = "0.2.3"
 description = "Nessa — a floating agent composer"
 authors = ["Nessa Labs"]
 edition = "2021"
