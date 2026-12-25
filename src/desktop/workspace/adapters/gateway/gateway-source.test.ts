@@ -411,10 +411,10 @@ describe("the index and the list subscription", () => {
       "four",
     ])
     expect(index.sessions[0]?.channelId).toBe(last)
-    expect(gateway.count("listChannels")).toBe(3)
+    expect(gateway.count("listChannels")).toBe(2)
   })
 
-  it("C1: lists the person's channels after the default one, each conversation in its own", async () => {
+  it("C1: NOPROJECT-003: lists the person's projects after its own entry for no project, each conversation in its own", async () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = codexOnly("gpt-5.6-terra")
     await gateway.createChannel({
@@ -430,7 +430,7 @@ describe("the index and the list subscription", () => {
     gateway.rows.set(conversationB, row(conversationB))
     const index = await source.index()
     expect(index.channels).toEqual([
-      expect.objectContaining({ id: "gateway-conversations", folder: "/workspace" }),
+      expect.objectContaining({ id: "gateway-conversations", name: "No project" }),
       expect.objectContaining({
         id: channelId,
         name: "design-review",
@@ -785,7 +785,7 @@ describe("the index and the list subscription", () => {
     try {
       const again = await source.index()
       expect(again.channels.map((channel) => channel.name)).toEqual([
-        "Conversations",
+        "No project",
         "design-review",
       ])
     } finally {

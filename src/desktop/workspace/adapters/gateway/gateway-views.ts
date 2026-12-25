@@ -129,7 +129,7 @@ export const gatewaySection: Section = { id: "gateway", name: "Nessa" }
 /** The gateway's default channel: every conversation made in no other. */
 export const gatewayChannel: Channel = {
   id: DEFAULT_CHANNEL_ID,
-  name: "Conversations",
+  name: "No project",
   sectionId: gatewaySection.id,
   private: false,
   topic: "",
@@ -245,19 +245,6 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
       : {}),
   }
   const runs = { agents: catalog ? agentStarts(catalog) : [] }
-  if (wire.projectId === defaultChannelId)
-    return startingOn(
-      {
-        ...gatewayChannel,
-        owner: wire.owner,
-        folder: wire.folder,
-        access: wire.approvalMode,
-        ...(wire.coordinatorSessionId ? coordinator : {}),
-        ...place,
-        ...runs,
-      },
-      catalog && gatewayDefaultModel(catalog),
-    )
   const model =
     wire.agent && wire.model
       ? catalog

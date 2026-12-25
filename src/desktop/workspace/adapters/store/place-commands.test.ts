@@ -73,7 +73,7 @@ async function storeWith(
   if (gateways.boxStartsOn)
     listed.push({
       id: qualifyEntityId(BOX_GW, "gateway-conversations"),
-      name: "Conversations",
+      name: "No project",
       sectionId: "labs",
       private: false,
       topic: "",

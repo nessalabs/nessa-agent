@@ -82,8 +82,8 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-006**: Stop in a parent chat stops its running threads and their threads, and no report starts another turn.
   Required scenarios: stop-reaches-child-and-grandchild
   Tier: pr
-- **THREAD-007**: A channel made with its coordinator on opens at the coordinator chat, listed first and told its job; off, the channel opens at an ordinary thread; on again, it is the same coordinator chat. The built-in Conversations channel's coordinator behaves the same.
-  Required scenarios: coordinator-on-off-on, made-with-coordinator-off, conversations-channel-coordinator
+- **THREAD-007**: A channel made with its coordinator on opens at the coordinator chat, listed first and told its job; off, the channel opens at an ordinary thread; on again, it is the same coordinator chat.
+  Required scenarios: coordinator-on-off-on, made-with-coordinator-off
   Tier: merge
 - **THREAD-008**: A channel cannot be made on a folder the agents may not work in; one made on a chosen folder has its first chat answered there.
   Required scenarios: refused-folder, chosen-folder

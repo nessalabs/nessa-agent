@@ -25,6 +25,7 @@ export default story(
   },
   async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
+    await asApp(people, (client) => secondProject(client, "Other work"))
     const name = await asApp(people, async (client) => {
       const listed = await everyProject(client)
       return listed.channels.find((each) => each.projectId === projectId)?.name ?? ""

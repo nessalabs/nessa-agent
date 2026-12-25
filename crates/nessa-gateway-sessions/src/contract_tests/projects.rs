@@ -63,10 +63,7 @@ fn twin(id: &str) -> ChannelTwin {
 }
 
 fn as_made(placed: PlacedChannel) -> (Channel, ChannelPlace) {
-    match placed {
-        PlacedChannel::Made(project, place) => (*project, place),
-        PlacedChannel::Default(_) => panic!("a made project was expected"),
-    }
+    (placed.channel, placed.place)
 }
 
 struct By<'a> {
@@ -105,7 +102,7 @@ pub async fn projects_contract(harness: &dyn ProjectsHarness) {
     an_apps_request_is_its_own(harness).await;
     a_project_that_cannot_be_is_refused(harness).await;
     settings_are_changed_by_its_owner(harness).await;
-    the_default_project_has_its_own_coordinator(harness).await;
+    no_project_has_no_settings(harness).await;
     a_home_is_moved_from_the_version_that_was_read(harness).await;
     a_folder_is_copied_into_a_twin(harness).await;
     an_icon_is_found_in_the_folder(harness).await;
@@ -145,9 +142,6 @@ async fn a_project_is_made_once(harness: &dyn ProjectsHarness) {
     let second = keeper.a_project("second").await;
     let listing = keeper.list().await;
     assert_eq!(listing.channels, [project.clone(), second]);
-    let default = listing.default.expect("a default project");
-    assert!(default.coordinator.is_some());
-    assert_eq!(default.place, ChannelPlace::here());
     assert!(By::new(harness, "passer").list().await.channels.is_empty());
 }
 
@@ -222,56 +216,38 @@ async fn settings_are_changed_by_its_owner(harness: &dyn ProjectsHarness) {
     assert_eq!(set.await, refused(forbidden));
 }
 
-async fn the_default_project_has_its_own_coordinator(harness: &dyn ProjectsHarness) {
+async fn no_project_has_no_settings(harness: &dyn ProjectsHarness) {
     let keeper = By::new(harness, "switcher");
-    let default = ChannelId::default_channel();
-    for on in [false, true] {
-        let set = harness.kept().set_coordinator(&keeper.who, &default, on);
-        let PlacedChannel::Default(set) = set.await.expect("sets") else {
-            panic!("the default project was expected");
-        };
-        assert!(set
-            .coordinator
-            .is_some_and(|kept| kept.coordinator_on() == on));
-        let listed = keeper.list().await.default.and_then(|it| it.coordinator);
-        assert!(listed.is_some_and(|kept| kept.coordinator_on() == on));
-        let other = By::new(harness, "passer").list().await.default;
-        let other = other.and_then(|it| it.coordinator);
-        assert!(other.is_some_and(|kept| kept.coordinator_on()));
-    }
+    let none = ChannelId::default_channel();
+    let kept = harness.kept();
+    let forbidden = Code::NotAllowed;
+    let set = kept.set_coordinator(&keeper.who, &none, false).await;
+    assert_eq!(set, refused(forbidden));
+    let moved = kept.set_home(&keeper.who, &none, 0, None).await;
+    assert_eq!(moved, refused(forbidden));
+    let icon = kept.icon(&keeper.who, &none, |_| None).await;
+    assert_eq!(icon, refused(forbidden));
+    let pack = harness.copies().pack(&keeper.who, &none).await;
+    assert_eq!(pack, refused(forbidden));
+    assert!(keeper.list().await.channels.is_empty());
 }
 
 async fn a_home_is_moved_from_the_version_that_was_read(harness: &dyn ProjectsHarness) {
     let keeper = By::new(harness, "mover");
     let made = keeper.a_project("home").await;
     harness.put_box(BOX);
-    for project in [made.id().clone(), ChannelId::default_channel()] {
-        let to = |version, home| {
-            harness
-                .kept()
-                .set_home(&keeper.who, &project, version, home)
-        };
-        let place = |placed: PlacedChannel| match placed {
-            PlacedChannel::Made(_, place) => place,
-            PlacedChannel::Default(default) => default.place,
-        };
-        let nowhere = to(0, Some(twin(OTHER_BOX))).await;
-        assert_eq!(nowhere, refused(Code::BoxNotFound));
-        let moved = to(0, Some(twin(BOX))).await;
-        let moved = place(moved.expect("moves"));
-        assert_eq!((moved.version(), moved.home_twin()), (1, Some(&twin(BOX))));
-        let stale = to(0, None).await;
-        assert_eq!(stale, refused(Code::RevisionMoved));
-        let back = place(to(1, None).await.expect("moves back"));
-        assert_eq!((back.version(), back.home()), (2, None));
-        assert_eq!(back.twins(), [twin(BOX)]);
-        let listing = keeper.list().await;
-        let listed = match project.is_default() {
-            true => listing.default.map(|default| default.place),
-            false => listing.places.get(&project).cloned(),
-        };
-        assert_eq!(listed, Some(back));
-    }
+    let project = made.id();
+    let to = |version, home| harness.kept().set_home(&keeper.who, project, version, home);
+    let nowhere = to(0, Some(twin(OTHER_BOX))).await;
+    assert_eq!(nowhere, refused(Code::BoxNotFound));
+    let moved = to(0, Some(twin(BOX))).await.expect("moves").place;
+    assert_eq!((moved.version(), moved.home_twin()), (1, Some(&twin(BOX))));
+    let stale = to(0, None).await;
+    assert_eq!(stale, refused(Code::RevisionMoved));
+    let back = to(1, None).await.expect("moves back").place;
+    assert_eq!((back.version(), back.home()), (2, None));
+    assert_eq!(back.twins(), [twin(BOX)]);
+    assert_eq!(keeper.list().await.places.get(project), Some(&back));
 }
 
 async fn a_folder_is_copied_into_a_twin(harness: &dyn ProjectsHarness) {

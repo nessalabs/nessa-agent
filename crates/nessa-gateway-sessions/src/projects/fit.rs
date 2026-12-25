@@ -20,7 +20,7 @@ pub(super) fn page(
     page.next = rows
         .kept
         .last()
-        .filter(|last| rows.cut && last.project_id != ChannelId::DEFAULT)
+        .filter(|_| rows.cut)
         .map(|last| last.project_id.clone());
     page.items = rows.kept;
     Ok(page)

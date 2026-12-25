@@ -16,10 +16,11 @@ new conversation in it starts with, and where its agents work:
   and resource paths are this gateway's, so an agent that runs elsewhere is
   told the channel's name and notes only (`Channel::instructions`).
 
-Every conversation is in exactly one channel for its whole life. A
-conversation with no stored channel is in the **default channel**, whose folder
-is the gateway's configured workspace. The default channel is never stored;
-only its coordinator is, one for each owner (below).
+A conversation is in one channel, or in none, for its whole life. One in no
+channel works in the gateway's configured workspace. The value `default` names
+"no channel" wherever a request or a record needs a project id (issues, rules,
+decisions). It is not a channel: it is never listed and has no settings,
+coordinator, picture or home, and asking to change it is refused `not_allowed`.
 
 ## A request names a channel, never a folder
 
@@ -56,8 +57,8 @@ sequenceDiagram
     Service->>Service: resolve_in(agent, model, mode, AgentPlace{folder, instructions})
 ```
 
-`projects.list` answers a page per frame: the default channel first, then the
-made ones in the order they were made. A cut page names its last channel as
+`projects.list` answers a page per frame: the channels in the order they were
+made. A cut page names its last channel as
 `cursor`, and `projects.list {after}` goes on from there. The client reads every
 page. An owner phone's creation is checked against the preset the
 conversation will start in, its channel's when it names none.
@@ -95,8 +96,8 @@ stays in its source's channel, even after the channel moved.
 
 Each role (the coordinator, and every other thread) has one reply style:
 Nessa's plain style, Off (no style text at all), or the person's own words
-(trimmed, at most 4 KB). A choice is made at the Nessa level (the default
-channel's settings) or for one channel; a channel with no choice follows the
+(trimmed, at most 4 KB). A choice is made at the Nessa level (Settings ›
+Chat) or for one channel; a channel with no choice follows the
 Nessa level, and a level with no choice is plain. An override replaces the
 value above it whole (`ReplyStyleSettings::effective`). Only the owner sets a
 channel's choice: `replyStyles.set` with a `projectId` is checked by Cedar's
@@ -113,8 +114,7 @@ change: new chats start with the new style, older chats keep theirs. A chat
 made before this table existed has no pin and is told no style. OpenCode
 takes no Nessa prompt, so it gets no style.
 
-The stress step `style` sets Threads' own words in the default channel's
-settings, checks a new chat is told them and the main chat keeps its plain
+The story `agentsel-own-words-reach-new-chats` sets Threads' own words in Settings › Chat, checks a new chat is told them and the main chat keeps its plain
 style, then clears the choice.
 
 ## Its coordinator
@@ -149,48 +149,11 @@ switching the coordinator, rewording the job later, or upgrading a file whose
 coordinators were pinned before jobs existed (they keep `job` NULL) never
 changes a saved prompt or restarts a session.
 
-The default channel, Conversations, has a coordinator too, one for each
-owner. The channel itself is never stored, so its coordinator is kept by its
-owner in `default_coordinators` (`channels.sqlite3` v9): a random id, chosen
-the first time the owner's channels are read, with the coordinator on. A
-store upgraded from v8 has no rows, so every existing owner gains one, on,
-the first time they list their channels, and their chats already in
-Conversations stay ordinary threads. `projects.setCoordinator` with
-`projectId: default` switches it, under the same Cedar action on the
-caller's own default channel and the same audit. Started by its owner
-(`sessions.create` in the default channel, with that id) it is pinned the
-coordinator's role and job; the same id created by anyone else is an
-ordinary thread. It works in the gateway's workspace and is told it is the
-channel's main agent. Erased, it is replaced by a new id, as a made
-channel's is, and `default_coordinator_replacements` keeps the retired id,
-the new one, the owner and the cause in the same write.
-
-```mermaid
-sequenceDiagram
-    actor Person
-    participant List as Session list
-    participant Gateway
-    participant Store as Channel store
-    Person->>List: opens Conversations
-    List->>Gateway: projects.list
-    Gateway->>Store: default_coordinator(owner)
-    Store-->>Gateway: the owner's row, made on the first read
-    Gateway-->>List: default, coordinatorSessionId, coordinatorOn true
-    List-->>Person: Coordinator first, then the chats already there
-    Person->>List: sends the coordinator's first message
-    List->>Gateway: sessions.create with that id, no channel
-    Gateway->>Store: whose default coordinator is it?
-    Store-->>Gateway: this owner's
-    Gateway-->>List: a coordinator, pinned its job
-```
-
 The stress step `coordinator` makes a channel with it on (its coordinator is
 the list's first row before a word is said, and opens from there; its first
 chat is the coordinator, told its job), switches it off in settings (a new chat there
 is a thread, told no job), on again (the same chat still answers), and makes
-a second channel with it off. It then checks Conversations: its coordinator is
-listed first, told its job once started, and switched off and on in its
-settings keeping the same chat.
+a second channel with it off.
 
 ## Changing where a channel runs
 
@@ -206,8 +169,7 @@ changes. A computer the channel already names is not checked again, so the
 person can still change the other setting after it went away; a new chat
 there is refused as not configured until it is back. Both can change after it is made,
 from the channel's settings dialog (`channel.setPlacement`, Cedar
-`channel.settings` on the channel; the default channel has nothing to change
-and is refused `not_allowed`). A conversation's own placement is still written
+`channel.settings` on the channel). A conversation's own placement is still written
 once, before it exists, and never moves, so a change only says where new
 conversations go:
 

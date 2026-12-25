@@ -369,9 +369,7 @@ impl ConversationService {
                     .filter(|record| record.organization() == &caller.organization_id)
                     .ok_or(ChannelError::Forbidden)?;
                 if let Some(store) = self.channel_store() {
-                    if store.channel_of(id).await?.is_some()
-                        || store.default_coordinator_of(id).await?.is_some()
-                    {
+                    if store.channel_of(id).await?.is_some() {
                         return Err(ChannelError::InvalidInput);
                     }
                 }

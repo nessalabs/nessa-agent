@@ -12,6 +12,7 @@ import {
   type SessionSummary,
 } from "./workspace-index"
 import type { AppViewEntry } from "./app-view"
+import { DEFAULT_CHANNEL_ID, parseQualifiedId } from "./gateway-id"
 import { statusLabels } from "./session-groups"
 import type { TerminalEntry } from "./terminal"
 
@@ -174,6 +175,7 @@ export function switcherRows({
     .sort((a, b) => b.score - a.score)
     .slice(0, sessionMatchCount)
   const channelMatches = channels
+    .filter((channel) => parseQualifiedId(channel.id).rawId !== DEFAULT_CHANNEL_ID)
     .map((channel) => ({ channel, match: fuzzy(trimmed, channel.name) }))
     .filter((entry) => entry.match !== null)
     .sort((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0))

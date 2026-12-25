@@ -427,7 +427,7 @@ describe("ProjectPage terminal tabs and NewTab terminal tile", () => {
     const index = testIndex()
     const conversations = {
       id: "gateway-conversations",
-      name: "Conversations",
+      name: "No project",
       sectionId: "labs",
       private: false,
       topic: "",

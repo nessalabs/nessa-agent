@@ -3,13 +3,11 @@ use nessa_contract_sessions::shapes::{
     Project as WireChannel, ProjectPlace as WirePlace, ProjectTwin as WireTwin,
     ProjectTwinOf as WireTwinOf,
 };
-use nessa_conversation::application::{ChannelListing, DefaultChannel, PlacedChannel};
+use nessa_conversation::application::{ChannelListing, PlacedChannel};
 use nessa_conversation::domain::{Channel, ChannelId, ChannelPlace};
 use nessa_issues::application::{SourceKind, SourceState, SourceView};
 use nessa_product_values::shapes::{ApprovalMode, IssueSourceView, WorkOwner};
 use nessa_session_view::domain::ConversationApprovalMode;
-
-const DEFAULT_NAME: &str = "Conversations";
 
 fn place(place: &ChannelPlace) -> WirePlace {
     WirePlace {
@@ -65,52 +63,20 @@ pub(super) fn made(project: &Channel, at: &ChannelPlace) -> WireChannel {
     }
 }
 
-fn default_one(default: &DefaultChannel, whose: &Owner) -> WireChannel {
-    let coordinator = default.coordinator.as_ref();
-    WireChannel {
-        owner: owner(whose),
-        project_id: ChannelId::DEFAULT.to_owned(),
-        name: DEFAULT_NAME.to_owned(),
-        folder: default.folder.clone(),
-        folder_made: false,
-        agent: None,
-        model: None,
-        approval_mode: ApprovalMode::Ask,
-        notes: String::new(),
-        coordinator_session_id: coordinator
-            .map(|coordinator| coordinator.coordinator_id().to_string()),
-        coordinator_on: coordinator.is_some_and(|coordinator| coordinator.coordinator_on()),
-        created_at_ms: 0,
-        place: place(&default.place),
-        twin_of: None,
-    }
-}
-
-pub(super) fn placed(project: &PlacedChannel, whose: &Owner) -> WireChannel {
-    match project {
-        PlacedChannel::Default(default) => default_one(default, whose),
-        PlacedChannel::Made(project, at) => made(project, at),
-    }
+pub(super) fn placed(placed: &PlacedChannel) -> WireChannel {
+    made(&placed.channel, &placed.place)
 }
 
 pub(super) fn listed(
     listing: &ChannelListing,
     after: Option<&ChannelId>,
-    whose: &Owner,
 ) -> Option<Vec<WireChannel>> {
     let row = |project: &Channel| {
         let at = listing.places.get(project.id());
         made(project, &at.cloned().unwrap_or_default())
     };
     let Some(after) = after else {
-        let default = listing.default.as_ref();
-        return Some(
-            default
-                .map(|default| default_one(default, whose))
-                .into_iter()
-                .chain(listing.channels.iter().map(row))
-                .collect(),
-        );
+        return Some(listing.channels.iter().map(row).collect());
     };
     let at = listing
         .channels

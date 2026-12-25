@@ -234,7 +234,11 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
     const project = Object.hasOwn(workspace.terminals, item.terminalId)
       ? workspace.terminals[item.terminalId]?.channelId
       : undefined
-    if (project === undefined || !workspace.channels.some((each) => each.id === project))
+    if (
+      project === undefined ||
+      isDefaultChannel(project) ||
+      !workspace.channels.some((each) => each.id === project)
+    )
       return null
     return { kind: "terminal", project, terminalId: item.terminalId }
   }
@@ -337,7 +341,14 @@ function forgetGone(before: Root, after: Root): Root {
   let places = after.issues.places
   const workspace = after.workspace
   if (workspace.status === "ready" && workspace.channels !== before.workspace.channels)
-    places = projectsGone(places, new Set(workspace.channels.map((each) => each.id)))
+    places = projectsGone(
+      places,
+      new Set(
+        workspace.channels
+          .map((each) => each.id)
+          .filter((project) => !isDefaultChannel(project)),
+      ),
+    )
   if (workspace.drafts !== before.workspace.drafts) {
     const renamed = movedDrafts(before.workspace, workspace)
     if (renamed.size > 0) places = sessionsRenamed(places, renamed)

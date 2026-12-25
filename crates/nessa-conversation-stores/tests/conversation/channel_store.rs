@@ -385,83 +385,6 @@ async fn a_coordinator_switched_off_keeps_its_chat_and_reads_back_after_a_reopen
 }
 
 #[tokio::test]
-async fn a_default_coordinator_is_made_once_per_owner_and_its_switch_survives_a_reopen() {
-    let directory = tempfile::tempdir().unwrap();
-    let store = store(directory.path());
-    let (organization, owner) = (
-        OrganizationId::new("org").unwrap(),
-        PrincipalId::new("owner").unwrap(),
-    );
-    let first = store
-        .default_coordinator(&organization, &owner)
-        .await
-        .unwrap();
-    assert!(first.coordinator_on());
-    assert_eq!(
-        store
-            .default_coordinator(&organization, &owner)
-            .await
-            .unwrap(),
-        first
-    );
-    let other = store
-        .default_coordinator(&organization, &PrincipalId::new("other").unwrap())
-        .await
-        .unwrap();
-    assert_ne!(other.coordinator_id(), first.coordinator_id());
-    let off = store
-        .set_default_coordinator_on(&organization, &owner, false)
-        .await
-        .unwrap();
-    assert_eq!(off.coordinator_id(), first.coordinator_id());
-    drop(store);
-    let reopened =
-        LocalChannelStore::open(&directory.path().join("conversations/channels.sqlite3")).unwrap();
-    let kept = reopened
-        .default_coordinator(&organization, &owner)
-        .await
-        .unwrap();
-    assert!(!kept.coordinator_on());
-    assert_eq!(kept.coordinator_id(), first.coordinator_id());
-    // Erased, it is replaced; the switch stays as it was.
-    reopened.forget(&first.coordinator_id()).await.unwrap();
-    let next = reopened
-        .default_coordinator(&organization, &owner)
-        .await
-        .unwrap();
-    assert_ne!(next.coordinator_id(), first.coordinator_id());
-    assert!(!next.coordinator_on());
-    assert_eq!(
-        reopened
-            .default_coordinator_of(&first.coordinator_id())
-            .await
-            .unwrap(),
-        None
-    );
-    // The replacement is kept: which one retired, which took its place, for
-    // whom, and why, readable after a reopen.
-    drop(reopened);
-    let check = Connection::open(directory.path().join("conversations/channels.sqlite3")).unwrap();
-    let kept: (String, String, String, String, String) = check
-        .query_row(
-            "SELECT retired, organization_id, owner_id, coordinator, cause FROM default_coordinator_replacements",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
-        )
-        .unwrap();
-    assert_eq!(
-        kept,
-        (
-            first.coordinator_id().to_string(),
-            "org".to_owned(),
-            "owner".to_owned(),
-            next.coordinator_id().to_string(),
-            "coordinator_conversation_erased".to_owned(),
-        )
-    );
-}
-
-#[tokio::test]
 async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(directory.path());
@@ -579,7 +502,7 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
     let twin = |box_id: &PlaceBox, seed| {
         ChannelTwin::new(box_id.clone(), ChannelId::from_random([seed; 10])).unwrap()
     };
-    let channel = ChannelId::default_channel();
+    let channel = ChannelId::from_random([9; 10]);
     {
         let store = store(directory.path());
         assert_eq!(

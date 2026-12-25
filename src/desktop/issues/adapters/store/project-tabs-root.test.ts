@@ -3,6 +3,7 @@ import { loadWorkspace, openSession } from "../../../workspace/adapters/store/co
 import {
   selectFocusedSessionId,
   selectInFront,
+  selectProjects,
 } from "../../../workspace/adapters/store/selectors"
 import { paneIds, paneShowingItem } from "../../../workspace/application/workspace-state"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
@@ -709,7 +710,7 @@ describe("a split stays with its tab when a chat outside projects takes its pane
         ...base.channels,
         {
           id: "gateway-conversations",
-          name: "Conversations",
+          name: "No project",
           sectionId: "starred",
           private: false,
           topic: "",
@@ -765,5 +766,43 @@ describe("a split stays with its tab across a page outside the project", () => {
     const back = store.getState().workspace.panes
     expect(back && paneShowingItem(back, terminalItem(first.id))).toBeDefined()
     expect(paneIds(back)).toContain("b")
+  })
+})
+
+describe("no project is no place of its own", () => {
+  const noProject = "gateway-conversations"
+  const withNoProject = () =>
+    start((base) => ({
+      ...base,
+      channels: [
+        {
+          id: noProject,
+          name: "No project",
+          sectionId: "starred",
+          private: false,
+          topic: "",
+        },
+        ...base.channels,
+      ],
+    }))
+
+  it("NOPROJECT-003: lists only the projects somebody made", async () => {
+    const store = await withNoProject()
+    const listed = selectProjects(store.getState()).map((each) => each.id)
+    expect(listed).not.toContain(noProject)
+    expect(listed).toHaveLength(store.getState().workspace.channels.length - 1)
+  })
+
+  it("NOPROJECT-003: opens a terminal of no project without a project place", async () => {
+    const store = await withNoProject()
+    store.dispatch(showProject("desktop"))
+    const loose = shell(1, noProject, "dev")
+    store.dispatch(workspaceActions.terminalsListed({ terminals: { [loose.id]: loose } }))
+    store.dispatch(workspaceActions.openTerminal({ terminalId: loose.id }))
+    expect(tabsOf(store.getState().issues.places, noProject).tabs).toEqual([])
+    expect(store.getState().issues.places.shown).not.toEqual({
+      kind: "project",
+      project: noProject,
+    })
   })
 })

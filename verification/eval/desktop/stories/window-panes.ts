@@ -264,14 +264,14 @@ export default story(
 
     await page
       .locator(`${SIDEBAR} nav`)
-      .getByText("Conversations", { exact: true })
+      .getByText("No project", { exact: true })
       .first()
       .click()
     await waitFor(
       () => page.locator(`${WORKSPACE}[data-list="open"]`).count(),
       (count) => count === 1,
       abort,
-      "choosing Conversations channel to show session list again",
+      "choosing the chats in no project to show session list again",
     )
     assert.equal(await page.locator(PANE).count(), 1)
 
