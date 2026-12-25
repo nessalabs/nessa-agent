@@ -70,7 +70,7 @@ export default story(
     )
     await page
       .getByRole("article", { name: "The first chat." })
-      .locator("textarea")
+      .locator("[data-composer-field]")
       .click()
     await page.setViewportSize({ width: 1200, height: 900 })
     await button.first().waitFor({ state: "hidden" })

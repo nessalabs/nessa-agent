@@ -33,6 +33,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: terminal-opened-again-has-one-tab
 - **TERM-005**: Keys typed while the window has no connection to the gateway are dropped, whatever else was still waiting for an answer. They never run in the shell after the connection returns.
   Required scenarios: offline-keys
+- **TERM-006**: Keys typed once the connection is back reach the shell, also after keys typed without one were dropped (`src/desktop/workspace/adapters/gateway/terminal-gateway.test.ts`).
 
 ## Plan
 
@@ -53,5 +54,6 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/terminal-open-unavailable-toast.ts`
 - `src/desktop/workspace/ui/terminals/terminal-open-feedback.test.tsx`
 - `verification/eval/desktop/stories/terminal-tab-header-clearance.ts`
+- `src/desktop/workspace/adapters/gateway/terminal-gateway.test.ts` (TERM-006)
 - Lightbox `Terminal/Panes` (`src/desktop/workspace/ui/panes/terminal-pane.states.tsx`):
   the pane and the tab, drawn on the sample window's in-memory terminal.

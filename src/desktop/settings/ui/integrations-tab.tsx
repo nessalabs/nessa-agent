@@ -60,6 +60,7 @@ import {
 } from "./settings-controls"
 import { McpServersContext } from "./settings-wiring"
 import { serverIcons, useMcpServers, type McpServersDispatch } from "./use-mcp-servers"
+import { composing } from "../../ui/composing"
 
 /**
  * Settings › Connections › MCP servers: the gateway's stored MCP servers
@@ -844,9 +845,7 @@ function FormDialog({
   const onArgumentKeyDown = (event: KeyboardEvent, key: number) => {
     // Enter is another argument; Shift+Enter a line break in this one (F11).
     if (event.key !== "Enter" || event.shiftKey || event.altKey) return
-    // An IME's Enter commits its text: Safari says so only by keyCode 229 (M1).
-    const composing = event.nativeEvent.isComposing || event.keyCode === 229
-    if (event.metaKey || event.ctrlKey || composing) return
+    if (event.metaKey || event.ctrlKey || composing(event)) return
     event.preventDefault()
     addArgument(key)
   }

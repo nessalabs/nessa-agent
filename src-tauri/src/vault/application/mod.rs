@@ -45,7 +45,7 @@ impl Command {
     /// The native timeout and blocking-panic tests enforce this distinction.
     pub fn unconfirmed_failure(&self) -> Failure {
         match self.operation {
-            Operation::ChangePassphrase => Failure::VaultChangeNotConfirmed,
+            Operation::ChangePassphrase => Failure::VaultChangeUnconfirmed,
             Operation::ConfirmRecoveryCode => Failure::VaultRecoveryCodeNotConfirmed,
             _ => Failure::VaultUnavailable,
         }
@@ -58,7 +58,7 @@ pub enum Failure {
     VaultUnavailable,
     VaultBusy,
     /// A change may have reached storage; the caller must not replay it.
-    VaultChangeNotConfirmed,
+    VaultChangeUnconfirmed,
     VaultRecoveryCodeNotConfirmed,
     Forbidden,
 }
@@ -67,7 +67,7 @@ pub trait VaultConnection: Send + Sync {
     fn next_request(&self) -> u64;
     /// Preserve the exact gateway receipt when available. For change, an
     /// unavailable error is pre-dispatch only; missing answers after any bytes
-    /// may have been sent return VaultChangeNotConfirmed and retire the child.
+    /// may have been sent return VaultChangeUnconfirmed and retire the child.
     fn command(&self, request: Command, request_id: u64) -> Result<serde_json::Value, Failure>;
     fn interrupt(&self, request_id: u64);
     fn close(&self);

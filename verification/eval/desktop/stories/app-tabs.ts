@@ -188,7 +188,7 @@ export default story(
     await back()
     await press("chat")
     await home.waitFor({ state: "hidden" })
-    await page.locator("article[data-pane-key] textarea").first().waitFor()
+    await page.locator("article[data-pane-key] [data-composer-field]").first().waitFor()
     assert.equal(await tabs.count(), 3)
     await back()
     assert.equal(

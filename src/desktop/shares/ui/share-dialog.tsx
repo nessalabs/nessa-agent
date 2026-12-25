@@ -11,6 +11,7 @@ import {
   MenuSeparator,
 } from "../../ui/menu"
 import { useClock } from "../../../clock"
+import { composing } from "../../ui/composing"
 import { DesktopIcon } from "../../ui/icons"
 import { OwnerMark, ReadFailure, type Shown } from "../../teams"
 import type { SharesGateway } from "../adapters/shares-gateway"
@@ -417,6 +418,7 @@ function Picker({
             setOpen(true)
           }}
           onKeyDown={(event) => {
+            if (composing(event)) return
             if (event.key === "Backspace" && text === "" && picked.length > 0)
               onUnpick(picked[picked.length - 1] as ShareSubject)
             if (event.key === "Enter") {

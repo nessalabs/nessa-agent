@@ -2,13 +2,15 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nessa_browser_contracts::caps::MAX_HISTORY_ENTRIES;
 use nessa_browser_contracts::everyday::{
-    DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, History, HistoryStore,
-    PermissionAnswer, Recorded, SavedDownload, SiteOrigin, SitePermissionStore, SitePrompt,
+    DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, History, HistoryStack,
+    HistoryStore, PermissionAnswer, Recorded, SavedDownload, SiteOrigin, SitePermissionStore,
+    SitePrompt,
 };
 use nessa_browser_contracts::identity::TabId;
 use nessa_browser_contracts::page::PageUrl;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::journal::{Found, Journal, Listed};
@@ -79,8 +81,9 @@ pub struct PermissionWire {
     pub answer: String,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::preview_pane) enum Travel {
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Travel {
     Back,
     Forward,
 }
@@ -282,11 +285,7 @@ impl EverydayStores {
         {
             return SettleOrAsk::Held;
         }
-        match self
-            .permission_map(private)
-            .get(&(origin.clone(), prompt))
-            .copied()
-        {
+        match self.remembered(&origin, prompt, private) {
             Some(PermissionAnswer::Allow) => SettleOrAsk::Settle(Settle::Allow),
             Some(PermissionAnswer::Deny) => SettleOrAsk::Settle(Settle::Deny),
             None => {
@@ -302,6 +301,17 @@ impl EverydayStores {
                 SettleOrAsk::Ask
             }
         }
+    }
+
+    pub(in crate::preview_pane) fn remembered(
+        &self,
+        origin: &SiteOrigin,
+        prompt: SitePrompt,
+        private: bool,
+    ) -> Option<PermissionAnswer> {
+        self.permission_map(private)
+            .get(&(origin.clone(), prompt))
+            .copied()
     }
 
     pub(in crate::preview_pane) fn pending_request(&self, key: &str) -> Option<String> {
@@ -453,6 +463,56 @@ impl EverydayStores {
             self.save();
         }
         Some(page.as_str().to_owned())
+    }
+
+    pub(in crate::preview_pane) fn kept(&self, tab: Option<TabId>, private: bool) -> HistoryStack {
+        tab.and_then(|tab| self.tab_ref(tab, private))
+            .cloned()
+            .unwrap_or_default()
+            .stack()
+    }
+
+    pub(in crate::preview_pane) fn title(&self, url: &PageUrl, private: bool) -> String {
+        self.journal_ref(private)
+            .title(url.as_str())
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    pub(in crate::preview_pane) fn arrived(
+        &mut self,
+        tab: Option<TabId>,
+        private: bool,
+        (mut pages, mut shown): (Vec<PageUrl>, usize),
+        title: &str,
+        visit: Option<u64>,
+    ) -> bool {
+        let Some(page) = pages.get(shown).cloned() else {
+            return false;
+        };
+        let title = clean_title(title);
+        let journal = self.journal_mut(private);
+        let changed = if let Some(at) = visit {
+            journal.visit(page.as_str(), &title, at);
+            true
+        } else {
+            journal.retitle(page.as_str(), &title)
+        };
+        let moved = tab.is_some_and(|tab| {
+            let was = self.kept(Some(tab), private);
+            let left_out = shown.min(pages.len().saturating_sub(MAX_HISTORY_ENTRIES));
+            pages.drain(..left_out);
+            pages.truncate(MAX_HISTORY_ENTRIES);
+            shown -= left_out;
+            let now = History::restore(pages, Some(shown), was.omitted().max(left_out));
+            let moved = now.stack() != was;
+            *self.tab_mut(tab, private) = now;
+            moved
+        });
+        if !private && (changed || moved) {
+            self.save();
+        }
+        changed
     }
 
     pub(in crate::preview_pane) fn arm(

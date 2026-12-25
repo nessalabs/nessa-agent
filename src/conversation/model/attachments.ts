@@ -204,6 +204,7 @@ export const MAX_DRAFT_ATTACHMENTS = 20
 export const MAX_SENT_PREVIEW_BYTES = 64 * 1024 * 1024
 
 /** Message rules, counted over stored references. The gateway enforces the same. */
+export const MAX_SEND_TEXT_BYTES = 8192
 export const MAX_SEND_IMAGES = 10
 // Ten, not twenty: the agent is handed base64, a third larger, in one 16 MiB frame.
 export const MAX_SEND_TOTAL_IMAGE_BYTES = 10 * 1024 * 1024

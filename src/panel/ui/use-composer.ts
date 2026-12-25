@@ -115,7 +115,8 @@ export function useComposer(
     ])
   }
   function pressChip(chip: ChatComposerChip) {
-    if (chip.textValue !== undefined) openPaste(chip.textValue)
+    if (chip.kind === "pasted-text" && chip.textValue !== undefined)
+      openPaste(chip.textValue)
   }
   function pasteAttachment(text: string) {
     composerRef.current?.insertChip({

@@ -13383,6 +13383,7 @@ export const bounds = {
   maxSharePage: 8,
   maxImageBytes: 5242880,
   imageMimeTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
+  maxMessageTextBytes: 8192,
   maxMessageImages: 10,
   maxMessageImageBytes: 10485760,
   maxUploadBytes: 67108864,

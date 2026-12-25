@@ -3,17 +3,20 @@ import { contentText, type MessageContent } from "../model"
 
 export const pastedTextLabel = (text: string) => `Pasted text (${text.length} chars)`
 
-/** Translate UI chip DTOs into application-owned, serializable message parts. */
 export function fromEditor(content: ChatComposerContent): MessageContent {
-  return content.parts.map((part) =>
-    part.type === "text"
-      ? part
-      : {
-          type: "pasted-text",
-          id: part.chip.id,
-          text: part.chip.textValue,
-        },
-  )
+  const parts: MessageContent[number][] = []
+  for (const part of content.parts) {
+    if (part.type === "chip" && part.chip.kind === "pasted-text") {
+      parts.push({ type: "pasted-text", id: part.chip.id, text: part.chip.textValue })
+      continue
+    }
+    const text = part.type === "text" ? part.text : part.chip.textValue
+    const last = parts.at(-1)
+    if (last?.type === "text")
+      parts[parts.length - 1] = { type: "text", text: last.text + text }
+    else parts.push({ type: "text", text })
+  }
+  return parts
 }
 
 /** Restore a draft with the original pasted payloads, not their display labels. */

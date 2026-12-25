@@ -362,6 +362,7 @@ export {
   MAX_IMAGE_ATTACHMENT_BYTES,
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_IMAGES,
+  MAX_MESSAGE_TEXT_BYTES,
 } from "./protocol/attachment-validate.js"
 export {
   AgentLaunchSource,

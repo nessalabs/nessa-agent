@@ -118,6 +118,35 @@ it("sends on a press of Return, and nothing on its repeats", async () => {
   await act(async () => root.unmount())
 })
 
+it("[COMPPILL-003|unit|word-confirmed] does not send on the Return that confirms an input method's word", async () => {
+  const sent: string[] = []
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <Composer
+        page={false}
+        onSend={(text) => sent.push(text)}
+        text="日本"
+        onTextChange={() => {}}
+        model={undefined}
+        models={listedModels()}
+      />,
+    ),
+  )
+  const field = host.querySelector("textarea")
+  const press = (keyCode: number) =>
+    act(async () => {
+      field?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", keyCode, bubbles: true }),
+      )
+    })
+  await press(229)
+  expect(sent).toEqual([])
+  await press(13)
+  expect(sent).toEqual(["日本"])
+  await act(async () => root.unmount())
+})
+
 it("offers a paste of images to its owner, shows each as a tile it can take off, and sends images alone", async () => {
   const pasted: File[][] = []
   const removed: string[] = []
@@ -318,6 +347,36 @@ it("shows Stop in place of Send while given one, and holds it while a stop is as
   expect(stops).toBe(1)
   await render(true)
   expect(button()?.disabled).toBe(true)
+  await act(async () => root.unmount())
+})
+
+it("[SENDFAIL-003|unit|too-long-kept] says on Stop why the draft cannot be sent, and Return leaves it", async () => {
+  const sent: string[] = []
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <Composer
+        page={false}
+        onSend={(text) => sent.push(text)}
+        unsendable={{ tone: "warning", text: "Too long" }}
+        onStop={{ stop: () => {} }}
+        text="ship it"
+        onTextChange={() => {}}
+        model={undefined}
+        models={listedModels()}
+      />,
+    ),
+  )
+  const stop = host.querySelector<HTMLButtonElement>("[aria-label='Stop']")
+  expect(stop?.disabled).toBe(false)
+  expect(stop?.dataset.tooltip).toBe("Too long")
+  expect(stop?.dataset.attention).toBe("warning")
+  await act(async () => {
+    host
+      .querySelector("textarea")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  expect(sent).toEqual([])
   await act(async () => root.unmount())
 })
 

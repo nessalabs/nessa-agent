@@ -161,7 +161,7 @@ export const stripTabs = (page: Page): Promise<readonly string[]> =>
     .locator('.project-tabs [role="tab"]')
     .evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("data-tab") ?? ""))
 
-const emit = (page: Page, event: string, payload: unknown): Promise<void> =>
+export const emit = (page: Page, event: string, payload: unknown): Promise<void> =>
   page.evaluate(
     ([name, data]) => {
       const host = window as unknown as {

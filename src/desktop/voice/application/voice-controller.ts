@@ -8,6 +8,7 @@ import { transcriptLinesKept, type VoicePhase } from "../model/phase"
 import { tidy } from "../model/tidy"
 import {
   TransportRefused,
+  VoiceCallUnknown,
   VoiceStartRefused,
   type VoiceFix,
   type AgentReply,
@@ -26,7 +27,9 @@ export const TRANSCRIPT_WAIT_MS = 5_000
 export const MAX_REPLY_CHARS = 8_000
 export const RECAP_LINES = 24
 export const RECAP_LINE_CHARS = 600
+export const CALL_LEASE_MS = 30_000
 export const CALL_LEASE_RENEW_MS = 10_000
+export const CALL_LEASE_RETRY_MS = 2_000
 export const RESUMED =
   "The person paused this call and has now resumed it. Carry on from where it was; do not greet them again. What was said in the call before the pause:"
 
@@ -101,6 +104,7 @@ interface Call {
   readonly decisions: VoiceDecisionsSession | null
   grantId: string | null
   leaseTimer: unknown
+  leaseEnd: unknown
   awaitingReadBack: string | null
   readonly readBack: Set<string>
   reading: number
@@ -221,6 +225,7 @@ export class VoiceController {
       decisions,
       grantId: null,
       leaseTimer: null,
+      leaseEnd: null,
       awaitingReadBack: null,
       readBack: new Set(),
       reading: 0,
@@ -325,7 +330,7 @@ export class VoiceController {
     }
     call.grantId = grant.grantId ?? null
     if (call.decisions && call.grantId) {
-      this.scheduleLeaseRenewal(call, attempt, call.grantId)
+      this.leaseHeld(call, call.grantId)
     }
     let connection: RealtimeConnection
     try {
@@ -396,56 +401,62 @@ export class VoiceController {
     return "started"
   }
 
-  private scheduleLeaseRenewal(call: Call, attempt: number, grantId: string): void {
-    if (call.leaseTimer !== null) {
-      call.timers.delete(call.leaseTimer)
-      this.dependencies.timers.clearTimeout(call.leaseTimer)
-      call.leaseTimer = null
-    }
-    const handle = this.dependencies.timers.setTimeout(() => {
-      call.timers.delete(handle)
-      call.leaseTimer = null
-      if (
-        !this.current(call) ||
-        call.attempt !== attempt ||
-        call.paused ||
-        call.grantId !== grantId
-      )
-        return
+  private holdsLease(call: Call, grantId: string): boolean {
+    return this.current(call) && call.grantId === grantId
+  }
+
+  private leaseHeld(call: Call, grantId: string): void {
+    this.cancel(call, call.leaseEnd)
+    call.leaseEnd = this.after(call, CALL_LEASE_MS, () => {
+      if (this.holdsLease(call, grantId)) this.leaseLost(call)
+    })
+    this.scheduleLeaseRenewal(call, grantId, CALL_LEASE_RENEW_MS)
+  }
+
+  private leaseLost(call: Call): void {
+    this.release(call)
+    this.call = null
+    this.set({
+      ...idle,
+      phase: "dropped",
+      notice: "The call timed out.",
+      sessionId: call.sessionId,
+      decisionsCall: call.decisions !== null,
+    })
+  }
+
+  private scheduleLeaseRenewal(call: Call, grantId: string, wait: number): void {
+    this.cancel(call, call.leaseTimer)
+    call.leaseTimer = this.after(call, wait, () => {
+      if (!this.holdsLease(call, grantId)) return
       void this.dependencies.gateway.renewCall(grantId).then(
         () => {
-          if (
-            this.current(call) &&
-            call.attempt === attempt &&
-            !call.paused &&
-            call.grantId === grantId
-          ) {
-            this.scheduleLeaseRenewal(call, attempt, grantId)
-          }
+          if (this.holdsLease(call, grantId)) this.leaseHeld(call, grantId)
         },
-        () => {
-          if (
-            !this.current(call) ||
-            call.attempt !== attempt ||
-            call.paused ||
-            call.grantId !== grantId
-          )
-            return
-          call.grantId = null
-          this.release(call)
-          this.call = null
-          this.set({
-            ...idle,
-            phase: "dropped",
-            notice: "The call timed out.",
-            sessionId: call.sessionId,
-            decisionsCall: call.decisions !== null,
-          })
+        (error: unknown) => {
+          if (!this.holdsLease(call, grantId)) return
+          if (error instanceof VoiceCallUnknown) {
+            call.grantId = null
+            this.leaseLost(call)
+          } else this.scheduleLeaseRenewal(call, grantId, CALL_LEASE_RETRY_MS)
         },
       )
-    }, CALL_LEASE_RENEW_MS)
-    call.leaseTimer = handle
+    })
+  }
+
+  private after(call: Call, ms: number, run: () => void): unknown {
+    const handle = this.dependencies.timers.setTimeout(() => {
+      call.timers.delete(handle)
+      run()
+    }, ms)
     call.timers.add(handle)
+    return handle
+  }
+
+  private cancel(call: Call, handle: unknown): void {
+    if (handle === null) return
+    call.timers.delete(handle)
+    this.dependencies.timers.clearTimeout(handle)
   }
 
   private scheduleHearingCheck(call: Call): void {
@@ -559,6 +570,7 @@ export class VoiceController {
       void this.dependencies.gateway.endCall(grantId).catch(() => {})
     }
     call.leaseTimer = null
+    call.leaseEnd = null
     for (const handle of call.timers) this.dependencies.timers.clearTimeout(handle)
     call.timers.clear()
     for (const wake of call.waiters) wake()

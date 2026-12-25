@@ -117,10 +117,10 @@ export default story(
       assert.deepEqual(shown.code, ["code keeps", "its lines"])
 
       await artifact.locator('[data-artifact-action="edit"]').click()
-      await artifact.locator('[contenteditable="true"]').waitFor()
+      await artifact.locator('[data-slate-editor][contenteditable="true"]').waitFor()
       await artifact.locator('[data-artifact-action="edit"]').click()
       await waitFor(
-        () => artifact.locator('[contenteditable="true"]').count(),
+        () => artifact.locator('[data-slate-editor][contenteditable="true"]').count(),
         (n) => n === 0,
         abort,
         "Done to leave editing",
