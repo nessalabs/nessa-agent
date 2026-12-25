@@ -101,18 +101,21 @@ function MarkdownLink({
   )
 }
 
-const offlineMarkdown = { a: MarkdownLink, img: MarkdownImage }
+export const agentMarkdownElements = { a: MarkdownLink, img: MarkdownImage }
 
 export function AgentMarkdown({ components, ...props }: ReplyMarkdownProps) {
   const drawn = React.useMemo<ReplyMarkdownComponents>(
-    () => ({ ...offlineMarkdown, ...components }),
+    () => ({ ...agentMarkdownElements, ...components }),
     [components],
   )
   return <ReplyMarkdown {...props} components={drawn} />
 }
 
 export function AgentMessageMarkdown({ components, ...props }: MessageMarkdownProps) {
-  const drawn = React.useMemo(() => ({ ...offlineMarkdown, ...components }), [components])
+  const drawn = React.useMemo(
+    () => ({ ...agentMarkdownElements, ...components }),
+    [components],
+  )
   return <MessageMarkdown {...props} components={drawn} />
 }
 
@@ -122,5 +125,7 @@ export const agentDocumentImage: NonNullable<DocumentEditorProps["renderImage"]>
 }) => <MarkdownImage src={src} alt={alt} />
 
 export const agentFileRenderers: FilePreviewRendererMap = {
-  markdown: (props) => <FilePreviewMarkdown {...props} components={offlineMarkdown} />,
+  markdown: (props) => (
+    <FilePreviewMarkdown {...props} components={agentMarkdownElements} />
+  ),
 }

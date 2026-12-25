@@ -32,6 +32,11 @@ const markdownSeam = [
   },
   {
     selector:
+      "JSXOpeningElement[name.name='FileBrowser']:not(:has(> JSXAttribute[name.name='renderers']))",
+    message: `Give FileBrowser renderers whose markdown draws with agentMarkdownElements: ${drawnByAgentMarkdown}`,
+  },
+  {
+    selector:
       "JSXOpeningElement[name.name='DocumentEditor']:not(:has(> JSXAttribute[name.name='renderImage']))",
     message: `Give DocumentEditor renderImage={agentDocumentImage}: ${drawnByAgentMarkdown}`,
   },

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Blob as NodeBlob } from "node:buffer"
+import { Blob as NodeBlob, File as NodeFile } from "node:buffer"
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -20,6 +20,8 @@ import { ArtifactDocument } from "../artifacts/artifact-document"
 import { versionOfFile } from "../artifacts/use-artifact"
 import type { FilePart } from "../../model/transcript"
 import { ArtifactMerge } from "../artifacts/artifact-merge-view"
+import { ChatOutputs } from "../chat-views/chat-outputs"
+import { publishedKeys } from "../chrome/chat-context"
 import { DecisionDoc } from "../decisions/decision-doc"
 import { OutputWindow } from "../output-window/output-window"
 import { AgentProse } from "./rich-text"
@@ -50,6 +52,7 @@ beforeAll(() => preloadReplyMarkdown())
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   vi.stubGlobal("Blob", NodeBlob)
+  vi.stubGlobal("File", NodeFile)
   URL.createObjectURL = () => "blob:file"
   URL.revokeObjectURL = () => {}
   host = document.createElement("div")
@@ -126,6 +129,42 @@ const artifact = (text: string) => (
   </Provider>
 )
 
+const outputFile = { ...planFile, name: "notes.mdx", mimeType: "" } as FilePart
+const outputKey = publishedKeys([outputFile])[0]?.key ?? ""
+
+const outputsStore = () => {
+  const store = artifactStore()
+  const held = store.getState()
+  const transcripts = { a: { published: [outputFile], publishedTotal: 1 } }
+  const state = {
+    ...held,
+    workspace: { ...held.workspace, transcripts },
+  } as unknown as typeof held
+  return { ...store, getState: () => state }
+}
+
+const outputs = (text: string) => (
+  <Provider store={outputsStore()}>
+    <HeldFilesProvider
+      read={async () => new Blob([text])}
+      save={async () => "saved" as never}
+    >
+      <ChatOutputs
+        sessionId="a"
+        tabs={{ open: [outputKey], active: outputKey }}
+        choices={firstArtifactChoices}
+        frame={{
+          onClose: () => {},
+          sidebarHidden: false,
+          onSidebarHiddenChange: () => {},
+          sideChat: undefined,
+          container: host,
+        }}
+      />
+    </HeldFilesProvider>
+  </Provider>
+)
+
 const hosts: Record<string, { images: number; node: () => ReactNode }> = {
   "a chat reply": { images: 1, node: () => <AgentProse text={said} /> },
   "a task": {
@@ -148,6 +187,7 @@ const hosts: Record<string, { images: number; node: () => ReactNode }> = {
     node: () =>
       artifact(`Read [the site](https://named.example/a)\n\n![Plan](${picture})\n`),
   },
+  "a chat's outputs": { images: 1, node: () => outputs(said) },
   "a file's own window": {
     images: 1,
     node: () => (

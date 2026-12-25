@@ -45,6 +45,7 @@ export {
   AgentMessageMarkdown,
   agentDocumentImage,
   agentFileRenderers,
+  agentMarkdownElements,
 } from "./ui/agent-markdown"
 export { UsageLimitCard } from "./ui/usage-limit-card"
 // A decision an agent asked the person: the panel's and the desktop window's card.
