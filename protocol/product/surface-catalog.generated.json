@@ -2973,6 +2973,13 @@
       "destructive": true
     },
     {
+      "name": "workflows.runScript",
+      "params": "WorkflowsRunScriptParams",
+      "grant": "workflows.change",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "workflowRuns.list",
       "params": "WorkflowRunsListParams",
       "grant": "workflows.read",

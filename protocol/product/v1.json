@@ -33006,6 +33006,63 @@
         "steps"
       ]
     },
+    "WorkflowsRunScriptParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Run one script on given values as a step would, and keep nothing (workflows.runScript).",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The script: one JavaScript function of { start, steps, now }."
+        },
+        "startJson": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "What the run would have started with, as JSON text. Null when left out."
+        },
+        "stepsJson": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "x-utf8MaxBytes": 65536,
+          "description": "What the steps before it would have given, as JSON text: an object by step id. Empty when left out."
+        },
+        "decides": {
+          "type": "boolean",
+          "description": "Whether it is the script of an if, which must give true or false."
+        }
+      },
+      "required": ["code"]
+    },
+    "WorkflowsRunScriptResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a tried script gave, or why it failed. One of json and failure is there.",
+      "properties": {
+        "json": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "What it gave, as JSON text."
+        },
+        "failure": {
+          "$ref": "#/$defs/WorkflowStepFailure",
+          "description": "Why it failed."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "What the script said about the failure."
+        }
+      },
+      "required": []
+    },
     "WorkflowRunsGetStepParams": {
       "type": "object",
       "additionalProperties": false,

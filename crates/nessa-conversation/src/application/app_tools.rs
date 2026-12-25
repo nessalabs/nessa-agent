@@ -10,6 +10,9 @@ pub const WRITE_RECORD_TOOL: &str = "records.write";
 pub const READ_MACHINES_TOOL: &str = "machines.read";
 pub const USE_MACHINES_TOOL: &str = "machines.use";
 
+pub const READ_WORKFLOWS_TOOL: &str = "workflows.read";
+pub const CHANGE_WORKFLOWS_TOOL: &str = "workflows.change";
+
 pub(crate) fn is_app_tool(tool: &str) -> bool {
     [
         LIST_RECORDS_TOOL,
@@ -17,6 +20,8 @@ pub(crate) fn is_app_tool(tool: &str) -> bool {
         WRITE_RECORD_TOOL,
         READ_MACHINES_TOOL,
         USE_MACHINES_TOOL,
+        READ_WORKFLOWS_TOOL,
+        CHANGE_WORKFLOWS_TOOL,
     ]
     .contains(&tool)
 }

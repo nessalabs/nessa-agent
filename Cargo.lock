@@ -5579,6 +5579,7 @@ dependencies = [
  "nessa-vault",
  "nessa-workflows",
  "nessa-workflows-keel",
+ "regex",
  "ring",
  "rusqlite",
  "serde",

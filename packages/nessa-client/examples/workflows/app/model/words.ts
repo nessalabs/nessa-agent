@@ -9,6 +9,7 @@ import type {
 
 import { stepOf } from "./form"
 import { inOrder } from "./map"
+import type { Writing } from "./writing"
 
 export interface Part {
   readonly text: string
@@ -244,6 +245,19 @@ export function runWords(run: Pick<WorkflowRunSummary, "standing">): string {
   return standings[run.standing]
 }
 
+const writings: Readonly<Record<Writing["standing"], string>> = {
+  asking: "Asking an agent",
+  writing: "An agent is writing this. The steps appear as it saves them.",
+  waiting: "The agent needs you in its chat.",
+  done: "The agent is done.",
+  stopped: "The agent stopped before it was done.",
+  earlier: "An agent worked on this before.",
+}
+
+export function writingWords({ standing, said }: Writing): string {
+  return said || writings[standing]
+}
+
 const refusals: Readonly<Record<string, string>> = {
   not_allowed: "Workflows isn't allowed to do this. Turn it on in Settings › Plugins.",
   workflow_not_found: "This workflow was deleted.",
@@ -260,6 +274,7 @@ const refusals: Readonly<Record<string, string>> = {
   workflow_not_asked: "It isn't your turn yet.",
   workflow_answered: "This was already answered.",
   revision_moved: "This was changed in another window. You now see the newest.",
+  message_too_long: "That is too long for one message. Make it shorter.",
   unavailable: "Nessa isn't ready. Try again.",
 }
 

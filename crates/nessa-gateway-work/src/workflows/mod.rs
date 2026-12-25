@@ -1,8 +1,9 @@
 mod agents;
 mod form;
 mod told;
+mod tools;
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc, time::UNIX_EPOCH};
 
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
@@ -10,26 +11,31 @@ use nessa_contract_work::methods::{
     WorkflowRunsGetStep, WorkflowRunsGetStepError, WorkflowRunsList, WorkflowRunsListError,
     WorkflowRunsRetry, WorkflowRunsRetryError, WorkflowRunsStart, WorkflowRunsStartError,
     WorkflowRunsStop, WorkflowRunsStopError, WorkflowsDelete, WorkflowsDeleteError, WorkflowsGet,
-    WorkflowsGetError, WorkflowsList, WorkflowsListError, WorkflowsSave, WorkflowsSaveError,
+    WorkflowsGetError, WorkflowsList, WorkflowsListError, WorkflowsRunScript,
+    WorkflowsRunScriptError, WorkflowsSave, WorkflowsSaveError,
 };
 use nessa_contract_work::shapes::{
     WorkflowRun, WorkflowRunChangeParams, WorkflowRunParams, WorkflowRunSummary,
     WorkflowRunsAnswerParams, WorkflowRunsGetStepParams, WorkflowRunsGetStepResult,
     WorkflowRunsListParams, WorkflowRunsListResult, WorkflowRunsStartParams, WorkflowsDeleteParams,
-    WorkflowsGetParams, WorkflowsGetResult, WorkflowsListResult, WorkflowsSaveParams,
-    WorkflowsSaveResult,
+    WorkflowsGetParams, WorkflowsGetResult, WorkflowsListResult, WorkflowsRunScriptParams,
+    WorkflowsRunScriptResult, WorkflowsSaveParams, WorkflowsSaveResult,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::shapes::EmptyResult;
 use nessa_product_values::{NoParams, SharedRefusal};
+use nessa_timer::clock;
 use nessa_workflows::{
     application::{
-        AnswerProblem, Asker, ChangeProblem, NewRun, RunLook, RunProblem, StepStanding, Workflows,
+        AnswerProblem, Asker, ChangeProblem, Given, NewRun, RunLook, RunProblem, ScriptWork,
+        StepStanding, Workflows,
     },
     domain::{gaps::gaps, workflow::StepId, By, Owner, RunId, WorkflowId},
 };
+use serde_json::Value;
 
 pub use agents::ServiceAgents;
+pub use tools::WorkflowTools;
 
 pub struct WorkflowsArea {
     pub workflows: Option<Arc<Workflows>>,
@@ -43,6 +49,7 @@ impl WorkflowsArea {
             .on::<WorkflowsGet, _>(&area)
             .on::<WorkflowsSave, _>(&area)
             .on::<WorkflowsDelete, _>(&area)
+            .on::<WorkflowsRunScript, _>(&area)
             .on::<WorkflowRunsList, _>(&area)
             .on::<WorkflowRunsGet, _>(&area)
             .on::<WorkflowRunsGetStep, _>(&area)
@@ -78,6 +85,14 @@ impl WorkflowsArea {
         let by = By { who, request };
         Ok((workflows, Asker { owner, by }))
     }
+}
+
+fn tried_on(code: String, start: Value, steps: BTreeMap<String, Value>) -> ScriptWork {
+    let now = clock::wall_now().duration_since(UNIX_EPOCH);
+    let now = now.unwrap_or_default().as_millis();
+    let now = u64::try_from(now).unwrap_or(u64::MAX);
+    let given = Given { start, steps, now };
+    ScriptWork { code, given }
 }
 
 fn malformed<E>() -> Refused<E> {
@@ -204,6 +219,28 @@ impl Handle<WorkflowsDelete> for WorkflowsArea {
             other => unavailable(&other),
         })?;
         Ok(EmptyResult {})
+    }
+}
+
+#[async_trait]
+impl Handle<WorkflowsRunScript> for WorkflowsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: WorkflowsRunScriptParams,
+    ) -> Result<WorkflowsRunScriptResult, Refused<WorkflowsRunScriptError>> {
+        let (workflows, _) = self.open(caller).map_err(Refused::Shared)?;
+        let start = params.start_json.as_deref().map(serde_json::from_str);
+        let start = start.transpose().map_err(|_| malformed())?;
+        let steps = params.steps_json.as_deref().map(serde_json::from_str);
+        let steps = steps.transpose().map_err(|_| malformed())?;
+        let work = tried_on(
+            params.code,
+            start.unwrap_or_default(),
+            steps.unwrap_or_default(),
+        );
+        let decides = params.decides.unwrap_or_default();
+        Ok(told::script(workflows.run_script(work, decides).await))
     }
 }
 

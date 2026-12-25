@@ -58,6 +58,7 @@ const icons = {
   stop: '<circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   minus: '<path d="M5 12h14"/>',
+  send: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 } as const
 
