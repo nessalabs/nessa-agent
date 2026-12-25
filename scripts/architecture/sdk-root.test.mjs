@@ -66,3 +66,16 @@ test("[EMBED-020|test|not-offered] the crates behind the front, tests and a miss
   assert.deepEqual(failures(hidden, "crates/nessa-gateway/tests/agents.rs"), [])
   assert.equal(sdkRootFailures([[CALLER, hidden]]).length, 1)
 })
+
+test("[EMBED-012|test|server-names] nessa-server names nessa-sdk and none of the crates behind it", () => {
+  const server = "crates/nessa-server/src/composition/conversation.rs"
+  assert.deepEqual(failures("use nessa_sdk::sessions::SessionId;", server), [])
+  assert.match(
+    failures("use nessa_agent_domain::agent_execution::sessions::SessionId;", server)[0],
+    /conversation\.rs: uses nessa_agent_domain::\S+; nessa-server names it through nessa_sdk/,
+  )
+  assert.deepEqual(
+    failures("use nessa_agent_domain::runner;", "crates/nessa-server/tests/runner.rs"),
+    [],
+  )
+})

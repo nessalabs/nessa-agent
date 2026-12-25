@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
+use nessa_sdk::executions::AdmissionNotice;
 use nessa_contract_sessions::methods::names;
 use nessa_contract_sessions::shapes::{
     SessionObserveCursor, SessionView, SessionsGetWebhookCursorResult, SessionsListAllResult,

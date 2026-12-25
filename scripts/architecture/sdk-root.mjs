@@ -15,6 +15,7 @@ const publicUses = (text) =>
     BEHIND,
   )
 
+const FRONT_USER = "nessa-server"
 const ENGINE = /^nessa_agent_engine::(.+)::\*$/
 
 function offeredBy(root, files) {
@@ -45,6 +46,10 @@ export function sdkRootFailures(files) {
     const crate = path.split("/")[1]
     if (!isRustProduct(path) || SDK_CRATES.includes(crate)) return []
     const named = new Set(rustPaths(withoutRustCommentsAndStrings(text), BEHIND))
+    if (crate === FRONT_USER)
+      return [...named].map(
+        (name) => `${path}: uses ${name}; ${FRONT_USER} names it through nessa_sdk`,
+      )
     return [...named]
       .filter((name) => !isOffered(name, offered))
       .map(
