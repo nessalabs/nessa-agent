@@ -16,6 +16,7 @@ import { isMac } from "../../adapters/platform"
 import { useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { lastInputWasKey } from "../../adapters/last-input"
 import { keysReach } from "../../workspace/ui/keys-in-front"
 import {
   useWorkspaceDispatch,
@@ -209,7 +210,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const appHome = front === null && homeOf(project) === "app"
   const chatShown = front?.kind === "artifact" && front.chat.shown
   useEffect(() => {
-    if (!library) return
+    if (!library || !lastInputWasKey()) return
     const frame = requestAnimationFrame(() => {
       const focused = document.activeElement
       if (focused && focused !== document.body && !focused.closest("[hidden]")) return
