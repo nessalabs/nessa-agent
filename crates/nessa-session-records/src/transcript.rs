@@ -1298,6 +1298,7 @@ mod tests {
             scheduling: Vec::new(),
             cancellation: None,
             local_cancellation: None,
+            stop_asked: None,
             provider_report: None,
             result: None,
             local_outcome: None,
@@ -1732,6 +1733,7 @@ mod tests {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         };
@@ -3229,6 +3231,13 @@ mod tests {
                 execution_id: ExecutionId::new("cancel").unwrap(),
                 event: InvocationCancellationEvent {
                     cause: SchedulingCause::SessionClosed,
+                    actor: Some(actor.clone()),
+                },
+            },
+            SessionChange::StopAsked {
+                execution_id: ExecutionId::new("asked").unwrap(),
+                event: InvocationCancellationEvent {
+                    cause: SchedulingCause::TurnStopped,
                     actor: Some(actor.clone()),
                 },
             },

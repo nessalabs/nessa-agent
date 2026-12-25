@@ -2,7 +2,7 @@
 id: sdk-turn-goes-on
 title: One message through every run of its turn
 kind: statechart
-status: proposed
+status: implemented
 parent: sdk
 summary: A turn that was cut goes on in a new run. Its message keeps one id, and
   that id stops it, reads it and says how it ended, whichever run is the newest.
@@ -10,7 +10,9 @@ sources:
   - docs/state/tla/services/sdk/TurnGoesOn.tla
   - design/features/agents/agent-api.md
   - crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/recovery.rs
   - crates/nessa-agent-engine/src/agent_execution/agents/stopping.rs
+  - crates/nessa-agent-engine/src/handles/recovery.rs
   - crates/nessa-agent-engine/src/handles/turn.rs
 diagramLinks: {}
 model:
@@ -18,7 +20,7 @@ model:
   config: tla/services/sdk/TurnGoesOn.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-24T05:03:33.879Z
+  date: 2026-12-24T21:52:42.070Z
   config: tla/services/sdk/TurnGoesOn.cfg
   modelDigest: a132b05be32ca7b5e1bcbf3ca0a87152c47f26f8d7e384d25f33171a192d089d
   states: 1501
@@ -98,7 +100,10 @@ holds when the process dies right after. The agent program is told before that s
 nothing runs on while the store is slow. When the save fails the stop says `Unrecorded`:
 the run ends, but after a crash the message may be owed.
 
-**Two people stop at once.** Both are told ok, and the record names the first.
+**Two people stop at once.** The record names the first. The second is told ok while the
+run goes on ending or its stop declines the message too, and `Ended` when the first has
+already ended it. An agent program that has just ended the turn can refuse the second stop;
+that says `Undelivered`, and asking again says `Ended`.
 
 A result is `Ok` only when the message is over for good. A run that a close for a restart
 cut ends as `TurnError::Closed`, with `owed()` true.
@@ -171,9 +176,7 @@ These are held by engine tests, named in the rules of the plan:
 A save that never answers keeps its caller waiting, as everywhere in the engine. A stop
 and a new `Turn` are followed in separate walks: to each, the other is one more way for the
 run to end. How a stop reaches one run is in [Stop one turn](turn-stop.md); here it holds
-at once. That page describes the code of today: a stop of a turn that is just ending says
-"ended", and a stop of a running turn is saved only with its ending. Both change with
-`agent.turn(id)`. The engine allows three resumes, so four runs. The model has two, because
+at once. The engine allows three resumes, so four runs. The model has two, because
 each next run begins the same way; it was also run once with three.
 
 A steer that joined a running turn has no run of its own: its id finds the turn it joined,

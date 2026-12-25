@@ -345,6 +345,7 @@ async fn finalized_provider_and_local_recipes_survive_storage_reload_exactly() {
                 scheduling: Vec::new(),
                 cancellation: None,
                 provider_report: Some(report.clone()),
+                stop_asked: None,
                 local_cancellation: local.then_some(InvocationCancellationEvent {
                     cause: SchedulingCause::SessionClosed,
                     actor: Some(actor),

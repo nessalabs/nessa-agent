@@ -18,7 +18,11 @@ use nessa_agent_domain::agent_execution::{
 
 fn seen(update: ExecutionUpdate) -> Option<TurnEvent> {
     let turn = ExecutionId::new("turn").unwrap();
-    TurnEvent::of(Fed::Event(Box::new(ExecutionEvent::new(turn, update))))
+    let message = ExecutionId::new("message").unwrap();
+    TurnEvent::of(
+        Fed::Event(Box::new(ExecutionEvent::new(turn, update))),
+        &message,
+    )
 }
 
 fn tool() -> ToolCallUpdate {
@@ -88,18 +92,23 @@ fn spec_embed_009_every_update_has_its_event() {
         seen(ExecutionUpdate::Plan(plan)),
         Some(TurnEvent::Plan(plan))
     );
-    assert_eq!(TurnEvent::of(Fed::Gap), Some(TurnEvent::Skipped));
+    let message = ExecutionId::new("message").unwrap();
+    assert_eq!(TurnEvent::of(Fed::Gap, &message), Some(TurnEvent::Skipped));
     let outcome = ExecutionOutcome::Completed;
     assert_eq!(seen(ExecutionUpdate::Finished(outcome)), None);
 }
 
 #[test]
 fn spec_embed_009_a_review_that_ends_by_itself_is_told_as_closed() {
-    let permission = ReviewId::of_permission(&PermissionId::new("review").unwrap());
-    let question = ReviewId::of_question(&QuestionId::new("review").unwrap());
+    let run = ExecutionId::new("turn").unwrap();
+    let id = PermissionId::new("review").unwrap();
+    let permission = ReviewId::of_permission(&run, &id);
+    let question = ReviewId::of_question(&run, &QuestionId::new("review").unwrap());
+    let next = ExecutionId::new("next").unwrap();
+    assert_ne!(permission, ReviewId::of_permission(&next, &id));
     assert_ne!(permission, question);
-    assert_eq!(permission.to_string(), "permission:review");
-    assert_eq!(question.to_string(), "question:review");
+    assert_eq!(permission.to_string(), "permission:4:turn:review");
+    assert_eq!(question.to_string(), "question:4:turn:review");
     assert_eq!(
         seen(ExecutionUpdate::PermissionCancelled(withdrawn())),
         Some(TurnEvent::ReviewClosed(permission))

@@ -1286,8 +1286,7 @@ async fn a_parent_hears_how_a_thread_ended_though_the_process_died_first() {
     second.shutdown().await.unwrap();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_parent_hears_that_a_closed_thread_ended_once_a_start_ends_it() {
+async fn closed_as_the_process_died(opened: bool) {
     let durable = Durable::new();
     let died = Arc::new(AtomicBool::new(false));
     let first = durable.start_on(
@@ -1313,13 +1312,26 @@ async fn a_parent_hears_that_a_closed_thread_ended_once_a_start_ends_it() {
     durable.marks.mark(&child).await.unwrap();
 
     let second = durable.start();
-    second.read(child.clone(), caller("read")).await.unwrap();
     let _reports = waited_on_by_a_parent(&second, &child).await;
     not_reported_yet(&durable).await;
 
-    second.resume_unfinished().await.unwrap();
+    if opened {
+        second.read(child, caller("read")).await.unwrap();
+    } else {
+        second.resume_unfinished().await.unwrap();
+    }
     reported(&durable, ": cancelled.").await;
     second.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_parent_hears_that_a_closed_thread_ended_once_it_is_opened() {
+    closed_as_the_process_died(true).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_parent_hears_that_a_closed_thread_ended_once_a_start_ends_it() {
+    closed_as_the_process_died(false).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -655,6 +655,7 @@ fn failed_then_not_resumed(
         cancellation: None,
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: None,
         result,
     }

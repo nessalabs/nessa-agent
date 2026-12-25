@@ -12,19 +12,18 @@ use std::{error::Error, fmt};
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StopError {
-    /// It has ended, or is just ending. Its result says how, and whether the session
-    /// still owes it.
+    /// The message is over for good. Its result says how it ended.
     Ended,
-    /// The agent is closing, or stopped after a failure, and the turn ends with it.
-    /// This stop changed nothing: after a
-    /// [`Close::ForRestart`](crate::handles::Close::ForRestart) the session still
-    /// owes the turn.
+    /// The agent is closed or closing, or stopped after a failure. This stop changed
+    /// nothing: the session may still owe the message, and
+    /// [`Recovery`](crate::handles::Recovery) of the next agent on it can decline it.
     Closed,
     /// The agent has it and cannot stop one turn. Closing the agent ends it.
     Unsupported,
     /// The agent has it, and may not have been told to stop.
     Undelivered(Aftermath),
-    /// It was taken out of the queue, and a record of that is missing.
+    /// It is stopped here, and a record of that is missing. After a crash the session
+    /// may still owe the message.
     Unrecorded(EvidenceFault),
 }
 
@@ -42,13 +41,15 @@ impl fmt::Display for StopError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Ended => f.write_str("the turn has ended already"),
-            Self::Closed => f.write_str("the turn ends with the agent, which is closing"),
+            Self::Closed => {
+                f.write_str("the agent is closed or closing, and the turn was not stopped")
+            }
             Self::Unsupported => f.write_str("this agent cannot stop a single turn"),
             Self::Undelivered(because) => {
                 write!(f, "the agent may not have been told to stop{because}")
             }
             Self::Unrecorded(missing) => {
-                write!(f, "the turn was taken out of the queue, and {missing}")
+                write!(f, "the turn is stopped, and {missing}")
             }
         }
     }
@@ -60,7 +61,7 @@ pub(in crate::handles) fn stop_failure(failure: StopFailure) -> StopError {
         StopFailure::Ended => StopError::Ended,
         StopFailure::Closing => StopError::Closed,
         StopFailure::Unsupported => StopError::Unsupported,
-        StopFailure::Removed(error) => StopError::Unrecorded(missing(&error)),
+        StopFailure::Unsaved(error) => StopError::Unrecorded(missing(&error)),
         StopFailure::Asked(error) => StopError::Undelivered(Failure::new(&error).told()),
     }
 }
@@ -122,7 +123,7 @@ fn missing(error: &AgentError) -> EvidenceFault {
     evidence(Failure::new(error).first)
 }
 
-/// Both calls save before anything else can fail, so any other failure leaves the
+/// These calls save before anything else can fail, so any other failure leaves the
 /// store's record in doubt.
 fn evidence(fault: Fault) -> EvidenceFault {
     match fault {
@@ -133,7 +134,9 @@ fn evidence(fault: Fault) -> EvidenceFault {
         | Fault::IdTaken
         | Fault::Busy
         | Fault::Unresolved
-        | Fault::HostCheck
+        | Fault::HostRefused
+        | Fault::HostUnavailable
+        | Fault::Unanswered
         | Fault::StaleReview
         | Fault::Input(_)
         | Fault::Start(_)

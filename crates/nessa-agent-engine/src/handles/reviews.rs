@@ -33,13 +33,17 @@ pub enum Review {
     Question(Question),
 }
 
-/// Names a review within its turn, to match a
+/// Names a review, to match a
 /// [`TurnEvent::ReviewClosed`](super::TurnEvent::ReviewClosed) with it.
 ///
-/// As text it differs for each review of a turn, also between a permission and a
-/// question, so a program can send it away and compare what comes back.
+/// As text it differs for each review of a session, also between a permission and a
+/// question, and when an agent program that was opened again counts its reviews from the
+/// start. So a program can send it away and compare what comes back.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ReviewId(Named);
+pub struct ReviewId {
+    run: ExecutionId,
+    named: Named,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Named {
@@ -48,21 +52,29 @@ enum Named {
 }
 
 impl ReviewId {
-    pub(super) fn of_permission(id: &PermissionId) -> Self {
-        Self(Named::Permission(id.as_str().to_owned()))
+    pub(super) fn of_permission(run: &ExecutionId, id: &PermissionId) -> Self {
+        Self {
+            run: run.clone(),
+            named: Named::Permission(id.as_str().to_owned()),
+        }
     }
 
-    pub(super) fn of_question(id: &QuestionId) -> Self {
-        Self(Named::Question(id.as_str().to_owned()))
+    pub(super) fn of_question(run: &ExecutionId, id: &QuestionId) -> Self {
+        Self {
+            run: run.clone(),
+            named: Named::Question(id.as_str().to_owned()),
+        }
     }
 }
 
 impl fmt::Display for ReviewId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.0 {
-            Named::Permission(id) => write!(f, "permission:{id}"),
-            Named::Question(id) => write!(f, "question:{id}"),
-        }
+        let (kind, id) = match &self.named {
+            Named::Permission(id) => ("permission", id),
+            Named::Question(id) => ("question", id),
+        };
+        let run = self.run.as_str();
+        write!(f, "{kind}:{}:{run}:{id}", run.len())
     }
 }
 
@@ -70,6 +82,7 @@ impl fmt::Display for ReviewId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Permission {
     turn: ExecutionId,
+    run: ExecutionId,
     id: PermissionId,
     title: Option<String>,
     tool: String,
@@ -81,6 +94,7 @@ pub struct Permission {
 impl Permission {
     pub(super) fn asked(
         turn: ExecutionId,
+        run: ExecutionId,
         id: PermissionId,
         title: Option<String>,
         input: ToolReviewInput,
@@ -88,6 +102,7 @@ impl Permission {
     ) -> Self {
         Self {
             turn,
+            run,
             id,
             title,
             tool: input.name,
@@ -97,10 +112,11 @@ impl Permission {
         }
     }
 
-    fn waiting(review: PendingReview) -> Self {
+    fn waiting(turn: ExecutionId, review: PendingReview) -> Self {
         let content = review.content;
         Self {
-            turn: review.execution_id,
+            turn,
+            run: review.execution_id,
             id: review.id,
             title: content.title().map(str::to_owned),
             tool: content.tool_name().to_owned(),
@@ -110,12 +126,12 @@ impl Permission {
         }
     }
 
-    /// Its name within its turn.
+    /// Its name.
     pub fn id(&self) -> ReviewId {
-        ReviewId::of_permission(&self.id)
+        ReviewId::of_permission(&self.run, &self.id)
     }
 
-    /// The turn that asks.
+    /// The turn that asks, by its message's id.
     pub fn turn_id(&self) -> &str {
         self.turn.as_str()
     }
@@ -156,36 +172,44 @@ fn not_offered() -> ReviewError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Question {
     turn: ExecutionId,
+    run: ExecutionId,
     id: QuestionId,
     question: Arc<AgentQuestion>,
     key: Option<String>,
 }
 
 impl Question {
-    pub(super) fn asked(turn: ExecutionId, id: QuestionId, question: AgentQuestion) -> Self {
+    pub(super) fn asked(
+        turn: ExecutionId,
+        run: ExecutionId,
+        id: QuestionId,
+        question: AgentQuestion,
+    ) -> Self {
         Self {
             turn,
+            run,
             id,
             question: Arc::new(question),
             key: None,
         }
     }
 
-    fn waiting(question: PendingQuestion) -> Self {
+    fn waiting(turn: ExecutionId, question: PendingQuestion) -> Self {
         Self {
             key: Some(question.key()),
-            turn: question.execution_id,
+            turn,
+            run: question.execution_id,
             id: question.id,
             question: question.question,
         }
     }
 
-    /// Its name within its turn.
+    /// Its name.
     pub fn id(&self) -> ReviewId {
-        ReviewId::of_question(&self.id)
+        ReviewId::of_question(&self.run, &self.id)
     }
 
-    /// The turn that asks.
+    /// The turn that asks, by its message's id.
     pub fn turn_id(&self) -> &str {
         self.turn.as_str()
     }
@@ -223,12 +247,14 @@ impl Reviews {
         let (permissions, questions) = engine.pending().map_err(unread)?;
         Ok(permissions
             .into_iter()
-            .map(|review| Review::Permission(Permission::waiting(review)))
-            .chain(
-                questions
-                    .into_iter()
-                    .map(|question| Review::Question(Question::waiting(question))),
-            )
+            .map(|review| {
+                let turn = engine.message_of(&review.execution_id);
+                Review::Permission(Permission::waiting(turn, review))
+            })
+            .chain(questions.into_iter().map(|question| {
+                let turn = engine.message_of(&question.execution_id);
+                Review::Question(Question::waiting(turn, question))
+            }))
             .collect())
     }
 
@@ -270,7 +296,7 @@ impl Reviews {
         }
         let answer = PermissionAnswer {
             attribution: ApprovalAttribution::new(self.handle.acts(), ApprovalBasis::Explicit),
-            execution_id: permission.turn.clone(),
+            execution_id: permission.run.clone(),
             id: permission.id.clone(),
             option_id: option.clone(),
             key: permission.key.clone(),
@@ -297,7 +323,7 @@ impl Reviews {
             return Err(ReviewError::NotWaiting);
         }
         let request = PermissionCancellationRequest {
-            execution_id: permission.turn.clone(),
+            execution_id: permission.run.clone(),
             id: permission.id.clone(),
             reason: PermissionCancellationReason::custom(reason),
             actor: self.handle.acts(),
@@ -339,7 +365,7 @@ impl Reviews {
     ) -> Result<(), ReviewError> {
         let answer = QuestionAnswer {
             actor: self.handle.acts(),
-            execution_id: question.turn.clone(),
+            execution_id: question.run.clone(),
             id: question.id.clone(),
             choices,
             key: question.key.clone(),

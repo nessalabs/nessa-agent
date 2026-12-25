@@ -412,11 +412,14 @@ async fn a_saved_resume_origin_survives_a_later_source_checkpoint() {
     bounded(restored.close(actor())).await.unwrap();
 }
 
+/// A resume keeps the scheduler from its first save until the next run is admitted, so
+/// an ordinary admission under that run's id only joins it.
+///
 /// Park is reached only after the current-thread runtime has drained runnable
 /// tasks, so the supervised ordinary admission has registered its scheduler
 /// waiter before the paused resume save is released. No sleep or production hook.
 #[test]
-fn ordinary_enqueue_winning_after_resume_settlement_keeps_its_origin() {
+fn an_ordinary_enqueue_during_a_resume_joins_the_next_run() {
     let release_at_idle = Arc::new(Mutex::new(None::<oneshot::Sender<()>>));
     let checkpoint = release_at_idle.clone();
     tokio::runtime::Builder::new_current_thread()
@@ -446,28 +449,23 @@ fn ordinary_enqueue_winning_after_resume_settlement_keeps_its_origin() {
             });
             *release_at_idle.lock().unwrap() = Some(release);
             let (resumed, queued) = bounded(async { tokio::join!(resuming, enqueuing) }).await;
-            assert!(matches!(
-                resumed.unwrap(),
-                Err(AgentError::SubmissionConflict)
-            ));
+            assert!(matches!(resumed.unwrap(), Ok(Resumed::Continued(_))));
             let queued = queued.unwrap().unwrap();
             bounded(backend.dispatched.notified()).await;
             let history = storage.snapshot().invocations;
-            assert!(history[1].resumed_from.is_none());
-            assert_eq!(resumed_turn_id(&history, owed.execution_id()), None);
-            assert!(owed_turn_ids(&storage.snapshot()).contains(owed.execution_id()));
+            assert_eq!(history.len(), 2);
+            let next = resumed_turn_id(&history, owed.execution_id());
+            assert_eq!(next.as_ref(), Some(queued.id()));
+            assert!(!owed_turn_ids(&storage.snapshot()).contains(owed.execution_id()));
             bounded(agent.close(actor())).await.unwrap();
             drop(queued);
         });
 }
 
-/// Decline that records NotResumed before successor admission is the only
-/// decision. The paused source save lets the pre-polled decline waiter take
-/// the scheduler before resume admits anything. Resume must join that attempt.
-/// Re-locking as soon as the save finishes barges ahead of the waiter and
-/// queues a successor.
+/// A decline that arrives while a resume saves the stop waits for the whole resume. It
+/// then finds that the message goes on, and decides nothing.
 #[test]
-fn decline_winning_before_successor_admission_leaves_no_successor() {
+fn a_decline_during_a_resume_leaves_the_next_run_alone() {
     let release_at_idle = Arc::new(Mutex::new(None::<oneshot::Sender<()>>));
     let checkpoint = release_at_idle.clone();
     tokio::runtime::Builder::new_current_thread()
@@ -499,28 +497,12 @@ fn decline_winning_before_successor_admission_leaves_no_successor() {
             });
             *release_at_idle.lock().unwrap() = Some(release);
             let (resumed, declined) = bounded(async { tokio::join!(resuming, declining) }).await;
-            assert!(
-                matches!(resumed.unwrap(), Ok(Resumed::NotOwed)),
-                "a decline that landed first leaves resume with nothing to admit"
-            );
-            declined.unwrap().unwrap();
+            assert!(matches!(resumed.unwrap(), Ok(Resumed::Continued(_))));
+            assert_eq!(declined.unwrap().unwrap(), Declined::GoesOn);
             let history = storage.snapshot().invocations;
-            assert_eq!(history.len(), 1, "decline finality admits no successor");
-            assert!(history[0].decline.is_some());
-            assert!(history[0]
-                .scheduling
-                .iter()
-                .any(|edge| edge.cause == SchedulingCause::NotResumed));
-            assert!(resumed_turn_id(&history, owed.execution_id()).is_none());
+            assert_eq!(history.len(), 2);
+            assert!(history[0].decline.is_none());
+            assert!(resumed_turn_id(&history, owed.execution_id()).is_some());
             bounded(agent.close(actor())).await.unwrap();
-
-            let reopened = MemoryStorage::default();
-            reopened.0.lock().unwrap().snapshot = Some(storage.snapshot());
-            let (restored, _, restored_storage) = workflow_from_storage(reopened).await;
-            assert!(restored.owed_turns().await.is_empty());
-            assert_eq!(restored_storage.snapshot().invocations.len(), 1);
-            let again = restored.owed_turns().await;
-            assert!(again.is_empty());
-            bounded(restored.close(actor())).await.unwrap();
         });
 }

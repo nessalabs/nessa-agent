@@ -210,6 +210,7 @@ pub(super) async fn provider_agent_with_review(
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         }],

@@ -900,6 +900,7 @@ mod tests {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         }))
@@ -1239,6 +1240,7 @@ mod tests {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         };
@@ -1675,6 +1677,7 @@ mod tests {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         }));
@@ -2647,6 +2650,7 @@ mod tests {
                 cancellation: None,
                 provider_report: None,
                 local_cancellation: None,
+                stop_asked: None,
                 local_outcome: None,
                 result: None,
             }))
@@ -3363,6 +3367,7 @@ mod tests {
             cancellation: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: None,
         }));

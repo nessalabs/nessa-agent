@@ -8,7 +8,9 @@ use super::{
 };
 use crate::agent_execution::{
     executions::{ExecutionRequest, SubmissionMode, Submitter},
-    sessions::{InvocationSchedulingEvent, SessionManager, SubmissionAcknowledgement},
+    sessions::{
+        InvocationRecord, InvocationSchedulingEvent, SessionManager, SubmissionAcknowledgement,
+    },
 };
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, InvocationStage,
@@ -20,19 +22,19 @@ use tokio::sync::watch;
 #[derive(Clone, Debug)]
 pub(crate) struct Settled {
     pub(crate) result: Result<ExecutionOutcome, AgentError>,
-    /// What had become of its message by then, when the turn failed.
+    /// What had become of its message by then, unless the turn ended well.
     pub(crate) record: Option<MessageRecord>,
 }
 impl Settled {
-    /// Reads the session's history once when the turn failed.
+    /// Reads the session's history once when the turn failed or was cancelled.
     pub(super) async fn of(
         manager: &SessionManager,
         id: &ExecutionId,
         result: Result<ExecutionOutcome, AgentError>,
     ) -> Self {
         let record = match &result {
-            Ok(_) => None,
-            Err(_) => manager.message_record(id).await,
+            Ok(outcome) if *outcome != ExecutionOutcome::Cancelled => None,
+            _ => manager.message_record(id).await,
         };
         Self { result, record }
     }
@@ -81,6 +83,20 @@ fn continued(last: &InvocationSchedulingEvent) -> bool {
     ) && (last.cause.leaves_work_owed() || last.cause.stopped_by_failure())
 }
 
+/// How the saved turn of `record` ended, for somebody who asks again.
+pub(super) fn saved_result(record: &InvocationRecord) -> Result<ExecutionOutcome, AgentError> {
+    let cancelled = record
+        .scheduling
+        .last()
+        .is_some_and(|last| last.stage == InvocationStage::Cancelled);
+    let unknown = if cancelled {
+        AgentError::Closed
+    } else {
+        AgentError::SubmissionUnresolved
+    };
+    record.result.clone().unwrap_or(Err(unknown))
+}
+
 /// The receipt of the turn that last continued `input`'s owed turn, through
 /// its chain of successors ([`Resumption`]); `None` while none is saved.
 async fn successor_receipt(
@@ -102,7 +118,6 @@ async fn successor_receipt(
             .invocations
             .iter()
             .find(|record| record.request.execution_id == next)?;
-        let last = record.scheduling.last()?;
         // Followed only while a later successor is saved: the newest one
         // answers, however it ended, and an older link's receipt does not.
         if resumed_turn_id(&snapshot.invocations, &next).is_some() {
@@ -112,14 +127,7 @@ async fn successor_receipt(
         if let Some(SubmissionReceipt::Queued { result, evidence }) = receipts.get(&next) {
             return Some(queued(result.clone(), evidence.clone()));
         }
-        let result = match last.stage {
-            InvocationStage::Cancelled => record.result.clone().unwrap_or(Err(AgentError::Closed)),
-            _ => record
-                .result
-                .clone()
-                .unwrap_or(Err(AgentError::SubmissionUnresolved)),
-        };
-        let settled = Settled::of(manager, &next, result).await;
+        let settled = Settled::of(manager, &next, saved_result(record)).await;
         let (_, receiver) = watch::channel(Some(settled));
         return Some(
             admission_evidence(&record.acknowledgement)
@@ -185,16 +193,13 @@ pub(super) async fn recover(
                 },
             ));
         }
-        Some(event) if event.stage == InvocationStage::Cancelled => {
-            record.result.unwrap_or(Err(AgentError::Closed))
-        }
         Some(event)
-            if event.stage == InvocationStage::Settled
-                || (event.stage == InvocationStage::Running && has_result) =>
+            if matches!(
+                event.stage,
+                InvocationStage::Cancelled | InvocationStage::Settled
+            ) || (event.stage == InvocationStage::Running && has_result) =>
         {
-            record
-                .result
-                .unwrap_or(Err(AgentError::SubmissionUnresolved))
+            saved_result(&record)
         }
         _ => return Some(Err(AgentError::SubmissionUnresolved)),
     };

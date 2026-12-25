@@ -1,7 +1,7 @@
 //! A stop that waits for the queue while the turn leaves it.
 use super::*;
 use crate::agent_execution::{
-    agents::{lifecycle::TurnStop, AttachmentRequest},
+    agents::{lifecycle::TurnStop, AttachmentRequest, StoppedTurn},
     hooks::{AfterInvocation, AfterInvocationEvent, HookError},
 };
 use nessa_agent_ports::agent_execution::providers::stand_in::{Conduct, StandInAgent};
@@ -64,7 +64,7 @@ async fn a_stop_that_a_close_kept_counts_although_the_agent_then_refuses_it() {
     lifecycle.turn_stop_answered(turn, &permit, true);
     assert!(matches!(
         lifecycle.stop_turn(&id, Some(&actor())),
-        TurnStop::Stopped
+        TurnStop::Stopped { .. }
     ));
     let stop = work.end_turn().unwrap();
     assert_eq!(stop.cause, SchedulingCause::TurnStopped);
@@ -121,7 +121,7 @@ async fn a_turn_selected_while_its_stop_waits_for_the_queue_is_found_again() {
     let selected = scheduler.pending.remove(&id).unwrap();
     selected._work.select(id).unwrap();
     drop(scheduler);
-    assert_eq!(stop.await, Ok(()));
+    assert_eq!(stop.await, Ok(StoppedTurn::Cut));
     let first = selected._work.cancellation().unwrap();
     assert_eq!(first.cause, SchedulingCause::TurnStopped);
     assert_eq!(first.actor, Some(actor()));

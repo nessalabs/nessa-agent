@@ -663,6 +663,7 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
             target_event_offset: None,
             provider_report: None,
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             cancellation: None,
             submission: SubmissionMode::Queued,

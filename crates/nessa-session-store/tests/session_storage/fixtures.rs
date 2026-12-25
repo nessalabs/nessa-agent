@@ -47,6 +47,7 @@ pub(super) fn input_record(name: &str, bytes: usize) -> InvocationRecord {
         cancellation: None,
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: None,
         result: None,
     }

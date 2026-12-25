@@ -276,7 +276,10 @@ export async function talkToServer({ program, agent, records }) {
   try {
     const { id, cut } = await firstRun(server, parts.key)
     const [, last] = await Promise.all([server.stop(), rest(cut.lines)])
-    assert.deepEqual(last.at(-1), { ended: "cancelled" })
+    assert.deepEqual(last.at(-1), {
+      error: "the agent was closed before the turn ended",
+      mayHaveHappened: true,
+    })
     server = await startServer(parts)
     await secondRun(server, id)
     await server.stop()

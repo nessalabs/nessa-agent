@@ -75,6 +75,7 @@ async fn worker_projection_after_reload(
             cancellation: None,
             provider_report: Some(report.clone()),
             local_cancellation: None,
+            stop_asked: None,
             local_outcome: None,
             result: Some(report.clone().into_result()),
         }],

@@ -48,12 +48,13 @@ sessions.rs   owns which agent each session has
 | OUTSIDE-001 | The example names nessa-sdk and nothing else of ours, with the features a plain dependency turns on, and only versions the workspace has. | `outsiderFailures` and `versionFailures` in `scripts/outside-example.mjs`, on every run, with their own tests |
 | OUTSIDE-002 | A session has one agent at a time. A broken one is replaced, a late report never closes its successor, an ended session opens again once nobody uses the old agent, and the records are shut down after the last agent. | [model] Model rules: sdk-outside-server#OneAgent, sdk-outside-server#SessionIsFree, sdk-outside-server#LettingGoCanFinish, sdk-outside-server#NoneIsForgotten, sdk-outside-server#OnlyBrokenIsReported, sdk-outside-server#StoreOutlivesAgents, sdk-outside-server#StopCanFinish. In the code: `src/sessions/tests.rs`, and `brokenAgent`, `killedAgent` and `endedWhileStarting` in `scripts/outside-server.mjs`. No check has a close that fails, so the line that reads `released()` is held by review |
 | OUTSIDE-003 | A review is answered by its message and its id, from a request other than the one that reads the turn. Another message's review, a review that is over and an answer it doesn't take are refused. | `firstRun`, there |
-| OUTSIDE-004 | After a restart the agent program continues the session it had, a message sent before is not run again, and a turn that waited for a review was ended for its caller. | `secondRun` and `talkToServer`, there |
+| OUTSIDE-004 | After a restart the agent program continues the session it had, a message sent before is not run again, and the caller of a turn that waited for a review is told that it was cut and may still happen. | `secondRun` and `talkToServer`, there |
 | OUTSIDE-005 | A caller that hangs up while its session opens leaves a session the next message can use. | `hungUp`, there |
 | OUTSIDE-006 | A request without the key reaches no session. | `strangers`, there |
 | OUTSIDE-007 | Whether a message may have happened is read from the session, also when its agent cannot start: one that ran is answered with its ending, and a new one says that nothing happened. | `brokenAgent`, `killedAgent` and `firstRun`, there; `src/sessions/tests.rs` for a server that stops and for a session open somewhere else. A failed answer to a review and a request that broke off are held by review |
+| OUTSIDE-009 | The short example cuts a message that waits for a review, starts again and goes on with it under its id. The old review takes no answer, the new one does, and the message is then over. | `go_on` in `examples/outside`, read by `conversationFailures` in `scripts/outside-example.mjs` |
 
-One more arrives with `recovery()` and `agent.turn(id)`, in part 8 of the
+One more arrives in part 8 of the
 [agent API plan](agent-api.md#plan):
 
 | ID | Rule | Check |
@@ -68,14 +69,9 @@ of it building. CI runs the same script for every change that reaches nessa-sdk.
 - **A review could not be named outside the process.** `ReviewId` was only
   comparable. It has a text now, so an answer that comes back later is matched to
   the review it is for and to no other.
-- **A turn that a restart cut cannot be run again.** `Close::ForRestart` leaves it
-  owed, and nothing on the root `Agent` resumes it yet. No check here shows yet
-  that it stays owed. It arrives with `recovery()`; the
-  example resumes the turn then, and answers the review it stopped at.
-
-- **A list of reviews can fail for a moment.** `Reviews::list()` answers with an
-  error now and then while a turn begins or ends, and the server passes it on as a
-  500. Ask again. It belongs in nessa-sdk and is not fixed yet.
+- **A turn that a restart cut could not be run again.** `Close::ForRestart` left it
+  owed, and nothing on the root `Agent` resumed it. `recovery()` does now, and the short
+  example uses it (OUTSIDE-009). This server gets it with OUTSIDE-008.
 
 ## Assumptions and limits
 

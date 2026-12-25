@@ -3,25 +3,26 @@
 use super::{
     dropping,
     errors::{
-        self, Aftermath, CloseError, EvidenceFault, InputRefusal, Leftover, Refused, SendError,
-        StartError, StartFault,
+        self, Aftermath, CloseError, EvidenceFault, InputRefusal, Leftover, Lost, Refused,
+        SendError, StartError, StartFault,
     },
-    turn::NewTurn,
-    About, Actor, Close, CloseReport, Queue, Reviews, Settings, State, Turn,
+    turn::{HostTurn, NewTurn},
+    About, Actor, Close, CloseReport, Queue, Recovery, Reviews, Settings, State, Turn,
 };
 use crate::agent_execution::{
     agents::{
-        AdmissionEvidence, Agent as Engine, AgentError, AttachmentRequest, AttachmentWait, Stopped,
+        AdmissionEvidence, AdmissionEvidenceFailure, Agent as Engine, AgentError,
+        AttachmentRequest, AttachmentWait, Followed, QueueAdmission, Settlement, SteeringDelivery,
+        SteeringEvidence, Stopped, TurnFeed,
     },
-    executions::{ExecutionAudit, ExecutionRequest, Submitter},
+    executions::{ExecutionAudit, ExecutionRequest, SubmissionMode, Submitter},
     hooks::InvocationHook,
     permissions::ActionContext,
     providers::{AgentProvider, ApprovalMode, ModelConfiguration, ResourceCleanup},
-    sessions::{MessageCommitClock, SessionManager, SessionStorage, StorageError},
+    sessions::{MessageCommitClock, NoteCandidates, SessionManager, SessionStorage, StorageError},
 };
 use nessa_agent_domain::agent_execution::{
-    executions::ExecutionId,
-    prompts::{PromptText, UserMessage},
+    executions::{ExecutionId, InvocationStage, Resumption},
     sessions::SessionId,
 };
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
@@ -30,7 +31,7 @@ use std::{
     fmt,
     sync::{Arc, Mutex, PoisonError},
 };
-use tokio::runtime::Handle;
+use tokio::{runtime::Handle, sync::watch};
 
 /// Makes the provider that runs the same agent with the model of an id, or says why
 /// there is none. It is given its approval mode and its effort after that.
@@ -60,13 +61,43 @@ pub struct AgentParts {
     pub host_context: Option<Arc<dyn HostContext>>,
 }
 
+/// Where a message went that [`Agent::steer`] took.
+#[derive(Debug)]
+pub enum Steered {
+    /// The agent took it into the turn that ran, and this is that turn. The message has no
+    /// turn of its own, and [`Agent::turn`] finds this one by the message's id too.
+    Joined(Turn),
+    /// It waits for a turn of its own, ahead of the messages that were sent.
+    Waits(Turn),
+}
+
+/// A message on its way to the engine.
+struct Sending {
+    request: ExecutionRequest,
+    submitter: Submitter,
+    notes: NoteCandidates,
+    /// Open before the message is taken, so that no event is missed. `None` for a message
+    /// that the session has already.
+    feed: Option<Arc<TurnFeed>>,
+    /// How the session has it already.
+    sent_as: Option<SubmissionMode>,
+}
+
+fn missing(failure: &AdmissionEvidenceFailure) -> EvidenceFault {
+    if failure.audit().is_some() {
+        EvidenceFault::Audit
+    } else {
+        EvidenceFault::Store
+    }
+}
+
 /// One agent and its session.
 ///
 /// Clones are the same agent. [`Agent::close`] ends it and says what was released.
 /// Once closed it stays closed: a new agent takes the session up again.
 ///
 /// Dropping it returns at once. When the last handle goes, and with it every
-/// [`Queue`], [`Reviews`] and [`Settings`], the turns it has taken still end, what
+/// [`Queue`], [`Recovery`], [`Reviews`] and [`Settings`], the turns it has taken still end, what
 /// waits for a person is declined, and then the agent closes. That needs the Tokio
 /// runtime it was opened on, and nothing says how it went: a program that ends has to
 /// close it. A [`Turn`] keeps no agent.
@@ -260,22 +291,138 @@ impl Agent {
     /// After any error, [`SendError::applied`] says whether it is safe to send the
     /// message again as a new one.
     pub async fn send(&self, message: impl Into<NewTurn>) -> Result<Turn, SendError> {
+        let Sending {
+            request,
+            submitter,
+            notes,
+            feed,
+            ..
+        } = self.sending(message.into()).await?;
+        let id = request.execution_id.clone();
+        let engine = &self.inner.engine;
+        match engine.enqueue_with_notes(request, submitter, notes).await {
+            Ok(admission) => self.queued(id, feed, admission).await,
+            Err(error) => Err(errors::send_failure(&error, self.refused(&id).await)),
+        }
+    }
+
+    /// Give a message to the turn that runs now, without waiting for its end. It waits,
+    /// ahead of the messages that were sent, when nothing runs, when that turn is about to
+    /// end or was started by somebody else, and when this agent cannot take a message in.
+    ///
+    /// Doing it again with the same [`NewTurn::id`] gets the same answer and gives the
+    /// agent nothing.
+    ///
+    /// # Errors
+    /// After any error, [`SendError::applied`] says whether the agent may have the message.
+    /// The turn that runs goes on.
+    pub async fn steer(&self, message: impl Into<NewTurn>) -> Result<Steered, SendError> {
+        let Sending {
+            request,
+            submitter,
+            feed,
+            sent_as,
+            ..
+        } = self.sending(message.into()).await?;
+        let id = request.execution_id.clone();
+        let engine = &self.inner.engine;
+        let takes_in = match sent_as {
+            Some(sent_as) => sent_as != SubmissionMode::BoundarySteering,
+            None => engine.operation_capabilities().native_steering(),
+        };
+        let given = if takes_in {
+            engine.steer(request, submitter).await
+        } else {
+            let waits = engine.enqueue_steering(request, submitter).await;
+            waits.map(SteeringDelivery::Queued)
+        };
+        match given {
+            Ok(SteeringDelivery::Queued(admission)) => {
+                self.queued(id, feed, admission).await.map(Steered::Waits)
+            }
+            Ok(SteeringDelivery::Injected { evidence, .. }) => {
+                let turn = self.turn(id.as_str()).await.ok_or(SendError::Unresolved)?;
+                match evidence {
+                    SteeringEvidence::Acknowledged => Ok(Steered::Joined(turn)),
+                    SteeringEvidence::Failed(failure) => Err(SendError::Unrecorded {
+                        turn,
+                        missing: missing(&failure),
+                    }),
+                }
+            }
+            Err(error) => {
+                let refused = self.refused(&id).await;
+                let lost = self.lost(&id).await;
+                Err(errors::steer_failure(&error, refused, lost))
+            }
+        }
+    }
+
+    /// The turn of a message that was sent before, by this agent or an earlier one of its
+    /// session, and in whichever turn it went on. `None` when the session does not know
+    /// the id. A message that joined a turn that ran has that one.
+    ///
+    /// Events from before are missing: [`TurnEvent::Skipped`](super::TurnEvent::Skipped)
+    /// says so.
+    pub async fn turn(&self, id: &str) -> Option<Turn> {
+        let id = ExecutionId::new(id).ok()?;
+        let Followed {
+            message,
+            feed,
+            result,
+        } = self.inner.engine.follow_message(&id).await?;
+        Some(self.turn_of(message, feed, result))
+    }
+
+    pub(super) fn turn_of(
+        &self,
+        message: ExecutionId,
+        feed: Arc<TurnFeed>,
+        result: watch::Receiver<Settlement>,
+    ) -> Turn {
+        Turn::new(
+            message,
+            &self.inner.engine,
+            self.actor.clone(),
+            feed,
+            result,
+        )
+    }
+
+    async fn sending(&self, new: NewTurn) -> Result<Sending, SendError> {
         let engine = &self.inner.engine;
         let invalid =
             |error: &dyn fmt::Display| SendError::Refused(InputRefusal::Invalid(error.to_string()));
-        let (id, text) = message.into().into_parts();
+        let user_message = new.message().map_err(|error| invalid(&error))?;
+        let NewTurn { id, mode, host, .. } = new;
         let id = ExecutionId::new(id).map_err(|error| invalid(&error))?;
-        let text = PromptText::new(text).map_err(|error| invalid(&error))?;
+        if Resumption::of(&id).attempt() > 0 {
+            return Err(invalid(&"the id is one that a session gives by itself"));
+        }
         let actor = self
             .actor
             .asks(id.as_str())
             .map_err(|error| invalid(&error))?;
+        let HostTurn {
+            started_by,
+            facts,
+            notes,
+            admitted,
+            check,
+        } = host;
+        let mut submitter = Submitter::new(actor, started_by).with_host_facts(facts);
+        if let Some(mode) = mode {
+            submitter = submitter.with_approval_mode(mode);
+        }
+        if let Some(notice) = admitted {
+            submitter = submitter.when_admitted(notice);
+        }
+        if let Some(check) = check {
+            submitter = submitter.with_after_save(check);
+        }
         let manager = engine.session_manager();
         let feed = engine.follow(id.clone());
         let held = manager.held(&id).await;
-        if held.is_some_and(|held| held.began) {
-            feed.began_late();
-        }
         let (estimated_input_tokens, reserved_output_tokens) = match held {
             Some(held) => (held.estimated_input_tokens, held.reserved_output_tokens),
             None => {
@@ -287,45 +434,75 @@ impl Agent {
                 (rest.into(), reserved)
             }
         };
-        let request = ExecutionRequest {
-            execution_id: id.clone(),
-            estimated_input_tokens,
-            reserved_output_tokens,
-            user_message: UserMessage::text_only(text),
+        let sent_as = match held {
+            Some(_) => manager.submission(&id).await.map(|saved| saved.submission),
+            None => None,
         };
-        match engine.enqueue(request, Submitter::owner(actor)).await {
-            Ok(admission) => {
-                let (result, evidence) = admission.into_parts();
-                let turn = Turn::new(id, engine, self.actor.clone(), feed, result);
-                match evidence {
-                    AdmissionEvidence::Acknowledged => Ok(turn),
-                    AdmissionEvidence::Failed(failure) => Err(SendError::Unrecorded {
-                        turn,
-                        missing: if failure.audit().is_some() {
-                            EvidenceFault::Audit
-                        } else {
-                            EvidenceFault::Store
-                        },
-                    }),
-                }
-            }
-            Err(error) => {
-                let refused = Refused {
-                    start: engine
-                        .attachment_status()
-                        .failure()
-                        .map(|failure| failure.error().clone()),
-                    held: manager.held(&id).await.is_some(),
-                    stopped: engine.stopped(),
-                };
-                Err(errors::send_failure(&error, refused))
-            }
+        Ok(Sending {
+            request: ExecutionRequest {
+                execution_id: id,
+                estimated_input_tokens,
+                reserved_output_tokens,
+                user_message,
+            },
+            submitter,
+            notes,
+            feed: held.is_none().then_some(feed),
+            sent_as,
+        })
+    }
+
+    /// The turn of a message that is in the queue, or that was sent before.
+    async fn queued(
+        &self,
+        id: ExecutionId,
+        feed: Option<Arc<TurnFeed>>,
+        admission: QueueAdmission,
+    ) -> Result<Turn, SendError> {
+        let (result, evidence) = admission.into_parts();
+        let turn = match feed {
+            Some(feed) => self.turn_of(id, feed, result),
+            None => self.turn(id.as_str()).await.ok_or(SendError::Unresolved)?,
+        };
+        match evidence {
+            AdmissionEvidence::Acknowledged => Ok(turn),
+            AdmissionEvidence::Failed(failure) => Err(SendError::Unrecorded {
+                turn,
+                missing: missing(&failure),
+            }),
         }
+    }
+
+    async fn refused(&self, id: &ExecutionId) -> Refused {
+        let engine = &self.inner.engine;
+        Refused {
+            start: engine
+                .attachment_status()
+                .failure()
+                .map(|failure| failure.error().clone()),
+            held: engine.session_manager().held(id).await.is_some(),
+            stopped: engine.stopped(),
+        }
+    }
+
+    async fn lost(&self, id: &ExecutionId) -> Option<Lost> {
+        let manager = self.inner.engine.session_manager();
+        let saved = manager.submission(id).await?;
+        let last = saved.scheduling.last()?;
+        Some(Lost {
+            failure: last.steering_failure?,
+            cut: last.stage == InvocationStage::Cancelled,
+        })
     }
 
     /// The messages that wait for their turn.
     pub fn queue(&self) -> Queue {
         Queue::new(self.clone())
+    }
+
+    /// The messages whose turn was cut and that are owed another one.
+    pub fn recovery(&self) -> Recovery {
+        Recovery::new(self.clone())
     }
 
     /// What the agent waits on a person for.
