@@ -365,7 +365,7 @@ impl ConversationService {
                 .ok_or(BackgroundTaskError::Unavailable)?;
             let snapshot = live
                 .agent
-                .session_manager()
+                .session()
                 .snapshot()
                 .await
                 .ok_or(BackgroundTaskError::Unavailable)?;

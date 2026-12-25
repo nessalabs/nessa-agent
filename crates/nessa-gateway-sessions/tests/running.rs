@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
-use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
 use nessa_auth::domain::PrincipalId;
 use nessa_contract_sessions::methods::{
@@ -413,7 +412,7 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
         E::ModelChangeUncertain,
         E::ApprovalModeUnavailable,
         E::ApprovalModeUncertain,
-        E::Agent(AgentError::Closed),
+        E::Closed,
         E::RevisionChanged,
         E::Audit,
     ];
@@ -422,7 +421,7 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
             return reaching.into_iter().chain([E::RevisionChanged]).collect()
         }
         "sessions.close" => vec![E::AttachmentRelease(Box::new(E::Unavailable))],
-        "sessions.reorderTurns" => vec![E::Agent(AgentError::SubmissionUnresolved)],
+        "sessions.reorderTurns" => vec![E::Unresolved],
         "sessions.setModel" => vec![
             E::ProfileNotUsable,
             E::SelectionChanged,

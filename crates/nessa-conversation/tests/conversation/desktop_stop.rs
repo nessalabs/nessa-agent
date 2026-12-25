@@ -6,6 +6,7 @@
 use super::*;
 use crate::application::session_key::conversation_session;
 use crate::application::ConversationFileLinkAuditRecord;
+use crate::application::StopCause;
 use crate::application::{
     ConversationAgentFuture, ConversationAgentSource, ConversationFuture, RuntimeReadiness,
     SubmittedFile, SubmittedMessage,
@@ -14,7 +15,9 @@ use crate::conversation_test_support::{
     mode_agents, AcceptingCreationAudit, AcceptingDeletionAudit, MemoryListing, MemoryRepository,
     MemorySummaries, ProviderFactory, RecordingModeExecutionAudit, TestClock, DELETION_BUDGETS,
 };
-use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderMode;
+use nessa_agent_engine::handles::CloseError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationApprovalMode;
@@ -258,7 +261,7 @@ impl Fixture {
     /// Poll until `Agent::idle_for_approval_change` is true (#563).
     async fn wait_until_idle(&self, live: &LiveConversation) {
         tokio::time::timeout(BOUND, async {
-            while !live.agent.idle_for_approval_change().await {
+            while !live.agent.state().unfinished().is_empty() {
                 tokio::time::sleep(Duration::from_millis(1)).await;
             }
         })
@@ -569,10 +572,13 @@ async fn a_desktop_stop_waits_for_a_message_waiting_in_the_enqueue() {
         let live = live.clone();
         async move {
             live.agent
-                .set_approval_mode(
-                    ProviderMode::Ask,
-                    ActionContext::new("person", "desktop", "mode-after-stop").unwrap(),
+                .acting_as(
+                    ActionContext::new("person", "desktop", "mode-after-stop")
+                        .unwrap()
+                        .into(),
                 )
+                .settings()
+                .set_approval_mode(ApprovalMode::Ask)
                 .await
         }
     });
@@ -644,7 +650,7 @@ async fn a_desktop_stop_after_the_enqueue_settles_the_message() {
     let stopping = fixture.stop();
     // The close detaches the agent first, and only then waits for the turn.
     tokio::time::timeout(BOUND, async {
-        while live.agent.attachment_status().phase() == AttachmentPhase::Attached {
+        while live.agent.state().phase() == Phase::Ready {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     })
@@ -688,7 +694,7 @@ async fn a_desktop_stop_that_cannot_take_the_lock_within_its_budget_carries_on()
             Err(ConversationError::Retirement(failures))
                 if failures.len() == 1
                     && failures[0].0 == fixture.id.to_string()
-                    && matches!(failures[0].1, AgentError::Deadline)
+                    && failures[0].1.first() == &StopCause::OutOfTime
         ),
         "{stopped:?}"
     );
@@ -926,7 +932,7 @@ async fn the_wait_for_the_lock_and_the_stop_share_one_budget() {
         matches!(
             &stopped,
             Err(ConversationError::Retirement(failures))
-                if failures.len() == 1 && matches!(failures[0].1, AgentError::Deadline)
+                if failures.len() == 1 && failures[0].1.first() == &StopCause::OutOfTime
         ),
         "{stopped:?}"
     );
@@ -955,7 +961,7 @@ async fn a_stop_that_runs_past_its_budget_carries_on_and_lets_the_agent_go() {
         matches!(
             &stopped,
             Err(ConversationError::Retirement(failures))
-                if failures.len() == 1 && matches!(failures[0].1, AgentError::Deadline)
+                if failures.len() == 1 && failures[0].1.first() == &StopCause::OutOfTime
         ),
         "{stopped:?}"
     );
@@ -1001,7 +1007,7 @@ async fn a_desktop_stop_whose_close_fails_leaves_its_owner_refusing_work() {
         matches!(
             &stopped,
             Err(ConversationError::Retirement(failures))
-                if failures.len() == 1 && matches!(failures[0].1, AgentError::CleanupUncertain)
+                if failures.len() == 1 && matches!(failures[0].1.first(), StopCause::Close(CloseError::Kept { .. }))
         ),
         "{stopped:?}"
     );
@@ -1094,7 +1100,7 @@ async fn a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed() {
     *fixture.provider.close_gate.lock().unwrap() = Some(close_gate);
     let stopping = fixture.stop();
     tokio::time::timeout(BOUND, async {
-        while live.agent.attachment_status().phase() == AttachmentPhase::Attached {
+        while live.agent.state().phase() == Phase::Ready {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     })

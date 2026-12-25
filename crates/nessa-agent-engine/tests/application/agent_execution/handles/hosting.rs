@@ -11,7 +11,8 @@ use nessa_agent_engine::agent_execution::permissions::{
     ActionContext, ApprovalBasis, ApprovalModeSnapshot,
 };
 use nessa_agent_engine::handles::{
-    Actor, Agent, HostTurn, InputRefusal, NewTurn, Permission, Review, ReviewError, SendError,
+    Actor, Agent, Close, HostTurn, InputRefusal, NewTurn, Permission, Phase, Review, ReviewError,
+    SendError, StartError, StartFault,
 };
 use std::sync::Arc;
 
@@ -50,7 +51,7 @@ async fn spec_embed_035_a_request_keeps_the_id_its_host_gave_it() {
 #[tokio::test]
 async fn spec_embed_035_a_message_that_a_host_built_goes_as_it_is() {
     let program = Arc::new(stand_in([]));
-    let agent = Agent::open(Host::new().parts(program.clone()))
+    let agent = Agent::open(Host::new().parts(program.clone()).await)
         .await
         .unwrap();
     within(agent.start()).await.unwrap();
@@ -99,4 +100,32 @@ async fn spec_embed_035_an_agent_says_whether_it_stops_a_running_turn() {
         within(agent.start()).await.unwrap();
         assert_eq!(agent.about().stops_turns(), stops);
     }
+}
+
+#[tokio::test]
+async fn spec_embed_036_a_start_waits_for_what_the_host_makes_ready() {
+    let (host, (is_ready, ready)) = (Host::new(), tokio::sync::oneshot::channel::<()>());
+    let agent = host.open(stand_in([])).await;
+    let started = agent.start_after(async { drop(ready.await) });
+    assert_eq!(agent.state().phase(), Phase::Starting);
+    assert!(!agent.state().may_hold_program());
+    let turn = agent.send("hello").await.unwrap();
+    let joined = agent.start();
+    is_ready.send(()).unwrap();
+    let (started, joined) = within(async { tokio::join!(started, joined) }).await;
+    assert!(started.is_ok() && joined.is_ok());
+    assert!(within(turn.result()).await.is_ok());
+    within(agent.close(Close::Now)).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_embed_036_a_close_ends_a_start_that_waits() {
+    let host = Host::new();
+    let agent = host.open(stand_in([])).await;
+    let started = agent.start_after(std::future::pending());
+    within(agent.close(Close::Now)).await.unwrap();
+    let failed = within(started).await.unwrap_err();
+    assert!(matches!(&failed, StartError::Failed { .. }), "{failed:?}");
+    assert_eq!(failed.why(), &StartFault::Closed);
+    assert_eq!(agent.state().phase(), Phase::Closed);
 }

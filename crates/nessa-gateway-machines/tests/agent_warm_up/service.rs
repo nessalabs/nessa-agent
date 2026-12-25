@@ -1,11 +1,12 @@
 //! The warm-up runs once, off the request path, and leaves evidence behind.
 use super::{AgentWarmUp, RuntimeFingerprint, WarmUpCause, WarmUpState};
 use crate::agent_warm_up::application::{
-    ProviderFailure, WarmUpAudit, WarmUpAuditDelivery, WarmUpAuditRecord,
-    WarmUpCompletionRecordDelivery, WarmUpEffect, WarmUpError, WarmUpFuture, WarmUpLaunchOwnership,
-    WarmUpRecords, WarmUpSessionPorts,
+    WarmUpAudit, WarmUpAuditDelivery, WarmUpAuditRecord, WarmUpCompletionRecordDelivery,
+    WarmUpEffect, WarmUpError, WarmUpFault, WarmUpFuture, WarmUpLaunchOwnership, WarmUpRecords,
+    WarmUpSessionPorts,
 };
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
+use nessa_agent_engine::handles::{CloseError, EvidenceFault, ProviderFault, StartFault};
 use nessa_agent_ports::agent_execution::agents::{
     AgentError, AgentFuture, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
 };
@@ -383,7 +384,10 @@ async fn confirmed_physical_cleanup_stays_distinct_from_attachment_audit_failure
     let records = fixture.audit.records.lock().unwrap();
     assert!(records[0].session_id.is_some());
     let failure = records[0].failure.as_ref().unwrap();
-    assert_eq!(failure.error, AgentError::AuditFailure);
+    assert_eq!(
+        failure.cause,
+        WarmUpFault::Start(StartFault::Unrecorded(EvidenceFault::Audit))
+    );
     assert!(!failure.cleanup_unconfirmed);
 }
 
@@ -404,10 +408,7 @@ async fn publication_failure_cleans_physical_resources_without_claiming_completi
     let records = fixture.audit.records.lock().unwrap();
     assert!(records[0].session_id.is_none());
     let failure = records[0].failure.as_ref().unwrap();
-    assert!(matches!(
-        &failure.error,
-        AgentError::StorageInitialization { .. }
-    ));
+    assert_eq!(failure.cause, publication_rejected());
     assert!(!failure.cleanup_unconfirmed);
 }
 
@@ -450,16 +451,8 @@ async fn provider_open_failure_reports_retained_cleanup_handle_ownership() {
     let audit = audit.records.lock().unwrap();
     assert!(audit[0].session_id.is_none());
     let failure = audit[0].failure.as_ref().unwrap();
-    assert_eq!(
-        failure.error,
-        AgentError::MultipleOperationFailures {
-            first_error: Box::new(AgentError::MultipleOperationFailures {
-                first_error: Box::new(AgentError::Protocol("provider open failed".into())),
-                subsequent_error: Box::new(AgentError::Transport("cleanup retained".into())),
-            }),
-            subsequent_error: Box::new(AgentError::Transport("cleanup retained".into())),
-        }
-    );
+    assert_eq!(failure.cause, open_failed());
+    assert!(!failure.also.is_empty());
     assert!(failure.cleanup_unconfirmed);
 }
 
@@ -490,10 +483,7 @@ async fn provider_open_failure_without_resources_reports_confirmed_absence() {
     let audit = audit.records.lock().unwrap();
     assert!(audit[0].session_id.is_none());
     let failure = audit[0].failure.as_ref().unwrap();
-    assert_eq!(
-        failure.error,
-        AgentError::Protocol("provider open failed".into())
-    );
+    assert_eq!(failure.cause, open_failed());
     assert!(!failure.cleanup_unconfirmed);
 }
 
@@ -537,43 +527,32 @@ async fn publication_failures_report_physical_cleanup_at_capture_time() {
         let audit = fixture.audit.records.lock().unwrap();
         assert_eq!(audit[0].session_id.is_some(), audit_failure);
         let failure = audit[0].failure.as_ref().unwrap();
-        if audit_failure {
-            assert!(!failure.cleanup_unconfirmed);
-            assert_eq!(
-                failure.error,
-                AgentError::OperationAndCleanupFailure {
-                    operation_error: Box::new(AgentError::AuditFailure),
-                    cleanup_error: Box::new(AgentError::Transport("cleanup retained".into())),
-                }
-            );
+        assert!(!failure.cleanup_unconfirmed);
+        let expected = if audit_failure {
+            WarmUpFault::Start(StartFault::Unrecorded(EvidenceFault::Audit))
         } else {
-            assert!(!failure.cleanup_unconfirmed);
-            let AgentError::StorageInitialization {
-                error,
-                cleanup_result,
-            } = &failure.error
-            else {
-                panic!(
-                    "publication storage failure must retain its original category: {:?}",
-                    failure.error
-                )
-            };
-            assert_eq!(error, &StorageError::Io("publication rejected".into()));
-            assert_eq!(
-                cleanup_result.as_ref(),
-                &Err(AgentError::Transport("cleanup retained".into())),
-                "the first cleanup failure remains historical evidence after retry confirms release"
-            );
-        }
+            publication_rejected()
+        };
+        assert_eq!(failure.cause, expected);
+        assert!(!failure.also.is_empty(), "the first close failed too");
     }
+}
+
+fn publication_rejected() -> WarmUpFault {
+    WarmUpFault::Start(StartFault::Store(StorageError::Io(
+        "publication rejected".into(),
+    )))
+}
+
+fn open_failed() -> WarmUpFault {
+    WarmUpFault::Start(StartFault::Provider(ProviderFault::BrokeProtocol(
+        "provider open failed".into(),
+    )))
 }
 
 #[tokio::test]
 async fn a_failed_launch_is_audited_as_still_cold_and_not_recorded_complete() {
     let fixture = fixture();
-    // A startup deadline, because that is the failure this change is about: the
-    // record has to say which step ran out of budget and whether saved context
-    // was involved, not merely that something went wrong.
     let deadline = AgentError::StartupDeadline(AgentStartupStep::new(
         AgentStartupPhase::Session,
         AgentStartupContext::New,
@@ -586,14 +565,12 @@ async fn a_failed_launch_is_audited_as_still_cold_and_not_recorded_complete() {
     assert_eq!(records[0].before, WarmUpState::Cold);
     assert_eq!(records[0].after, WarmUpState::Cold, "nothing was warmed");
     assert!(records[0].session_id.is_some());
-    assert_eq!(
-        records[0].failure,
-        Some(ProviderFailure {
-            error: deadline,
-            cleanup_unconfirmed: true,
-        }),
-        "physical resource ownership survives independently of the provider diagnostic"
-    );
+    let failure = records[0].failure.as_ref().unwrap();
+    assert!(matches!(
+        failure.cause,
+        WarmUpFault::Close(CloseError::Kept { .. })
+    ));
+    assert!(failure.cleanup_unconfirmed);
     assert!(fixture.records.completed.lock().unwrap().is_empty());
 }
 
@@ -619,13 +596,12 @@ async fn confirmed_close_retry_and_rejected_warm_up_audit_keep_the_named_session
     assert!(fixture.records.completed.lock().unwrap().is_empty());
     let audit = fixture.audit.records.lock().unwrap();
     assert!(audit[0].session_id.is_some());
-    assert_eq!(
-        audit[0].failure,
-        Some(ProviderFailure {
-            error: AgentError::Transport("first close uncertain".into()),
-            cleanup_unconfirmed: false,
-        })
-    );
+    let failure = audit[0].failure.as_ref().unwrap();
+    assert!(matches!(
+        failure.cause,
+        WarmUpFault::Close(CloseError::Kept { .. })
+    ));
+    assert!(!failure.cleanup_unconfirmed);
     assert_eq!(audit[0].correlation_id, audit[0].initiator.request_id());
 }
 

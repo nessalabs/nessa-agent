@@ -402,7 +402,7 @@ fn every_configured_bundled_agent_that_can_be_built_is() {
 #[tokio::test]
 async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
     use crate::conversation::application::{ConversationError, ProviderSessionHandler};
-    use nessa_sdk::{agents::AgentError, sessions::ExecutionSessionId};
+    use nessa_sdk::{sessions::ExecutionSessionId, StartFault};
     struct Unreadable;
     impl AgentCredentialSource for Unreadable {
         fn read(&self, _: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
@@ -436,7 +436,7 @@ async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
         eraser
             .erase(ExecutionSessionId::new("provider-session").unwrap())
             .await,
-        Err(ConversationError::Agent(AgentError::Configuration(_)))
+        Err(ConversationError::Start(StartFault::Settings(_)))
     ));
 }
 

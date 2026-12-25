@@ -35,7 +35,7 @@ impl ConversationService {
             .ok_or(PlanWriteError::Unavailable)?;
         let recorded = live
             .agent
-            .session_manager()
+            .session()
             .record_plan(source.execution.clone(), steps)
             .await;
         self.inner.live_changes.publish(&source.source);

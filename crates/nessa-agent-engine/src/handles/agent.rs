@@ -12,23 +12,20 @@ use super::{
 use crate::agent_execution::{
     agents::{
         AdmissionEvidence, AdmissionEvidenceFailure, Agent as Engine, AgentError,
-        AttachmentRequest, AttachmentWait, Followed, QueueAdmission, Settlement, SteeringDelivery,
+        AttachmentRequest, Followed, OwnedLifetime, QueueAdmission, Settlement, SteeringDelivery,
         SteeringEvidence, Stopped, TurnFeed,
     },
     executions::{ExecutionAudit, ExecutionRequest, SubmissionMode, Submitter},
     hooks::InvocationHook,
     permissions::ActionContext,
     providers::{AgentProvider, ApprovalMode, ModelConfiguration, ResourceCleanup},
-    sessions::{MessageCommitClock, NoteCandidates, SessionManager, SessionStorage, StorageError},
+    sessions::{NoteCandidates, SessionManager, StorageError},
 };
-use nessa_agent_domain::agent_execution::{
-    executions::{ExecutionId, InvocationStage, Resumption},
-    sessions::SessionId,
-};
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, InvocationStage, Resumption};
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_agent_ports::host_context::HostContext;
 use std::{
     fmt,
+    future::{ready, Future},
     sync::{Arc, Mutex, PoisonError},
 };
 use tokio::{runtime::Handle, sync::watch};
@@ -41,12 +38,9 @@ pub type Models = Arc<dyn Fn(&str) -> Result<Arc<dyn AgentProvider>, StartFault>
 pub struct AgentParts {
     /// The agent program.
     pub provider: Arc<dyn AgentProvider>,
-    /// Where sessions are kept.
-    pub storage: Arc<dyn SessionStorage>,
-    /// The session to open, or `None` for a new one.
-    pub session: Option<SessionId>,
-    /// The clock that groups small saves.
-    pub commit_clock: Arc<dyn MessageCommitClock>,
+    /// The session it works on, which [`SessionManager::open`] gives. The host's context for
+    /// its tasks is in it.
+    pub session: SessionManager,
     /// Who is told of every consequential step.
     pub audit: Arc<dyn ExecutionAudit>,
     /// Who acts through the handles.
@@ -57,8 +51,9 @@ pub struct AgentParts {
     pub models: Option<Models>,
     /// Told of every turn, in this order.
     pub hooks: Vec<Arc<dyn InvocationHook>>,
-    /// What the agent's tasks carry of the host, or `None` for nothing.
-    pub host_context: Option<Arc<dyn HostContext>>,
+    /// For a host whose agents own other agents: asked before the program starts, and told
+    /// when this agent is let go. `None` for an agent that owns none.
+    pub lifetime: Option<Arc<dyn OwnedLifetime>>,
 }
 
 /// Where a message went that [`Agent::steer`] took.
@@ -107,12 +102,15 @@ pub struct Agent {
     actor: Arc<Actor>,
 }
 
+type StartAnswer = watch::Receiver<Option<Result<(), AgentError>>>;
+
 struct Inner {
     engine: Engine,
     opened_by: Arc<Actor>,
     models: Option<Models>,
     runtime: Handle,
-    start: Mutex<Option<Result<AttachmentWait, AgentError>>>,
+    start: Mutex<Option<StartAnswer>>,
+    held: watch::Sender<()>,
 }
 
 impl Drop for Inner {
@@ -165,7 +163,7 @@ async fn keeping(
 }
 
 impl Agent {
-    /// Open the session, without starting the agent program. Messages can be sent
+    /// Put an agent on its session, without starting the agent program. Messages can be sent
     /// already; they wait for [`Agent::start`].
     ///
     /// A session that was opened before keeps its model, whatever `parts` say. Once
@@ -173,28 +171,18 @@ impl Agent {
     /// what the agent may do before it asks.
     ///
     /// # Errors
-    /// [`StartError::Failed`]: the session could not be opened, or a part does
-    /// not fit it.
+    /// [`StartError::Failed`]: the session could not be read, or a part does not fit it.
     pub async fn open(parts: AgentParts) -> Result<Self, StartError> {
         let AgentParts {
             provider,
-            storage,
-            session,
-            commit_clock,
+            session: mut manager,
             audit,
             actor,
             models,
             hooks,
-            host_context,
+            lifetime,
         } = parts;
         let failed = |error: &AgentError| errors::start_failure(error, None);
-        let manager = SessionManager::open(session, storage, commit_clock)
-            .await
-            .map_err(|error| failed(&AgentError::Storage(error)))?;
-        let mut manager = match host_context {
-            Some(host) => manager.with_host_context(host),
-            None => manager,
-        };
         let mut provider = provider;
         let mut prepared = manager.prepare(provider.as_ref()).await;
         if prepared == Err(AgentError::Storage(StorageError::IdentityMismatch)) {
@@ -210,16 +198,15 @@ impl Agent {
             .await
             .map_err(|error| failed(error.cause()))?;
         engine.close_for_good();
+        if let Some(lifetime) = lifetime {
+            engine
+                .install_owned_lifetime(lifetime)
+                .map_err(|error| failed(&error))?;
+        }
         for hook in hooks {
             engine.add_invocation_hook(hook);
         }
         Ok(Self::holding(engine, actor, models))
-    }
-
-    /// Hold an engine that our own server opened by itself.
-    #[doc(hidden)]
-    pub fn over(engine: Engine, actor: Actor) -> Self {
-        Self::holding(engine, actor, None)
     }
 
     fn holding(engine: Engine, actor: Actor, models: Option<Models>) -> Self {
@@ -231,6 +218,7 @@ impl Agent {
                 models,
                 runtime: Handle::current(),
                 start: Mutex::new(None),
+                held: watch::channel(()).0,
             }),
             actor,
         }
@@ -256,18 +244,41 @@ impl Agent {
     /// [`StartError::Failed`] when nothing runs any more, [`StartError::Left`]
     /// when the program may still run and the agent has to be closed.
     pub async fn start(&self) -> Result<(), StartError> {
-        let begun = {
+        self.start_after(ready(())).await
+    }
+
+    /// [`Self::start`], for a host whose machine is not ready yet: `ready` is waited for
+    /// before the program starts. The start counts as begun when this returns, so
+    /// [`State::phase`] is `Starting` from then on, and a close ends the wait.
+    ///
+    /// # Errors
+    /// As [`Self::start`], and [`StartFault::Closed`] when a close came first.
+    pub fn start_after<Ready>(
+        &self,
+        ready: Ready,
+    ) -> impl Future<Output = Result<(), StartError>> + Send + 'static
+    where
+        Ready: Future<Output = ()> + Send + 'static,
+    {
+        let mut begun = {
             let mut start = self
                 .inner
                 .start
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            start.get_or_insert_with(|| self.begin()).clone()
+            start.get_or_insert_with(|| self.begin(ready)).clone()
         };
-        let started = match begun {
-            Ok(wait) => wait.wait().await,
-            Err(error) => Err(error),
-        };
+        let handle = self.clone();
+        async move {
+            let started = begun.wait_for(Option::is_some).await;
+            let started = started.ok().and_then(|started| started.clone());
+            handle
+                .started(started.unwrap_or(Err(AgentError::Closed)))
+                .await
+        }
+    }
+
+    async fn started(&self, started: Result<(), AgentError>) -> Result<(), StartError> {
         let engine = &self.inner.engine;
         let started = started.and_then(|()| match engine.stopped() {
             None | Some(Stopped::Recovering) => Ok(()),
@@ -275,6 +286,14 @@ impl Agent {
             Some(Stopped::NeedsClose) => Err(AgentError::CleanupUncertain),
         });
         let started = started.map_err(|error| {
+            let status = engine.attachment_status();
+            let error = match status.failure() {
+                Some(cause) => AgentError::OperationAndCleanupFailure {
+                    operation_error: Box::new(cause.error().clone()),
+                    cleanup_error: Box::new(error),
+                },
+                None => error,
+            };
             let left = engine.may_hold_provider_resources()
                 || engine.stopped() == Some(Stopped::NeedsClose);
             errors::start_failure(&error, left.then(|| self.clone()))
@@ -285,10 +304,41 @@ impl Agent {
         started
     }
 
-    fn begin(&self) -> Result<AttachmentWait, AgentError> {
-        let engine = &self.inner.engine;
+    fn begin<Ready>(&self, ready: Ready) -> StartAnswer
+    where
+        Ready: Future<Output = ()> + Send + 'static,
+    {
+        let engine = self.inner.engine.clone();
+        let (told, answer) = watch::channel(None);
         let request = AttachmentRequest::CallerRequested(self.acts());
-        engine.start_attachment(engine.authorize_attachment(request)?)
+        let allowed = match engine.authorize_attachment(request) {
+            Ok(allowed) => allowed,
+            Err(error) => {
+                told.send_replace(Some(Err(error)));
+                return answer;
+            }
+        };
+        let manager = self.inner.engine.session_manager();
+        let mut held = self.inner.held.subscribe();
+        manager.start(async move {
+            let closed = allowed.cancellation().wait();
+            tokio::select! {
+                biased;
+                () = closed => {
+                    told.send_replace(Some(Err(AgentError::Closed)));
+                    return;
+                }
+                () = ready => {}
+                _ = held.changed() => return,
+            }
+            let started = match engine.start_attachment(allowed) {
+                Ok(wait) => wait.wait().await,
+                Err(error) => Err(error),
+            };
+            drop(engine);
+            told.send_replace(Some(started));
+        });
+        answer
     }
 
     /// Send a message and get its turn. It runs when the turns before it have
@@ -542,6 +592,11 @@ impl Agent {
     /// The session's id. [`AgentParts::session`] opens it again.
     pub fn session_id(&self) -> &str {
         self.inner.engine.session_manager().id().as_str()
+    }
+
+    /// The session it works on: its history, and the host's own records in it.
+    pub fn session(&self) -> &SessionManager {
+        self.inner.engine.session_manager()
     }
 
     /// End the agent the way `how` says, and answer once that is done.

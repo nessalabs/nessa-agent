@@ -1,9 +1,9 @@
 use super::{read_access::CatalogueReader, socket::success, state::ProductRouteState};
 use crate::conversation::application::{
-    error_code, CatalogueHead, ConversationCaller, ConversationError, ConversationService,
-    FailureRetry, GrantedConversationRead, ObservationPage, ReadOpening, Reader, RequestedAgent,
+    error_code, refusal_causes, CatalogueHead, ConversationCaller, ConversationError,
+    ConversationService, FailureRetry, GrantedConversationRead, ObservationPage, ReadOpening,
+    Reader, RequestedAgent,
 };
-use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, OwnerRef, PrincipalId};
 use nessa_contract_sessions::shapes::{
@@ -888,7 +888,7 @@ fn trace_conversation_read(id: &ConversationId, error: Option<&ConversationError
         method = "sessions.get",
         subject = "conversation",
         code = error_code(error).as_str(),
-        hint = read_refusal_hint(error),
+        causes = %refusal_causes(error),
         "conversation read refused",
     );
 }
@@ -904,7 +904,7 @@ pub(super) fn trace_conversation_index(error: Option<&ConversationError>) {
         method = "sessions.list",
         subject = "index",
         code = error_code(error).as_str(),
-        hint = read_refusal_hint(error),
+        causes = %refusal_causes(error),
         "conversation index refused",
     );
 }
@@ -924,34 +924,9 @@ fn trace_conversation_observe(error: Option<&ConversationError>) {
         method = "sessions.listAll",
         subject = "index",
         code = error_code(error).as_str(),
-        hint = read_refusal_hint(error),
+        causes = %refusal_causes(error),
         "conversation index page refused",
     );
-}
-
-/// A static hint already on the error, where the wire code collapses several
-/// causes into one. Absent when the code itself is the whole story. Never a
-/// `Display` string: those carry transport text.
-fn read_refusal_hint(error: &ConversationError) -> Option<&'static str> {
-    match error {
-        ConversationError::Unavailable => Some("unavailable"),
-        ConversationError::TurnRunning => Some("turn-running"),
-        ConversationError::Capacity => Some("capacity"),
-        ConversationError::Agent(error) => agent_read_hint(error),
-        _ => None,
-    }
-}
-
-fn agent_read_hint(error: &AgentError) -> Option<&'static str> {
-    match error {
-        AgentError::Busy => Some("busy"),
-        AgentError::Transport(_) => Some("socket"),
-        AgentError::Closed => Some("closed"),
-        AgentError::Deadline | AgentError::StartupDeadline(_) => Some("deadline"),
-        AgentError::Backpressure => Some("backpressure"),
-        AgentError::AttachmentUnavailable(_) => Some("attachment"),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

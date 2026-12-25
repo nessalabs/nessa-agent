@@ -2,12 +2,12 @@
 
 use super::*;
 use crate::application::environment::{LeaseHold, LeaseRelease};
+use crate::application::StopCause;
 use crate::infrastructure::DurableOwnershipAudit;
 use nessa_agent_domain::agent_execution::leases::{LeaseEndCause, LeasePhase};
 use nessa_agent_domain::agent_execution::subagents::{
     HostActor, Initiator, LifetimeCause, LifetimeState,
 };
-use nessa_agent_engine::agent_execution::agents::AttachmentPhase;
 use nessa_agent_engine::agent_execution::subagents::CloseCommand;
 use nessa_agent_ports::agent_execution::commands::{
     CreationBinding, CreationFuture, CreationReceipt, CreationStage, CreationStorage,
@@ -510,7 +510,7 @@ async fn closing_recovery_after_rebind(withheld: bool) {
             assert!(failures
                 .iter()
                 .any(|(target, error)| target == &id.to_string()
-                    && matches!(error, AgentError::CleanupUncertain)));
+                    && error.first() == &StopCause::Unreleased));
         }
         drop(service);
         storage.shutdown().await.unwrap();
@@ -662,7 +662,7 @@ async fn detaching(service: &ConversationService, target: &ConversationId) {
         panic!("the conversation is open");
     };
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while live.agent.attachment_status().phase() == AttachmentPhase::Attached {
+        while live.agent.state().phase() == Phase::Ready {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     })

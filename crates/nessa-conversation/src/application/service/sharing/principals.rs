@@ -227,7 +227,7 @@ impl ConversationService {
             return true;
         }
         if let Some(live) = self.live(id).await {
-            if unsettled(live.agent.session_manager().snapshot().await) {
+            if unsettled(live.agent.session().snapshot().await) {
                 return true;
             }
         }

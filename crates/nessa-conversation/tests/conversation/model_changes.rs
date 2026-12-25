@@ -4,6 +4,7 @@ use crate::application::SubmittedMessage;
 use crate::application::{ConversationModelRequestState, SelectionRecord};
 use crate::conversation_test_support::{access_policy, mode_fixture};
 use crate::infrastructure::LocalConversationStore;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
@@ -104,7 +105,7 @@ async fn spec_model_030_s4_native_applied() {
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
     let native = live
         .agent
-        .session_manager()
+        .session()
         .snapshot()
         .await
         .unwrap()
@@ -122,13 +123,13 @@ async fn spec_model_030_s4_native_applied() {
     assert_eq!(selected.model, requested);
     assert_eq!(selected.effect, ConversationModelChangeEffect::NextTurn);
     assert_eq!(
-        live.agent.active_execution_id().unwrap().as_str(),
+        live.agent.state().running().cloned().unwrap().as_str(),
         "ongoing"
     );
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), 0);
     assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     assert_eq!(snapshot.provider_context, native);
     let record = snapshot.model_change.as_ref().unwrap();
     assert_eq!(record.actor(), &actor.actor().unwrap());
@@ -157,7 +158,7 @@ async fn spec_model_030_s4_native_applied() {
     finish.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if live.agent.active_execution_id().is_none() {
+            if live.agent.state().running().is_none() {
                 break;
             }
             tokio::task::yield_now().await;
@@ -308,7 +309,7 @@ async fn a_pending_model_control_keeps_the_original_review_answerable_after_call
     finish_turn.send(()).unwrap();
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })
@@ -419,12 +420,12 @@ async fn a_failed_metadata_commit_recovers_from_exact_sdk_evidence_without_repla
     );
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
     assert_eq!(
-        live.agent.active_execution_id().unwrap().as_str(),
+        live.agent.state().running().cloned().unwrap().as_str(),
         "held-across-storage-failure"
     );
     finish.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })
@@ -563,12 +564,12 @@ async fn an_active_permission_preset_keeps_the_original_review_and_native_turn()
     );
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
     assert_eq!(
-        live.agent.active_execution_id().unwrap().as_str(),
+        live.agent.state().running().cloned().unwrap().as_str(),
         "permission-preset-turn"
     );
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), 0);
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let snapshot = live.agent.session().snapshot().await.unwrap();
     assert_eq!(
         snapshot.current_configuration.unwrap().actor(),
         &actor.actor().unwrap()
@@ -583,7 +584,7 @@ async fn an_active_permission_preset_keeps_the_original_review_and_native_turn()
     );
     finish.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })
@@ -710,7 +711,7 @@ async fn a_foreign_pending_initiator_cannot_authorize_retirement_or_publication(
     finish.send(()).unwrap();
     let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while live.agent.active_execution_id().is_some() {
+        while live.agent.state().running().is_some() {
             tokio::task::yield_now().await;
         }
     })

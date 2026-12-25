@@ -141,7 +141,7 @@ mod tests {
             certain(|| ConversationError::RevisionChanged),
             [names::SESSIONS_RESET_SANDBOX]
         );
-        let gone = certain(|| ConversationError::Agent(AgentError::AgentUnavailable));
+        let gone = certain(|| ConversationError::not_started(&AgentError::AgentUnavailable));
         assert_eq!(gone.len(), 7);
         assert!(!gone.contains(&names::SESSIONS_CLOSE));
     }

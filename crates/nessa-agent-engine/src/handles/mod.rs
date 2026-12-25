@@ -36,8 +36,8 @@ pub use agent::{Agent, AgentParts, Models, Steered};
 pub use closing::CloseReport;
 pub use errors::{
     Aftermath, Applied, CloseError, EvidenceFault, InputRefusal, Leftover, ProviderFault,
-    QueueError, RecoveryError, ReviewError, SendError, SettingsError, StartError, StartFault,
-    StopError, TurnError, TurnFault, UsageLimit,
+    ProviderNotUsed, QueueError, RecoveryError, ReviewError, SendError, SettingsError, StartError,
+    StartFault, StopError, TurnError, TurnFault, UsageLimit,
 };
 pub use queue::Queue;
 pub use recovery::{Owed, Recovery, Resume};

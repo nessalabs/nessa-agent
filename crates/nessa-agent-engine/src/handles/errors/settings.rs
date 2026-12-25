@@ -93,6 +93,27 @@ impl Error for SettingsError {
     }
 }
 
+/// Why [`Settings::use_provider`](crate::handles::Settings::use_provider) did not take a
+/// provider.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProviderNotUsed {
+    /// What went wrong, and whether the model may have changed.
+    pub why: SettingsError,
+    /// The step that refused it, for a host that keeps that.
+    pub cause: ModelChangeCause,
+}
+
+impl fmt::Display for ProviderNotUsed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.why.fmt(f)
+    }
+}
+impl Error for ProviderNotUsed {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.why)
+    }
+}
+
 /// `stopped` is why the agent takes nothing now.
 pub(in crate::handles) fn settings_failure(
     failure: &ProviderOperationFailure,

@@ -121,8 +121,8 @@ say so first. Each default has a builder method. A host such as nessa-server set
   Required scenarios: a-list-does-not-fail-when-the-turn-changes, a-list-never-fails-while-turns-come-and-go, a-review-is-listed-once-it-takes-an-answer, a-review-that-a-hook-refuses-is-never-listed, a-review-is-listed-once-no-rule-answers-it
 - **EMBED-028**: What is asked through a handle is recorded with who asked, also through `acting_as`. A change of model, access or effort says from when it holds, the next turn or already the answers that follow in the running one. It is refused with `Busy` while a message waits. When it fails before the agent took it, the old setting still holds and is what `settings()` reads. A session keeps its model, whatever the next agent is opened with, and once any setting was changed it keeps all of them as they were then. A kept model of another agent program is refused.
   Required scenarios: what-is-asked-is-recorded-as-theirs, a-changed-setting-is-recorded-and-stays, one-change-keeps-every-setting, a-session-keeps-a-model-only-of-the-same-program, the-mode-of-the-builder-stands-in-no-models-way, a-change-during-a-turn-says-from-when-it-holds, nothing-is-changed-while-a-message-waits, a-refused-setting-leaves-the-old-one, a-setting-the-program-failed-on-is-unknown, a-setting-that-cannot-be-recorded-is-not-sent, a-setting-that-is-not-saved-is-unknown, a-setting-needs-a-program-that-runs, a-setting-is-not-changed-after-a-failure, only-a-value-the-agent-takes-is-set, a-change-goes-on-without-its-caller, a-setting-is-not-changed-while-the-program-starts
-- **EMBED-030**: `state()` is one reading: it never puts together the phase of one moment and the work of another. It names every message that was taken and has not ended, also one between the queue and the agent, and it says that the program may still run until a close has released it.
-  Required scenarios: a-start-and-a-close-are-told-apart, each-step-of-a-turn-is-told, a-close-that-waits-is-a-close, a-failure-says-what-is-left, a-message-is-in-the-reading-until-its-result-is-there, what-an-agent-is-and-can-do
+- **EMBED-030**: `state()` is one reading: it never puts together the phase of one moment and the work of another. It names every message that was taken and has not ended, also one between the queue and the agent, and it says that the program may still run until a close has released it. It names the run of a message that the session's records name, says why a start failed until the agent goes, and which record of a start is missing.
+  Required scenarios: a-start-and-a-close-are-told-apart, each-step-of-a-turn-is-told, a-close-that-waits-is-a-close, a-failure-says-what-is-left, a-message-is-in-the-reading-until-its-result-is-there, what-an-agent-is-and-can-do, a-start-that-failed-says-why, a-host-reads-the-session-an-agent-works-on
 - **EMBED-031**: A caller that drops `open()` halfway can open the session again as soon as the first try has let go of it, and until then is told that it is open somewhere else.
   Required scenarios: an-open-can-be-dropped-at-every-step
 - **EMBED-025**: Every id of a message that a handle gives out is the id it was sent under, also in a review, the queue and `state()`. `agent.turn(id)` gives a `Turn` for any message the session knows, by that id or by the id of one of its runs. It follows the newest run and says `Skipped` first when it joined late. Its `stop()` acts on the message: it stops the newest run, waits while an ending is being saved, declines the message when that is owed, and says `Ended` only when the message is over for good. Ok means that the stop is saved and that the message never runs again, also after a crash.
@@ -142,6 +142,8 @@ say so first. Each default has a builder method. A host such as nessa-server set
 
 - **EMBED-035**: What a host that serves many people names itself is kept. Its own request id is on every record of what was asked under it, a message that it built goes to the agent as it is, and an answer is recorded with why the host gave it. The host reads which run of a message the session's records mean, whether a running turn can be stopped, and which reviews wait that nobody was told of yet.
   Required scenarios: a-host-names-its-own-requests, a-host-sees-a-review-before-people-are-told
+- **EMBED-036**: A host can make something ready before the program starts. `start_after(ready)` puts the agent in `Starting` at once, so messages are taken and a second start joins, and the program starts when `ready` has ended. A close ends the wait, and so does dropping the last handle, and then no program starts.
+  Required scenarios: a-start-waits-for-what-the-host-makes-ready, a-close-ends-a-start-that-waits, a-start-that-waits-ends-when-nobody-holds-its-agent
 
 ### Rules that arrive with the code
 
@@ -443,17 +445,17 @@ These are all of them. What isn't here goes when the last caller has moved.
 | --- | --- | --- |
 | `AgentBuilder` | `new`, `model`, `approval_mode` (today `access`), `instructions`, `sessions`, `session`, `audit`, `acting_as` | the builder |
 | | `open`, `start` | `Agent`, or `StartError` |
-| `AgentParts`, for a host with its own provider | `provider`, `storage`, `session`, `commit_clock`, `audit`, `actor`, `host_context`, `hooks`, `models`, and in part 4 `lifetime` | `Agent::open(parts)` |
-| `Agent` | `start`, `send`, `steer`, `turn`, `close`, `session_id`, `state`, `about`, `acting_as`, and the views `queue`, `reviews`, `settings`, `recovery`, `session` | |
+| `AgentParts`, for a host with its own provider | `provider`, `session` (a `SessionManager` that the host has opened), `audit`, `actor`, `hooks`, `models`, `lifetime` | `Agent::open(parts)` |
+| `Agent` | `start`, `start_after` for a host, `send`, `steer`, `turn`, `close`, `session_id`, `state`, `about`, `acting_as`, and the views `queue`, `reviews`, `settings`, `recovery`, `session` | |
 | `NewTurn` | `new`, `id`, `file`, `approval_mode`, and `host` for a host only | the message |
 | `Steered` | `Joined(Turn)`, `Waits(Turn)` | what `steer` answers |
 | `Turn` | `id`, `next`, `stop`, `result` | `TurnEvent`, `StopError`, `TurnError` |
 | `Queue` | `list`, `reorder`, `remove` | `QueueError` |
 | `Reviews` | `list`, `allow_once`, `deny`, `choose`, `answer`, `decline`, `withdraw` | `ReviewError` |
 | `Settings` | `model`, `set_model`, `approval_mode`, `set_approval_mode`, `effort`, `efforts`, `set_effort` | from when it holds, or `SettingsError` |
-| | `use_provider`, for a host only | the same, for a provider the host made |
+| | `use_provider`, for a host only | the same, for a provider the host made. Its error, `ProviderNotUsed`, also has the step that refused it |
 | `Recovery` | `list`, `resume`, `decline`, `settle` | `RecoveryError`; `resume` gives a `Turn`. A listed message says its id, who sent it, what started it, and whether the agent may have had it |
-| `State` | `phase` (not started, starting, ready, recovering, needs a close, closing, closed), `unfinished` (each message taken and not ended, and whether it waits, starts, runs or ends), `may_hold_program`, and `program_group` for a host's web preview | plain values |
+| `State` | `phase` (not started, starting, ready, recovering, needs a close, closing, closed), `unfinished` (each message taken and not ended, and whether it waits, starts, runs or ends), `may_hold_program`; and for a host `running` (the run whose turn it is), `start_fault`, `unrecorded` and `program_group` for its web preview | plain values |
 | `About` | `agent`, `model_limits`, `operations`, `offered` | plain values |
 | `Session` | only the calls that callers make today | may shrink, never grow |
 
@@ -511,9 +513,8 @@ gives agents a shell through an MCP tool. Offering that to embedders is an open
 question for Saurav.
 
 `open()` checks everything once; `start()` does not check again. Both `open()` and
-`session()` are now in the shared contract. nessa-conversation reaches through
-`session_manager()` in 45 places, mostly to read a snapshot, so the accessor
-cannot go until something narrower takes its place. Its calls are listed by name
+`session()` are now in the shared contract. nessa-conversation reads the saved session
+through `session()`, and saves lease records that it could not save before. Its calls are listed by name
 in the public surface file, and the list may only shrink. Its docs mark leases as
 a host matter, so an embedder does not think they need one.
 
@@ -572,11 +573,11 @@ flowchart LR
 | 1 `messages`, built | `turn`, `stop` on the message, one id for a message in every handle, `steer`, `recovery()`, the new parts of `NewTurn`; the row of the stop page that says a turn just ending has ended | the engine's `handles/{turn,queue,steer,recovery,message}.rs`, `agents/{resumption,stopping,submissions}.rs`, nessa-agent-core's `fate.rs`; EMBED-025, 027, 029, 032 to 034 |
 | 2 `agent`, built | `settings()`, `state()`, `about()`, `acting_as` and `Actor`, the new parts of `AgentParts`, `withdraw`, the last drop, a dropped `open()`, the list of reviews | `handles/{settings,state,about,actor,dropping}.rs`, nessa-sdk's `builder.rs`; EMBED-008, 026, 028, 030, 031 |
 | 3 `server-messages`, built | sending, stopping, the queue, reviews and recovery in nessa-conversation, one of these at a time | `sending`, `sharing` and the reviews in `reviewing`, under nessa-conversation's `application/service`; EMBED-035 |
-| 4 `server-sessions` | `session()` and `AgentParts::lifetime`, whose only callers are here; opening, starting, closing, settings and reading the session in nessa-conversation, and the warm-up in nessa-gateway-machines | `creating`, `ending`, `moving`, `reading` and the access mode in `reviewing`, there, and `agent_warm_up` |
+| 4 `server-sessions`, built | `session()` and `AgentParts::lifetime`, whose only callers are here; opening, starting, closing, settings and reading the session in nessa-conversation, and the warm-up in nessa-gateway-machines | `creating`, `ending`, `moving`, `reading` and the access mode in `reviewing`, there, and `agent_warm_up` |
 | 5 `surface` | delete the old methods and `AgentError`, port by port; list every public name; deny missing docs; the architecture check for nessa-server | every producer of `AgentError`: nessa-acp, nessa-agent-ports, the engine; EMBED-011, 012, 013, 020 |
 | 6 `plugin-guide`, built | [Your first plugin](../../../docs/guides/your-first-plugin.md): from an empty folder to something live in ten minutes, its code run by a story (PLUGIN-024) | `docs/guides` |
 | 7 `cloud-logging`, built | DEVRUN-010 for a Cloud Box and for renting from AWS | nessa-aws-setup and `cloud_boxes` in nessa-gateway-machines |
-| 8 `outside-resume` | OUTSIDE-008 | the outside example and its script. It lists reviews, so it needs part 2 as well |
+| 8 `outside-resume`, built | OUTSIDE-008 | the outside example and its script. It lists reviews, so it needs part 2 as well |
 | 9 `docs` | embedding guide, reference from the contract and Rustdoc, state pages | documents only |
 
 - **Two builders at a time in the engine, no more.** Parts 1 and 2 both change
@@ -616,10 +617,23 @@ flowchart LR
   meets a reopening declines the message that is left owed, on the agent that is closing, so it
   opens nothing. Opening a chat goes on with owed messages only when some were owed before it
   opened: a message that was sent to it since, and failed, waits before its retry.
+- **What changed while part 4 was built.** `AgentParts` takes a session that is open already,
+  because our server reads it first: whether the environment may be let go, and what a person chose.
+  Opening it is `SessionManager::open`, and its error becomes a `StartError`. Our server prepares files
+  between the opening and the start, so it needs `start_after`: with two calls, a message or a close
+  that came between them found an agent that was not starting. What stopped a chat from being let go
+  is one type of our server's, `StopFault`, which names every cause and says whether the chat may be opened
+  again. The warm-up keeps what failed first and, as text, what failed after. The log line of a chat
+  that could not be read has `causes` in the words of every other refusal, where it had a hint of its own.
+  A chat whose agent did not start shows what went wrong first, also when its program could not be
+  ended after that: `cleanup` is shown only when nothing else is known. An agent that ended by itself and
+  waits for its close is put away like any idle one.
+  The example `claude_acp` of nessa-sdk showed the old calls and is gone; `examples/outside` shows the new ones.
 - **Each part** adds its story to the evaluation or stress suite before it joins: the
   steer stories (MIDTURN-002) and the random run of sends, steers, stops, answers and
   restarts (`turns-under-restarts`) for part 3; a change of model, a waiting close, a
-  dropped agent and a slow reader in part 4.
+  dropped agent and a slow reader in part 4 (the first also in the random run, all of them in the
+  outside example).
 
 ## Adversarial review
 

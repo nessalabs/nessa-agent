@@ -1,5 +1,5 @@
 use crate::agent_warm_up::domain::{RuntimeFingerprint, WarmUpCause, WarmUpState};
-use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_engine::handles::{CloseError, StartFault};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use std::{
     error::Error,
@@ -17,10 +17,6 @@ pub enum WarmUpError {
     Records(String),
     /// The audit sink rejected the evidence or did not acknowledge it.
     Audit(String),
-    /// Opening or closing the provider session failed. The SDK's own typed
-    /// failure is kept rather than flattened: a startup deadline names the step
-    /// and whether saved context was involved, and that is exactly what a
-    /// reader of a failed warm-up needs.
     Provider(ProviderFailure),
 }
 impl Display for WarmUpError {
@@ -34,19 +30,39 @@ impl Display for WarmUpError {
 }
 impl Error for WarmUpError {}
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WarmUpFault {
+    Start(StartFault),
+    Close(CloseError),
+    Initiator(String),
+    Unfinished,
+}
+impl Display for WarmUpFault {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Start(why) => why.fmt(formatter),
+            Self::Close(why) => why.fmt(formatter),
+            Self::Initiator(why) => write!(formatter, "the initiator is not valid: {why}"),
+            Self::Unfinished => formatter.write_str("the warm-up did not finish"),
+        }
+    }
+}
+
 /// A warm-up launch that did not complete, with what it left behind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProviderFailure {
-    /// The SDK's typed failure, unflattened.
-    pub error: AgentError,
+    pub cause: WarmUpFault,
+    pub also: Vec<String>,
     /// Whether the failed launch still owns provider resources whose release
-    /// could not be confirmed. Cleanup is retried by the SDK; this records what
     /// was known at the time, so the evidence does not imply a clean failure.
     pub cleanup_unconfirmed: bool,
 }
 impl Display for ProviderFailure {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}", self.error)?;
+        write!(formatter, "{}", self.cause)?;
+        for sentence in &self.also {
+            write!(formatter, "; then {sentence}")?;
+        }
         if self.cleanup_unconfirmed {
             formatter.write_str(" (cleanup unconfirmed)")?;
         }

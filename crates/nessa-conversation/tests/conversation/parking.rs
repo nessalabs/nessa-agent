@@ -12,6 +12,9 @@ use crate::conversation_test_support::{
     RecordingFileLinkAudit, RecordingTurnOriginAudit, DELETION_BUDGETS,
 };
 use nessa_agent_domain::agent_execution::{executions::ExecutionOutcome, sessions::SessionId};
+use nessa_agent_engine::handles::{Phase, Review};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
 use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageFuture,
@@ -20,7 +23,8 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::SubmissionReceipt;
 use nessa_session_view::view::{
-    ConversationLeaseCause, ConversationLeaseState, ConversationMessageStatus,
+    ConversationLeaseCause, ConversationLeaseState, ConversationLifecyclePhase,
+    ConversationMessageStatus,
 };
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex as StdMutex;
@@ -408,7 +412,7 @@ impl Fixture {
         let slot = self.slot().await.expect("a live conversation");
         let live = self.service.wait_for_slot(&self.id, slot).await.unwrap();
         tokio::time::timeout(BOUND, async {
-            while !live.agent.is_idle().await {
+            while !live.agent.state().unfinished().is_empty() {
                 if let Some(gate) = &self.save_gate {
                     if let Some(waiting) = gate.idle_waiting.lock().unwrap().take() {
                         waiting.send(()).expect("the test observes the idle wait");
@@ -503,6 +507,56 @@ async fn an_idle_unwatched_agent_is_parked_and_its_lease_ends_idle() {
             Some(ConversationLeaseCause::Idle)
         )
     );
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_idle_agent_that_waits_for_its_close_is_parked() {
+    let fixture = Fixture::new(Some(LIMIT)).await;
+    fixture
+        .provider
+        .request_permission
+        .store(1, Ordering::SeqCst);
+    fixture
+        .provider
+        .answer_failure_needs_close
+        .store(true, Ordering::SeqCst);
+    *fixture.provider.answer_failure.lock().unwrap() = Some((
+        AgentError::CleanupUncertain,
+        PermissionSelectionState::Consumed,
+    ));
+    let (finish, gate) = oneshot::channel();
+    *fixture.provider.permission_gate.lock().unwrap() = Some(gate);
+    let sent = fixture.send("asks").await.unwrap();
+    assert!(sent.is_ok(), "{sent:?}");
+    let slot = fixture.slot().await.unwrap();
+    let live = fixture.service.wait_for_slot(&fixture.id, slot);
+    let agent = live.await.unwrap().agent.clone();
+    let reviews = agent.reviews();
+    let asked = tokio::time::timeout(BOUND, async {
+        loop {
+            if let [Review::Permission(asked)] = reviews.list().unwrap().as_slice() {
+                return asked.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the turn asks");
+    reviews.allow_once(&asked).await.unwrap_err();
+    assert_ne!(agent.state().phase(), Phase::Ready);
+    let shown = fixture.followed_view().await.lifecycle.phase;
+    assert_eq!(shown, ConversationLifecyclePhase::Attached);
+    fixture.wait(LIMIT * 2);
+    assert_eq!(fixture.service.park_idle(LIMIT).await, 0, "a turn runs");
+    let _ = finish.send(());
+    fixture.wait_until_idle().await;
+    assert_eq!(agent.state().phase(), Phase::NeedsClose);
+    assert!(agent.state().may_hold_program());
+    fixture.wait(LIMIT * 2);
+    assert_eq!(fixture.service.park_idle(LIMIT).await, 1);
+    assert!(fixture.slot().await.is_none());
+    assert!(!agent.state().may_hold_program());
     fixture.service.shutdown().await.unwrap();
 }
 
@@ -886,7 +940,7 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
         .await
         .unwrap();
     assert!(
-        !live.agent.is_idle().await,
+        !live.agent.state().unfinished().is_empty(),
         "the save acknowledgement is held"
     );
     let before = fixture.clock.now();
@@ -904,7 +958,7 @@ async fn a_completed_view_does_not_finish_a_turn_before_sdk_settlement() {
             .unwrap();
     }
     fixture.wait_until_idle().await;
-    assert!(live.agent.is_idle().await);
+    assert!(live.agent.state().unfinished().is_empty());
     assert_eq!(fixture.clock.now(), before + (LIMIT * 2).as_millis() as u64);
     drop(live);
     fixture.wait(LIMIT * 2);

@@ -7,11 +7,10 @@ use crate::application::mcp_apps::McpAppInitiator;
 use crate::application::metadata_target::load_conversation;
 use crate::application::session_key::conversation_session;
 use crate::application::{
-    AttachmentRelease, AttachmentReleaseCause, ConversationError, StopFailure,
+    AttachmentRelease, AttachmentReleaseCause, ConversationError, StopCause, StopFailure, StopFault,
 };
 use futures_util::future::join_all;
 use nessa_agent_domain::agent_execution::leases::{LeaseCleanup, LeaseEndCause};
-use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::CloseOutcome;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
@@ -99,7 +98,7 @@ impl ConversationService {
                         PendingClose::Stopped(StopFailure::Failed(error))
                             if confirmed_despite(&error, slot.resource_cleanup()).is_some() =>
                         {
-                            (Err(ConversationError::Agent(error)), Ok(()))
+                            (Err(ConversationError::AgentKept(error)), Ok(()))
                         }
                         PendingClose::Stopped(_) => {
                             if service.inner.attachments.is_some() {
@@ -139,14 +138,14 @@ impl ConversationService {
                             Ok(_) => true,
                             Err(error) => confirmed_despite(error, live.lease.cleanup()).is_some(),
                         };
-                        let snapshot = live.agent.session_manager().snapshot().await;
+                        let snapshot = live.agent.session().snapshot().await;
                         // A closed agent runs nothing more, so nothing can still
                         // need the files. An agent that did not close keeps its
                         // saved invocations, and one of those may be a turn that
                         // names images and has not settled.
                         let may_release = closed || !awaits_uploaded_input(snapshot.as_ref());
                         (
-                            result.map(|_| ()).map_err(ConversationError::Agent),
+                            result.map(|_| ()).map_err(ConversationError::AgentKept),
                             may_release,
                         )
                     }
@@ -264,7 +263,7 @@ impl ConversationService {
                 // budget is a deadline there.
                 stopped.err().map(|stop| {
                     let error = match stop {
-                        StopFailure::OverBudget => AgentError::Deadline,
+                        StopFailure::OverBudget => StopCause::OutOfTime.into(),
                         StopFailure::Failed(error) => error,
                     };
                     (id.to_string(), error)
@@ -485,7 +484,7 @@ impl ConversationService {
             }
             Ok(Ok(Err(error))) => PendingClose::Stopped(StopFailure::Failed(error)),
             Ok(Err(_ended)) => {
-                PendingClose::Stopped(StopFailure::Failed(AgentError::CleanupUncertain))
+                PendingClose::Stopped(StopFailure::Failed(StopCause::Unreleased.into()))
             }
             Err(_budget) => {
                 let _ = handoff_tx.send(false);
@@ -522,10 +521,10 @@ impl ConversationService {
     /// carries on until the close is confirmed
     /// (`a_stop_that_runs_past_its_budget_carries_on_and_lets_the_agent_go`).
     /// A panic, or the runtime ending the task, is cleanup unconfirmed.
-    async fn join_stop(&self, stop: JoinHandle<Result<(), AgentError>>) -> Result<(), StopFailure> {
+    async fn join_stop(&self, stop: JoinHandle<Result<(), StopFault>>) -> Result<(), StopFailure> {
         match nessa_timer::clock::timeout(self.inner.deletion_budgets.stop, stop).await {
             Ok(Ok(stopped)) => stopped.map_err(StopFailure::Failed),
-            Ok(Err(_ended)) => Err(StopFailure::Failed(AgentError::CleanupUncertain)),
+            Ok(Err(_ended)) => Err(StopFailure::Failed(StopCause::Unreleased.into())),
             Err(_) => Err(StopFailure::OverBudget),
         }
     }
@@ -536,7 +535,7 @@ impl ConversationService {
     fn close_releases_owner(
         &self,
         id: &ConversationId,
-        closed: &Result<(), AgentError>,
+        closed: &Result<(), StopFault>,
         on_confirm: ConfirmedClose,
         resources: Option<LeaseCleanup>,
     ) -> bool {
@@ -571,7 +570,7 @@ impl ConversationService {
         submissions: Option<OwnedMutexGuard<()>>,
         by: StopBy<'_>,
         on_confirm: ConfirmedClose,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), StopFault> {
         let StopBy {
             actor,
             ended_by,
@@ -599,7 +598,7 @@ impl ConversationService {
                         // will not come
                         // (`a_close_ends_the_turns_a_restart_cut_off`).
                         let owed = if end == AgentEnd::Close {
-                            live.agent.owed_turns().await
+                            live.agent.recovery().list().await
                         } else {
                             Vec::new()
                         };
@@ -607,45 +606,27 @@ impl ConversationService {
                             .close_leased(live, cause, actor.clone(), end)
                             .await
                             .map(|_| ());
-                        let mut decline_failure: Option<AgentError> = None;
-                        if end == AgentEnd::Close {
-                            for turn in owed {
-                                if let Err(error) =
-                                    live.agent.decline_turn(&turn, actor.clone()).await
-                                {
-                                    decline_failure = Some(match decline_failure {
-                                        None => error.clone(),
-                                        Some(first) => {
-                                            first.with_independent_failure(error.clone())
-                                        }
-                                    });
-                                    tracing::warn!(conversation_id = %id, execution_id = %turn.execution_id().as_str(), %error, "a turn the close ends could not be recorded ended; it stays marked, and the next start resumes it");
-                                }
+                        let recovery = live.agent.acting_as(actor.clone().into()).recovery();
+                        let mut causes = Vec::new();
+                        for owed in owed {
+                            if let Err(error) = recovery.decline(owed.id()).await {
+                                tracing::warn!(conversation_id = %id, execution_id = %owed.run(), %error, "a turn the close ends could not be recorded ended; it stays marked, and the next start resumes it");
+                                causes.push(StopCause::from(&error));
                             }
                         }
                         self.turns_ended(id);
-                        // Physical cleanup continues despite a historical settlement failure.
-                        // Neither a successful close nor an empty owed list acknowledges it.
-                        let closed = match (decline_failure, closed) {
-                            (None, closed) => closed,
-                            (Some(error), Ok(())) => Err(error),
-                            (Some(first), Err(second)) => {
-                                Err(first.with_independent_failure(second))
+                        if let Err(fault) = closed {
+                            causes.extend(fault.into_causes());
+                        }
+                        if end == AgentEnd::Close && causes.is_empty() {
+                            if let Err(error) = self.forget_unfinished(id).await {
+                                causes.push(StopCause::MarkKept(match error {
+                                    ConversationError::Storage(error) => error,
+                                    error => StorageError::Io(error.to_string()),
+                                }));
                             }
-                        };
-                        let closed = if end == AgentEnd::Close && closed.is_ok() {
-                            self.forget_unfinished(id)
-                                .await
-                                .map_err(|error| match error {
-                                    ConversationError::Storage(error) => AgentError::Storage(error),
-                                    ConversationError::Agent(error) => error,
-                                    error => {
-                                        AgentError::Storage(StorageError::Io(error.to_string()))
-                                    }
-                                })
-                        } else {
-                            closed
-                        };
+                        }
+                        let closed = StopFault::check(causes);
                         // Owned cleanup keeps its actual evidence writer until
                         // acknowledgement. Unowned reopening, or the durable
                         // deletion's explicit erasure handoff, can relinquish
@@ -674,7 +655,7 @@ impl ConversationService {
                     }
                     // One rule for a failed opening: while it may still hold
                     // what it launched, its stop cannot be confirmed.
-                    Err(failed) if failed.holds => Err(AgentError::CleanupUncertain),
+                    Err(failed) if failed.holds => Err(StopCause::Unreleased.into()),
                     Err(failure) => {
                         slot.acquisition
                             .stop(self.inner.deletion_budgets.stop)
@@ -682,7 +663,7 @@ impl ConversationService {
                         if let Some(switch) = &failure.pending_diagnostic {
                             self.note_switch_failure(switch, &failure.cause)
                                 .await
-                                .map_err(|_| AgentError::CleanupUncertain)?;
+                                .map_err(|_| StopCause::Unreleased)?;
                         }
                         if on_confirm != ConfirmedClose::HoldSlot {
                             self.release_slot(id, &slot).await;
@@ -707,7 +688,7 @@ impl ConversationService {
         cause: LeaseEndCause,
         actor: ActionContext,
         end: AgentEnd,
-    ) -> Result<CloseOutcome, AgentError> {
+    ) -> Result<CloseOutcome, StopFault> {
         let live = live.clone();
         let deadline = self.inner.deletion_budgets.stop;
         tokio::spawn(async move {
@@ -716,7 +697,7 @@ impl ConversationService {
                 .await
         })
         .await
-        .unwrap_or(Err(AgentError::CleanupUncertain))
+        .unwrap_or(Err(StopCause::Unreleased.into()))
     }
 
     /// Ask a kept stop again when the environment can account for

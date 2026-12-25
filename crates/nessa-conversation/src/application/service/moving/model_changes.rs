@@ -2,9 +2,8 @@
 use super::super::{
     agent_question_entries, agent_review_entries, contain_mode_terminal, initiator_may_act,
     lifecycle_view, load_conversation, provider_approval_mode, supervised, ActionContext,
-    AttachmentPhase, Conversation, ConversationCaller, ConversationError, ConversationId,
-    ConversationModelId, ConversationService, LiveConversation, ModelBudget, OwnerAccess, Reopen,
-    SessionSnapshot,
+    Conversation, ConversationCaller, ConversationError, ConversationId, ConversationModelId,
+    ConversationService, LiveConversation, ModelBudget, OwnerAccess, Reopen, SessionSnapshot,
 };
 use super::super::{
     moving::handoffs::switch_answer, records::SelectionHeld, sharing::team_profiles::ChangedBy,
@@ -15,8 +14,9 @@ use crate::application::{
     ConversationModelSelection, ModelRecovery, ScheduleActor, SelectionChange, SelectionRecord,
     SwitchOrigin,
 };
+use nessa_agent_engine::handles::{Applied, Holds, Phase, StartFault};
 use nessa_agent_ports::agent_execution::providers::{
-    ApprovalMode, ModelChange, ModelChangeCause, ModelChangeTiming, ProviderOperationStage,
+    ApprovalMode, ModelChange, ModelChangeCause, ModelChangeTiming,
 };
 use nessa_conversation_core::selection::{next_step, Cause, Evidence, Facts, Reason, Step};
 use nessa_product_values::shapes::SessionErrorCode;
@@ -163,7 +163,7 @@ impl ConversationService {
         }
         let (slot, mut live) = self.resolve_opening(id, caller, true).await?;
         let _ = live.join_attachment_owner().await;
-        if live.agent.attachment_status().phase() == AttachmentPhase::Absent
+        if !matches!(live.agent.state().phase(), Phase::Ready | Phase::Starting)
             && live.attachment_failure.get().is_none()
             && !slot.stopping.load(std::sync::atomic::Ordering::SeqCst)
             && !self.holds_work(id).await?
@@ -176,18 +176,19 @@ impl ConversationService {
             drop(slot);
         }
         if let Some((error, _)) = live.attachment_failure.get() {
-            return Err(ConversationError::Agent(error.clone()));
+            return Err(ConversationError::Start(error.clone()));
         }
-        if live.agent.attachment_status().phase() != AttachmentPhase::Attached
-            || live.agent.provider_identity().model_id() != record.model().as_str()
-            || live.agent.approval_mode() != Some(provider_approval_mode(record.approval_mode()))
+        if live.agent.state().phase() != Phase::Ready
+            || live.agent.about().agent().clone().model_id() != record.model().as_str()
+            || live.agent.settings().approval_mode()
+                != Some(provider_approval_mode(record.approval_mode()))
         {
             return Err(ConversationError::ModelChangeUncertain);
         }
         let target = live
             .lease
             .model_provider(configured.provider.clone())
-            .map_err(ConversationError::Agent)?;
+            .map_err(|error| ConversationError::Start(StartFault::from(&error)))?;
         if target.identity().model_id() != model.as_str() {
             return Err(ConversationError::ModelChangeNotApplied);
         }
@@ -200,7 +201,7 @@ impl ConversationService {
             request_id: caller.action_id.clone(),
             initiator_principal_id: caller.principal_id.clone(),
             initiator_surface_id: caller.surface_id.clone(),
-            prior_identity: live.agent.provider_identity(),
+            prior_identity: live.agent.about().agent().clone(),
             requested_identity: target.identity(),
             prior_model: record.model().clone(),
             prior_approval_mode: record.approval_mode(),
@@ -224,28 +225,29 @@ impl ConversationService {
         // Readers may show Changing while this native control is pending. No
         // requested model is published as the committed selection here.
         self.inner.live_changes.publish(id);
-        let application = match live.agent.set_model(target, actor).await {
-            Ok(effect) => {
-                let mode = match effect.approval_mode() {
+        let application = match live
+            .agent
+            .acting_as(actor.into())
+            .settings()
+            .use_provider(target)
+            .await
+        {
+            Ok(holds) => {
+                let mode = match live.agent.settings().approval_mode() {
                     Some(ApprovalMode::Ask) => Some(ConversationApprovalMode::Ask),
                     Some(ApprovalMode::Auto) => Some(ConversationApprovalMode::Auto),
                     Some(ApprovalMode::Full) => Some(ConversationApprovalMode::Full),
                     None => None,
                 };
-                if effect.identity() != &intent.requested_identity
-                    || effect.capabilities() != &live.agent.capabilities()
-                    || effect.identity() != &live.agent.provider_identity()
-                {
+                if live.agent.about().agent() != &intent.requested_identity {
                     ConversationModelApplication::Uncertain(Cause::ProviderAnswer)
                 } else if let Some(approval_mode) = mode {
                     ConversationModelApplication::Applied(ConversationModelSelection {
                         model: intent.requested_model.clone(),
                         approval_mode,
-                        effect: match effect.timing() {
-                            ModelChangeTiming::SubsequentResponses => {
-                                ConversationModelChangeEffect::SubsequentResponses
-                            }
-                            ModelChangeTiming::NextTurn => ConversationModelChangeEffect::NextTurn,
+                        effect: match holds {
+                            Holds::FromNow => ConversationModelChangeEffect::SubsequentResponses,
+                            Holds::NextTurn => ConversationModelChangeEffect::NextTurn,
                         },
                     })
                 } else {
@@ -253,14 +255,10 @@ impl ConversationService {
                 }
             }
             Err(failure) => {
-                let cause = native_cause(
-                    failure
-                        .model_change_cause()
-                        .unwrap_or(ModelChangeCause::Interrupted),
-                );
-                let evidence = match failure.stage() {
-                    ProviderOperationStage::BeforeEffect => Evidence::RefusedBeforeEffect,
-                    ProviderOperationStage::EffectUncertain => Evidence::Unverified,
+                let cause = native_cause(failure.cause);
+                let evidence = match failure.why.applied() {
+                    Applied::No => Evidence::RefusedBeforeEffect,
+                    Applied::Unknown => Evidence::Unverified,
                 };
                 if next_step(Facts {
                     cause,
@@ -305,7 +303,7 @@ impl ConversationService {
         };
         self.finish_native(&observed, None).await?;
         *live.model_budget.lock().await = ModelBudget {
-            identity: live.agent.provider_identity(),
+            identity: live.agent.about().agent().clone(),
             reserved_output_tokens: configured.reserved_output_tokens,
         };
         live.projection.lock().await.model_selection(
@@ -531,14 +529,14 @@ impl ConversationService {
         id: &ConversationId,
         live: &LiveConversation,
     ) -> Result<u32, ConversationError> {
-        let identity = live.agent.provider_identity();
+        let identity = live.agent.about().agent().clone();
         let mut budget = live.model_budget.lock().await;
         if budget.identity != identity {
             let record = load_conversation(self.inner.metadata.as_ref(), id)
                 .await?
                 .ok_or(ConversationError::NotFound)?;
             if record.model().as_str() != identity.model_id()
-                || live.agent.approval_mode()
+                || live.agent.settings().approval_mode()
                     != Some(provider_approval_mode(record.approval_mode()))
             {
                 return Err(ConversationError::ModelChangeUncertain);
@@ -651,9 +649,9 @@ impl ConversationService {
             self.retire_uncertain_model(id).await?;
             let restored = self.resolve_unchecked(id, caller).await?;
             let _ = restored.join_attachment_owner().await;
-            if restored.agent.attachment_status().phase() != AttachmentPhase::Attached
-                || restored.agent.provider_identity() != request.prior_identity
-                || restored.agent.approval_mode()
+            if restored.agent.state().phase() != Phase::Ready
+                || restored.agent.about().agent().clone() != request.prior_identity
+                || restored.agent.settings().approval_mode()
                     != Some(provider_approval_mode(request.prior_approval_mode))
             {
                 return Err(ConversationError::ModelChangeUncertain);
@@ -673,8 +671,8 @@ impl ConversationService {
             return Ok(());
         };
         if let Some(live) = self.live_now(id, caller).await? {
-            if live.agent.provider_identity() != identity
-                || live.agent.attachment_status().phase() != AttachmentPhase::Attached
+            if live.agent.about().agent().clone() != identity
+                || live.agent.state().phase() != Phase::Ready
             {
                 self.retire_uncertain_model(id).await?;
             }
@@ -694,7 +692,7 @@ impl ConversationService {
         };
 
         if let Some(live) = self.live_now(id, caller).await? {
-            if live.agent.provider_identity() != identity {
+            if live.agent.about().agent().clone() != identity {
                 return Err(ConversationError::ModelChangeUncertain);
             }
             {
@@ -781,7 +779,7 @@ impl ConversationService {
             .cloned();
         let (committed, order) = self.committed_with_order(id).await?;
         let (view, cursor) = if let Some(live) = &live {
-            let active = live.agent.active_execution_id();
+            let active = live.agent.state().running().cloned();
             let mut projection = live.projection.lock().await;
             if projection.replace_committed(&committed, &order, active.as_ref()) {
                 projection.transcript_state(committed.state().into_view());
