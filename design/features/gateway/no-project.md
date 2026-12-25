@@ -24,7 +24,8 @@ its own, so nothing lists it as one and it has no settings.
   with, as every chat does, so it still speaks as a lead.
 - Two choices still take `default`: where its tasks come from
   (`issues.setSource`) and the decision helper's rules. The window offers the
-  rules on the Decisions page and offers no task source.
+  rules on the Decisions page once a chat or task in no project has asked
+  something, and offers no task source.
 - The window's layouts without Recents (Three columns, Chats in sidebar) reach
   these chats through one row named "No project". It has no settings.
 

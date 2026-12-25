@@ -35,6 +35,7 @@ import {
 } from "../../adapters/store/selectors"
 import { useRefreshDecisions } from "../chrome/decisions-source"
 import { gatewayModels } from "../../application/workspace-state"
+import { inProjectWords } from "../../model/project-words"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import { sentBackByHelper } from "../../model/decisions"
 import { questionsWaitingIn } from "../../model/waiting-decisions"
@@ -993,7 +994,7 @@ function ProjectParts({
       <HelperSection
         key={project.projectId}
         insights={insights}
-        projectName={project.name}
+        projectName={inProjectWords(project.projectId, project.name)}
       />
     </>
   )
@@ -1110,7 +1111,8 @@ function RulesSection({
       <section className="decisions-overview-section" aria-labelledby="decisions-rules">
         <h4 id="decisions-rules">Rules</h4>
         <p className="decisions-overview-quiet">
-          Every agent in {project.name} reads these before it asks you.
+          Every agent in {inProjectWords(project.projectId, project.name)} reads these
+          before it asks you.
         </p>
         {rules === undefined ? (
           <p className="decisions-overview-quiet" role="status">

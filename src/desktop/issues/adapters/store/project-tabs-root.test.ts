@@ -34,6 +34,7 @@ import {
   showProject,
 } from "./project-tabs-commands"
 import { openPages, pageProject, tabsOf, type PlacesState } from "./places-slice"
+import { taskShown } from "../../ui/needs-you-link"
 import { projectLanding } from "./link-landing"
 import { isGeneral } from "../../model/general-tabs"
 import { selectHeldPages, tabKeyOf } from "./project-tabs-root"
@@ -824,5 +825,16 @@ describe("no project is no place of its own", () => {
     )
     const { shown } = store.getState().issues.places
     expect(shown.kind === "project" && isGeneral(shown.project)).toBe(true)
+  })
+
+  it("NOPROJECT-004: opens a task from Decisions as a page, not as a project", async () => {
+    const store = await withNoProject()
+    store.dispatch(taskShown({ project: noProject, issueId: "i-1" }))
+    await store.dispatch(loadWorkspace())
+    expect(store.getState().issues.places.shown).toMatchObject({
+      kind: "page",
+      project: noProject,
+      issueId: "i-1",
+    })
   })
 })
