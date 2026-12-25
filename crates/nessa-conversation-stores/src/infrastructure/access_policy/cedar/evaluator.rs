@@ -391,8 +391,13 @@ impl CedarConversationAccessPolicy {
         let principal = subject(&ask.subject, groups, self.app_reach(ask)?)?;
         let resource = resource(&ask.resource)?;
         let action = uid("NessaConversation::Action", ask.action.name())?;
-        let context = Context::from_pairs(context(ask, share, self.hosted)?)
-            .map_err(|error| Unavailable::at("the context", error))?;
+        let mut pairs = context(ask, share, self.hosted)?;
+        if ask.action == AccessAction::WorkflowsStartDue {
+            let member = RestrictedExpression::new_bool(self.member_now(ask)?);
+            pairs.push(("memberNow".to_owned(), member));
+        }
+        let context =
+            Context::from_pairs(pairs).map_err(|error| Unavailable::at("the context", error))?;
         self.authorize(principal, action, resource, context)
     }
 

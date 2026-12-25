@@ -12,7 +12,7 @@ use super::view::{EngineView, StepProblem, StepStanding};
 use crate::domain::{
     route::Way,
     workflow::{Does, StepId, Workflow},
-    Owner, RunId, WorkName,
+    Owner, RunId, WorkName, WorkflowId,
 };
 
 pub const MAX_GAVE_BYTES: usize = 16 * 1024;
@@ -31,12 +31,19 @@ pub struct ScriptWork {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct AgentWork {
+pub struct AgentPlace {
+    pub owner: Owner,
+    pub workflow: WorkflowId,
     pub name: WorkName,
+    pub session: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AgentWork {
+    pub place: AgentPlace,
+    pub called: String,
     pub asked: String,
     pub given: Given,
-    pub workflow: String,
-    pub owner: Owner,
 }
 
 #[async_trait]
@@ -47,7 +54,7 @@ pub trait Scripts: Send + Sync {
 #[async_trait]
 pub trait Agents: Send + Sync {
     async fn work(&self, work: AgentWork) -> Result<String, StepProblem>;
-    async fn stop(&self, owner: &Owner, name: &WorkName) -> Result<(), StepProblem>;
+    async fn stop(&self, place: &AgentPlace) -> Result<(), StepProblem>;
     fn session(&self, name: &WorkName) -> String;
 }
 
@@ -84,17 +91,21 @@ impl StepWork {
                 let (code, given) = (code.clone(), given());
                 decided(self.scripts.run(ScriptWork { code, given }).await?)?
             }
-            Does::Agent { asked } => {
+            Does::Agent { asked, session } => {
                 let work = AgentWork {
-                    name: WorkName {
-                        run: kept.id.clone(),
-                        step: step.clone(),
-                        tries: kept.life.tries(),
+                    place: AgentPlace {
+                        owner: kept.owner.clone(),
+                        workflow: kept.of.clone(),
+                        name: WorkName {
+                            run: kept.id.clone(),
+                            step: step.clone(),
+                            tries: kept.life.tries(),
+                        },
+                        session: session.clone(),
                     },
+                    called: kept.workflow.name().to_owned(),
                     asked: asked.clone(),
                     given: given(),
-                    workflow: kept.workflow.name().to_owned(),
-                    owner: kept.owner.clone(),
                 };
                 (Way::Next, Value::String(self.agents.work(work).await?))
             }

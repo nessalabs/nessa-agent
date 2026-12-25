@@ -9,12 +9,12 @@ use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     error_code, ConversationCaller, ConversationError, ConversationService, RequestedConversation,
-    SubmissionMode, SubmittedMessage, ThreadTurn,
+    SubmissionMode, SubmittedMessage, ThreadTurn, WORKFLOW_SURFACE_PREFIX,
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
 use nessa_timer::clock;
 use nessa_workflows::{
-    application::{AgentWork, Agents, Given, StepProblem, MAX_GAVE_BYTES},
+    application::{AgentPlace, AgentWork, Agents, Given, StepProblem, MAX_GAVE_BYTES},
     domain::{Owner, WorkName},
 };
 use serde_json::Value;
@@ -24,7 +24,6 @@ use uuid::Uuid;
 const LOOK_AGAIN: Duration = Duration::from_secs(1);
 const UNREADABLE_FOR: u32 = 60;
 const UNREADABLE: &str = "session_unreadable";
-const SURFACE: &str = "workflows";
 
 type OneAtATime = tokio::sync::Mutex<()>;
 
@@ -43,17 +42,28 @@ fn named(name: &WorkName, what: &str) -> String {
 
 struct Session {
     id: ConversationId,
+    is_own: bool,
     turn: String,
     owner: Owner,
+    surface: String,
 }
 
 impl Session {
-    fn of(owner: &Owner, name: &WorkName) -> Result<Self, StepProblem> {
-        let id = ConversationId::new(&named(name, "session"));
+    fn of(place: &AgentPlace) -> Result<Self, StepProblem> {
+        let AgentPlace {
+            owner,
+            workflow,
+            name,
+            session,
+        } = place;
+        let own = || named(name, "session");
+        let id = ConversationId::new(&session.clone().unwrap_or_else(own));
         Ok(Self {
             id: id.map_err(|_| StepProblem::Broken("a session id".into()))?,
+            is_own: session.is_none(),
             turn: named(name, "turn"),
             owner: owner.clone(),
+            surface: format!("{WORKFLOW_SURFACE_PREFIX}{}", workflow.as_str()),
         })
     }
 
@@ -62,7 +72,7 @@ impl Session {
         Ok(ConversationCaller {
             organization_id: OrganizationId::new(&self.owner.organization).map_err(refused)?,
             principal_id: PrincipalId::new(&self.owner.person).map_err(refused)?,
-            surface_id: SURFACE.into(),
+            surface_id: self.surface.clone(),
             action_id: format!("{action}-{}", self.turn),
             person: None,
         })
@@ -99,12 +109,26 @@ fn message(work: &AgentWork, most: usize) -> Result<String, StepProblem> {
         steps: steps.collect(),
         now: *now,
     };
+    let has_given = !given.start.is_null() || !given.steps.is_empty();
+    let is_own = work.place.session.is_none();
+    let (asked, called, id) = (&work.asked, &work.called, work.place.workflow.as_str());
+    let told = if is_own {
+        format!(
+            "This is one step of the workflow \"{called}\". Your last message is what the next steps get."
+        )
+    } else {
+        format!(
+            "Sent by a workflow (scheduleId {id}), not typed by your person. \
+             list_schedules, schedule_message and delete_schedule show, change and end its schedule."
+        )
+    };
+    if !is_own && !has_given {
+        return Ok(format!("{asked}\n\n{told}"));
+    }
     let given = serde_json::to_string_pretty(&given);
     let given = given.map_err(|_| StepProblem::Broken("what the step was given".into()))?;
     Ok(format!(
-        "{}\n\nThis is one step of the workflow \"{}\". Your last message is what the next steps get. \
-         What the run started with and what the steps before this one gave:\n\n```json\n{given}\n```",
-        work.asked, work.workflow
+        "{asked}\n\n{told} What the run started with and what the steps before this one gave:\n\n```json\n{given}\n```"
     ))
 }
 
@@ -125,12 +149,14 @@ async fn begin(
     session: &Session,
     text: String,
 ) -> Result<(), StepProblem> {
-    let asked = RequestedConversation {
-        approval_mode: Some(ConversationApprovalMode::Auto),
-        ..RequestedConversation::default()
-    };
-    let opened = service.create(session.id.clone(), session.caller("open")?, asked);
-    opened.await.map_err(|error| refused(&error))?;
+    if session.is_own {
+        let asked = RequestedConversation {
+            approval_mode: Some(ConversationApprovalMode::Auto),
+            ..RequestedConversation::default()
+        };
+        let opened = service.create(session.id.clone(), session.caller("open")?, asked);
+        opened.await.map_err(|error| refused(&error))?;
+    }
     let begun = service.execution_saved(&session.id, &session.turn).await;
     if begun.map_err(|error| refused(&error))? {
         return Ok(());
@@ -223,6 +249,9 @@ impl ServiceAgents {
     }
 
     async fn put_away(&self, session: &Session) {
+        if !session.is_own {
+            return;
+        }
         let Ok(caller) = session.caller("archive") else {
             return;
         };
@@ -235,7 +264,7 @@ impl ServiceAgents {
 #[async_trait]
 impl Agents for ServiceAgents {
     async fn work(&self, work: AgentWork) -> Result<String, StepProblem> {
-        let session = Session::of(&work.owner, &work.name)?;
+        let session = Session::of(&work.place)?;
         let turn = session.turn.clone();
         let text = message_that_fits(&work, |text| {
             self.service.check_message(&turn, text).is_ok()
@@ -272,8 +301,8 @@ impl Agents for ServiceAgents {
         ended
     }
 
-    async fn stop(&self, owner: &Owner, name: &WorkName) -> Result<(), StepProblem> {
-        let session = Session::of(owner, name)?;
+    async fn stop(&self, place: &AgentPlace) -> Result<(), StepProblem> {
+        let session = Session::of(place)?;
         self.halt(&session).await?;
         self.put_away(&session).await;
         Ok(())

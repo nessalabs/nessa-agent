@@ -1151,6 +1151,22 @@ when {
     context.appHolds.contains("workflows.change.everywhere")
 };
 
+@id("owner.workflows_start_due")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"workflows.start_due",
+    resource is NessaConversation::Catalogue
+)
+when {
+    resource.ownerKind == "person" &&
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    context has memberNow &&
+    context.memberNow &&
+    (if context has appHolds then context.appHolds.contains("workflows.change.everywhere") else true)
+};
+
 @id("app.projects_create")
 permit (
     principal is NessaConversation::Person,

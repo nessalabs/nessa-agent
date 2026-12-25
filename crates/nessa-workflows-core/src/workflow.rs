@@ -8,6 +8,8 @@ pub const MAX_NAME_CHARS: usize = 80;
 pub const MAX_ID_BYTES: usize = 40;
 pub const MAX_WORDS_BYTES: usize = 4 * 1024;
 pub const MAX_SCRIPT_BYTES: usize = 16 * 1024;
+pub const MAX_CRON_BYTES: usize = 128;
+pub const MAX_ZONE_BYTES: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StepId(String);
@@ -30,10 +32,20 @@ impl StepId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Does {
     Start,
-    Script { code: String },
-    Agent { asked: String },
-    If { words: String, code: String },
-    Ask { question: String },
+    Script {
+        code: String,
+    },
+    Agent {
+        asked: String,
+        session: Option<String>,
+    },
+    If {
+        words: String,
+        code: String,
+    },
+    Ask {
+        question: String,
+    },
     Stop,
 }
 
@@ -41,6 +53,12 @@ impl Does {
     pub fn chooses(&self) -> bool {
         matches!(self, Self::If { .. } | Self::Ask { .. })
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Starts {
+    At(u64),
+    Every { cron: String, zone: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -67,6 +85,7 @@ pub struct Link {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Malformed {
     NameLength,
+    StartsTooLong,
     TooManySteps,
     TooManyLinks,
     StepNameLength(StepId),
@@ -87,6 +106,7 @@ pub struct Workflow {
     name: String,
     steps: Vec<Step>,
     links: Vec<Link>,
+    starts: Option<Starts>,
 }
 
 impl Workflow {
@@ -142,7 +162,25 @@ impl Workflow {
         if let Some(index) = in_a_circle(&after, before) {
             return Err(Malformed::Circle(steps[index].id.clone()));
         }
-        Ok(Self { name, steps, links })
+        Ok(Self {
+            name,
+            steps,
+            links,
+            starts: None,
+        })
+    }
+
+    pub fn starting(self, starts: Option<Starts>) -> Result<Self, Malformed> {
+        if let Some(Starts::Every { cron, zone }) = &starts {
+            if cron.len() > MAX_CRON_BYTES || zone.len() > MAX_ZONE_BYTES {
+                return Err(Malformed::StartsTooLong);
+            }
+        }
+        Ok(Self { starts, ..self })
+    }
+
+    pub fn starts(&self) -> Option<&Starts> {
+        self.starts.as_ref()
     }
 
     pub fn name(&self) -> &str {
@@ -151,6 +189,17 @@ impl Workflow {
 
     pub fn steps(&self) -> &[Step] {
         &self.steps
+    }
+
+    pub fn sessions(&self) -> impl Iterator<Item = &str> {
+        self.steps.iter().filter_map(|step| match &step.does {
+            Does::Agent { session, .. } => session.as_deref(),
+            _ => None,
+        })
+    }
+
+    pub fn asks_in(&self, session: &str) -> bool {
+        self.sessions().any(|asked| asked == session)
     }
 
     pub fn links(&self) -> &[Link] {
@@ -177,7 +226,7 @@ fn fits(step: &Step) -> Result<(), Malformed> {
     let (words, code) = match &step.does {
         Does::Start | Does::Stop => ("", ""),
         Does::Script { code } => ("", code.as_str()),
-        Does::Agent { asked } => (asked.as_str(), ""),
+        Does::Agent { asked, .. } => (asked.as_str(), ""),
         Does::If { words, code } => (words.as_str(), code.as_str()),
         Does::Ask { question } => (question.as_str(), ""),
     };

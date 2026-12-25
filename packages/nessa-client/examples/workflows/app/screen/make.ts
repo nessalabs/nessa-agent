@@ -49,6 +49,7 @@ export function iconButton(
 const icons = {
   start:
     '<path fill="currentColor" stroke-width="1.2" d="M13.6 2.9 5 13.3a.7.7 0 0 0 .55 1.15h5.1l-1.15 6.35a.6.6 0 0 0 1.06.48L19 10.7a.7.7 0 0 0-.55-1.15h-5.1l1.31-6.15a.6.6 0 0 0-1.06-.5Z"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   if: '<path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/>',
   ask: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   agent:

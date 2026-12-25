@@ -124,6 +124,7 @@ fn origin_value(conversation: &str, origin: &TurnOrigin) -> Value {
             value["cause"] = json!("named_file");
         }
         TurnOrigin::Event { source } => value["source"] = json!(source),
+        TurnOrigin::Workflow { workflow } => value["workflow"] = json!(workflow),
         TurnOrigin::App { server, tool } => {
             value["app"] = json!({"server": server, "tool": tool});
         }
@@ -308,6 +309,12 @@ mod tests {
                     source: "hook".into(),
                 },
                 json!({"kind": "event", "source": "hook"}),
+            ),
+            (
+                TurnOrigin::Workflow {
+                    workflow: "nightly".into(),
+                },
+                json!({"kind": "workflow", "workflow": "nightly"}),
             ),
             (
                 TurnOrigin::App {

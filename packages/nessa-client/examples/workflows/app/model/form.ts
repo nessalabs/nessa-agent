@@ -2,6 +2,7 @@ import type {
   WorkflowForm,
   WorkflowLink,
   WorkflowPlace,
+  WorkflowStarts,
   WorkflowStep,
   WorkflowStepKind,
   WorkflowWay,
@@ -165,6 +166,14 @@ export function withStep(
     step.stepId === stepId ? { ...step, ...change } : step,
   )
   return { ...form, steps }
+}
+
+export function withStarts(
+  form: WorkflowForm,
+  starts: WorkflowStarts | undefined,
+): WorkflowForm {
+  const { starts: _, ...rest } = form
+  return starts ? { ...rest, starts } : rest
 }
 
 const farthest = 32_000

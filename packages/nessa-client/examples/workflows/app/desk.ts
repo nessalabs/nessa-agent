@@ -11,6 +11,7 @@ import type {
 import { openFollows, type Clock } from "./follows"
 import { emptyForm } from "./model/form"
 import { isGoing } from "./model/run"
+import { sameStarts, type Ahead } from "./model/when"
 import { isTooLong, isWriting, messageOf, type Writing } from "./model/writing"
 import { openWriters } from "./writers"
 
@@ -31,11 +32,13 @@ export interface Watched {
   readonly form: WorkflowForm
 }
 
+type Item = Pick<WorkflowSummary, "workflowId" | "name" | "revision"> & Ahead
+
 type Looking = "for workflows" | "at a run"
 
 export interface DeskState {
   readonly ready: boolean
-  readonly items: readonly Pick<WorkflowSummary, "workflowId" | "name" | "revision">[]
+  readonly items: readonly Item[]
   readonly mode: Mode
   readonly opened?: Opened
   readonly runs: readonly WorkflowRunSummary[]
@@ -73,7 +76,7 @@ const inOneOrder = (_: string, value: unknown) =>
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
     : value
 
-const draftItem = ({ workflowId, form, revision }: Opened) => ({
+export const draftItem = ({ workflowId, form, revision }: Opened): Item => ({
   workflowId,
   name: form.name,
   revision,
@@ -81,6 +84,15 @@ const draftItem = ({ workflowId, form, revision }: Opened) => ({
 
 const sameForm = (a: WorkflowForm, b: WorkflowForm) =>
   JSON.stringify(a, inOneOrder) === JSON.stringify(b, inOneOrder)
+
+export function aheadOf({
+  items,
+  opened,
+}: Pick<DeskState, "items" | "opened">): Ahead | undefined {
+  const starts = opened?.form.starts
+  const kept = items.find(({ workflowId }) => workflowId === opened?.workflowId)
+  return starts && kept && sameStarts(starts, kept.starts) ? kept : undefined
+}
 
 export type Desk = ReturnType<typeof openDesk>
 
@@ -538,6 +550,10 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
         as !== undefined && as === joins ? opened.past : [...opened.past, opened.form]
       joins = as
       changeForm(form, past)
+    },
+    turnOn() {
+      const { opened } = state
+      if (opened) changeForm({ ...opened.form }, opened.past)
     },
     endEdit() {
       joins = undefined

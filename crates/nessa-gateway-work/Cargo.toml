@@ -34,6 +34,7 @@ nessa-vault = { path = "../nessa-vault" }
 nessa-workflows = { path = "../nessa-workflows" }
 async-trait = "0.1"
 base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 futures-util = "0.3"
 ring = "=0.17.14"
 serde = { version = "1", features = ["derive"] }

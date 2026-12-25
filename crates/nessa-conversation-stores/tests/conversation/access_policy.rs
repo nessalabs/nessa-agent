@@ -287,7 +287,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::Write
             | AccessAction::ChannelCreate
             | AccessAction::ChannelList
-            | AccessAction::TerminalUse => AccessResource::Catalogue {
+            | AccessAction::TerminalUse
+            | AccessAction::WorkflowsStartDue => AccessResource::Catalogue {
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
@@ -1401,6 +1402,50 @@ fn spec_workflow_024_an_agent_reaches_no_workflows_from_a_groups_chat() {
             assert!(!ask(action, &team, made_for));
         }
     }
+}
+
+#[test]
+fn spec_workflow_031_a_due_workflow_starts_as_its_maker_may_now() {
+    use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
+    let ask = |policy: &CedarConversationAccessPolicy, person: &str, owner: OwnerRef, app_holds| {
+        let (org, who) = (organization("org"), principal(person));
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &org,
+                principal: &who,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::WorkflowsStartDue,
+            resource: AccessResource::Catalogue {
+                owner: &Owner::new(org.clone(), owner),
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            held: None,
+            request: RequestShape {
+                app_holds,
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
+    let own = |person: &str| OwnerRef::Person(principal(person));
+    let members = policy().with_groups(std::sync::Arc::new(Closures));
+    let may = |person, owner, holds| allowed(&ask(&members, person, owner, holds));
+    assert!(may("owner", own("owner"), None));
+    assert!(!may("owner", own("kai"), None));
+    let team = OwnerRef::Group(GroupId::new("team").unwrap());
+    assert!(!may("owner", team, None));
+    assert!(!may("gone", own("gone"), None));
+    assert!(!may("unknown", own("unknown"), None));
+    let asked = ask(&members, "broken", own("broken"), None);
+    assert_eq!(asked, AccessDecision::Deny(AccessDenial::Unavailable));
+    assert!(!allowed(&ask(&policy(), "owner", own("owner"), None)));
+
+    let changes = [PluginRight::WorkflowsChangeEverywhere];
+    let reads = [PluginRight::WorkflowsReadEverywhere];
+    assert!(may("owner", own("owner"), Some(&changes[..])));
+    assert!(!may("owner", own("owner"), Some(&reads[..])));
+    assert!(!may("owner", own("owner"), Some(&[])));
 }
 
 #[test]

@@ -2404,12 +2404,14 @@ impl ErrorCode for WorkflowsGetError {
 pub enum WorkflowsSaveError {
     WorkflowInvalid(shapes::WorkflowInvalidDetails),
     WorkflowLimitReached,
+    WorkflowSessionRefused,
 }
 impl ErrorCode for WorkflowsSaveError {
     fn code(&self) -> &'static str {
         match self {
             Self::WorkflowInvalid(_) => "workflow_invalid",
             Self::WorkflowLimitReached => "workflow_limit_reached",
+            Self::WorkflowSessionRefused => "workflow_session_refused",
         }
     }
     fn details(&self) -> Option<Value> {
@@ -2511,6 +2513,7 @@ pub enum WorkflowRunsStartError {
     WorkflowNotFound,
     WorkflowUnfinished,
     WorkflowRunLimitReached,
+    WorkflowSessionRefused,
 }
 impl ErrorCode for WorkflowRunsStartError {
     fn code(&self) -> &'static str {
@@ -2518,6 +2521,7 @@ impl ErrorCode for WorkflowRunsStartError {
             Self::WorkflowNotFound => "workflow_not_found",
             Self::WorkflowUnfinished => "workflow_unfinished",
             Self::WorkflowRunLimitReached => "workflow_run_limit_reached",
+            Self::WorkflowSessionRefused => "workflow_session_refused",
         }
     }
 }

@@ -32452,7 +32452,7 @@
     "WorkflowStepKind": {
       "type": "string",
       "enum": ["start", "script", "agent", "if", "ask", "stop"],
-      "description": "What a step does. start: where a run begins, once in each workflow. script: computes a value. agent: gives work to an agent in a session of its own. if: chooses the yes or the no by a script that gives true or false. ask: asks the person yes or no, and waits. stop: a deliberate end."
+      "description": "What a step does. start: where a run begins, once in each workflow. script: computes a value. agent: gives work to an agent, in a session of its own or in one that is there. if: chooses the yes or the no by a script that gives true or false. ask: asks the person yes or no, and waits. stop: a deliberate end."
     },
     "WorkflowWay": {
       "type": "string",
@@ -32487,6 +32487,13 @@
           "type": "string",
           "maxLength": 16384,
           "description": "The JavaScript function of a script or an if. It is given { start, steps, now } and gives a JSON value; for an if, true or false. Left out for the other kinds."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "For an agent only: the session that is asked, as its next turn. Left out, the agent works in a session of its own."
         },
         "place": {
           "$ref": "#/$defs/WorkflowPlace",
@@ -32541,6 +32548,37 @@
       },
       "required": ["from", "to"]
     },
+    "WorkflowStarts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "When a workflow starts by itself: once, with atMs, or again and again, with cron and timeZone.",
+      "properties": {
+        "atMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Once, at this Unix time in milliseconds. A time that has passed starts nothing."
+        },
+        "cron": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A cron expression of five fields: minute, hour, day of the month, month, day of the week. At least five minutes between two starts."
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The time zone the cron expression is read in, such as Europe/Paris."
+        }
+      },
+      "required": []
+    },
+    "WorkflowScheduleOff": {
+      "type": "string",
+      "enum": ["not_allowed", "unfinished", "failing", "daily_limit"],
+      "description": "Why a workflow no longer starts by itself, until it is saved again. not_allowed: who saved it last may no longer start it. unfinished: it misses something. failing: three runs in a row that it started failed. daily_limit: 500 starts of this person's in 24 hours."
+    },
     "WorkflowForm": {
       "type": "object",
       "additionalProperties": false,
@@ -32563,6 +32601,10 @@
           "maxItems": 192,
           "items": { "$ref": "#/$defs/WorkflowLink" },
           "description": "What comes after what. No link leads back to an earlier step."
+        },
+        "starts": {
+          "$ref": "#/$defs/WorkflowStarts",
+          "description": "When it starts by itself. Left out, it runs only when it is started."
         }
       },
       "required": ["name", "steps", "links"]
@@ -32622,6 +32664,20 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "When it was last saved, in Unix milliseconds."
+        },
+        "starts": {
+          "$ref": "#/$defs/WorkflowStarts",
+          "description": "When it starts by itself. Absent when it runs only when it is started."
+        },
+        "nextAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it starts by itself next, in Unix milliseconds. Absent when nothing is ahead."
+        },
+        "off": {
+          "$ref": "#/$defs/WorkflowScheduleOff",
+          "description": "Why it no longer starts by itself. Absent while it does."
         }
       },
       "required": ["workflowId", "name", "revision", "changedAtMs"]
@@ -32690,6 +32746,16 @@
           "type": "array",
           "items": { "$ref": "#/$defs/WorkflowGap" },
           "description": "What it misses. It runs only when this is empty."
+        },
+        "nextAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it starts by itself next, in Unix milliseconds. Absent when nothing is ahead."
+        },
+        "off": {
+          "$ref": "#/$defs/WorkflowScheduleOff",
+          "description": "Why it no longer starts by itself. Absent while it does."
         }
       },
       "required": ["workflowId", "revision", "form", "gaps"]
@@ -32798,6 +32864,12 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "When it began, in Unix milliseconds."
+        },
+        "dueAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The time it was due, in Unix milliseconds. Absent when somebody started it."
         },
         "endedAtMs": {
           "type": "integer",
@@ -33031,6 +33103,12 @@
           "maximum": 9007199254740991,
           "description": "When it began, in Unix milliseconds."
         },
+        "dueAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The time it was due, in Unix milliseconds. Absent when somebody started it."
+        },
         "endedAtMs": {
           "type": "integer",
           "minimum": 0,
@@ -33240,9 +33318,11 @@
         "wrong_way",
         "leads_to_start",
         "goes_on_after_stop",
-        "circle"
+        "circle",
+        "not_a_time",
+        "too_often"
       ],
-      "description": "Why a workflow can't be saved. The limits: 64 steps, 192 links, 80 characters in a name, 48 KiB in all."
+      "description": "Why a workflow can't be saved. The limits: 64 steps, 192 links, 80 characters in a name, 48 KiB in all. not_a_time: when it starts is no time, no cron expression or no time zone, or never comes. too_often: less than five minutes between two starts."
     },
     "WorkflowInvalidDetails": {
       "type": "object",
@@ -33271,9 +33351,10 @@
         "workflow_run_ended",
         "workflow_run_not_failed",
         "workflow_not_asked",
-        "workflow_answered"
+        "workflow_answered",
+        "workflow_session_refused"
       ],
-      "description": "Why the gateway refused a workflow method. workflow_not_found, workflow_run_not_found: no such one of this person's. workflow_invalid: its steps and links can't be drawn; details say why. workflow_unfinished: it misses something, so it doesn't run; workflows.get says what. workflow_running: a run of it has not ended, so it can't be deleted. workflow_limit_reached: 200 workflows. workflow_run_limit_reached: 20 runs that have not ended. workflow_run_ended: the run had already ended. workflow_run_not_failed: only a failed run is tried again. workflow_not_asked: that step asks nothing now. workflow_answered: it was already answered the other way."
+      "description": "Why the gateway refused a workflow method. workflow_not_found, workflow_run_not_found: no such one of this person's. workflow_invalid: its steps and links can't be drawn; details say why. workflow_unfinished: it misses something, so it doesn't run; workflows.get says what. workflow_running: a run of it has not ended, so it can't be deleted. workflow_limit_reached: 200 workflows. workflow_run_limit_reached: 20 runs that have not ended. workflow_run_ended: the run had already ended. workflow_run_not_failed: only a failed run is tried again. workflow_not_asked: that step asks nothing now. workflow_answered: it was already answered the other way. workflow_session_refused: a step asks in a chat that is gone, or that the caller may not write in."
     }
   }
 }

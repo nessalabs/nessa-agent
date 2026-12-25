@@ -48,7 +48,7 @@ pub fn gaps(workflow: &Workflow) -> Vec<Gap> {
             Does::Script { code } | Does::If { code, .. } if code.trim().is_empty() => {
                 missing(Missing::NoScript)
             }
-            Does::Agent { asked: words } | Does::Ask { question: words }
+            Does::Agent { asked: words, .. } | Does::Ask { question: words }
                 if words.trim().is_empty() =>
             {
                 missing(Missing::NoWords)

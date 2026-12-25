@@ -1,10 +1,12 @@
-import type { WorkflowStep } from "@nessa/client"
+import type { WorkflowRunSummary, WorkflowStep } from "@nessa/client"
 
 import type { Desk } from "../desk"
 import { START, stepOf, withStep, withoutStep } from "../model/form"
 import { askingStep, givenTo, seenStep } from "../model/run"
 import { failureWords, gaveRows, gaveWords, label, runWords } from "../model/words"
+import { startsMark } from "../model/when"
 import { button, icon, iconButton, make } from "./make"
+import { aheadPart, here, startsPart, stays } from "./starts"
 
 export interface CardParts {
   readonly desk: Desk
@@ -32,12 +34,13 @@ function gaveNode(json: string | undefined): HTMLElement {
   return make("dl", {}, ...lines)
 }
 
-function whenWords(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, {
+function runTime({ startedAtMs, dueAtMs }: WorkflowRunSummary): string {
+  const time = new Date(startedAtMs).toLocaleString(undefined, {
     weekday: "short",
     hour: "numeric",
     minute: "2-digit",
   })
+  return dueAtMs === undefined ? time : `${time}, by itself`
 }
 
 function field(
@@ -97,11 +100,18 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
   const seen = seenStep(run, stepId)
   const asksThis = mode === "watch" && step.kind === "ask" ? step.text?.trim() : ""
   const heading = make("h2", { textContent: asksThis || label(step) })
+  const picture = make("span", { className: `picture ${step.kind}` }, icon(step.kind))
+  if (step.kind === "start")
+    stays(heading, desk, () => {
+      const starts = desk.state().opened?.form.starts
+      heading.textContent = starts ? startsMark(starts, here()).title : label(step)
+      picture.replaceChildren(icon(starts ? "clock" : "start"))
+    })
   const put: Node[] = [
     make(
       "div",
       { className: "head" },
-      make("span", { className: `picture ${step.kind}` }, icon(step.kind)),
+      picture,
       heading,
       iconButton("close", "Close", parts.close),
     ),
@@ -126,8 +136,8 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
           )
       })
       name.addEventListener("blur", () => desk.endEdit())
-      says("It begins when you press Run. This is the workflow's name:")
-      put.push(name)
+      put.push(startsPart(desk), aheadPart(desk))
+      put.push(make("p", { className: "part" }, "The workflow's name"), name)
       actions(
         twice("Delete this workflow", "Press again to delete it", () => {
           parts.close()
@@ -135,6 +145,7 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
         }),
       )
     } else {
+      put.push(aheadPart(desk))
       const input = make("textarea", {
         rows: 2,
         value: parts.input.get(opened.workflowId) ?? "",
@@ -155,10 +166,7 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
           const pressed = each.runId === run?.runId
           const made = button("", () => void desk.lookAt(each.runId), "")
           made.setAttribute("aria-pressed", String(pressed))
-          made.append(
-            make("span", {}, whenWords(each.startedAtMs)),
-            make("span", {}, runWords(each)),
-          )
+          made.append(make("span", {}, runTime(each)), make("span", {}, runWords(each)))
           list.append(made)
         }
         put.push(list)
@@ -181,6 +189,7 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
           title: () => undefined,
         }),
       )
+    if (step.sessionId !== undefined) says("It asks in a chat that is already there.")
     if (step.kind === "script")
       says("What it does is written in the script. Open it with Script.")
     if (step.kind === "stop") says("This way ends here, on purpose.")
