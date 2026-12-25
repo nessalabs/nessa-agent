@@ -6,6 +6,7 @@ import { newChat } from "../../src/client-steps.ts"
 import { loadClient } from "../../src/person.ts"
 
 const APP = "asker"
+const RECONNECT = { maxAttempts: 60 }
 const LONG = "One of many lines of a long answer.\n".repeat(4_000).trimEnd()
 
 const says = (...chunks: string[]) => ({ do: "text", chunks })
@@ -22,10 +23,13 @@ export default story(
     const { isRefusal, permissionTargets } = await loadClient()
     const owner = await people.owner.app()
     const agent = world.agent(AGENT)
-    const { app: program } = await installedApp(world, owner, APP, [
-      "sessions.change",
-      "sessions.read",
-    ])
+    const { app: program } = await installedApp(
+      world,
+      owner,
+      APP,
+      ["sessions.change", "sessions.read"],
+      RECONNECT,
+    )
     const sessionId = randomUUID()
     const personsChat = randomUUID()
     const send = async (text: string, turnId = randomUUID()) => {

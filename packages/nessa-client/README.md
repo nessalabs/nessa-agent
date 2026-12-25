@@ -119,7 +119,9 @@ said after its last tool call. `outcome` is `completed`, `output_limit`, `reques
 `refused`, `cancelled` or `failed`. `turnId` is the turn that gave the answer, which is
 another one when the message went on in a new turn. `onState` tells `working` and
 `waiting_for_person`, when the agent needs a person to allow or answer something. It sends
-nothing, so it can be asked again at any time, for any turn of the session. An aborted
+nothing, so it can be asked again at any time, for any turn of the session. When the client
+gives up reconnecting, the wait ends with an error: ask again, or raise
+`reconnect.maxAttempts` for a program that should wait out a restart. An aborted
 `signal` ends only the wait; `sessions.stopTurn` stops the turn. `sessions.followTurnView`
 is the same as a loop. The rules are in
 [Get an agent's answer](../../design/features/gateway/answer.md).
