@@ -1007,7 +1007,7 @@ const bounds = {
   maxImageBytes: image.size.maximum,
   imageMimeTypes: image.mediaType.enum,
   maxMessageTextBytes: agreeing("message text bytes", [
-    schema.$defs.SessionsSendParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.SessionSendParams.properties.text["x-utf8MaxBytes"],
     schema.$defs.SessionsAddNoteParams.properties.text["x-utf8MaxBytes"],
   ]),
   maxMessageImages: arrayBound("attachments", "ImageAttachment", "maxItems"),
