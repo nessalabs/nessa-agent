@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useImperativeHandle, useState, type Ref } from "react"
 import { Minus, Plus } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import {
@@ -21,7 +21,12 @@ import { validHttpUrl } from "./browser-address"
 import { useBrowserOverlay } from "./overlay-hold"
 import { pageZoom, zoomLabel } from "./page-zoom"
 
+export interface BrowserMenuControls {
+  leaveFor(next: () => void): void
+}
+
 export type BrowserMenuActions = {
+  controlRef?: Ref<BrowserMenuControls>
   url: string
   bookmarkUrl: string
   title: string | null
@@ -48,6 +53,13 @@ export function BrowserMenu(actions: BrowserMenuActions) {
   const [open, setOpen] = useState(false)
   const menu = useAfterMenuCloses()
   useBrowserOverlay(open)
+  useImperativeHandle(actions.controlRef, () => ({
+    leaveFor(next) {
+      if (!open) return next()
+      menu.choose(next)()
+      setOpen(false)
+    },
+  }))
   const { zoom, ready, url, title } = actions
   const saved = bookmarkFor(useBookmarks(), actions.bookmarkUrl) !== null
   const write = useClipboardWrite()
