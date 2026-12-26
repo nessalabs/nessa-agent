@@ -108,6 +108,7 @@ function Harness({
       <UsageView
         window={windowId}
         onWindow={setWindowId}
+        grouped
         grouping={grouping}
         onGrouping={setGrouping}
         team={undefined}

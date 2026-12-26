@@ -17,6 +17,7 @@ import type {
   TeamPerson,
   TeamProfiles,
 } from "../../teams"
+import type { Membership } from "../model/belonging"
 
 export type TeamsCalls = Pick<ClientGroups, "account" | "organization">
 
@@ -39,6 +40,7 @@ export interface TeamsGateway {
   profiles(teamId: string): Promise<TeamProfiles>
   saveProfile(revision: number, teamId: string, draft: ProfileDraft): Promise<number>
   removeProfile(revision: number, profileId: string): Promise<number>
+  membership(): Promise<Membership>
   invited(after?: string): Promise<Invited>
   sendInvite(sent: InviteSent): Promise<void>
   modelKeys(teamId: string): Promise<ModelKeys>
@@ -49,6 +51,12 @@ function wireProvider(provider: string): ModelProviderName {
   const known: readonly string[] = Object.values(ModelProviderName)
   if (!known.includes(provider)) throw new Error(`No model provider ${provider}`)
   return provider as ModelProviderName
+}
+
+async function membershipOf(organization: TeamsCalls["organization"]) {
+  const { managed, source } = await organization.getMembershipSource()
+  const membership: Membership = managed ? "gateway" : source ? "provider" : "nobody"
+  return { membership, listing: source === "listing" }
 }
 
 export function teamsGateway({
@@ -172,10 +180,17 @@ export function teamsGateway({
       return (await organization.deleteAgentProfile({ ifRevision: revision, profileId }))
         .revision
     },
+    async membership() {
+      return (await membershipOf((await connected()).organization)).membership
+    },
     async invited(after) {
       const { organization } = await connected()
-      const { managed, source } = await organization.getMembershipSource()
-      if (!managed) return { managed: false, reason: source ? "provider" : "local" }
+      const { membership, listing } = await membershipOf(organization)
+      if (membership !== "gateway")
+        return {
+          managed: false,
+          reason: membership === "provider" ? "provider" : "local",
+        }
       const read = await organization.listInvites(after === undefined ? {} : { after })
       const invites = read.items.map(
         ({ inviteId, email, role, displayName, expiresAtSeconds: expiresAt }) => ({
@@ -188,7 +203,7 @@ export function teamsGateway({
       )
       return {
         managed: true,
-        keeper: source === "listing" ? "provider" : "gateway",
+        keeper: listing ? "provider" : "gateway",
         invites,
         ...(read.next === undefined
           ? { whole: true as const }

@@ -523,18 +523,8 @@ function OneTeamPage({
                   },
                 },
               }
-            : addPeopleInvite?.status === "unmanaged"
-              ? {
-                  invite: addPeopleInvite.onJoinOrganization
-                    ? {
-                        ...addPeopleInvite,
-                        onJoinOrganization: () => {
-                          dispatch({ type: "cancel" })
-                          addPeopleInvite.onJoinOrganization?.()
-                        },
-                      }
-                    : addPeopleInvite,
-                }
+            : addPeopleInvite
+              ? { invite: addPeopleInvite }
               : {})}
         />
       ) : null}

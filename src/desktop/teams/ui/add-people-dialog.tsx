@@ -16,17 +16,7 @@ export type AddPeopleInvite =
   | {
       readonly status: "unmanaged"
       readonly reason: UnmanagedReason
-      readonly onJoinOrganization?: () => void
     }
-
-function unmanagedInviteText(reason: UnmanagedReason): string {
-  switch (reason) {
-    case "local":
-      return "This gateway has no sign-in for other people. Connect a team gateway to invite them."
-    case "provider":
-      return "People come from your identity provider. Add them there."
-  }
-}
 
 export function AddPeopleDialog({
   teamName,
@@ -80,6 +70,13 @@ export function AddPeopleDialog({
   const visible = paged?.shown
   const remaining = paged?.hidden ?? 0
   const trimmed = query.trim()
+  const nobodyLeft = outside?.length === 0
+  const emptyText =
+    invite?.status === "unmanaged" && invite.reason === "provider"
+      ? "Add people at your identity provider."
+      : needle
+        ? "No match."
+        : "Everyone is already in this team."
 
   const handleVisiblePick = (visiblePicks: readonly string[]) => {
     const visibleIds = new Set(
@@ -92,7 +89,7 @@ export function AddPeopleDialog({
   return (
     <Dialog
       open
-      size="md"
+      size="sm"
       title={`Add people to ${teamName}`}
       className="teams-dialog"
       onOpenChange={(open) => {
@@ -114,16 +111,18 @@ export function AddPeopleDialog({
           )}
           <div className="teams-dialog-actions">
             <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
-              Cancel
+              {nobodyLeft ? "Done" : "Cancel"}
             </Button>
-            <Button
-              variant="inverse"
-              size="30"
-              disabled={picks.length === 0 || sending}
-              onClick={onAdd}
-            >
-              Add
-            </Button>
+            {nobodyLeft ? null : (
+              <Button
+                variant="inverse"
+                size="30"
+                disabled={picks.length === 0 || sending}
+                onClick={onAdd}
+              >
+                Add
+              </Button>
+            )}
           </div>
         </div>
       }
@@ -149,16 +148,9 @@ export function AddPeopleDialog({
           ) : null}
           {visible.length === 0 ? (
             <div className="teams-picker-empty">
-              <div className="teams-picker-empty-text" role="status">
-                <p className="teams-empty">
-                  {needle ? "No match." : "Everyone is already in this team."}
-                </p>
-                {invite?.status === "unmanaged" ? (
-                  <p className="teams-picker-note">
-                    {unmanagedInviteText(invite.reason)}
-                  </p>
-                ) : null}
-              </div>
+              <p className="teams-empty" role="status">
+                {emptyText}
+              </p>
               {invite?.status === "managed" ? (
                 <Button
                   variant="tinted"
@@ -169,18 +161,6 @@ export function AddPeopleDialog({
                   }
                 >
                   {trimmed.includes("@") ? `Invite ${trimmed}…` : "Invite someone…"}
-                </Button>
-              ) : invite?.status === "unmanaged" &&
-                invite.reason === "local" &&
-                invite.onJoinOrganization ? (
-                <Button
-                  variant="tinted"
-                  size="30"
-                  disabled={sending}
-                  data-join-organization=""
-                  onClick={invite.onJoinOrganization}
-                >
-                  Join an organization
                 </Button>
               ) : null}
             </div>

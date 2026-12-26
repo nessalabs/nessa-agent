@@ -1,7 +1,5 @@
 export type InviteRole = "member" | "admin"
 
-export const inviteRoles: readonly InviteRole[] = ["member", "admin"]
-
 export interface WaitingInvite {
   readonly id: string
   readonly email: string

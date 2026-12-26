@@ -565,22 +565,9 @@
   white-space: nowrap;
 }
 
-.settings-local-workspace {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 20px;
-  border: 1px solid var(--settings-hairline);
-  border-radius: var(--desktop-radius-sm);
-  background: var(--settings-fill);
-}
-
-.settings-local-workspace p {
-  margin: 0;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-body);
-  line-height: 1.5;
+.settings-join-organization {
+  align-self: start;
+  margin-top: 12px;
 }
 
 /*

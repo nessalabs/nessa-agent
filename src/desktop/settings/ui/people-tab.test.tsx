@@ -48,6 +48,7 @@ it("opens AddPeopleDialog on the first click on a sub-team and reuses the gatewa
     ],
     profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
+    membership: async () => "gateway" as const,
     invited,
     sendInvite: async () => {},
   } as unknown as TeamsGateway
@@ -94,12 +95,11 @@ it("opens AddPeopleDialog on the first click on a sub-team and reuses the gatewa
 it.each([
   {
     reason: "local" as const,
-    expected:
-      "This gateway has no sign-in for other people. Connect a team gateway to invite them.",
+    expected: "No match.",
   },
   {
     reason: "provider" as const,
-    expected: "People come from your identity provider. Add them there.",
+    expected: "Add people at your identity provider.",
   },
 ])(
   "waits for invites to resolve without flashing and then explains $reason unmanaged membership on No match",
@@ -142,6 +142,7 @@ it.each([
             ],
       profiles: async () => ({ revision: 1, profiles: [], models: [] }),
       modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
+      membership: async () => "gateway" as const,
       invited,
       sendInvite: async () => {},
     } as unknown as TeamsGateway
@@ -187,7 +188,6 @@ it.each([
 
     expect(invited).toHaveBeenCalledTimes(1)
     expect(document.body.textContent).toContain("No match.")
-    expect(document.querySelector(".teams-picker-note")).toBeNull()
     expect(
       [...document.querySelectorAll<HTMLButtonElement>("button")].filter((each) =>
         each.textContent?.includes("Invite"),
@@ -197,7 +197,6 @@ it.each([
     resolveInvites({ managed: false, reason })
     await flush()
 
-    expect(document.body.textContent).toContain("No match.")
     expect(document.body.textContent).toContain(expected)
     expect(
       [...document.querySelectorAll<HTMLButtonElement>("button")].filter((each) =>
@@ -224,6 +223,7 @@ it("degrades silently without invite button or unmanaged note when reading invit
     ],
     profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
+    membership: async () => "gateway" as const,
     invited,
     sendInvite: async () => {},
   } as unknown as TeamsGateway
@@ -253,7 +253,6 @@ it("degrades silently without invite button or unmanaged note when reading invit
 
   expect(invited).toHaveBeenCalledTimes(1)
   expect(document.body.textContent).toContain("Everyone is already in this team.")
-  expect(document.querySelector(".teams-picker-note")).toBeNull()
   expect(
     [...document.querySelectorAll<HTMLButtonElement>("button")].filter((each) =>
       each.textContent?.includes("Invite"),

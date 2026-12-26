@@ -7,7 +7,7 @@ Each gateway a person works in — **This Mac** (local) or a joined organization
 - On first launch, the window asks one question: **Join my organization** or **Work on this Mac**. Either path leads directly to a working workspace, and the other stays one click away.
 - The sidebar header hosts a workspace switcher listing **This Mac** and every joined organization with its connection state (`Connected`, `Signing in`, `Signed out`, `Unreachable`), plus **Join an organization…** and **Sign out of \<org\>**.
 - Switching workspaces switches the window's projects, chats, agents, and Workspace settings to the chosen workspace's gateway, while **This device** settings stay the same across switches.
-- On **This Mac**, People and Teams explain there is no one else to add and point to **Join an organization**, without offering invite actions that would fail.
+- Alone on **This Mac**, General shows one People page with yourself and **Join an organization**, and nothing about teams or enterprises.
 
 ## Single-owner architecture (Gate 13)
 
@@ -40,9 +40,9 @@ Each gateway a person works in — **This Mac** (local) or a joined organization
   Required scenarios: switch-workspaces, sign-out-org
 - **WORKSP-004**: Settings lists **This device** settings apart from **Workspace** settings, names the environment a page changes once, in the picker on the page title's row ([Settings for all environments or one](settings-environments.md)), keeps **This device** settings unchanged across workspace switches, and routes **Workspace** settings (People, Teams, Usage & limits, Installed agents, MCP servers, Webhooks, Chat, Accounts) to the active workspace's gateway, or to the environment picked there.
   Required scenarios: settings-device-vs-workspace-split, hosted-org-people-and-teams
-- **WORKSP-005**: On **This Mac** (a local-only gateway where `organization.getMembershipSource` reports `managed: false, source: undefined`), Settings › People and Settings › Teams (and the team "Add people" dialog) show no invite action, explain there is no one else to add on This Mac, and provide a direct action to **Join an organization**.
-  Required scenarios: local-workspace-no-invite-action
-- **WORKSP-006**: End-to-end desktop story covers the full journey: first launch → join a hosted mock organization → invite from People (verified on the hosted gateway's invite list) → switch to This Mac (verifying local workspace and no invite action) → switch back to the organization without signing in again.
+- **WORKSP-005** [property]: Settings lists only pages about what the person belongs to. The active workspace's gateway answers it: nobody else can sign in (`organization.getMembershipSource` reports `managed: false, source: undefined`) is **alone**; otherwise an **organization**, and an **enterprise** too when `enterprise.get` reports `ofOne: false`. Until the gateway answers, This Mac counts as alone and a joined organization as an organization. Alone, General lists People and Usage & limits, and neither Teams nor Enterprise is listed, opened or found in search, so there is no Teams tab. People shows the person and one action, **Join an organization**. Usage & limits shows the total, limit and days with no grouping. In an organization the Teams tab lists People, Teams and Usage & limits; Enterprise joins them only in an enterprise. A page asked for and not listed opens People.
+  Required scenarios: alone-sees-people-and-usage-in-general, enterprise-only-in-an-enterprise
+- **WORKSP-006**: End-to-end desktop story covers the full journey: first launch → join a hosted mock organization → invite from People (verified on the hosted gateway's invite list) → switch to This Mac (verifying People alone, with no Teams tab and no invite action) → switch back to the organization without signing in again.
   Required scenarios: first-launch-join-invite-switch
 
 ## Plan
@@ -50,7 +50,7 @@ Each gateway a person works in — **This Mac** (local) or a joined organization
 - [x] `model-and-controller` Add pure `active-workspace.ts` model, `active-workspace-store.ts` persistence seam, `ActiveWorkspaceController`, and Redux `activeGatewayId` sync.
 - [x] `gateway-routing` Route workspace-scoped adapters in `src/desktop/dependencies.ts` through `activeWorkspaceClient()`, and scope sidebar sections/sessions/models/runtimes to `activeGatewayId`.
 - [x] `first-launch-and-switcher` Build first-launch cover (`workspace-first-launch`), sidebar `WorkspaceSwitcher` with Join & Sign-out, invite-link parsing in `AddOrganization`, and Devices workspace labels.
-- [x] `settings-split` Split Settings navigation into **This device** vs **Workspace**, show active workspace name in Settings header & pages, update `PeopleTab`/`TeamsTab`/`UsageTab`/`AgentRuntimesTab`/`WebhooksTab` to follow `activeGatewayId`, and add local-workspace explanation + "Join an organization" CTA.
+- [x] `settings-split` Split Settings navigation into **This device** vs **Workspace**, show active workspace name in Settings header & pages, update `PeopleTab`/`TeamsTab`/`UsageTab`/`AgentRuntimesTab`/`WebhooksTab` to follow `activeGatewayId`, and give someone alone People and Usage & limits in General with "Join an organization".
 - [x] `verification-and-docs` Add unit/property tests, register new screens in `coherence-screens.mjs`, add `verification/eval/enterprise/stories/workspaces-first-launch-and-switch.ts`, update affected `docs/state/` pages, and run authority + visual coherence reviews.
 
 ## Verification
@@ -59,5 +59,5 @@ Each gateway a person works in — **This Mac** (local) or a joined organization
 - WORKSP-002: `src/desktop/workspace/ui/workspace-first-launch.test.tsx` and `src/desktop/devices/ui/add-organization.test.tsx` (first-launch choice between local and organization, invite-link parsing, and cover dismissal).
 - WORKSP-003: `src/desktop/workspace/ui/workspace-switcher.test.tsx` (active workspace indicator, connection status labels, switching between This Mac and joined organizations, Join an organization, and Sign out fallback to This Mac).
 - WORKSP-004 (`[WORKSP-004|test|settings-device-vs-workspace-split]`, `[WORKSP-004|test|hosted-org-people-and-teams]`): `src/desktop/settings/model/settings-catalogue.test.ts` and `src/desktop/settings/ui/settings-workspace-split.test.tsx`.
-- WORKSP-005 (`[WORKSP-005|test|local-workspace-no-invite-action]`): `src/desktop/settings/ui/settings-workspace-split.test.tsx` and `src/desktop/teams/ui/add-people-dialog.test.tsx`.
+- WORKSP-005 (`[WORKSP-005|property]`): `src/desktop/settings/model/belonging.test.ts` walks every answer, device and page. `[WORKSP-005|test|alone-sees-people-and-usage-in-general]` and `[WORKSP-005|test|enterprise-only-in-an-enterprise]` in `src/desktop/settings/ui/settings-workspace-split.test.tsx`; the eval story `verification/eval/enterprise/stories/enterprise-settings-window.ts` checks the same in a window on a running gateway.
 - WORKSP-006: End-to-end desktop story `verification/eval/enterprise/stories/workspaces-first-launch-and-switch.ts` (first launch, join hosted organization, invite from People, switch to This Mac, switch back without signing in again).

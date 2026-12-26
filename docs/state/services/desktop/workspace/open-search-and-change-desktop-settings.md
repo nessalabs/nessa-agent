@@ -15,6 +15,8 @@ sources:
   - "src/desktop/settings/ui/settings-masthead.tsx"
   - "src/desktop/settings/model/settings-catalogue.ts"
   - "src/desktop/settings/model/settings-shape.ts"
+  - "src/desktop/settings/model/belonging.ts"
+  - "src/desktop/settings/ui/use-belonging.ts"
   - "src/desktop/settings/ui/settings-tabs.tsx"
   - "src/desktop/settings/ui/environment-context.tsx"
   - "src/desktop/settings/ui/environments-provider.tsx"
@@ -138,12 +140,13 @@ gateway (`source.connected()`), and its Voice row in Accounts is shown only when
 **This Mac** is active.
 
 On **This Mac** (where `organization.getMembershipSource` reports an unmanaged local gateway),
-Settings › People, Settings › Teams, and the team "Add people" dialog omit
-invite actions, explain that there is no one else to add on This Mac, and offer
+the person is alone: `placeOf` puts People and Usage & limits in General and lists
+neither Teams nor Enterprise, so the Teams tab is gone. People shows the person and
 **Join an organization**, which dispatches `nessa:join-organization` to open
 the window's Join Organization dialog. While the first-launch workspace cover
 (`workspace-first-launch`) is shown, Settings stays closed and the underlying
-workspace remains inert. Checked by WORKSP-004 and WORKSP-005.
+workspace remains inert. Enterprise is listed only when `enterprise.get`
+reports an enterprise of more than one organization. Checked by WORKSP-004 and WORKSP-005.
 
 ## Further reading
 

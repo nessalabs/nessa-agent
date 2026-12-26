@@ -47,6 +47,7 @@ function teamsWith(
       ],
     }),
     people: async () => [],
+    membership: async () => "gateway" as const,
     profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     modelKeys,
     changeKey,

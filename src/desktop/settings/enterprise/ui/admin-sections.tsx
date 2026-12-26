@@ -186,6 +186,7 @@ export function InviteOrganization({
       <DialogStep
         title={`Invite for ${sent.name}`}
         nextLabel="Done"
+        finished
         next={onCancel}
         onCancel={onCancel}
       >
@@ -204,9 +205,9 @@ export function InviteOrganization({
             {copied ? "Copied" : "Copy"}
           </Button>
         </div>
-        <p className="teams-empty">
-          Code <span className="enterprise-fingerprint">{sent.invite.fingerprint}</span>.
-          They see the same code when they join.
+        <p className="enterprise-code">
+          <span>Check code</span>
+          <span className="enterprise-fingerprint">{sent.invite.fingerprint}</span>
         </p>
       </DialogStep>
     )

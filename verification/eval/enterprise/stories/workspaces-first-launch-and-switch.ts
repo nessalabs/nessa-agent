@@ -243,19 +243,27 @@ export default story(
           await page.locator('[data-settings-environment="local"]').waitFor({
             timeout: UI_TIMEOUT_MS,
           })
-          const localPeople = page.locator("[data-local-workspace-people]")
+          const localPeople = page.locator("[data-people-alone]")
           await localPeople.waitFor({ timeout: UI_TIMEOUT_MS })
           assert.equal(
             await page.getByRole("button", { name: /^Invite/ }).count(),
             0,
             "People on This Mac shows no Invite action",
           )
-          const localPeopleText = (await localPeople.textContent()) ?? ""
-          assert.ok(
-            localPeopleText.includes("This Mac is just for you.") &&
-              localPeopleText.includes("Join an organization to invite people."),
-            `People on This Mac explains why invites are unavailable: ${localPeopleText}`,
+          assert.deepEqual(
+            await page.locator(".settings-scope").allTextContents(),
+            ["General", "Agents"],
+            "This Mac has no Teams tab",
           )
+          for (const name of ["Teams", "Enterprise"])
+            assert.equal(
+              await page
+                .locator(".settings-nav-item")
+                .filter({ hasText: new RegExp(`^${name}$`) })
+                .count(),
+              0,
+              `This Mac lists no ${name} page`,
+            )
           await localPeople.locator("[data-join-organization]").waitFor({
             timeout: 15_000,
           })

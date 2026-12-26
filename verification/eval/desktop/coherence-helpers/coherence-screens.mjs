@@ -2808,6 +2808,19 @@ export const screens = [
     ],
   },
   {
+    name: "settings-people-alone",
+    page: "/settings-preview.html?view=people-alone",
+    ready: "[data-people-alone]",
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/people-tab.tsx",
+      "src/desktop/settings/model/belonging.ts",
+      "src/desktop/settings/ui/use-belonging.ts",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
     name: "settings-people-invited",
     page: "/settings-preview.html?view=people",
     ready: "[data-people-page]",
@@ -2849,7 +2862,7 @@ export const screens = [
       await page.locator('button[aria-label="Add people"]').click()
       await page.locator(".teams-dialog").waitFor()
       await page.locator('input[aria-label="Find someone"]').fill("zzz-no-match")
-      await page.locator(".teams-picker-note").waitFor()
+      await page.locator(".teams-picker-empty").waitFor()
     },
     sources: [
       "src/desktop/teams/ui/add-people-dialog.tsx",

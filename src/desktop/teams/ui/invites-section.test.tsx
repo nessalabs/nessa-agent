@@ -98,6 +98,21 @@ const type = (label: string, value: string) => {
   })
 }
 
+const choose = (from: string, to: string) => {
+  const trigger = button(`Role: ${from}`)
+  if (!trigger) throw new Error(`no role ${from}`)
+  act(() => {
+    trigger.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+    )
+  })
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+    (each) => each.textContent?.trim() === to,
+  )
+  if (!item) throw new Error(`no choice ${to}`)
+  act(() => item.click())
+}
+
 const rows = () =>
   [...document.querySelectorAll("[data-invite-row]")].map(
     (row) => row.querySelector(".teams-row-text")?.textContent,
@@ -202,10 +217,7 @@ describe("inviting from the organization's team page", () => {
     expect(button("Invite")?.disabled).toBe(true)
     type("Email", " priya@nessa.dev ")
     type("Name", "Priya")
-    const admin = [
-      ...document.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
-    ].find((each) => each.textContent?.startsWith("Admin"))
-    act(() => admin?.click())
+    choose("Member", "Admin")
     const form = document.querySelector("form")
     press("Invite")
     act(() =>
@@ -243,7 +255,7 @@ describe("inviting from the organization's team page", () => {
     expect(button("Invite")?.disabled).toBe(false)
     type("Name", "\u{1F600}".repeat(65))
     expect(button("Invite")?.disabled).toBe(true)
-    expect(document.querySelector(".teams-invite-note")?.textContent).toBe(
+    expect(document.querySelector('[role="dialog"] .teams-refusal')?.textContent).toBe(
       "That name is too long.",
     )
     press("Invite")
@@ -263,7 +275,7 @@ describe("inviting from the organization's team page", () => {
     expect(
       document.querySelector<HTMLInputElement>('input[aria-label="Email"]')?.value,
     ).toBe("mira@nessa.dev")
-    expect(document.querySelector(".teams-invite-note")?.textContent).toBe(
+    expect(document.querySelector('[role="dialog"] .teams-refusal')?.textContent).toBe(
       "That email belongs to someone here or to someone who was removed.",
     )
   })
@@ -277,7 +289,7 @@ describe("inviting from the organization's team page", () => {
     type("Email", "a@nessa.dev")
     press("Invite")
     await flush()
-    expect(document.querySelector(".teams-invite-note")?.textContent).toBe(
+    expect(document.querySelector('[role="dialog"] .teams-refusal')?.textContent).toBe(
       "Only an admin of this organization invites people.",
     )
   })

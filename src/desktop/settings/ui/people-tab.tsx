@@ -2,6 +2,7 @@ import { useCallback, useContext, useMemo } from "react"
 import { Button } from "@nessa-ui/react/button"
 import {
   PeoplePage,
+  PersonMark,
   ReadFailure,
   listRefusalText,
   teamTree,
@@ -18,50 +19,13 @@ import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { useLimitEditor, type LimitScope } from "../../usage"
 import type { TeamsGateway } from "../adapters/teams-gateway"
-import { LimitsContext, TeamsContext } from "./teams-context"
+import { BelongingContext, LimitsContext, TeamsContext } from "./teams-context"
 
 function dispatchJoinOrganization() {
   window.dispatchEvent(new CustomEvent(JOIN_ORGANIZATION_EVENT))
 }
 
-function LocalWorkspacePeople({ label }: { label: string }) {
-  return (
-    <div className="settings-local-workspace" data-local-workspace-people="">
-      <p>{label} is just for you. Join an organization to invite people.</p>
-      <Button
-        variant="inverse"
-        size="30"
-        data-join-organization=""
-        onClick={dispatchJoinOrganization}
-      >
-        Join an organization
-      </Button>
-    </div>
-  )
-}
-
-export function PeopleTab() {
-  const gateway = useContext(TeamsContext)
-  const activeWorkspace = useActiveWorkspace()
-  const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
-  const activeLabel = activeWorkspace?.activeLabel ?? "This Mac"
-  if (!gateway)
-    return (
-      <div className="settings-empty">
-        <DesktopIcon name="teams" />
-        <p>Connect a gateway to view people.</p>
-      </div>
-    )
-  return <People key={activeWorkspaceId} gateway={gateway} activeLabel={activeLabel} />
-}
-
-function People({
-  gateway,
-  activeLabel,
-}: {
-  gateway: TeamsGateway
-  activeLabel: string
-}) {
+function useOrganizationPeople(gateway: TeamsGateway) {
   const [list] = useTeamRead(
     useCallback(() => gateway.list(), [gateway]),
     "teams",
@@ -76,6 +40,66 @@ function People({
     ),
     rootId ?? "",
   )
+  return { list, tree, people }
+}
+
+function OnlyYou({ gateway }: { gateway: TeamsGateway }) {
+  const { list, people } = useOrganizationPeople(gateway)
+  const failed = [list, people].find((read) => read.kind === "failed")
+  return (
+    <div className="settings-teams teams-page" data-people-alone="">
+      <div className="teams-card">
+        {failed?.kind === "failed" ? (
+          <ReadFailure text="People couldn’t be read." retry={failed.retry} />
+        ) : people.kind === "read" && people.value.length > 0 ? (
+          people.value.map((person) => (
+            <div key={person.principalId} className="teams-item">
+              <PersonMark id={person.principalId} name={person.name} />
+              <span className="teams-row-text">
+                <span className="teams-row-name">
+                  {person.name}
+                  <span className="teams-quiet"> (you)</span>
+                </span>
+              </span>
+            </div>
+          ))
+        ) : (
+          <p className="teams-empty" role="status">
+            {"\u00a0"}
+          </p>
+        )}
+      </div>
+      <Button
+        variant="inverse"
+        size="30"
+        className="settings-join-organization"
+        data-join-organization=""
+        onClick={dispatchJoinOrganization}
+      >
+        Join an organization
+      </Button>
+    </div>
+  )
+}
+
+export function PeopleTab() {
+  const gateway = useContext(TeamsContext)
+  const activeWorkspace = useActiveWorkspace()
+  const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
+  const { belonging } = useContext(BelongingContext)
+  if (!gateway)
+    return (
+      <div className="settings-empty">
+        <DesktopIcon name="teams" />
+        <p>Connect a gateway to view people.</p>
+      </div>
+    )
+  const Shown = belonging === "alone" ? OnlyYou : People
+  return <Shown key={activeWorkspaceId} gateway={gateway} />
+}
+
+function People({ gateway }: { gateway: TeamsGateway }) {
+  const { list, tree, people } = useOrganizationPeople(gateway)
   const readInvites = useCallback((after?: string) => gateway.invited(after), [gateway])
   const sendInvite = useCallback(
     (sent: InviteSent) => gateway.sendInvite(sent),
@@ -100,13 +124,9 @@ function People({
     onChange: limits.change,
   })
 
-  if (invites.status === "unmanaged" && invites.reason === "local") {
-    return <LocalWorkspacePeople label={activeLabel} />
-  }
-
   if (list.kind === "failed")
     return <ReadFailure text={listRefusalText(list.error)} retry={list.retry} />
-  if (!listed || !tree) return <p className="settings-empty-line" role="status" />
+  if (!tree) return <p className="settings-empty-line" role="status" />
 
   return (
     <div className="settings-teams" data-settings-people="">

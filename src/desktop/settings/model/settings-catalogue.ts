@@ -248,6 +248,7 @@ export function searchSettings(
   shows: (category: SettingsCategoryId) => boolean = () => true,
   open: GateOpen = everyGateOpen,
   isLocalWorkspace = true,
+  scopeOf: (category: SettingsCategoryId) => SettingsScopeId = scopeOfCategory,
 ): SettingsMatch[] {
   const terms = words(query)
   if (terms.length === 0) return []
@@ -273,7 +274,7 @@ export function searchSettings(
     }
     add(
       {
-        scope: category.scope,
+        scope: scopeOf(category.id),
         category: category.id,
         tab: first.id,
         label: category.label,
@@ -285,7 +286,7 @@ export function searchSettings(
       if (tab === first && tab.label === category.label) continue
       add(
         {
-          scope: category.scope,
+          scope: scopeOf(category.id),
           category: category.id,
           tab: tab.id as SettingsTabId,
           label: tab.label,
@@ -306,7 +307,7 @@ export function searchSettings(
     if (entry.label === category.label && visibleTabs.length === 1) continue
     add(
       {
-        scope: category.scope,
+        scope: scopeOf(category.id),
         category: category.id,
         tab: tab.id,
         setting: id,

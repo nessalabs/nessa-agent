@@ -20,7 +20,12 @@ import { DesktopIcon } from "../../ui/icons"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
-import { LimitsContext, TeamsContext, UsageContext } from "./teams-context"
+import {
+  BelongingContext,
+  LimitsContext,
+  TeamsContext,
+  UsageContext,
+} from "./teams-context"
 import { recoverable } from "./use-limits"
 
 const minute = 60_000
@@ -79,6 +84,7 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
     windowId === "today" ? "" : `${from}:${to}:${today}:${teamId ?? ""}`,
   )
   const limits = useContext(LimitsContext)
+  const { belonging } = useContext(BelongingContext)
 
   const people = everyone.kind === "read" ? everyone.value : undefined
   const nameOf = useCallback(
@@ -120,6 +126,7 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
       <UsageView
         window={windowId}
         onWindow={setWindowId}
+        grouped={belonging !== "alone"}
         grouping={grouping}
         onGrouping={setGrouping}
         team={team ? { id: team.groupId, name: team.name } : undefined}

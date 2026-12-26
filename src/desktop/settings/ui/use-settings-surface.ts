@@ -43,7 +43,8 @@ import {
   type EnvironmentPick,
 } from "../model/environment-reach"
 import { useEnvironments } from "./environment-context"
-import { LimitsContext } from "./teams-context"
+import { placeOf } from "../model/belonging"
+import { BelongingContext, LimitsContext } from "./teams-context"
 import { useMockAgentsAvailable } from "./settings-wiring"
 import {
   categoryFeature,
@@ -190,9 +191,11 @@ export function useSettingsSurface({
   const featureSettings = useFeatureSettings()
   const limits = useContext(LimitsContext)
   const readLimitsAgain = limits.reread
+  const { belonging, reread: readBelongingAgain } = useContext(BelongingContext)
   useEffect(() => {
     readLimitsAgain()
-  }, [readLimitsAgain, activeWorkspaceId])
+    readBelongingAgain()
+  }, [readLimitsAgain, readBelongingAgain, activeWorkspaceId])
   const usageShown = limits.access === "open"
   const mockAgentsShown = useMockAgentsAvailable()
   const gateOpen = useCallback<GateOpen>(
@@ -208,23 +211,31 @@ export function useSettingsSurface({
   )
   const shows = useCallback(
     (id: SettingsCategoryId) => {
+      if (placeOf(id, belonging) === undefined) return false
       const feature = categoryFeature(id)
       if (feature !== undefined && !featureOn(featureSettings, feature)) return false
       const gate = categoryGate(id)
       if (gate !== undefined && !gateOpen(gate)) return false
       return true
     },
-    [featureSettings, gateOpen],
+    [belonging, featureSettings, gateOpen],
   )
   const scopes = useMemo(
     () =>
       settingsScopes.filter((each) => {
         const feature = scopeFeature(each.id)
-        return feature === undefined || featureOn(featureSettings, feature)
+        if (feature !== undefined && !featureOn(featureSettings, feature)) return false
+        return settingsCategories.some(
+          ({ id }) => placeOf(id, belonging) === each.id && shows(id),
+        )
       }),
-    [featureSettings],
+    [belonging, featureSettings, shows],
   )
-  const category = shows(chosenCategory) ? chosenCategory : "appearance"
+  const category = shows(chosenCategory)
+    ? chosenCategory
+    : chosenCategory === "teams" || chosenCategory === "enterprise"
+      ? "people"
+      : "appearance"
   const environments = useEnvironments()
   const reachesLocal = isLocalWorkspace || environments.length > 1
   const [visitingLocal, setVisitingLocal] = useState(false)
@@ -252,10 +263,10 @@ export function useSettingsSurface({
     reach !== "every" && settingsCategoryKind(category) === "workspace"
       ? `${category}:${pageEnvironment}`
       : category
-  const scope = scopeOfCategory(category)
+  const scope = placeOf(category, belonging) ?? scopeOfCategory(category)
   const categories = useMemo(() => {
     const visible = settingsCategories.filter(
-      (each) => each.scope === scope && shows(each.id),
+      (each) => placeOf(each.id, belonging) === scope && shows(each.id),
     )
     if (scope !== "general") return visible
     const deviceMain = visible.filter(
@@ -266,17 +277,17 @@ export function useSettingsSurface({
       (each) => each.kind === "device" && "group" in each && each.group === "App",
     )
     return [...deviceMain, ...workspaceItems, ...deviceApp]
-  }, [scope, shows])
+  }, [belonging, scope, shows])
   const chooseScope = useCallback(
     (nextScope: SettingsScopeId) => {
       const first = settingsCategories.find(
-        (each) => each.scope === nextScope && shows(each.id),
+        (each) => placeOf(each.id, belonging) === nextScope && shows(each.id),
       )
       if (!first) return
       setCategory(first.id)
       setVisitingLocal(false)
     },
-    [shows],
+    [belonging, shows],
   )
   // The tab last shown in each category, kept while Settings is open.
   const [chosenTabs, setChosenTabs] = useState<
@@ -313,8 +324,15 @@ export function useSettingsSurface({
       ? chosenTab
       : firstTabOf(category)
   const results = useMemo(
-    () => searchSettings(query, shows, gateOpen, reachesLocal),
-    [query, shows, gateOpen, reachesLocal],
+    () =>
+      searchSettings(
+        query,
+        shows,
+        gateOpen,
+        reachesLocal,
+        (id) => placeOf(id, belonging) ?? scopeOfCategory(id),
+      ),
+    [belonging, query, shows, gateOpen, reachesLocal],
   )
 
   // Focus comes in on opening and goes back on closing: to what opened
