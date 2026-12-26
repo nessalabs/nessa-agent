@@ -50,7 +50,7 @@ impl ChoiceCause {
 pub enum RecoveryEvent {
     /// New boxes are about to go to `after`, for `cause`, at `by`'s request;
     /// until then they went to `before`, which is the same when someone chooses
-    /// the cloud they already went to. Recorded before anything is saved.
+    /// the cloud they already went to. Recorded before the choice is saved.
     CloudChosen {
         before: Cloud,
         after: Cloud,
@@ -276,15 +276,20 @@ impl Workspaces {
         )?))
         .await
     }
-    /// Forget `cloud`'s connection. A choice of `cloud` is forgotten before it,
-    /// as if nobody chose, and where new boxes go from then on is recorded
-    /// first. Boxes already made there keep running, and are managed in that
+    /// Forget `cloud`'s connection, and then a choice of `cloud`, as if nobody
+    /// chose. A connection that stays keeps its choice, and neither the choice
+    /// nor the record can keep a connection from being forgotten. Boxes already made there keep running, and are managed in that
     /// cloud's own console until it is connected again.
     pub async fn disconnect(&self, cloud: Cloud, by: &str) -> Result<(), Failure> {
         let _choosing = self.choosing.lock().await;
         let parts = self.parts(cloud)?.clone();
-        let chosen = self.choice.read().await?;
-        let before = self.destination(chosen, None).await?;
+        let chosen = self.choice.read().await;
+        let before = match &chosen {
+            Ok(chosen) => self.destination(*chosen, None).await,
+            Err(failure) => Err(*failure),
+        };
+        parts.settings.clear().await?;
+        let (chosen, before) = (chosen?, before?);
         let kept = chosen.filter(|chosen| *chosen != cloud);
         let after = self.destination(kept, Some(cloud)).await?;
         if before != after {
@@ -298,7 +303,7 @@ impl Workspaces {
         if kept != chosen {
             self.choice.save(kept).await?;
         }
-        parts.settings.clear().await
+        Ok(())
     }
     pub async fn save(&self, connection: CloudConnection) -> Result<(), Failure> {
         let parts = self.parts(connection.cloud())?;

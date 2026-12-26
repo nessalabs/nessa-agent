@@ -519,26 +519,34 @@ async fn an_agent37_key_that_is_not_saved_says_why_and_whether_it_may_be() {
     assert_eq!(refused, unknown("unavailable"));
 }
 
+/// A cloud that could not be left is still the chosen one. One that was left is
+/// left, whatever happens to the choice, and asking again finishes that.
 #[tokio::test]
-async fn leaving_the_chosen_cloud_sends_new_boxes_to_boat_even_when_leaving_fails() {
+async fn spec_projplace_003_the_choice_goes_only_once_the_connection_is_gone() {
     let world = world(Some(boat_token()), Some(agent37_key().await), ALL);
     let by = caller();
-    let chosen = ask::<BoxesSetProvider>(&world.area, &by, json!({ "cloud": "agent37" })).await;
-    assert_eq!(chosen.unwrap(), json!({ "cloud": "agent37" }));
+    let default = || ask::<BoxesGetProvider>(&world.area, &by, json!({}));
+    let leave = || ask::<Agent37Disconnect>(&world.area, &by, json!({}));
+    let agent37 = json!({ "cloud": "agent37" });
+    ask::<BoxesSetProvider>(&world.area, &by, agent37.clone())
+        .await
+        .unwrap();
     fails(&world.agent37.writes, Failure::Locked);
-    let refused = ask::<Agent37Disconnect>(&world.area, &by, json!({})).await;
-    assert_eq!(refused, unknown("vault_locked"));
-    let now = ask::<BoxesGetProvider>(&world.area, &by, json!({})).await;
-    assert_eq!(now.unwrap(), json!({ "cloud": "boat" }));
+    assert_eq!(leave().await, nothing("vault_locked"));
+    assert_eq!(default().await.unwrap(), agent37);
+    assert_eq!(world.recorded.0.lock().unwrap().len(), 1);
     *world.agent37.writes.lock().unwrap() = None;
-    let gone = ask::<Agent37Disconnect>(&world.area, &by, json!({})).await;
-    assert_eq!(gone.unwrap(), json!({ "state": "disconnected" }));
+
+    fails(&world.choice.writes, Failure::Storage);
+    assert_eq!(leave().await, unknown("unavailable"));
+    assert!(world.agent37.saved.lock().unwrap().is_none());
+    *world.choice.writes.lock().unwrap() = None;
+    assert_eq!(leave().await.unwrap(), json!({ "state": "disconnected" }));
+    assert_eq!(default().await.unwrap(), json!({ "cloud": "boat" }));
     let recorded = world.recorded.0.lock().unwrap();
-    assert_eq!(recorded.len(), 2);
-    for event in recorded.iter() {
-        let RecoveryEvent::CloudChosen { by, .. } = event;
-        assert_eq!(by, "ada");
-    }
+    assert!(recorded
+        .iter()
+        .all(|RecoveryEvent::CloudChosen { by, .. }| by == "ada"));
 }
 
 /// PROJPLACE-003: nobody has to choose the only cloud they have.

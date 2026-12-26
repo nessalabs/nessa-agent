@@ -1,8 +1,9 @@
 /**
  * Settings › Accounts › Default cloud: where a thread's VM is made when its
- * channel names no cloud (a chat in the default channel, a pool's overflow).
- * Shown only while two clouds are connected: with one, that one is where
- * every such VM goes, and there is nothing to choose.
+ * channel names no cloud (a chat in the default channel, a pool's overflow),
+ * and where a project moves to. Shown while two clouds are connected, and while
+ * the chosen one is not connected and another is. With only the chosen one
+ * there is nothing to choose.
  */
 import { useContext, useEffect, useState } from "react"
 import { setting } from "../../settings/model/settings-catalogue"
@@ -23,9 +24,11 @@ export function DefaultCloudRow({ seen }: { seen?: unknown }) {
   const [error, setError] = useState("")
   const connected = (id: Cloud) => states[id] === "connected"
   const offered = cloudChoices(connected)
-  const choosing = offered.filter((each) => !each.disabled).length >= 2
+  const ready = offered.filter((each) => !each.disabled).length
+  const choosing =
+    ready >= 2 || (ready === 1 && cloud !== undefined && states[cloud] === "disconnected")
   useEffect(() => {
-    if (!gateway || !choosing) return
+    if (!gateway || ready === 0) return
     let live = true
     gateway.cloud().then(
       (choice) => live && setCloud(choice.cloud),
@@ -34,7 +37,7 @@ export function DefaultCloudRow({ seen }: { seen?: unknown }) {
     return () => {
       live = false
     }
-  }, [gateway, choosing, seen])
+  }, [gateway, ready, seen])
   if (!gateway || !choosing) return null
   return (
     <ItemRow

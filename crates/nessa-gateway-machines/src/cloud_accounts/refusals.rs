@@ -78,7 +78,7 @@ from_failure! {
         Storage => Unknown Unavailable,
     } never {}
     Agent37DisconnectError {
-        Locked => Unknown VaultLocked,
+        Locked => Because VaultLocked,
         NotConfigured => Because Agent37NotConnected,
         Storage => Unknown Unavailable,
     } never {
