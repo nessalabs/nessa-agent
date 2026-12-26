@@ -158,7 +158,7 @@ export default story(
 
       const edges = await page
         .locator(
-          ".settings-group-even [data-slot='settings-row-control'] :is(.settings-button, .choice-menu)",
+          ".settings-group-even [data-slot='settings-row-control'] :is(.settings-button, .choice-menu):not(.github-live-help-panel *)",
         )
         .evaluateAll((controls) =>
           controls.map((each) => {

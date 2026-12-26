@@ -27,7 +27,7 @@ import {
 import { useWorkspaceLayoutPreference } from "../../adapters/workspace-layout-preference"
 import { type WorkspaceLayoutId, workspaceLayouts } from "../../model/workspace-layout"
 import { tooltip } from "../../ui/tooltip"
-import { IconButton, IconLink } from "../../ui/icon-button"
+import { IconButton } from "../../ui/icon-button"
 import { ChoiceMenu, type ChoiceOption } from "../../ui/choice-menu"
 import type { DesktopIconRole } from "../../ui/icons"
 import "./item-row.css"
@@ -533,30 +533,17 @@ export function RowAction({
 
 /**
  * A link that leaves the window, drawn as its row's button and described by
- * its row's line. Data attributes pass through for checks to find it. With
- * `icon`, it is the window's icon button, named and tipped by `children`.
+ * its row's line. Data attributes pass through for checks to find it.
  */
 export function RowLink({
   children,
   href,
-  icon,
   ...data
 }: {
   children: ReactNode
   href: string
-  icon?: DesktopIconRole
 } & { readonly [attribute: `data-${string}`]: string | boolean | undefined }) {
   const description = useContext(RowDescription)
-  if (icon && typeof children === "string")
-    return (
-      <IconLink
-        icon={icon}
-        label={children}
-        href={href}
-        aria-describedby={description}
-        {...data}
-      />
-    )
   return (
     <a
       className="settings-button settings-button-link"

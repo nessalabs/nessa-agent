@@ -14,7 +14,7 @@ Sources:
 
 ## Requirements
 
-- **GHACCT-001**: The GitHub row in Settings › Connections › Accounts transitions through signed-out, connecting (showing device code and verification link), connected (showing login, avatar, Disconnect, and a row that opens the choice of repositories), and back to signed-out on Disconnect. Every button in the Accounts rows has the same size and the same two edges.
+- **GHACCT-001**: The GitHub row in Settings › Connections › Accounts transitions through signed-out, connecting (showing device code and verification link), connected (showing login, avatar, Disconnect, and a row that opens the choice of repositories), and back to signed-out on Disconnect. Every Accounts row that has one button or menu at its end gives it the same size and the same two edges.
   Required scenarios: github-account-connect-and-disconnect
 
 ## Plan
