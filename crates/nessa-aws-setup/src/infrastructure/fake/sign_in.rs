@@ -1,8 +1,9 @@
 use super::{Cloud, ACCESS_KEY, ACCOUNT, SECRET_KEY};
 use crate::domain::REGIONS;
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Path, Query, Request, State},
     http::{HeaderMap, StatusCode},
+    middleware::{from_fn_with_state, Next},
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
     Router,
@@ -14,6 +15,7 @@ use serde_json::{json, Value};
 use sha2::Digest as _;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 const CENTER_CLIENT: &str = "center-client";
 const CENTER_SECRET: &str = "center-client-secret";
@@ -61,6 +63,7 @@ pub struct FakeSignIn {
     pub refuse: Option<String>,
     pub token_seconds: u64,
     pub grants: Vec<String>,
+    pub slow: Option<(&'static str, Duration)>,
     pub before_renewal: Option<Box<dyn FnOnce() + Send>>,
     codes: BTreeMap<String, Code>,
     refresh: Option<String>,
@@ -77,6 +80,7 @@ impl Default for FakeSignIn {
             refuse: None,
             token_seconds: 900,
             grants: Vec::new(),
+            slow: None,
             before_renewal: None,
             codes: BTreeMap::new(),
             refresh: None,
@@ -446,7 +450,15 @@ async fn plan(State(shared): Shared, body: String) -> Response {
     StatusCode::NO_CONTENT.into_response()
 }
 
-pub fn routes() -> Router<Arc<Mutex<Cloud>>> {
+async fn slowly(State(shared): Shared, request: Request, next: Next) -> Response {
+    let slow = lock(&shared).sign_in.slow;
+    if let Some((_, wait)) = slow.filter(|(path, _)| request.uri().path().ends_with(path)) {
+        nessa_timer::clock::sleep(wait).await;
+    }
+    next.run(request).await
+}
+
+pub fn routes(shared: Arc<Mutex<Cloud>>) -> Router<Arc<Mutex<Cloud>>> {
     Router::new()
         .route("/signin/{region}/v1/authorize", get(console_authorize))
         .route("/signin/{region}/v1/token", post(console_token))
@@ -457,4 +469,5 @@ pub fn routes() -> Router<Arc<Mutex<Cloud>>> {
         .route("/portal/{region}/assignment/roles", get(roles))
         .route("/portal/{region}/federation/credentials", get(role_keys))
         .route("/__fake/sign-in", post(plan))
+        .layer(from_fn_with_state(shared, slowly))
 }

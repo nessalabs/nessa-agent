@@ -357,6 +357,37 @@ async fn spec_awssign_002_nobody_coming_back_ends_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_002_an_answer_that_comes_after_the_ten_minutes_saves_nothing() {
+    let answers = [
+        (None, "/token"),
+        (Some(COMPANY), "/client/register"),
+        (Some(COMPANY), "/token"),
+        (Some(COMPANY), "/assignment/accounts"),
+    ];
+    for (company, path) in answers {
+        let rig = rig_waiting(Duration::from_millis(600)).await;
+        rig.aws.lock().sign_in.slow = Some((path, Duration::from_millis(900)));
+        rig.sign_in.begin("us-west-2", company, &asker()).unwrap();
+        if path != "/client/register" {
+            let query = rig.approves().await;
+            tokio::spawn({
+                let browser = rig.browser.clone();
+                async move { browser.comes_back(&query).await }
+            });
+        }
+        let expired = SignInCause::Expired;
+        assert_eq!(rig.over().await, SignInStage::Failed(expired), "{path}");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(
+            rig.sign_in.read().unwrap().stage,
+            SignInStage::Failed(expired)
+        );
+        assert_eq!(rig.config(), "", "{path}");
+        assert_eq!(rig.ends(), [SignInEnd::Asked, SignInEnd::Failed(expired)]);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_awssign_007_nothing_is_saved_that_was_not_recorded_first() {
     let rig = rig().await;
     *rig.kept.refuses.lock().unwrap() = Some(SignInEnd::Asked);

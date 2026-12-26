@@ -1152,7 +1152,7 @@ impl FakeCloudFormation {
             .route("/__fake/state", axum::routing::get(state))
             .route("/__fake/reset", axum::routing::post(reset))
             .route("/__fake/point", axum::routing::post(point))
-            .merge(sign_in::routes())
+            .merge(sign_in::routes(Arc::clone(&shared)))
             .fallback(handle)
             .with_state(shared.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;

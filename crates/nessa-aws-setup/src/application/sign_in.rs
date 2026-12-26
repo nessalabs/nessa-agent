@@ -3,7 +3,6 @@ use crate::domain::{
     SignedIn, FIRST_REGION,
 };
 use async_trait::async_trait;
-use nessa_timer::clock::Instant;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -440,6 +439,47 @@ impl SignIn {
     }
 }
 
+enum Save {
+    Console {
+        grant: ConsoleGrant,
+        region: Option<String>,
+    },
+    Center {
+        grant: CenterGrant,
+        picked: Picked,
+    },
+    Renewed {
+        grant: CenterGrant,
+        profile: String,
+        account: String,
+        role: String,
+    },
+}
+
+impl Save {
+    fn access(&self) -> Access {
+        let through = |account: &str, role: &str| Access {
+            account: Some(account.to_owned()),
+            role: Some(role.to_owned()),
+            identity: None,
+        };
+        match self {
+            Self::Console { grant, .. } => {
+                let who = SignedIn::Console {
+                    session: grant.session.clone(),
+                };
+                Access {
+                    account: who.account().map(str::to_owned),
+                    role: None,
+                    identity: who.identity().map(str::to_owned),
+                }
+            }
+            Self::Center { picked, .. } => through(&picked.account.id, &picked.role),
+            Self::Renewed { account, role, .. } => through(account, role),
+        }
+    }
+}
+
 impl Held {
     fn named(&self, attempt: u64) -> Result<&SignInStage, SignInError> {
         match self.signs.current() {
@@ -518,6 +558,24 @@ impl Inner {
 
     async fn signed_in(&self, attempt: u64, asked: &Asked) -> Result<String, Halt> {
         let until = nessa_timer::clock::now() + self.deadline;
+        let (save, _browser) = nessa_timer::clock::timeout_at(until, self.allowed(attempt, asked))
+            .await
+            .map_err(|_| Halt::Failed(SignInCause::Expired))??;
+        self.commit(attempt, asked, save.access())?;
+        self.kept(match save {
+            Save::Console { grant, region } => {
+                self.store.keep_console(&grant, region.as_deref()).await
+            }
+            Save::Center { grant, picked } => self.store.keep_center(&grant, &picked).await,
+            Save::Renewed { grant, profile, .. } => self.store.renew_center(&grant, &profile).await,
+        })
+    }
+
+    async fn allowed(
+        &self,
+        attempt: u64,
+        asked: &Asked,
+    ) -> Result<(Save, Box<dyn BrowserReturn>), Halt> {
         let proof = self.aws.proof()?;
         let mut browser = self
             .returns
@@ -525,30 +583,21 @@ impl Inner {
             .await
             .map_err(|_| SignInCause::Unreachable)?;
         let redirect = browser.redirect_uri();
-        match &asked.ask {
+        let save = match &asked.ask {
             Ask::Console { door, region } => {
                 let url = self.aws.console_url(door, &redirect, &proof);
                 self.go(attempt, SignInStage::Waiting { url })?;
-                let (code, page) = self.code(until, &mut *browser, &proof).await?;
+                let (code, page) = self.code(&mut *browser, &proof).await?;
                 self.go(attempt, SignInStage::Finishing)?;
                 let grant = self
                     .aws
                     .console_grant(door, &redirect, &proof, &code)
                     .await?;
                 let _ = page.send(true);
-                let who = SignedIn::Console {
-                    session: grant.session.clone(),
-                };
-                self.commit(
-                    attempt,
-                    asked,
-                    Access {
-                        account: who.account().map(str::to_owned),
-                        role: None,
-                        identity: who.identity().map(str::to_owned),
-                    },
-                )?;
-                self.kept(self.store.keep_console(&grant, region.as_deref()).await)
+                Save::Console {
+                    grant,
+                    region: region.clone(),
+                }
             }
             Ask::Center {
                 start_url,
@@ -561,47 +610,45 @@ impl Inner {
                 let client = self.aws.center_client(start_url, region).await?;
                 let url = self.aws.center_url(&client, &redirect, &proof);
                 self.go(attempt, SignInStage::Waiting { url })?;
-                let (code, page) = self.code(until, &mut *browser, &proof).await?;
+                let (code, page) = self.code(&mut *browser, &proof).await?;
                 self.go(attempt, SignInStage::Finishing)?;
                 let grant = self
                     .aws
                     .center_grant(&client, &redirect, &proof, &code)
                     .await?;
                 let _ = page.send(true);
-                let through = |account: &str, role: &str| Access {
-                    account: Some(account.to_owned()),
-                    role: Some(role.to_owned()),
-                    identity: None,
-                };
                 if let (Some(profile), Some((account, role))) = (&asked.renews, reaches) {
                     self.aws.reaches(&grant, account, role).await?;
-                    self.commit(attempt, asked, through(account, role))?;
-                    return self.kept(self.store.renew_center(&grant, profile).await);
+                    Save::Renewed {
+                        grant,
+                        profile: profile.clone(),
+                        account: account.clone(),
+                        role: role.clone(),
+                    }
+                } else {
+                    let account = self.account(attempt, &grant).await?;
+                    let role = self.role(attempt, &grant, &account).await?;
+                    Save::Center {
+                        grant,
+                        picked: Picked {
+                            account,
+                            role,
+                            region: region.clone(),
+                        },
+                    }
                 }
-                let account = self.account(until, attempt, &grant).await?;
-                let role = self.role(until, attempt, &grant, &account).await?;
-                let picked = Picked {
-                    account,
-                    role,
-                    region: region.clone(),
-                };
-                self.commit(attempt, asked, through(&picked.account.id, &picked.role))?;
-                self.kept(self.store.keep_center(&grant, &picked).await)
             }
-        }
+        };
+        Ok((save, browser))
     }
 
     async fn code(
         &self,
-        until: Instant,
         browser: &mut dyn BrowserReturn,
         proof: &Proof,
     ) -> Result<(String, oneshot::Sender<bool>), SignInCause> {
         loop {
-            let visit = nessa_timer::clock::timeout_at(until, browser.arrived())
-                .await
-                .map_err(|_| SignInCause::Expired)?
-                .ok_or(SignInCause::Unreachable)?;
+            let visit = browser.arrived().await.ok_or(SignInCause::Unreachable)?;
             if visit.state.as_deref() != Some(proof.state.as_str()) {
                 let _ = visit.signed_in.send(false);
                 continue;
@@ -616,12 +663,7 @@ impl Inner {
         }
     }
 
-    async fn picked(
-        &self,
-        until: Instant,
-        attempt: u64,
-        stage: SignInStage,
-    ) -> Result<String, Halt> {
+    async fn picked(&self, attempt: u64, stage: SignInStage) -> Result<String, Halt> {
         let (sender, picked) = oneshot::channel();
         {
             let mut held = self.held();
@@ -630,18 +672,10 @@ impl Inner {
             }
             held.pick = Some(sender);
         }
-        nessa_timer::clock::timeout_at(until, picked)
-            .await
-            .map_err(|_| Halt::Failed(SignInCause::Expired))?
-            .map_err(|_| Halt::MovedOn)
+        picked.await.map_err(|_| Halt::MovedOn)
     }
 
-    async fn account(
-        &self,
-        until: Instant,
-        attempt: u64,
-        grant: &CenterGrant,
-    ) -> Result<AwsAccount, Halt> {
+    async fn account(&self, attempt: u64, grant: &CenterGrant) -> Result<AwsAccount, Halt> {
         let Listed {
             items: accounts,
             truncated,
@@ -654,7 +688,7 @@ impl Inner {
                     accounts: accounts.clone(),
                     truncated,
                 };
-                let id = self.picked(until, attempt, shown).await?;
+                let id = self.picked(attempt, shown).await?;
                 accounts
                     .into_iter()
                     .find(|account| account.id == id)
@@ -665,7 +699,6 @@ impl Inner {
 
     async fn role(
         &self,
-        until: Instant,
         attempt: u64,
         grant: &CenterGrant,
         account: &AwsAccount,
@@ -683,7 +716,7 @@ impl Inner {
                     roles,
                     truncated,
                 };
-                self.picked(until, attempt, shown).await
+                self.picked(attempt, shown).await
             }
         }
     }
