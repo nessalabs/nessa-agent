@@ -585,9 +585,7 @@ export function WebhooksTab() {
                 detail="Sends CI failures, PR reviews and issue updates to a chat."
                 control={
                   <RowAction
-                    disabled={
-                      busy || listResult === undefined || cloud.gateway === undefined
-                    }
+                    disabled={busy || cloud.gateway === undefined}
                     data-webhooks="connect-github"
                     onClick={() => void handleConnectGithub()}
                   >

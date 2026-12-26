@@ -58,6 +58,13 @@ const cloudDisconnected: NessaCloudGateway = {
   open: () => {},
 }
 
+function losesFocusLikeABrowser() {
+  const other = document.createElement("button")
+  document.body.append(other)
+  other.focus()
+  other.remove()
+}
+
 describe("WebhooksTab", () => {
   it("offers Nessa Cloud sign-in dialog when disconnected", async () => {
     const webhooksGateway: NessaCloudWebhooksGateway = {
@@ -278,6 +285,7 @@ describe("WebhooksTab", () => {
         return { state: "connected", streamState, items: hooks }
       },
       create: async (params) => {
+        losesFocusLikeABrowser()
         if (isDown) throw new Error("down")
         const hook: NessaCloudHookSummary = {
           ...params,
