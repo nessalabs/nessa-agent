@@ -13,17 +13,17 @@ sources:
   - crates/nessa-conversation/src/application/linked_folders.rs
   - crates/nessa-conversation/src/application/service/tools/linked_folders.rs
   - crates/nessa-gateway-people/src/folders/links.rs
-sourceRevision: "ef6c1cc19048495fb1fa956a720c9321ec31da03"
+sourceRevision: "1acfece9c01b5939d8b3d67bcf916680d7fb8a4c"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LinkedFolder.tla
   config: tla/services/gateway/LinkedFolder.cfg
 modelCheck:
-  sourceRevision: "ef6c1cc19048495fb1fa956a720c9321ec31da03"
+  sourceRevision: "1acfece9c01b5939d8b3d67bcf916680d7fb8a4c"
   checker: tlc-1.7.4
-  date: 2026-12-26T18:34:52.801Z
+  date: 2026-12-26T18:37:26.070Z
   config: tla/services/gateway/LinkedFolder.cfg
-  modelDigest: 20fc9c250631159dcf25d802d926dcd92daab2d8edb610aa51732828e5722a15
+  modelDigest: 3b8b69003fc2b454e25a834c739f8fe67cdcb61521cb39fc98d1341aedd15f89
   states: 63
   held:
     - TypeOK
