@@ -26,6 +26,11 @@ import { SecretsContext } from "./secrets-context"
 
 type SendDraft = (draft: ComposerDraft | undefined) => void
 
+interface Attached {
+  readonly id: string
+}
+
+const nothing: readonly Attached[] = []
 const quiet = () => () => {}
 const shut: DoorView = { kind: "shut" }
 const shutView = () => shut
@@ -33,10 +38,12 @@ const shutView = () => shut
 export function useSecretStep({
   sessionId,
   draft,
+  attached = nothing,
   onSend,
 }: {
   sessionId: string
   draft: ComposerDraft | undefined
+  attached?: readonly Attached[]
   onSend: SendDraft | undefined
 }): {
   readonly onSend: (() => void) | undefined
@@ -52,7 +59,11 @@ export function useSecretStep({
   const made = useMemo(() => {
     if (!gateway || !here) return undefined
     const live = () => selectComposerDraft(store.getState(), sessionId)
-    const sends: { now: SendDraft | undefined } = { now: undefined }
+    const sends: { now: SendDraft | undefined; attached: string } = {
+      now: undefined,
+      attached: "",
+    }
+    const going = () => `${live()?.revision} ${sends.attached}`
     const door = new SecretStepDoor(secretStepCode, {
       gateway,
       sessionId,
@@ -60,12 +71,18 @@ export function useSecretStep({
       draftText: () => live()?.text ?? "",
       replaceDraft: (text) => void store.dispatch(setComposerText({ sessionId, text })),
       send: () => sends.now?.(live()),
+      hold: () => {
+        const held = going()
+        return () => going() === held
+      },
     })
     return { door, sends }
   }, [gateway, here, sessionId, store])
   useLayoutEffect(() => {
     unlock.current = ensure
-    if (made) made.sends.now = onSend
+    if (!made) return
+    made.sends.now = onSend
+    made.sends.attached = attached.map(({ id }) => id).join(" ")
   })
   const view = useSyncExternalStore(
     made?.door.subscribe ?? quiet,

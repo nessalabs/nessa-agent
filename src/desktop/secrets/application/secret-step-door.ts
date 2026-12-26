@@ -1,8 +1,13 @@
 import type { SecretStep, StepEvent } from "../model/secret-step"
+import { saysVault } from "../model/vault-word"
 import type { SecretStepRun, StepPorts } from "./secret-step-run"
 
 interface StepParts {
   readonly SecretStepRun: new (ports: StepPorts) => SecretStepRun
+}
+
+export interface DoorPorts extends StepPorts {
+  readonly hold: () => () => boolean
 }
 
 export interface StepCode {
@@ -20,14 +25,14 @@ const shut: DoorView = { kind: "shut" }
 export class SecretStepDoor {
   private view: DoorView = shut
   private run: SecretStepRun | undefined
-  private heard: { readonly first: string; readonly last: string } | undefined
-  private pressed: string | undefined
+  private heard: readonly string[] = []
+  private unchanged: (() => boolean) | undefined
   private left = false
   private readonly listeners = new Set<() => void>()
 
   constructor(
     private readonly code: StepCode,
-    private readonly ports: StepPorts,
+    private readonly ports: DoorPorts,
   ) {
     this.ready()
   }
@@ -41,8 +46,7 @@ export class SecretStepDoor {
   readonly press = () => {
     const run = this.ready()
     if (run) return run.press()
-    if (this.pressed !== undefined) return
-    this.pressed = this.ports.draftText()
+    this.unchanged = this.ports.hold()
     this.load()
   }
 
@@ -50,8 +54,8 @@ export class SecretStepDoor {
     this.left = false
     const run = this.ready()
     if (run) return run.typed(text)
-    this.heard = { first: this.heard?.first ?? text, last: text }
-    if (text !== this.pressed) this.pressed = undefined
+    const [before, asked = text] = this.heard
+    this.heard = before !== undefined && saysVault(text) ? [before, asked, text] : [text]
     if (this.view.kind === "failed") this.show(shut)
     else if (text !== "") this.load()
   }
@@ -67,8 +71,8 @@ export class SecretStepDoor {
     this.code.request().then(
       () => void this.ready(),
       (cause: unknown) => {
-        if (this.pressed === undefined) return
-        this.pressed = undefined
+        if (!this.unchanged?.()) return
+        this.unchanged = undefined
         this.show({ kind: "failed", cause })
       },
     )
@@ -82,12 +86,9 @@ export class SecretStepDoor {
     const show = () => this.show({ kind: "open", step: run.snapshot() })
     run.subscribe(show)
     show()
-    if (this.heard) {
-      run.typed(this.heard.first)
-      run.typed(this.heard.last)
-    }
-    if (this.pressed !== undefined && this.pressed === this.ports.draftText()) run.press()
-    this.pressed = undefined
+    for (const text of this.heard) run.typed(text)
+    if (this.unchanged?.()) run.press()
+    this.unchanged = undefined
     if (this.left) run.leave()
     return run
   }

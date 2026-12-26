@@ -18,6 +18,7 @@ function waiting() {
 
 function door(first = "") {
   let text = first
+  let edits = 0
   let loaded: typeof parts | undefined
   let asked = waiting()
   const request = vi.fn(() => asked.promise)
@@ -28,6 +29,10 @@ function door(first = "") {
     sessionId: "s",
     unlock: async () => true,
     draftText: () => text,
+    hold: () => {
+      const held = edits
+      return () => edits === held
+    },
     replaceDraft: (next) => void (text = next),
     send,
   })
@@ -37,8 +42,10 @@ function door(first = "") {
     send,
     request,
     text: () => text,
+    edited: () => void (edits += 1),
     type(next: string) {
       text = next
+      edits += 1
       made.typed(next)
     },
     async arrives() {
@@ -89,6 +96,17 @@ describe("a message sent before the check for keys is there", () => {
     one.type("hello")
     await one.arrives()
     expect(one.send).not.toHaveBeenCalled()
+    const elsewhere = door("hello")
+    elsewhere.made.press()
+    elsewhere.edited()
+    await elsewhere.arrives()
+    expect(elsewhere.send).not.toHaveBeenCalled()
+    const again = door("hello")
+    again.made.press()
+    again.type("hello there")
+    again.made.press()
+    await again.arrives()
+    expect(again.send).toHaveBeenCalledTimes(1)
     one.made.press()
     expect(one.send).toHaveBeenCalledTimes(1)
   })
@@ -116,6 +134,15 @@ describe("a message sent before the check for keys is there", () => {
     const found = door("use @vault")
     await found.arrives()
     expect(found.at()).toBe("closed")
+    const again = door("use @vault")
+    for (const text of ["use @vaul", "use @vault"]) again.type(text)
+    await again.arrives()
+    expect(again.at()).toBe("picking")
+    const wroteOn = door("use ")
+    for (const text of ["use @vault", "use @vault or", "use @vault or not"])
+      wroteOn.type(text)
+    await wroteOn.arrives()
+    expect(wroteOn.at()).toBe("closed")
   })
 
   it("[NAMEDSECRET-003|test|the-check-does-not-load] keeps the message and says so", async () => {
