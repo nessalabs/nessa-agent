@@ -160,13 +160,6 @@ export { setUsageLimitAutoContinue } from "./usage-limit-commands"
 export { changeModel } from "./model-commands"
 export { pickProfile, readChatProfiles } from "./profile-commands"
 export {
-  cancelPlace,
-  confirmPlace,
-  pickPlace,
-  placeOf,
-  retryPlace,
-} from "./place-commands"
-export {
   addChannelResources,
   chooseChannelFolder,
   closeChannelCreation,

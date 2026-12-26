@@ -70,6 +70,16 @@ const refusedPage: Readonly<
   noView: (retry) => ({ kind: "noView", retry }),
 }
 
+export function isEnterprise(
+  shown: Shown<EnterpriseStatus>,
+  failureOf: (error: unknown) => EnterpriseReadFailure,
+): boolean {
+  if (shown.kind === "read") return !shown.value.ofOne
+  if (shown.kind === "reading") return false
+  const failure = failureOf(shown.error)
+  return failure.kind === "refused" && failure.refusal === "noView"
+}
+
 export function enterprisePage(
   shown: Shown<EnterpriseStatus>,
   failure: (error: unknown) => EnterpriseReadFailure,

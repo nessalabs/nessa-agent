@@ -1,5 +1,4 @@
 import { useCallback, useContext, useMemo, useState } from "react"
-import { Button } from "@nessa-ui/react/button"
 import {
   ModelKeysSection,
   MoveOwnerDialog,
@@ -23,7 +22,6 @@ import {
   type TeamPerson,
 } from "../../teams"
 import {
-  JOIN_ORGANIZATION_EVENT,
   LOCAL_GATEWAY_ID,
   readOwnerChoices,
   transferChannelOwner,
@@ -47,15 +45,10 @@ const keyRefusalCode = (error: unknown): string | undefined =>
 /** What a just-made team is called until it is renamed. */
 const newTeamName = "New team"
 
-function dispatchJoinOrganization() {
-  window.dispatchEvent(new CustomEvent(JOIN_ORGANIZATION_EVENT))
-}
-
 export function TeamsTab() {
   const gateway = useContext(TeamsContext)
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
-  const activeLabel = activeWorkspace?.activeLabel ?? "This Mac"
   if (!gateway)
     return (
       <div className="settings-empty">
@@ -68,7 +61,6 @@ export function TeamsTab() {
       key={activeWorkspaceId}
       gateway={gateway}
       activeWorkspaceId={activeWorkspaceId}
-      activeLabel={activeLabel}
     />
   )
 }
@@ -76,11 +68,9 @@ export function TeamsTab() {
 function Teams({
   gateway,
   activeWorkspaceId,
-  activeLabel,
 }: {
   gateway: TeamsGateway
   activeWorkspaceId: string
-  activeLabel: string
 }) {
   const [list, reread] = useTeamRead(
     useCallback(() => gateway.list(), [gateway]),
@@ -237,7 +227,6 @@ function Teams({
   const movingWork = moving
     ? channels.find((channel) => channel.id === moving)
     : undefined
-  const isLocalUnmanaged = invites.status === "unmanaged" && invites.reason === "local"
   const page =
     team && open ? (
       <TeamPage
@@ -274,9 +263,6 @@ function Teams({
                 addPeopleInvite: {
                   status: "unmanaged" as const,
                   reason: invites.reason,
-                  ...(invites.reason === "local"
-                    ? { onJoinOrganization: dispatchJoinOrganization }
-                    : {}),
                 },
               }
             : {})}
@@ -319,19 +305,6 @@ function Teams({
     ) : null
   return (
     <div className="settings-teams" data-settings-teams="">
-      {isLocalUnmanaged ? (
-        <div className="settings-local-workspace" data-local-workspace-teams="">
-          <p>{activeLabel} is just for you. Join an organization to share teams.</p>
-          <Button
-            variant="inverse"
-            size="30"
-            data-join-organization=""
-            onClick={dispatchJoinOrganization}
-          >
-            Join an organization
-          </Button>
-        </div>
-      ) : null}
       {page ? (
         <>
           {page}

@@ -28,6 +28,8 @@ import {
 import { SessionMenuItems } from "../../workspace/ui/session-actions"
 import { useSessionRowActions } from "../../workspace/ui/session-row-actions"
 import { useSidebarView } from "../../workspace"
+import { CloudSign } from "../../workspace/ui/chrome/cloud-sign"
+import { selectRunsInTheCloud } from "../../workspace/adapters/store/selectors"
 import { showContent } from "../../workspace/adapters/store/commands"
 import {
   useWorkspaceDispatch,
@@ -248,6 +250,11 @@ function GeneralRow({
   const label = useTabLabel(space, front, undefined)
   const more = tabs.tabs.length - 1
   const page = lonePage(tabs)
+  const chat = front?.kind === "chat" && more <= 0 ? front.sessionId : undefined
+  const isAway = useWorkspaceSelector(
+    (state) => chat !== undefined && selectRunsInTheCloud(state, chat),
+  )
+  const signs = Number(isAway) + Number(pinned)
   const row = (
     <SidebarMenuItem
       size="xs"
@@ -257,7 +264,7 @@ function GeneralRow({
       style={
         {
           "--issues-count-chars":
-            more > 0 ? Math.max(2, String(more + 1).length) : pinned ? 2 : 0,
+            more > 0 ? Math.max(2, String(more + 1).length) : signs * 2.5,
         } as CSSProperties
       }
       aria-current={current ? "page" : undefined}
@@ -276,9 +283,18 @@ function GeneralRow({
             <span className="issues-side-space-count" aria-label={`${more + 1} tabs`}>
               {more + 1}
             </span>
-          ) : pinned ? (
-            <span className="issues-side-space-count" aria-label="Pinned">
-              <DesktopIcon name="pin" size={13} />
+          ) : signs > 0 ? (
+            <span className="issues-side-space-count" data-signs="">
+              {chat ? <CloudSign sessionId={chat} /> : null}
+              {pinned ? (
+                <DesktopIcon
+                  name="pin"
+                  size={13}
+                  role="img"
+                  aria-hidden={false}
+                  aria-label="Pinned"
+                />
+              ) : null}
             </span>
           ) : null}
           <IconButton icon="close" label="Close" tone="faint" onClick={onClose} />

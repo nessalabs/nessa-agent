@@ -382,7 +382,7 @@ export default story(
           await emailField.fill("not an address", { timeout: 15_000 })
           await emailField.press("Enter", { timeout: 15_000 })
           await page
-            .locator(".teams-invite-note[data-refusal]", { hasText: "can’t be used" })
+            .locator('[data-slot="dialog"] .teams-refusal', { hasText: "can’t be used" })
             .waitFor({ timeout: 15_000 })
           assert.equal(await emailField.inputValue(), "not an address")
 
@@ -390,7 +390,12 @@ export default story(
           await page
             .getByRole("textbox", { name: "Name" })
             .fill(`Window ${tag}`, { timeout: 15_000 })
-          await page.getByRole("radio", { name: /^Admin/ }).click({ timeout: 15_000 })
+          await page
+            .getByRole("button", { name: "Role: Member" })
+            .click({ timeout: 15_000 })
+          await page
+            .getByRole("menuitemradio", { name: "Admin" })
+            .click({ timeout: 15_000 })
           await sendButton.click({ timeout: 15_000 })
 
           const row = page.locator("[data-invite-row]", { hasText: stored })

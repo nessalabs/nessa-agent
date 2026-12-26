@@ -10,6 +10,7 @@ import {
   followWorkspace,
   loadWorkspace,
   openSession,
+  openView,
   pinOutput,
   refreshOutputs,
 } from "./commands"
@@ -144,4 +145,34 @@ it("reads pins kept from the last launch into the first state", async () => {
   }
   const { store } = await shown({ outputPins: keptPins([pin]) })
   expect(store.getState().workspace.outputPins).toEqual([pin])
+})
+
+it("CHATMOVE-009: keeps a pin with its file when the chat moves, and still opens it", async () => {
+  const { store, fake } = await shown()
+  publish(fake, [file])
+  store.dispatch(pinOutput({ sessionId: "a", file }))
+  await settle()
+  const pins = store.getState().workspace.outputPins
+  const there = "box-1:a"
+  const kept = fake.transcripts.get("a")!
+  fake.transcripts.set(there, {
+    ...kept,
+    sessionId: there,
+    published: [],
+    publishedTotal: 0,
+  })
+  fake.emit({
+    kind: "chat-places",
+    places: [
+      { sessionId: "a", work: "there", boxId: "box-1", trouble: null, told: null },
+    ],
+    listedAs: { a: there },
+  })
+  await settle()
+  expect(store.getState().workspace.transcripts[there]?.published).toEqual([])
+  expect(store.getState().workspace.outputPins).toBe(pins)
+  store.dispatch(openView({ kind: "outputs", sessionId: "a", file: file.artifactId }))
+  await settle()
+  expect(store.getState().workspace.transcripts.a?.published).toEqual([file])
+  expect(store.getState().workspace.outputPins).toBe(pins)
 })

@@ -1,7 +1,7 @@
 import { boardGateway } from "../../model/board-key"
 import { createSelector } from "@reduxjs/toolkit"
 import type { IssueCard } from "@nessa/client/internal"
-import { qualifyEntityId } from "../../../workspace/model/gateway-id"
+import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { boardCards } from "../../model/issue-copy"
 import { isEveryProject } from "../../model/feed-key"
 import type { IssuesCopy } from "./issues-slice"
@@ -17,6 +17,7 @@ export interface ThreadIssue {
 
 type WithProjects = {
   issues: { copies: { projects: Readonly<Record<string, IssuesCopy>> } }
+  workspace: { listedAs: Readonly<Record<string, string>> }
 }
 
 const none: readonly ThreadIssue[] = []
@@ -73,5 +74,8 @@ export function selectIssuesOfThread(
   qualifiedSessionId: string,
   projectOf: ThreadProjectOf = sameProject,
 ): readonly ThreadIssue[] {
-  return byThread(state, projectOf).get(qualifiedSessionId) ?? none
+  const found = byThread(state, projectOf)
+  const { rawId } = parseQualifiedId(qualifiedSessionId)
+  const isMoved = Object.hasOwn(state.workspace.listedAs, rawId)
+  return found.get(isMoved ? rawId : qualifiedSessionId) ?? none
 }

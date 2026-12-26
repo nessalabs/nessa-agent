@@ -57,7 +57,7 @@ export async function openSettings(
   abort: AbortSignal,
   name: string,
 ): Promise<void> {
-  const scope = Object.hasOwn(PAGE_SCOPE, name) ? PAGE_SCOPE[name] : "General"
+  const home = Object.hasOwn(PAGE_SCOPE, name) ? PAGE_SCOPE[name] : "General"
   const item = category(page, name)
   await waitFor(
     async () => {
@@ -65,7 +65,8 @@ export async function openSettings(
         if ((await page.locator(".settings").count()) === 0) {
           await page.keyboard.press(OPEN_KEY)
         }
-        const targetScope = scopeButton(page, scope)
+        const listed = await within(scopeButton(page, home).isVisible(), false)
+        const targetScope = scopeButton(page, listed ? home : "General")
         if (await within(targetScope.isVisible(), false)) {
           const selected = await within(
             targetScope.getAttribute("aria-selected", { timeout: LOOK_MS }),

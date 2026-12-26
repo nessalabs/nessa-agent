@@ -1,15 +1,13 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { useVisibilityPoll } from "../../../../clock"
-import { useAnsweredTeamRead, type Shown } from "../../../teams"
+import type { Shown } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../../workspace"
 import { enterpriseFailure, type EnterpriseGateway } from "../adapters/enterprise-gateway"
 import { enterprisePage, opensPage, statusEvery } from "../model/enterprise-page"
-import { EnterpriseContext } from "./enterprise-context"
+import { EnterpriseContext, EnterpriseStatusContext } from "./enterprise-context"
 import { EnterpriseOrgPage } from "./enterprise-org-page"
 import { EnterprisePage } from "./enterprise-page"
-
-const pollerReads = { onMount: false } as const
 
 export function EnterpriseTab() {
   const gateway = useContext(EnterpriseContext)
@@ -32,11 +30,7 @@ function Enterprise({
   gateway: EnterpriseGateway
   workspaceId: string
 }) {
-  const [shown, , answered] = useAnsweredTeamRead(
-    useCallback(() => gateway.status(), [gateway]),
-    `enterprise:${workspaceId}`,
-    pollerReads,
-  )
+  const { shown, answered } = useContext(EnterpriseStatusContext)
   const readNow = useVisibilityPoll({
     enabled: true,
     intervalMs: statusEvery,

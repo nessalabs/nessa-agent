@@ -18,11 +18,6 @@ import { GithubContext } from "./settings-wiring"
  * becomes visible. Signed in, the row names the account and links to
  * choosing which repositories the app may reach. With no gateway it rests.
  *
- * Signed in, the row is the account's picture and its login, with its actions
- * beside them. The picture is GitHub's, fetched outside the process, so it
- * comes through the composed
- * `GithubAvatar`; without one the account's initial stands in.
- *
  * ```text
  *   signed out ──Connect──▶ connecting ──entered on GitHub──▶ connected
  *        ▲                     │  (read every pollMs)              │

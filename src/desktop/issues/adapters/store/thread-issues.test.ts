@@ -25,8 +25,12 @@ const copy = (...cards: IssueCard[]): IssuesCopy => ({
 
 const remote = qualifyEntityId("box", "ch_aaaaaaaaaa")
 
-const state = (projects: Record<string, IssuesCopy>) => ({
+const state = (
+  projects: Record<string, IssuesCopy>,
+  listedAs: Record<string, string> = {},
+) => ({
   issues: { copies: { projects } },
+  workspace: { listedAs },
 })
 
 describe("the issues a thread is on", () => {
@@ -38,6 +42,12 @@ describe("the issues a thread is on", () => {
     ),
     [remote]: copy(card(9, { lead: { sessionId: "c1", startedAtMs: 1 } })),
   }
+
+  it("CHATMOVE-009: still finds them once the chat runs on a box", () => {
+    const there = qualifyEntityId("box", "c1")
+    const moved = selectIssuesOfThread(state(projects, { c1: there }), there)
+    expect(moved.map((each) => each.number)).toEqual([1, 3])
+  })
 
   it("lists each issue it leads or helps on, by number, with its role", () => {
     expect(

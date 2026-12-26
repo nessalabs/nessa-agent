@@ -25,6 +25,7 @@ import {
   sampleArtifactDigest,
   sampleArtifactSeeds,
   sampleChanges,
+  sampleChatPlaces,
   sampleDecisions,
   sampleDecisionInsights,
   sampleDecisionsCall,
@@ -34,6 +35,7 @@ import {
   sampleWorkspaceIndex,
   type InMemoryArtifacts,
   type InMemorySource,
+  type SampleChatPlaces,
 } from "./workspace/sample"
 import { sampleOwners } from "./workspace/adapters/in-memory/sample-owners"
 import type { CloudSources } from "./cloud"
@@ -82,6 +84,7 @@ export interface SampleParts {
   readonly cloud?: CloudSources
   readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
+  readonly moves?: SampleChatPlaces
 }
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
@@ -91,13 +94,15 @@ export const sampleWorkspace = sampleWorkspaceFor("")
 export function sampleWorkspaceFor(search: string): SampleWorkspace {
   const scene = sampleCloudScene(search)
   const docs = sampleDocScene(search)
-  return (timers) => sampleParts(timers, scene, docs)
+  const moves = sampleChatPlaces(search)
+  return (timers) => sampleParts(timers, scene, docs, moves)
 }
 
 function sampleParts(
   { now, elapsed, after }: SampleTimers,
   scene: ReturnType<typeof sampleCloudScene>,
   docs: ReturnType<typeof sampleDocScene>,
+  moves: SampleChatPlaces | undefined,
 ): SampleParts {
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
@@ -111,9 +116,11 @@ function sampleParts(
   const folders: InMemoryFolders | undefined = scene
     ? sampleFolders({ now, after, weather: () => scene.weather }, artifacts)
     : undefined
-  const source = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
+  const plain = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
+  const source = moves?.moved(plain) ?? plain
   return {
     source,
+    ...(moves ? { moves } : {}),
     subagents: joinSubagentSources(
       [{ key: sampleSubagentKey, source: sampleSubagentSource({ now, after }) }],
       { warn: (message) => console.warn(message) },

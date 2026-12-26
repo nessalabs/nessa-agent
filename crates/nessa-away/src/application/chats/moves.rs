@@ -699,6 +699,7 @@ impl ChatMoves {
         if let Some(known) = known.as_ref().filter(|known| known.key == there.key) {
             return Ok(known.id.clone());
         }
+        let root = self.here.root(&record.chat).await?;
         let made: Value = far
             .call(
                 CallsAs::Window,
@@ -710,6 +711,11 @@ impl ChatMoves {
                     "agent": card.agent,
                     "model": card.model,
                     "approvalMode": card.approval_mode,
+                    "twinOf": {
+                        "gateway": root.gateway,
+                        "project": root.project,
+                        "session": record.chat,
+                    },
                 }),
             )
             .await?;

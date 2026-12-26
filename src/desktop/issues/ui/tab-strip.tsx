@@ -245,6 +245,7 @@ function ProjectTabButton({
       selected={selected}
       fresh={fresh}
       label={label.text}
+      chatId={tab.kind === "chat" ? tab.sessionId : undefined}
       icon={label.icon}
       agent={agent}
       privateTab={tab.kind === "browser" && tab.private === true}

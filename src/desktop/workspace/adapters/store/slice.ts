@@ -3,6 +3,7 @@ import type { AppViewRef } from "../../model/pane-item"
 import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { HeldRuntimes } from "../../model/agent-runtimes"
 import { stepPreview, type LinkPreviewEvent } from "../../../browser/model/link-preview"
+import type { ChatPlace } from "../../model/chat-place"
 import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
 import {
@@ -158,6 +159,22 @@ const workspaceSlice = createSlice({
       state,
       { payload }: Payload<{ terminals: Readonly<Record<string, TerminalEntry>> }>,
     ) => panes.terminalsListed(state, payload.terminals),
+    chatPlacesHeard: (
+      state,
+      {
+        payload,
+      }: Payload<{
+        places: readonly ChatPlace[]
+        listedAs: Readonly<Record<string, string>>
+      }>,
+    ) => updates.chatPlacesHeard(state, payload),
+    chatMoveChanged: (
+      state,
+      { payload }: Payload<{ sessionId: string; move: PlaceSwitch }>,
+    ) => ({
+      ...state,
+      chatMoves: { ...state.chatMoves, [payload.sessionId]: payload.move },
+    }),
     placeChanged: (
       state,
       { payload }: Payload<{ channelId: string; place: PlaceSwitch }>,
@@ -809,6 +826,7 @@ export function initialWorkspaceFrom({
   outputPins,
   outputs,
   sharing,
+  chatPlaces,
   channels,
   paths,
   activeWorkspace,
@@ -818,6 +836,7 @@ export function initialWorkspaceFrom({
   | "outputPins"
   | "outputs"
   | "sharing"
+  | "chatPlaces"
   | "channels"
   | "paths"
   | "activeWorkspace"
@@ -829,6 +848,7 @@ export function initialWorkspaceFrom({
     outputsDeletable: outputs !== undefined,
     overview: { ...initialWorkspace.overview, filter: overviewFilter.read() },
     shareable: sharing !== undefined,
+    chatsMove: chatPlaces !== undefined,
     channelMaking: {
       creatable: channels !== undefined,
       pickable: paths !== undefined,

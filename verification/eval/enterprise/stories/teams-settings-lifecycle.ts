@@ -22,9 +22,9 @@ export default story(
   {
     rule: "GROUP-010",
     scenario: "teams-settings-manages-team-and-work",
-    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    needs: ["world.hosted", "world.window.chromium", "agent.mock"],
     world: {
-      gateway: gateway.local(),
+      gateway: gateway.hosted(),
       people: { owner: person({ role: "owner" }) },
       agents: { codex: mock.codex() },
     },

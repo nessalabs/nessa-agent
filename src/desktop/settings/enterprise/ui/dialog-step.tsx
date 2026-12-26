@@ -11,6 +11,7 @@ export function DialogStep({
   back,
   next,
   nextLabel,
+  finished = false,
   onCancel,
   children,
 }: {
@@ -18,6 +19,7 @@ export function DialogStep({
   back?: () => void
   next: (() => void) | undefined
   nextLabel: string
+  finished?: boolean
   onCancel: () => void
   children?: ReactNode
 }) {
@@ -32,9 +34,11 @@ export function DialogStep({
       }}
       footer={
         <>
-          <Button variant="tinted" size="30" onClick={back ?? onCancel}>
-            {back ? "Back" : "Cancel"}
-          </Button>
+          {finished ? null : (
+            <Button variant="tinted" size="30" onClick={back ?? onCancel}>
+              {back ? "Back" : "Cancel"}
+            </Button>
+          )}
           <Button variant="inverse" size="30" disabled={!next} onClick={next}>
             {nextLabel}
           </Button>

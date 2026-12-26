@@ -565,22 +565,20 @@
   white-space: nowrap;
 }
 
-.settings-local-workspace {
+.settings-header-actions {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 20px;
-  border: 1px solid var(--settings-hairline);
-  border-radius: var(--desktop-radius-sm);
-  background: var(--settings-fill);
+  align-items: center;
+  gap: 8px;
 }
 
-.settings-local-workspace p {
-  margin: 0;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-body);
-  line-height: 1.5;
+.settings-environment.choice-menu[data-tone="quiet"][data-align="end"]:has(
+    + .settings-header-actions:not(:empty)
+  ) {
+  margin-right: 0;
+}
+
+.settings-header-actions:empty {
+  display: none;
 }
 
 /*
@@ -1604,10 +1602,6 @@ html
   justify-content: flex-end;
 }
 
-/*
- * Accounts › GitHub, signed in: the account's picture, round where an agent's
- * mark is a tile, at the tile's size.
- */
 .settings-github-avatar {
   width: 32px;
   height: 32px;

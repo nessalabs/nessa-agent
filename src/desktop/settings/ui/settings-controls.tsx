@@ -10,6 +10,7 @@ import {
   type KeyboardEventHandler,
   type ReactNode,
 } from "react"
+import { createPortal } from "react-dom"
 import { useControlLabel } from "@nessa-ui/react/lib/control-label"
 import {
   SegmentedControl,
@@ -62,6 +63,13 @@ export const settingsHeadingId = "settings-heading"
 export const SettingsOwnHeader = createContext<(owned: boolean) => void>(() => {})
 
 export const SettingsPageChosen = createContext(0)
+
+export const SettingsHeaderPlace = createContext<HTMLElement | null>(null)
+
+export function SettingsHeaderAction({ children }: { children: ReactNode }) {
+  const place = useContext(SettingsHeaderPlace)
+  return place ? createPortal(children, place) : null
+}
 
 export function useOwnHeader(owned: boolean) {
   const own = useContext(SettingsOwnHeader)
@@ -531,10 +539,6 @@ export function RowAction({
   )
 }
 
-/**
- * A link that leaves the window, drawn as its row's button and described by
- * its row's line. Data attributes pass through for checks to find it.
- */
 export function RowLink({
   children,
   href,

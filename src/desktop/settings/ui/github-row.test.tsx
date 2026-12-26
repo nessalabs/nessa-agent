@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Settings › Accounts › GitHub: the row rests without a gateway; with one it
- * offers Connect, shows the code while the gateway waits and reads again
- * only then, shows the signed-in account with its picture and actions, and says why a
- * try ended.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"

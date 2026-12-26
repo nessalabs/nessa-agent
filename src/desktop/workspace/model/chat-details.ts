@@ -49,6 +49,10 @@ export type ChatView =
     })
   | (ViewBase & { readonly kind: "image"; readonly image: OpenedImage })
 
+export function showsFiles({ kind }: Pick<ChatView, "kind">): boolean {
+  return kind === "outputs" || kind === "artifact" || kind === "image"
+}
+
 export type ChatViewRequest =
   | {
       readonly kind: "decisions"

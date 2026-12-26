@@ -715,6 +715,7 @@ export {
   Agent37ErrorCode,
   BoatErrorCode,
   type BoatStatus,
+  type SessionPlace,
   type BoatSignInState,
   type Agent37Status,
   type Agent37ConnectParams,

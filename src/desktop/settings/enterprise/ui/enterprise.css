@@ -31,6 +31,15 @@
   font-family: var(--font-mono);
 }
 
+.enterprise-code {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
 .enterprise-link {
   display: flex;
   align-items: center;

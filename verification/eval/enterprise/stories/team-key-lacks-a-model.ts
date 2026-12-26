@@ -23,9 +23,9 @@ export default story(
   {
     rule: "MACC-009",
     scenario: "a-key-that-lacks-a-model",
-    needs: ["world.local", "people.window", "world.window.chromium", "agent.mock"],
+    needs: ["world.hosted", "people.window", "world.window.chromium", "agent.mock"],
     world: {
-      gateway: gateway.local(),
+      gateway: gateway.hosted(),
       people: { owner: person({ role: "owner" }) },
       agents: { codex: mock.codex() },
     },
