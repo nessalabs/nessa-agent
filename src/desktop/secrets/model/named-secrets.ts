@@ -1,8 +1,16 @@
-import type { Secret, Secrets } from "@nessa/client/internal"
 import type { KeepIn, SecretRefusal, StepRow } from "./secret-step"
 
-export type SavedSecret = Secret
-export type SavedSecrets = Secrets
+export interface SavedSecret {
+  readonly name: string
+  readonly service?: string
+  readonly lastFour: string
+  readonly keptIn: KeepIn
+}
+
+export interface SavedSecrets {
+  readonly items: readonly SavedSecret[]
+  readonly vaultLocked: boolean
+}
 
 export interface Refused {
   readonly ok: false

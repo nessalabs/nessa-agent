@@ -15,7 +15,7 @@ use super::application::{
     SecretPolicyUnavailable, SecretUsePolicyEvaluator, Turn, UseDecision, WantedUse, HELD_FOR_MS,
 };
 use super::domain::{SecretName, SecretValue, MOST_CHATS, MOST_KEPT};
-use super::infrastructure::{CedarSecretPolicy, DurableSecretAudit};
+use super::infrastructure::{CedarSecretPolicy, DurableSecretAudit, StoredRing};
 use super::NamedSecretsArea;
 
 const KEY: &str = "sk-made-up-0123456789-abcdef-0123";
@@ -128,7 +128,12 @@ fn desk_with(
     let record = Arc::new(Record::default());
     let time = Arc::new(Time::default());
     let audit = audit.unwrap_or_else(|| record.clone());
-    let secrets = NamedSecrets::new(entry.clone(), policy, audit, time.clone());
+    let secrets = NamedSecrets::new(
+        Arc::new(StoredRing::new(entry.clone())),
+        policy,
+        audit,
+        time.clone(),
+    );
     Desk {
         area: NamedSecretsArea {
             secrets: Arc::new(secrets),

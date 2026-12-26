@@ -2,13 +2,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
-use nessa_vault::application::{SecretStore, SecretUnavailable};
 use tokio::sync::Mutex as AsyncMutex;
-use zeroize::Zeroizing;
 
 use super::domain::{NamedSecret, NotPut, Ring, SecretName, SecretValue, ServiceName, MOST_KEPT};
 
-pub const MOST_LISTED: usize = 2 * MOST_KEPT;
+pub const MOST_LISTED: usize = 128;
+const _: () = assert!(MOST_LISTED == 2 * MOST_KEPT);
 pub const HELD_FOR_MS: u64 = 24 * 60 * 60 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,15 +35,6 @@ impl SecretError {
             Self::VaultLocked => "vault_locked",
             Self::StorageUnavailable => "storage_unavailable",
             Self::Unrecorded { .. } => "unrecorded",
-        }
-    }
-}
-
-impl From<SecretUnavailable> for SecretError {
-    fn from(problem: SecretUnavailable) -> Self {
-        match problem {
-            SecretUnavailable::Locked => Self::VaultLocked,
-            SecretUnavailable::Unavailable => Self::StorageUnavailable,
         }
     }
 }
@@ -178,8 +168,13 @@ pub struct Turn<'a> {
     pub chat: &'a str,
 }
 
+pub trait RingStore: Send + Sync {
+    fn read(&self) -> Result<Ring, SecretError>;
+    fn write(&self, ring: &Ring) -> Result<(), SecretError>;
+}
+
 pub struct NamedSecrets {
-    entry: Arc<dyn SecretStore>,
+    saved: Arc<dyn RingStore>,
     held: Mutex<Ring>,
     policy: Arc<dyn SecretUsePolicyEvaluator>,
     audit: Arc<dyn SecretAudit>,
@@ -208,13 +203,13 @@ impl Rings {
 
 impl NamedSecrets {
     pub fn new(
-        entry: Arc<dyn SecretStore>,
+        saved: Arc<dyn RingStore>,
         policy: Arc<dyn SecretUsePolicyEvaluator>,
         audit: Arc<dyn SecretAudit>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            entry,
+            saved,
             held: Mutex::default(),
             policy,
             audit,
@@ -224,15 +219,12 @@ impl NamedSecrets {
     }
 
     async fn rings(&self) -> Result<Rings, SecretError> {
-        let entry = self.entry.clone();
-        let read = nessa_telemetry::blocking(move || entry.read()).await;
-        let vault = match read.unwrap_or(Err(SecretUnavailable::Unavailable)) {
-            Ok(None) => Some(Ring::default()),
-            Ok(Some(bytes)) => {
-                Some(serde_json::from_slice(&bytes).map_err(|_| SecretError::Unreadable)?)
-            }
-            Err(SecretUnavailable::Locked) => None,
-            Err(problem) => return Err(problem.into()),
+        let saved = self.saved.clone();
+        let read = nessa_telemetry::blocking(move || saved.read()).await;
+        let vault = match read.unwrap_or(Err(SecretError::StorageUnavailable)) {
+            Ok(ring) => Some(ring),
+            Err(SecretError::VaultLocked) => None,
+            Err(problem) => return Err(problem),
         };
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         held.drop_ended(self.clock.unix_milliseconds());
@@ -247,14 +239,9 @@ impl NamedSecrets {
     }
 
     async fn save(&self, ring: &Ring) -> Result<(), SecretError> {
-        let bytes = serde_json::to_vec(ring).map(Zeroizing::new);
-        let bytes = bytes.map_err(|_| SecretError::StorageUnavailable)?;
-        if bytes.len() > nessa_vault::contract::MAXIMUM_ENTRY_BYTES {
-            return Err(SecretError::LimitReached);
-        }
-        let entry = self.entry.clone();
-        let written = nessa_telemetry::blocking(move || entry.write(&bytes)).await;
-        Ok(written.unwrap_or(Err(SecretUnavailable::Unavailable))?)
+        let (saved, ring) = (self.saved.clone(), ring.clone());
+        let written = nessa_telemetry::blocking(move || saved.write(&ring)).await;
+        written.unwrap_or(Err(SecretError::StorageUnavailable))
     }
 
     pub async fn list(&self, owner: &str) -> Result<Listing, SecretError> {

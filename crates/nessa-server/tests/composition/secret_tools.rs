@@ -4,7 +4,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_conversation_stores::infrastructure::ShepherdBackgroundTasks;
 use nessa_gateway_machines::named_secrets::{
     application::{Asked, KeptIn, NewSecret, Progress, SecretAct, SecretAudit, SecretEvent},
-    infrastructure::CedarSecretPolicy,
+    infrastructure::{CedarSecretPolicy, StoredRing},
 };
 use nessa_vault::application::{SecretStore, SecretUnavailable};
 use std::sync::Mutex;
@@ -58,7 +58,12 @@ fn name(name: &str) -> SecretName {
 async fn holding(keys: &[(&str, &str)]) -> (NamedSecrets, Arc<Record>) {
     let record = Arc::new(Record::default());
     let policy = Arc::new(CedarSecretPolicy::new().unwrap());
-    let secrets = NamedSecrets::new(Arc::new(NoVault), policy, record.clone(), Arc::new(Noon));
+    let secrets = NamedSecrets::new(
+        Arc::new(StoredRing::new(Arc::new(NoVault))),
+        policy,
+        record.clone(),
+        Arc::new(Noon),
+    );
     for (key, value) in keys {
         let new = NewSecret {
             name: name(key),

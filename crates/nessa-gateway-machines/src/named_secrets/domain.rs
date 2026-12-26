@@ -1,6 +1,5 @@
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 pub const MOST_KEPT: usize = 64;
@@ -9,8 +8,7 @@ const LONGEST_NAME: usize = 64;
 const LONGEST_SERVICE: usize = 64;
 const LENGTHS: std::ops::RangeInclusive<usize> = 20..=2048;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SecretName(String);
 
 impl SecretName {
@@ -28,22 +26,13 @@ impl SecretName {
     }
 }
 
-impl TryFrom<String> for SecretName {
-    type Error = &'static str;
-
-    fn try_from(name: String) -> Result<Self, Self::Error> {
-        Self::new(name).ok_or("not a secret's name")
-    }
-}
-
 impl From<SecretName> for String {
     fn from(name: SecretName) -> Self {
         name.0
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "Zeroizing<String>")]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SecretValue(Zeroizing<String>);
 
 impl SecretValue {
@@ -61,22 +50,13 @@ impl SecretValue {
     }
 }
 
-impl TryFrom<Zeroizing<String>> for SecretValue {
-    type Error = &'static str;
-
-    fn try_from(value: Zeroizing<String>) -> Result<Self, Self::Error> {
-        Self::new(value).ok_or("not a secret's value")
-    }
-}
-
 impl fmt::Debug for SecretValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("SecretValue(..)")
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServiceName(String);
 
 impl ServiceName {
@@ -91,29 +71,19 @@ impl ServiceName {
     }
 }
 
-impl TryFrom<String> for ServiceName {
-    type Error = &'static str;
-
-    fn try_from(name: String) -> Result<Self, Self::Error> {
-        Self::new(name).ok_or("not a service's name")
-    }
-}
-
 impl From<ServiceName> for String {
     fn from(name: ServiceName) -> Self {
         name.0
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NamedSecret {
     pub owner: String,
     pub name: SecretName,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service: Option<ServiceName>,
     pub value: SecretValue,
     pub chats: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ends_at_ms: Option<u64>,
 }
 
@@ -132,9 +102,14 @@ pub enum NotPut {
     Full,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ring(Vec<NamedSecret>);
+
+impl From<Vec<NamedSecret>> for Ring {
+    fn from(kept: Vec<NamedSecret>) -> Self {
+        Self(kept)
+    }
+}
 
 impl Ring {
     pub fn iter(&self) -> impl Iterator<Item = &NamedSecret> {
