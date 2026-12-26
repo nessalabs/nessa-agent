@@ -534,6 +534,7 @@ pub struct InstalledApp {
     source: Option<AppSource>,
     views: Vec<AppView>,
     commands: Vec<AppCommand>,
+    keeps_sessions: bool,
     mounted_sidebar: bool,
 }
 
@@ -564,6 +565,10 @@ impl InstalledApp {
         &self.commands
     }
 
+    pub fn keeps_sessions(&self) -> bool {
+        self.keeps_sessions
+    }
+
     pub fn mounted_sidebar(&self) -> bool {
         self.mounted_sidebar
     }
@@ -576,6 +581,7 @@ impl InstalledApp {
             source: manifest.source().cloned(),
             views: manifest.views().to_vec(),
             commands: manifest.commands().to_vec(),
+            keeps_sessions: manifest.keeps_sessions(),
             mounted_sidebar,
         }
     }

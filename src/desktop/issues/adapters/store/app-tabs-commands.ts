@@ -7,7 +7,7 @@ import {
 } from "../../../workspace/adapters/store/commands"
 import type { WorkspaceState } from "../../../workspace/application/workspace-state"
 import type { ArrivingTab } from "../../model/project-tabs"
-import { appSpaceOf, type AppOpening } from "../../model/space"
+import { appSpaceOf, placeOfProject, type AppOpening } from "../../model/space"
 import { focusedPane, panesOf } from "../../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../../workspace/model/pane-item"
 import { openPageBeside } from "./link-landing"
@@ -71,10 +71,15 @@ function paneWith({ workspace, issues }: Root, tab: AppTabAsked["tab"]) {
   })
 }
 
-function leadProject({ workspace }: Root, tab: AppTabAsked["tab"]): string | null {
+function leadProject(
+  { workspace, issues }: Root,
+  tab: AppTabAsked["tab"],
+): string | null {
   if (tab.kind === "page") return null
   const project = workspace.sessions[tab.sessionId]?.channelId
-  return project !== undefined && leadOf(workspace, project) === tab.sessionId
+  return project !== undefined &&
+    placeOfProject(project, issues.places.appProjects) === project &&
+    leadOf(workspace, project) === tab.sessionId
     ? project
     : null
 }

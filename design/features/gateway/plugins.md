@@ -439,7 +439,7 @@ trust tag, and the app then shows under Installed.
   Required scenarios: team-approves-version, team-blocks-domain, block-ends-live-app, registry-lists-source, blocked-app-admitted-nothing, half-removed-stays-refused, retried-block-answered, removal-outcome-kept, approval-needs-source
 - **PLUGIN-007**: An app may ask for the sidebar top row (a view whose `places` lists `sidebar`, APPPANE-001); the sheet shows it, accepting sets the existing mount, and the person can move it later.
   Required scenarios: slot-top-row, slot-none-project-only, place-accepted
-- **PLUGIN-008**: Setting an app up makes one project for that install, its view the first tab, and starts no conversation; a retried setup finds the same project; a reinstall makes a new one.
+- **PLUGIN-008**: Setting an app up makes one project for that install, shown only as the app itself ([SPACE-006](../issues/spaces.md)), and starts no conversation; a retried setup finds the same project; a reinstall makes a new one.
   Required scenarios: one-project-per-install, retried-setup-same-project, reinstall-new-project
 - **PLUGIN-009**: An app reaches only its own project unless it was granted reading all chats (`sessions.read.everywhere`) or using all chats (`sessions.change.everywhere`), which [full chat access](plugin-chat-access.md) defines. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it issues everywhere (`issues.read.everywhere`, `issues.change.everywhere`) and Cedar admits that reach; an organization policy can forbid it.
   Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues

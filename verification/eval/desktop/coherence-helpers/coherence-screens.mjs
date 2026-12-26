@@ -401,6 +401,55 @@ async function appHome(page) {
   await page.waitForTimeout(400)
 }
 
+const appChatsSources = [
+  ...appHomeSources,
+  "src/desktop/issues/ui/new-tab.",
+  "src/desktop/issues/ui/own-chats.",
+  "src/desktop/issues/ui/project-chats.",
+  "src/desktop/issues/ui/projects-page.",
+  "src/desktop/issues/ui/tab-strip.",
+  "src/desktop/issues/ui/tab-faces.",
+  "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+]
+
+const appChats = (name, chats, open) => ({
+  name: `app-with-chats-${name}`,
+  page: `/desktop.html?appChats=${chats}`,
+  ready: css.workspace,
+  size: { width: 1280, height: 860 },
+  open,
+  sources: appChatsSources,
+})
+
+async function appNewTab(page) {
+  await appHome(page)
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await page.locator(".project-new-tab-tile").first().waitFor()
+}
+
+async function appChatsTab(page) {
+  await appNewTab(page)
+  await page.locator(".project-new-tab-tile", { hasText: "Chats" }).click()
+  await page.getByRole("heading", { name: "Chats", exact: true }).waitFor()
+}
+
+const appChatsScreens = [
+  appChats("page", "few", appHome),
+  appChats("new-tab", "few", appNewTab),
+  appChats("new-tab-many", "many", appNewTab),
+  appChats("list", "few", appChatsTab),
+  appChats("list-empty", "none", appChatsTab),
+  appChats("projects", "few", async (page) => {
+    await appHome(page)
+    await page
+      .locator(".issues-side")
+      .getByText("Projects", { exact: true })
+      .first()
+      .click()
+    await page.locator(".projects-page").waitFor()
+  }),
+]
+
 async function reloadedInTheme(page, ready = css.workspace) {
   const dark = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
@@ -833,6 +882,7 @@ export const screens = [
     ],
   },
   ...chatPlaceScreens,
+  ...appChatsScreens,
   {
     name: "chat-image-tile",
     page: "/desktop.html",

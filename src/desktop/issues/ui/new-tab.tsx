@@ -46,6 +46,8 @@ import {
 import { PlaceGlyph } from "./issue-glyphs"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { isGeneral } from "../model/general-tabs"
+import { spaceOf } from "../model/space"
+import { OwnChats } from "./own-chats"
 import { useSidebarView } from "../../workspace"
 import { selectMayOpen } from "../adapters/store/places-slice"
 import { useIssuesSelector } from "./issues-selector"
@@ -68,8 +70,10 @@ export function NewTab({
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const terminals = useWorkspaceSelector((root) => root.workspace.terminals)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
-  const channel = useWorkspaceSelector((root) => channelOfPlace(root.workspace, project))
-  const models = useWorkspaceSelector((root) => modelsWhere(root.workspace, project))
+  const channel = useIssuesSelector((root) =>
+    channelOfPlace(root as unknown as PlacesRoot, project),
+  )
+  const models = useWorkspaceSelector((root) => modelsWhere(root.workspace, channel))
   const terminalSource = useTerminalSource()
   const openTerminal = useOpenTerminal()
   const openTasks = useOpenTasks(project)
@@ -104,6 +108,11 @@ export function NewTab({
   const [showRecents] = useNewTabRecentsPreference()
   const recent = useVisits("")
   const general = isGeneral(project)
+  const inApp = spaceOf(project).kind === "app"
+  const listsTasks = useIssuesSelector((root) => selectMayOpen(root, project, "tasks"))
+  const words = general
+    ? "Ask anything or enter a web address"
+    : "Search chats or enter a web address"
   const listsArtifacts = useIssuesSelector((root) =>
     selectMayOpen(root, project, "artifacts"),
   )
@@ -148,12 +157,8 @@ export function NewTab({
             autoFocus
             size="lg"
             className="project-new-tab-field"
-            aria-label={general ? "Ask anything" : "Search chats or enter a web address"}
-            placeholder={
-              general
-                ? "Ask anything or enter a web address"
-                : "Search chats or enter a web address"
-            }
+            aria-label={general ? "Ask anything" : words}
+            placeholder={words}
             role="combobox"
             aria-expanded={rows.length > 0}
             aria-controls={list}
@@ -230,12 +235,14 @@ export function NewTab({
                 </>
               ) : (
                 <>
-                  <Tile
-                    icon={<PlaceGlyph name="issues" />}
-                    label="Tasks"
-                    count={openTasks}
-                    onOpen={() => choose({ kind: "tasks" })}
-                  />
+                  {listsTasks ? (
+                    <Tile
+                      icon={<PlaceGlyph name="issues" />}
+                      label="Tasks"
+                      count={openTasks}
+                      onOpen={() => choose({ kind: "tasks" })}
+                    />
+                  ) : null}
                   <Tile
                     icon={<DesktopIcon name="search" />}
                     label="Chats"
@@ -272,7 +279,10 @@ export function NewTab({
                     openingTerminalRef.current = true
                     setOpeningTerminal(true)
                     openTerminal({
-                      channelId: channelOfPlace(store.getState().workspace, project),
+                      channelId: channelOfPlace(
+                        store.getState() as unknown as PlacesRoot,
+                        project,
+                      ),
                       isCurrent: () => {
                         if (!mountedRef.current) return false
                         const state = store.getState() as unknown as {
@@ -308,7 +318,12 @@ export function NewTab({
                 onOpen={() => choose({ kind: "browser", url: "" })}
               />
             </div>
-            {showRecents === "on" && recent.length > 0 ? (
+            {inApp ? (
+              <OwnChats
+                project={channel}
+                onOpen={(sessionId) => choose({ kind: "chat", sessionId })}
+              />
+            ) : showRecents === "on" && recent.length > 0 ? (
               <>
                 <h2 className="project-new-tab-head">Recent</h2>
                 <div className="project-new-tab-recent">
@@ -333,6 +348,8 @@ export function NewTab({
     </div>
   )
 }
+
+type PlacesRoot = Parameters<typeof channelOfPlace>[0]
 
 function askFirst(general: boolean, rows: readonly NewTabRow[]): readonly NewTabRow[] {
   if (!general || rows[0]?.kind !== "search") return rows

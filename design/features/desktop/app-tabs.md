@@ -44,9 +44,12 @@ Sources:
 - A chat has one tab in the window. Opening it for an app moves that tab to
   the app's place, unless the person is reading it: then it stays where it is.
   Opening it elsewhere moves it back. A project's main chat always stays in its
-  project, so asking for it shows it there.
-- The person has no + in an app's place. They start chats and pages in their
-  projects; an app's place holds what the app opened. A link opened there once
+  project, so asking for it shows it there. The project made for the app shows
+  only as the app, so a main chat there is one more chat in the app's place.
+- In the place of an app that keeps chats the person has a New tab, as in a
+  project ([SPACE-006](../issues/spaces.md)). What they open there is their own
+  act, so the app's allowance does not cover it. In any other app's place there
+  is no New tab, and it holds only what the app opened: a link opened there once
   the app may no longer open pages opens as a loose tab, and a tab the person
   parked there can still come back.
 - Tabs are drawn only in the Issues layout. In the others an opening is

@@ -940,6 +940,8 @@ pub struct InstalledPlugin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps_sessions: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounted_sidebar: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<PluginSetupView>,

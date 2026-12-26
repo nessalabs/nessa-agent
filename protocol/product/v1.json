@@ -11937,6 +11937,10 @@
           "minimum": 0,
           "description": "How many of the app's sessions are running a turn now. Absent when they could not be counted."
         },
+        "keepsSessions": {
+          "type": "boolean",
+          "description": "Whether the app's package asks to start or change chats, so the app keeps chats of its own in its project. Absent when it does not."
+        },
         "mountedSidebar": {
           "type": "boolean",
           "description": "Whether this app is pinned into the desktop sidebar."

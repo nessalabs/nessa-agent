@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { summary } from "../../workspace/testing"
-import { chatsGroups } from "./project-chats"
+import { chatsGroups, chatsShown } from "./project-chats"
 
 const sessions = [
   summary("lead", "p", 50),
@@ -88,5 +88,21 @@ describe("the Chats tab's groups", () => {
         }),
       )[0],
     ).toEqual(["needs-you", ["ask"]])
+  })
+})
+
+describe("[SPACE-006|unit] the chats a New tab lists in an app", () => {
+  it("puts one that waits first, then the newest, and only the app's own", () => {
+    const waits = { ...summary("waits", "own", 100), status: "needs-you" as const }
+    const all = [
+      summary("old", "own", 200),
+      summary("elsewhere", "other", 900),
+      waits,
+      summary("new", "own", 800),
+    ]
+    const shown = (most: number) => chatsShown(all, "own", most).map(({ id }) => id)
+    expect(shown(6)).toEqual(["waits", "new", "old"])
+    expect(shown(2)).toEqual(["waits", "new"])
+    expect(chatsShown(all, "none", 6)).toEqual([])
   })
 })

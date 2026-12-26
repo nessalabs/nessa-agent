@@ -147,6 +147,7 @@ pub(super) fn wire_app(
             .collect(),
         sessions: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
+        keeps_sessions: app.keeps_sessions.then_some(true),
         mounted_sidebar: (app.mounted_sidebar && admitted).then_some(true),
         setup: setup.map(|setup| wire_setup(setup, setup_runs)),
     }
@@ -161,6 +162,7 @@ pub fn listing_fits(listed: &[Installed]) -> bool {
         .iter()
         .cloned()
         .map(|app| InstalledPlugin {
+            keeps_sessions: Some(true),
             mounted_sidebar: Some(true),
             setup: Some(PluginSetupView {
                 step: step_name(SetupStep::Project).to_owned(),

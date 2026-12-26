@@ -118,6 +118,26 @@ export function renameParkedSession(parking: Parking, from: string, to: string):
   }
 }
 
+export function rehomeParked(
+  parking: Parking,
+  from: string,
+  into: string,
+  kept: (tab: ProjectTab) => boolean,
+): Parking {
+  if (!parking.parked.some((each) => each.project === from)) return parking
+  const taken = new Set(parking.parked.map((each) => each.key))
+  const front = parkedOf(parking, parking.front ?? "")
+  const parked = parking.parked.flatMap((each) => {
+    if (each.project !== from) return [each]
+    const key = parkedKey(into, each.tab.id)
+    return kept(each.tab) && !taken.has(key)
+      ? [{ key, project: into, tab: each.tab }]
+      : []
+  })
+  const shown = front?.project === from ? parkedKey(into, front.tab.id) : parking.front
+  return { parked, front: parked.some((each) => each.key === shown) ? shown : null }
+}
+
 export interface HeldBrowser {
   readonly id: string
   readonly title: string

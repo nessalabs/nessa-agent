@@ -98,7 +98,13 @@ is in front, so the app is never loaded again. An app asks for a tab through
 its page's bridge, and `appTabOpened` puts it in the app's Space once
 `appOpeningsAnswered` has kept the gateway's answer ([an app's tabs](../../../../../design/features/desktop/app-tabs.md)).
 `appClosed` takes the Space away when the app is removed, or is unpinned with
-no tabs left. The rules are in
+no tabs left.
+
+An app that keeps chats is shown in place of the project made for it. The
+installed list says which project that is, `appsListed` keeps it in
+`appProjects`, and `adapters/store/project-tabs-root.ts` turns every step that
+names that project into the same step in the app's Space. Its tabs and parked
+tabs move there once, when the window first learns it. The rules are in
 [Spaces](../../../../../design/features/issues/spaces.md).
 
 ## The Library's tabs
@@ -138,6 +144,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | Which place shows (all tasks, a task page, a project, the panes) | Issues places slice (`shown`) | `selectIssuesShown` |
 | What a Space's home is, and what may open in it | `model/space.ts`; for an app, the last answer in the places slice (`apps`) | `homeOf`, `mayOpen` |
+| Which project is an app's own | the gateway's installed list, held in the places slice (`appProjects`) | `selectAppProjects`, `placeOfProject` |
 | Each project's tabs and its front tab | Issues places slice (`projects`), changed only by `model/project-tabs.ts` | `selectProjectTabs` |
 | Whether the New task dialog is open | Issues places slice (`creating`) | `selectCreating` |
 | Which conversation is drawn in the panes | the workspace's focused pane | `selectInFront` |

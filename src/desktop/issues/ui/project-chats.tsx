@@ -28,7 +28,12 @@ import { sessionTime } from "../../workspace/model/time-labels"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import { CloudSign } from "../../workspace/ui/chrome/cloud-sign"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
-import { chatsGroups, chatsSorts, type ChatsSort } from "../model/project-chats"
+import {
+  chatsGroups,
+  chatsSorts,
+  statusWords,
+  type ChatsSort,
+} from "../model/project-chats"
 import { leadOf } from "../adapters/store/project-tabs-root"
 import { newChatTab, peekChat, pickChat } from "../adapters/store/project-tabs-commands"
 import { issuesActions, selectChatsSort } from "../adapters/store/issues-store"
@@ -36,7 +41,9 @@ import { inNewTab } from "./open-issue"
 import { isGeneral } from "../model/general-tabs"
 import "./project-chats.css"
 
-import type { WithIssues } from "./issues-selector"
+import { type WithIssues, useIssuesSelector } from "./issues-selector"
+import { projectOfPlace, spaceOf } from "../model/space"
+import { selectAppProjects } from "../adapters/store/places-slice"
 
 function typing(target: EventTarget | null): boolean {
   return (
@@ -49,7 +56,7 @@ const down = new Set(["j", "ArrowDown"])
 const up = new Set(["k", "ArrowUp"])
 
 export function ProjectChats({
-  project,
+  project: place,
   peek,
   panes,
 }: {
@@ -58,6 +65,9 @@ export function ProjectChats({
   panes: ReactNode
 }) {
   const dispatch = useWorkspaceDispatch()
+  const project = useIssuesSelector(
+    (root) => projectOfPlace(place, selectAppProjects(root)) ?? place,
+  )
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
   const sort = useWorkspaceSelector((root) =>
@@ -88,6 +98,9 @@ export function ProjectChats({
       onPeek={(sessionId) => dispatch(peekChat(project, sessionId))}
       onNew={() => dispatch(newChatTab(project))}
       onSurface={setSurface}
+      kept={
+        spaceOf(place).kind === "app" ? undefined : "This project’s chats are kept here."
+      }
     >
       {(order) =>
         peek !== null && surface !== null ? (
@@ -116,6 +129,7 @@ export function ChatsList({
   onNew,
   onSurface,
   notice,
+  kept,
   children,
 }: {
   project: string
@@ -129,6 +143,7 @@ export function ChatsList({
   onNew?: () => void
   onSurface?: (surface: HTMLElement | null) => void
   notice?: ReactNode
+  kept?: string
   children?: (order: readonly string[]) => ReactNode
 }) {
   const [query, setQuery] = useState("")
@@ -213,7 +228,7 @@ export function ChatsList({
                 ? undefined
                 : isGeneral(project)
                   ? "Chats outside a project are kept here."
-                  : "This project’s chats are kept here."
+                  : kept
             }
             action={
               onNew && !query.trim() ? (
@@ -316,8 +331,6 @@ function ChatPeek({
     </FocusView>
   )
 }
-
-const statusWords = { "needs-you": "Needs you", running: "Working" } as const
 
 function PeekStatus({ sessionId }: { sessionId: string }) {
   const session = useWorkspaceSelector((root) => selectSession(root, sessionId))

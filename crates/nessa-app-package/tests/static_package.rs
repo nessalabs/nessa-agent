@@ -651,3 +651,20 @@ fn spec_plugcmd_001_an_app_that_runs_a_program_has_no_commands() {
         PackageError::InvalidCommands
     );
 }
+
+#[test]
+fn spec_space_006_an_app_keeps_sessions_when_it_asks_to_start_or_change_them() {
+    let keeps = |asked: Value| {
+        let mut input = manifest_of_held();
+        input["requestedCapabilities"] = asked;
+        parse_manifest(encoded(&input)).unwrap().keeps_sessions()
+    };
+    assert!(keeps(json!(["sessions.change"])));
+    assert!(keeps(json!([
+        "artifacts.change",
+        "sessions.change.everywhere"
+    ])));
+    assert!(keeps(json!(["everything"])));
+    assert!(!keeps(json!([])));
+    assert!(!keeps(json!(["sessions.read.everywhere", "window.change"])));
+}
