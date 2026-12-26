@@ -184,6 +184,7 @@ pub use tools::directory_tools::{
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 pub use tools::linked_folders::FolderUser;
+pub use tools::project_messages::{MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, WAITS_FOR_PERSON};
 pub use tools::terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use tools::workspace_windows::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,

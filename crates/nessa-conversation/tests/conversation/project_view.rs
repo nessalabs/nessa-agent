@@ -179,6 +179,12 @@ impl Project {
             .clone()
     }
 
+    pub(super) fn last_audited(&self) -> (bool, Vec<String>, Option<String>) {
+        let records = self.audit.0.lock().unwrap();
+        let last = records.last().unwrap();
+        (last.allowed, last.policies.clone(), last.reason.clone())
+    }
+
     async fn listed(&self, arguments: Value) -> Vec<(String, String)> {
         let answer = self.call(&self.lead, "list_threads", arguments).await;
         answer["threads"]

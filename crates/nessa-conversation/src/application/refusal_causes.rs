@@ -181,6 +181,8 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::ThreadLimit => "thread-limit",
         E::PlaceRefused(_) => "place-refused",
         E::AccessAboveCaller => "access-above-caller",
+        E::WaitsForPerson => "waits-for-person",
+        E::OwnWordsOnly => "own-words-only",
         E::Unavailable => "unavailable",
         E::Metadata => "metadata",
         E::CatalogueIdentityChanged => "catalogue-identity-changed",

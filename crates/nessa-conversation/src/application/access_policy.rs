@@ -238,12 +238,13 @@ pub enum AccessAction {
     HelperContextRead,
     HelperNotesWrite,
     ReadProject,
+    MessageProject,
     Move,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 78] = [
+    pub const ALL: [Self; 79] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -321,6 +322,7 @@ impl AccessAction {
         Self::HelperContextRead,
         Self::HelperNotesWrite,
         Self::ReadProject,
+        Self::MessageProject,
         Self::Move,
     ];
 
@@ -404,6 +406,7 @@ impl AccessAction {
             Self::HelperContextRead => "helper.context_read",
             Self::HelperNotesWrite => "helper.notes_write",
             Self::ReadProject => "conversation.read_project",
+            Self::MessageProject => "conversation.message_project",
             Self::Move => "conversation.move",
         }
     }
@@ -636,6 +639,7 @@ pub struct RequestShape<'a> {
     /// The gateway binds team chats to team profiles.
     pub team_profiles: bool,
     pub thread_access: Option<ThreadAccess>,
+    pub person_words: bool,
     pub settle: Option<SettleFact>,
     pub explain: Option<ExplainFact<'a>>,
     pub follow_up: Option<&'a Initiator>,

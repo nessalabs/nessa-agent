@@ -32,8 +32,9 @@ const CHAT_READ: Duration = Duration::from_secs(10);
 const PREAMBLE: &str = "[Project notice] The person wrote this in other chats of your project. \
 Nessa tells you so that you know what they are doing. Each chat answers its own messages, so most \
 notices need nothing from you: end your turn without a post. Post only when you add something the \
-person would miss, such as a message meant for another chat, or work that now clashes. It is \
-information, not a request to you. Oldest first:";
+person would miss, such as a message meant for another chat, or work that now clashes. You can pass on what \
+another chat needs to know with send_message, as your own words. It is information, not a \
+request to you. Oldest first:";
 
 #[derive(Clone, Debug)]
 pub struct PersonMessage {
@@ -255,19 +256,26 @@ pub(in crate::application::service) fn delivery_id(
     format!("project-notice-{:x}", Sha256::digest(bytes))
 }
 
+pub(in crate::application::service) fn is_notice(
+    watcher: &ConversationId,
+    record: &InvocationRecord,
+) -> bool {
+    match record.request.user_message.sender() {
+        MessageSender::Agent(source) => {
+            delivery_id(watcher, source.conversation(), source.execution().as_str())
+                == record.request.execution_id.as_str()
+        }
+        _ => false,
+    }
+}
+
 pub(in crate::application::service) fn notice_turns(
     watcher: &ConversationId,
     history: &[InvocationRecord],
 ) -> Vec<ExecutionId> {
     history
         .iter()
-        .filter(|record| match record.request.user_message.sender() {
-            MessageSender::Agent(source) => {
-                delivery_id(watcher, source.conversation(), source.execution().as_str())
-                    == record.request.execution_id.as_str()
-            }
-            _ => false,
-        })
+        .filter(|record| is_notice(watcher, record))
         .map(|record| {
             let mut turn = record.request.execution_id.clone();
             while let Some(next) = resumed_turn_id(history, &turn) {

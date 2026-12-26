@@ -15,8 +15,9 @@ use crate::application::{
     ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
     HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
     HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
-    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PROJECT_RULES_TOOL,
-    PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
+    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON,
+    OWN_WORDS_ONLY, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL,
+    REQUEST_ACCESS_TOOL, WAITS_FOR_PERSON,
 };
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use crate::mcp_servers::decision_helper_tools;
@@ -148,7 +149,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Pass `where: \"new\"` with `access` auto or full when work is heavy, long or should not touch this computer. Its files go there and come back with every turn, to the branch and folder the answer names under `where`. The project's `.env` and other secret files go along if the project's own ignore rules name them; what changes in them there comes into the thread's folder, not into the project.\n\
 - Commit or review its work in that folder, then merge the branch. Close the thread when it is done: that deletes its machine. The number of such machines is limited; past it the answer is `place_refused`.\n\n\
 ## Concurrency limits\n\
-- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan` and `post_message`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
+- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan` and `post_message`; it cannot start threads or `subscribe`. In the chat that leads a project it can also `send_message` to the project's other threads, as its own words and without `attach`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])
@@ -196,7 +197,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": "send_message",
-                "description": "Send plain text in another thread of the same owner. queued (default) starts a queued turn; steering uses the existing steering semantics; passive records a note without starting or steering a turn. When a queued or steering message's turn ends, a report with the thread's outcome and final reply is queued into this conversation as a new turn (reportsBack: true), so there is no need to poll for it: end your turn and the report wakes you. A turn a report starts cannot send messages, create threads or subscribe, so to hand out more work after the reply, wait for it inside this turn: call subscribe once with this threadId and the returned executionId; the report is then not sent, unless the reply came back cut (replyCut: true) or the report was already queued before that call. Retry with identical thread, text and mode using the same requestId. Passive notes and active submissions retain separate existing operation namespaces.",
+                "description": "Send plain text in another thread of the same owner. queued (default) starts a queued turn; steering uses the existing steering semantics; passive records a note without starting or steering a turn. When a queued or steering message's turn ends, a report with the thread's outcome and final reply is queued into this conversation as a new turn (reportsBack: true), so there is no need to poll for it: end your turn and the report wakes you. To use the reply in this turn, call subscribe once with this threadId and the returned executionId; the report is then not sent, unless the reply came back cut (replyCut: true) or the report was already queued before that call. A turn a report starts, or a project notice, cannot create threads or subscribe. It can send messages only if this chat leads its project: to the project's other threads, without attach, and they reach that thread as your words, never as the person's or their approval. After 10 such turns in a row without the person it answers waits_for_person: post, or use ask_owner, and end your turn. Retry with identical thread, text and mode using the same requestId. Passive notes and active submissions retain separate existing operation namespaces.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -1240,6 +1241,21 @@ async fn made_elsewhere(
     }
 }
 
+fn own_words_only() -> String {
+    format!(
+        "{OWN_WORDS_ONLY}: the person did not start this turn, so it can't pass on their words; \
+         nothing was sent; say it in your own words, without attach"
+    )
+}
+
+fn waits_for_person() -> String {
+    format!(
+        "{WAITS_FOR_PERSON}: the person has not written for {MOST_TURNS_WITHOUT_PERSON} turns; \
+         nothing was sent; post what they should know, or ask them with ask_owner, and end your \
+         turn"
+    )
+}
+
 fn access_above_caller() -> String {
     format!(
         "{ACCESS_ABOVE_CALLER}: a thread starts at most at the access this chat runs at; nothing \
@@ -1443,19 +1459,23 @@ async fn run(
             let ids = SendIds::of(&source, &request, "");
             let command = identity(&source, &request, "send");
             let source = service
-                .admit_agent_tool(
+                .admit_agent_message(
                     source,
                     call,
-                    tool,
-                    Some(target.clone()),
+                    target.clone(),
                     AgentToolRequest {
                         logical: request.clone(),
                         command,
                     },
+                    !args.attach.is_empty(),
                     stop,
                 )
                 .await
-                .map_err(code)?;
+                .map_err(|error| match error {
+                    ConversationError::WaitsForPerson => waits_for_person(),
+                    ConversationError::OwnWordsOnly => own_words_only(),
+                    error => code(error),
+                })?;
             let author = source.author().map_err(code)?;
             let mode = match args.mode {
                 SendMode::Queued => SubmissionMode::Queue,
@@ -2994,6 +3014,7 @@ mod tests {
             assert!(text.contains("turn a report starts"), "{text}");
             assert!(!text.contains("wakes you to create"), "{text}");
         }
+        assert!(workflows.contains("In the chat that leads a project it can also `send_message`"));
     }
 
     #[test]

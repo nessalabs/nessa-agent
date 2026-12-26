@@ -123,6 +123,22 @@ impl ConversationService {
         }
     }
 
+    pub(in crate::application::service) async fn check_project_message(
+        &self,
+        source: &AgentToolSource,
+        chat: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        let conversation = source.conversation().to_string();
+        let caller = source.caller();
+        let facts = self.project_facts(chat).await?;
+        let subject = asking(source, &caller, &conversation);
+        if allowed(self.decide_project_message(subject, &facts, false))? {
+            Ok(())
+        } else {
+            Err(ConversationError::NotFound)
+        }
+    }
+
     async fn project_of(
         &self,
         chat: &ConversationId,
@@ -154,24 +170,53 @@ impl ConversationService {
         let Some(record) = &facts.record else {
             return AccessDecision::Deny(AccessDenial::NotPermitted);
         };
-        self.decide_row_read(subject, record, facts.project.as_ref())
+        self.decide_in_project(
+            AccessAction::ReadProject,
+            subject,
+            record,
+            facts.project.as_ref(),
+            RequestShape::default(),
+        )
     }
 
-    fn decide_row_read(
+    pub(in crate::application::service) fn decide_project_message(
         &self,
+        subject: AccessSubject<'_>,
+        facts: &ProjectFacts,
+        person_words: bool,
+    ) -> AccessDecision {
+        let Some(record) = &facts.record else {
+            return AccessDecision::Deny(AccessDenial::NotPermitted);
+        };
+        self.decide_in_project(
+            AccessAction::MessageProject,
+            subject,
+            record,
+            facts.project.as_ref(),
+            RequestShape {
+                person_words,
+                ..RequestShape::default()
+            },
+        )
+    }
+
+    fn decide_in_project(
+        &self,
+        action: AccessAction,
         subject: AccessSubject<'_>,
         record: &Conversation,
         project: Option<&ProjectOf>,
+        request: RequestShape<'_>,
     ) -> AccessDecision {
         let lead = project
             .and_then(|project| project.lead.as_ref())
             .map(ToString::to_string);
         self.inner.access_policy.evaluate(&AccessAsk {
             subject,
-            action: AccessAction::ReadProject,
+            action,
             resource: AccessResource::in_project_of(record, lead.as_deref()),
             held: None,
-            request: RequestShape::default(),
+            request,
             target: None,
         })
     }
@@ -286,7 +331,13 @@ impl ConversationService {
         let mut readable = Vec::with_capacity(listed.len());
         for row in listed {
             let subject = asking(source, &caller, &conversation);
-            if allowed(self.decide_row_read(subject, &row.conversation, Some(project)))? {
+            if allowed(self.decide_in_project(
+                AccessAction::ReadProject,
+                subject,
+                &row.conversation,
+                Some(project),
+                RequestShape::default(),
+            ))? {
                 readable.push(row);
             }
         }
