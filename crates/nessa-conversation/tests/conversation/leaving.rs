@@ -330,6 +330,28 @@ async fn spec_chatmove_010_only_the_owner_moves_a_chat() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_chatmove_005_an_apps_chat_stays_and_only_its_owner_hears_why() {
+    let (fixture, _moved) = fixture().await;
+    let app = PrincipalId::new("app:lab").unwrap();
+    {
+        let mut records = fixture.repository.records.lock().unwrap();
+        let record = records.remove(&fixture.id).unwrap();
+        let of_an_app = record.in_project_made_for(Some(app));
+        records.insert(fixture.id.clone(), of_an_app);
+    }
+    let asked = fixture.service.may_move(&fixture.id, &caller("move")).await;
+    assert!(matches!(asked, Err(NotLeft::OfAnApp)), "{asked:?}");
+    let mut other = caller("move");
+    other.principal_id = PrincipalId::new("somebody-else").unwrap();
+    let asked = fixture.service.may_move(&fixture.id, &other).await;
+    assert!(
+        matches!(asked, Err(NotLeft::Failed(ConversationError::NotFound))),
+        "{asked:?}"
+    );
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_chatmove_012_a_deleted_chat_does_not_leave() {
     let (fixture, moved) = fixture().await;
     fixture.turn("first").await;

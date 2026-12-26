@@ -77,9 +77,6 @@ impl ConversationService {
             .map_err(refused)?
             .ok_or_else(|| refused(ConversationError::NotFound))?;
         self.access().admit(&record, caller).map_err(refused)?;
-        if record.made_for().is_some() {
-            return Err(NotLeft::OfAnApp);
-        }
         self.access()
             .admit_to(
                 AccessAction::Move,
@@ -87,7 +84,11 @@ impl ConversationService {
                 &caller.organization_id,
                 &caller.principal_id,
             )
-            .map_err(refused)
+            .map_err(|denied| match denied.into() {
+                ConversationError::Unavailable => refused(ConversationError::Unavailable),
+                _ if record.made_for().is_some() => NotLeft::OfAnApp,
+                error => NotLeft::Failed(error),
+            })
     }
 
     pub fn may_move_unarrived(
