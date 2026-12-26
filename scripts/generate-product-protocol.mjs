@@ -780,13 +780,29 @@ for (const [published, constant] of [
       `The product schema's review bound drifted from the SDK's ${constant}`,
     )
 }
-const maxTabUrlBytes = Number(
-  readFileSync(resolve(root, "crates/nessa-gateway/src/product/app_tabs.rs"), "utf8")
-    .match(/pub const MAX_TAB_URL_BYTES: usize = ([0-9_]+);/)?.[1]
-    .replaceAll("_", ""),
+const tabSource = readFileSync(
+  resolve(root, "crates/nessa-gateway/src/product/app_tabs.rs"),
+  "utf8",
 )
-if (schema.$defs.WindowOpenTabParams.properties.url["x-utf8MaxBytes"] !== maxTabUrlBytes)
-  throw new Error("The product schema's tab address bound drifted from MAX_TAB_URL_BYTES")
+const tabParams = schema.$defs.WindowOpenTabParams.properties
+for (const [published, constant] of [
+  [tabParams.url["x-utf8MaxBytes"], "MAX_TAB_URL_BYTES"],
+  [tabParams.at["x-utf8MaxBytes"], "MAX_TAB_AT_BYTES"],
+  [tabParams.title.maxLength, "MAX_TAB_TITLE_CHARS"],
+]) {
+  const owned = tabSource
+    .match(new RegExp(`pub const ${constant}: usize = ([0-9_]+);`))?.[1]
+    .replaceAll("_", "")
+  if (published !== Number(owned))
+    throw new Error(`The product schema's tab bound drifted from ${constant}`)
+}
+const tabKindsAnswered = [
+  ...(tabSource.match(/const KINDS: [^=]+= \[([^\]]*)\]/)?.[1] ?? "").matchAll(
+    /TabKind::(\w+)/g,
+  ),
+].map(([, kind]) => kind[0].toLowerCase() + kind.slice(1))
+if (tabKindsAnswered.join() !== schema.$defs.TabKind.enum.join())
+  throw new Error("The tab kinds a yes can name drifted from the schema's TabKind")
 // A plan's length has one owner: the SDK's `PlanProgress::MAX_STEPS`. The
 // schema publishes it on each count, and the client reads it from `bounds`.
 const planSteps = (() => {

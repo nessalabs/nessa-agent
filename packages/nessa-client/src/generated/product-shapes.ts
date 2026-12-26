@@ -2492,9 +2492,9 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"transferId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"size":{"type":["integer"],"minimum":1,"maximum":3145728},"digest":{"type":["string"],"minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"}},"required":["transferId","size","digest"]}',
   PluginTrust: '{"type":["string"],"enum":["nessa","team","local","blocked"]}',
   PluginView:
-    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"title":{"type":["string"],"minLength":1,"maxLength":40},"places":{"type":["array"],"items":{"$ref":"PluginViewPlace"},"minItems":1,"maxItems":2,"uniqueItems":true},"opens":{"$ref":"PluginViewOpens"}},"required":["id","places","opens"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"title":{"type":["string"],"minLength":1,"maxLength":40},"places":{"type":["array"],"items":{"$ref":"PluginViewPlace"},"minItems":1,"maxItems":3,"uniqueItems":true},"opens":{"$ref":"PluginViewOpens"}},"required":["id","places","opens"]}',
   PluginViewOpens: '{"type":["string"],"enum":["here","beside"]}',
-  PluginViewPlace: '{"type":["string"],"enum":["sidebar","pane"]}',
+  PluginViewPlace: '{"type":["string"],"enum":["sidebar","pane","newTab"]}',
   PluginsBeginTransferResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"transferId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["transferId"]}',
   PluginsGetPermissionsResult:
@@ -2926,7 +2926,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["projectId","steps"],"properties":{"projectId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"},"steps":{"type":["array"],"items":{"$ref":"StepAgent"},"minItems":5,"maxItems":5}}}',
   StepPick:
     '{"type":["object"],"additionalProperties":false,"required":["agent","model"],"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"effort":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32}}}',
-  TabKind: '{"type":["string"],"enum":["page","session"]}',
+  TabKind:
+    '{"type":["string"],"enum":["page","session","artifact","view","browser","terminal","artifacts","sessions","newSession"]}',
   TeamConnector:
     '{"type":["object"],"additionalProperties":false,"properties":{"connectorId":{"type":["string"],"pattern":"^cn_[a-z2-7]{10}$","minLength":13,"maxLength":13},"ownerId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"kind":{"$ref":"ConnectorKind"},"name":{"type":["string"],"minLength":1,"maxLength":80},"url":{"type":["string"],"maxLength":2048},"installationId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"status":{"$ref":"ConnectorStatus"},"generation":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"attachedTo":{"type":["array"],"maxItems":256,"items":{"type":["string"],"pattern":"^pf_[a-z2-7]{10}$","minLength":13,"maxLength":13}}},"required":["connectorId","ownerId","kind","name","status","attachedTo"]}',
   TeamProfileModel:
@@ -3013,7 +3014,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   WindowAsk:
     '{"type":["object"],"additionalProperties":false,"properties":{"windowId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"action":{"$ref":"WorkspaceAction"}},"required":["windowId","commandId","action"]}',
   WindowOpenTabResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"opens":{"type":["array"],"minItems":1,"maxItems":2,"items":{"$ref":"TabKind"}}},"required":["opens"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"opens":{"type":["array"],"minItems":1,"maxItems":9,"items":{"$ref":"TabKind"}}},"required":["opens"]}',
   WindowPublishResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"applied":{"type":["boolean"]}},"required":["revision","applied"]}',
   WindowShowResult:

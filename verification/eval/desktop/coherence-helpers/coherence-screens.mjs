@@ -463,6 +463,13 @@ async function appNewTab(page) {
   await page.locator(".project-new-tab-tile").first().waitFor()
 }
 
+async function appOwnNewTab(page) {
+  await appHome(page)
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await page.locator("[data-app-view]:not([hidden]) [data-mounted-app-frame]").waitFor()
+  await page.waitForTimeout(400)
+}
+
 async function appChatsTab(page) {
   await appNewTab(page)
   await page.locator(".project-new-tab-tile", { hasText: "Chats" }).click()
@@ -472,6 +479,7 @@ async function appChatsTab(page) {
 const appChatsScreens = [
   appChats("page", "few", appHome),
   appChats("new-tab", "few", appNewTab),
+  appChats("new-tab-own", "few&appNewTab=own", appOwnNewTab),
   appChats("new-tab-many", "many", appNewTab),
   appChats("list", "few", appChatsTab),
   appChats("list-empty", "none", appChatsTab),
@@ -3720,6 +3728,27 @@ export const screens = [
       "src/desktop/issues/ui/new-tab.",
       "src/desktop/issues/ui/project-page.",
       "src/desktop/issues/ui/tab-keys.ts",
+    ],
+  },
+  {
+    name: "project-app-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page
+        .locator(".project-new-tab-tile", { hasText: "Student workspace" })
+        .click()
+      await page
+        .locator("[data-app-view]:not([hidden]) [data-mounted-app-frame]")
+        .waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/desktop/issues/ui/app-homes.",
+      "src/desktop/issues/ui/new-tab.",
+      "src/desktop/issues/ui/project-page.",
     ],
   },
   {

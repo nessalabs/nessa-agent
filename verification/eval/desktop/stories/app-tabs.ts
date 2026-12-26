@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
+import type { FrameLocator } from "playwright"
 import { story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { AGENT, appWorld } from "../apps.ts"
@@ -9,12 +10,17 @@ import { everyProject, newChat, sentPackage } from "../../src/client-steps.ts"
 const APP = "semester-notes"
 const TITLE = "Semester notes"
 const SITE = "https://nessa.test/"
+const OPENS = "page+session+artifact+view+browser+terminal+artifacts+sessions+newSession"
 
 const html = `<!doctype html><html><body>
 <output id="run"></output><output id="said"></output><output id="project"></output>
 <button id="page">Open the site</button><button id="chat">Start a chat</button>
-<button id="other">Open another chat</button><button id="twice">Open two</button>
+<button id="save">Write a plan</button><button id="view">Open one</button>
+<output id="at"></output><button id="other">Open another chat</button><button id="twice">Open two</button>
 <input id="which" />
+<button id="browser">A browser</button>
+<button id="artifacts">What I made</button><button id="sessions">My chats</button>
+<button id="newSession">A new chat</button>
 <script>
 var next = 0, asked = {}, said = document.getElementById("said")
 document.getElementById("run").textContent = Math.random().toString(36).slice(2)
@@ -34,6 +40,18 @@ document.getElementById("chat").onclick = function () {
   made = call("sessions.create", { sessionId: own, requestId: crypto.randomUUID(),
     agent: "claude", projectId: document.getElementById("project").textContent })
 }
+document.getElementById("view").onclick = function () {
+  open({ kind: "view", at: "week/1", title: "Week one" })
+}
+var saved = 0
+document.getElementById("save").onclick = function () {
+  saved = call("artifacts.create", { requestId: crypto.randomUUID(), name: "plan.md",
+    mediaType: "text/markdown", content: "# The plan\\n\\nMeasure first.",
+    projectId: document.getElementById("project").textContent })
+}
+;["browser", "artifacts", "sessions", "newSession"].forEach(function (kind) {
+  document.getElementById(kind).onclick = function () { open({ kind: kind }) }
+})
 document.getElementById("other").onclick = function () { open(chat()) }
 document.getElementById("twice").onclick = function () { open(site); open(site) }
 addEventListener("message", function (event) {
@@ -41,11 +59,20 @@ addEventListener("message", function (event) {
   if (!told) return
   if (told.method === "nessa/app-context")
     document.getElementById("project").textContent = told.params.projectId || ""
+  if (told.method === "nessa/app-context")
+    document.getElementById("at").textContent = told.params.place + ":" + (told.params.at || "")
   if (told.id === made && made) {
     made = 0
     if (told.error) said.textContent += "create:" + told.error.message + " "
     else sent = call("sessions.send", { sessionId: own, text: "Plan my week",
       requestId: crypto.randomUUID(), turnId: crypto.randomUUID(), attachments: [], files: [] })
+    return
+  }
+  if (told.id === saved && saved) {
+    saved = 0
+    if (told.error) said.textContent += "save:" + told.error.message + " "
+    else open({ kind: "artifact", sessionId: told.result.sessionId,
+      artifactId: told.result.artifactId })
     return
   }
   if (told.id === sent && sent) {
@@ -68,8 +95,11 @@ function semesterNotes() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["sessions.change", "window.change"],
-    views: [{ id: "home", title: "Semester", places: ["sidebar", "pane"] }],
+    requestedCapabilities: ["artifacts.change", "sessions.change", "window.change"],
+    views: [
+      { id: "home", title: "Semester", places: ["sidebar", "pane"] },
+      { id: "begin", title: "Begin", places: ["newTab"] },
+    ],
     assets: [
       {
         path: "index.html",
@@ -148,9 +178,19 @@ export default story(
         `the page to be told ${what}`,
       )
     const press = (id: string) => inside.locator(`#${id}`).click()
+    const drawn = (frame: FrameLocator) =>
+      frame
+        .locator("body")
+        .evaluate(
+          () =>
+            new Promise<void>((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done())),
+            ),
+        )
     const back = async () => {
       await tabs.first().click()
       await home.waitFor()
+      await drawn(inside)
     }
 
     await waitFor(
@@ -164,7 +204,7 @@ export default story(
 
     await press("page")
     await home.waitFor({ state: "hidden" })
-    await said("page+session")
+    await said(OPENS)
     assert.equal(
       await page.evaluate(() => document.activeElement?.getAttribute("aria-selected")),
       "true",
@@ -201,12 +241,125 @@ export default story(
     await press("other")
     const told = page.getByText(`${TITLE} couldn’t open a tab`)
     await told.waitFor()
-    await said("page+session page+session page+session plugin_tab_not_its_own")
+    await said(`${`${OPENS} `.repeat(3)}plugin_tab_not_its_own`)
     assert.equal(
       await tabs.count(),
       3,
       "APPTAB-001 tab-not-its-own: a chat outside its project opens nothing",
     )
+
+    await press("save")
+    await home.waitFor({ state: "hidden" })
+    const plan = page.locator("[data-artifact-tab]")
+    await plan.getByText("Measure first.").waitFor()
+    assert.equal(
+      await tabs.count(),
+      4,
+      "APPTAB-004 artifact-of-its-own: what the app wrote opens as an artifact",
+    )
+    await tabs
+      .last()
+      .getByText("The plan")
+      .or(tabs.last().getByText("plan"))
+      .first()
+      .waitFor()
+    await back()
+
+    await press("view")
+    await home.waitFor({ state: "hidden" })
+    const week = page.locator("[data-app-view]:not([hidden])")
+    const weekPage = week
+      .frameLocator(`iframe[data-mounted-app-frame="${APP}"]`)
+      .frameLocator("iframe")
+    await waitFor(
+      () => weekPage.locator("#at").textContent(),
+      (at) => at === "tab:week/1",
+      abort,
+      "APPTAB-006: the page in the tab to be told what it shows",
+    )
+    await page.getByRole("tab", { name: "Week one" }).waitFor()
+    const weekRun = await weekPage.locator("#run").textContent()
+    await weekPage.locator("#page").click()
+    await week.waitFor({ state: "hidden" })
+    assert.equal(await tabs.count(), 5, "the site it asked for was already open")
+    await page.getByRole("tab", { name: "Week one" }).click()
+    assert.equal(await weekPage.locator("#run").textContent(), weekRun)
+    await page.getByRole("button", { name: "Close Week one" }).click()
+    await waitFor(
+      () => tabs.count(),
+      (count) => count === 4,
+      abort,
+      "the page's tab to close",
+    )
+    await back()
+
+    const shownInside = page
+      .locator("[data-app-view]:not([hidden])")
+      .frameLocator(`iframe[data-mounted-app-frame="${APP}"]`)
+      .frameLocator("iframe")
+    const begin = async (kind: string) => {
+      await page.getByRole("button", { name: "Add", exact: true }).click()
+      await waitFor(
+        () => shownInside.locator("#at").textContent(),
+        (at) => at === "newTab:",
+        abort,
+        "APPTAB-007 own-new-tab: the app's own page in its New tab",
+      )
+      assert.equal(await page.locator(".project-new-tab").count(), 0)
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.getAttribute("aria-selected")),
+        "true",
+        "the keyboard follows to the New tab",
+      )
+      const before = await tabs.count()
+      await drawn(shownInside)
+      await shownInside.locator(`#${kind}`).click()
+      if (kind === "view")
+        await page.getByRole("tab", { name: "Week one", selected: true }).waitFor()
+      else
+        await page.locator("[data-app-view]:not([hidden])").waitFor({ state: "detached" })
+      assert.equal(
+        await tabs.count(),
+        before,
+        `APPTAB-007 takes-its-place: ${kind} opens where the New tab was`,
+      )
+    }
+    const closeShown = async () => {
+      const count = await tabs.count()
+      await page
+        .locator(".project-tabs [role=tab][aria-selected=true]")
+        .locator("xpath=..")
+        .getByRole("button", { name: /^Close / })
+        .click()
+      await waitFor(
+        () => tabs.count(),
+        (now) => now === count - 1,
+        abort,
+        "the shown tab to close",
+      )
+    }
+    await begin("sessions")
+    await page.getByRole("heading", { name: "Chats", exact: true }).waitFor()
+    await closeShown()
+    await begin("artifacts")
+    await page
+      .locator(".project-tabs [aria-selected=true]")
+      .getByText("Artifacts")
+      .waitFor()
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.getAttribute("aria-selected")),
+      "true",
+      "the keyboard follows to what took the New tab's place",
+    )
+    await closeShown()
+    await begin("browser")
+    await closeShown()
+    await begin("view")
+    await closeShown()
+    await begin("newSession")
+    await page.locator("[data-composer-field]:visible").first().waitFor()
+    await closeShown()
+    await back()
 
     await press("twice")
     await home.waitFor({ state: "hidden" })
@@ -231,7 +384,7 @@ export default story(
         await beside.locator("#page").click()
         return beside.locator("#said").textContent()
       },
-      (text) => text?.includes("page+session") === true,
+      (text) => text?.includes(OPENS) === true,
       abort,
       "the page in the pane to be told its tab opened",
     )
@@ -258,7 +411,7 @@ export default story(
       "an opening to be refused once the permission is off",
     )
     await page.getByText(/isn’t allowed to open tabs/).waitFor()
-    assert.equal(await tabs.count(), 3, "tabs already open stay")
+    assert.equal(await tabs.count(), 4, "tabs already open stay")
     assert.equal(await inside.locator("#run").textContent(), run)
 
     await row.click()

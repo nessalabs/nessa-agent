@@ -97,6 +97,7 @@ fn wire_view(view: &AppView) -> WireAppView {
             .map(|place| match place {
                 ViewPlace::Sidebar => PluginViewPlace::Sidebar,
                 ViewPlace::Pane => PluginViewPlace::Pane,
+                ViewPlace::NewTab => PluginViewPlace::NewTab,
             })
             .collect(),
         opens: match view.opens() {

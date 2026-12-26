@@ -51,6 +51,7 @@ import {
   artifactKindOf,
   artifactTitleOf,
   clipUtf8,
+  fileOfVersion,
   type ArtifactBase,
   type ArtifactComment,
   type ArtifactKey,
@@ -259,8 +260,8 @@ export function ArtifactDocument({
     [messages, artifactId, comments, commentsSettled],
   )
   const newest = useMemo<FilePart | undefined>(
-    () => artifactShown.version && fileOf(artifactId, artifactShown.version),
-    [artifactShown.version, artifactId],
+    () => artifactShown.version && fileOfVersion(artifactShown.version),
+    [artifactShown.version],
   )
   const raise = useRaiseFailure()
   const tellNotSaved = useCallback(
@@ -304,8 +305,8 @@ export function ArtifactDocument({
   const [pending, setPending] = useState<string>()
   const editor = useRef<Editor>(null)
   const shownFile = useMemo(
-    () => (heldVersion ? fileOf(artifactId, heldVersion) : file),
-    [artifactId, file, heldVersion],
+    () => (heldVersion ? fileOfVersion(heldVersion) : file),
+    [file, heldVersion],
   )
   const shownText = shut
     ? undefined
@@ -1113,21 +1114,4 @@ function useScrolledEdge(surface: RefObject<HTMLElement | null>) {
       main.removeAttribute("data-scrolled")
     }
   }, [surface])
-}
-
-function fileOf(
-  artifactId: string,
-  { version, name, title, digest, mediaType: mimeType, size }: ArtifactVersion,
-): FilePart {
-  const titled = title === undefined ? {} : { title }
-  return {
-    kind: "file",
-    artifactId,
-    version,
-    name,
-    ...titled,
-    digest,
-    mediaType: mimeType,
-    size,
-  }
 }

@@ -186,7 +186,7 @@ trust tag, and the app then shows under Installed.
   puts in it ([plugin client](plugin-client.md)). `nessa/forget` `{id}` gives a call or
   a `nessa/open` up. The window drops it without an answer if it was not sent yet, and
   answers one that was. The window tells each document the app's
-  own project, from `plugins.list`, as `nessa/app-context` `{projectId, view, place}`,
+  own project, from `plugins.list`, as `nessa/app-context` `{projectId, view, place, at}`,
   since an issue call names its project. It tells a document only after that
   document says it listens, `{jsonrpc: "2.0", method: "nessa/ready"}` posted
   once its listener is in place, and again whenever the project changes: the

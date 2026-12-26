@@ -17,7 +17,7 @@ import { prepareMountedPackage } from "../model/mounted-package"
 import { listedDigest, seeListedDigest, unseenVersion } from "../model/mounted-version"
 import { InstalledAppsContext } from "./installed-apps-context"
 import "./mounted-app-page.css"
-import type { AppViewPlace } from "../../workspace/model/app-view"
+import type { ShownPlace } from "../../workspace/model/app-view"
 import { appName } from "../model/app-name"
 import { sidebarView, wholeAppView } from "../model/app-views"
 import { useFrameBridge } from "./use-frame-bridge"
@@ -42,11 +42,15 @@ export function MountedAppPage({
   appId,
   view: named,
   place = "sidebar",
+  at,
+  tab,
   onPressed,
 }: {
   appId: string
   view?: string
-  place?: AppViewPlace
+  place?: ShownPlace
+  at?: string
+  tab?: string
   onPressed?: () => void
 }) {
   const { gateway, sandbox, installable, listing, requestId } =
@@ -59,14 +63,14 @@ export function MountedAppPage({
       : undefined
   const view = named ?? (listed && sidebarView(listed)?.id) ?? wholeAppView.id
   const removed: MountPhase | undefined =
-    place !== "pane" || listing.kind !== "ready"
+    place === "sidebar" || listing.kind !== "ready"
       ? undefined
       : listed === undefined
         ? { kind: "not_installed" }
-        : listed.views.some((each) => each.id === view)
+        : place === "tab" || listed.views.some((each) => each.id === view)
           ? undefined
           : { kind: "view_removed" }
-  const bridge = useFrameBridge(appId, view, place)
+  const bridge = useFrameBridge(appId, view, place, { at, tab })
   const openReference = useOpenReference({ appId, view }, place)
   const [loaded, setPhase] = useState<MountPhase>(() =>
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },

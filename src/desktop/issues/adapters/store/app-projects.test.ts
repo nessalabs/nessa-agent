@@ -130,7 +130,7 @@ describe("[SPACE-006|unit] an app's own project opens as the app", () => {
     store.dispatch(
       openAppTab({
         appId: "workflows",
-        inView: "home",
+        inView: { kind: "home" },
         tab: { kind: "session", sessionId: "mine" },
       }),
     )

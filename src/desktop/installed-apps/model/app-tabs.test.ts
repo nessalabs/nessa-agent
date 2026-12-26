@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
+import { TabKind } from "@nessa/client/internal"
 import { checkReachable } from "../../model/check-reachable"
-import { refusalWords, tabAskOf, tabKindsOf, tabMethod } from "./app-tabs"
+import { refusalWords, tabAskOf, tabKinds, tabKindsOf, tabMethod } from "./app-tabs"
 import {
   bridgeStep,
   openBridge,
@@ -325,8 +326,21 @@ describe("tabs an app opens", () => {
 })
 
 describe("what an app may ask for", () => {
-  it("reads a web page and a chat, and nothing else", () => {
+  it.each(["browser", "terminal", "artifacts", "sessions", "newSession"])(
+    "reads %s, which names nothing more",
+    (kind) => {
+      expect(tabAskOf({ kind })).toEqual({ kind })
+      expect(tabAskOf({ kind, sessionId: "c1" })).toBeUndefined()
+      expect(tabAskOf({ kind, url: "https://a.test/" })).toBeUndefined()
+    },
+  )
+
+  it("reads what each kind names, and nothing else", () => {
     expect(tabAskOf(page)).toEqual(page)
+    const artifact = { kind: "artifact", sessionId: "c1", artifactId: "a1" }
+    expect(tabAskOf(artifact)).toEqual(artifact)
+    const view = { kind: "view", at: "one", title: "One" }
+    expect(tabAskOf(view)).toEqual(view)
     expect(tabAskOf({ kind: "session", sessionId: "c1" })).toEqual({
       kind: "session",
       sessionId: "c1",
@@ -334,20 +348,32 @@ describe("what an app may ask for", () => {
     for (const params of [
       undefined,
       {},
-      { kind: "terminal" },
+      { kind: "settings" },
       { kind: "page" },
       { kind: "page", url: "javascript:alert(1)" },
       { kind: "page", url: "file:///etc/passwd" },
       { kind: "page", url: "https://user:secret@example.com/" },
       { kind: "page", url: "https://example.com/", sessionId: "c1" },
       { kind: "session", sessionId: "" },
+      { kind: "session", sessionId: "c1", artifactId: "a1" },
+      { kind: "page", url: "https://example.com/", artifactId: "a1" },
+      { kind: "view", at: "one" },
+      { kind: "view", at: "", title: "One" },
+      { kind: "view", at: "one", title: "One", url: "https://a.test/" },
+      { kind: "artifact", artifactId: "a1" },
+      { kind: "artifact", sessionId: "c1" },
+      { kind: "artifact", sessionId: "c1", artifactId: "a1", url: "https://a.test/" },
       { kind: "page", url: "https://example.com/", front: true },
     ])
       expect(tabAskOf(params)).toBeUndefined()
   })
 
+  it("knows every kind the gateway can name", () => {
+    expect(tabKinds).toEqual(Object.values(TabKind))
+  })
+
   it("keeps only the kinds it knows from an answer", () => {
-    expect(tabKindsOf({ opens: ["session", "terminal", "page"] })).toEqual([
+    expect(tabKindsOf({ opens: ["session", "settings", "page"] })).toEqual([
       "page",
       "session",
     ])

@@ -31,7 +31,7 @@ const chats: readonly Pick<SampleSession, "title" | "status" | "updated" | "prev
 
 export function sampleAppProjectScene(
   search: string,
-): (MoreSample & { readonly pinned: boolean }) | undefined {
+): (MoreSample & { readonly pinned: boolean; readonly ownNewTab: boolean }) | undefined {
   const asked = new URLSearchParams(search)
   const name = asked.get("appChats")
   if (name === null) return undefined
@@ -41,6 +41,7 @@ export function sampleAppProjectScene(
     )
   const count = scenes[name as keyof typeof scenes]
   return {
+    ownNewTab: asked.get("appNewTab") === "own",
     pinned: asked.get("appPinned") !== "no",
     channels: [
       {

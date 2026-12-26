@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useRaiseFailure, useResolveFailure } from "../../toasts"
-import type { AppViewPlace } from "../../workspace/model/app-view"
+import { terminalOpenFailureNote } from "../../workspace/model/terminal"
+import type { ShownPlace } from "../../workspace/model/app-view"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import {
   frameBridge,
@@ -8,14 +9,15 @@ import {
   type FrameTabs,
 } from "../adapters/frame-bridge-driver"
 import { appName } from "../model/app-name"
-import { refusalWords } from "../model/app-tabs"
+import { refusalWords, type AskedFrom } from "../model/app-tabs"
 import { AppTabsContext } from "./app-tabs-context"
 import { InstalledAppsContext } from "./installed-apps-context"
 
 export function useFrameBridge(
   appId: string,
   view: string,
-  place: AppViewPlace,
+  place: ShownPlace,
+  { at, tab }: { readonly at?: string; readonly tab?: string } = {},
 ): FrameBridge | undefined {
   const { appSessions, listing, pickedCommands } = useContext(InstalledAppsContext)
   const appTabs = useContext(AppTabsContext)
@@ -34,8 +36,16 @@ export function useFrameBridge(
     raise({ key: failure, title, body: detail })
   }
   const covered = sidebar !== null && sidebar.state.view !== "tasks"
-  const inView = useRef<"home" | "pane" | null>(null)
-  inView.current = covered ? null : place === "pane" ? "pane" : "home"
+  const inView = useRef<AskedFrom | null>(null)
+  inView.current = covered
+    ? null
+    : place === "tab"
+      ? { kind: "tab", at: at ?? null }
+      : place === "pane"
+        ? { kind: "pane" }
+        : tab !== undefined
+          ? { kind: "newTab", tab }
+          : { kind: "home" }
   const waits = useRef(new Set<{ stop: () => void }>())
   const stopWaiting = () => {
     for (const wait of waits.current) wait.stop()
@@ -54,10 +64,15 @@ export function useFrameBridge(
       waits.current.add(wait)
       wait.stop = appTabs.open(
         () => ({ appId, tab, inView: inView.current }),
-        (opened) => {
+        (outcome) => {
           waits.current.delete(wait)
-          if (opened) resolve(failure)
-          else refused("app_tab_not_loaded")
+          if (outcome.kind === "opened") resolve(failure)
+          else if (outcome.kind === "terminalFailed") {
+            const { key, title, body } = terminalOpenFailureNote(outcome.error, {
+              key: failure,
+            })
+            raise({ key, title, body })
+          } else refused("app_tab_not_loaded")
         },
       )
     },
@@ -77,7 +92,7 @@ export function useFrameBridge(
     const inPane = place === "pane"
     const made = frameBridge(
       appId,
-      { view, place },
+      { view, place, ...(at === undefined ? {} : { at }) },
       appSessions,
       crypto.randomUUID(),
       {
@@ -107,7 +122,7 @@ export function useFrameBridge(
       unwatch?.()
       made.end()
     }
-  }, [appId, view, place, appSessions, pickedCommands])
+  }, [appId, view, place, at, appSessions, pickedCommands])
   useEffect(() => {
     bridge?.project(projectId)
   }, [bridge, projectId])

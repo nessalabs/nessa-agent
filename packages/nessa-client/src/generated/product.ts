@@ -4156,8 +4156,12 @@ export interface PluginPackage {
   /** Every file the manifest declares, each once. */
   assets: PluginPackageAsset[]
 }
-/** A place inside Nessa a view can be shown: the sidebar's top row, or a pane beside chats and terminals. */
-export const PluginViewPlace = { Sidebar: "sidebar", Pane: "pane" } as const
+/** A place inside Nessa a view can be shown: the sidebar's top row, a pane beside chats and terminals, or a new tab in the app's own place, instead of Nessa's. */
+export const PluginViewPlace = {
+  Sidebar: "sidebar",
+  Pane: "pane",
+  NewTab: "newTab",
+} as const
 export type PluginViewPlace = (typeof PluginViewPlace)[keyof typeof PluginViewPlace]
 /** Where a view asks to open among the panes: in the focused pane's place, or beside it where there is room. */
 export const PluginViewOpens = { Here: "here", Beside: "beside" } as const
@@ -13300,8 +13304,18 @@ export interface CloudUsage {
   /** When Nessa Cloud was asked, in milliseconds since the Unix epoch. */
   readAtMs: number
 }
-/** A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project. */
-export const TabKind = { Page: "page", Session: "session" } as const
+/** A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project. artifact: one artifact of such a session. view: the app's own page once more, showing one thing of its own. browser: an empty browser tab. terminal: a new terminal of the person's. artifacts: the list of artifacts in the app's own project. sessions: the list of its sessions. newSession: an unsent message to a new one. The last two need the right to change sessions. */
+export const TabKind = {
+  Page: "page",
+  Session: "session",
+  Artifact: "artifact",
+  View: "view",
+  Browser: "browser",
+  Terminal: "terminal",
+  Artifacts: "artifacts",
+  Sessions: "sessions",
+  NewSession: "newSession",
+} as const
 export type TabKind = (typeof TabKind)[keyof typeof TabKind]
 /** Ask to open one tab beside the app, from an installed app's own connection only. The gateway decides and opens nothing itself; the window opens the tab on a yes. Admitted when the person left window.change on, and what it names by app_call.shape. Exactly the field its kind needs is given, or the ask is invalid_request. A person's connection is refused not_allowed. */
 export interface WindowOpenTabParams {
@@ -13309,8 +13323,14 @@ export interface WindowOpenTabParams {
   kind: TabKind
   /** For a page: an http or https address with no user name or password in it. */
   url?: string
-  /** For a chat: the chat, in the app's own project. */
+  /** For a chat: the chat, in the app's own project. For an artifact: the chat that holds it, in the app's own project. */
   sessionId?: string
+  /** For an artifact: which one. The gateway decides by the chat alone; the window reads the artifact through that chat, so an artifact of another chat is not found. */
+  artifactId?: ArtifactId
+  /** For a view: what that page shows, in the app's own words. The page is told it in nessa/app-context. The app has one tab for each. */
+  at?: string
+  /** For a view: what the tab is called. Asked for again with another title, the open tab takes the new one. */
+  title?: string
 }
 /** The app may open the tab it asked for. */
 export interface WindowOpenTabResult {

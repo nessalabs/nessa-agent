@@ -1,4 +1,5 @@
 import {
+  useContext,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -21,6 +22,9 @@ import {
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../workspace/adapters/store/hooks"
+import { appName } from "../../installed-apps/model/app-name"
+import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
+import { AppFace } from "../../ui/app-face/app-face"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import { terminalAgentOf } from "../../workspace/model/terminal"
 import { TerminalIcon } from "../../workspace/ui/terminals/terminal-icon"
@@ -110,6 +114,13 @@ export function NewTab({
   const general = isGeneral(project)
   const inApp = spaceOf(project).kind === "app"
   const listsTasks = useIssuesSelector((root) => selectMayOpen(root, project, "tasks"))
+  const { listing } = useContext(InstalledAppsContext)
+  const apps =
+    spaceOf(project).kind === "project" && listing.kind === "ready"
+      ? listing.apps
+          .filter((app) => app.mountedSidebar === true)
+          .map((app) => ({ appId: app.pluginId, name: appName(app.pluginId) }))
+      : []
   const words = general
     ? "Ask anything or enter a web address"
     : "Search chats or enter a web address"
@@ -318,6 +329,24 @@ export function NewTab({
                 onOpen={() => choose({ kind: "browser", url: "" })}
               />
             </div>
+            {apps.length > 0 ? (
+              <>
+                <h2 className="project-new-tab-head">Apps</h2>
+                <div className="project-new-tab-tiles" data-apps>
+                  {apps.map(({ appId, name }) => (
+                    <Tile
+                      key={appId}
+                      icon={<AppFace face={{ kind: "app", name }} size={16} />}
+                      label={name}
+                      title={name}
+                      onOpen={() =>
+                        choose({ kind: "view", view: { appId, at: null, title: name } })
+                      }
+                    />
+                  ))}
+                </div>
+              </>
+            ) : null}
             {inApp ? (
               <OwnChats
                 project={channel}
@@ -374,6 +403,7 @@ export function Tile({
   autoFocus,
   icon,
   label,
+  title,
   count,
   disabled,
   onOpen,
@@ -381,6 +411,7 @@ export function Tile({
   autoFocus?: boolean
   icon: ReactNode
   label: string
+  title?: string
   count?: number
   disabled?: boolean
   onOpen: () => void
@@ -391,6 +422,7 @@ export function Tile({
       className="project-new-tab-tile"
       autoFocus={autoFocus}
       disabled={disabled}
+      title={title}
       aria-label={count ? `${label}, ${count} open` : undefined}
       onClick={onOpen}
     >

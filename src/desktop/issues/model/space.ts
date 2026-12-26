@@ -74,6 +74,7 @@ const everything: Readonly<Record<OpenKind, boolean>> = {
   terminal: true,
   browser: true,
   artifact: true,
+  view: true,
   new: true,
 }
 

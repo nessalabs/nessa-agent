@@ -1,6 +1,6 @@
 import { useContext, useMemo } from "react"
 import type { ViewOpens } from "../../model/view-opens"
-import type { AppViewPlace } from "../../workspace/model/app-view"
+import type { ShownPlace } from "../../workspace/model/app-view"
 import { paneShowingItem } from "../../workspace/application/workspace-state"
 import { appItem, type AppViewRef } from "../../workspace/model/pane-item"
 import { openBeside, openSession } from "../../workspace/adapters/store/commands"
@@ -26,7 +26,7 @@ export interface OpenReference {
 
 export function useOpenReference(
   { appId, view }: AppViewRef,
-  place: AppViewPlace,
+  place: ShownPlace,
 ): OpenReference {
   const { pickedCommands } = useContext(InstalledAppsContext)
   const sidebar = useSidebarView()
@@ -58,7 +58,7 @@ export function useOpenReference(
             ? openBeside({ sessionId, target: own })
             : openSession({ sessionId, pane: own }),
         )
-        if (place === "sidebar") sidebar?.dispatch({ type: "workspaceMoved" })
+        if (place !== "pane") sidebar?.dispatch({ type: "workspaceMoved" })
         return undefined
       },
     }

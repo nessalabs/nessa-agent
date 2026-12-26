@@ -100,6 +100,11 @@ its page's bridge, and `appTabOpened` puts it in the app's Space once
 `appClosed` takes the Space away when the app is removed, or is unpinned with
 no tabs left.
 
+An app's page can be a tab as well (`kind: "view"`): one the app asked for in its
+own Space, or one the person added to a project from its New tab. `AppHomes`
+draws those over the project page too, one frame for each tab's id, for as long
+as a tab with that id is open or parked (`selectAppTabs`).
+
 An app that keeps chats is shown in place of the project made for it. The
 installed list says which project that is, `appsListed` keeps it in
 `appProjects`, and `adapters/store/project-tabs-root.ts` turns every step that

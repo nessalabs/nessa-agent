@@ -77,6 +77,10 @@
   grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
 }
 
+.project-new-tab-tiles[data-apps] {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+
 .project-new-tab-tile {
   display: flex;
   flex-direction: column;
@@ -133,6 +137,14 @@
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.project-new-tab-tiles[data-apps] .project-new-tab-tile-label {
+  display: -webkit-box;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .project-new-tab-tile-count {

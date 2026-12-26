@@ -5,7 +5,7 @@ import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-con
 import { useWorkspaceDispatch } from "../../workspace/adapters/store/hooks"
 import {
   answerAppOpenings,
-  openAppTabOnceListed,
+  openAppTabOnceReady,
   type AppTabStore,
 } from "../adapters/store/app-tabs-commands"
 import { placesActions, selectHeldApps } from "../adapters/store/places-slice"
@@ -35,7 +35,7 @@ export function useAppPlaces(drawn: boolean): AppTabs {
     () => ({
       drawn,
       answered: (appId, opens) => void dispatch(answerAppOpenings(appId, opens)),
-      open: (asked, settled) => openAppTabOnceListed(store, asked, after, settled),
+      open: (asked, settled) => openAppTabOnceReady(store, asked, after, settled),
       forget: (appId) => void dispatch(answerAppOpenings(appId, [])),
     }),
     [store, dispatch, drawn],

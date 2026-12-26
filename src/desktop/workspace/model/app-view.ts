@@ -7,4 +7,6 @@ export interface AppViewEntry extends AppViewRef {
   readonly opens: ViewOpens
 }
 
-export type AppViewPlace = "sidebar" | "pane"
+export type AppViewPlace = "sidebar" | "pane" | "newTab"
+
+export type ShownPlace = AppViewPlace | "tab"
