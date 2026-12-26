@@ -15,7 +15,7 @@ sources:
   - crates/nessa-away/src/infrastructure/moved_chats.rs
   - crates/nessa-conversation/src/application/service/moving/leaving.rs
   - crates/nessa-conversation/src/application/service/moving/arriving.rs
-sourceRevision: "f0aa6dc1af768db31b42e9dea9425599b427c6ad"
+sourceRevision: "8e0fe12b9181a054ecc097da0f2aa027260770de"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatMove.tla
