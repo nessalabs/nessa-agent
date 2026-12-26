@@ -13,7 +13,7 @@ sources:
   - crates/nessa-conversation/src/application/linked_folders.rs
   - crates/nessa-conversation/src/application/service/tools/linked_folders.rs
   - crates/nessa-gateway-people/src/folders/links.rs
-sourceRevision: "147177f130ed2b24514bf340864b096ceb22d6bd"
+sourceRevision: "33e365b157f02d687204233411006c2435a11aa1"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LinkedFolder.tla
