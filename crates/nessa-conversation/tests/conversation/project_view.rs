@@ -24,18 +24,18 @@ impl crate::application::AgentToolAudit for RecordedTools {
     }
 }
 
-struct Project {
-    fixture: Fixture,
+pub(super) struct Project {
+    pub(super) fixture: Fixture,
     tools: Arc<ConversationTools>,
     audit: Arc<RecordedTools>,
-    channel: Channel,
-    lead: ConversationId,
+    pub(super) channel: Channel,
+    pub(super) lead: ConversationId,
     calls: std::sync::atomic::AtomicUsize,
-    finish: Option<tokio::sync::oneshot::Sender<()>>,
+    pub(super) finish: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
 impl Project {
-    async fn at_work() -> Self {
+    pub(super) async fn at_work() -> Self {
         let fixture = Fixture::new();
         let audit = Arc::new(RecordedTools::default());
         fixture.service.bind_agent_tool_audit(audit.clone());
@@ -73,18 +73,28 @@ impl Project {
             .unwrap();
     }
 
-    async fn says(&self, id: &ConversationId, text: &str) {
+    pub(super) async fn says(&self, id: &ConversationId, text: &str) {
         self.says_as(id, text, Writer::Person(Initiation::owner(), true))
             .await;
     }
 
-    async fn says_as(&self, id: &ConversationId, text: &str, writer: Writer) {
+    pub(super) async fn says_as(&self, id: &ConversationId, text: &str, writer: Writer) {
+        self.writes_as(id, text, text, writer).await;
+    }
+
+    pub(super) async fn writes_as(
+        &self,
+        id: &ConversationId,
+        turn: &str,
+        text: &str,
+        writer: Writer,
+    ) {
         self.fixture
             .service
             .submit_as(
                 id.clone(),
-                caller("person", text),
-                text.to_owned(),
+                caller("person", turn),
+                turn.to_owned(),
                 SubmittedMessage {
                     text: text.to_owned(),
                     ..SubmittedMessage::default()
@@ -96,17 +106,27 @@ impl Project {
             .unwrap_or_else(|failure| panic!("{:?}", failure.into_error()));
     }
 
-    async fn works(&mut self, id: &ConversationId, text: &str) {
+    pub(super) async fn works(&mut self, id: &ConversationId, text: &str) {
         self.works_as(id, text, Writer::Person(Initiation::owner(), true))
             .await;
     }
 
-    async fn works_as(&mut self, id: &ConversationId, text: &str, writer: Writer) {
+    pub(super) async fn works_as(&mut self, id: &ConversationId, text: &str, writer: Writer) {
+        self.works_on(id, text, text, writer).await;
+    }
+
+    pub(super) async fn works_on(
+        &mut self,
+        id: &ConversationId,
+        turn: &str,
+        text: &str,
+        writer: Writer,
+    ) {
         let factory = &self.fixture.source.factory;
         let before = factory.executions.lock().unwrap().len();
         let (finish, gate) = tokio::sync::oneshot::channel();
         *factory.execution_gate.lock().unwrap() = Some(gate);
-        self.says_as(id, text, writer).await;
+        self.writes_as(id, turn, text, writer).await;
         tokio::time::timeout(std::time::Duration::from_secs(30), async {
             while factory.executions.lock().unwrap().len() == before {
                 tokio::time::sleep(std::time::Duration::from_millis(1)).await;
@@ -117,7 +137,7 @@ impl Project {
         self.finish = Some(finish);
     }
 
-    async fn chat(&self, channel: Option<&Channel>, text: &str) -> ConversationId {
+    pub(super) async fn chat(&self, channel: Option<&Channel>, text: &str) -> ConversationId {
         let id = new_id();
         self.opened(&id, channel).await;
         self.says(&id, text).await;
@@ -140,7 +160,7 @@ impl Project {
         id
     }
 
-    async fn call(&self, chat: &ConversationId, tool: &str, arguments: Value) -> Value {
+    pub(super) async fn call(&self, chat: &ConversationId, tool: &str, arguments: Value) -> Value {
         let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let (_stop, stopped) = tokio::sync::watch::channel(false);
         self.tools
@@ -204,11 +224,11 @@ impl Project {
     }
 }
 
-fn by_report(of: &ConversationId) -> Writer {
+pub(super) fn by_report(of: &ConversationId) -> Writer {
     Writer::Agent(AgentSource::new(of.to_string(), ExecutionId::new("its-turn").unwrap()).unwrap())
 }
 
-fn error(answer: &Value) -> &str {
+pub(super) fn error(answer: &Value) -> &str {
     answer["error"]
         .as_str()
         .unwrap_or_else(|| panic!("{answer}"))

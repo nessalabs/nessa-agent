@@ -71,7 +71,7 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-002**: An agent that waits in one subscribe call for the turn it sent gets the reply there, and no report follows.
   Required scenarios: subscribe-takes-the-reply
   Tier: pr
-- **THREAD-003**: A thread follows a relayed message back to the person's exact words and the device they sent from.
+- **THREAD-003**: A thread follows a relayed message back to the person's exact words and the device they sent from. An agent can also [send those words with its message](person-words.md).
   Required scenarios: read-turn-reaches-the-person
   Tier: merge
 - **THREAD-004**: An agent closes its own thread or one it created, never another; what then happens to the closed thread is TURN-005's.

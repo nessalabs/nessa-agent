@@ -261,6 +261,11 @@ fn text_with_files(message: &UserMessage, folder: &Path) -> Result<String, Agent
             "a thread on another machine takes no pictures: attach it as a file instead".into(),
         ));
     }
+    if !message.person_words().is_empty() {
+        return Err(AgentError::Unsupported(
+            "a thread on another machine can't be given the person's words apart from the message: quote them in it".into(),
+        ));
+    }
     let mut text = message.text_str().to_owned();
     for (at, file) in message.files().iter().enumerate() {
         let Ok(within) = Path::new(file.path()).strip_prefix(folder) else {
@@ -389,7 +394,10 @@ impl ProviderSessionBackend for Connection {
 mod tests {
     use super::{as_told, text_with_files};
     use crate::domain::AwayError;
-    use nessa_agent_domain::agent_execution::prompts::{LinkedFile, PromptText, UserMessage};
+    use nessa_agent_domain::agent_execution::{
+        executions::ExecutionId,
+        prompts::{LinkedFile, PersonWords, PromptText, UserMessage},
+    };
     use std::path::Path;
 
     fn asked(paths: &[&str]) -> Option<String> {
@@ -400,6 +408,19 @@ mod tests {
         let text = Some(PromptText::new("Read these").unwrap());
         let message = UserMessage::new(text, Vec::new(), files, Vec::new()).unwrap();
         text_with_files(&message, Path::new("/work/app")).ok()
+    }
+
+    #[test]
+    fn spec_words_005_words_a_machine_would_not_hear_are_refused() {
+        let words = PersonWords::new(
+            ExecutionId::new("theirs").unwrap(),
+            PromptText::new("Keep it").unwrap(),
+        )
+        .unwrap();
+        let message = UserMessage::text_only(PromptText::new("Read this").unwrap())
+            .passing_on(vec![words])
+            .unwrap();
+        assert!(text_with_files(&message, Path::new("/work/app")).is_err());
     }
 
     #[test]

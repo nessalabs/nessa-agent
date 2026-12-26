@@ -19,7 +19,8 @@ use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, Initiation, Initiator, MessageKind,
 };
 use nessa_agent_domain::agent_execution::prompts::{
-    ArtifactAsk, ImageReference, LinkedFile, PromptText, UploadedFileReference, UserMessage,
+    ArtifactAsk, ImageReference, LinkedFile, PersonWords, PromptText, UploadedFileReference,
+    UserMessage,
 };
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_agent_engine::handles::{
@@ -285,7 +286,22 @@ impl ConversationService {
                     .map_err(|_| ConversationError::InvalidInput)
                 })
                 .transpose()?,
-        );
+        )
+        .passing_on(
+            message
+                .person_words
+                .into_iter()
+                .map(|words| {
+                    PersonWords::new(
+                        ExecutionId::new(words.turn)
+                            .map_err(|_| ConversationError::InvalidInput)?,
+                        PromptText::new(words.text).map_err(|_| ConversationError::InvalidInput)?,
+                    )
+                    .map_err(|_| ConversationError::InvalidInput)
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        )
+        .map_err(|_| ConversationError::InvalidInput)?;
         Ok((execution, message))
     }
 

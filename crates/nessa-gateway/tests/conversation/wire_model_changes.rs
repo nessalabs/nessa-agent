@@ -202,6 +202,7 @@ async fn wire_control_budget(
     }));
     view.messages = (0..40)
         .map(|index| ConversationMessage {
+            person_words: Vec::new(),
             uploads: Vec::new(),
             artifact: None,
             authentication_required: None,
@@ -445,6 +446,7 @@ async fn view_snapshot(withdrawn: bool, first: bool, expect_enabled: bool, expec
 
 fn limit_message(execution_id: &str) -> ConversationMessage {
     ConversationMessage {
+        person_words: Vec::new(),
         uploads: Vec::new(),
         artifact: None,
         authentication_required: None,

@@ -291,6 +291,8 @@ pub struct ConversationMessage {
     pub uploads: Vec<ConversationUploadedFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artifact: Option<ConversationArtifactAsk>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub person_words: Vec<ConversationPersonWords>,
     /// The app that wrote this turn on the person's behalf; absent when the
     /// person wrote it.
     #[serde(rename = "mcpApp", skip_serializing_if = "Option::is_none")]
@@ -499,6 +501,13 @@ pub struct ConversationAttachment {
 #[serde(rename_all = "camelCase")]
 pub struct ConversationLinkedFile {
     pub path: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationPersonWords {
+    #[serde(rename = "turnId")]
+    pub execution_id: String,
+    pub text: String,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

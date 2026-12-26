@@ -160,6 +160,7 @@ impl PostedTurns {
             message.files.clear();
             message.uploads.clear();
             message.artifact = None;
+            message.person_words.clear();
             message.app = None;
             message.agent = None;
             message.plugin = None;

@@ -457,6 +457,34 @@ describe("a transcript", () => {
     expect(host.querySelector("[data-usage-stop] button")).toBeNull()
   })
 
+  it("[WORDS-004|test|quotes-above-the-message] shows the person's words an agent passed on as quotes", async () => {
+    await shown(fakeSource(), {
+      ...conversation,
+      messages: [
+        {
+          id: "m1",
+          role: "user",
+          at: 1,
+          parts: [{ kind: "text", text: "Rename the pay button." }],
+          agent: { sessionId: "lead", turnId: "x1" },
+          personWords: [
+            { turnId: "x1", text: "Keep the old id" },
+            { turnId: "x0", text: "Pay now, please" },
+          ],
+        },
+      ],
+      approvals: [],
+    })
+    const quotes = [...host.querySelectorAll('[aria-label="Quoted in this message"] li')]
+    expect(quotes.map((quote) => quote.textContent)).toEqual([
+      expect.stringContaining("Keep the old id"),
+      expect.stringContaining("Pay now, please"),
+    ])
+    expect(host.querySelector(".workspace-bubble")?.textContent).toBe(
+      "Rename the pay button.",
+    )
+  })
+
   it("[USAGE-007|test|chat-line-in-transcript] a thread report whose turn stopped at a cost limit shows the line", async () => {
     await shown(fakeSource(), {
       ...conversation,

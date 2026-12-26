@@ -865,6 +865,7 @@ export function transcriptFrom(
       ...nudge,
       ...(retry ? { retry } : {}),
       ...(first.artifact ? { artifact: first.artifact } : {}),
+      ...(first.personWords ? { personWords: first.personWords } : {}),
       ...(answering
         ? {
             threadAsk: {

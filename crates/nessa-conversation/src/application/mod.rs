@@ -370,8 +370,9 @@ pub use ports::{
     StoredHelperNote, StoredHelperNotes, StoredHelperQueue, StoredHelperSettings,
     StoredProjectRule, StoredProjectRuleHistoryEntry, StoredProjectRuleProposal,
     StoredRuleQuestion, StoredRuleSource, SubmittedArtifact, SubmittedFile, SubmittedImage,
-    SubmittedMessage, SubmittedUpload, SurfaceCause, SurfaceScreeningUpdate, UnfinishedDeletions,
-    UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
+    SubmittedMessage, SubmittedPersonWords, SubmittedUpload, SurfaceCause, SurfaceScreeningUpdate,
+    UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick,
+    WaitingPersonAsk,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{

@@ -4,8 +4,8 @@ use nessa_agent_ports::agent_execution::sessions::{
     HandoffKind, InvocationRecord, PublishedFile, SessionSnapshot,
 };
 pub use nessa_contract_sessions::shapes::{
-    SessionChild, SessionIdentity, TranscriptAttachment, TranscriptAttachmentRange, TranscriptPage,
-    TranscriptTool, TranscriptTurn,
+    SessionChild, SessionIdentity, SessionPersonWords, TranscriptAttachment,
+    TranscriptAttachmentRange, TranscriptPage, TranscriptTool, TranscriptTurn,
 };
 use nessa_projection_core::pagination::{
     fit_tool_cap, next_fit_budget, resolve_transcript_end, PageStep, TranscriptPageStepper,
@@ -54,6 +54,14 @@ fn projected(
             name: name.map(str::to_owned),
         })
         .collect();
+    let person_words: Vec<_> = message
+        .person_words
+        .into_iter()
+        .map(|words| SessionPersonWords {
+            turn_id: words.execution_id,
+            text: words.text,
+        })
+        .collect();
     Some(TranscriptTurn {
         turn,
         turn_id: Some(message.execution_id),
@@ -65,6 +73,7 @@ fn projected(
             .map(|part| part.text)
             .collect(),
         clipped: message.starts_at.is_some(),
+        person_words: (!person_words.is_empty()).then_some(person_words),
         attachments: (!attachments.is_empty()).then_some(attachments),
         tools: tools.then(|| {
             activity
@@ -85,6 +94,7 @@ fn matches(turn: &TranscriptTurn, query: &str) -> bool {
     let contains = |text: &str| text.to_lowercase().contains(query);
     contains(&turn.said)
         || contains(&turn.reply)
+        || (turn.person_words.iter().flatten()).any(|words| contains(&words.text))
         || turn
             .tools
             .iter()
@@ -118,6 +128,9 @@ pub fn fit_within(turn: &mut TranscriptTurn, most: usize) -> Result<usize, PageE
         let clip = |text: &mut String| *text = crate::clipped(text, budget);
         clip(&mut turn.said);
         clip(&mut turn.reply);
+        for words in turn.person_words.iter_mut().flatten() {
+            clip(&mut words.text);
+        }
         if let Some(files) = &mut turn.attachments {
             for file in files {
                 if let Some(name) = &mut file.name {
@@ -196,6 +209,7 @@ pub fn page(
                 reply: previous.reply().unwrap_or_default().into(),
                 tools: None,
                 attachments: None,
+                person_words: None,
                 clipped: false,
             }
         } else {

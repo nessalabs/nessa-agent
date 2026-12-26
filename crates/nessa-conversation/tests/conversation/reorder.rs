@@ -36,6 +36,7 @@ async fn reordered_view_matches_real_dispatch_and_stale_order_cannot_resubmit() 
             caller("a"),
             "a".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -65,6 +66,7 @@ async fn reordered_view_matches_real_dispatch_and_stale_order_cannot_resubmit() 
                 caller(execution),
                 execution.into(),
                 SubmittedMessage {
+                    person_words: Vec::new(),
                     returns_ask: false,
                     follow_up_of: None,
                     expected_ask_id: None,

@@ -17,8 +17,9 @@ use nessa_agent_domain::{
         },
         prompts::{
             AppModelContext as DomainAppModelContext, ArtifactAsk, ImageReference, LinkedFile,
-            McpAppSource, MessageSender, ProjectRuleContext as DomainProjectRuleContext,
-            PromptText, UploadedFileReference, UserMessage,
+            McpAppSource, MessageSender, PersonWords,
+            ProjectRuleContext as DomainProjectRuleContext, PromptText, UploadedFileReference,
+            UserMessage,
         },
         questions::{AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId},
         sessions::ExecutionSessionId,
@@ -159,6 +160,29 @@ impl UserArtifact {
         .map_err(corrupt)
     }
 }
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SavedPersonWords {
+    pub(super) turn: String,
+    pub(super) text: String,
+}
+impl From<&PersonWords> for SavedPersonWords {
+    fn from(value: &PersonWords) -> Self {
+        Self {
+            turn: value.turn().as_str().to_owned(),
+            text: value.text().to_owned(),
+        }
+    }
+}
+impl SavedPersonWords {
+    fn decode(self) -> Result<PersonWords, StorageError> {
+        PersonWords::new(
+            ExecutionId::new(self.turn).map_err(corrupt)?,
+            PromptText::new(self.text).map_err(corrupt)?,
+        )
+        .map_err(corrupt)
+    }
+}
 /// The MCP App a saved user message was written by, or carries the context
 /// of: its tool call, and the server and tool that call was to.
 #[derive(Serialize, Deserialize)]
@@ -276,6 +300,8 @@ pub(super) struct Metadata {
     pub(super) user_uploads: Vec<UploadedFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) user_artifact: Option<UserArtifact>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) user_person_words: Vec<SavedPersonWords>,
     /// The app that wrote the message on the person's behalf; `null` when
     /// the person did. Required: a record without it is not of this shape
     /// (`deserialize_with` keeps serde from reading its absence as `None`).
@@ -603,6 +629,13 @@ impl From<&InvocationRecord> for Metadata {
                 .user_message
                 .artifact()
                 .map(UserArtifact::from),
+            user_person_words: value
+                .request
+                .user_message
+                .person_words()
+                .iter()
+                .map(Into::into)
+                .collect(),
             user_app: match value.request.user_message.sender() {
                 MessageSender::Person | MessageSender::Internal => None,
                 MessageSender::App(app) => Some(app.into()),
@@ -871,6 +904,13 @@ impl Metadata {
                 .map_err(corrupt)?
                 .sent_by(sender)
                 .asking(self.user_artifact.map(UserArtifact::decode).transpose()?)
+                .passing_on(
+                    self.user_person_words
+                        .into_iter()
+                        .map(SavedPersonWords::decode)
+                        .collect::<Result<_, _>>()?,
+                )
+                .map_err(corrupt)?
                 .with_app_model_context(
                     self.user_app_model_context
                         .into_iter()
@@ -1493,6 +1533,116 @@ mod asked_artifact_tests {
                     Err(StorageError::Corrupt(_))
                 ),
                 "{to}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod person_words_tests {
+    use super::*;
+    use crate::snapshot::{
+        checkpoint::{history_fixture, Snapshot, SnapshotRef},
+        decode::preflight_checkpoint,
+    };
+    use nessa_agent_domain::agent_execution::executions::{
+        AgentSource, Initiation as TurnInitiation,
+    };
+    use nessa_agent_ports::agent_execution::sessions::{validation, SessionSnapshot};
+
+    fn checkpoint(snapshot: &SessionSnapshot) -> String {
+        serde_json::to_string(&SnapshotRef(snapshot)).unwrap()
+    }
+
+    fn decode(text: &str) -> Result<SessionSnapshot, StorageError> {
+        preflight_checkpoint(
+            format!(
+                r#"{{"schemaVersion":{},"snapshot":{text}}}"#,
+                StorageError::SCHEMA_VERSION,
+            )
+            .as_bytes(),
+        )?;
+        let snapshot = serde_json::from_str::<Snapshot>(text)
+            .map_err(corrupt)?
+            .decode()?;
+        validation::validate(&snapshot)?;
+        Ok(snapshot)
+    }
+
+    fn passed_on(turn: &str, text: &str) -> PersonWords {
+        PersonWords::new(
+            ExecutionId::new(turn).unwrap(),
+            PromptText::new(text).unwrap(),
+        )
+        .unwrap()
+    }
+
+    fn carrying(by_agent: bool, words: Vec<PersonWords>) -> SessionSnapshot {
+        let mut snapshot = history_fixture(1);
+        let record = &mut snapshot.invocations[0];
+        record.request.user_message =
+            UserMessage::text_only(PromptText::new("over to you").unwrap());
+        if by_agent {
+            let source = AgentSource::new(
+                "00000000-0000-4000-8000-000000000009",
+                ExecutionId::new("lead-turn").unwrap(),
+            )
+            .unwrap();
+            record.initiation = TurnInitiation::agent(source.clone());
+            record.request.user_message = record
+                .request
+                .user_message
+                .clone()
+                .sent_by(MessageSender::Agent(source));
+        }
+        record.request.user_message = record
+            .request
+            .user_message
+            .clone()
+            .passing_on(words)
+            .unwrap();
+        snapshot
+    }
+
+    #[test]
+    fn spec_words_004_an_agents_message_keeps_the_persons_words_it_passes_on() {
+        assert!(!checkpoint(&carrying(true, Vec::new())).contains("user_person_words"));
+        let snapshot = carrying(
+            true,
+            vec![
+                passed_on("turn-1", " Keep the old names.\n"),
+                passed_on("turn-2", &"w".repeat(PersonWords::MAX_TEXT_BYTES)),
+            ],
+        );
+        assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);
+    }
+
+    #[test]
+    fn spec_words_003_saved_words_no_agent_could_have_passed_on_are_corrupt() {
+        let by_person = carrying(false, vec![passed_on("turn-1", "mine")]);
+        assert!(matches!(
+            decode(&checkpoint(&by_person)),
+            Err(StorageError::Corrupt(_))
+        ));
+        let text = checkpoint(&carrying(true, vec![passed_on("turn-1", "mine")]));
+        let saved = r#"{"turn":"turn-1","text":"mine"}"#;
+        assert_eq!(text.matches(saved).count(), 1);
+        let long = "w".repeat(PersonWords::MAX_TEXT_BYTES + 1);
+        for to in [
+            r#"{"turn":"","text":"mine"}"#.to_owned(),
+            r#"{"turn":"turn-1","text":""}"#.to_owned(),
+            r#"{"turn":"turn-1","text":"mine","extra":1}"#.to_owned(),
+            r#"{"turn":"turn-1"}"#.to_owned(),
+            format!(r#"{{"turn":"turn-1","text":"{long}"}}"#),
+            [saved; UserMessage::MAX_PERSON_WORDS + 1].join(","),
+        ] {
+            assert!(
+                matches!(
+                    decode(&text.replacen(saved, &to, 1)),
+                    Err(StorageError::Corrupt(_))
+                ),
+                "{}",
+                &to[..to.len().min(80)]
             );
         }
     }

@@ -57,6 +57,17 @@ pub fn message_agent(message: &UserMessage) -> Option<ConversationAgentSource> {
     }
 }
 
+pub fn person_words(message: &UserMessage) -> Vec<ConversationPersonWords> {
+    message
+        .person_words()
+        .iter()
+        .map(|words| ConversationPersonWords {
+            execution_id: words.turn().as_str().into(),
+            text: words.text().into(),
+        })
+        .collect()
+}
+
 pub fn message_plugin(message: &UserMessage) -> Option<String> {
     match message.sender() {
         MessageSender::Plugin(plugin) => Some(plugin.as_str().to_owned()),

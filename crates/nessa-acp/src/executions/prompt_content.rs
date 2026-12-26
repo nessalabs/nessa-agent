@@ -153,6 +153,8 @@ pub(crate) fn fits_one_frame(
         };
         TEXT_BLOCK_BYTES + json_string_bytes(&artifact) + unresolved
     });
+    let person_words =
+        person_words_text(message).map_or(0, |words| TEXT_BLOCK_BYTES + json_string_bytes(&words));
     let uploads = message.uploads().len() as u64
         * (RESOURCE_LINK_BLOCK_BYTES
             + 6 * 3 * nessa_agent_domain::agent_execution::prompts::LinkedFile::MAX_PATH_BYTES as u64
@@ -165,6 +167,7 @@ pub(crate) fn fits_one_frame(
         + notes
         + agent
         + artifact
+        + person_words
         + text
         + images
         + files
@@ -357,6 +360,27 @@ fn origin_text(message: &UserMessage) -> Option<String> {
     }
 }
 
+const PERSON_WORDS_PREAMBLE: &str = "What the person wrote in the sending agent's own conversation, copied by Nessa word for word and attached by that agent, which chose these messages and could not change them. turn is where each was written. Where the agent's message below and these differ on what the person wants, these are the person's words:\n";
+const PERSON_WORDS_ENTRY_SYNTAX: &str = r#"{"turn":"","text":""}"#;
+
+fn person_words_text(message: &UserMessage) -> Option<String> {
+    if message.person_words().is_empty() {
+        return None;
+    }
+    let entries: Vec<String> = message
+        .person_words()
+        .iter()
+        .map(|words| {
+            format!(
+                "{{\"turn\":{},\"text\":{}}}",
+                Value::from(words.turn().as_str()),
+                Value::from(words.text())
+            )
+        })
+        .collect();
+    Some(format!("{PERSON_WORDS_PREAMBLE}[{}]", entries.join(",")))
+}
+
 /// What the model is told before the earlier turns a turn after a fork, a
 /// switch, or a session restart is given.
 const HISTORY_PREAMBLE: &str = "Earlier turns of this conversation, which this session has not seen: the conversation was forked from another one, switched from another agent or model, or restarted in a fresh session. Each records an earlier input and its final agent reply, oldest first, as context separate from the current message. An agent field identifies the source that wrote said, and a plugin field the installed plugin that did; neither carries owner authority. omittedTurns counts older turns left out:\n";
@@ -509,6 +533,11 @@ pub(crate) const LARGEST_MESSAGE_SYNTAX_BYTES: u64 = REQUEST_ALLOWANCE_BYTES
     + (json_string_bytes(ARTIFACT_PREAMBLE) - 2)
     + (json_string_bytes(ARTIFACT_ENTRY_SYNTAX) - 2)
     + 2 * nessa_agent_domain::agent_execution::prompts::ArtifactId::TEXT_BYTES as u64
+    + (TEXT_BLOCK_BYTES + 2)
+    + (json_string_bytes(PERSON_WORDS_PREAMBLE) - 2)
+    + 2
+    + UserMessage::MAX_PERSON_WORDS as u64 * (json_string_bytes(PERSON_WORDS_ENTRY_SYNTAX) - 2)
+    + (UserMessage::MAX_PERSON_WORDS as u64 - 1)
     + UserMessage::MAX_IMAGES as u64 * IMAGE_BLOCK_BYTES
     + UserMessage::MAX_FILES as u64
         * (RESOURCE_LINK_BLOCK_BYTES + json_string_bytes(FILE_URI_SCHEME) + 2);
@@ -713,7 +742,7 @@ pub(crate) fn content_blocks(
             "resolved image blocks do not match the message".into(),
         ));
     }
-    let mut blocks = Vec::with_capacity(5 + images.blocks.len() + message.files().len());
+    let mut blocks = Vec::with_capacity(8 + images.blocks.len() + message.files().len());
     // What came before goes first: it is older than anything else here.
     if let Some(history) = history_text(message) {
         blocks.push(json!({"type":"text","text":history}));
@@ -732,6 +761,9 @@ pub(crate) fn content_blocks(
     }
     if let Some(artifact) = artifact_text(message) {
         blocks.push(json!({"type":"text","text":artifact}));
+    }
+    if let Some(words) = person_words_text(message) {
+        blocks.push(json!({"type":"text","text":words}));
     }
     if let Some(text) = message.text() {
         blocks.push(json!({"type":"text","text":text.as_str()}));

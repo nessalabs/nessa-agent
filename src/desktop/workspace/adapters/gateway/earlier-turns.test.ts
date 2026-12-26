@@ -68,6 +68,16 @@ describe("earlier turns", () => {
     expect(whole?.parts.map((part) => part.text)).toEqual(["first", "second", "third"])
   })
 
+  it("[WORDS-004|test|words-in-a-joined-turn] keeps the person's words the older piece has", () => {
+    const personWords = [{ turnId: "x", text: "Keep it" }]
+    const older = turn("b", 1, ["first"], { personWords })
+    const newer = turn("b", 1, ["second"], {
+      userText: "",
+      startsAt: { part: 1, byte: 0 },
+    })
+    expect(joined([older], [newer])[0]?.personWords).toEqual(personWords)
+  })
+
   it("joins at a part's edge without merging parts", () => {
     const joinedTurns = joined(
       [turn("b", 1, ["first"])],

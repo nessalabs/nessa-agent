@@ -265,6 +265,28 @@ describe("conversation view agreement", () => {
     ).toThrow(refusedFor(/Empty conversation/))
   })
 
+  it("[WORDS-003|test|only-an-agent-passes-on-words] keeps the person's words on an agent's message and refuses them on another", () => {
+    const sample = view()
+    const agent = {
+      sessionId: "8b547a4b-6974-49a4-b878-d13a9c031f16",
+      turnId: "source-turn",
+    }
+    const personWords = [{ turnId: "source-turn", text: "Keep the old id" }]
+    const saying = (message: object) => ({
+      ...sample,
+      messages: sample.messages.map((each) =>
+        each.turnId === "running" ? { ...each, ...message } : each,
+      ),
+    })
+    expect(
+      conversationView(saying({ agent, personWords }), CONVERSATION).messages[1]
+        ?.personWords,
+    ).toEqual(personWords)
+    expect(() => conversationView(saying({ personWords }), CONVERSATION)).toThrow(
+      refusedFor("Only an agent's message passes on the person's words"),
+    )
+  })
+
   it("keeps each handoff a view lists, in the shape its kind has", () => {
     const sample = view()
     const switched = {

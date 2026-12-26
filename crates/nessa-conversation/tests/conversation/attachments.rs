@@ -119,6 +119,7 @@ async fn send(
             caller("panel", execution),
             execution.into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,

@@ -556,6 +556,7 @@ pub fn validate_configured_input(
         || !input.user_message.app_model_context().is_empty()
         || !input.user_message.project_rules().is_empty()
         || input.user_message.artifact().is_some()
+        || !input.user_message.person_words().is_empty()
         || !input.user_message.files().is_empty()
         || !input.user_message.uploads().is_empty()
     {
