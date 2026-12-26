@@ -568,7 +568,12 @@ fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
                 path.file_name().map(PathBuf::from),
             )
         };
+        let excludes = path == Path::new(EXCLUDE);
         let Some(parent) = dir_beneath(folder, dirs)? else {
+            if excludes {
+                tracing::warn!("a copy's list of excluded files cannot be written");
+                return Err(CopyRefusal::Unavailable);
+            }
             continue;
         };
         let Some(name) = name else {
@@ -576,6 +581,9 @@ fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
         };
         let target = parent.join(name);
         if fs::symlink_metadata(&target).is_ok() {
+            if excludes {
+                also_exclude(folder, &parent, &mut entry)?;
+            }
             continue;
         }
         let mut staged = tempfile::Builder::new()
@@ -596,6 +604,30 @@ fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
         }
     }
     Ok(())
+}
+
+fn also_exclude(folder: &Path, parent: &Path, arriving: &mut impl Read) -> Result<(), CopyRefusal> {
+    if !file_beneath(folder, Path::new(EXCLUDE)) {
+        tracing::warn!("a copy's list of excluded files is no plain file");
+        return Err(CopyRefusal::Unavailable);
+    }
+    let target = folder.join(EXCLUDE);
+    let mut rules = fs::read(&target).map_err(unavailable)?;
+    let mut more = Vec::new();
+    arriving
+        .read_to_end(&mut more)
+        .map_err(|_| CopyRefusal::Mismatch)?;
+    if rules.ends_with(&more) {
+        return Ok(());
+    }
+    rules.push(b'\n');
+    rules.extend(more);
+    let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(unavailable)?;
+    staged.write_all(&rules).map_err(unavailable)?;
+    staged
+        .persist(&target)
+        .map(|_| ())
+        .map_err(|error| unavailable(error.error))
 }
 
 fn dir_beneath(folder: &Path, relative: &Path) -> Result<Option<PathBuf>, CopyRefusal> {

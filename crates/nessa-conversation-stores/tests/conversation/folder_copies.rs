@@ -475,6 +475,29 @@ fn spec_projplace_004_a_copy_ignores_every_secret_it_holds() {
     git(fresh, &["init", "-q"]);
     git(fresh, &["add", "-A"]);
     assert_eq!(git(fresh, &["ls-files"]), ".gitignore\napp/.gitignore\n");
+
+    let begun = tempfile::tempdir().unwrap();
+    let begun = begun.path();
+    git(begun, &["init", "-q"]);
+    fs::create_dir_all(begun.join(".git/info")).unwrap();
+    fs::write(begun.join(EXCLUDE), "*.mine").unwrap();
+    for _ in 0..2 {
+        unpack(staged.reopen().unwrap(), begun).unwrap();
+    }
+    let rules = fs::read_to_string(begun.join(EXCLUDE)).unwrap();
+    assert!(rules.starts_with("*.mine\n"));
+    assert_eq!(rules.matches("/a.key\n").count(), 1);
+    git(begun, &["add", "-A"]);
+    assert_eq!(git(begun, &["ls-files"]), ".gitignore\napp/.gitignore\n");
+
+    let linked = tempfile::tempdir().unwrap();
+    fs::create_dir_all(linked.path().join(".git/info")).unwrap();
+    std::os::unix::fs::symlink(at.join("a.key"), linked.path().join(EXCLUDE)).unwrap();
+    assert_eq!(
+        unpack(staged.reopen().unwrap(), linked.path()),
+        Err(CopyRefusal::Unavailable)
+    );
+    assert!(!linked.path().join("a.key").exists());
 }
 
 #[cfg(unix)]
