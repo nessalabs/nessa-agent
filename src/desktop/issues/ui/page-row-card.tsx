@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { BookmarkButton } from "../../browser/bookmark-button"
+import { bookmarkAddress } from "../../browser/model/bookmarks"
 import { useBrowserOverlay } from "../../browser/overlay-hold"
 import { SiteIcon } from "../../browser/site-icon"
 import { placeTooltip } from "../../model/tooltip-placement"
@@ -169,7 +170,7 @@ export function PageRowCard({
           onClick={() => onPin(space, !pinned)}
         />
         <BookmarkButton
-          url={page.cloud ? "" : page.url}
+          url={bookmarkAddress(page.url, page.cloud)}
           title={page.title ?? null}
           onShown={(held) => onHold(held, () => card.current?.matches(":hover") === true)}
         />

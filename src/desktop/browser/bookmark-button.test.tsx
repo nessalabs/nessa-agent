@@ -178,3 +178,25 @@ it("[BROWSERMARK-001] says so when no more fit, and offers nothing for a page th
   await show({ at: "about:blank" })
   expect(button().disabled).toBe(true)
 })
+
+it("[BROWSERMARK-004] closes when the focus goes elsewhere, and leaves it there", async () => {
+  await show()
+  await press(button())
+  expect(card()).not.toBeNull()
+  const other = must(host.querySelector<HTMLButtonElement>("#other"))
+  await act(async () => other.focus())
+  expect(card()).toBeNull()
+  expect(document.activeElement).toBe(other)
+})
+
+it("[BROWSERMARK-004] gives the focus back to what held it before the key", async () => {
+  await show()
+  const other = must(host.querySelector<HTMLButtonElement>("#other"))
+  await act(async () => other.focus())
+  await key("b")
+  await act(async () => other.click())
+  expect(card()?.contains(document.activeElement)).toBe(true)
+  await key("Escape")
+  expect(card()).toBeNull()
+  expect(document.activeElement).toBe(other)
+})

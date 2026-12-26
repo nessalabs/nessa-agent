@@ -61,6 +61,16 @@ const seen = (page: Page) =>
     }
   }, BAR)
 
+const offButton = (page: Page) =>
+  page.evaluate((bar) => {
+    const card = document.querySelector<HTMLElement>(".bookmark-card")
+    const button = document.querySelector(`${bar} .browser-bookmark`)
+    if (!card || !button) return null
+    const caret = parseFloat(getComputedStyle(card).getPropertyValue("--caret-x"))
+    const at = button.getBoundingClientRect()
+    return Math.abs(card.getBoundingClientRect().left + caret - at.left - at.width / 2)
+  }, BAR)
+
 export async function savedAndOpened(
   engine: Engine,
   context: CheckContext,
@@ -122,6 +132,15 @@ export async function savedAndOpened(
     )
   assert.equal(edges.length, 2)
   assert.deepEqual(edges[0], edges[1], "name and folder line up")
+  for (const width of [900, 1400]) {
+    await page.setViewportSize({ width, height: 800 })
+    await waitFor(
+      () => offButton(page),
+      (off) => off !== null && off < 1,
+      AbortSignal.any([abort, AbortSignal.timeout(3_000)]),
+      `the card to point at its button at ${width}`,
+    )
+  }
   await name.fill("First")
   await card.getByRole("button", { name: /^Folder/ }).click()
   const added = page.getByRole("menuitem", { name: "New folder…" })

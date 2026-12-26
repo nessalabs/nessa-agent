@@ -3580,6 +3580,20 @@ export const screens = [
     sources: ["src/desktop/issues/ui/browser-tab-card.tsx"],
   },
   {
+    name: "project-tab-panes-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await dragBrowserBeside(page)
+      await page.locator(".issues-add:visible").first().click()
+      await page.locator("button.project-tab-icon").first().click()
+      await page.locator(".project-tab-panes").waitFor()
+    },
+    sources: ["src/desktop/issues/ui/tab-panes-menu.tsx"],
+  },
+  {
     name: "browser-bookmark-card",
     page: "/desktop.html",
     ready: css.workspace,

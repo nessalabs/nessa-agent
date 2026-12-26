@@ -21,6 +21,10 @@ export const bookmarkLimits = { count: 1_000, url: 2_048, name: 200, folder: 60 
 
 export const noBookmarks: Bookmarks = []
 
+export function bookmarkAddress(url: string, cloud: string | null | undefined): string {
+  return cloud ? "" : url
+}
+
 export function canBookmark(url: string): boolean {
   return url.length <= bookmarkLimits.url && validHttpUrl(url) !== null
 }

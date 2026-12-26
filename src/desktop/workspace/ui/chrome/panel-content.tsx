@@ -46,8 +46,16 @@ import {
   openSession,
   showPanelTab,
 } from "../../adapters/store/commands"
-import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectFocusedSessionId } from "../../adapters/store/selectors"
+import {
+  useWorkspaceDispatch,
+  useWorkspaceSelector,
+  useWorkspaceStore,
+} from "../../adapters/store/hooks"
+import { keysReach } from "../keys-in-front"
+import {
+  selectFocusedSessionId,
+  selectWindowWidget,
+} from "../../adapters/store/selectors"
 import { usePanelWidgetHost } from "../../adapters/store/widget-hosts"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
@@ -207,16 +215,29 @@ function BrowserTab({
 }) {
   const source = useCloudBrowserSource(sessionId)
   const controls = useRef<BrowserControls>(null)
-  useKeyBindings(active ? bookmarkKeys : noKeys, () => controls.current?.bookmark?.(), {
-    over: true,
-  })
+  const slot = useRef<HTMLDivElement>(null)
+  const store = useWorkspaceStore()
+  useKeyBindings(
+    active ? bookmarkKeys : noKeys,
+    () => {
+      const now = store.getState()
+      if (
+        !keysReach(slot.current, now) ||
+        selectWindowWidget(now) !== null ||
+        slot.current?.closest("[data-page]")
+      )
+        return false
+      controls.current?.bookmark?.()
+    },
+    { over: true },
+  )
   const dispatch = useWorkspaceDispatch()
   const start = useWorkspaceSelector(({ workspace: { pageStarts } }) =>
     Object.hasOwn(pageStarts, page) ? pageStarts[page] : undefined,
   )
   useEffect(() => () => rename(id, null), [id, rename])
   return (
-    <div className="browser-tab-slot" hidden={!active}>
+    <div ref={slot} className="browser-tab-slot" hidden={!active}>
       <SurfaceBoundary place="inline">
         <Suspense
           fallback={

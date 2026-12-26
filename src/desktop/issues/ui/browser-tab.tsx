@@ -89,15 +89,18 @@ function BrowserTabPage({
         audible: location.audible === true,
       })
       const title = location.title || hostOf(location.url)
+      const at = {
+        url: location.url,
+        title,
+        ...(location.cloud === undefined ? {} : { cloud: location.cloud }),
+      }
       dispatch(
         parkedKey
-          ? issuesActions.parkedRetitled({ key: parkedKey, url: location.url, title })
+          ? issuesActions.parkedRetitled({ key: parkedKey, ...at })
           : issuesActions.browserMoved({
               project,
               tab: tab.id,
-              url: location.url,
-              title,
-              ...(location.cloud === undefined ? {} : { cloud: location.cloud }),
+              ...at,
             }),
       )
     },
@@ -182,7 +185,13 @@ function BrowserTabPage({
         const title = priv ? (tab.title ?? null) : null
         if (parkedKey) {
           dispatch(
-            issuesActions.parkedRetitled({ key: parkedKey, url, title, private: priv }),
+            issuesActions.parkedRetitled({
+              key: parkedKey,
+              url,
+              title,
+              private: priv,
+              ...(priv && tab.cloud !== undefined ? { cloud: tab.cloud } : {}),
+            }),
           )
           return
         }

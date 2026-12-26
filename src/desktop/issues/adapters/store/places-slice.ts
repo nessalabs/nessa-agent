@@ -535,6 +535,7 @@ const placesSlice = createSlice({
         url: string
         title: string | null
         private?: boolean
+        cloud?: string
       }>,
     ) => {
       const parking = parkingModel.retitleParked(
@@ -543,6 +544,7 @@ const placesSlice = createSlice({
         payload.url,
         payload.title,
         payload.private,
+        payload.cloud,
       )
       return parking === state.parking ? state : { ...state, parking }
     },

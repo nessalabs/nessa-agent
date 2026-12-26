@@ -191,16 +191,27 @@ function OwnedBrowser({
     listener.current = onLocationChange
   }, [onLocationChange])
   const [parked, setParked] = useState(!active)
+  const cloudOf = useCallback(
+    (url: string) => forwards.current?.cloudAddress(url) ?? null,
+    [],
+  )
+  const tell = useCallback(
+    (location: BrowserLocation) => {
+      const cloud = cloudOf(location.url)
+      listener.current?.(cloud === null ? location : { ...location, cloud })
+    },
+    [cloudOf],
+  )
   const park = useCallback(() => {
     setParked(true)
     if (address.current)
-      listener.current?.({
+      tell({
         url: address.current,
         favicon: null,
         audible: false,
         parked: true,
       })
-  }, [])
+  }, [tell])
   const attach = useCallback(
     (visible: boolean) => residency.attach(park, visible),
     [park],
@@ -209,10 +220,9 @@ function OwnedBrowser({
     (location: BrowserLocation) => {
       if (disconnect !== generation.current) return
       address.current = location.url
-      const cloud = forwards.current?.cloudAddress(location.url) ?? null
-      listener.current?.(cloud === null ? location : { ...location, cloud })
+      tell(location)
     },
-    [disconnect],
+    [disconnect, tell],
   )
   const detach = useCallback(() => residency.release(park), [park])
   useLayoutEffect(() => {
@@ -232,6 +242,7 @@ function OwnedBrowser({
         <BrowserSurface
           {...region}
           cloud={!!forwardSource}
+          cloudOf={cloudOf}
           initialError={
             disconnect && !address.current
               ? "Cloud connection closed. Enter the cloud localhost address to reconnect."

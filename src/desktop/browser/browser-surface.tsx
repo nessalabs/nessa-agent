@@ -20,7 +20,7 @@ import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes, ReactNode } from "react"
 import type { ChordEvent } from "../model/keyboard"
-import { browserAddress, isLoopback } from "./browser-address"
+import { browserAddress } from "./browser-address"
 import {
   answerPermission,
   clearDownload,
@@ -45,6 +45,7 @@ import {
 } from "./browser-everyday"
 import { DownloadList } from "./browser-downloads"
 import { BookmarkButton, type BookmarkControls } from "./bookmark-button"
+import { bookmarkAddress } from "./model/bookmarks"
 import { BrowserMenu } from "./browser-menu"
 import { ClearBrowsingDialog } from "./clear-browsing"
 import { openSettings } from "../settings"
@@ -113,6 +114,7 @@ export function BrowserSurface({
   onDetach,
   resolveAddress,
   cloud,
+  cloudOf,
   initialError,
   controlRef,
   className,
@@ -138,6 +140,7 @@ export function BrowserSurface({
   onPicture?: (picture: BrowserPicture) => void
   onPageGone?: () => void
   cloud: boolean
+  cloudOf: (url: string) => string | null
   initialError: string
   controlRef?: Ref<BrowserControls>
   resolveAddress: (url: string, stillMounted: () => boolean) => Promise<string>
@@ -840,7 +843,7 @@ export function BrowserSurface({
   }
   const openPopup = popups.at(-1)
   const here = draft === "" ? "" : label.url
-  const lasting = cloud && isLoopback(here) ? "" : here
+  const lasting = bookmarkAddress(here, cloudOf(here))
   return (
     <section
       className={["workspace-browser", className].filter(Boolean).join(" ")}

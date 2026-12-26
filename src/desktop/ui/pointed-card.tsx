@@ -39,6 +39,8 @@ export function PointedCard({
   const latest = useRef({ anchor, opener, onPlaced, onDismiss })
   latest.current = { anchor, opener, onPlaced, onDismiss }
   useLayoutEffect(() => {
+    let settled = ""
+    let frame = 0
     const settle = () => {
       const at = latest.current.anchor()?.getBoundingClientRect()
       const surface = card.current
@@ -51,15 +53,19 @@ export function PointedCard({
         { spacing },
       )
       const middle = at.left + at.width / 2 - spot.x
-      setPlace({
-        ...spot,
-        caret: Math.max(caretInset, Math.min(middle, width - caretInset)),
-      })
+      const caret = Math.max(caretInset, Math.min(middle, width - caretInset))
+      const next = `${spot.x},${spot.y},${spot.side},${caret}`
+      if (next === settled) return
+      settled = next
+      setPlace({ ...spot, caret })
       latest.current.onPlaced?.(`${spot.x},${spot.y}`)
     }
-    settle()
-    window.addEventListener("resize", settle)
-    return () => window.removeEventListener("resize", settle)
+    const follow = () => {
+      settle()
+      frame = requestAnimationFrame(follow)
+    }
+    follow()
+    return () => cancelAnimationFrame(frame)
   }, [])
   useEffect(() => {
     const active = document.activeElement

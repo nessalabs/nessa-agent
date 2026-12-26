@@ -893,3 +893,67 @@ it("shows a typed page only its own answers, though the view is still on the las
   expect(text()).toContain("Camera denied")
   answerOutsideApp(null)
 })
+
+it("[BROWSERMARK-009] keeps a cloud page's own address known in the bar and once parked", async () => {
+  vi.useFakeTimers()
+  try {
+    const passing = "http://127.0.0.1:61721/"
+    const changed = vi.fn()
+    const source = {
+      acquire: async () => ({
+        localPort: 61721,
+        closed: new Promise<void>(() => {}),
+        release: () => {},
+      }),
+    }
+    let at = passing
+    invoke.mockImplementation(async (_, action) =>
+      action.kind === "read"
+        ? {
+            url: at,
+            favicon: null,
+            faviconSettled: true,
+            title: null,
+            audible: false,
+            snapshot: null,
+            canGoBack: false,
+            canGoForward: false,
+          }
+        : null,
+    )
+    const render = (active: boolean) =>
+      act(async () =>
+        show(
+          <BrowserView
+            initialUrl="http://localhost:3000/"
+            active={active}
+            forwardSource={source}
+            onLocationChange={changed}
+          />,
+        ),
+      )
+    const mark = () => host.querySelector<HTMLButtonElement>(".browser-bookmark")
+    await render(true)
+    await act(async () => vi.advanceTimersByTimeAsync(2_000))
+    expect(changed).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: passing, cloud: "http://localhost:3000/" }),
+    )
+    expect(mark()?.disabled).toBe(true)
+    await render(false)
+    await act(async () => vi.advanceTimersByTimeAsync(300_000))
+    expect(changed).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        url: passing,
+        cloud: "http://localhost:3000/",
+        parked: true,
+      }),
+    )
+    await render(true)
+    at = "https://docs.test/"
+    await act(async () => vi.advanceTimersByTimeAsync(2_000))
+    expect(changed.mock.lastCall?.[0]).not.toHaveProperty("cloud")
+    expect(mark()?.disabled).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
+})

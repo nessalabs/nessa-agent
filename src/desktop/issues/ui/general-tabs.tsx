@@ -9,7 +9,12 @@ import { createPortal } from "react-dom"
 import { Button } from "@nessa-ui/react/button"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { browserBookmarks, useBookmarks } from "../../browser/bookmarks"
-import { bookmarkFor, bookmarkLimits, canBookmark } from "../../browser/model/bookmarks"
+import {
+  bookmarkAddress,
+  bookmarkFor,
+  bookmarkLimits,
+  canBookmark,
+} from "../../browser/model/bookmarks"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { IconButton } from "../../ui/icon-button"
 import { tooltip } from "../../ui/tooltip"
@@ -251,7 +256,8 @@ function GeneralRow({
       isActive={current}
       style={
         {
-          "--issues-count-chars": more > 0 ? Math.max(2, String(more + 1).length) : 0,
+          "--issues-count-chars":
+            more > 0 ? Math.max(2, String(more + 1).length) : pinned ? 2 : 0,
         } as CSSProperties
       }
       aria-current={current ? "page" : undefined}
@@ -331,11 +337,13 @@ function PageRowItems({
 }) {
   const bookmarks = useBookmarks()
   const saved = bookmarkFor(bookmarks, page.url)
-  const fits = canBookmark(page.url) && bookmarks.length < bookmarkLimits.count
+  const fits =
+    canBookmark(bookmarkAddress(page.url, page.cloud)) &&
+    bookmarks.length < bookmarkLimits.count
   return (
     <>
       <MenuItem
-        disabled={!saved && (page.cloud !== undefined || !fits)}
+        disabled={!saved && !fits}
         onSelect={() => {
           if (saved) browserBookmarks.remove(saved.id)
           else browserBookmarks.save(page.url, page.title)
