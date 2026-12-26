@@ -183,21 +183,62 @@ fn a_message_the_person_steered_in_is_answered_only_by_a_later_post() {
 }
 
 #[test]
-fn what_was_said_before_the_person_wrote_does_not_answer_them() {
-    let mut steered = scheduled("steer", InvocationStage::Injected, Some("a"));
-    steered.scheduling.truncate(2);
-    steered.target_event_offset = Some(1);
-    for posts in [&[][..], &[("a", 1, "On it.")]] {
+fn a_message_the_person_wrote_in_shows_what_came_of_it() {
+    let words = |text: &str| {
+        ExecutionEvent::new(id("a"), ExecutionUpdate::Message(MessageChunk::text(text)))
+    };
+    let call = turn("a", MessageSender::Person).events.remove(1);
+    let on_it = [("a", 1, "On it.")];
+    // The events, where they wrote, the posts, where the reply begins, and
+    // what shows, a tool call as an empty text.
+    for (events, wrote, posts, from, shown) in [
+        // Only calls since: what it said first, as it did not post, then those.
+        (
+            vec![words("Three."), call.clone()],
+            1,
+            &[][..],
+            0,
+            vec!["Three.", ""],
+        ),
+        (
+            vec![words("Unseen"), call.clone()],
+            1,
+            &on_it,
+            1,
+            vec!["On it.", ""],
+        ),
+        // Nothing since.
+        (vec![words("Three.")], 1, &[], 0, vec!["Three."]),
+        // Words since are the reply, and a sentence under way is kept whole.
+        (
+            vec![words("Look"), call.clone(), words("Done.")],
+            1,
+            &[],
+            1,
+            vec!["Done."],
+        ),
+        (
+            vec![call, words("It is gr"), words("een.")],
+            2,
+            &[],
+            1,
+            vec!["It is gr", "een."],
+        ),
+    ] {
         let mut asked = turn("a", MessageSender::Person);
-        asked.events.pop();
-        let snapshot = chat(vec![asked, steered.clone()], posts);
-        assert_eq!(reply_from(&snapshot, "a"), Some(1));
+        asked.events = events;
+        let mut steered = scheduled("steer", InvocationStage::Injected, Some("a"));
+        steered.scheduling.truncate(2);
+        steered.target_event_offset = Some(wrote);
+        let snapshot = chat(vec![asked, steered], posts);
+        assert_eq!(reply_from(&snapshot, "a"), Some(from), "{shown:?}");
         let view = view_of(&snapshot, &[]);
-        let shown = &view.messages[0].parts;
-        assert_eq!(shown.len(), posts.len() + 1);
-        assert_eq!(shown.last().unwrap().kind, "tool");
+        assert_eq!(texts(&view.messages[0]), shown);
         assert!(in_order(&view.messages[0]));
-        assert_eq!(view.tools.len(), 1);
+        assert_eq!(
+            view.tools.len(),
+            shown.iter().filter(|text| text.is_empty()).count()
+        );
     }
 }
 

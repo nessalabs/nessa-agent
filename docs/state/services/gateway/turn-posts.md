@@ -101,9 +101,9 @@ Nessa's notice of why it stopped one. Only another agent's message starts a
 turn the person need not hear of: a thread's report, or what another chat's
 agent sent. Every other turn answers for itself, also one an app, a plugin, an
 event or a finished background task started. A turn sent again answers for the
-one it goes on with. What the agent said before the person last wrote does not
-answer them, so the reply is taken from there on. A turn that ended well with
-no words since shows what it did since.
+one it goes on with. The reply is what the agent said since the person last
+wrote, with the sentence it was in the middle of. When it said nothing since,
+what it did since shows, after what it said before if it had not posted.
 
 | What happened | What the person sees |
 | --- | --- |

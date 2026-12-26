@@ -9,7 +9,9 @@
 //! SessionSnapshot::posts ──PostedTurns::of──▶ facts per turn ──cut──▶ ConversationMessage::parts
 //! ```
 use super::projection::injected_place;
+use nessa_agent_domain::agent_execution::executions::MessageKind;
 use nessa_agent_domain::agent_execution::prompts::{MessageSender, UserMessage};
+use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
 use nessa_agent_ports::agent_execution::sessions::{PostRecord, SessionSnapshot};
 use nessa_projection_core::posts::{PostedTurn, TurnShows};
 use nessa_session_view::view::{
@@ -31,6 +33,8 @@ struct TurnFacts {
     /// turn that answers them.
     by_person: bool,
     wrote_at: Option<usize>,
+    /// How many of its events come before the reply it can show.
+    reply_at: usize,
     posts: Vec<PostRecord>,
 }
 
@@ -89,6 +93,14 @@ impl PostedTurns {
         for post in posts {
             if let Some(turn) = turns.get_mut(post.turn.as_str()) {
                 turn.posts.push(post.clone());
+            }
+        }
+        for record in &snapshot.invocations {
+            let Some(turn) = turns.get_mut(record.request.execution_id.as_str()) else {
+                continue;
+            };
+            if let Some(wrote_at) = turn.wrote_at {
+                turn.reply_at = reply_at(&record.events, wrote_at, !turn.posts.is_empty());
             }
         }
         Some(Self(turns))
@@ -164,16 +176,16 @@ impl PostedTurns {
             push_after(&mut parts, vec![part]);
         }
         if facts.shows(ended) == TurnShows::Reply {
-            // What it said before the person wrote does not answer them.
-            let from = facts.wrote_at.unwrap_or(0);
-            let since = message.parts.partition_point(|part| part.offset < from);
-            let since = &message.parts[since..];
-            let reply = last_words(since);
-            if reply.is_empty() && message.status == ConversationMessageStatus::Completed {
-                // Done without a word: what it did is the only answer.
+            let from = |at: usize| {
+                &message.parts[message.parts.partition_point(|part| part.offset < at)..]
+            };
+            push_after(&mut parts, last_words(from(facts.reply_at)));
+            let since = from(facts.wrote_at.unwrap_or(0));
+            if last_words(since).is_empty()
+                && message.status == ConversationMessageStatus::Completed
+            {
+                // Done without a word to them: what it did is the answer.
                 push_after(&mut parts, since.to_vec());
-            } else {
-                push_after(&mut parts, reply);
             }
         }
         if ended && message.status != ConversationMessageStatus::Completed {
@@ -190,6 +202,40 @@ impl PostedTurns {
         message.starts_at = None;
         message.retained_text = message.parts.iter().map(|part| part.text.len()).sum();
     }
+}
+
+/// The text `event` adds, and the message it belongs to.
+fn words(event: &ExecutionEvent) -> Option<(Option<&str>, &str)> {
+    match event.update() {
+        ExecutionUpdate::Message(chunk) if chunk.kind() == MessageKind::Text => {
+            Some((chunk.message_id(), chunk.as_str()))
+        }
+        _ => None,
+    }
+}
+
+/// Where the reply to what the person wrote at `wrote_at` can begin: where the
+/// text that was being written then began, so a sentence is not cut. With no
+/// words since, what the agent said before may still answer what they wrote
+/// first, unless it posted.
+fn reply_at(events: &[ExecutionEvent], wrote_at: usize, posted: bool) -> usize {
+    let since = events.get(wrote_at..).unwrap_or_default();
+    if !since
+        .iter()
+        .filter_map(words)
+        .any(|(_, text)| !text.trim().is_empty())
+    {
+        return if posted { wrote_at } else { 0 };
+    }
+    let Some((writing, _)) = since.first().and_then(words) else {
+        return wrote_at;
+    };
+    let before = events[..wrote_at]
+        .iter()
+        .rev()
+        .take_while(|event| words(event).is_some_and(|(id, _)| id == writing))
+        .count();
+    wrote_at - before
 }
 
 fn blank(pending: &mut ConversationPending) {
@@ -230,14 +276,13 @@ fn last_words(parts: &[ConversationPart]) -> Vec<ConversationPart> {
         .collect()
 }
 
-/// How many events of `execution` came before the reply it shows can begin,
-/// or `None` when it shows no reply: from its start in a conversation that
-/// shows everything, and in one that shows only posts from where the person
-/// last wrote, when no post came after.
+/// How many events of `execution` come before the reply it shows, or `None`
+/// when it shows no reply. A conversation that shows everything shows it from
+/// the start.
 pub fn reply_from(snapshot: &SessionSnapshot, execution: &str) -> Option<usize> {
     let Some(turns) = PostedTurns::of(snapshot) else {
         return Some(0);
     };
     let turn = turns.0.get(execution)?;
-    (turn.shows(true) == TurnShows::Reply).then(|| turn.wrote_at.unwrap_or(0))
+    (turn.shows(true) == TurnShows::Reply).then_some(turn.reply_at)
 }
