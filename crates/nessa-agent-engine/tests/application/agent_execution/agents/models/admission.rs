@@ -31,7 +31,6 @@ async fn admit(
                 panic!("no active target can accept native steering")
             }
         },
-        _ => panic!("this matrix covers recoverable queue/steering admissions"),
     }
 }
 async fn saved_retry(mode: SubmissionMode, narrowing: Narrowing) {

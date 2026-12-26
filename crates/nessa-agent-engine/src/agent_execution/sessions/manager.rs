@@ -1475,7 +1475,6 @@ impl SessionManager {
                 local_cancellation: None,
                 stop_asked: None,
                 local_outcome: None,
-                cancellation: None,
                 result: None,
             };
             let execution_id = record.request.execution_id.clone();

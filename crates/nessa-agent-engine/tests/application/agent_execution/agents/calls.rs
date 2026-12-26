@@ -172,50 +172,12 @@ impl Agent {
         .map_err(|_| AgentError::SubmissionUnresolved)?
     }
 
-    pub fn end_owned_lifetime(&self, actor: ActionContext) -> AgentFuture<'_, CloseOutcome> {
-        Box::pin(async move {
-            let gate = self.inner.lifecycle.owned_gate();
-            let Some(gate) = gate else {
-                return self.close_scheduled(actor, Close::Now).await;
-            };
-            let seal = gate.seal_for_host(&actor).await;
-            let cleanup = self.close_scheduled(actor, Close::Now).await;
-            let descendants = gate.join_descendants().await;
-            combine_owned_close(seal, cleanup, descendants)
-        })
-    }
-
     pub fn awaits_close(&self) -> bool {
         self.stopped() == Some(Stopped::NeedsClose)
     }
 
     pub fn attachment_cleanup_pending(&self) -> bool {
         self.inner.lifecycle.attachment_needs_cleanup()
-    }
-}
-
-fn combine_owned_close(
-    seal: Result<(), AgentError>,
-    cleanup: Result<CloseOutcome, AgentError>,
-    descendants: Result<(), AgentError>,
-) -> Result<CloseOutcome, AgentError> {
-    let mut failure = seal.err();
-    if let Err(error) = descendants {
-        failure = Some(match failure {
-            None => error,
-            Some(first) => AgentError::MultipleOperationFailures {
-                first_error: Box::new(first),
-                subsequent_error: Box::new(error),
-            },
-        });
-    }
-    match (cleanup, failure) {
-        (Ok(outcome), None) => Ok(outcome),
-        (Ok(_), Some(error)) | (Err(error), None) => Err(error),
-        (Err(error), Some(later)) => Err(AgentError::MultipleOperationFailures {
-            first_error: Box::new(error),
-            subsequent_error: Box::new(later),
-        }),
     }
 }
 

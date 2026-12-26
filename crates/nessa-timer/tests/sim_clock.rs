@@ -3,7 +3,6 @@
 use nessa_timer::clock::{
     self,
     sim::{self, Jitter, Offsets},
-    MissedTickBehavior,
 };
 use std::{
     sync::LazyLock,
@@ -81,7 +80,6 @@ async fn spec_evalworld_004_warp_ends_timeout() {
 async fn spec_evalworld_004_interval_skips_warped_ticks() {
     let _turn = ONE_AT_A_TIME.lock().await;
     let mut ticks = clock::interval(HOUR);
-    assert_eq!(ticks.missed_tick_behavior(), MissedTickBehavior::Burst);
     let first = ticks.tick().await;
     warp(HOUR * 7 / 2, Duration::ZERO);
     let second = tokio::time::timeout(SOON, ticks.tick())

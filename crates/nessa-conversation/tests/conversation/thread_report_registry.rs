@@ -662,7 +662,6 @@ fn failed_then_not_resumed(
                 Some(ActionContext::new("host", "gateway", "resume").unwrap()),
             ),
         ],
-        cancellation: None,
         provider_report: None,
         local_cancellation: None,
         stop_asked: None,

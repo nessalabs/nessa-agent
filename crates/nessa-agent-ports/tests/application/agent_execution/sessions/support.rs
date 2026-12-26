@@ -6,8 +6,8 @@ use crate::agent_execution::{
     permissions::ActionContext,
     providers::ProviderIdentity,
     sessions::{
-        InvocationRecord, InvocationSchedulingEvent, ProviderContext, QueueHistoryRecord,
-        SessionChange, SessionSnapshot, SubmissionAcknowledgement,
+        queued_turn, InvocationRecord, InvocationSchedulingEvent, ProviderContext,
+        QueueHistoryRecord, SessionChange, SessionSnapshot, SubmissionAcknowledgement,
     },
 };
 use nessa_agent_domain::agent_execution::{
@@ -63,12 +63,12 @@ pub(super) fn turn(id: &str, message: UserMessage, tools: Vec<ToolCallUpdate>) -
         id.clone(),
         ExecutionUpdate::Finished(ExecutionOutcome::Completed),
     ));
-    InvocationRecord {
+    queued_turn::settled(InvocationRecord {
         decline: None,
         cancellation_delivery: None,
         resumed_from: None,
         target_event_offset: None,
-        submission: SubmissionMode::Immediate,
+        submission: SubmissionMode::Queued,
         request: ExecutionRequest {
             execution_id: id,
             user_message: message,
@@ -87,9 +87,8 @@ pub(super) fn turn(id: &str, message: UserMessage, tools: Vec<ToolCallUpdate>) -
         local_cancellation: None,
         stop_asked: None,
         local_outcome: Some(ExecutionOutcome::Completed),
-        cancellation: None,
         result: Some(Ok(ExecutionOutcome::Completed)),
-    }
+    })
 }
 pub(super) fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
     SessionSnapshot {
@@ -101,8 +100,8 @@ pub(super) fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
             ExecutionSessionId::new("provider").unwrap(),
             0,
         ),
+        queue_history: queued_turn::queue_history(&invocations),
         invocations,
-        queue_history: Vec::new(),
         lease: None,
         handoffs: Vec::new(),
         plan: None,
@@ -124,7 +123,10 @@ pub(super) fn record_log(snapshot: &SessionSnapshot) -> Vec<SessionChange> {
         input.events.clear();
         input.result = None;
         input.local_outcome = None;
+        let input = queued_turn::waiting(input);
+        let dispatch = queued_turn::dispatch(&input);
         changes.push(SessionChange::InputAccepted(Box::new(input)));
+        changes.extend(dispatch);
         changes.extend(
             record
                 .events
@@ -138,6 +140,7 @@ pub(super) fn record_log(snapshot: &SessionSnapshot) -> Vec<SessionChange> {
             after: record.result.clone().unwrap(),
             local_outcome: record.local_outcome,
         });
+        changes.push(queued_turn::settle(record));
     }
     changes
 }

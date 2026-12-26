@@ -71,26 +71,6 @@ pub trait SpanExporter: Send + Sync {
     fn export(&self, span: &GenAiSpan);
 }
 
-/// Sends each span to every exporter, in order.
-pub struct ExporterList {
-    exporters: Vec<Arc<dyn SpanExporter>>,
-}
-
-impl ExporterList {
-    /// Fan out to `exporters`. An empty list drops every span.
-    pub fn new(exporters: Vec<Arc<dyn SpanExporter>>) -> Self {
-        Self { exporters }
-    }
-}
-
-impl SpanExporter for ExporterList {
-    fn export(&self, span: &GenAiSpan) {
-        for exporter in &self.exporters {
-            let _ = catch_unwind(AssertUnwindSafe(|| exporter.export(span)));
-        }
-    }
-}
-
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct NoteKey {
     conversation_id: String,

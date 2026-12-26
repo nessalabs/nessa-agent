@@ -12,6 +12,7 @@ use crate::agent_execution::{
     executions::{ExecutionEvent, ExecutionUpdate},
     permissions::ActionContext,
     sessions::{
+        queued_turn,
         records::{continuation::Continuation, fold_changes},
         validation, InvocationSchedulingEvent, ProviderContext, SessionChange, SessionSnapshot,
         SteeringFailure,
@@ -121,16 +122,20 @@ fn a_steering_offset_is_bounded_by_the_target_history_each_path_holds() {
 }
 
 /// A saved steering position is provider correlation evidence, read through
-/// `SteeringPosition`: a message steered natively into a turn that has no
-/// other provider evidence (an immediate turn still in flight) needs a
-/// recorded provider context, on restoration and on replay alike.
+/// `SteeringPosition`: a message steered natively into a turn needs a
+/// recorded provider context, on restoration and on replay alike. The
+/// position alone asks for it: the restored target was never dispatched, so
+/// there is no other provider evidence. Replay already needs one to dispatch
+/// the target.
 #[test]
 fn a_saved_steering_position_needs_a_recorded_provider_context() {
     let mut running = turn(DRAWN, text(), Vec::new());
     running.events.clear();
     running.result = None;
     running.local_outcome = None;
-    let mut steered = running.clone();
+    let waiting = queued_turn::waiting(running);
+    let running = queued_turn::dispatched(waiting.clone());
+    let mut steered = waiting.clone();
     steered.request.execution_id = ExecutionId::new(STEERED).unwrap();
     steered.submission = SubmissionMode::Steering;
     steered.target_event_offset = Some(0);
@@ -144,26 +149,23 @@ fn a_saved_steering_position_needs_a_recorded_provider_context() {
         steering_failure: None,
         at_ms: None,
     }];
-    let mut restored = snapshot(vec![running, steered]);
+    let mut restored = snapshot(vec![running, steered.clone()]);
     let judged = |restored: &SessionSnapshot| {
         let mut replayed = vec![SessionChange::Opened {
             id: restored.id.clone(),
             provider: restored.provider.clone(),
             context: restored.provider_context.clone(),
         }];
-        replayed.extend(
-            restored
-                .invocations
-                .iter()
-                .cloned()
-                .map(|record| SessionChange::InputAccepted(Box::new(record))),
-        );
+        replayed.push(SessionChange::InputAccepted(Box::new(waiting.clone())));
+        replayed.extend(queued_turn::dispatch(&waiting));
+        replayed.push(SessionChange::InputAccepted(Box::new(steered.clone())));
         (
             validation::validate(restored),
             fold_changes(None, &replayed).map(drop),
         )
     };
     assert_eq!(judged(&restored), (Ok(()), Ok(())), "recorded context");
+    restored = snapshot(vec![waiting.clone(), steered.clone()]);
     restored.provider_context = ProviderContext::Absent;
     let refused = Err(StorageError::Corrupt(
         "provider evidence requires a recorded provider context".into(),

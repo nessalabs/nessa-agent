@@ -35,15 +35,20 @@ mod tests {
         decode::preflight_semantic_batch,
         semantic::{decode_batch, encode_batch},
     };
-    use nessa_agent_ports::agent_execution::{
-        agents::AgentError,
-        sessions::{records::fold_changes, SessionChange},
+    use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+    use nessa_agent_ports::agent_execution::sessions::{
+        queued_turn, records::fold_changes, SessionChange,
     };
 
     fn completed_history() -> nessa_agent_ports::agent_execution::sessions::SessionSnapshot {
         let mut snapshot = history_fixture(2);
+        snapshot.invocations = (snapshot.invocations.into_iter())
+            .map(queued_turn::settled)
+            .collect();
+        snapshot.queue_history = queued_turn::queue_history(&snapshot.invocations);
         for invocation in &mut snapshot.invocations {
-            invocation.result = Some(Err(AgentError::InvalidInput("fixture refusal".into())));
+            invocation.local_outcome = Some(ExecutionOutcome::Completed);
+            invocation.result = Some(Ok(ExecutionOutcome::Completed));
         }
         snapshot.provider_context =
             ProviderContext::recorded_after(ExecutionSessionId::new("earlier-context").unwrap(), 0);

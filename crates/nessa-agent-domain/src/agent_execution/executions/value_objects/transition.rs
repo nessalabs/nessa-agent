@@ -149,8 +149,7 @@ impl SchedulingTransition {
     /// Each transition has already validated its edge, cause, and initiator.
     /// `history` must begin at admission and keep the same invocation kind and
     /// attempted steering target throughout. Every prior stage must equal the
-    /// preceding transition's resulting stage. Empty history is valid for an
-    /// invocation that has no scheduling evidence, such as immediate execution.
+    /// preceding transition's resulting stage. Empty history is valid.
     /// The owning application separately retains invocation identity and actors.
     ///
     /// # Errors

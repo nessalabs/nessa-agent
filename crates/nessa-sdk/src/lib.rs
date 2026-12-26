@@ -398,6 +398,13 @@ pub mod mcp {
 /// For a host: what a session's saved records say, and the stores that keep them.
 #[cfg(feature = "sessions")]
 pub mod session_storage {
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub mod queued_turn {
+        pub use nessa_agent_ports::agent_execution::sessions::queued_turn::{
+            dispatch, dispatched, waiting,
+        };
+    }
     pub use nessa_session_records::{
         physical_record_schema, CommittedChanges, OpenRecordStream, RecordReadStatus,
         RecordStreamFuture, RecordStreamIdentity, RecordStreams, TranscriptCheckpoint,

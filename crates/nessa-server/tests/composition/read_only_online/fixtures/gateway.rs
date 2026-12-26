@@ -24,6 +24,7 @@ use nessa_conversation_stores::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
     NessaRecordReadSource, NessaRecordWatches,
 };
+use nessa_sdk::session_storage::queued_turn;
 
 use nessa_auth::application::ports::Clock;
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
@@ -1090,12 +1091,12 @@ fn stored_phone_file(owner: &str) -> SessionChange {
         "native-report.pdf".into(),
     )
     .unwrap();
-    SessionChange::InputAccepted(Box::new(InvocationRecord {
+    SessionChange::InputAccepted(Box::new(queued_turn::waiting(InvocationRecord {
         target_event_offset: None,
         resumed_from: None,
         decline: None,
         cancellation_delivery: None,
-        submission: SubmissionMode::Immediate,
+        submission: SubmissionMode::Queued,
         request: ExecutionRequest {
             execution_id: ExecutionId::new("phone-file").unwrap(),
             user_message: UserMessage::new(None, vec![], vec![], vec![reference]).unwrap(),
@@ -1110,11 +1111,10 @@ fn stored_phone_file(owner: &str) -> SessionChange {
         acknowledgement: SubmissionAcknowledgement::Pending,
         events: vec![],
         scheduling: vec![],
-        cancellation: None,
         provider_report: None,
         local_cancellation: None,
         stop_asked: None,
         local_outcome: None,
         result: None,
-    }))
+    })))
 }

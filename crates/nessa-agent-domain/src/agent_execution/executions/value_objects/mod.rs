@@ -4,7 +4,7 @@
 //! application event --> ExecutionId + MessageChunk / ExecutionOutcome
 //! MessageChunk --> MessageKind + optional MessageId + immutable text
 //! scheduling evidence --> SchedulingTransition --> validated stage/cause/initiator
-//! undispatched immediate close --> InvocationCancellation --> cause/initiator
+//! local stop --> InvocationCancellation --> cause/initiator
 //! host admission --> Initiation --> owner or share grant + tool checking
 //! ordered transitions --> validate_history --> continuous stages + stable kind/target
 //! cut-off turn id --> Resumption --> derived successor id (at most three)

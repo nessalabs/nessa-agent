@@ -4,7 +4,7 @@
 use super::super::test_support::{record_log, snapshot};
 use super::*;
 use crate::agent_execution::sessions::{
-    records::continuation::Continuation, retained, InvocationRecord, SessionChange,
+    queued_turn, records::continuation::Continuation, retained, InvocationRecord, SessionChange,
 };
 use nessa_agent_domain::agent_execution::executions::GrantInitiator;
 
@@ -524,7 +524,7 @@ fn the_fold_retires_and_assigns_only_pending_notes_and_undoes_a_failed_unit() {
         record.events.clear();
         record.result = None;
         record.local_outcome = None;
-        SessionChange::InputAccepted(Box::new(record))
+        SessionChange::InputAccepted(Box::new(queued_turn::waiting(record)))
     };
     // A retirement the note cannot have: expired inside its lifetime, or
     // permission lost on the owner's note.

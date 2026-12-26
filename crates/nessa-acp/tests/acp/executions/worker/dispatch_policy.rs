@@ -7,6 +7,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::SessionId,
     tools::ToolCallUpdate,
 };
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_agent_ports::agent_execution::traces::{ContentCapture, LocalTraceStore, TraceRecorder};
 use nessa_agent_ports::agent_execution::{
     agents::ProviderDiagnostic,
@@ -57,12 +58,12 @@ async fn worker_projection_after_reload(
             ExecutionSessionId::new("context").unwrap(),
             0,
         ),
-        invocations: vec![InvocationRecord {
+        invocations: vec![queued_turn::dispatched(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
             target_event_offset: None,
-            submission: SubmissionMode::Immediate,
+            submission: SubmissionMode::Queued,
             request: request(),
             actor: ActionContext::new("user", "test", "invoke").unwrap(),
             initiation: Initiation::owner(),
@@ -72,13 +73,12 @@ async fn worker_projection_after_reload(
             acknowledgement: SubmissionAcknowledgement::Acknowledged,
             events: Vec::new(),
             scheduling: Vec::new(),
-            cancellation: None,
             provider_report: Some(report.clone()),
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
             result: Some(report.clone().into_result()),
-        }],
+        })],
         lease: None,
         handoffs: Vec::new(),
         plan: None,
@@ -90,18 +90,22 @@ async fn worker_projection_after_reload(
     let storage = InMemoryStorage::new();
     let lease = storage.open(session_id.clone()).await.unwrap();
     let record = &snapshot.invocations[0];
-    let mut admitted = record.clone();
+    let mut admitted = queued_turn::waiting(record.clone());
     admitted.acknowledgement = SubmissionAcknowledgement::Pending;
     admitted.provider_report = None;
     admitted.local_cancellation = None;
     admitted.result = None;
-    let changes = vec![
+    let dispatch = queued_turn::dispatch(&admitted);
+    let mut changes = vec![
         SessionChange::Opened {
             id: snapshot.id.clone(),
             provider: snapshot.provider.clone(),
             context: snapshot.provider_context.clone(),
         },
         SessionChange::InputAccepted(Box::new(admitted)),
+    ];
+    changes.extend(dispatch);
+    changes.extend([
         SessionChange::ReceiptUpdated {
             execution_id: record.request.execution_id.clone(),
             before: SubmissionAcknowledgement::Pending,
@@ -118,7 +122,7 @@ async fn worker_projection_after_reload(
             after: record.result.clone().unwrap(),
             local_outcome: record.local_outcome,
         },
-    ];
+    ]);
     lease
         .save_changes(
             lease.load().await.unwrap().binding().clone(),

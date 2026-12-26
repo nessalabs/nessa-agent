@@ -190,7 +190,6 @@ pub trait LiveRoom: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_execution::{agents::AgentError, permissions::ActionContext};
     use nessa_agent_domain::agent_execution::subagents::HostActor;
     use std::sync::{atomic::AtomicBool, Arc, Mutex};
     struct NoInspection;
@@ -205,13 +204,7 @@ mod tests {
         fn seal_for_disposal(&self) {
             panic!("Debug must not operate a gate")
         }
-        async fn seal_for_host(&self, _: &ActionContext) -> Result<(), AgentError> {
-            panic!("unexpected")
-        }
         async fn note_attachment(&self, _: bool, _: bool) {
-            panic!("unexpected")
-        }
-        async fn join_descendants(&self) -> Result<(), AgentError> {
             panic!("unexpected")
         }
     }

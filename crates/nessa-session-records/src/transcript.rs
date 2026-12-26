@@ -1131,6 +1131,7 @@ mod tests {
         sessions::{ExecutionSession, ExecutionSessionId, SessionId},
         tools::{ToolCallId, ToolCallUpdate, ToolObservation},
     };
+    use nessa_agent_ports::agent_execution::sessions::queued_turn;
     use nessa_agent_ports::agent_execution::{
         agents::AgentError,
         executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate, SubmissionMode},
@@ -1276,7 +1277,7 @@ mod tests {
     }
 
     fn accepted_input(name: &str) -> SessionChange {
-        SessionChange::InputAccepted(Box::new(InvocationRecord {
+        SessionChange::InputAccepted(Box::new(queued_turn::waiting(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
@@ -1286,7 +1287,7 @@ mod tests {
                 estimated_input_tokens: 1,
                 reserved_output_tokens: 1,
             },
-            submission: SubmissionMode::Immediate,
+            submission: SubmissionMode::Queued,
             target_event_offset: None,
             actor: ActionContext::new("user", "surface", "request").unwrap(),
             initiation: Initiation::owner(),
@@ -1296,13 +1297,27 @@ mod tests {
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: Vec::new(),
             scheduling: Vec::new(),
-            cancellation: None,
             local_cancellation: None,
             stop_asked: None,
             provider_report: None,
             result: None,
             local_outcome: None,
-        }))
+        })))
+    }
+
+    /// The input `name` and its dispatch.
+    fn running_input(name: &str) -> Vec<SessionChange> {
+        let input = accepted_input(name);
+        let SessionChange::InputAccepted(record) = &input else {
+            unreachable!()
+        };
+        let dispatch = queued_turn::dispatch(record);
+        [input].into_iter().chain(dispatch).collect()
+    }
+
+    fn save_running_input(name: &str, base: u64, generation: u64) -> Vec<NewEvent> {
+        let payload = snapshot::encode_semantic_batch(&running_input(name)).unwrap();
+        save_payload_frames(&payload, base, generation)
     }
 
     #[test]
@@ -1470,12 +1485,8 @@ mod tests {
         *context = ProviderContext::recorded_after(ExecutionSessionId::new("remote").unwrap(), 0);
         fold.apply(&records(&scope, 1, &save_frames(open, 0, 0)))
             .unwrap();
-        fold.apply(&records(
-            &scope,
-            3,
-            &save_frames(accepted_input("output"), 2, 1),
-        ))
-        .unwrap();
+        fold.apply(&records(&scope, 3, &save_running_input("output", 2, 1)))
+            .unwrap();
         let message = |bytes| {
             SessionChange::ProviderObservation(ExecutionEvent::new(
                 ExecutionId::new("output").unwrap(),
@@ -1648,12 +1659,8 @@ mod tests {
         *context = ProviderContext::recorded_after(ExecutionSessionId::new("remote").unwrap(), 0);
         fold.apply(&records(&scope, 1, &save_frames(open, 0, 0)))
             .unwrap();
-        fold.apply(&records(
-            &scope,
-            3,
-            &save_frames(accepted_input("output"), 2, 1),
-        ))
-        .unwrap();
+        fold.apply(&records(&scope, 3, &save_running_input("output", 2, 1)))
+            .unwrap();
         let earlier = review("earlier");
         let later = review("later");
         let close_earlier = cancelled(&earlier);
@@ -1710,12 +1717,12 @@ mod tests {
         fold.apply(&records(&scope, 1, &save_frames(opened(), 0, 0)))
             .unwrap();
         let execution_id = ExecutionId::new("execution").unwrap();
-        let input = InvocationRecord {
+        let input = queued_turn::waiting(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
             target_event_offset: None,
-            submission: SubmissionMode::Immediate,
+            submission: SubmissionMode::Queued,
             request: ExecutionRequest {
                 execution_id: execution_id.clone(),
                 user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
@@ -1730,13 +1737,12 @@ mod tests {
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: Vec::new(),
             scheduling: Vec::new(),
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
             result: None,
-        };
+        });
         fold.apply(&records(
             &scope,
             3,
@@ -2491,6 +2497,8 @@ mod tests {
         let mut person = snapshot::checkpoint::history_fixture(2);
         person.provider_context =
             ProviderContext::recorded_after(ExecutionSessionId::new("provider").unwrap(), 0);
+        person.invocations[0] = queued_turn::settled(person.invocations[0].clone());
+        person.queue_history = queued_turn::queue_history(&person.invocations);
         let drawing = &mut person.invocations[0];
         drawing.events = [
             ExecutionUpdate::Tool(
@@ -2531,7 +2539,7 @@ mod tests {
                 .sum::<usize>();
         // The fold holds the published snapshot beside the committed one, and
         // counts each.
-        assert_eq!(bytes(written) - bytes(person), 2 * expected);
+        assert_eq!(bytes(written) - bytes(person.clone()), 2 * expected);
     }
 
     #[test]
@@ -2829,12 +2837,8 @@ mod tests {
         *context = ProviderContext::recorded_after(ExecutionSessionId::new("remote").unwrap(), 0);
         fold.apply(&records(&scope, 1, &save_frames(open, 0, 0)))
             .unwrap();
-        fold.apply(&records(
-            &scope,
-            3,
-            &save_frames(accepted_input("output"), 2, 1),
-        ))
-        .unwrap();
+        fold.apply(&records(&scope, 3, &save_running_input("output", 2, 1)))
+            .unwrap();
         let message = |bytes| {
             SessionChange::ProviderObservation(ExecutionEvent::new(
                 ExecutionId::new("output").unwrap(),
@@ -2910,12 +2914,8 @@ mod tests {
         *context = ProviderContext::recorded_after(ExecutionSessionId::new("remote").unwrap(), 0);
         fold.apply(&records(&scope, 1, &save_frames(open, 0, 0)))
             .unwrap();
-        fold.apply(&records(
-            &scope,
-            3,
-            &save_frames(accepted_input("output"), 2, 1),
-        ))
-        .unwrap();
+        fold.apply(&records(&scope, 3, &save_running_input("output", 2, 1)))
+            .unwrap();
         let tool = |name: String| {
             SessionChange::ProviderObservation(ExecutionEvent::new(
                 ExecutionId::new("output").unwrap(),
@@ -2972,22 +2972,7 @@ mod tests {
         let mut inputs = Vec::new();
         for index in 0..32 {
             let name = format!("queued-{index}");
-            let mut change = accepted_input(&name);
-            let SessionChange::InputAccepted(record) = &mut change else {
-                unreachable!()
-            };
-            record.submission = SubmissionMode::Queued;
-            record.scheduling.push(InvocationSchedulingEvent {
-                stage: InvocationStage::Queued,
-                kind: InvocationKind::Queued,
-                cause: SchedulingCause::Submitted,
-                before: None,
-                target: None,
-                actor: Some(record.actor.clone()),
-                steering_failure: None,
-                at_ms: None,
-            });
-            inputs.push(change);
+            inputs.push(accepted_input(&name));
         }
         let prefix = group_suffix(&fold, inputs, 1, true);
         fold.apply(&prefix).unwrap();
@@ -3044,13 +3029,12 @@ mod tests {
                 if existing {
                     let original = group_suffix(
                         &fold,
-                        [
-                            accepted_input("output"),
+                        running_input("output").into_iter().chain([
                             SessionChange::ProviderObservation(ExecutionEvent::new(
                                 ExecutionId::new("output").unwrap(),
                                 ExecutionUpdate::Message(MessageChunk::text("x".repeat(4096))),
                             )),
-                        ],
+                        ]),
                         1,
                         true,
                     );
@@ -3071,7 +3055,7 @@ mod tests {
                 let published = Arc::new(fold.snapshot().unwrap().clone());
                 let mut changes = Vec::new();
                 if !existing {
-                    changes.push(accepted_input("output"));
+                    changes.extend(running_input("output"));
                 }
                 for index in 0..count {
                     let update = if tools {
@@ -3181,24 +3165,11 @@ mod tests {
             .unwrap();
         let mut inputs = Vec::new();
         for name in ["queued", "cancel", "report", "settle", "local-report"] {
-            let mut input = accepted_input(name);
             if name == "queued" {
-                let SessionChange::InputAccepted(record) = &mut input else {
-                    unreachable!()
-                };
-                record.submission = SubmissionMode::Queued;
-                record.scheduling.push(InvocationSchedulingEvent {
-                    stage: InvocationStage::Queued,
-                    kind: InvocationKind::Queued,
-                    cause: SchedulingCause::Submitted,
-                    before: None,
-                    target: None,
-                    actor: Some(record.actor.clone()),
-                    steering_failure: None,
-                    at_ms: None,
-                });
+                inputs.push(accepted_input(name));
+            } else {
+                inputs.extend(running_input(name));
             }
-            inputs.push(input);
         }
         let initial = group_suffix(&fold, inputs, 1, true);
         fold.apply(&initial).unwrap();
@@ -3225,13 +3196,6 @@ mod tests {
                     actor: Some(actor.clone()),
                     steering_failure: None,
                     at_ms: None,
-                },
-            },
-            SessionChange::StopDecision {
-                execution_id: ExecutionId::new("cancel").unwrap(),
-                event: InvocationCancellationEvent {
-                    cause: SchedulingCause::SessionClosed,
-                    actor: Some(actor.clone()),
                 },
             },
             SessionChange::StopAsked {
@@ -4120,7 +4084,7 @@ mod tests {
         let mut fold = TranscriptFold::new(scope.clone()).unwrap();
         fold.apply(&records(&scope, 1, &save_frames(open_recorded(), 0, 0)))
             .unwrap();
-        let input = one_unit(&fold, &[accepted_input("output")], 1);
+        let input = one_unit(&fold, &running_input("output"), 1);
         fold.apply(&input).unwrap();
         let (requested, cancelled) = permission_cancellation("review");
         let abandoned = one_unit(
@@ -4177,7 +4141,7 @@ mod tests {
                 before: ProviderContext::Absent,
                 after: earlier.clone(),
             }],
-            vec![accepted_input("output")],
+            running_input("output"),
         ]
         .into_iter()
         .enumerate()
@@ -4402,7 +4366,7 @@ mod tests {
         assert_eq!(fold.unreadable().len(), 1);
         fold.apply(&one_unit(
             &fold,
-            &[accepted_input("kept"), text_observation("kept")],
+            &[running_input("kept"), vec![text_observation("kept")]].concat(),
             2,
         ))
         .unwrap();
@@ -4418,10 +4382,11 @@ mod tests {
         fold.apply(&one_unit(
             &fold,
             &[
-                open_recorded(),
-                accepted_input("kept"),
-                text_observation("kept"),
-            ],
+                vec![open_recorded()],
+                running_input("kept"),
+                vec![text_observation("kept")],
+            ]
+            .concat(),
             0,
         ))
         .unwrap();
@@ -4482,7 +4447,7 @@ mod tests {
     fn drawn_save(shape: usize, seed: &mut u64, fold: &TranscriptFold, at: u64) -> Vec<Record> {
         let state = fold.snapshot().expect("an opened session");
         let turn = format!("turn-{at}");
-        let accepted = accepted_input(&turn);
+        let accepted = running_input(&turn);
         let long = |seed: &mut u64| {
             let length = MAX_PIECE_BYTES + draw(seed, 1024) as usize;
             SessionChange::ProviderObservation(ExecutionEvent::new(
@@ -4494,7 +4459,7 @@ mod tests {
         match shape {
             0 => {
                 let queued = accepted_input(&format!("queued-{at}"));
-                let units = [&[accepted][..], &[text_observation(&turn)], &[queued]];
+                let units = [&accepted[..], &[text_observation(&turn)], &[queued]];
                 facts(
                     fold,
                     at,
@@ -4503,9 +4468,9 @@ mod tests {
             }
             1 => {
                 let more = [text_observation(&turn)];
-                facts(fold, at, &[Some(&[accepted]), None, Some(&more), None])
+                facts(fold, at, &[Some(&accepted), None, Some(&more), None])
             }
-            2 => one_unit(fold, &[accepted, long(seed)], at),
+            2 => one_unit(fold, &[accepted, vec![long(seed)]].concat(), at),
             3 => {
                 let count = state.invocations.len() as u64;
                 let name = (count > 0).then(|| {
@@ -4520,7 +4485,7 @@ mod tests {
                     before: state.provider_context.clone(),
                     after: ProviderContext::recorded_after(after, 0),
                 };
-                one_unit(fold, &[moved, accepted], at)
+                one_unit(fold, &[vec![moved], accepted].concat(), at)
             }
             5 => {
                 let after = format!("workspace-{at}");
@@ -4535,16 +4500,22 @@ mod tests {
                 start,
                 &framed_save(b"{", fold.applied(), at, start),
             ),
-            7 => one_unit(fold, &[accepted, text_observation("nobody")], at),
+            7 => one_unit(
+                fold,
+                &[accepted, vec![text_observation("nobody")]].concat(),
+                at,
+            ),
             8 => one_unit(fold, &[contradictory_open()], at),
-            9 => with_foreign_tail(one_unit(fold, &[accepted], at)),
+            9 => with_foreign_tail(one_unit(fold, &accepted, at)),
             10 => {
-                let mut save = one_unit(fold, &[accepted], at);
+                let mut save = one_unit(fold, &accepted, at);
                 save[0].payload = vec![0xff];
                 save
             }
             _ => {
-                let payload = snapshot::encode_semantic_batch(&[accepted, long(seed)]).unwrap();
+                let payload =
+                    snapshot::encode_semantic_batch(&[accepted, vec![long(seed)]].concat())
+                        .unwrap();
                 let cut = framed_save(&payload, fold.applied(), at, start);
                 let abort = stream_fact::test_abort_event(&cut[0], start + 1);
                 let again = framed_save(&payload, fold.applied(), at, start + 3);

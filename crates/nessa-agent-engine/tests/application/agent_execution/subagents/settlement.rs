@@ -577,8 +577,8 @@ impl OwnershipAudit for ParentCompletionAudit {
     }
 }
 
-async fn cascaded_owner_case(gate_only: bool) {
-    use nessa_agent_engine::agent_execution::agents::AgentError;
+#[tokio::test]
+async fn cascaded_child_close_retries_first_owner_completion_without_physical_replay() {
     let mut world = World::new(2);
     let audit = Arc::new(ParentCompletionAudit {
         root: Mutex::new(None),
@@ -612,7 +612,6 @@ async fn cascaded_owner_case(gate_only: bool) {
     .unwrap()
     .child;
     let child_resources = world.factory.children.lock().unwrap()[0].clone();
-    let gate = world.factory.last_gate.lock().unwrap().clone().unwrap();
     let failure = OwnershipFailure::Audit(PortFailure::Rejected);
     assert_eq!(bounded(world.close(&root)).await, Err(failure.clone()));
     let saved = bounded(world.store.read()).await.unwrap();
@@ -623,16 +622,6 @@ async fn cascaded_owner_case(gate_only: bool) {
     assert_eq!(graph.lifetime_state(&child), Some(LifetimeState::Closing));
     assert_eq!(root_resources.closes.load(Ordering::SeqCst), 1);
     assert_eq!(child_resources.closes.load(Ordering::SeqCst), 1);
-    if gate_only {
-        assert_eq!(
-            bounded(gate.join_descendants()).await,
-            Err(AgentError::InvalidInput(failure.to_string())),
-            "cascaded gate reads its first owner's failed generation"
-        );
-        assert_eq!(bounded(world.store.read()).await.unwrap(), saved);
-        assert_eq!(audit.rejections.load(Ordering::SeqCst), 1);
-        return;
-    }
     assert_eq!(
         bounded(close_with(
             &world.coordinator,
@@ -679,16 +668,6 @@ async fn cascaded_owner_case(gate_only: bool) {
     assert!(completions.iter().all(|record| *record == completions[0]));
 }
 
-#[tokio::test]
-async fn cascaded_child_gate_joins_first_owner_failed_generation() {
-    cascaded_owner_case(true).await;
-}
-
-#[tokio::test]
-async fn cascaded_child_close_retries_first_owner_completion_without_physical_replay() {
-    cascaded_owner_case(false).await;
-}
-
 struct ParentPhysicalWitness {
     closes: AtomicUsize,
     started: Notify,
@@ -705,7 +684,6 @@ impl ChildResources for ParentPhysicalWitness {
 
 #[tokio::test]
 async fn cascaded_child_external_close_does_not_skip_first_owner_physical_cleanup() {
-    use nessa_agent_engine::agent_execution::permissions::ActionContext;
     let mut world = World::new(2);
     let audit = Arc::new(ParentCompletionAudit {
         root: Mutex::new(None),
@@ -738,7 +716,6 @@ async fn cascaded_child_external_close_does_not_skip_first_owner_physical_cleanu
     .unwrap()
     .child;
     let child_resources = world.factory.children.lock().unwrap()[0].clone();
-    let child_gate = world.factory.last_gate.lock().unwrap().clone().unwrap();
     let intent = Arc::new(ObservationGate {
         entered: Notify::new(),
         release: Notify::new(),
@@ -749,12 +726,7 @@ async fn cascaded_child_external_close_does_not_skip_first_owner_physical_cleanu
     bounded(intent.entered.notified()).await;
     assert_eq!(root_resources.closes.load(Ordering::SeqCst), 0);
     assert_eq!(child_resources.closes.load(Ordering::SeqCst), 0);
-    bounded(
-        child_gate
-            .seal_for_host(&ActionContext::new("owner", "desktop", "external-child").unwrap()),
-    )
-    .await
-    .unwrap();
+    let child_close = external_close(&world.coordinator, &child, "external-child");
     intent.release.notify_one();
     let started =
         tokio::time::timeout(Duration::from_secs(2), root_resources.started.notified()).await;
@@ -768,6 +740,7 @@ async fn cascaded_child_external_close_does_not_skip_first_owner_physical_cleanu
         "actual first-owner physical close signals progress"
     );
     assert_eq!(bounded(parent_close).await, Ok(()));
+    assert_eq!(bounded(child_close).await, Ok(()));
     assert_eq!(child_resources.closes.load(Ordering::SeqCst), 1);
     let restored = OwnershipGraph::restore(bounded(world.store.read()).await.unwrap());
     assert!(restored.refusal().is_none());

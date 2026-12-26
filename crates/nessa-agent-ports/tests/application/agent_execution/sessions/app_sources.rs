@@ -10,7 +10,7 @@ use super::super::test_support::{
 use super::*;
 use crate::agent_execution::executions::ExecutionEvent;
 use crate::agent_execution::sessions::{
-    records::fold_changes, validation, SessionChange, StorageError,
+    queued_turn, records::fold_changes, validation, SessionChange, StorageError,
 };
 use nessa_agent_domain::agent_execution::tools::ToolCallUpdate;
 
@@ -345,25 +345,26 @@ fn a9_a_replayed_tool_call_rolled_back_with_its_unit_draws_no_app() {
     use crate::agent_execution::sessions::records::continuation::Continuation;
     let drawing = drawing_turn();
     let log = record_log(&snapshot(vec![drawing.clone()]));
-    // Opened and the drawing turn's input; then its observations, which a
-    // unit that fails afterwards takes back with it.
-    let (opening, observed) = log.split_at(2);
+    // Opened, the drawing turn's input and its dispatch; then its observations,
+    // which a unit that fails afterwards takes back with it.
+    let (opening, observed) = log.split_at(5);
+    let observed = &observed[..observed.len() - 3];
     let message = |id: &str| {
         let mut record = turn(id, from(drawn()), Vec::new());
         record.events.clear();
         record.result = None;
         record.local_outcome = None;
-        SessionChange::InputAccepted(Box::new(record))
+        SessionChange::InputAccepted(Box::new(queued_turn::waiting(record)))
     };
     let mut continuation = Continuation::empty();
     continuation.apply_unit(opening).unwrap();
-    let mut failing = observed[..observed.len() - 2].to_vec();
+    let mut failing = observed.to_vec();
     failing.push(SessionChange::InputAccepted(Box::new({
         let mut again = drawing.clone();
         again.events.clear();
         again.result = None;
         again.local_outcome = None;
-        again
+        queued_turn::waiting(again)
     })));
     assert!(continuation.apply_unit(&failing).is_err());
     assert_eq!(
@@ -371,9 +372,7 @@ fn a9_a_replayed_tool_call_rolled_back_with_its_unit_draws_no_app() {
         Err(StorageError::Corrupt(UnknownApp::NoMcpToolCall.to_string()))
     );
     // Applied for good, the same observations draw it.
-    continuation
-        .apply_unit(&observed[..observed.len() - 2])
-        .unwrap();
+    continuation.apply_unit(observed).unwrap();
     assert_eq!(continuation.apply_unit(&[message("turn-2")]), Ok(()));
 }
 

@@ -346,7 +346,6 @@ fn steering_stage(stage: SteeringAuditStage) -> &'static str {
 }
 pub(super) fn submission_mode(mode: SubmissionMode) -> &'static str {
     match mode {
-        SubmissionMode::Immediate => "immediate",
         SubmissionMode::Queued => "queued",
         SubmissionMode::BoundarySteering => "boundary_steering",
         SubmissionMode::Steering => "steering",

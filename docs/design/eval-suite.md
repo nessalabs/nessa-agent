@@ -684,10 +684,9 @@ file, and each reader ignores keys it does not own. A check sets jitter with
 **One set of clock types.** `nessa_timer::clock` has the same types in every
 build: `Sleep`, `Timeout`, `Interval` and `Elapsed` are nessa-timer's own,
 with the methods callers use (`reset`, `deadline`, `is_elapsed`, `tick`,
-`poll_tick`, `period`, `reset`, `missed_tick_behavior`,
-`set_missed_tick_behavior`). Only what happens inside them changes under
-`sim-clock`, so code that names tokio's types beside them fails in the normal
-build, not only in the nightly one. `TokioTimer` measures with `clock::now()`
+`poll_tick`, `period`, `reset`, `set_missed_tick_behavior`). Only
+what happens inside them changes under `sim-clock`, so code that names tokio's
+types beside them fails in the normal build, not only in the nightly one. `TokioTimer` measures with `clock::now()`
 on both ends, so it follows warps.
 
 **Sim clock.** Under `sim-clock`, `now()` is tokio's clock plus the monotonic

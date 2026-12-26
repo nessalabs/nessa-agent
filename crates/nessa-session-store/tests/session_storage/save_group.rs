@@ -37,7 +37,10 @@ fn rows(root: &Path) -> i64 {
         .query_row("SELECT COUNT(*) FROM event_records", [], |row| row.get(0))
         .unwrap()
 }
-async fn emitted_records(storage: &RecordStorage, id: &SessionId) -> (Scope, Vec<Record>) {
+pub(super) async fn emitted_records(
+    storage: &RecordStorage,
+    id: &SessionId,
+) -> (Scope, Vec<Record>) {
     let source = storage
         .record_source(id, Id::new("origin").unwrap())
         .await

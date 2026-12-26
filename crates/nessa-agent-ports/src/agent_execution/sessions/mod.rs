@@ -93,6 +93,9 @@ pub mod notes;
 pub mod plans;
 #[doc(hidden)]
 pub mod posts;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod queued_turn;
 #[doc(hidden)]
 pub mod turn_outcomes;
 pub use committed_changes::{ChangeWatchError, ChangeWatchState, CommittedChangeWatch};

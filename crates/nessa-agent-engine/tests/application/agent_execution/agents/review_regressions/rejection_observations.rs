@@ -220,7 +220,7 @@ async fn same_poll_observation_and_rejection_are_drained_before_next_dispatch() 
                                 .wait()
                                 .await
                         }
-                        SubmissionMode::Immediate | SubmissionMode::Steering => {
+                        SubmissionMode::Steering => {
                             unreachable!("only queued work reaches the provider this way")
                         }
                     }

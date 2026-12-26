@@ -22,8 +22,6 @@ pub enum Applied {
 /// How a turn was sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Sent {
-    /// Run at once, outside the queue. Never resumed.
-    Immediate,
     /// Queued, or steered while no turn was running.
     Queued,
     /// Steered into a running turn. Once the agent did not take it, it waits
@@ -122,15 +120,15 @@ pub enum Step {
     Dispatched,
     /// The agent took the steered words into its running turn.
     Joined,
-    /// The words are known not to have reached the agent: a steer the agent did
-    /// not take, or a message run at once that was stopped first.
+    /// The words are known not to have reached the agent: it did not take the
+    /// steer.
     NotTaken,
     /// A stop was captured. It can be saved before the ending or after it.
     StopAsked(Cause),
     /// The turn's result. A failure recorded later replaces it, and carries
     /// what it replaced.
     Result(Outcome),
-    /// The turn's ending. A message run at once has none: its result ends it.
+    /// The turn's ending.
     Ended(Cause),
     /// The host decided not to resume it. Its [`Cause::Final`] ending follows.
     Declined,
@@ -228,22 +226,20 @@ impl Fate {
         let mut turn = self.turn;
         let owed = self.owing(false, false).is_some();
         let open = turn.end.is_none() && !turn.joined;
-        let unsent = self.sent != Sent::Queued && !turn.dispatched && !turn.not_taken;
+        let unsent = self.sent == Sent::IntoRunningTurn && !turn.dispatched && !turn.not_taken;
         let allowed = match step {
             Step::Dispatched => {
                 open && !turn.dispatched
                     && turn.result.is_none()
-                    && (self.sent == Sent::Queued
-                        || (self.sent == Sent::IntoRunningTurn && turn.not_taken))
+                    && (self.sent == Sent::Queued || turn.not_taken)
             }
-            Step::Joined => open && unsent && self.sent == Sent::IntoRunningTurn,
-            Step::NotTaken => open && unsent && turn.result != Some(Outcome::Finished),
+            Step::Joined => open && unsent,
+            Step::NotTaken => open && unsent,
             Step::StopAsked(_) => turn.stop.is_none(),
             Step::Result(Outcome::Failed(_)) => true,
             Step::Result(Outcome::Cancelled) => turn.result.is_none(),
             Step::Result(Outcome::Finished) => {
-                let ran = turn.dispatched || turn.joined;
-                turn.result.is_none() && (ran || (unsent && self.sent == Sent::Immediate))
+                turn.result.is_none() && (turn.dispatched || turn.joined)
             }
             Step::Ended(Cause::Final) => {
                 open || owed || (turn.declined && turn.end != Some(Cause::Final))
@@ -296,10 +292,7 @@ impl Fate {
         self.given_before
             || self.turn.dispatched
             || self.turn.joined
-            || match self.sent {
-                Sent::Queued => false,
-                Sent::Immediate | Sent::IntoRunningTurn => !self.turn.not_taken,
-            }
+            || (self.sent == Sent::IntoRunningTurn && !self.turn.not_taken)
     }
 
     /// Whether the host ended the newest turn before the agent was given the words
@@ -319,14 +312,9 @@ impl Fate {
         self.turn.end.is_some()
     }
 
-    fn has_ended(&self) -> bool {
-        let run_at_once = self.sent == Sent::Immediate;
-        self.turn.end.is_some() || (run_at_once && self.turn.result.is_some())
-    }
-
     /// What a caller is told, from this message's own turns alone.
     pub fn applied(&self) -> Applied {
-        let settled = self.has_ended() && !self.unsaved && self.owing(false, false).is_none();
+        let settled = self.is_ended() && !self.unsaved && self.owing(false, false).is_none();
         if settled && !self.may_have_been_given() {
             Applied::No
         } else {
@@ -341,11 +329,7 @@ impl Fate {
     /// turn.
     pub fn owing(&self, superseded: bool, live: bool) -> Option<Owing> {
         let turn = &self.turn;
-        let never_a_turn = match self.sent {
-            Sent::Immediate => true,
-            Sent::Queued => false,
-            Sent::IntoRunningTurn => !turn.not_taken,
-        };
+        let never_a_turn = self.sent == Sent::IntoRunningTurn && !turn.not_taken;
         if turn.declined || turn.joined || never_a_turn {
             return None;
         }
@@ -415,9 +399,8 @@ impl Fate {
     }
 
     /// Whether any turn of it ran, so nothing that waited before it can follow.
-    /// A message run at once runs as soon as it is admitted.
     pub(crate) fn has_run(&self) -> bool {
-        self.ran || (self.sent == Sent::Immediate && !self.turn.not_taken)
+        self.ran
     }
 
     /// Whether it moved the session on and nothing can undo that. `may_step` is
@@ -436,8 +419,7 @@ impl Fate {
     /// Whether this message moved the session past the failures before it: its
     /// first turn ran, or it ended for good or is live without being resumed.
     pub fn moved_on(&self, live: bool) -> bool {
-        self.first_ran
-            || (self.sent != Sent::Immediate && !self.resumed && self.owing(false, live).is_none())
+        self.first_ran || (!self.resumed && self.owing(false, live).is_none())
     }
 }
 
@@ -470,11 +452,7 @@ impl Fate {
 
     pub(crate) fn never_settled(&self) -> bool {
         let turn = &self.turn;
-        let waited_or_ran = match self.sent {
-            Sent::Immediate => false,
-            Sent::Queued => true,
-            Sent::IntoRunningTurn => turn.not_taken,
-        };
+        let waited_or_ran = self.sent == Sent::Queued || turn.not_taken;
         let unended = turn.end.is_none();
         let stoppable = !matches!(turn.stop, Some(Cause::Failed | Cause::Final));
         waited_or_ran && unended && stoppable && !turn.joined
@@ -501,10 +479,7 @@ impl Fate {
         let first = self.first_ran == turn.dispatched || self.resumed;
         let ran = self.ran || !(turn.dispatched || self.first_ran);
         let declined = !turn.declined || turn.end.is_some();
-        let finished = turn.result != Some(Outcome::Finished)
-            || turn.dispatched
-            || turn.joined
-            || (self.sent == Sent::Immediate && !turn.not_taken);
+        let finished = turn.result != Some(Outcome::Finished) || turn.dispatched || turn.joined;
         joined
             && dispatched
             && not_taken

@@ -115,7 +115,6 @@ async fn active_input_keeps_automatic_cause_when_later_close_overtakes_dispatch(
                     assert!(active.events.is_empty());
                     assert!(active.provider_report.is_none());
                     {
-                        assert!(active.cancellation.is_none());
                         let cancellation = active.scheduling.last().unwrap();
                         assert_eq!(cancellation.stage, InvocationStage::Cancelled);
                         assert_eq!(

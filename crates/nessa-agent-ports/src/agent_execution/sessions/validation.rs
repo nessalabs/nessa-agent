@@ -456,11 +456,6 @@ pub fn invocation_history(
     if let Some(asked) = &invocation.stop_asked {
         asked.turn_stop()?;
     }
-    if let Some(cancellation) = &invocation.cancellation {
-        history
-            .record_cancellation(cancellation.cancellation()?)
-            .map_err(corrupt)?;
-    }
     for event in &invocation.scheduling {
         validate_steering_failure(invocation, event)?;
         history
