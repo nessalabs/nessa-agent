@@ -2884,6 +2884,9 @@ fn settled_outcome(
         ConversationError::UnavailableAfterSave => {
             Some((ScheduleSettlement::Refused, "unavailable"))
         }
+        ConversationError::ModelNotOfferedByProvider => {
+            Some((ScheduleSettlement::Refused, "model_not_offered_by_provider"))
+        }
         _ => None,
     }
 }

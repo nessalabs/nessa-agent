@@ -68,5 +68,17 @@
     ],
     "text": "Leader-scoped, every 60 s from boot, P2-5",
     "note": "The queue lives in the fenced credential store, so a new leader picks up what a deposed one left; a revocation POST sent twice is harmless (RFC 7009). A row whose connector the registry no longer holds is removed and its tokens queued."
+  },
+  {
+    "id": "A26c",
+    "item": "Models a team's provider key lists, one entry per organization, paying group and provider (`KeyModelLists`) **[new]**",
+    "sites": ["crates/nessa-model-egress/src/application/key_models.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per gateway process, a cache",
+    "note": "MACC-007. The provider is the authority. An entry lasts 15 minutes, or one minute after a failed read, and is used only while the key read from the credential store has the fingerprint it was made with, so a key changed on another process is noticed on the next read. Losing it costs one more request to the provider."
   }
 ]

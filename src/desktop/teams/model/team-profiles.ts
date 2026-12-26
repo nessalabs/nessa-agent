@@ -25,6 +25,7 @@ export interface TeamProfile {
 export interface TeamProfiles {
   readonly revision: number
   readonly profiles: readonly TeamProfile[]
+  readonly models: readonly ComposerModel[]
 }
 
 export interface ProfileDraft {
@@ -56,7 +57,11 @@ export interface ProfileRefusal {
 
 export type ProfilesEvent =
   | { readonly type: "add"; readonly models: readonly ComposerModel[] }
-  | { readonly type: "edit"; readonly profile: TeamProfile }
+  | {
+      readonly type: "edit"
+      readonly profile: TeamProfile
+      readonly models: readonly ComposerModel[]
+    }
   | { readonly type: "draft"; readonly draft: ProfileDraft }
   | { readonly type: "cancel" }
   | { readonly type: "save" }
@@ -114,12 +119,22 @@ export function newDraft(models: readonly ComposerModel[]): ProfileDraft {
   )
 }
 
-export function draftOf(profile: TeamProfile): ProfileDraft {
+export function runnable(
+  profile: Pick<TeamProfile, "agent" | "model">,
+  models: readonly ComposerModel[],
+): boolean {
+  return modelsFor(profile.agent, models).some((each) => each.modelId === profile.model)
+}
+
+export function draftOf(
+  profile: TeamProfile,
+  models: readonly ComposerModel[],
+): ProfileDraft {
   return {
     id: profile.id,
     name: profile.name,
     agent: profile.agent,
-    model: profile.model,
+    model: runnable(profile, models) ? profile.model : "",
     access: profile.access,
   }
 }
@@ -145,7 +160,7 @@ export function profilesReducer(
     case "edit":
       return state.kind === "sending"
         ? state
-        : { kind: "editing", draft: draftOf(event.profile), seq }
+        : { kind: "editing", draft: draftOf(event.profile, event.models), seq }
     case "draft":
       return state.kind === "editing"
         ? { kind: "editing", draft: event.draft, seq }

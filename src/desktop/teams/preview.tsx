@@ -210,10 +210,13 @@ function Preview() {
             invites={invitesShown.section}
             profiles={
               <ProfilesSection
-                models={catalogModels(modelCatalog(listed as AgentsListResult))}
                 profiles={{
                   kind: "read",
-                  value: { revision: 1, profiles: teamId === "design" ? profiles : [] },
+                  value: {
+                    revision: 1,
+                    profiles: teamId === "design" ? profiles : [],
+                    models: catalogModels(modelCatalog(listed as AgentsListResult)),
+                  },
                 }}
                 onChange={settle}
               />

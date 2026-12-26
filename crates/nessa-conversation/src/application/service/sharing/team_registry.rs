@@ -102,6 +102,12 @@ fn unseen() -> Revision {
     Revision::new(u64::MAX)
 }
 
+impl From<TeamStoreError> for TeamRegistryError {
+    fn from(error: TeamStoreError) -> Self {
+        store(error)
+    }
+}
+
 fn store(error: TeamStoreError) -> TeamRegistryError {
     tracing::warn!(%error, "team registry could not be read or saved");
     TeamRegistryError::Unavailable
@@ -130,11 +136,11 @@ fn asked_before(
 const GITHUB_APP_RESOURCE: &str = "github-app";
 
 impl ConversationService {
-    fn team(&self) -> Result<&TeamProfiles, TeamRegistryError> {
+    pub(super) fn team(&self) -> Result<&TeamProfiles, TeamRegistryError> {
         self.team_profiles().ok_or(TeamRegistryError::Unavailable)
     }
 
-    async fn organization_groups(
+    pub(super) async fn organization_groups(
         &self,
         caller: &ConversationCaller,
     ) -> Result<OrganizationGroups, TeamRegistryError> {
@@ -173,6 +179,15 @@ impl ConversationService {
             AccessDecision::Deny(AccessDenial::Unavailable) => Err(TeamRegistryError::Unavailable),
             AccessDecision::Deny(_) => Ok(false),
         }
+    }
+
+    pub(super) fn reads_profiles(
+        &self,
+        who: RegistryCaller<'_>,
+        owner: &GroupId,
+        groups: &OrganizationGroups,
+    ) -> Result<bool, TeamRegistryError> {
+        self.profile_allowed(who, AccessAction::ProfileRead, owner, groups, None)
     }
 
     fn profile_allowed(
@@ -289,13 +304,7 @@ impl ConversationService {
             if owner.is_some_and(|owner| owner != &profile.owner) {
                 continue;
             }
-            if !self.profile_allowed(
-                who,
-                AccessAction::ProfileRead,
-                &profile.owner,
-                &groups,
-                None,
-            )? {
+            if !self.reads_profiles(who, &profile.owner, &groups)? {
                 continue;
             }
             let bound = counts.get(&profile.id).copied().unwrap_or(0);
@@ -352,16 +361,28 @@ impl ConversationService {
             .await
             .map_err(store)?;
         let root = self.organization_groups(caller).await?.root;
-        let mut listed = Vec::new();
+        let mut usable = Vec::new();
         for profile in set.profiles.into_values() {
             if self
                 .may_bind(caller, &owner, deleted, &profile, &root)
                 .ok_or(TeamRegistryError::Unavailable)?
             {
-                let bound = counts.get(&profile.id).copied().unwrap_or(0);
-                listed.push(ListedProfile { profile, bound });
+                usable.push(profile);
             }
         }
+        if let OwnerRef::Group(group) = owner.subject() {
+            let runs = self
+                .runnable_by(organization, group, &root, &usable)
+                .await?;
+            usable.retain(runs);
+        }
+        let listed = usable
+            .into_iter()
+            .map(|profile| ListedProfile {
+                bound: counts.get(&profile.id).copied().unwrap_or(0),
+                profile,
+            })
+            .collect();
         let bound = match conversation {
             Some(id) => team.bindings.bound(id).await.map_err(store)?,
             None => None,
@@ -402,15 +423,7 @@ impl ConversationService {
                 }
                 profile.owner.clone()
             }
-            (_, Some(kept))
-                if self.profile_allowed(
-                    who,
-                    AccessAction::ProfileRead,
-                    &kept.owner,
-                    &groups,
-                    None,
-                )? =>
-            {
+            (_, Some(kept)) if self.reads_profiles(who, &kept.owner, &groups)? => {
                 if creates {
                     return Err(TeamRegistryError::Reused);
                 }

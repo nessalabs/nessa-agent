@@ -7,7 +7,7 @@ use nessa_gateway::conversation::application::agent_profiles::{
     OrganizationGroups, OrganizationRoot, TeamProfiles,
 };
 use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
-use nessa_gateway::conversation::application::TurnPriceStamp;
+use nessa_gateway::conversation::application::{TeamModels, TurnPriceStamp};
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use std::sync::{Arc, Weak};
 
@@ -21,6 +21,7 @@ pub(crate) fn compose(
     leader: &super::leader::Leader,
     groups: Weak<dyn GroupAdmin>,
     prices: Arc<dyn TurnPriceStamp>,
+    models: Arc<dyn TeamModels>,
 ) -> Result<ComposedProfiles, RunError> {
     let opened = leader
         .sql(&super::leader::TEAM_PROFILES)
@@ -34,6 +35,7 @@ pub(crate) fn compose(
             roots: Arc::new(RegistryGroups(groups)),
             accounts: store.clone(),
             prices,
+            models,
         },
         accounts: store.clone(),
         work: WorkStore::Open(store),

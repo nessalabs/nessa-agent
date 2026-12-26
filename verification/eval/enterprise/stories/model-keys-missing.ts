@@ -25,13 +25,11 @@ export default story(
     const root = groups.items.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
     await teamChannel(owner, agents.codex, root.groupId, `keys-${seed}`)
-    const model = (await owner.agents.list()).items.find(
-      (each) => each.agent === "codex",
-    )?.defaultModel
-    assert.ok(model)
-    const { revision } = await owner.organization.listAgentProfiles({
+    const { revision, models } = await owner.organization.listAgentProfiles({
       ownerId: root.groupId,
     })
+    const model = models?.find((each) => each.agent === "codex")?.modelId
+    assert.ok(model)
     const profile = await owner.organization.saveAgentProfile({
       ifRevision: revision,
       ownerId: root.groupId,

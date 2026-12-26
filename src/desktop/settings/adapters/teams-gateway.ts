@@ -1,4 +1,5 @@
 import { personName } from "../../../conversation"
+import { agentChoice } from "../../../onboarding/model/onboarding"
 import {
   groupRefusal,
   personRefusal,
@@ -128,11 +129,28 @@ export function teamsGateway({
     },
     async profiles(teamId) {
       const { organization } = await connected()
-      const { revision, items: profiles } = await organization.listAgentProfiles({
-        ownerId: teamId,
-      })
+      const {
+        revision,
+        items: profiles,
+        models = [],
+      } = await organization.listAgentProfiles({ ownerId: teamId })
       return {
         revision,
+        models: models.flatMap(({ agent, modelId, displayName }) => {
+          const provider = agentChoice(agent)?.description.catalogProvider
+          return provider === undefined
+            ? []
+            : [
+                {
+                  provider,
+                  modelId,
+                  displayName,
+                  reasoning: null,
+                  fastMode: false,
+                  maxContextWindowTokens: 0,
+                },
+              ]
+        }),
         profiles: profiles
           .filter((profile) => profile.ownerId === teamId)
           .map((profile) => ({

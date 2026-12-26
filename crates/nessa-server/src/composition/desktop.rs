@@ -97,6 +97,7 @@ pub(super) fn configure(
     }
     if settings.agents.is_none() {
         settings.agents = Some(AgentsConfig {
+            team: false,
             workspace: default_workspace,
             mcp_servers: vec![],
             #[cfg(unix)]

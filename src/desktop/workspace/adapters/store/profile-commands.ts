@@ -51,9 +51,13 @@ export function startsIn(
   return channelOnGateway(channel, parseQualifiedId(sessionId).gatewayId) ?? project
 }
 
+export function teamProject(state: WorkspaceState, channelId: string): boolean {
+  return channelOf(state, channelId)?.owner?.kind === "group"
+}
+
 export function teamChat(state: WorkspaceState, sessionId: string): boolean {
   const channelId = channelIdOf(state, sessionId)
-  return channelId !== undefined && channelOf(state, channelId)?.owner?.kind === "group"
+  return channelId !== undefined && teamProject(state, channelId)
 }
 
 export function profileForNextTurn(

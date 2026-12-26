@@ -40,8 +40,8 @@ all five and uses them when it starts a thread.
   Required scenarios: kept-and-taken-back, a-review-follows-the-pick, refused-picks
 - **WHODOES-004**: Only someone who may change the project's settings reads or changes its picks, and each change is recorded before it is made and again with how it ended.
   Required scenarios: not-theirs, recorded, a-failed-write-is-recorded
-- **WHODOES-005**: A project's main agent is told who does what in its first instructions, after its job, with the exact agent, model and level to pass to create_thread, and access "ask" where a picked model can't start at the project's access level. No other chat is told.
-  Required scenarios: the-main-agent-starts-with-it, the-text-names-what-create-thread-takes, told-after-the-job
+- **WHODOES-005**: A project's main agent is told who does what in its first instructions, after its job, with the exact agent, model and level to pass to create_thread, and access "ask" where a picked model can't start at the project's access level. No other chat is told, nor is the main agent of a team's project, whose chats follow profiles (MACC-008): a note still waiting when a project moves to a team is taken back, and what an agent was told first stays as it was.
+  Required scenarios: the-main-agent-starts-with-it, the-text-names-what-create-thread-takes, told-after-the-job, a-team-projects-main-agent-is-not-told
 - **WHODOES-006** [provable]: Told and current are compared when a person's message starts a turn: the same leaves nothing to say and takes back a waiting note, a difference leaves exactly one waiting note with the current text, and a waiting note that says something else is taken back.
 - **WHODOES-007**: The main agent's next turn after a change carries the new list once, and the message is sent even when the list can't be read or the note can't be kept. So does its first turn when its agent takes no instructions, or when its agent was switched or opened a new session, which is given the first instructions again and none of the notes. A main agent made before this existed is told on its next turn. The window doesn't list these notes as messages.
   Required scenarios: told-once-after-a-change, changed-back-says-nothing, a-list-that-cannot-be-read, an-older-main-agent, an-agent-that-takes-no-instructions, a-session-opened-anew, not-shown, picked-in-settings-told-to-the-main-agent
@@ -49,7 +49,7 @@ all five and uses them when it starts a thread.
   Required scenarios: starts-at-the-level
 - **WHODOES-009**: The stand-in and the conversation service answer the same: each step with its suggestion and its pick, and a project that isn't theirs is not found.
   Required scenarios: contract-on-the-stand-in, contract-on-the-service, each-step-is-answered-as-it-is-kept, lost-answer, null-is-refused, the-window-reads-and-saves
-- **WHODOES-010**: The project's settings list the steps only while the feature "Who does what" is on, which it is in Advanced. A step shows the person's last pick at once; a refused pick goes back to what is saved and says why, and one press takes every pick back.
+- **WHODOES-010**: The project's settings list the steps only while the feature "Who does what" is on, which it is in Advanced, and never for a team's project (MACC-008). A step shows the person's last pick at once; a refused pick goes back to what is saved and says why, and one press takes every pick back.
   Required scenarios: advanced-only, the-last-pick-shows, pick-and-go-back, a-refusal-says-why, refused-pick, another-page-while-saving, unread, the-note
 
 ## What happens in which order

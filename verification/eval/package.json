@@ -17,6 +17,6 @@
     "web": "node src/web-build.ts"
   },
   "devDependencies": {
-    "@nessalabs/mock-agents": "git+https://github.com/nessalabs/mock-agents.git#80156a5c79c5b5938e9b111687d03184c7b5b611"
+    "@nessalabs/mock-agents": "git+https://github.com/nessalabs/mock-agents.git#4db903d3a7b7886847e2a971bd25320ebee0dc48"
   }
 }

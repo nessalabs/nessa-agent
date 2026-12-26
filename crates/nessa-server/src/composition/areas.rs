@@ -26,13 +26,12 @@ use nessa_gateway_people::{
     AttestArea, BrowserLoginCodes, ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke,
     ConnectorSignIns, CredentialsArea, EnterpriseArea, EnterpriseOffers, FolderGrants, FoldersArea,
     GatewayProver, GroupsArea, GuestSessionArea, GuestSessions, GuestVisits, LinkingArea,
-    MintedCode, NotMinted, NotShared, OfferedModels, OrgAttest, OrgLinkKeeper, OrgPolicyArea,
-    OrganizationApp, OwnerTransfers, OwnersArea, PeopleArea, Roster, RuleFollower, SharedChats,
-    SharingArea, SignerSeal, StillKept, TeamArea, TeamGithub, TeamRegistry, ThisGateway,
-    TransferArea, TunnelSecrets, VisitRefusal, Voucher, VouchingArea, WebhookGrants, WhoReaches,
-    Withdrawn, WorkShares,
+    MintedCode, NotMinted, NotShared, OrgAttest, OrgLinkKeeper, OrgPolicyArea, OrganizationApp,
+    OwnerTransfers, OwnersArea, PeopleArea, Roster, RuleFollower, SharedChats, SharingArea,
+    SignerSeal, StillKept, TeamArea, TeamGithub, TeamRegistry, ThisGateway, TransferArea,
+    TunnelSecrets, VisitRefusal, Voucher, VouchingArea, WebhookGrants, WhoReaches, Withdrawn,
+    WorkShares,
 };
-use nessa_types::agents::AgentId;
 
 pub(super) struct GroupWork {
     pub owned: OwnerWorkStores,
@@ -167,7 +166,6 @@ pub(super) fn team(product: &ProductRouteState) -> Routes {
         registry: registry.map(|service| service as Arc<dyn TeamRegistry>),
         access: product.access.clone(),
         admission: product.accounts.group_admission.clone(),
-        models: Arc::new(ListedModels(product.clone())),
         sign_ins: sign_ins.map(|team| team as Arc<dyn ConnectorSignIns>),
         github: github.map(|(registrations, tokens)| {
             Arc::new(OrganizationApp {
@@ -178,19 +176,6 @@ pub(super) fn team(product: &ProductRouteState) -> Routes {
         clock: product.clock.clone(),
     };
     area.routes()
-}
-
-struct ListedModels(ProductRouteState);
-
-impl OfferedModels for ListedModels {
-    fn offers(&self, agent: AgentId, model: &str) -> Option<bool> {
-        let listed = self.0.agents.listed().ok()?;
-        let mut offered = listed.items.iter();
-        Some(offered.any(|option| {
-            let mut models = option.models.iter();
-            option.agent == agent.name() && models.any(|listed| listed.model_id == model)
-        }))
-    }
 }
 
 fn transfers(product: &ProductRouteState) -> Routes {

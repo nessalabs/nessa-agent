@@ -39,12 +39,12 @@ const flush = async () => {
 function shown(
   profiles: readonly TeamProfile[],
   onChange: (change: ProfileChange) => Promise<void>,
+  models = listedModels(),
 ) {
   act(() =>
     root.render(
       <ProfilesSection
-        profiles={{ kind: "read", value: { revision: 3, profiles } }}
-        models={listedModels()}
+        profiles={{ kind: "read", value: { revision: 3, profiles, models } }}
         onChange={onChange}
       />,
     ),
@@ -78,6 +78,17 @@ describe("team profiles section", () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]?.querySelector(".teams-row-name")?.textContent).toBe("Reviewer")
     expect(rows[0]?.querySelectorAll(".teams-profile-mark")).toHaveLength(1)
+  })
+
+  it("says which profile's model the team's key lacks", () => {
+    const onChange = vi.fn((_: ProfileChange) => Promise.resolve())
+    const left = listedModels().filter((model) => model.modelId !== reviewer.model)
+    shown([reviewer], onChange, left)
+    expect(host.querySelector("[data-model-missing]")?.textContent).toBe(
+      "claude-opus-5 isn’t available",
+    )
+    shown([reviewer], onChange)
+    expect(host.querySelector("[data-model-missing]")).toBeNull()
   })
 
   it("says nothing yet for a team with no profiles", () => {

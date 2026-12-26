@@ -865,7 +865,7 @@ impl CurrentAgentResolver {
         if !offered.iter().any(|choice| choice.id == selected) {
             return Err(ConversationError::ApprovalModeUnavailable);
         }
-        if self.config.account.is_none() {
+        if self.config.on_default_account() {
             if let Some(refused) = self.offer_refusal(agent, &model, requester) {
                 return refused.await;
             }
@@ -1146,10 +1146,11 @@ impl ConversationAgentSource for CurrentAgentResolver {
         model: &'a str,
         brief: &'a AgentBrief,
     ) -> ConversationFuture<'a, ()> {
-        let default_account = brief
-            .account
-            .as_ref()
-            .is_none_or(nessa_types::agents::accounts::AgentAccountId::is_default);
+        let default_account = !brief.team
+            && brief
+                .account
+                .as_ref()
+                .is_none_or(nessa_types::agents::accounts::AgentAccountId::is_default);
         if !self.admits_offer_check(agent, default_account) {
             return Box::pin(async { Ok(()) });
         }
@@ -1268,7 +1269,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
                 Requester::of(brief),
             ));
         }
-        if brief.tells_nothing() && !brief.is_decision_helper {
+        if brief.tells_nothing() && !brief.is_decision_helper && !brief.team {
             return match &brief.place {
                 None => self.resolve_for_by(agent, model, mode, Requester::of(brief)),
                 Some(place) => Box::pin(self.placed(place).resolve_placed(
@@ -1287,6 +1288,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         briefed.config.reply_style.clone_from(&brief.style);
         briefed.config.who_does_what.clone_from(&brief.steps);
         briefed.config.effort.clone_from(&brief.effort);
+        briefed.config.team = brief.team;
         if brief.is_decision_helper {
             briefed.provider.permission_rules = Arc::new(HelperPermissionRules::new());
         }

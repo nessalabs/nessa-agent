@@ -31,7 +31,6 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace"
-import { gatewayModels } from "../../workspace/application/workspace-state"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
 import { groupRefusal, modelAccountRefusal, refusalCode } from "@nessa/client/internal"
 import { useNow } from "../../../clock"
@@ -113,9 +112,6 @@ function Teams({
   const tree = useMemo(() => (listed ? teamTree(listed.teams) : undefined), [listed])
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
-  const models = useWorkspaceSelector((state) =>
-    gatewayModels(state.workspace, activeWorkspaceId),
-  )
   const owned = useMemo(() => {
     const byTeam = new Map<string, OwnedWork[]>()
     for (const channel of channels) {
@@ -147,7 +143,9 @@ function Teams({
   const [profiles, rereadProfiles] = useTeamRead(
     useCallback(
       () =>
-        open ? gateway.profiles(open.id) : Promise.resolve({ revision: 0, profiles: [] }),
+        open
+          ? gateway.profiles(open.id)
+          : Promise.resolve({ revision: 0, profiles: [], models: [] }),
       [gateway, open],
     ),
     open?.id ?? "",
@@ -196,9 +194,10 @@ function Teams({
         setLearnedKeys((was) => Math.max(was, left))
       } finally {
         rereadModelKeys()
+        rereadProfiles()
       }
     },
-    [gateway, open, keysRead, keysRevision, rereadModelKeys],
+    [gateway, open, keysRead, keysRevision, rereadModelKeys, rereadProfiles],
   )
   const atRoot = open !== undefined && open.id === rootId
   const limits = useContext(LimitsContext)
@@ -244,9 +243,7 @@ function Teams({
         everyone={everyone}
         owned={owned.get(team.groupId) ?? []}
         startRenaming={open.made}
-        profiles={
-          <ProfilesSection profiles={profiles} models={models} onChange={changeProfile} />
-        }
+        profiles={<ProfilesSection profiles={profiles} onChange={changeProfile} />}
         modelKeys={
           <ModelKeysSection
             keys={modelKeys}

@@ -9,6 +9,7 @@ import { AppFace, projectFace } from "../../../ui/app-face/app-face"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import { gatewayChannelId } from "../../adapters/gateway/gateway-views"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { teamProject } from "../../adapters/store/profile-commands"
 import { selectChannel } from "../../adapters/store/selectors"
 import { ProjectAccessPage } from "./project-access-page"
 import { ChannelModelControl } from "./project-model"
@@ -49,7 +50,10 @@ export default function ChannelSettingsSheet({
   const replyStyle = useReplyStyleGateway()
   const scope = gatewayChannelId(channelId)
   const teams = useFeature("teams")
-  const steps = useFeature("step-agents")
+  const followsProfiles = useWorkspaceSelector((state) =>
+    teamProject(state.workspace, channelId),
+  )
+  const steps = useFeature("step-agents") && !followsProfiles
   const owned = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.owner !== undefined,
   )
@@ -134,7 +138,7 @@ export default function ChannelSettingsSheet({
           {page === "general" ? (
             <>
               <Group>
-                <ChannelModelControl channelId={channelId} />
+                {followsProfiles ? null : <ChannelModelControl channelId={channelId} />}
                 <IssueSourceSetting channelId={channelId} />
               </Group>
               <SettingsGroupSurface.Provider value="flat">

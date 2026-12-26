@@ -1,9 +1,9 @@
 use nessa_auth::domain::GroupId;
 use nessa_contract_people::shapes::{
     AgentProfile, ConnectorKind as WireKind, ConnectorStatus, ConnectorsAuthorizeResult,
-    TeamConnector,
+    TeamConnector, TeamProfileModel,
 };
-use nessa_conversation::application::{ListedConnector, ListedProfile};
+use nessa_conversation::application::{ListedConnector, ListedProfile, TeamModel};
 use nessa_gateway_frame::Refused;
 use nessa_mcp_authorization::application::team_connectors::ConnectorKind;
 use nessa_mcp_authorization::application::team_owner::{TeamAuthorize, TeamConnectorStatus};
@@ -44,6 +44,14 @@ pub(super) fn profile(listed: ListedProfile) -> AgentProfile {
         approval_mode: told_mode(profile.approval_mode),
         connector_ids: connectors.map(|id| id.as_str().to_owned()).collect(),
         bound_sessions: bound,
+    }
+}
+
+pub(super) fn team_model(model: TeamModel) -> TeamProfileModel {
+    TeamProfileModel {
+        agent: model.agent.name().to_owned(),
+        model_id: model.model.as_str().to_owned(),
+        display_name: model.display_name,
     }
 }
 

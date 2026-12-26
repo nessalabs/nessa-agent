@@ -9,7 +9,7 @@ use bytes::Bytes;
 use futures_util::StreamExt;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_model_egress::application::{
-    KeyProbe, ModelGateway, ProviderKey, UpstreamRequest, UpstreamUsage,
+    KeyModels, KeyProbe, ModelGateway, ProviderKey, UpstreamRequest, UpstreamUsage,
 };
 use nessa_model_egress::domain::{Reported, RequestId};
 use nessa_model_egress::infrastructure::anthropic::AnthropicGateway;
@@ -77,14 +77,19 @@ async fn models(State(heard): State<Shared>, headers: HeaderMap) -> Response<Bod
         .trim_start_matches("Bearer ")
         .to_owned();
     let status = match presented.as_str() {
-        "good" => 200,
+        "good" | "lists" | "more" | "none" => 200,
         "revoked" => 401,
         "banned" => 403,
         _ => 529,
     };
     Response::builder()
         .status(status)
-        .body(Body::from("{}"))
+        .body(Body::from(match presented.as_str() {
+            "lists" => r#"{"data":[{"id":"model-a"},{"id":"model-b","owned_by":"x"}]}"#,
+            "more" => r#"{"data":[{"id":"model-a"}],"has_more":true}"#,
+            "none" => r#"{"data":[]}"#,
+            _ => "{}",
+        }))
         .unwrap()
 }
 
@@ -297,6 +302,32 @@ async fn spec_macc_003_a_key_probe_reads_only_the_answer_status() {
     assert_eq!(
         closed.probe(&ProviderKey::new("good".into())).await,
         KeyProbe::Unanswered
+    );
+}
+
+#[tokio::test]
+async fn spec_macc_007_only_a_whole_answered_list_says_which_models_a_key_has() {
+    let (base, _) = stub().await;
+    let anthropic = AnthropicGateway::new(base.clone());
+    let openai = OpenaiGateway::new(format!("{base}/v1"));
+    let listed = KeyModels::Listed(["model-a".to_owned(), "model-b".to_owned()].into());
+    for gateway in [&anthropic as &dyn ModelGateway, &openai] {
+        for (key, expected) in [
+            ("lists", &listed),
+            ("more", &KeyModels::Unknown),
+            ("none", &KeyModels::Unknown),
+            ("good", &KeyModels::Unknown),
+            ("banned", &KeyModels::Unknown),
+            ("overloaded", &KeyModels::Unknown),
+        ] {
+            let models = gateway.models(&ProviderKey::new(key.into())).await;
+            assert_eq!(&models, expected, "{:?} {key}", gateway.provider());
+        }
+    }
+    let closed = AnthropicGateway::new("http://127.0.0.1:9");
+    assert_eq!(
+        closed.models(&ProviderKey::new("lists".into())).await,
+        KeyModels::Unknown
     );
 }
 

@@ -23,6 +23,7 @@ import {
   modelsFor,
   profileAgents,
   profilesReducer,
+  runnable,
   modelRefOf,
   withModel,
   type ProfileAgent,
@@ -35,6 +36,8 @@ import type { Shown } from "../model/team-reads"
 import { ReadFailure } from "./read-failure"
 import { profileRefusalText } from "./refusal-text"
 import "./teams.css"
+
+const noModels: readonly ComposerModel[] = []
 
 function modelWord(
   agent: ProfileAgent,
@@ -83,11 +86,9 @@ function ProfileActions({
 
 export function ProfilesSection({
   profiles,
-  models,
   onChange,
 }: {
   profiles: Shown<TeamProfiles>
-  models: readonly ComposerModel[]
   onChange: (change: ProfileChange) => Promise<void>
 }) {
   const [state, dispatch] = useReducer(profilesReducer, initialProfiles)
@@ -104,6 +105,7 @@ export function ProfilesSection({
   }, [state, onChange])
 
   const listed = profiles.kind === "read" ? profiles.value.profiles : undefined
+  const models = profiles.kind === "read" ? profiles.value.models : noModels
   const sending = state.kind === "sending"
   const editing =
     state.kind === "editing"
@@ -146,11 +148,15 @@ export function ProfilesSection({
               <span className="teams-row-name">{profile.name}</span>
             </span>
             <span className="teams-row-side">
-              <span>{modelWord(profile.agent, profile.model, models)}</span>
+              <span data-model-missing={runnable(profile, models) ? undefined : ""}>
+                {runnable(profile, models)
+                  ? modelWord(profile.agent, profile.model, models)
+                  : `${profile.model} isn’t available`}
+              </span>
               <ProfileActions
                 profile={profile}
                 disabled={state.kind !== "idle"}
-                onEdit={() => dispatch({ type: "edit", profile })}
+                onEdit={() => dispatch({ type: "edit", profile, models })}
                 onRemove={() => dispatch({ type: "remove", id: profile.id })}
               />
             </span>

@@ -80,6 +80,20 @@ pub enum StartRefusal {
     ModelAccountMissing,
 }
 
+pub fn payer_for(
+    owner: &GroupId,
+    root: &GroupId,
+    agent: AgentId,
+    accounts: &ModelAccounts,
+) -> Result<(EgressProvider, Payer), StartRefusal> {
+    let provider = LaunchAgent::named(agent.name())
+        .ok_or(StartRefusal::AgentUnsupported)?
+        .provider();
+    let payer = payer(accounts, owner, root, provider)
+        .map_err(|PayerMissing| StartRefusal::ModelAccountMissing)?;
+    Ok((provider, payer))
+}
+
 impl TeamTurnStart {
     pub fn runs(&self, agent: Option<AgentId>, model: &ConversationModelId) -> bool {
         agent == Some(self.profile.agent) && model == &self.profile.model
@@ -90,21 +104,7 @@ impl TeamTurnStart {
         agent: AgentId,
         accounts: &ModelAccounts,
     ) -> Result<EgressProvider, StartRefusal> {
-        self.payer_for(agent, accounts)
-            .map(|(provider, _)| provider)
-    }
-
-    fn payer_for(
-        &self,
-        agent: AgentId,
-        accounts: &ModelAccounts,
-    ) -> Result<(EgressProvider, Payer), StartRefusal> {
-        let provider = LaunchAgent::named(agent.name())
-            .ok_or(StartRefusal::AgentUnsupported)?
-            .provider();
-        let payer = payer(accounts, &self.owner, &self.root, provider)
-            .map_err(|PayerMissing| StartRefusal::ModelAccountMissing)?;
-        Ok((provider, payer))
+        payer_for(&self.owner, &self.root, agent, accounts).map(|(provider, _)| provider)
     }
 
     pub fn facts(
@@ -120,7 +120,7 @@ impl TeamTurnStart {
             initiator,
             origin_kind,
         } = by;
-        let (_, payer) = self.payer_for(agent, accounts)?;
+        let (_, payer) = payer_for(&self.owner, &self.root, agent, accounts)?;
         Ok(TeamTurnFacts {
             owning_team: self.owner.clone(),
             payer,

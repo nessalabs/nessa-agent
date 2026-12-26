@@ -1856,6 +1856,7 @@ pub struct ProviderFactory {
     pub prior_unoffered: AtomicBool,
     pub resolve_refusal: Mutex<Option<ConversationError>>,
     pub initiators: Mutex<Vec<AskedFor>>,
+    pub team_briefs: Mutex<Vec<bool>>,
     pub target_error: Mutex<Option<ConversationError>>,
     pub target_offers_full: AtomicBool,
     pub target_model_override: Mutex<Option<String>>,
@@ -2336,6 +2337,7 @@ impl ConversationAgentSource for ModeAgentSource {
                 .map(|actor| actor.principal_id().to_owned()),
             brief.conversation.as_ref().map(ToString::to_string),
         ));
+        self.provider.team_briefs.lock().unwrap().push(brief.team);
         match &brief.place {
             None => self.resolve_for(agent, model, mode),
             Some(place) => self.resolve_in(agent, model, mode, place),
@@ -2355,6 +2357,7 @@ impl ConversationAgentSource for ModeAgentSource {
                 .map(|actor| actor.principal_id().to_owned()),
             brief.conversation.as_ref().map(ToString::to_string),
         ));
+        self.provider.team_briefs.lock().unwrap().push(brief.team);
         if model == "test" && self.provider.prior_unoffered.load(Ordering::SeqCst) {
             return Box::pin(async { Err(ConversationError::ModelNotOfferedByProvider) });
         }

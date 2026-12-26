@@ -12,6 +12,13 @@ pub(super) const DIRECTORY: &str = "model-offer";
 pub(super) struct Requester {
     pub(super) initiator: Option<ActionContext>,
     pub(super) conversation: Option<ConversationId>,
+    pub(super) payer: Option<PayingKey>,
+}
+
+#[derive(Clone)]
+pub(super) struct PayingKey {
+    pub(super) organization: String,
+    pub(super) group: String,
 }
 
 impl Requester {
@@ -19,6 +26,7 @@ impl Requester {
         Self {
             initiator: brief.initiator.clone(),
             conversation: brief.conversation.clone(),
+            payer: None,
         }
     }
 }
@@ -46,6 +54,10 @@ pub(super) fn record_refusal(
             "model": model,
             "conversationId": requester.conversation.as_ref().map(ToString::to_string),
         },
+        "payer": requester.payer.as_ref().map(|payer| json!({
+            "organizationId": payer.organization,
+            "groupId": payer.group,
+        })),
         "catalog": {
             "snapshotId": snapshot.id().get(),
             "revision": snapshot.revision().get(),

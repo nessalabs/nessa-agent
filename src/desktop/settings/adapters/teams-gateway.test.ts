@@ -235,3 +235,30 @@ describe("[MACC-006|test|no-key-says-where-to-add-one] model keys as Settings re
     ])
   })
 })
+
+describe("[MACC-008|test|the-profile-editor-offers-the-keys-models] a team's profiles as Settings reads them", () => {
+  it("offers only the models the gateway names for the team", async () => {
+    const { gateway, sent } = over({
+      "agentProfiles.list": () => ({
+        revision: 4,
+        items: [],
+        models: [
+          { agent: "codex", modelId: "gpt-5.5", displayName: "GPT-5.5" },
+          { agent: "claude", modelId: "claude-opus-5", displayName: "Opus 5" },
+        ],
+      }),
+    })
+    const read = await gateway.profiles("team")
+    expect(sent("agentProfiles.list")).toEqual([{ ownerId: "team" }])
+    expect(
+      read.models.map(({ provider, modelId, displayName }) => ({
+        provider,
+        modelId,
+        displayName,
+      })),
+    ).toEqual([
+      { provider: "openai", modelId: "gpt-5.5", displayName: "GPT-5.5" },
+      { provider: "anthropic", modelId: "claude-opus-5", displayName: "Opus 5" },
+    ])
+  })
+})

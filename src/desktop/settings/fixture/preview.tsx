@@ -435,7 +435,7 @@ function previewTeamsGateway(managed: boolean): TeamsGateway {
       }
       return ++revision
     },
-    profiles: async () => ({ revision: 1, profiles: [] }),
+    profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     saveProfile: async () => 1,
     removeProfile: async () => 1,
     invited: async (after) => {

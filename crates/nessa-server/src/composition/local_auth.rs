@@ -756,6 +756,15 @@ pub(super) async fn product_state(
             super::catalog::namespace(directory)?,
             &catalog_service,
         )),
+        Arc::new(super::team_models::KeyedTeamModels::compose(
+            super::team_models::Inputs {
+                catalog: catalog_service.catalog().clone(),
+                secrets: deployment_secrets.as_ref(),
+                agents: settings.agents.as_ref(),
+                namespace: super::catalog::namespace(directory)?,
+                clock: Arc::new(SystemClock),
+            },
+        )),
     )?;
     let mut creation_counts: Option<
         Arc<dyn nessa_gateway::conversation::application::ConversationCreations>,
@@ -2648,11 +2657,11 @@ async fn conversations(
         .filter_map(|(_, profile)| profile.configured())
         .map(|profile| (profile.spec().agent, profile.model_id().to_owned()))
         .collect::<Vec<_>>();
-    if packaged_agents && local_team.is_none() && sandboxes.is_none() && agents.account.is_none() {
+    if packaged_agents && sandboxes.is_none() && agents.account.is_none() {
         for &agent in &host_adapters {
             if built.started_sources.get(agent)
                 != crate::agents::application::StartedSource::Default
-                || !nessa_sdk::acp::vendors::discovery::supported(agent)
+                || !nessa_sdk::acp::vendors::discovery::supported(agent, local_team.is_some())
             {
                 continue;
             }

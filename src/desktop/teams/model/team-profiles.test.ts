@@ -4,6 +4,7 @@ import {
   modelsFor,
   newDraft,
   profilesReducer,
+  runnable,
   withAgent,
   type ProfilesEvent,
   type ProfilesState,
@@ -66,8 +67,20 @@ describe("team profiles section", () => {
     )
   })
 
+  it("asks for another model when the team's key no longer lists the profile's", () => {
+    const left = listedModels().filter((model) => model.modelId !== kept.model)
+    expect(runnable(kept, listedModels())).toBe(true)
+    expect(runnable(kept, left)).toBe(false)
+    const editing = run({ type: "edit", profile: kept, models: left })
+    expect(editing).toMatchObject({ kind: "editing", draft: { id: "pf_one", model: "" } })
+    expect(profilesReducer(editing, { type: "save" }).kind).toBe("editing")
+  })
+
   it("keeps the sheet open with the draft when a save is refused", () => {
-    const sending = run({ type: "edit", profile: kept }, { type: "save" })
+    const sending = run(
+      { type: "edit", profile: kept, models: listedModels() },
+      { type: "save" },
+    )
     const refused = profilesReducer(sending, {
       type: "refused",
       seq: sending.seq,

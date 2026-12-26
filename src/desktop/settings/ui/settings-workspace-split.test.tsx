@@ -115,7 +115,7 @@ function makeTeamsGateway(orgName: string): TeamsGateway {
       },
       { principalId: "p_2", membershipId: "m_2", name: "Bob", revision: 1 },
     ]),
-    profiles: vi.fn(async () => ({ revision: 1, profiles: [] })),
+    profiles: vi.fn(async () => ({ revision: 1, profiles: [], models: [] })),
     modelKeys: vi.fn(async () => ({
       revision: 1,
       keys: [],
