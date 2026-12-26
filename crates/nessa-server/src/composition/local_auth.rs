@@ -2927,6 +2927,17 @@ async fn conversations(
             )
         })?,
     ));
+    let project_notices_path = root.join("project-notices.sqlite3");
+    service.bind_project_notices(Arc::new(
+        nessa_conversation_stores::infrastructure::LocalProjectNotices::open(&project_notices_path)
+            .map_err(|cause| {
+                RunError::opening(
+                    crate::core::Dataset::ProjectNotices,
+                    &project_notices_path,
+                    cause,
+                )
+            })?,
+    ));
     service.bind_changes(Arc::new(nessa_changes::application::ChangesService::new(
         Arc::new(nessa_changes_git::GitRepositoryReader::new("git")),
         channel_file.clone(),

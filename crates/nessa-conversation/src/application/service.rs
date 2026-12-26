@@ -133,6 +133,7 @@ pub use reviewing::voice_reads::{DecisionForCall, VoiceRead, VoiceReadAnswer, Vo
 pub use sending::host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 pub use sending::mutation::SubmittedCommand;
 pub use sending::plans::PlanWriteError;
+pub use sending::project_notices::{PersonMessage, ProjectNoticeStore, WaitingNotice};
 pub use sending::scheduled_messages::FENCE_LEASE_MS;
 pub use sending::scheduled_messages::{
     Continuation, HistoryGeneration, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
@@ -887,7 +888,7 @@ pub(super) enum Writer {
     /// A message from another turn's agent, with gateway-verified origin.
     Agent(AgentSource),
     /// Retain report admission through its supervised queue write.
-    ThreadReport {
+    Relayed {
         source: AgentSource,
         _admission: Arc<OwnedMutexGuard<()>>,
     },
@@ -920,9 +921,7 @@ impl Writer {
     fn initiation(&self) -> Initiation {
         match self {
             Self::Person(initiation, _) => initiation.clone(),
-            Self::Agent(source) | Self::ThreadReport { source, .. } => {
-                Initiation::agent(source.clone())
-            }
+            Self::Agent(source) | Self::Relayed { source, .. } => Initiation::agent(source.clone()),
             Self::App { .. } | Self::Internal | Self::Plugin(_) => Initiation::owner(),
             Self::Nudge(initiation) => initiation.clone(),
         }
@@ -936,13 +935,13 @@ impl Writer {
             Self::Agent(_) | Self::Plugin(_) => false,
             Self::Internal | Self::Nudge(_) => false,
             Self::App { .. } => true,
-            Self::ThreadReport { .. } => false,
+            Self::Relayed { .. } => false,
         }
     }
     fn sender(&self) -> MessageSender {
         match self {
             Self::Person(_, _) => MessageSender::Person,
-            Self::Agent(source) | Self::ThreadReport { source, .. } => {
+            Self::Agent(source) | Self::Relayed { source, .. } => {
                 MessageSender::Agent(source.clone())
             }
             Self::Internal | Self::Nudge(_) => MessageSender::Internal,
@@ -968,9 +967,7 @@ impl Writer {
     fn opening_ended(&self) -> bool {
         match self {
             Self::Agent(_) | Self::Plugin(_) => false,
-            Self::Person(_, _) | Self::ThreadReport { .. } | Self::Internal | Self::Nudge(_) => {
-                false
-            }
+            Self::Person(_, _) | Self::Relayed { .. } | Self::Internal | Self::Nudge(_) => false,
             Self::App {
                 apps, epoch, mount, ..
             } => apps.admit(*epoch, mount).is_err(),

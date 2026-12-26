@@ -765,6 +765,7 @@ impl ConversationService {
                 }
             }
             self.forget_thread_reports_of(&id).await;
+            self.forget_project_notices_of(&id).await;
             // Retiring a channel main publishes its replacement. That transition
             // requires confirmed history erasure and participates in deletion
             // retries; a failed channel commit must not finish the tombstone.
