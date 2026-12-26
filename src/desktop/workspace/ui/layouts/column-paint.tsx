@@ -42,16 +42,6 @@ export function FoldMark({ root }: { root: RefObject<HTMLElement | null> }) {
   return null
 }
 
-/**
- * Holds the session list's measure through the fold and the frame that
- * shows the scene text again. The list takes its closed measure on the
- * frame after that (`listPaintFrame`), so that commit does not restyle
- * the rows on the scene's frame. A column change that puts the previous
- * count back before that frame keeps the hold until the new list frame:
- * the boxes on screen are still the ones just painted. A shape change
- * that returns before the next frame cancels the hold that frame would
- * have written.
- */
 export function ListMeasureHold({ root }: { root: RefObject<HTMLElement | null> }) {
   const store = useWorkspaceStore()
   // The epoch changes on the list frame even when the count returns to the

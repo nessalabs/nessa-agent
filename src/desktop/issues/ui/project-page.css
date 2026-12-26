@@ -372,7 +372,6 @@
   padding-left: var(--desktop-control-inset);
 }
 
-.project-page .project-chat .desktop-header[data-sliver],
 .project-page
   .project-chat
   .workspace-pane:not(.workspace-app-pane)
@@ -507,6 +506,22 @@
 .project-tab-card[data-instant] > *,
 :root[data-motion="reduced"] .project-tab-card > * {
   transition: none;
+}
+
+.page-row-card {
+  pointer-events: auto;
+}
+
+.page-row-card .browser-address-favicon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.page-row-card-actions {
+  display: flex;
+  gap: 2px;
+  padding: 0 6px 6px;
 }
 
 .project-park {
@@ -767,20 +782,6 @@
 .project-park-tile .project-park-icon img {
   width: 16px;
   height: 16px;
-}
-
-.project-park-menu::before {
-  position: absolute;
-  top: -6px;
-  left: calc(var(--caret-x, 24px) - 6px);
-  width: 12px;
-  height: 12px;
-  border-top: inherit;
-  border-left: inherit;
-  border-top-left-radius: 3px;
-  background: inherit;
-  transform: rotate(45deg);
-  content: "";
 }
 
 .project-park-empty {

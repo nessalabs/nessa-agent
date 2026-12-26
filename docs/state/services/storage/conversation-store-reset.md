@@ -4,8 +4,8 @@ title: Conversation store reset on an older version
 kind: operation
 status: implemented
 summary: "Nessa carries its local chats forward when an upgrade step reaches
-  their stores, starts them again when they are older than that, and refuses to
-  touch stores from a newer build."
+  their stores, starts them again when they are from before the first version it
+  keeps, and refuses to touch stores from a newer build."
 parent: storage
 sources:
   - crates/nessa-conversation-stores/src/infrastructure/store_reset.rs
@@ -35,17 +35,21 @@ modelCheck:
 ---
 # Conversation store reset on an older version
 
-Nessa starts its local chats again when their stores are from an older build
-that no upgrade step reaches, and refuses to touch stores from a newer one. A
+Nessa starts its local chats again when their stores are from before the first
+version it keeps, and refuses to touch stores from a newer one. That version is
+stated beside each schema, 27 for metadata and 14 for channels, and does not
+move when the schema's does: a schema that no unbroken steps reach from there
+opens nothing, so a forgotten step fails every test of the store instead of
+deleting chats ([saved data](../../../../design/features/gateway/saved-data.md)). A
 store at a version some step starts from is brought to the current version in
 place and keeps what it holds. The channels file has one such step, from 14 to
 15; the metadata file has none.
 
 The conversations folder holds two versioned files, `metadata.sqlite3` and
 `channels.sqlite3`, and the session records that belong to them. Before
-anything opens them, the gateway reads each file's version. A file that an
-upgrade step reaches counts as current here, and its own open upgrades it. If
-any other file is older and none is newer, the whole folder is renamed aside in
+anything opens them, the gateway reads each file's version. A file at a version
+it keeps counts as current here, and its own open upgrades it. If
+any file is from before that and none is newer, the whole folder is renamed aside in
 one step and removed, and the gateway starts with an empty folder. Session
 records go with it, so no record is left that names a chat the new metadata does not hold. If
 any file is newer, nothing is moved: opening refuses with the version it found,
@@ -91,7 +95,7 @@ removed folder and fail.
 stateDiagram-v2
     [*] --> Inspecting: start / read both versions
     Inspecting --> Refused: any file newer / leave everything
-    Inspecting --> Resetting: any file older, none newer
+    Inspecting --> Resetting: any file from before the first kept version, none newer
     Resetting --> Inspecting: rename folder aside, remove it, create empty folder
     Inspecting --> Opening: all current, absent or reached by an upgrade
     Opening --> Open: create absent files, upgrade the rest to the current version

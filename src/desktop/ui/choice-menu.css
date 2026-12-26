@@ -57,6 +57,7 @@
 }
 
 .choice-menu-list {
+  min-width: var(--radix-dropdown-menu-trigger-width);
   max-width: min(360px, var(--radix-dropdown-menu-content-available-width));
 }
 

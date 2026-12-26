@@ -131,7 +131,7 @@
   .workspace-browser-toolbar:not(
       :hover,
       :has(:focus-visible),
-      :has([aria-haspopup="menu"][aria-expanded="true"])
+      :has([aria-haspopup][aria-expanded="true"])
     )
     .desktop-icon-button:not([aria-pressed="true"], .workspace-browser-kept) {
     opacity: 0;
@@ -139,7 +139,7 @@
   .workspace-browser-toolbar:not(
       :hover,
       :has(:focus-visible),
-      :has([aria-haspopup="menu"][aria-expanded="true"])
+      :has([aria-haspopup][aria-expanded="true"])
     )
     > .desktop-icon-button.workspace-browser-travel {
     opacity: var(--browser-travel-rest, 0.6);
@@ -147,7 +147,7 @@
   .workspace-browser-toolbar:not(
       :hover,
       :has(:focus-visible),
-      :has([aria-haspopup="menu"][aria-expanded="true"])
+      :has([aria-haspopup][aria-expanded="true"])
     )
     > .desktop-icon-button.workspace-browser-travel:disabled {
     opacity: 0.25;
@@ -261,6 +261,22 @@
 
 .workspace-browser-menu {
   min-width: 236px;
+}
+
+.workspace-browser-bookmarks {
+  max-width: 280px;
+  max-height: min(440px, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+}
+
+.workspace-browser-bookmark-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-bookmark[aria-pressed="true"] :is(svg, g) {
+  fill: currentColor;
 }
 
 .workspace-browser-menu-zoom {

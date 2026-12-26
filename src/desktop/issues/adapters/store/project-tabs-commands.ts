@@ -14,6 +14,7 @@ import {
   qualifyEntityId,
   readsFrom,
 } from "../../../workspace/model/gateway-id"
+import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { LibraryOpening } from "../../../library"
 import type { NewTabChoice, OpenedArtifact } from "../../model/project-tabs"
 import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
@@ -208,6 +209,16 @@ function keepInPlace(
     }),
   )
   dispatch(placesActions.tabSelected({ project, tab, draftId: newId() }))
+}
+
+export function askAboutPage(space: string, url: string): WorkspaceCommand {
+  return (dispatch, getState) => {
+    if (!mayOpenChat(getState(), space)) return
+    dispatch(showProject(space))
+    const sessionId = dispatch(chatInPlace(space))
+    if (sessionId)
+      dispatch(workspaceActions.setComposerText({ sessionId, text: `${url}\n` }))
+  }
 }
 
 export function pickChat(

@@ -9,6 +9,7 @@ import {
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import { DesktopIcon } from "../ui/icons/icon-provider"
+import { BookmarkButton, type BookmarkControls } from "./bookmark-button"
 import { AddressBar, type AddressControls } from "./address-bar"
 import { listHistory, noteSampleVisit, searchHistory } from "./browser-everyday"
 import type { BrowserControls } from "./browser-surface"
@@ -51,7 +52,11 @@ export function SampleBrowser({
     at: initialUrl ? 0 : -1,
   })
   const address = useRef<AddressControls>(null)
-  useImperativeHandle(controlRef, () => ({ focusAddress: () => address.current?.edit() }))
+  const bookmark = useRef<BookmarkControls>(null)
+  useImperativeHandle(controlRef, () => ({
+    focusAddress: () => address.current?.edit(),
+    bookmark: () => bookmark.current?.open(),
+  }))
   useEffect(() => {
     if (!initialUrl && active) address.current?.edit()
   }, [initialUrl, active])
@@ -135,6 +140,12 @@ export function SampleBrowser({
         >
           {peek ? null : (
             <span className="workspace-browser-actions">
+              <BookmarkButton
+                controlRef={bookmark}
+                url={here?.url ?? ""}
+                title={here?.title ?? null}
+                active={active}
+              />
               <IconButton icon="downloads" label="Downloads" onClick={() => undefined} />
               <IconButton
                 icon="privateBrowsing"

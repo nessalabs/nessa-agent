@@ -2241,6 +2241,7 @@ export async function stopBrowserForward(key: string): Promise<void> {
 export interface MenuShortcut {
   readonly code: string
   readonly key: string
+  readonly shift?: boolean
 }
 
 /**
@@ -2259,12 +2260,13 @@ export async function installMenuShortcuts(): Promise<() => void> {
       typeof (payload as { key?: unknown }).key !== "string"
     )
       return
-    const { code, key } = payload as MenuShortcut
+    const { code, key, shift } = payload as MenuShortcut
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
         code,
         key,
         metaKey: true,
+        shiftKey: shift === true,
         cancelable: true,
         bubbles: true,
       }),

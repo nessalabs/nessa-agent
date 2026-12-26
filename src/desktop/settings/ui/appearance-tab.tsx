@@ -40,7 +40,7 @@ export function AppearanceTab() {
 const colorSchemeIcons: Record<ColorSchemeChoice, DesktopIconRole> = {
   system: "device",
   light: "daylight",
-  dark: "nightScene",
+  dark: "night",
 }
 
 function ThemeSection() {
@@ -78,7 +78,10 @@ function HeaderSection() {
   const [greeting, setGreeting] = useGreetingPreference()
   const [inConversations, setInConversations] = usePictureInConversationsPreference()
   return (
-    <Group title="Header picture" note="Change the picture from Customize on Home.">
+    <Group
+      title="Header picture"
+      note="Add or change the picture from Customize on Home."
+    >
       <Row id="tint-from-picture">
         <Toggle checked={tint} onChange={setTint} />
       </Row>

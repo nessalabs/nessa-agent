@@ -14,6 +14,7 @@ use super::{
     records::{Acknowledgement, CancellationContext, Event, Metadata, Provider},
     scheduling::SchedulingEvent,
     settlement::Settlement,
+    steps::{to_current, RecordStep, Unread, RECORD_STEPS},
     tools::corrupt,
 };
 #[cfg(test)]
@@ -583,8 +584,16 @@ pub fn decode_batch(
     bytes: &[u8],
     context: &ProviderContext,
 ) -> Result<Vec<SessionChange>, StorageError> {
-    super::decode::preflight_semantic_batch(bytes)?;
-    let batch: WireBatch = serde_json::from_slice(bytes).map_err(corrupt)?;
+    decode_batch_with(bytes, context, RECORD_STEPS)
+}
+
+pub(super) fn decode_batch_with(
+    bytes: &[u8],
+    context: &ProviderContext,
+    steps: &[RecordStep],
+) -> Result<Vec<SessionChange>, StorageError> {
+    let bytes = to_current(bytes, steps).map_err(|unread| unread.error)?;
+    let batch: WireBatch = serde_json::from_slice(&bytes).map_err(corrupt)?;
     // Preflight already classified `schemaVersion`. The field stays so a body
     // without it cannot deserialize.
     let _ = batch.schema_version;
@@ -620,18 +629,24 @@ pub(crate) enum BatchRead {
 /// does not read is [`BatchRead::Whole`]. A single change that does not decode
 /// is [`ReadChange::Failed`] and the changes after it are not returned.
 pub(crate) fn read_batch(bytes: &[u8], context: &ProviderContext) -> BatchRead {
-    let walk = super::decode::walk_semantic_batch(bytes);
-    if walk.result.is_err() {
-        return BatchRead::Whole {
-            lease: walk.lease_failed,
-        };
-    }
+    read_batch_with(bytes, context, RECORD_STEPS)
+}
+
+pub(super) fn read_batch_with(
+    bytes: &[u8],
+    context: &ProviderContext,
+    steps: &[RecordStep],
+) -> BatchRead {
+    let bytes = match to_current(bytes, steps) {
+        Ok(bytes) => bytes,
+        Err(Unread { lease, .. }) => return BatchRead::Whole { lease },
+    };
     // Preflight permits a repeated field, and `serde_json::Value` then keeps
     // the last one. A visitor that refuses the repeated key runs before any
     // change is converted, so the unit is one gap and the last definition
     // does not apply. A repeated key inside the lease object is still that
     // lease failing to decode.
-    let value = match json_without_duplicate_keys(bytes) {
+    let value = match json_without_duplicate_keys(&bytes, usize::MAX) {
         Ok(value) => value,
         Err(lease) => return BatchRead::Whole { lease },
     };
@@ -667,12 +682,14 @@ pub(crate) fn read_batch(bytes: &[u8], context: &ProviderContext) -> BatchRead {
 
 /// JSON objects keep every key. A repeated name, including one written with a
 /// different escape, is refused before a typed conversion can collapse it.
-fn json_without_duplicate_keys(bytes: &[u8]) -> Result<Value, bool> {
+pub(super) fn json_without_duplicate_keys(bytes: &[u8], budget: usize) -> Result<Value, bool> {
     let lease = std::cell::Cell::new(false);
+    let budget = std::cell::Cell::new(budget);
     let mut deserializer = serde_json::Deserializer::from_slice(bytes);
     let value = UniqueJson {
         in_lease: false,
         lease: &lease,
+        budget: &budget,
     }
     .deserialize(&mut deserializer);
     match value {
@@ -684,6 +701,7 @@ fn json_without_duplicate_keys(bytes: &[u8]) -> Result<Value, bool> {
 struct UniqueJson<'a> {
     in_lease: bool,
     lease: &'a std::cell::Cell<bool>,
+    budget: &'a std::cell::Cell<usize>,
 }
 
 impl<'de> DeserializeSeed<'de> for UniqueJson<'_> {
@@ -693,6 +711,7 @@ impl<'de> DeserializeSeed<'de> for UniqueJson<'_> {
         deserializer.deserialize_any(UniqueJsonVisitor {
             in_lease: self.in_lease,
             lease: self.lease,
+            budget: self.budget,
         })
     }
 }
@@ -700,6 +719,17 @@ impl<'de> DeserializeSeed<'de> for UniqueJson<'_> {
 struct UniqueJsonVisitor<'a> {
     in_lease: bool,
     lease: &'a std::cell::Cell<bool>,
+    budget: &'a std::cell::Cell<usize>,
+}
+
+impl UniqueJsonVisitor<'_> {
+    fn charge<E: Error>(&self, bytes: usize) -> Result<(), E> {
+        let left = (self.budget.get())
+            .checked_sub(bytes.saturating_add(8))
+            .ok_or_else(|| E::custom("journal value exceeds decoding budget"))?;
+        self.budget.set(left);
+        Ok(())
+    }
 }
 
 impl<'de> Visitor<'de> for UniqueJsonVisitor<'_> {
@@ -710,36 +740,44 @@ impl<'de> Visitor<'de> for UniqueJsonVisitor<'_> {
     }
 
     fn visit_bool<E: Error>(self, value: bool) -> Result<Value, E> {
+        self.charge(0)?;
         Ok(Value::Bool(value))
     }
 
     fn visit_i64<E: Error>(self, value: i64) -> Result<Value, E> {
+        self.charge(0)?;
         Ok(Value::Number(value.into()))
     }
 
     fn visit_u64<E: Error>(self, value: u64) -> Result<Value, E> {
+        self.charge(0)?;
         Ok(Value::Number(value.into()))
     }
 
     fn visit_f64<E: Error>(self, value: f64) -> Result<Value, E> {
+        self.charge(0)?;
         Number::from_f64(value)
             .map(Value::Number)
             .ok_or_else(|| E::custom("invalid JSON number"))
     }
 
     fn visit_str<E: Error>(self, value: &str) -> Result<Value, E> {
+        self.charge(value.len())?;
         Ok(Value::String(value.into()))
     }
 
     fn visit_unit<E: Error>(self) -> Result<Value, E> {
+        self.charge(0)?;
         Ok(Value::Null)
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Value, A::Error> {
+        self.charge(0)?;
         let mut values = Vec::new();
         while let Some(value) = sequence.next_element_seed(UniqueJson {
             in_lease: self.in_lease,
             lease: self.lease,
+            budget: self.budget,
         })? {
             values.push(value);
         }
@@ -747,8 +785,10 @@ impl<'de> Visitor<'de> for UniqueJsonVisitor<'_> {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        self.charge(0)?;
         let mut values = Map::new();
         while let Some(key) = map.next_key::<String>()? {
+            self.charge(key.len())?;
             if values.contains_key(&key) {
                 if self.in_lease || key == "Lease" {
                     self.lease.set(true);
@@ -761,6 +801,7 @@ impl<'de> Visitor<'de> for UniqueJsonVisitor<'_> {
                 map.next_value_seed(UniqueJson {
                     in_lease,
                     lease: self.lease,
+                    budget: self.budget,
                 })?,
             );
         }

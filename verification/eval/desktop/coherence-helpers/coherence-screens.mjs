@@ -1298,7 +1298,6 @@ export const screens = [
     ready: `[aria-label="${label} setup"]`,
     size: { width: 1280, height: 860 },
     open: async (page) => {
-      await page.locator(".desktop-night-scene[data-scene-ready]").waitFor()
       if (!key) return
       await page.getByRole("button", { name: "Use an API key instead" }).click()
       await page.getByLabel(`${label} setup`).locator("input").first().waitFor()
@@ -3391,7 +3390,12 @@ export const screens = [
       await page.locator(css.homeCustomize).hover()
       await page.waitForTimeout(400)
     },
-    sources: ["src/desktop/styles.css", "src/desktop/ui/header-"],
+    sources: [
+      "src/desktop/styles.css",
+      "src/desktop/ui/header-",
+      "src/desktop/split-panes/adapters/dom/flip.tsx",
+      "src/desktop/split-panes/ui/split-panes.css",
+    ],
   },
   {
     name: "project-new-tab-suggestions",
@@ -3684,6 +3688,75 @@ export const screens = [
       await page.locator(".project-tab-card").waitFor()
     },
     sources: ["src/desktop/issues/ui/browser-tab-card.tsx"],
+  },
+  {
+    name: "project-tab-panes-menu",
+    scope: ".project-tab-panes",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await dragBrowserBeside(page)
+      await page.locator(".issues-add:visible").first().click()
+      await page.locator("button.project-tab-icon").first().click()
+      await page.locator(".project-tab-panes").waitFor()
+    },
+    sources: ["src/desktop/issues/ui/tab-panes-menu.tsx"],
+  },
+  {
+    name: "browser-bookmark-card",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: /^Bookmark this page/ }).click()
+      await page.getByRole("dialog", { name: "Bookmark added" }).waitFor()
+    },
+    sources: [
+      "src/desktop/browser/bookmark",
+      "src/desktop/browser/browser-view.css",
+      "src/desktop/ui/pointed-card",
+    ],
+  },
+  {
+    name: "browser-bookmarks-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: /^Bookmark this page/ }).click()
+      await page.getByRole("dialog", { name: "Bookmark added" }).waitFor()
+      await page.keyboard.press("Enter")
+      const bar = page.locator(".project-browser .workspace-browser-toolbar")
+      await bar.getByRole("button", { name: "More", exact: true }).click()
+      await page.getByRole("menuitem", { name: "Bookmarks", exact: true }).hover()
+      await page.locator(".workspace-browser-bookmarks").waitFor()
+    },
+    sources: [
+      "src/desktop/browser/bookmark-menu.tsx",
+      "src/desktop/browser/browser-menu.tsx",
+    ],
+  },
+  {
+    name: "browser-page-row-card",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.locator(".issues-side .issues-side-new").click()
+      await page.locator(".project-new-tab-field input").fill("example.com")
+      await page.keyboard.press("Enter")
+      await page.locator(".issues-side [data-space]").first().hover()
+      await page.locator(".page-row-card").waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/page-row-card.tsx",
+      "src/desktop/issues/ui/general-tabs.tsx",
+    ],
   },
   {
     name: "project-browser-split-narrow",

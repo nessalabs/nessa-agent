@@ -45,8 +45,12 @@ duration and does not read `getBoundingClientRect` on the product path.
 The drag already computes a landing box in `drawn` while carrying. A read
 of a pane's landing rect is not the work these frames spend.
 
+These measurements were taken while a new home drew a night scene as text.
+Nessa has no header art of its own now, so that layout is gone; the frames
+around it are unchanged.
+
 The work is two piles landing on one frame. The fill frame after a split
-lays out the new home's night scene: long `white-space: pre` lines whose
+laid out the new home's night scene: long `white-space: pre` lines whose
 shrink-to-fit width follows the pane, inside a size container. The drop
 frame runs the pointerup handler and the commit callback before the same
 paint, and every resized pane lays those lines out again. Chromium runs an
@@ -84,11 +88,8 @@ geometry share one layout.
 
 | State | Event | Result |
 | --- | --- | --- |
-| Resting | A shape change (split, open beside, open the subagents pane, drop commit) | The layout is known. The grid keeps the boxes it last painted. An existing scene keeps the layout size of its lines and is only cropped. A new scene's lines are not laid out. A resize of the same panes paints on the frame it happens. |
-| Shell | The scene's `ResizeObserver` reports a positive content height | The scale is written from that height. The lines stay unlaid. |
-| Measured | The next frame | The new pane takes focus. The lines stay unlaid, so focus does not share their layout. |
-| Focused | The frame after that | The dim layer's text mounts and lays out. The scene is `data-scene-ready`. The layers' width is fixed at that text's width. Rain, the lit layer, and steam are not mounted. |
-| Lit | The frame after that | Those layers mount and lay out at the fixed width. The scene is `data-scene-complete`. |
+| Resting | A shape change (split, open beside, open the subagents pane, drop commit) | The layout is known. The grid keeps the boxes it last painted. A resize of the same panes paints on the frame it happens. |
+| Measured | The next frame | The new pane takes focus. |
 | Carrying | `pointerup` on a shown zone | The copy flies to the box `paneBox` already computed. No pane layout is committed. |
 | Painted | The next frame | The drop commits in state. The grid is still on its last boxes. The room is read before the unmark dirties the tree. A side column folded for the new count is painted on this frame. The spare fold was recorded in the commit; the page did not restyle it there. |
 | Gliding | The frame after that | The copy has let go. A column title that changed rows glides. The grid is still on its last boxes. |
@@ -122,9 +123,6 @@ sidebar stylesheet; browser reduced-motion geometry remains a separate gate.
 | Either | Arrangement reverses before its callback | No late change to row geometry. |
 | Either | Same-pane resize | Existing immediate pane painting is unchanged. |
 
-A content height of 0 leaves the scene unready. The next positive height
-starts the measured row.
-
 ## Invariants
 
 1. A pane's landing box is `paneBox` (`model/pane-sizing.ts`). It uses the
@@ -133,16 +131,7 @@ starts the measured row.
    landing rect from the page.
 2. `commitDrop` runs in neither the `pointerup` turn nor the animation
    callback that turn queues. It runs in the callback that one queues.
-3. Scene lines are not laid out on the frame that first measures the box,
-   nor on the frame after it. `content-visibility: hidden` until
-   `data-scene-ready`. The scale is written on the element and kept in the
-   render, so mounting the lines does not wipe it.
-4. The ready frame mounts the top half of the dim layer. The bottom half,
-   then each half of the lit layer, then rain and steam, each take the next
-   frame. Rain and steam stay `content-visibility: hidden` until
-   `data-scene-complete`. The layers' width is the text's column count.
-   A later change of pane width crops them.
-5. A column change paints three frames after the commit that recorded it.
+3. A column change paints three frames after the commit that recorded it.
    The next frame is when a drop's copy lets go. A spare fold is already
    in state (`arranged`); a resize still folds before paint
    (`useFitOnResize`). The fold's attribute is set on the frame before
@@ -150,17 +139,15 @@ starts the measured row.
    the row. The window renders that fold with the new boxes. The click
    writes neither mark. Until the new boxes paint, the workspace is
    `data-spare-held`. The session list keeps the measure it had through
-   the box paint and the frame that shows the scene text again
+   the box paint and the frame after it
    (`data-list-held`): the gutter and the tab stop paint on the frame
    after that. A hold queued for a shape change is cancelled when that
    change returns before the frame, so the attribute does not land after
    the gate has stopped. The spare mark clears in the commit that paints the boxes.
    The frame after the click is the column title's glide, while the grid
    is still on its last boxes. The grid mounted with whatever layout it
-   first read; that first paint does not wait.    The paint frame marks the
-   grid `data-split-painting`, and scene text that has already laid out
-   stays unpainted until the next frame. A resize that keeps the same
-   panes paints on the frame it happens, and does not mark that. A draw
+   first read; that first paint does not wait. A resize that keeps the same
+   panes paints on the frame it happens. A draw
    already handed to React is still that wait: when the source leaves
    those columns before the commit, the grid replaces the draw and keeps
    the boxes it is showing. The grain comes back the frame
@@ -172,16 +159,16 @@ starts the measured row.
    read that failed, Stop while a turn was still running, a model
    change that had not settled, and an approval answer still on its way
    or refused, until that box goes. A pane preview stays until the
-   frame that paints the dropped arrangement. A drag's copy does not paint the night scene. A pane change does not
+   frame that paints the dropped arrangement. A drag's copy leaves the header picture out. A pane change does not
    render the shell, and it does not render the fitted window. A person's
    toggle still paints in the turn. The click does not render the
    sidebar unless the reveal itself changed, it does not render the
-   night scene or the overview unless their own inputs changed, and it
+   header or the overview unless their own inputs changed, and it
    does not render the pane that lost focus: the focused mark is written
    on the next frame, not in the click. A selector whose fields did not change is
    not called. One that reads the new layout waits for the next frame
    (`useWorkspaceSelector`), so the click does not render it. The session
-   list's rows wait until the frame after the scene text returns, with its
+   list's rows wait two frames after the boxes, with its
    measure. A
    focus move between panes already open still paints in the turn.
 
@@ -214,19 +201,15 @@ flowchart LR
   same --> paint["paint"]
 ```
 
-After it, each of those is its own frame. A new scene lays out the dim
-layer before the rest:
+After it, each of those is its own frame:
 
 ```mermaid
 flowchart LR
   input["keydown, click, or pointerup"] --> script["script; window stays as painted"]
   script --> glide["next frames: copy lets go, column title glides"]
   glide --> boxes["third frame: new boxes and the spare fold"]
-  boxes --> scene["next frame: scene text"]
-  scene --> list["next frame: session list measure and tab stop"]
+  boxes --> list["two frames on: session list measure and tab stop"]
   list --> focus["next frame: focus"]
-  focus --> dim["next frame: dim layer, width locked"]
-  dim --> rest["next frame: rain, lit layer, steam"]
 ```
 
 ## The click that has no script
@@ -292,10 +275,6 @@ box frame.
 - Hiding conversation bodies for the frame. The visibility contract forbids
   it, and the samples show the scene text, not the conversation, as the
   layout.
-- Leaving the scene layers shrink-to-fit. Their available width is the
-  pane, so every pane-width change lays the lines out again.
-- Revealing every scene layer on the ready frame. A sidebar sample of that
-  frame, after focus, was about 70 ms of layout and paint with no script.
 - A drag-only attribute that holds the previous boxes through `commitDrop`.
   The split's keydown frame still shared its script with the new boxes.
   The grid already waits for every column change, so the attribute would
@@ -351,8 +330,7 @@ box frame.
 - Intended behavior: production Chromium, calibration held, 4× throttle,
   three runs, both layouts — `perf-budget.mjs --only split-right,drag-drop`
   and `subagents.mjs --only narrow,card-open` each keep the longest frame
-  ≤ 50 ms unrounded. A shown night scene has laid out its text once the
-  open has settled. A drop commits on the frame after pointerup paints.
+  ≤ 50 ms unrounded. A drop commits on the frame after pointerup paints.
 - Owned scope: `paneBox`, the drop's two callbacks, the grid painting a
   column change three frames later and a same-pane resize on the frame
   it happens, a draw the source leaves before that commit does not land,
@@ -376,17 +354,15 @@ box frame.
   paint,   a selector skipping a dispatch that did not change the fields
   it reads and painting a new column count on the next frame, the edge
   peek's stable controls, the shell
-  leaving a pane change to the fitted window, the night scene and the
-  overview layer skipping a render whose inputs did not change, the
-  scene-ready and scene-complete marks and the layer rules,
+  leaving a pane change to the fitted window, the overview
+  layer skipping a render whose inputs did not change,
   the tests that lock those, the settled assertion in `columns.mjs`
-  `content-visible` (every shown night scene, not the first), the rewrite that names the utility as the subject of
+  `content-visible`, the rewrite that names the utility as the subject of
   a generated group or peer selector (`limitGroupSelectors`), and this note.
 - Outside that scope: `FlipScope`'s read when the flight duration is
   nonzero, blanking a conversation, and issues 965, 981, 1038, 1039, 1030,
   1034, 345, 337, and 746.
 - Check the agreement of `paneBox` with the four placement calcs, the
-  order unmark then commit then preview release, and a scene whose first
-  height is 0. Split and drop were measured on `c2079e507`; those rows
+  order unmark then commit then preview release. Split and drop were measured on `c2079e507`; those rows
   are in Measured again on this head. The subagents rows stay the
   `a5ede358f` measurement.

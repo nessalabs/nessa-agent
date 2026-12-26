@@ -8,8 +8,8 @@ could bring old data forward but ran only on SQLite, the second ran on SQLite or
 Postgres but refused any older data. `nessa-data` does both, so a later build
 can keep what an earlier one stored.
 
-Small files and large files join this crate later. They are not part of this
-feature.
+What an update keeps, and which stores still start again, is in
+[saved data](saved-data.md).
 
 ## Requirements
 

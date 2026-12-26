@@ -70,13 +70,26 @@ export function retitleParked(
   url: string,
   title: string | null,
   privately?: boolean,
+  cloud?: string,
 ): Parking {
   const at = parkedOf(parking, key)
   if (at?.tab.kind !== "browser") return parking
   const priv = privately ?? at.tab.private
-  if (at.tab.url === url && at.tab.title === title && at.tab.private === priv)
+  if (
+    at.tab.url === url &&
+    at.tab.title === title &&
+    at.tab.private === priv &&
+    at.tab.cloud === cloud
+  )
     return parking
-  const tab = { ...at.tab, url, title, private: priv }
+  const { cloud: _was, ...rest } = at.tab
+  const tab = {
+    ...rest,
+    url,
+    title,
+    private: priv,
+    ...(cloud === undefined ? {} : { cloud }),
+  }
   return {
     ...parking,
     parked: parking.parked.map((each) => (each.key === key ? { ...each, tab } : each)),

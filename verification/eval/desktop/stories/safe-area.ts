@@ -7,7 +7,6 @@ import { createChatInWindow } from "../pages/workspace.ts"
 const SAFE_AREA_EXEMPT = [
   ".workspace-titlebar",
   ".desktop-header-image:not([data-adjusting])",
-  ".desktop-night-scene",
   ".settings-titlebar",
   "[data-slot='app-shell-titlebar']",
   ".desktop-tooltip",

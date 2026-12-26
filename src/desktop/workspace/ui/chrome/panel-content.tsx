@@ -14,7 +14,13 @@ import { hasNativeHost } from "../../../../host"
 import { workspaceActions } from "../../adapters/store/slice"
 import { panelLanding, previewLink } from "../../adapters/store/link-commands"
 import { useCloudBrowserSource } from "./cloud-browser-source"
-import type { BrowserLocation, BrowserProps } from "../../../browser/browser-view"
+import type {
+  BrowserControls,
+  BrowserLocation,
+  BrowserProps,
+} from "../../../browser/browser-view"
+import { bookmarkChord } from "../../../browser/bookmarks"
+import { useKeyBindings } from "../../../adapters/key-bindings"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { ChatTabs, type ChatTabItem } from "@nessa-ui/react/chat-tabs"
 import { EmptyState } from "@nessa-ui/react/empty-state"
@@ -40,8 +46,16 @@ import {
   openSession,
   showPanelTab,
 } from "../../adapters/store/commands"
-import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectFocusedSessionId } from "../../adapters/store/selectors"
+import {
+  useWorkspaceDispatch,
+  useWorkspaceSelector,
+  useWorkspaceStore,
+} from "../../adapters/store/hooks"
+import { keysReach } from "../keys-in-front"
+import {
+  selectFocusedSessionId,
+  selectWindowWidget,
+} from "../../adapters/store/selectors"
 import { usePanelWidgetHost } from "../../adapters/store/widget-hosts"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
@@ -183,6 +197,9 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
   )
 })
 
+const bookmarkKeys = [{ chord: bookmarkChord, command: "bookmarkPage" }] as const
+const noKeys: typeof bookmarkKeys | readonly [] = []
+
 function BrowserTab({
   sessionId,
   id,
@@ -197,13 +214,30 @@ function BrowserTab({
   sessionId: string | null
 }) {
   const source = useCloudBrowserSource(sessionId)
+  const controls = useRef<BrowserControls>(null)
+  const slot = useRef<HTMLDivElement>(null)
+  const store = useWorkspaceStore()
+  useKeyBindings(
+    active ? bookmarkKeys : noKeys,
+    () => {
+      const now = store.getState()
+      if (
+        !keysReach(slot.current, now) ||
+        selectWindowWidget(now) !== null ||
+        slot.current?.closest("[data-page]")
+      )
+        return false
+      controls.current?.bookmark?.()
+    },
+    { over: true },
+  )
   const dispatch = useWorkspaceDispatch()
   const start = useWorkspaceSelector(({ workspace: { pageStarts } }) =>
     Object.hasOwn(pageStarts, page) ? pageStarts[page] : undefined,
   )
   useEffect(() => () => rename(id, null), [id, rename])
   return (
-    <div className="browser-tab-slot" hidden={!active}>
+    <div ref={slot} className="browser-tab-slot" hidden={!active}>
       <SurfaceBoundary place="inline">
         <Suspense
           fallback={
@@ -217,6 +251,7 @@ function BrowserTab({
         >
           <browserView.Surface
             forwardSource={source}
+            controlRef={controls}
             active={active}
             initialUrl={start?.url}
             privateTab={start?.private}

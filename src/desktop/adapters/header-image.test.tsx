@@ -144,7 +144,6 @@ it("asks for a picture the one way, wherever it is asked from: taken, or refused
       </>,
     ),
   )
-  // The window's one picture outlives a test; this one starts from the scene.
   await act(async () => clear())
   await pick(() => ask(), new File(["text"], "notes.txt", { type: "text/plain" }))
   expect(heard).toEqual(["not-an-image"])

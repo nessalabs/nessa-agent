@@ -30,6 +30,7 @@ mod records;
 mod scheduling;
 mod semantic;
 mod settlement;
+mod steps;
 mod tools;
 mod turn_outcomes;
 pub(crate) use nessa_agent_ports::agent_execution::sessions::validation::validate;

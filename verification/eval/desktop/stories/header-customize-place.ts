@@ -70,6 +70,18 @@ async function customizeIsClear(page: Page, where: string, abort: AbortSignal) {
   await menu.waitFor({ state: "detached" })
 }
 
+async function headerIsPlain(page: Page, when: string) {
+  const drawn = await page.locator(HEADER).evaluate((header) => ({
+    words: header.textContent?.trim(),
+    pictures: header.querySelectorAll("img, pre, canvas, video").length,
+  }))
+  assert.deepEqual(
+    drawn,
+    { words: "Customize", pictures: 0 },
+    `${when}: the header holds only its Customize button`,
+  )
+}
+
 async function everyWidthAndSidebar(page: Page, art: string, abort: AbortSignal) {
   for (const sidebar of ["open", "closed"]) {
     for (const size of [
@@ -128,7 +140,8 @@ export default story(
       "the project's new chat to show its header",
     )
 
-    await everyWidthAndSidebar(page, "scene", abort)
+    await headerIsPlain(page, "before a picture is chosen")
+    await everyWidthAndSidebar(page, "plain", abort)
 
     await page.locator(CUSTOMIZE).click()
     const [chooser] = await Promise.all([
@@ -144,5 +157,10 @@ export default story(
     await page.locator(`${HEADER} .desktop-header-image`).waitFor()
 
     await everyWidthAndSidebar(page, "picture", abort)
+
+    await page.locator(CUSTOMIZE).click()
+    await page.getByRole("menuitem", { name: "Remove picture" }).click()
+    await page.locator(`${HEADER} .desktop-header-image`).waitFor({ state: "detached" })
+    await headerIsPlain(page, "once the picture is removed")
   },
 )

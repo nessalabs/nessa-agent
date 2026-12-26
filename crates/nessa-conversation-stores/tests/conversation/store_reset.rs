@@ -37,7 +37,7 @@ fn channels() -> i64 {
 #[test]
 fn an_older_metadata_file_starts_the_whole_folder_again() {
     let (_directory, root) = folder();
-    write_at(&root.join(METADATA_FILE), metadata() - 1);
+    write_at(&root.join(METADATA_FILE), 26);
     write_at(&root.join(CHANNELS_FILE), channels());
     assert!(reset_older_stores(&root).unwrap());
     assert!(
@@ -50,7 +50,7 @@ fn an_older_metadata_file_starts_the_whole_folder_again() {
 #[test]
 fn an_older_channels_file_alone_starts_the_folder_again() {
     let (_directory, root) = folder();
-    write_at(&root.join(CHANNELS_FILE), channels() - 2);
+    write_at(&root.join(CHANNELS_FILE), 13);
     assert!(reset_older_stores(&root).unwrap());
     assert!(!root.exists());
 }
@@ -59,7 +59,7 @@ fn an_older_channels_file_alone_starts_the_folder_again() {
 fn a_newer_file_leaves_everything_even_beside_an_older_one() {
     let (_directory, root) = folder();
     write_at(&root.join(METADATA_FILE), metadata() + 1);
-    write_at(&root.join(CHANNELS_FILE), channels() - 2);
+    write_at(&root.join(CHANNELS_FILE), 13);
     assert!(!reset_older_stores(&root).unwrap());
     assert!(root.join(METADATA_FILE).is_file());
     assert!(root.join(CHANNELS_FILE).is_file());
@@ -75,6 +75,12 @@ fn current_or_absent_files_are_kept() {
     assert!(root.join("sessions").join("records.sqlite3").is_file());
     let missing = root.with_file_name("never-made");
     assert!(!reset_older_stores(&missing).unwrap());
+}
+
+#[test]
+fn spec_saved_004_the_first_kept_versions_are_never_started_again() {
+    assert!(!super::super::store::schema().unwrap().starts_again(27));
+    assert!(!super::super::channels::schema().unwrap().starts_again(14));
 }
 
 #[test]
