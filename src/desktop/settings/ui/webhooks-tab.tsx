@@ -39,7 +39,7 @@ import {
   nessaCloudHooksProblem,
   webhookPreset,
   webhookProviderLabel,
-  webhookStreamLabel,
+  webhookRoute,
   type NessaCloudWebhooksGateway,
 } from "../adapters/nessa-cloud-webhooks-gateway"
 import { noNessaCloudProblem } from "../adapters/nessa-cloud-gateway"
@@ -86,6 +86,7 @@ function WebhookMenu({
   busy,
   isCopied,
   onCopy,
+  onConfigure,
   onAskForSecret,
   onRevoke,
 }: {
@@ -93,6 +94,7 @@ function WebhookMenu({
   busy: boolean
   isCopied: boolean
   onCopy: () => void
+  onConfigure?: () => void
   onAskForSecret: () => void
   onRevoke: () => void
 }) {
@@ -115,6 +117,16 @@ function WebhookMenu({
         data-webhooks-menu={hook.hookId}
         onCloseAutoFocus={menu.onCloseAutoFocus}
       >
+        {onConfigure ? (
+          <MenuItem
+            disabled={busy}
+            data-webhooks={`configure-${hook.hookId}`}
+            onSelect={onConfigure}
+          >
+            <DesktopIcon name="openInBrowser" />
+            Configure on GitHub
+          </MenuItem>
+        ) : null}
         <MenuItem disabled={busy} data-webhooks={`copy-${hook.hookId}`} onSelect={onCopy}>
           <DesktopIcon name="copy" />
           {isCopied ? "Copied URL" : "Copy URL"}
@@ -446,7 +458,7 @@ export function WebhooksTab() {
       setDeadLetters(next.items)
     }, "Could not dismiss it. Try again.")
 
-  const existingGithubAppHook = listResult?.items.find(
+  const hasGithubApp = listResult?.items.some(
     (hook) => hook.provider === NessaCloudHookProvider.GithubApp,
   )
 
@@ -456,22 +468,20 @@ export function WebhooksTab() {
       setError({ text: "Nessa Cloud browser connection is unavailable." })
       return
     }
-    if (existingGithubAppHook) {
-      startedCloudGateway.open(githubAppConnectUrl(existingGithubAppHook.url))
-      return
-    }
     const defaultConversation = conversations[0]
     if (!defaultConversation) {
       await openCreateDialog(NessaCloudHookProvider.GithubApp)
       return
     }
     await act(async (active, isCurrent) => {
+      pressed.current = "connect-github"
       const created = await active.create({
-        label: "GitHub App",
+        label: webhookProviderLabel(NessaCloudHookProvider.GithubApp),
         provider: NessaCloudHookProvider.GithubApp,
         sessionId: defaultConversation.id,
       })
       if (!isCurrent()) return
+      pressed.current = `more-${created.hook.hookId}`
       setListResult((prev) =>
         prev
           ? {
@@ -568,31 +578,22 @@ export function WebhooksTab() {
         </>
       ) : (
         <>
-          <Group
-            note={
-              errorNote ??
-              (listResult ? webhookStreamLabel(listResult.streamState) : undefined)
-            }
-          >
-            <ItemRow
-              label="GitHub App"
-              detail={
-                existingGithubAppHook
-                  ? "Connected via Nessa Cloud · routes CI failures to linked PRs and issues automatically."
-                  : "Connect once to route CI failures, PR reviews, and issue updates without copying URLs."
-              }
-              control={
-                <RowAction
-                  disabled={
-                    busy || listResult === undefined || cloud.gateway === undefined
-                  }
-                  data-webhooks="connect-github"
-                  onClick={() => void handleConnectGithub()}
-                >
-                  {existingGithubAppHook ? "Configure on GitHub…" : "Connect GitHub…"}
-                </RowAction>
-              }
-            />
+          <Group note={errorNote}>
+            {hasGithubApp === false ? (
+              <ItemRow
+                label={webhookProviderLabel(NessaCloudHookProvider.GithubApp)}
+                detail="Sends CI failures, PR reviews and issue updates to a chat."
+                control={
+                  <RowAction
+                    disabled={busy || cloud.gateway === undefined}
+                    data-webhooks="connect-github"
+                    onClick={() => void handleConnectGithub()}
+                  >
+                    Connect GitHub…
+                  </RowAction>
+                }
+              />
+            ) : null}
             <ItemRow
               label="Incoming webhooks"
               control={
@@ -619,13 +620,18 @@ export function WebhooksTab() {
                 key={hook.hookId}
                 data-webhook-row={hook.hookId}
                 label={hook.label}
-                detail={`${webhookProviderLabel(hook.provider)} → ${conversationName(hook.sessionId)} · ${hook.needsSigningSecret ? "needs its signing secret" : `${hook.deliveredCount} delivered`}`}
+                detail={`${webhookRoute(hook, conversationName(hook.sessionId))} · ${hook.needsSigningSecret ? "needs its signing secret" : `${hook.deliveredCount} delivered`}`}
                 control={
                   <WebhookMenu
                     hook={hook}
                     busy={busy}
                     isCopied={copiedHookId === hook.hookId}
                     onCopy={() => void copyHookUrl(hook)}
+                    onConfigure={
+                      hook.provider === NessaCloudHookProvider.GithubApp && cloud.gateway
+                        ? () => cloud.gateway?.open(githubAppConnectUrl(hook.url))
+                        : undefined
+                    }
                     onAskForSecret={() => askForSecret(hook)}
                     onRevoke={() => setConfirmRevoke(hook)}
                   />

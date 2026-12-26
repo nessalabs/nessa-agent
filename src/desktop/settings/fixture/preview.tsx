@@ -147,7 +147,9 @@ const nessaCloudFixture: NessaCloudGateway = {
     return { state: "disconnected" }
   },
   disconnect: async () => ({ state: "disconnected" }),
-  open: () => {},
+  open: (url) => {
+    document.documentElement.dataset.openedInBrowser = url
+  },
 }
 const sendersWithTheirOwnSecret = new Set(["linear", "stripe", "sentry"])
 const webhooksFixture: NessaCloudWebhooksGateway = {
@@ -174,6 +176,16 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
         createdAtSeconds: 1_750_000_050,
         deliveredCount: 0,
         needsSigningSecret: true,
+      },
+      {
+        hookId: "hook_preview_app",
+        label: "GitHub App",
+        provider: "github_app",
+        sessionId: "11111111-1111-4111-8111-111111111111",
+        url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
+        createdAtSeconds: 1_750_000_060,
+        deliveredCount: 12,
+        needsSigningSecret: false,
       },
     ],
   }),
@@ -232,6 +244,21 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
     ],
   }),
   dismissDeadLetter: async () => ({ items: [] }),
+}
+let connectedHooks: Awaited<ReturnType<NessaCloudWebhooksGateway["list"]>>["items"] = []
+const webhooksEmptyFixture: NessaCloudWebhooksGateway = {
+  ...webhooksFixture,
+  list: async () => ({
+    state: "connected",
+    streamState: "idle",
+    items: connectedHooks,
+  }),
+  create: async (input) => {
+    const created = await webhooksFixture.create(input)
+    connectedHooks = [created.hook]
+    return created
+  },
+  deadLetters: async () => ({ items: [] }),
 }
 const webhooksDisconnectedFixture: NessaCloudWebhooksGateway = {
   ...webhooksFixture,
@@ -927,6 +954,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                   view === "accounts" ||
                                   view === "accounts-clouds" ||
                                   view === "webhooks" ||
+                                  view === "webhooks-empty" ||
                                   view === "webhooks-disconnected"
                                     ? nessaCloudFixture
                                     : undefined
@@ -956,9 +984,11 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                       gateway={
                                         view === "webhooks"
                                           ? webhooksFixture
-                                          : view === "webhooks-disconnected"
-                                            ? webhooksDisconnectedFixture
-                                            : undefined
+                                          : view === "webhooks-empty"
+                                            ? webhooksEmptyFixture
+                                            : view === "webhooks-disconnected"
+                                              ? webhooksDisconnectedFixture
+                                              : undefined
                                       }
                                     >
                                       <TeamsProvider gateway={teamsPreview}>
@@ -1012,6 +1042,8 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                                       ? "accounts"
                                                                       : view ===
                                                                             "webhooks" ||
+                                                                          view ===
+                                                                            "webhooks-empty" ||
                                                                           view ===
                                                                             "webhooks-disconnected"
                                                                         ? "webhooks"

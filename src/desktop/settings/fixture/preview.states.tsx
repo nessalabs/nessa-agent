@@ -18,6 +18,7 @@ export const Views = matrix(
       "accounts",
       "accounts-clouds",
       "webhooks",
+      "webhooks-empty",
       "webhooks-disconnected",
       "apps",
     ],

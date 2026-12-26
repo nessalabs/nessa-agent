@@ -2561,6 +2561,24 @@ export const screens = [
     ],
   },
   {
+    name: "settings-webhooks-empty",
+    page: "/settings-preview.html?view=webhooks-empty",
+    ready: '[data-webhooks="connect-github"]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/webhooks-tab.tsx"],
+  },
+  {
+    name: "settings-webhook-app-menu",
+    page: "/settings-preview.html?view=webhooks",
+    ready: '[data-webhooks="open-create"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-webhooks="more-hook_preview_app"]').click()
+      await page.locator('[data-webhooks="configure-hook_preview_app"]').waitFor()
+    },
+    sources: ["src/desktop/settings/ui/webhooks-tab.tsx"],
+  },
+  {
     name: "settings-browser",
     page: "/settings-preview.html?view=browser",
     ready: '[aria-label="Search with: Google"]',
