@@ -313,6 +313,24 @@ describe("switching where a project runs", () => {
     expect(asked).toEqual(["connect boat"])
   })
 
+  it.each(["chosen", "connect"] as const)(
+    "says that the cloud could not be asked when %s fails",
+    async (asks) => {
+      const { places } = cloud()
+      vi.mocked(places[asks]).mockRejectedValueOnce(new Error("no answer"))
+      const { store, phase } = await storeWith(places)
+      store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+      store.dispatch(confirmPlace("desktop"))
+      await vi.waitFor(() =>
+        expect(phase()).toMatchObject({ phase: "failed", cause: "cloud" }),
+      )
+      const failed = phase()
+      expect(failed?.phase === "failed" && failed.cloud).toBe(
+        asks === "connect" ? "boat" : undefined,
+      )
+    },
+  )
+
   it("connects the cloud first, and goes back to the Mac with the commit alone", async () => {
     const { places, asked } = cloud()
     const { store, channels, phase, root } = await storeWith(places)

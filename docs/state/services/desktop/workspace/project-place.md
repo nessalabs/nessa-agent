@@ -14,6 +14,7 @@ sources:
   - src/desktop/workspace/model/project-place.test.ts
   - src/desktop/workspace/adapters/store/place-commands.ts
   - src/desktop/workspace/adapters/gateway/cloud-places.ts
+  - crates/nessa-gateway-machines/src/workspaces/application/workspaces.rs
   - crates/nessa-conversation/src/application/service/moving/channels.rs
   - crates/nessa-conversation/src/application/service/moving/folder_copies.rs
   - crates/nessa-conversation-stores/src/infrastructure/folder_copies.rs
@@ -73,7 +74,7 @@ another place is not built yet.
 | Fact | Owner |
 | --- | --- |
 | Where a project's new sessions start (its home) and its twins | The root's `channel_places` row on the Mac's gateway, changed only by `projects.setHome` |
-| Which cloud a switch uses | The Mac gateway's cloud choice (`boxes.getProvider`), the default cloud in Settings. A switch reads it once, in its first step, and carries it to its end |
+| Which cloud a switch uses | The Mac gateway's cloud choice (`boxes.getProvider`): the default cloud in Settings, or the only connected one while that one has no connection. A switch reads it once, in its first step, and carries it to its end |
 | Which box is the person's, on each cloud | The Mac gateway's Cloud Box store (`boxes.ensure`) |
 | That a channel is a twin, and of which root | The twin's own record on the box (`twinOf`) |
 | What a new session starts with (agent, model, access) | The root channel; the twin keeps none of its own |
@@ -185,8 +186,8 @@ stateDiagram-v2
 - **One cloud per switch.** The first step answers with the default cloud, and
   the reducer hands that cloud to every step after it. A default changed on
   the way counts for the next switch. Boat connects through its sign-in in the
-  browser; a cloud connected with a key, such as Agent37, has none, so the
-  switch stops and says to connect it. A project that already has a twin on
+  browser; a cloud connected with a key, such as Agent37, has none: if its
+  connection is gone by then, the switch stops and says to connect it. A project that already has a twin on
   another cloud's box gets a second twin on this one; the first stays.
 - **One commit out per surface.** A pick made while a commit is out waits for
   its answer and then starts. Two commits from one surface could otherwise
@@ -204,8 +205,9 @@ stateDiagram-v2
   one copy (`placeOf` is `homeGateway`), so a yes the window has not read yet
   is a failure with Try again, never a tick that new sessions disagree with.
 - **Working sessions are counted, never moved.** Before the switch, sessions
-  of the project that are working somewhere other than the picked place are
-  counted by where they run, and the dialog says they stay there. Nothing is
+  of the project that are working on the other side, the Mac or a cloud box, are
+  counted by where they run, and the dialog says they stay there. A session on
+  another cloud's box is on the picked side, so it is not counted; it stays too. Nothing is
   sent to them.
 
 ## Where new sessions start

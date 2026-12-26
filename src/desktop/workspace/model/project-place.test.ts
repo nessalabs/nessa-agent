@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { CloudKind } from "./cloud-box"
 import {
+  placeFailureWords,
   placeTransition,
   settledPlace,
   shownPlace,
@@ -25,6 +26,14 @@ function run(events: readonly PlaceEvent[], from: PlaceSwitch = settledPlace) {
 }
 
 describe("project place", () => {
+  it("[PROJPLACE-002|test|a-failure-names-its-cloud] names the cloud a switch stopped on", () => {
+    for (const cause of ["signIn", "notConnected", "cloud", "box"] as const) {
+      expect(placeFailureWords(cause, "Agent37")).toContain("Agent37")
+      expect(placeFailureWords(cause, "Agent37")).not.toContain("Boat")
+    }
+    expect(placeFailureWords("cloud")).toBe("Nessa couldn’t connect to your cloud.")
+  })
+
   it("goes to the cloud step by step when nothing works elsewhere", () => {
     const { state, effects } = run([
       { kind: "pick", target: "cloud", home: "here", working: none },

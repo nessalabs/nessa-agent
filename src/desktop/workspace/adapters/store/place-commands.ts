@@ -167,9 +167,12 @@ function runStep(
       if (step === "signIn") {
         const cloud = await cloudPlaces.chosen()
         asked = cloud
-        const now = getState().workspace.places[channelId]
-        if (now?.phase !== "moving" || now.v !== v) return
-        const answer = await cloudPlaces.connect(cloud)
+        const wanted = () => {
+          const now = getState().workspace.places[channelId]
+          return now?.phase === "moving" && now.v === v
+        }
+        if (!wanted()) return
+        const answer = await cloudPlaces.connect(cloud, wanted)
         dispatch(
           placeEvent(
             channelId,
@@ -197,7 +200,7 @@ function runStep(
                 error.reason === "folder-too-large"
                 ? "tooLarge"
                 : "twin"
-              : "signIn"
+              : "cloud"
       const said =
         step === "box" || step === "reach" ? cloudBoxRefusalWords(error) : undefined
       dispatch(

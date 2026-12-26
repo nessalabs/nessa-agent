@@ -174,9 +174,23 @@ impl Workspaces {
     pub fn settings(&self, cloud: Cloud) -> Option<Arc<dyn Settings>> {
         self.parts(cloud).ok().map(|parts| parts.settings.clone())
     }
-    /// The cloud new boxes are made on.
+    /// The cloud new boxes are made on: the chosen one, or the only connected
+    /// one while the chosen one has no connection.
     pub async fn cloud(&self) -> Result<Cloud, Failure> {
-        self.choice.read().await
+        let chosen = self.choice.read().await?;
+        let Err(Failure::NotConfigured) = read_connection(self.parts(chosen)?).await else {
+            return Ok(chosen);
+        };
+        let mut connected = Vec::new();
+        for parts in self.clouds.iter().filter(|parts| parts.cloud != chosen) {
+            if read_connection(parts).await.is_ok() {
+                connected.push(parts.cloud);
+            }
+        }
+        match connected.as_slice() {
+            [only] => Ok(*only),
+            _ => Ok(chosen),
+        }
     }
     /// Make new boxes on `cloud`, which must be connected.
     ///
@@ -189,7 +203,7 @@ impl Workspaces {
     }
     /// Make new boxes go to `after`, recorded first.
     async fn switch(&self, after: Cloud, cause: ChoiceCause, by: &str) -> Result<(), Failure> {
-        let before = self.cloud().await?;
+        let before = self.choice.read().await?;
         if before == after {
             return Ok(());
         }
@@ -260,7 +274,7 @@ impl Workspaces {
     pub async fn disconnect(&self, cloud: Cloud, by: &str) -> Result<(), Failure> {
         let _choosing = self.choosing.lock().await;
         let parts = self.parts(cloud)?.clone();
-        if cloud != Cloud::Boat && self.cloud().await? == cloud {
+        if cloud != Cloud::Boat && self.choice.read().await? == cloud {
             self.switch(Cloud::Boat, ChoiceCause::Disconnected, by)
                 .await?;
         }

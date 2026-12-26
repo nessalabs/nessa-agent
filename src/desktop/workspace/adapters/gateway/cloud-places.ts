@@ -26,22 +26,25 @@ export function cloudPlaces(options: {
   const pollMs = options.pollMs ?? 2000
   const wait = (ms: number) => new Promise<void>((done) => options.after(ms, done))
   type Connected = Awaited<ReturnType<CloudPlaces["connect"]>>
-  const connect: Readonly<Record<CloudKind, () => Promise<Connected>>> = {
+  const connect: Readonly<
+    Record<CloudKind, (wanted: () => boolean) => Promise<Connected>>
+  > = {
     async agent37() {
       const { state } = await (await options.connected()).machines.getAgent37Status()
       return state === "connected" || state === "locked" ? state : "not-connected"
     },
-    async boat() {
+    async boat(wanted) {
       const { machines } = await options.connected()
       const { state } = await machines.getBoatStatus()
       if (state === "connected" || state === "locked") return state
+      if (!wanted()) return "failed"
       const started = await machines.signInBoat()
       if (started.state === "connected") return "connected"
       if (started.state === "locked") return "locked"
-      if (started.signIn?.state === "waiting" && started.signIn.url)
+      if (started.signIn?.state === "waiting" && started.signIn.url && wanted())
         options.open(started.signIn.url)
       const until = options.now() + SIGN_IN_WAIT_MS
-      while (options.now() < until) {
+      while (wanted() && options.now() < until) {
         await wait(pollMs)
         const status = await machines.getBoatStatus()
         if (status.state === "connected") return "connected"
@@ -55,7 +58,7 @@ export function cloudPlaces(options: {
     async chosen() {
       return (await (await options.connected()).machines.getBoxProvider()).cloud
     },
-    connect: (cloud) => connect[cloud](),
+    connect: (cloud, wanted) => connect[cloud](wanted),
     async box(cloud) {
       if (!options.registry.ensureCloudBox) throw new Error("No cloud boxes here")
       const box = await options.registry.ensureCloudBox(cloud)

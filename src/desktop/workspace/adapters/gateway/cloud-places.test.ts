@@ -73,9 +73,26 @@ describe("the cloud half of switching where a project runs", () => {
   it("asks for no sign-in when Boat is connected or its key is locked", async () => {
     for (const state of ["connected", "locked"]) {
       const { places, boat } = setup({ statuses: [{ state }] })
-      expect(await places.connect("boat")).toBe(state)
+      expect(await places.connect("boat", () => true)).toBe(state)
       expect(boat.signIn).not.toHaveBeenCalled()
     }
+  })
+
+  it("[PROJPLACE-002|test|no-sign-in-for-an-old-pick] opens no sign-in page once nobody wants it", async () => {
+    const early = setup({ statuses: [{ state: "signed-out" }] })
+    await early.places.connect("boat", () => false)
+    expect(early.boat.signIn).not.toHaveBeenCalled()
+    const late = setup({
+      statuses: [{ state: "signed-out" }],
+      started: {
+        state: "signed-out",
+        signIn: { state: "waiting", url: "https://boat.example/authorize" },
+      },
+    })
+    let asked = 0
+    await late.places.connect("boat", () => asked++ === 0)
+    expect(late.boat.signIn).toHaveBeenCalledTimes(1)
+    expect(late.opened).toEqual([])
   })
 
   it("[PROJPLACE-002|test|a-cloud-with-no-sign-in-says-so] says that a cloud with a key isn't connected, and opens nothing", async () => {
@@ -85,7 +102,7 @@ describe("the cloud half of switching where a project runs", () => {
       ["disconnected", "not-connected"],
     ] as const) {
       const { places, boat, opened } = setup({ agent37: state })
-      expect(await places.connect("agent37")).toBe(answer)
+      expect(await places.connect("agent37", () => true)).toBe(answer)
       expect(boat.signIn).not.toHaveBeenCalled()
       expect(opened).toEqual([])
     }
@@ -103,7 +120,7 @@ describe("the cloud half of switching where a project runs", () => {
         { state: "connected" },
       ],
     })
-    expect(await places.connect("boat")).toBe("connected")
+    expect(await places.connect("boat", () => true)).toBe("connected")
     expect(opened).toEqual(["https://boat/x"])
   })
 
@@ -115,7 +132,7 @@ describe("the cloud half of switching where a project runs", () => {
         { state: "signed-out", signIn: { state: "failed" } },
       ],
     })
-    expect(await stopped.places.connect("boat")).toBe("failed")
+    expect(await stopped.places.connect("boat", () => true)).toBe("failed")
     const forever = setup({
       started: { state: "signed-out", signIn: { state: "waiting", url: "u" } },
       statuses: Array.from({ length: SIGN_IN_WAIT_MS / 1000 + 5 }, () => ({
@@ -123,7 +140,7 @@ describe("the cloud half of switching where a project runs", () => {
         signIn: { state: "waiting" },
       })),
     })
-    expect(await forever.places.connect("boat")).toBe("failed")
+    expect(await forever.places.connect("boat", () => true)).toBe("failed")
   })
 
   it("finds the person's box through the registry, and says who the Mac is", async () => {

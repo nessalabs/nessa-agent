@@ -541,6 +541,32 @@ async fn leaving_the_chosen_cloud_sends_new_boxes_to_boat_even_when_leaving_fail
     }
 }
 
+/// PROJPLACE-003: nobody has to choose the only cloud they have.
+#[tokio::test]
+async fn spec_projplace_003_the_only_connected_cloud_is_the_default() {
+    let world = world(None, Some(agent37_key().await), ALL);
+    let by = caller();
+    let default = || ask::<BoxesGetProvider>(&world.area, &by, json!({}));
+    assert_eq!(default().await.unwrap(), json!({ "cloud": "agent37" }));
+    assert!(world.recorded.0.lock().unwrap().is_empty());
+
+    fails(&world.boat.reads, Failure::Locked);
+    assert_eq!(default().await.unwrap(), json!({ "cloud": "boat" }));
+    *world.boat.reads.lock().unwrap() = None;
+
+    let agent37 = json!({ "cloud": "agent37" });
+    let chosen = ask::<BoxesSetProvider>(&world.area, &by, agent37.clone()).await;
+    assert_eq!(chosen.unwrap(), agent37);
+    assert_eq!(world.recorded.0.lock().unwrap().len(), 1);
+    *world.boat.saved.lock().unwrap() = Some(boat_token());
+    assert_eq!(default().await.unwrap(), agent37);
+
+    *world.agent37.saved.lock().unwrap() = None;
+    assert_eq!(default().await.unwrap(), json!({ "cloud": "boat" }));
+    *world.boat.saved.lock().unwrap() = None;
+    assert_eq!(default().await.unwrap(), agent37);
+}
+
 #[tokio::test]
 async fn a_cloud_is_chosen_only_while_it_is_connected() {
     let world = world(Some(boat_token()), None, ALL);

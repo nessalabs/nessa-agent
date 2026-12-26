@@ -28,6 +28,7 @@ export type PlaceFailure =
   | "signIn"
   | "locked"
   | "notConnected"
+  | "cloud"
   | "box"
   | "unreachable"
   | "twin"
@@ -35,6 +36,24 @@ export type PlaceFailure =
   | "changed"
   | "refused"
   | "lost"
+
+/** What a failed switch says, naming the cloud it had read by then. */
+export function placeFailureWords(cause: PlaceFailure, cloud = "your cloud"): string {
+  const words: Record<PlaceFailure, string> = {
+    signIn: `Sign-in to ${cloud} didn’t finish.`,
+    notConnected: `${cloud} isn’t connected. Connect it in Devices first.`,
+    cloud: `Nessa couldn’t connect to ${cloud}.`,
+    locked: "Your saved sign-ins are locked. Unlock them first.",
+    box: `Your cloud box couldn’t be set up on ${cloud}.`,
+    unreachable: "Your cloud box didn’t answer.",
+    twin: "Your cloud box couldn’t take the project.",
+    tooLarge: "This project’s folder is too big to copy to your cloud box.",
+    changed: "Where it runs changed elsewhere.",
+    refused: "That cloud box isn’t yours any more.",
+    lost: "Nessa didn’t answer.",
+  }
+  return words[cause]
+}
 
 export type PlaceSwitch =
   | { readonly phase: "settled"; readonly v: number }

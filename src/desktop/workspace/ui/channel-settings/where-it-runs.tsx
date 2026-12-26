@@ -11,13 +11,12 @@ import {
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel, selectGateway } from "../../adapters/store/selectors"
 import { cloudProvider } from "../../../clouds/model/clouds"
-import type { CloudKind } from "../../model/cloud-box"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import {
   settledPlace,
   shownPlace,
   type Place,
-  type PlaceFailure,
+  placeFailureWords,
   type WorkingElsewhere,
 } from "../../model/project-place"
 import { CloudArt, DeviceArt, PlaceMark, type PlaceMarkKind } from "./place-art"
@@ -35,22 +34,6 @@ const shortStep = {
   reach: "Starting…",
   twin: "Getting the project ready…",
 } as const
-
-const failedText = (cloud: string): Record<PlaceFailure, string> => ({
-  signIn: `${cloud} sign-in didn’t finish.`,
-  notConnected: `${cloud} isn’t connected. Connect it in Devices first.`,
-  locked: "Your saved sign-ins are locked. Unlock them first.",
-  box: `${cloud} couldn’t set up your cloud box.`,
-  unreachable: "Your cloud box didn’t answer.",
-  twin: "Your cloud box couldn’t take the project.",
-  tooLarge: "This project’s folder is too big to copy to your cloud box.",
-  changed: "Where it runs changed elsewhere.",
-  refused: "That cloud box isn’t yours any more.",
-  lost: "Nessa didn’t answer.",
-})
-
-const cloudName = (cloud: CloudKind | undefined) =>
-  cloud ? cloudProvider(cloud).name : "Your cloud"
 
 function folderNameAt(folder: string): number {
   return Math.max(0, folder.search(/[/\\][^/\\]+[/\\]?$/))
@@ -103,7 +86,11 @@ export function WhereItRuns({ channelId }: { channelId: string }) {
   const working = switching.phase === "moving" || switching.phase === "committing"
   const failed =
     switching.phase === "failed"
-      ? (switching.said ?? failedText(cloudName(switching.cloud))[switching.cause])
+      ? (switching.said ??
+        placeFailureWords(
+          switching.cause,
+          switching.cloud && cloudProvider(switching.cloud).name,
+        ))
       : null
   const note =
     switching.phase === "moving"

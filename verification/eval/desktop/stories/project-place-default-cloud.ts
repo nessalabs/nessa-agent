@@ -83,17 +83,20 @@ export default story(
           return { ok: true, payload: { state: "disconnected" } }
         }
         if (method === "agent37.getStatus") {
-          return { ok: true, payload: { state: cloud } }
+          return {
+            ok: true,
+            payload:
+              cloud === "connected"
+                ? { state: cloud, template: "nessa-1" }
+                : { state: cloud },
+          }
         }
         if (method === "boxes.getProvider") {
           return { ok: true, payload: { cloud: "agent37" } }
         }
         if (method === "boxes.ensure") {
           boxesFor.push(params.cloud)
-          return {
-            ok: false,
-            error: { code: "box_provider_not_connected", message: "not connected" },
-          }
+          return new Promise(() => {})
         }
         return undefined
       },

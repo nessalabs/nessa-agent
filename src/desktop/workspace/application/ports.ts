@@ -603,9 +603,13 @@ export interface CloudPlaces {
   chosen(): Promise<CloudKind>
   /**
    * Connects `cloud` on the Mac's gateway: at once when it is, else through
-   * its sign-in in the browser. `not-connected` is a cloud without one.
+   * its sign-in in the browser, which opens only while `wanted` says yes.
+   * `not-connected` is a cloud without one.
    */
-  connect(cloud: CloudKind): Promise<"connected" | "failed" | "locked" | "not-connected">
+  connect(
+    cloud: CloudKind,
+    wanted: () => boolean,
+  ): Promise<"connected" | "failed" | "locked" | "not-connected">
   /** The person's box of `cloud`, enrolled: never enrolled again while it works. */
   box(cloud: CloudKind): Promise<{ readonly gatewayId: string; readonly boxId: string }>
   /** Resolves once the box's gateway answers, waking it when it sleeps. */
