@@ -34,6 +34,7 @@
   flex: none;
   flex-direction: column;
   min-height: 0;
+  transition: padding-left var(--desktop-drawer) var(--desktop-ease);
 }
 
 /*

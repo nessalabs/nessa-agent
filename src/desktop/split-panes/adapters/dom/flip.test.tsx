@@ -501,6 +501,7 @@ describe("a region", () => {
         flexGrow: "1",
         marginLeft: "0px",
         marginRight: "8px",
+        transform: "none",
         getPropertyValue: () => "300ms",
       }) as unknown as CSSStyleDeclaration
   })
@@ -510,7 +511,7 @@ describe("a region", () => {
     globalThis.getComputedStyle = style
   })
 
-  async function change(after: { shape: string; columns: string }, width: number) {
+  async function change(...changes: { shape: string; columns: string; left: number }[]) {
     function Page({
       shape,
       columns,
@@ -524,6 +525,13 @@ describe("a region", () => {
       return (
         <FlipScope shape={shape} columns={columns} root={scope}>
           <div ref={scope}>
+            <aside
+              aria-hidden={columns === "closed"}
+              data-flip="slide"
+              data-flip-docked="left"
+              data-flip-id="sidebar"
+              data-left={left - 240}
+            />
             <div data-flip="region" data-flip-id="page" data-left={left}>
               <article data-flip="pane" data-flip-id="pane" data-left={left} />
             </div>
@@ -532,23 +540,44 @@ describe("a region", () => {
       )
     }
     const root = createRoot(host)
-    await act(async () => root.render(<Page shape="one" columns="open" left={width} />))
-    await act(async () => root.render(<Page {...after} left={0} />))
+    await act(async () => root.render(<Page shape="one" columns="open" left={240} />))
+    for (const next of changes) {
+      played.clear()
+      await act(async () => root.render(<Page {...next} />))
+    }
     await act(async () => root.unmount())
   }
 
   it("takes a folded column's room by its edge, laying out its pane with it", async () => {
-    await change({ shape: "one", columns: "closed" }, 240)
+    await change({ shape: "one", columns: "closed", left: 0 })
     const frames = played.get("page")
     expect(frames?.[0]).toEqual({ marginLeft: "240px" })
     expect(frames?.at(-1)).toEqual({ marginLeft: "0px" })
-    expect([...played.keys()]).toEqual(["page"])
+    expect([...played.keys()]).toEqual(["page", "sidebar"])
   })
 
   it("lands at once when the panes themselves change, and the pane flies", async () => {
-    await change({ shape: "two", columns: "closed" }, 240)
+    await change({ shape: "two", columns: "closed", left: 0 })
     expect(played.has("page")).toBe(false)
     expect(played.get("pane")?.[0].transform).toBe("translate(120px, 0px) scale(0.76, 1)")
+  })
+
+  it("carries a sidebar on its way out through a change of panes", async () => {
+    await change(
+      { shape: "one", columns: "closed", left: 100 },
+      { shape: "two", columns: "closed", left: 0 },
+    )
+    expect(played.get("sidebar")?.[0].transform).toBe("translateX(100px)")
+    expect(played.get("sidebar")?.at(-1)?.transform).toBe("translateX(0px)")
+  })
+
+  it("carries panes in flight on when a sidebar folds under them", async () => {
+    await change(
+      { shape: "two", columns: "open", left: 100 },
+      { shape: "two", columns: "closed", left: 0 },
+    )
+    expect(played.has("page")).toBe(false)
+    expect(played.get("pane")?.[0].transform).toBe("translate(50px, 0px) scale(0.9, 1)")
   })
 })
 
@@ -609,16 +638,14 @@ it.each(["same", "changed"])(
       frames.length = 0
       await act(async () => root.render(<Page open={false} />))
       const moving = [...flights, slide]
-      expect(flights).toHaveLength(shape === "same" ? 2 : 1)
+      expect(flights).toHaveLength(2)
       expect(moving.every((each) => each.playbackRate === 0)).toBe(true)
       expect(updateTiming).toHaveBeenCalledWith({
         duration: shape === "same" ? 200 : 240,
       })
-      expect(setKeyframes.mock.calls).toEqual(
-        shape === "same"
-          ? [[[{ transform: "translateX(-248px)" }, { transform: "translateX(-248px)" }]]]
-          : [],
-      )
+      expect(setKeyframes.mock.calls).toEqual([
+        [[{ transform: "translateX(-248px)" }, { transform: "translateX(-248px)" }]],
+      ])
       expect(other.playbackRate).toBe(1)
       frames.splice(0).forEach((run) => run(16))
       expect(moving.every((each) => each.playbackRate === 0)).toBe(true)

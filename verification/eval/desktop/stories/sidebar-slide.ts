@@ -19,6 +19,7 @@ interface Frame {
   readonly firstControlLeft: number
   readonly lastControlRight: number
   readonly places: readonly number[]
+  readonly drawn: readonly number[]
 }
 
 async function toggle(
@@ -39,6 +40,11 @@ async function toggle(
         const controls = Array.from(page.querySelectorAll("button"), (button) =>
           button.getBoundingClientRect(),
         ).filter(({ width }) => width > 0)
+        const beside = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            ".issues-content *, .workspace-list *, .workspace-chat *",
+          ),
+        )
         return {
           sidebarRight: find("#workspace-sidebar").getBoundingClientRect().right,
           surfaceLeft: surface.left,
@@ -48,12 +54,16 @@ async function toggle(
           ).some((each) => each.offsetWidth > 0),
           firstControlLeft: Math.min(...controls.map(({ left }) => left)),
           lastControlRight: Math.max(...controls.map(({ right }) => right)),
-          places: Array.from(
-            document.querySelectorAll<HTMLElement>(
-              ".issues-content *, .workspace-list *, .workspace-chat *",
-            ),
-            (each) => each.getBoundingClientRect().left,
-          ),
+          places: beside.map((each) => each.getBoundingClientRect().left),
+          drawn: beside
+            .filter(
+              (each) =>
+                each.childElementCount === 0 &&
+                (each instanceof SVGElement ||
+                  each.matches("img, video, canvas, input, textarea, button") ||
+                  each.textContent !== ""),
+            )
+            .map((each) => each.getBoundingClientRect().left),
         }
       }
       const frames = [read()]
@@ -112,18 +122,18 @@ function controlsKeepTheirEdges(frames: readonly Frame[], where: string) {
 }
 
 function leavesFromRest(frames: readonly Frame[], where: string) {
-  const [rest, first] = frames
-  assert.equal(
-    first.places.length,
-    rest.places.length,
-    `${where}: the same page is drawn`,
-  )
-  const jumped = rest.places.filter((left, at) => Math.abs(first.places[at] - left) > 1)
-  assert.deepEqual(
-    jumped,
-    [],
-    `${where}: everything beside the sidebar leaves from its place`,
-  )
+  const [rest, first, second] = frames
+  for (const [before, after] of [
+    [rest.places, first.places],
+    [rest.drawn, second.drawn],
+  ]) {
+    assert.equal(after.length, before.length, `${where}: the same page is drawn`)
+    assert.deepEqual(
+      before.filter((left, at) => Math.abs(after[at] - left) > 1),
+      [],
+      `${where}: everything beside the sidebar leaves from its place`,
+    )
+  }
 }
 
 function movesAsOne(frames: readonly Frame[], where: string, fills = true) {

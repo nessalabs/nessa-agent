@@ -187,10 +187,10 @@ function resizeRegions(root: HTMLElement, from: Rects): Animation[] {
 }
 
 function play(root: HTMLElement, from: Rects, motion: Motion) {
-  const flying: Animation[] =
-    motion === "drawer"
-      ? [...resizeRegions(root, from), ...moveDockedColumns(root, from)]
-      : []
+  const flying: Animation[] = [
+    ...(motion === "drawer" ? resizeRegions(root, from) : []),
+    ...moveDockedColumns(root, from, motion),
+  ]
   const shifted = new Map<HTMLElement, number>()
   // Where everything landed, read before anything starts: a slide begun first
   // would be read back into the place of what it carries, and every write
@@ -243,7 +243,7 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
   const slides: { element: HTMLElement; own: number; inPane: boolean }[] = []
   landed.forEach(({ element, after }) => {
     const before = from.slides.get(element.dataset.flipId ?? "")
-    if (!before || (motion === "drawer" && element.dataset.flipDocked)) return
+    if (!before || element.dataset.flipDocked) return
     const outer = element.parentElement?.closest<HTMLElement>(
       '[data-flip="slide"], [data-flip="pane"]',
     )
@@ -337,8 +337,7 @@ function columnTransitions(root: HTMLElement, motion: Motion): CSSTransition[] {
 const slideOf = (transitions: readonly CSSTransition[]) =>
   transitions.find(({ transitionProperty }) => transitionProperty === "transform")
 
-function moveDockedColumns(root: HTMLElement, from: Rects): Animation[] {
-  const curve = curveOf(motionToken(root, "--desktop-ease") ?? "linear")
+function moveDockedColumns(root: HTMLElement, from: Rects, motion: Motion): Animation[] {
   return [...root.querySelectorAll<HTMLElement>("[data-flip-docked]")].flatMap(
     (column) => {
       const before = from.slides.get(column.dataset.flipId ?? "")
@@ -356,13 +355,25 @@ function moveDockedColumns(root: HTMLElement, from: Rects): Animation[] {
       const side = column.dataset.flipDocked === "right" ? "right" : "left"
       const room = side === "left" ? before.left - after.left : after.right - before.right
       if (Math.abs(room) < 0.5) return []
-      const rest = Number.parseFloat(getComputedStyle(column)[side]) || 0
+      const curve = curveOf(motionToken(root, "--desktop-ease") ?? "linear")
+      const style = getComputedStyle(column)
+      const rest = Number.parseFloat(style[side]) || 0
+      const landed = style.transform === "none" ? "" : style.transform
+      const shift = before.left - after.left
       return [
         column.animate(
-          Array.from({ length: flightSteps + 1 }, (_, step) => ({
-            [side]: `${rest + room * (1 - curve(step / flightSteps))}px`,
-          })),
-          { duration: durationOf(root, "drawer"), easing: "linear", id: dockAnimation },
+          motion === "drawer"
+            ? Array.from({ length: flightSteps + 1 }, (_, step) => ({
+                [side]: `${rest + room * (1 - curve(step / flightSteps))}px`,
+              }))
+            : sampled(shift, curve).map(({ transform }) => ({
+                transform: `${transform} ${landed}`.trim(),
+              })),
+          {
+            duration: slideDurationOf(root, motion),
+            easing: "linear",
+            id: dockAnimation,
+          },
         ),
       ]
     },
@@ -383,11 +394,13 @@ export class FlipScope extends Component<{
 }> {
   private flights: Animation[] = []
   private moving: HTMLElement[] = []
+  private playing: Motion | null = null
   private scope: HTMLElement | null = null
 
   private release() {
     const flights = this.flights
     this.flights = []
+    this.playing = null
     flights.forEach((flight) => flight.cancel())
     this.moving.forEach((pane) => pane.removeAttribute(marks.flying))
     this.moving = []
@@ -410,7 +423,7 @@ export class FlipScope extends Component<{
     // flown once with the boxes, from where everything stood — never a
     // drawer first and the boxes after it.
     if (!panesChanged && root.hasAttribute("data-spare-held")) return null
-    const motion: Motion = panesChanged ? "layout" : "drawer"
+    const motion: Motion = panesChanged || this.playing === "layout" ? "layout" : "drawer"
     // Zero for this kind — reduced motion, or a layout's instant landing
     // (#914): nothing to measure for.
     if (durationOf(root, motion) === 0) return null
@@ -443,6 +456,7 @@ export class FlipScope extends Component<{
     const previousMoving = this.moving
     this.flights = []
     this.moving = []
+    this.playing = null
     previousFlights.forEach((flight) => flight.cancel())
     previousMoving.forEach((pane) => pane.removeAttribute(marks.flying))
     if (!from) {
@@ -461,6 +475,7 @@ export class FlipScope extends Component<{
     }
     const { flying, moving } = plan
     this.flights = flying
+    this.playing = flying.length > 0 ? (snapshot?.motion ?? null) : null
     this.moving = moving
     if (flying.length === 0) {
       reflectMark(root, marks.flipping, false)
@@ -472,6 +487,7 @@ export class FlipScope extends Component<{
         if (this.flights !== flying || this.scope !== root) return
         moving.forEach((pane) => pane.removeAttribute(marks.flying))
         this.moving = []
+        this.playing = null
         reflectMark(root, marks.flipping, false)
       })
       .catch(() => undefined)
