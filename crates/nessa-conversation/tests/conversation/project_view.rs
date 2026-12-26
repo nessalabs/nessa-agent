@@ -454,19 +454,25 @@ async fn spec_pview_003_a_lead_switched_off_during_its_call_reads_nothing_more()
         .await
         .unwrap();
     service.check_project_read(&source, &quiet).await.unwrap();
-    service
-        .set_channel_coordinator(&caller("person", "switch"), project.channel.id(), false)
-        .await
-        .unwrap();
-    assert!(matches!(
-        service.check_project_read(&source, &quiet).await,
-        Err(ConversationError::NotFound)
-    ));
     let asked = crate::application::ProjectThreadsAsked {
         state: None,
         archived: false,
         limit: 1,
     };
+    let gathering = service.inner.conversations.lock().await;
+    let mut under_way = std::pin::pin!(service.project_threads(&source, asked));
+    let moment = std::time::Duration::from_millis(300);
+    assert!(tokio::time::timeout(moment, &mut under_way).await.is_err());
+    service
+        .set_channel_coordinator(&caller("person", "switch"), project.channel.id(), false)
+        .await
+        .unwrap();
+    drop(gathering);
+    assert!(matches!(under_way.await, Err(ConversationError::NotFound)));
+    assert!(matches!(
+        service.check_project_read(&source, &quiet).await,
+        Err(ConversationError::NotFound)
+    ));
     assert!(matches!(
         service.project_threads(&source, asked).await,
         Err(ConversationError::NotFound)

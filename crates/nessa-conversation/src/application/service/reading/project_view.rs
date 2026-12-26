@@ -7,7 +7,7 @@ use crate::application::access_policy::{
 use crate::application::{
     AgentToolSource, ConversationCaller, ConversationError, ListedConversation, Reader,
 };
-use crate::domain::{Channel, Conversation};
+use crate::domain::{Channel, ChannelId, Conversation};
 use nessa_conversation_core::ConversationId;
 use nessa_projection_core::chat_state::{ChatFacts, ChatState};
 use nessa_session_view::view::ListedPlan;
@@ -175,15 +175,7 @@ impl ConversationService {
             return Err(ConversationError::InvalidInput);
         }
         let _admission = self.admit().await?;
-        let project = self
-            .project_of(source.conversation())
-            .await?
-            .filter(|project| project.lead.as_ref() == Some(source.conversation()))
-            .ok_or(ConversationError::NotFound)?;
-        let store = self.channel_store().ok_or(ConversationError::Unavailable)?;
-        let channel =
-            crate::domain::ChannelId::new(&project.id).map_err(|_| ConversationError::Metadata)?;
-        let ids = store.conversations_in(&channel).await?;
+        let (_, ids) = self.led_project(source).await?;
         let listing = &self.inner.listing;
         let mut listed = listing.listed(&ids, false, &Reader::Owner).await?;
         if asked.archived || asked.state == Some(ChatState::Archived) {
@@ -192,8 +184,11 @@ impl ConversationService {
             listed.retain(|row| !now.contains(row.conversation.id()));
             listed.extend(archived);
         }
-        let listed = self.readable_in_project(source, &project, listed)?;
         let turns = self.running_ids(&listed).await;
+        let (project, ids) = self.led_project(source).await?;
+        let ids: HashSet<_> = ids.into_iter().collect();
+        listed.retain(|row| ids.contains(row.conversation.id()));
+        let listed = self.readable_in_project(source, &project, listed)?;
         let caller = source.caller();
         let asks_for = self.asks_for_list(&caller);
         let entries = super::super::list_entries(
@@ -251,6 +246,21 @@ impl ConversationService {
             left_out,
             now_ms: unix_ms(nessa_timer::clock::wall_now()),
         })
+    }
+
+    async fn led_project(
+        &self,
+        source: &AgentToolSource,
+    ) -> Result<(ProjectOf, Vec<ConversationId>), ConversationError> {
+        let project = self
+            .project_of(source.conversation())
+            .await?
+            .filter(|project| project.lead.as_ref() == Some(source.conversation()))
+            .ok_or(ConversationError::NotFound)?;
+        let store = self.channel_store().ok_or(ConversationError::Unavailable)?;
+        let channel = ChannelId::new(&project.id).map_err(|_| ConversationError::Metadata)?;
+        let ids = store.conversations_in(&channel).await?;
+        Ok((project, ids))
     }
 
     fn readable_in_project(
