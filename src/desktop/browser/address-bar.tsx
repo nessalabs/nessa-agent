@@ -119,15 +119,15 @@ export function AddressBar({
   }
   const { host, rest } = shownAddress(url, title)
   return (
-    <div className="browser-address-box">
+    <div
+      className="browser-address-box"
+      onMouseDown={(event) => {
+        if (editing && !(event.target as Element).closest("input, button"))
+          event.preventDefault()
+      }}
+    >
       {editing ? (
-        <div
-          className="browser-address"
-          data-editing=""
-          onMouseDown={(event) => {
-            if (event.target !== input.current) event.preventDefault()
-          }}
-        >
+        <div className="browser-address" data-editing="">
           <span className="browser-address-row-icon">
             <DesktopIcon name="search" size={14} />
           </span>

@@ -116,6 +116,7 @@ const measure = (page: Page) =>
           (name) => app?.getPropertyValue(name) !== inBox?.getPropertyValue(name),
         ),
         glyph: rect(`${bar} .browser-address > .browser-address-row-icon`),
+        between: rect(`${bar} .workspace-browser-actions button:nth-child(2)`),
         neighbours: neighbours.map(({ left, right }) => ({ left, right })),
         bar: rect(bar),
         box: rect(`${bar} .browser-address-box`),
@@ -207,6 +208,12 @@ export async function addressFieldIsOneSurface(
     assert.ok(open.glyph, said)
     await page.mouse.click(open.glyph.left + 8, (open.glyph.top + open.glyph.bottom) / 2)
     assert.equal((await measure(page)).focused, "Web address", `${said}: the glyph`)
+    assert.ok(open.between, said)
+    await page.mouse.click(
+      open.between.left - 1,
+      (open.between.top + open.between.bottom) / 2,
+    )
+    assert.equal((await measure(page)).focused, "Web address", `${said}: the gap`)
     await page.mouse.click(surface.left + 2, rows.bottom - 2)
     assert.equal((await measure(page)).focused, "Web address", `${said}: keeps the caret`)
     await page.keyboard.press("Escape")
