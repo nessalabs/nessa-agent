@@ -65,6 +65,12 @@ pub(in crate::application::service) struct ProjectFacts {
     record: Option<Conversation>,
 }
 
+impl ProjectFacts {
+    pub(in crate::application::service) fn lead(&self) -> Option<&ConversationId> {
+        self.project.as_ref()?.lead.as_ref()
+    }
+}
+
 fn allowed(decision: AccessDecision) -> Result<bool, ConversationError> {
     match decision {
         AccessDecision::Allow { .. } => Ok(true),

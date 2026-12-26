@@ -36,7 +36,10 @@ pub(super) struct Project {
 
 impl Project {
     pub(super) async fn at_work() -> Self {
-        let fixture = Fixture::new();
+        Self::at_work_in(Fixture::new()).await
+    }
+
+    pub(super) async fn at_work_in(fixture: Fixture) -> Self {
         let audit = Arc::new(RecordedTools::default());
         fixture.service.bind_agent_tool_audit(audit.clone());
         let tools =

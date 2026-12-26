@@ -1899,6 +1899,8 @@ pub const AUTO_PICK_SURFACE: &str = "auto-pick";
 
 pub const HELPER_SURFACE: &str = "decision-helper";
 
+pub const ISSUES_SURFACE: &str = "nessa-issues";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionActor {

@@ -539,6 +539,36 @@ impl Drop for AwaitedTurn {
     }
 }
 
+pub(super) fn refused_for_good(error: &ConversationError) -> bool {
+    matches!(
+        error,
+        ConversationError::NotFound
+            | ConversationError::Deleted
+            | ConversationError::InvalidInput
+            | ConversationError::AgentUnsupported
+            | ConversationError::OwnerRequired
+    )
+}
+
+pub(super) fn cannot_open_in_this_run(error: &ConversationError) -> bool {
+    matches!(
+        error,
+        ConversationError::LeaseRefused(_)
+            | ConversationError::LeaseUnreadable
+            | ConversationError::PlacementUnreadable
+            | ConversationError::AgentNotConfigured
+            | ConversationError::AgentUnavailable
+            | ConversationError::EnvironmentNotConfigured
+            | ConversationError::PlaceRefused(_)
+            | ConversationError::ModelUnavailable
+            | ConversationError::ModelNotOfferedByProvider
+            | ConversationError::ApprovalModeUnavailable
+            | ConversationError::ProfileRequired
+            | ConversationError::ProfileNotUsable
+            | ConversationError::ModelAccountMissing
+    )
+}
+
 impl ConversationService {
     pub(in crate::application::service) async fn pending_thread_reports(
         &self,
@@ -840,6 +870,7 @@ impl ConversationService {
     /// Look at a thread whose watched turn ended outside any invocation:
     /// withdrawn from its queue, or cancelled by a close.
     pub fn turns_ended(&self, child: &ConversationId) {
+        self.inner.sending.project_notices.turn_ended(child);
         let service = self.clone();
         let conversation = child.clone();
         tokio::spawn(async move { service.drop_unread_changes(&conversation).await });
@@ -1072,7 +1103,7 @@ impl ConversationService {
                             ..Default::default()
                         },
                         SubmissionMode::Queue,
-                        Writer::ThreadReport {
+                        Writer::Relayed {
                             source: author.clone(),
                             _admission: admission.clone(),
                         },
@@ -1084,32 +1115,12 @@ impl ConversationService {
                         taken.delivering.release();
                     }
                     Err(_) if self.inner.retirement.get().is_some() => return,
-                    Err(
-                        error @ (ConversationError::NotFound
-                        | ConversationError::Deleted
-                        | ConversationError::InvalidInput
-                        | ConversationError::AgentUnsupported
-                        | ConversationError::OwnerRequired),
-                    ) => {
+                    Err(error) if refused_for_good(&error) => {
                         let parent = &report.parent;
                         tracing::warn!(%parent, %error, "a thread report was refused by its parent; it is let go");
                         break;
                     }
-                    Err(
-                        error @ (ConversationError::LeaseRefused(_)
-                        | ConversationError::LeaseUnreadable
-                        | ConversationError::PlacementUnreadable
-                        | ConversationError::AgentNotConfigured
-                        | ConversationError::AgentUnavailable
-                        | ConversationError::EnvironmentNotConfigured
-                        | ConversationError::PlaceRefused(_)
-                        | ConversationError::ModelUnavailable
-                        | ConversationError::ModelNotOfferedByProvider
-                        | ConversationError::ApprovalModeUnavailable
-                        | ConversationError::ProfileRequired
-                        | ConversationError::ProfileNotUsable
-                        | ConversationError::ModelAccountMissing),
-                    ) => {
+                    Err(error) if cannot_open_in_this_run(&error) => {
                         let parent = &report.parent;
                         tracing::warn!(%parent, %error, "a thread report's parent cannot open in this run; it stays saved for the next start");
                         return;

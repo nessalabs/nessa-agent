@@ -7,6 +7,8 @@ use super::super::{
     SubmissionMode, SubmitFailure, Unadmitted, Writer,
 };
 use super::mutation::SubmissionPermit;
+use super::project_notices::PersonMessage;
+use super::turn_origins::owner_wrote;
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
 use crate::application::{
@@ -1042,6 +1044,18 @@ impl ConversationService {
                     .await
                     .map_err(|_| ConversationError::Audit)?;
                 Some(origin)
+            };
+            let _being_sent = match &origin {
+                Some(Some(origin)) if owner_wrote(initiation.initiator(), origin) => {
+                    service
+                        .person_writes(PersonMessage {
+                            chat: id.clone(),
+                            execution: execution_id.clone(),
+                            caller: caller.clone(),
+                        })
+                        .await
+                }
+                _ => None,
             };
             // The turn's span starts once its origin is on record, and ends
             // as refused unless the agent takes the turn (`Unadmitted`).

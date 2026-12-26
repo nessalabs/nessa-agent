@@ -9,7 +9,7 @@ use nessa_sdk::permissions::ActionContext;
 use nessa_sdk::sessions::{
     HostMark, NoteRecord, NoteRetirementReason, NoteState, NoteText, NoteWithdrawal,
 };
-use nessa_session_view::domain::ConversationId;
+use nessa_session_view::{domain::ConversationId, view::ISSUES_SURFACE};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -386,7 +386,7 @@ fn owner_caller(owner: &Owner) -> Option<ConversationCaller> {
             OwnerRef::Person(principal) => principal.clone(),
             OwnerRef::Group(_) => return None,
         },
-        surface_id: "nessa-issues".into(),
+        surface_id: ISSUES_SURFACE.into(),
         action_id: "issnote-sweep".into(),
         person: None,
     })

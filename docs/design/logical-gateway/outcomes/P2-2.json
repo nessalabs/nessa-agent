@@ -679,9 +679,10 @@
   },
   {
     "id": "A33",
-    "item": "Thread report watches/queuing, background owners, source permits, decision trace spans **[new]**",
+    "item": "Thread report watches/queuing, project notices being sent and told, background owners, source permits, decision trace spans **[new]**",
     "sites": [
       "crates/nessa-conversation/src/application/service/sending/thread_reports.rs",
+      "crates/nessa-conversation/src/application/service/sending/project_notices.rs",
       "crates/nessa-conversation/src/application/service/sending/background_tasks.rs",
       "crates/nessa-conversation/src/application/source_permits.rs",
       "crates/nessa-conversation/src/application/service/reviewing/decision_traces.rs"
