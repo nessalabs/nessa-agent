@@ -12,6 +12,7 @@
 //! again. No lifetime is sealed and no second graph or progress ledger is added.
 
 use super::super::sending::mutation::{ensure_live, stop_binding, StopTarget};
+use super::super::sending::project_notices::notice_turns;
 use super::super::{
     conversation_session, ConversationCaller, ConversationError, ConversationId,
     ConversationService,
@@ -376,6 +377,14 @@ impl ConversationService {
                     .person_turns(id, caller, &history.invocations)
                     .await
                     .map_err(MutationFailure::Target)?;
+                for turn in notice_turns(id, &history.invocations) {
+                    if unfinished.contains(&turn)
+                        && !people.iter().any(|(_, person)| person == turn.as_str())
+                        && !is_root_turn(&root, &id.to_string(), turn.as_str())
+                    {
+                        targets.insert((id.to_string(), turn.as_str().to_owned()));
+                    }
+                }
                 for report in pending.into_iter().filter(|row| row.report.parent == *id) {
                     let deliveries =
                         super::super::sending::thread_report_admission::report_deliveries(

@@ -161,6 +161,10 @@ is first opened, for one whose kept job is today's job, which tells the agent
 so. A coordinator chat that has a turn, or was told an older job, keeps
 showing everything.
 
+What the person writes in the project's other chats is told to it in turns of
+their own, which stay out of sight unless it posts
+([project notices](../../design/features/agents/project-notices.md)).
+
 The stress step `coordinator` makes a channel with it on (its coordinator is
 the list's first row before a word is said, and opens from there; its first
 chat is the coordinator, told its job), switches it off in settings (a new chat there

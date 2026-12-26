@@ -16,7 +16,6 @@ use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
 use nessa_contract_people::shapes::{
     GroupMemberView, GroupView, GroupsListMembersResult, GroupsListResult,
-    MembershipRole as ShownRole,
 };
 use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
@@ -430,7 +429,7 @@ fn the_largest_answers_fit_one_frame() {
             .map(|_| GroupMemberView {
                 membership_id: escaped.clone(),
                 principal_id: escaped.clone(),
-                role: ShownRole::Member,
+                role: nessa_contract_people::shapes::MembershipRole::Member,
                 display_name: Some("\u{1F600}".repeat(64)),
             })
             .collect(),

@@ -20,6 +20,7 @@ import { probes as decisionCall } from "./probes/decision-call.mjs"
 import { probes as issuesAgents } from "./probes/issues-agents.mjs"
 import { probes as createThread } from "./probes/create-thread.mjs"
 import { probes as turnPosts } from "./probes/turn-posts.mjs"
+import { probes as projectNotices } from "./probes/project-notices.mjs"
 import { probes as issuesGithub } from "./probes/issues-github.mjs"
 import { probes as projectTabs } from "./probes/project-tabs.mjs"
 import { probes as projectChats } from "./probes/project-chats.mjs"
@@ -236,6 +237,7 @@ const probes = [
   ...issuesAgents,
   ...createThread,
   ...turnPosts,
+  ...projectNotices,
   ...issuesGithub,
   ...projectTabs,
   ...projectChats,

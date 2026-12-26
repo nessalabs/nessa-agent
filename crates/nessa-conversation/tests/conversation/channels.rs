@@ -4,8 +4,8 @@
 use super::*;
 use crate::application::{
     ConversationAgent, ConversationAgentFuture, ConversationAgentSource, ConversationAgents,
-    ConversationDependencies, ConversationLimits, ProviderSessionErasers, RequestedConversation,
-    SubmissionMode, SubmittedMessage,
+    ConversationDependencies, ConversationLimits, ProjectNoticeStore, ProviderSessionErasers,
+    ReplyStyleStore, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
 #[cfg(unix)]
 use crate::conversation_test_support::channel_lookup::ChannelLookup;
@@ -17,7 +17,9 @@ use crate::conversation_test_support::{
 use crate::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelRefusal, ProviderSessionErasure,
 };
-use crate::infrastructure::{LocalChannelStore, LocalConversationStore};
+use crate::infrastructure::{
+    LocalChannelStore, LocalConversationStore, LocalProjectNotices, LocalThreadReports,
+};
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_auth::domain::OrganizationId;
@@ -237,6 +239,49 @@ fn request(folder: Option<&str>) -> ChannelRequest {
 }
 
 impl Fixture {
+    async fn owned() -> Self {
+        use crate::infrastructure::DurableOwnershipAudit;
+        use nessa_agent_engine::agent_execution::subagents::{
+            LiveCapacity, OwnershipCoordinator, OwnershipDependencies,
+        };
+        use nessa_session_store::SqliteOwnershipStore;
+
+        let fixture = Self::new();
+        fixture
+            .source
+            .factory
+            .turn_cancel
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let root = fixture._directory.path().join("gateway");
+        let ownership = OwnershipCoordinator::new(OwnershipDependencies {
+            store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
+            audit: Arc::new(
+                DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock))
+                    .unwrap(),
+            ),
+            factory: fixture.service.owned_thread_factory(),
+            room: Arc::new(LiveCapacity::new(32)),
+        });
+        ownership.resume().await.unwrap();
+        fixture.service.bind_owned_threads(ownership, true).unwrap();
+        fixture
+    }
+    fn kept_in(&self, file: &str) -> std::path::PathBuf {
+        self._directory.path().join("gateway").join(file)
+    }
+    fn project_notices(&self) -> Arc<dyn ProjectNoticeStore> {
+        let path = self.kept_in("project-notices.sqlite3");
+        Arc::new(LocalProjectNotices::open(&path).unwrap())
+    }
+    fn reply_styles(&self) -> Arc<dyn ReplyStyleStore> {
+        let path = self.kept_in("channels.sqlite3");
+        Arc::new(LocalChannelStore::open(&path).unwrap())
+    }
+    fn keeps_thread_reports(&self) {
+        let path = self.kept_in("thread-reports.sqlite3");
+        self.service
+            .bind_thread_reports(Arc::new(LocalThreadReports::open(&path).unwrap()));
+    }
     fn new() -> Self {
         Self::with_erasers(ProviderSessionErasers::default())
     }
@@ -3940,6 +3985,8 @@ async fn spec_chatmove_002_a_restored_chat_fetches_its_history_before_it_leaves(
     assert_eq!(*fetches.0.lock().unwrap(), [chat.to_string()]);
     real.service.shutdown().await.unwrap();
 }
+#[path = "project_notices.rs"]
+mod project_notices;
 
 #[cfg(unix)]
 mod linked_folders {

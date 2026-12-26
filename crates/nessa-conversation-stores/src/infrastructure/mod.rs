@@ -118,11 +118,13 @@ mod store_reset;
 #[cfg(any(test, feature = "test-support"))]
 pub use store::GrantWritePause;
 pub use store_reset::{reset_older_stores, CHANNELS_FILE, METADATA_FILE};
+mod project_notices;
 mod thread_reports;
 pub use background_tasks::LocalBackgroundTasks;
 #[cfg(unix)]
 pub use background_tasks::ShepherdBackgroundTasks;
 pub use channels::{LocalChannelFolders, LocalChannelStore};
+pub use project_notices::LocalProjectNotices;
 pub use receiver_authority::{
     ExportedReceiver, LocalReceiverAuthority, ReceiverChangeError, ReceiverSnapshot,
     ReceiverSnapshotError,

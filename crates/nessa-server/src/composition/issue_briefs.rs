@@ -3,12 +3,11 @@ use crate::conversation::application::{
 };
 use nessa_issues::application::{BriefRow, BriefState, IssuesService, LeadBriefs};
 use nessa_sdk::executions::Initiation;
-use nessa_session_view::domain::ConversationId;
+use nessa_session_view::{domain::ConversationId, view::ISSUES_SURFACE};
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-const SURFACE: &str = "nessa-issues";
 const POLL: Duration = Duration::from_secs(1);
 const BATCH: usize = 8;
 const RETRY_MS: i64 = 2_000;
@@ -149,7 +148,7 @@ impl IssueBriefs {
         let key = send_key(row);
         // Sent as the person who made the lead thread: the owner for a
         // person's issue, whoever started the lead for a group's.
-        let caller = match service.maker_of(&id, SURFACE, &key.request).await {
+        let caller = match service.maker_of(&id, ISSUES_SURFACE, &key.request).await {
             Ok(Some(caller)) => caller,
             Ok(None) => {
                 self.dead(row).await;

@@ -1,10 +1,7 @@
 use super::super::ConversationService;
-use super::turn_origins::TurnOrigin;
+use super::turn_origins::owner_wrote;
 use crate::application::{AgentToolSource, SubmittedPersonWords};
-use nessa_agent_domain::agent_execution::{
-    executions::Initiator,
-    prompts::{PersonWords, UserMessage},
-};
+use nessa_agent_domain::agent_execution::prompts::{PersonWords, UserMessage};
 use nessa_agent_ports::agent_execution::sessions::InvocationRecord;
 
 const THIS_TURN: &str = "current";
@@ -96,14 +93,13 @@ impl ConversationService {
         record: &InvocationRecord,
     ) -> Result<bool, PersonWordsRefused> {
         if record.actor.principal_id() != source.asked_of.as_str()
-            || !matches!(record.initiation.initiator(), Initiator::Owner)
             || record.request.user_message.text_str().trim().is_empty()
         {
             return Ok(false);
         }
         self.turn_origin(&source.source, record)
             .await
-            .map(|origin| matches!(origin, TurnOrigin::Person { .. }))
+            .map(|origin| owner_wrote(record.initiation.initiator(), &origin))
             .map_err(|_| PersonWordsRefused::Unavailable)
     }
 }
