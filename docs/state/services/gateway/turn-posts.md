@@ -3,7 +3,7 @@ id: gateway-turn-posts
 title: What a chat that shows only posts shows
 kind: operation
 status: implemented
-sourceRevision: f93fe7c047abd44c4515486b8df8e57de7d97b93
+sourceRevision: "2e29532259573b85be3371d3e26ee460a43db6a2"
 parent: gateway
 summary: A project's lead chat shows only what its agent posts with
   post_message, and works unseen the rest of the time. A turn the person wrote
