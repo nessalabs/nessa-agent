@@ -50,6 +50,10 @@ impl DurableSecretAudit {
                 "machines.named_secret_used",
                 "machines.named_secret_use_failed",
             ),
+            SecretAct::End => {
+                let ended = "machines.named_secret_ended";
+                ("end", ended, ended, ended)
+            }
         };
         let (progress, fact, failure) = match event.progress {
             Progress::Asked => ("asked", asked, None),
@@ -62,6 +66,10 @@ impl DurableSecretAudit {
             SecretCause::PersonAsked => (
                 "caller_requested",
                 json!({ "kind": "principal", "principalId": event.by }),
+            ),
+            SecretCause::TimeWasUp => (
+                "time_was_up",
+                json!({ "kind": "system", "keyOf": event.by }),
             ),
             SecretCause::AgentCalledTool => (
                 "agent_tool_called",

@@ -77,7 +77,7 @@ primitive lives in the window.
   Required scenarios: every-policy-counts, given-to-another-chat, a-saved-name
 - **NAMEDSECRET-009**: A command runs with the key in its environment, in the chat's folder, for a turn its person started, on this computer only. What it says comes back with the key hidden. A call stopped before its command starts runs nothing.
   Required scenarios: runs-with-the-key-and-hides-it, elsewhere-is-refused
-- **NAMEDSECRET-010**: Keeping, giving, using and deleting a key are recorded before they happen and as they ended, also when refused, and never with the key. Nothing happens that can't be recorded. A command whose end can't be recorded is answered as an error, not with its output.
+- **NAMEDSECRET-010**: Keeping, giving, using and deleting a key are recorded before they happen and as they ended, also when refused, and never with the key. A key whose day is over is recorded as ended by time, and is never used while that record is missing. Nothing happens that can't be recorded. A command whose end can't be recorded is answered as an error, not with its output.
   Required scenarios: every-change-and-use-is-on-record, nothing-happens-without-a-record
 - **NAMEDSECRET-011**: Settings lists the keys by name under Security and deletes one. A deleted key can't be used from then on.
   Required scenarios: listed-and-deleted

@@ -88,6 +88,10 @@ pub struct NamedSecret {
 }
 
 impl NamedSecret {
+    fn has_ended(&self, now_ms: u64) -> bool {
+        self.ends_at_ms.is_some_and(|end| end <= now_ms)
+    }
+
     fn give_to(&mut self, chat: &str) {
         self.chats.retain(|one| one != chat);
         self.chats.push(chat.to_owned());
@@ -157,8 +161,19 @@ impl Ring {
         Some(self.0.remove(at))
     }
 
-    pub fn drop_ended(&mut self, now_ms: u64) {
+    pub fn split_ended(&mut self, now_ms: u64) -> Vec<NamedSecret> {
+        let kept = std::mem::take(&mut self.0).into_iter();
+        let (ended, kept) = kept.partition(|one| one.has_ended(now_ms));
+        self.0 = kept;
+        ended
+    }
+
+    pub fn put_back(&mut self, ended: Vec<NamedSecret>) {
+        self.0.extend(ended);
+    }
+
+    pub fn remove_ended(&mut self, owner: &str, name: &SecretName, now_ms: u64) {
         self.0
-            .retain(|one| one.ends_at_ms.is_none_or(|end| now_ms < end));
+            .retain(|one| one.owner != owner || one.name != *name || !one.has_ended(now_ms));
     }
 }

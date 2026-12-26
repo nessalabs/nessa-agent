@@ -233,6 +233,32 @@ async fn spec_namedsecret_006_held_for_a_day() {
 }
 
 #[tokio::test]
+async fn spec_namedsecret_010_a_key_whose_day_is_over_is_on_record_once() {
+    let desk = desk();
+    desk.set(KEY, CHAT, "memory").await.unwrap();
+    desk.time.0.store(HELD_FOR_MS, Ordering::SeqCst);
+    desk.record.took();
+    desk.record.keeps_only(0);
+    assert_eq!(desk.list("ada").await.unwrap(), nothing_listed());
+    *desk.record.room.lock().unwrap() = None;
+    assert_eq!(desk.list("ada").await.unwrap(), nothing_listed());
+    assert_eq!(desk.list("ada").await.unwrap(), nothing_listed());
+    let events = std::mem::take(&mut *desk.record.events.lock().unwrap());
+    let [ended] = &events[..] else {
+        panic!("one end, on record once: {events:?}")
+    };
+    assert_eq!(
+        (ended.act, ended.progress),
+        (SecretAct::End, Progress::Done)
+    );
+    assert_eq!(ended.cause, SecretCause::TimeWasUp);
+    assert_eq!((ended.name.as_str(), ended.by.as_str()), (NAME, "ada"));
+    assert_eq!(ended.before, Some(vec![KeptIn::Memory]));
+    desk.set(NEXT, CHAT, "memory").await.unwrap();
+    assert_eq!(desk.takes("ada", CHAT).await.unwrap(), NEXT);
+}
+
+#[tokio::test]
 async fn spec_namedsecret_006_saved_in_the_vault() {
     let desk = desk();
     desk.set(KEY, OTHER, "memory").await.unwrap();

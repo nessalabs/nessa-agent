@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
@@ -75,6 +75,7 @@ pub enum SecretAct {
     Give,
     Delete,
     Use,
+    End,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +89,7 @@ pub enum Progress {
 pub enum SecretCause {
     PersonAsked,
     AgentCalledTool,
+    TimeWasUp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -180,6 +182,7 @@ pub struct NamedSecrets {
     audit: Arc<dyn SecretAudit>,
     clock: Arc<dyn Clock>,
     changing: AsyncMutex<()>,
+    ending: AsyncMutex<()>,
 }
 
 struct Rings {
@@ -215,6 +218,7 @@ impl NamedSecrets {
             audit,
             clock,
             changing: AsyncMutex::new(()),
+            ending: AsyncMutex::new(()),
         }
     }
 
@@ -226,16 +230,26 @@ impl NamedSecrets {
             Err(SecretError::VaultLocked) => None,
             Err(problem) => return Err(problem),
         };
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.drop_ended(self.clock.unix_milliseconds());
         Ok(Rings {
-            held: held.clone(),
+            held: self.held_now().await,
             vault,
         })
     }
 
-    fn hold(&self, ring: Ring) {
-        *self.held.lock().unwrap_or_else(PoisonError::into_inner) = ring;
+    async fn held_now(&self) -> Ring {
+        let _ending = self.ending.lock().await;
+        let now_ms = self.clock.unix_milliseconds();
+        let mut held = self.held().clone();
+        for ended in held.split_ended(now_ms) {
+            if self.note(ended_by_time(&ended), true).await.is_ok() {
+                self.held().remove_ended(&ended.owner, &ended.name, now_ms);
+            }
+        }
+        held
+    }
+
+    fn held(&self) -> MutexGuard<'_, Ring> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     async fn save(&self, ring: &Ring) -> Result<(), SecretError> {
@@ -306,7 +320,10 @@ impl NamedSecrets {
             _ => Ok(()),
         };
         if saved.is_ok() {
-            self.hold(rings.held);
+            let mut held = self.held();
+            let ended = held.split_ended(self.clock.unix_milliseconds());
+            *held = rings.held;
+            held.put_back(ended);
         }
         let ended = saved.map_or_else(|error| Progress::Failed(error.word()), |()| Progress::Done);
         let noted = self.note(at(ended, before), true).await;
@@ -498,6 +515,21 @@ fn by_person(asked: Asked<'_>, name: &SecretName) -> SecretEvent {
         keep_in: None,
         chat: None,
         by: asked.by.to_owned(),
+        policies: None,
+    }
+}
+
+fn ended_by_time(ended: &NamedSecret) -> SecretEvent {
+    SecretEvent {
+        act: SecretAct::End,
+        progress: Progress::Done,
+        cause: SecretCause::TimeWasUp,
+        request: format!("ended-at-{}", ended.ends_at_ms.unwrap_or_default()),
+        name: ended.name.clone(),
+        before: Some(vec![KeptIn::Memory]),
+        keep_in: None,
+        chat: None,
+        by: ended.owner.clone(),
         policies: None,
     }
 }
