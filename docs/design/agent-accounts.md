@@ -238,8 +238,8 @@ would outrank the folder's login and a Work chat would run on the default key.
 
 ### A chat's account
 
-`Conversation.account` sits beside `agent` and `model`, never null. Old stores
-are reset, not migrated (alpha rule). The scheduled continuation records the
+`Conversation.account` sits beside `agent` and `model`, never null. A store
+from before the first version Nessa keeps starts again ([saved data](../../design/features/gateway/saved-data.md)). The scheduled continuation records the
 account. A chat records every account it has opened on, and its deletion
 erases the native session in each of them (today a deletion erases only the
 last provider session, which an agent switch already leaves behind).
@@ -381,9 +381,9 @@ Phase 0 as built:
   `account_for` in phase 2.
 - Store: `agents/infrastructure/accounts/schema.sql` (rows, ids never reused,
   labels unique per agent and owner while removing, per-person defaults
-  cleared by marking removing, process records that keep their row). In
-  alpha an older store is reset, not migrated: it is deleted and made again,
-  and the start sweeps the folders its accounts left; a newer one is refused.
+  cleared by marking removing, process records that keep their row). A
+  store from before version 3 is deleted and made again, and the start sweeps
+  the folders its accounts left; a later version is upgraded or refused.
 - Wire: the `AgentAccount*` shapes in `protocol/product/v1.json`. The
   `agentAccounts.*` methods join `manifest.json` in phase 1 with their
   handlers; `sessions.setAgent` gains `account` in phase 2.

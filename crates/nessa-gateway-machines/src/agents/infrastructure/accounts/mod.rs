@@ -13,14 +13,14 @@ pub fn agent_accounts_path(namespace: &Path) -> PathBuf {
         .join("agent-accounts.sqlite3")
 }
 
-/// Open or create the store. In alpha an older store is reset, not
-/// migrated: it is deleted and made again at the current version, so its
-/// accounts are gone and the start sweeps their folders. A file at a newer
-/// or unknown version is refused and left as it was.
+fn schema() -> Result<Schema, OpenError> {
+    Schema::new(include_str!("schema.sql"))?.starting_again_before(3)
+}
+
 pub fn open(path: &Path) -> Result<Connection, OpenError> {
-    let schema = Schema::new(include_str!("schema.sql"))?;
+    let schema = schema()?;
     match nessa_data::local::open(path, &schema) {
-        Err(OpenError::Version { found, expected }) if found > 0 && found < i64::from(expected) => {
+        Err(OpenError::Version { found, .. }) if schema.starts_again(found) => {
             reset(path)?;
             nessa_data::local::open(path, &schema)
         }

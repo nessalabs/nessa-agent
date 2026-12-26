@@ -151,10 +151,8 @@ impl GrantWritePause {
 /// The tables and their version, defined once.
 const DEFINITION: &str = include_str!("schema.sql");
 
-/// The metadata schema. An older file is not upgraded: the conversations
-/// folder starts again (`store_reset`).
 pub(crate) fn schema() -> Result<Schema, OpenError> {
-    Schema::new(DEFINITION)
+    Schema::new(DEFINITION)?.starting_again_before(27)
 }
 
 /// One owner's conversations that a list shows, newest summary first, at most
