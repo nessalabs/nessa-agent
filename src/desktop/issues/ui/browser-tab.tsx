@@ -97,6 +97,7 @@ function BrowserTabPage({
               tab: tab.id,
               url: location.url,
               title,
+              ...(location.cloud === undefined ? {} : { cloud: location.cloud }),
             }),
       )
     },

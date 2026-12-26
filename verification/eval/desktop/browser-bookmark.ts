@@ -91,6 +91,14 @@ export async function savedAndOpened(
     assert.equal(over.left, rest.left, `nothing moves on hover at ${width}`)
     if (over.left !== null)
       assert.ok(over.titleRight <= over.left, `the title ends before it at ${width}`)
+    else {
+      await bar.getByRole("button", { name: "More", exact: true }).click()
+      await page.getByRole("menuitem", { name: "Bookmark this page" }).waitFor()
+      await page.keyboard.press("Escape")
+      await away()
+      await page.locator(".workspace-browser-menu").waitFor({ state: "detached" })
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    }
   }
 
   await page.setViewportSize({ width: 1400, height: 800 })

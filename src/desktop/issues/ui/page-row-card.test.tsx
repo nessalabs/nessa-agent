@@ -118,6 +118,16 @@ describe("[BROWSERMARK-006] the card of a page alone in its row", () => {
     expect(card()).toBeNull()
   })
 
+  it("does not come for a pointer that left before 1.5 seconds", async () => {
+    await move(null, row(one))
+    await wait(1_400)
+    await move(row(one), host)
+    await wait(1_000)
+    expect(card()).toBeNull()
+    await move(host, row(two))
+    expect(card()).toBeNull()
+  })
+
   it("shows none for a row of several tabs, a press or a drag", async () => {
     await move(null, row(many))
     await wait(3_000)
@@ -185,6 +195,29 @@ it("[BROWSERMARK-007] pins a row first, and Clear leaves it", async () => {
   expect(host.querySelector(".issues-side-clear")).not.toBeNull()
 })
 
+it("[BROWSERMARK-009] offers no bookmark of a cloud page's passing address, and asks with its own", async () => {
+  await act(async () => {
+    const tab = tabsOf(places(), one).front
+    store.dispatch(
+      issuesActions.browserMoved({
+        project: one,
+        tab,
+        url: "http://127.0.0.1:61234/",
+        title: "Preview",
+        cloud: "http://localhost:3000/",
+      }),
+    )
+  })
+  await move(null, row(one))
+  await wait(1_500)
+  const mark = must(card()?.querySelector<HTMLButtonElement>(".browser-bookmark"))
+  expect(mark.disabled).toBe(true)
+  await press("Ask about this page")
+  const text = JSON.stringify(store.getState().workspace.composerText)
+  expect(text).toContain("http://localhost:3000/")
+  expect(text).not.toContain("61234")
+})
+
 it("[BROWSERMARK-008] opens a chat beside the page with its address, unsent", async () => {
   await move(null, row(one))
   await wait(1_500)
@@ -200,4 +233,21 @@ it("[BROWSERMARK-008] opens a chat beside the page with its address, unsent", as
     "https://one.test/a",
   )
   expect(workspace.sessions[chat.sessionId]).toBeUndefined()
+})
+
+it("[BROWSERMARK-007] drops a row beside pinned ones where its group begins or ends", async () => {
+  const rows = () =>
+    [...host.querySelectorAll("[data-space]")].map((each) =>
+      each.getAttribute("data-space"),
+    )
+  const drop = (space: string, before: string | null) =>
+    act(async () => void store.dispatch(issuesActions.spaceMoved({ space, before })))
+  await act(async () => {
+    store.dispatch(issuesActions.spacePinned({ space: many, pinned: true }))
+  })
+  expect(rows()).toEqual([many, one, two])
+  await drop(two, many)
+  expect(rows()).toEqual([many, two, one])
+  await drop(many, null)
+  expect(rows()).toEqual([many, two, one])
 })

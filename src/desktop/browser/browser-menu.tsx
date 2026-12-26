@@ -13,9 +13,11 @@ import {
 import { chordLabel } from "../model/keyboard"
 import { isMac } from "../adapters/platform"
 import { useClipboardWrite } from "../../conversation"
+import { useRaiseFailure, useResolveFailure } from "../toasts"
 import { BookmarksSubmenu } from "./bookmark-menu"
 import { bookmarkChord, useBookmarks } from "./bookmarks"
 import { bookmarkFor, canBookmark } from "./model/bookmarks"
+import { validHttpUrl } from "./browser-address"
 import { useBrowserOverlay } from "./overlay-hold"
 import { pageZoom, zoomLabel } from "./page-zoom"
 
@@ -49,7 +51,22 @@ export function BrowserMenu(actions: BrowserMenuActions) {
   const { zoom, ready, url, title } = actions
   const saved = bookmarkFor(useBookmarks(), actions.bookmarkUrl) !== null
   const write = useClipboardWrite()
-  const linked = canBookmark(url)
+  const raise = useRaiseFailure()
+  const resolve = useResolveFailure()
+  const linked = validHttpUrl(url) !== null
+  const send = async (
+    key: string,
+    title: string,
+    work: () => Promise<void> | undefined,
+  ) => {
+    try {
+      await work()
+      resolve(key)
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") return
+      raise({ key, title, body: "Try again in a moment." })
+    }
+  }
   const shares = typeof navigator !== "undefined" && "share" in navigator
   return (
     <DropdownMenu
@@ -92,7 +109,9 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         {write ? (
           <MenuItem
             disabled={!linked}
-            onSelect={() => void write(url).catch(() => undefined)}
+            onSelect={() =>
+              void send("browser:copy-link", "Couldn’t copy the link", () => write(url))
+            }
           >
             Copy link
           </MenuItem>
@@ -101,9 +120,9 @@ export function BrowserMenu(actions: BrowserMenuActions) {
           <MenuItem
             disabled={!linked}
             onSelect={() =>
-              void navigator
-                .share({ url, ...(title ? { title } : {}) })
-                .catch(() => undefined)
+              void send("browser:share-link", "Couldn’t share the link", () =>
+                navigator.share({ url, ...(title ? { title } : {}) }),
+              )
             }
           >
             Share…

@@ -63,12 +63,22 @@ describe("[BROWSERMARK-001] one bookmark for each page", () => {
     }
   })
 
-  it.each(["about:blank", "data:text/html,hi", "file:///etc/hosts", "nessa://chat", ""])(
-    "refuses %s",
-    (url) => {
-      expect(saveBookmark([], { id: "1", url, title: "x" })).toEqual({ kind: "notAPage" })
-    },
-  )
+  it.each([
+    "about:blank",
+    "data:text/html,hi",
+    "file:///etc/hosts",
+    "nessa://chat",
+    "https://me:secret@one.test/",
+    `https://one.test/${"a".repeat(2_048)}`,
+    "",
+  ])("refuses %s", (url) => {
+    expect(saveBookmark([], { id: "1", url, title: "x" })).toEqual({ kind: "notAPage" })
+  })
+
+  it("keeps an address at the limit", () => {
+    const url = one.url + "a".repeat(bookmarkLimits.url - one.url.length)
+    expect(saveBookmark([], { id: "1", url, title: "x" }).kind).toBe("added")
+  })
 
   it("refuses the one past the limit and drops nothing", () => {
     const marks = Array.from({ length: bookmarkLimits.count }, (_, at) => ({

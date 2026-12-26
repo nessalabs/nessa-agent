@@ -1,3 +1,5 @@
+import { validHttpUrl } from "../browser-address"
+
 export interface Bookmark {
   readonly id: string
   readonly url: string
@@ -15,14 +17,12 @@ export type SavedBookmark =
 
 export const firstFolder = "Bookmarks"
 
-export const bookmarkLimits = { count: 1_000, url: 8_192, name: 200, folder: 60 } as const
+export const bookmarkLimits = { count: 1_000, url: 2_048, name: 200, folder: 60 } as const
 
 export const noBookmarks: Bookmarks = []
 
 export function canBookmark(url: string): boolean {
-  if (url.length > bookmarkLimits.url || !URL.canParse(url)) return false
-  const { protocol } = new URL(url)
-  return protocol === "http:" || protocol === "https:"
+  return url.length <= bookmarkLimits.url && validHttpUrl(url) !== null
 }
 
 export function bookmarkFor(bookmarks: Bookmarks, url: string): Bookmark | null {

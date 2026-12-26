@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { noPinnedSpaces, pinnedFirst, pinSpace, type PinnedSpaces } from "./pinned-spaces"
+import {
+  dropBefore,
+  noPinnedSpaces,
+  pinnedFirst,
+  pinSpace,
+  type PinnedSpaces,
+} from "./pinned-spaces"
 
 const names = ["a", "b", "c"]
 const sets = names.reduce<string[][]>(
@@ -32,6 +38,31 @@ describe("[BROWSERMARK-007] pinned rows", () => {
             }
           }
     expect(seen.size).toBe(16)
+  })
+
+  it("puts a dropped row as near to where it was let go as its group allows", () => {
+    const all = ["a", "b", "c", "d"]
+    for (let mask = 0; mask < 16; mask++) {
+      const pins = all.filter((_, at) => mask & (1 << at))
+      const rows = pinnedFirst(all, pins)
+      for (const space of all)
+        for (const before of [...rows.filter((each) => each !== space), null]) {
+          const left = all.filter((each) => each !== space)
+          const target = dropBefore(rows, pins, space, before)
+          const at = target === null ? left.length : left.indexOf(target)
+          const after = pinnedFirst(
+            [...left.slice(0, at), space, ...left.slice(at)],
+            pins,
+          )
+          const others = rows.filter((each) => each !== space)
+          const asked = before === null ? others.length : others.indexOf(before)
+          const count = others.filter((each) => pins.includes(each)).length
+          const held = pins.includes(space)
+            ? Math.min(asked, count)
+            : Math.max(asked, count)
+          expect(after).toEqual([...others.slice(0, held), space, ...others.slice(held)])
+        }
+    }
   })
 
   it("leaves the order alone when nothing is pinned", () => {

@@ -26,3 +26,15 @@ export function pinnedFirst(
       ]
     : spaces
 }
+
+export function dropBefore(
+  rows: readonly string[],
+  pins: PinnedSpaces,
+  space: string,
+  before: string | null,
+): string | null {
+  if (before === null || pins.includes(before) === pins.includes(space)) return before
+  return pins.includes(space)
+    ? null
+    : (rows.find((each) => each !== space && !pins.includes(each)) ?? null)
+}

@@ -55,11 +55,14 @@ export default story(
         node.getAttribute("aria-label"),
       ),
     )
+    const bookmark = labels[4]
+    assert.match(bookmark ?? "", /^Bookmark this page/)
     assert.deepEqual(labels, [
       "Back",
       "Forward",
       "Reload",
       "Web address",
+      bookmark,
       "Downloads",
       "Private browsing",
       "More",

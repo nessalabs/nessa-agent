@@ -3,6 +3,7 @@ import { StrictMode, act, useRef } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import { BookmarkButton, type BookmarkControls } from "./bookmark-button"
+import { browserBookmarks } from "./bookmarks"
 import { bookmarkLimits, firstFolder, serializeBookmarks } from "./model/bookmarks"
 
 const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -136,6 +137,26 @@ it("[BROWSERMARK-004] removes the bookmark, and closes the card with its page", 
   expect(card()).toBeNull()
   expect(kept()).toEqual([])
   expect(button().getAttribute("aria-pressed")).toBe("false")
+})
+
+it("[BROWSERMARK-004] changes only what was edited, and closes when something covers its page", async () => {
+  await show()
+  await press(button())
+  const [{ id }] = kept()
+  await act(async () => browserBookmarks.change(id, { name: "Elsewhere" }))
+  await act(async () => host.setAttribute("inert", ""))
+  expect(card()).toBeNull()
+  expect(kept()[0].name).toBe("Elsewhere")
+  host.removeAttribute("inert")
+})
+
+it("[BROWSERMARK-004] leaves Escape to an input method that is composing", async () => {
+  await show()
+  await press(button())
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 229 }))
+  })
+  expect(card()).not.toBeNull()
 })
 
 it("[BROWSERMARK-001] says so when no more fit, and offers nothing for a page that cannot be saved", async () => {

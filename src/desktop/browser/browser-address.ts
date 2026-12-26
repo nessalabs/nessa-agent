@@ -17,7 +17,7 @@ export type ParsedBrowserInput =
   | { readonly kind: "search"; readonly query: string; readonly url: string }
   | { readonly kind: "invalid" }
 
-function validHttpUrl(candidate: string): string | null {
+export function validHttpUrl(candidate: string): string | null {
   if (!URL.canParse(candidate)) return null
   const url = new URL(candidate)
   if (

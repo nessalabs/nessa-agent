@@ -28,21 +28,22 @@ export function BookmarkCard({
   const folders = bookmarkFolders(useBookmarks())
   const field = useRef<HTMLInputElement>(null)
   const id = useId()
-  const written = useRef<{ name: string; folder?: string } | null>(null)
+  const [placed, setPlaced] = useState("")
+  const written = useRef<{ name?: string; folder?: string }>({})
   const label = fresh ? "Bookmark added" : "Edit bookmark"
-  useBrowserOverlay(true)
+  useBrowserOverlay(true, placed)
   useEffect(() => {
     field.current?.focus({ preventScroll: true })
     field.current?.select()
   }, [])
   useEffect(
     () => () => {
-      if (written.current) browserBookmarks.change(bookmark.id, written.current)
+      browserBookmarks.change(bookmark.id, written.current)
     },
     [bookmark.id],
   )
   const write = (next: { name?: string; folder?: string }) => {
-    written.current = { name, ...(folder === null ? {} : { folder }), ...next }
+    written.current = { ...written.current, ...next }
   }
   return (
     <PointedCard
@@ -50,8 +51,9 @@ export function BookmarkCard({
       anchor={anchor}
       opener={opener}
       className="bookmark-card"
+      onPlaced={setPlaced}
       onDismiss={(by) => {
-        if (by === "escape") written.current = null
+        if (by === "escape") written.current = {}
         onClose()
       }}
     >
@@ -117,7 +119,7 @@ export function BookmarkCard({
             size="sm"
             className="bookmark-card-remove"
             onClick={() => {
-              written.current = null
+              written.current = {}
               browserBookmarks.remove(bookmark.id)
               onClose()
             }}
@@ -142,13 +144,15 @@ export function BookmarksFullCard({
   opener: () => HTMLElement | null
   onClose: () => void
 }) {
-  useBrowserOverlay(true)
+  const [placed, setPlaced] = useState("")
+  useBrowserOverlay(true, placed)
   return (
     <PointedCard
       label="Bookmark not added"
       anchor={anchor}
       opener={opener}
       className="bookmark-card"
+      onPlaced={setPlaced}
       onDismiss={onClose}
     >
       <p className="bookmark-card-title">Bookmark not added</p>

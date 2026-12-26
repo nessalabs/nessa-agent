@@ -22,6 +22,7 @@ export function PointedCard({
   anchor,
   opener,
   className,
+  onPlaced,
   onDismiss,
   children,
 }: {
@@ -29,13 +30,14 @@ export function PointedCard({
   anchor: () => HTMLElement | null
   opener?: () => HTMLElement | null
   className?: string
+  onPlaced?: (at: string) => void
   onDismiss: (by: "press" | "escape") => void
   children: ReactNode
 }) {
   const card = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<Place | null>(null)
-  const latest = useRef({ anchor, opener, onDismiss })
-  latest.current = { anchor, opener, onDismiss }
+  const latest = useRef({ anchor, opener, onPlaced, onDismiss })
+  latest.current = { anchor, opener, onPlaced, onDismiss }
   useLayoutEffect(() => {
     const settle = () => {
       const at = latest.current.anchor()?.getBoundingClientRect()
@@ -53,6 +55,7 @@ export function PointedCard({
         ...spot,
         caret: Math.max(caretInset, Math.min(middle, width - caretInset)),
       })
+      latest.current.onPlaced?.(`${spot.x},${spot.y}`)
     }
     settle()
     window.addEventListener("resize", settle)
@@ -65,22 +68,35 @@ export function PointedCard({
     const surface = card.current
     const menuOver = () =>
       document.querySelector('[role="menu"][data-state="open"]') !== null
-    const pressed = ({ target }: PointerEvent) => {
+    const left = ({ target }: Event) => {
       if (!(target instanceof Element) || menuOver()) return
       if (surface?.contains(target) || target.closest('[role="menu"]')) return
       if (latest.current.opener?.()?.contains(target)) return
       latest.current.onDismiss("press")
     }
     const keyed = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing || menuOver()) return
+      if (
+        event.key !== "Escape" ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        menuOver()
+      )
+        return
       event.preventDefault()
       event.stopPropagation()
       latest.current.onDismiss("escape")
     }
-    window.addEventListener("pointerdown", pressed, true)
+    const covered = new MutationObserver(() => {
+      if (latest.current.opener?.()?.closest("[inert]")) latest.current.onDismiss("press")
+    })
+    covered.observe(document.body, { subtree: true, attributeFilter: ["inert"] })
+    window.addEventListener("pointerdown", left, true)
+    window.addEventListener("focusin", left)
     window.addEventListener("keydown", keyed, true)
     return () => {
-      window.removeEventListener("pointerdown", pressed, true)
+      covered.disconnect()
+      window.removeEventListener("pointerdown", left, true)
+      window.removeEventListener("focusin", left)
       window.removeEventListener("keydown", keyed, true)
       const now = document.activeElement
       const held = now === null || now === document.body || surface?.contains(now)

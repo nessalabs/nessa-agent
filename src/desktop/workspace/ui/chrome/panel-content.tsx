@@ -14,7 +14,13 @@ import { hasNativeHost } from "../../../../host"
 import { workspaceActions } from "../../adapters/store/slice"
 import { panelLanding, previewLink } from "../../adapters/store/link-commands"
 import { useCloudBrowserSource } from "./cloud-browser-source"
-import type { BrowserLocation, BrowserProps } from "../../../browser/browser-view"
+import type {
+  BrowserControls,
+  BrowserLocation,
+  BrowserProps,
+} from "../../../browser/browser-view"
+import { bookmarkChord } from "../../../browser/bookmarks"
+import { useKeyBindings } from "../../../adapters/key-bindings"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { ChatTabs, type ChatTabItem } from "@nessa-ui/react/chat-tabs"
 import { EmptyState } from "@nessa-ui/react/empty-state"
@@ -183,6 +189,9 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
   )
 })
 
+const bookmarkKeys = [{ chord: bookmarkChord, command: "bookmarkPage" }] as const
+const noKeys: typeof bookmarkKeys | readonly [] = []
+
 function BrowserTab({
   sessionId,
   id,
@@ -197,6 +206,10 @@ function BrowserTab({
   sessionId: string | null
 }) {
   const source = useCloudBrowserSource(sessionId)
+  const controls = useRef<BrowserControls>(null)
+  useKeyBindings(active ? bookmarkKeys : noKeys, () => controls.current?.bookmark?.(), {
+    over: true,
+  })
   const dispatch = useWorkspaceDispatch()
   const start = useWorkspaceSelector(({ workspace: { pageStarts } }) =>
     Object.hasOwn(pageStarts, page) ? pageStarts[page] : undefined,
@@ -217,6 +230,7 @@ function BrowserTab({
         >
           <browserView.Surface
             forwardSource={source}
+            controlRef={controls}
             active={active}
             initialUrl={start?.url}
             privateTab={start?.private}

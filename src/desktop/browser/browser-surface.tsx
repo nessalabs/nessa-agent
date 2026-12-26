@@ -189,7 +189,12 @@ export function BrowserSurface({
   const [remembered, setRemembered] = useState<PermissionRow[]>([])
   const answersFor = useRef<string | null>(null)
   const ownPiece = useRef<string | null>(null)
-  const [label, setLabel] = useState<{ title: string | null; favicon: string | null }>({
+  const [label, setLabel] = useState<{
+    url: string
+    title: string | null
+    favicon: string | null
+  }>({
+    url: initialUrl,
     title: null,
     favicon: null,
   })
@@ -274,7 +279,7 @@ export function BrowserSurface({
   )
   const report = useCallback(
     (url: string) => {
-      setLabel({ title: title.current, favicon: favicon.current })
+      setLabel({ url, title: title.current, favicon: favicon.current })
       onLocationChange({
         url,
         favicon: favicon.current,
@@ -834,7 +839,8 @@ export function BrowserSurface({
     setRemembered(await loadPermissions(key))
   }
   const openPopup = popups.at(-1)
-  const lasting = cloud && isLoopback(draft) ? "" : draft
+  const here = draft === "" ? "" : label.url
+  const lasting = cloud && isLoopback(here) ? "" : here
   return (
     <section
       className={["workspace-browser", className].filter(Boolean).join(" ")}
@@ -927,7 +933,7 @@ export function BrowserSurface({
         </AddressBar>
         {peek ? null : (
           <BrowserMenu
-            url={draft}
+            url={here}
             bookmarkUrl={lasting}
             title={label.title}
             onBookmark={() => bookmark.current?.open()}

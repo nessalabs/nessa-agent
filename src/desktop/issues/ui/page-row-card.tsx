@@ -53,6 +53,7 @@ export function usePageRowCard(pageOf: (space: string) => BrowserTab | null): {
   const leaveSoon = () => {
     stay()
     if (held.current) return
+    if (card.kind === "wait") return step({ kind: "leave" })
     grace.current = setTimeout(() => step({ kind: "leave" }), graceMs)
   }
   useEffect(() => stay, [])
@@ -168,14 +169,14 @@ export function PageRowCard({
           onClick={() => onPin(space, !pinned)}
         />
         <BookmarkButton
-          url={page.url}
+          url={page.cloud ? "" : page.url}
           title={page.title ?? null}
           onShown={(held) => onHold(held, () => card.current?.matches(":hover") === true)}
         />
         <IconButton
           icon="newSession"
           label="Ask about this page"
-          onClick={() => onAsk(space, page.url)}
+          onClick={() => onAsk(space, page.cloud ?? page.url)}
         />
       </div>
     </PopoverSurface>,

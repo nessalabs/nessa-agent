@@ -8,6 +8,8 @@ import {
 import { createPortal } from "react-dom"
 import { Button } from "@nessa-ui/react/button"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
+import { browserBookmarks, useBookmarks } from "../../browser/bookmarks"
+import { bookmarkFor, bookmarkLimits, canBookmark } from "../../browser/model/bookmarks"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { IconButton } from "../../ui/icon-button"
 import { tooltip } from "../../ui/tooltip"
@@ -42,6 +44,7 @@ import {
   leadTab,
   noTabs,
   shownFront,
+  type BrowserTab,
   type ProjectTab,
   type ProjectTabs,
 } from "../model/project-tabs"
@@ -86,6 +89,11 @@ export function GeneralTabs({ active }: { active: boolean }) {
     dispatch(showContent({ content: "panes" }))
   }
   const closeSpace = (space: string) => dispatch(issuesActions.spaceClosed({ space }))
+  const ask = (space: string, url: string) => {
+    go()
+    pages.hover.press()
+    dispatch(askAboutPage(space, url))
+  }
   return (
     <>
       <div className="issues-side-head" data-plain="" data-recents-zone="">
@@ -158,6 +166,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
             pinned={pinned.includes(space)}
             onPin={(next) => dispatch(issuesActions.spacePinned({ space, pinned: next }))}
             hover={pages.hover}
+            onAsk={(url) => ask(space, url)}
             onDrag={(event, label) =>
               dragRow(event, {
                 space,
@@ -187,11 +196,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
           onPin={(space, next) =>
             dispatch(issuesActions.spacePinned({ space, pinned: next }))
           }
-          onAsk={(space, url) => {
-            go()
-            pages.hover.press()
-            dispatch(askAboutPage(space, url))
-          }}
+          onAsk={ask}
         />
       ) : null}
       {ghost && (ghost.drop === null || ghost.drop.kind === "before")
@@ -220,6 +225,7 @@ function GeneralRow({
   pinned = false,
   onPin,
   hover,
+  onAsk,
 }: {
   space: string
   tabs: ProjectTabs
@@ -231,10 +237,12 @@ function GeneralRow({
   pinned?: boolean
   onPin?: (pinned: boolean) => void
   hover?: PageRowHover
+  onAsk?: (url: string) => void
 }) {
   const front = shownFront(tabs, true) ?? tabs.tabs[0] ?? parked
   const label = useTabLabel(space, front, undefined)
   const more = tabs.tabs.length - 1
+  const page = lonePage(tabs)
   const row = (
     <SidebarMenuItem
       size="xs"
@@ -304,12 +312,45 @@ function GeneralRow({
             {pinned ? "Unpin" : "Pin"}
           </MenuItem>
         ) : null}
+        {page ? <PageRowItems page={page} onAsk={onAsk} /> : null}
         <MenuItem onSelect={onClose}>
           <DesktopIcon name="close" />
           {more > 0 ? "Close tabs" : "Close tab"}
         </MenuItem>
       </ContextMenuContent>
     </ContextMenu>
+  )
+}
+
+function PageRowItems({
+  page,
+  onAsk,
+}: {
+  page: BrowserTab
+  onAsk?: (url: string) => void
+}) {
+  const bookmarks = useBookmarks()
+  const saved = bookmarkFor(bookmarks, page.url)
+  const fits = canBookmark(page.url) && bookmarks.length < bookmarkLimits.count
+  return (
+    <>
+      <MenuItem
+        disabled={!saved && (page.cloud !== undefined || !fits)}
+        onSelect={() => {
+          if (saved) browserBookmarks.remove(saved.id)
+          else browserBookmarks.save(page.url, page.title)
+        }}
+      >
+        <DesktopIcon name="bookmark" />
+        {saved ? "Remove bookmark" : "Bookmark"}
+      </MenuItem>
+      {onAsk ? (
+        <MenuItem onSelect={() => onAsk(page.cloud ?? page.url)}>
+          <DesktopIcon name="newSession" />
+          Ask about this page
+        </MenuItem>
+      ) : null}
+    </>
   )
 }
 

@@ -24,7 +24,13 @@ import {
 } from "../../model/space"
 import type { HeldPlace } from "../../model/app-places"
 import { projectOfKey, tabIdOf, type HeldPages } from "../../model/page-panes"
-import { noPinnedSpaces, pinSpace, type PinnedSpaces } from "../../model/pinned-spaces"
+import {
+  dropBefore,
+  noPinnedSpaces,
+  pinnedFirst,
+  pinSpace,
+  type PinnedSpaces,
+} from "../../model/pinned-spaces"
 
 export type IssuesShown =
   | { readonly kind: "all" }
@@ -442,14 +448,22 @@ const placesSlice = createSlice({
       state,
       {
         payload,
-      }: PayloadAction<Project & { tab: string; url: string; title: string | null }>,
+      }: PayloadAction<
+        Project & { tab: string; url: string; title: string | null; cloud?: string }
+      >,
     ) =>
       Object.hasOwn(state.projects, payload.project)
         ? change(
             state,
             payload.project,
             (tabs) =>
-              tabsModel.browserMoved(tabs, payload.tab, payload.url, payload.title),
+              tabsModel.browserMoved(
+                tabs,
+                payload.tab,
+                payload.url,
+                payload.title,
+                payload.cloud,
+              ),
             state.shown,
           )
         : state,
@@ -476,7 +490,11 @@ const placesSlice = createSlice({
     spaceMoved: (
       state,
       { payload }: PayloadAction<{ space: string; before: string | null }>,
-    ) => projectMovedBefore(state, payload.space, payload.before),
+    ) => {
+      const rows = pinnedFirst(spacesOf(state.projects, state.parking), state.pinned)
+      const before = dropBefore(rows, state.pinned, payload.space, payload.before)
+      return projectMovedBefore(state, payload.space, before)
+    },
     spacePinned: (
       state,
       { payload }: PayloadAction<{ space: string; pinned: boolean }>,
