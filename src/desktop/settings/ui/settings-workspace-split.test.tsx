@@ -414,7 +414,9 @@ describe("Settings This device vs Workspace split", () => {
           <ClockProvider now={() => 1000} elapsed={() => 1000}>
             <ActiveWorkspaceProvider controller={controller}>
               <TeamsProvider gateway={teamsGateway}>
-                <PeopleTab />
+                <SettingsHeaderPlace.Provider value={header}>
+                  <PeopleTab />
+                </SettingsHeaderPlace.Provider>
               </TeamsProvider>
             </ActiveWorkspaceProvider>
           </ClockProvider>
@@ -425,10 +427,8 @@ describe("Settings This device vs Workspace split", () => {
 
     expect(document.body.textContent).toContain("Alice")
     expect(document.body.textContent).toContain("Bob")
-    const inviteBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-      (btn) => btn.textContent?.trim() === "Invite…",
-    )
-    expect(inviteBtn).toBeDefined()
+    expect(header.textContent).toBe("Invite…")
+    expect(host.textContent).not.toContain("Invite…")
 
     await act(async () =>
       root.render(

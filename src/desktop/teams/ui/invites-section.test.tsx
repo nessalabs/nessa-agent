@@ -48,6 +48,7 @@ function Harness({
       people={{ kind: "read", value: [] }}
       invites={invites}
       onChange={() => Promise.resolve()}
+      placeAction={(action) => action}
     />
   )
 }

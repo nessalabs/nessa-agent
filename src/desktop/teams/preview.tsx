@@ -255,6 +255,9 @@ function Preview() {
             people={{ kind: "read", value: people }}
             invites={invitesShown}
             onChange={settle}
+            placeAction={(action) => (
+              <div style={{ alignSelf: "flex-end", marginBottom: 12 }}>{action}</div>
+            )}
           />
         ) : null}
         {view === "access" ? (

@@ -138,6 +138,7 @@ function People({ gateway }: { gateway: TeamsGateway }) {
       <PeoplePage
         people={people}
         invites={invites}
+        placeAction={(action) => <SettingsHeaderAction>{action}</SettingsHeaderAction>}
         onChange={async (change) => {
           try {
             await gateway.change(list.value.revision, tree.root.groupId, change)
