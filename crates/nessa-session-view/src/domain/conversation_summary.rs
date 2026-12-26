@@ -91,6 +91,9 @@ impl ConversationPreview {
     pub fn attachment() -> Self {
         Self(Self::ATTACHMENT.to_owned())
     }
+    fn for_message(text: &str) -> Self {
+        Self::from_text(text).unwrap_or_else(Self::attachment)
+    }
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -190,15 +193,15 @@ impl ConversationSummary {
                     .and_then(|summary| summary.title.clone())
                     .unwrap_or_else(|| ConversationTitle::for_message(text, first_file_name)),
             ),
-            preview: Some(
-                ConversationPreview::from_text(text)
-                    .unwrap_or_else(ConversationPreview::attachment),
-            ),
+            preview: Some(ConversationPreview::for_message(text)),
             updated_at_ms: later(previous, at_ms),
             archived: false,
             ask: previous.and_then(|summary| summary.ask.clone()),
             settled: None,
         }
+    }
+    pub fn previews_message(&self, text: &str) -> bool {
+        self.preview.as_ref() == Some(&ConversationPreview::for_message(text))
     }
     #[must_use]
     pub fn answering(

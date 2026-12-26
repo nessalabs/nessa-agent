@@ -1386,9 +1386,17 @@ impl ConversationService {
                         answer_writes,
                     )
                     .await;
-                if let Some(post) = live.agent.session().last_post_since(&execution).await {
-                    service.summarize_reply(&id, post.as_str()).await;
-                }
+                let (service, id, live) = (service.clone(), id.clone(), live.clone());
+                let (execution, message) = (execution.clone(), message.clone());
+                tokio::spawn(async move {
+                    let post = live.agent.session().last_post_since(&execution).await;
+                    drop(live);
+                    if let Some(post) = post {
+                        service
+                            .summarize_post_over(&id, &message, post.as_str())
+                            .await;
+                    }
+                });
             }
             let disposition = match steered {
                 Steered::Joined(_) => ConversationDisposition::Injected,

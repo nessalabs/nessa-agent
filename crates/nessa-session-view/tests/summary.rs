@@ -662,3 +662,14 @@ fn a_fork_is_listed_from_its_source_or_the_title_it_was_given() {
         None
     );
 }
+
+#[test]
+fn only_a_message_still_on_top_is_the_one_previewed() {
+    let asked = ConversationSummary::after_message(None, "Look at **this**", None, 1);
+    assert!(asked.previews_message("Look at **this**"));
+    assert!(!asked.previews_message("another"));
+    let answered = ConversationSummary::after_reply(Some(&asked), "On it", 2).unwrap();
+    assert!(!answered.previews_message("Look at **this**"));
+    let file = ConversationSummary::after_message(Some(&answered), "", Some("a.txt"), 3);
+    assert!(file.previews_message(""));
+}

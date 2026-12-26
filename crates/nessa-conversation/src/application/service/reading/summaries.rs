@@ -53,6 +53,22 @@ impl ConversationService {
         .await;
     }
 
+    pub(in crate::application::service) async fn summarize_post_over(
+        &self,
+        id: &ConversationId,
+        message: &UserMessage,
+        post: &str,
+    ) {
+        let at_ms = self.inner.clock.unix_milliseconds();
+        self.change_summary(id, None, |previous| {
+            previous
+                .is_some_and(|summary| summary.previews_message(message.text_str()))
+                .then(|| ConversationSummary::after_reply(previous, post, at_ms))
+                .flatten()
+        })
+        .await;
+    }
+
     pub(in crate::application::service) async fn summarize_saved(
         &self,
         id: &ConversationId,
