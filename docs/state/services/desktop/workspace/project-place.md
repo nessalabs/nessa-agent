@@ -122,9 +122,11 @@ gateway talks to the other.
    tar of the files Git would carry, the ones Git ignores that hold a secret
    by their name (`.env`, a key, what is in `.aws`; not on Windows) and the
    `.git` folder in a Git work tree, or every file elsewhere. The SDK names
-   those secrets, the same for a copied project as for a thread that works elsewhere. One
-   that Git in the copy would not ignore stays, such as one that only the Mac's
-   own Git settings ignore: an agent there could commit it. When a secret
+   those secrets, the same for a copied project as for a thread that works elsewhere. The
+   copy's `.git/info/exclude` names each of them, so Git ignores them there too:
+   also one that only the Mac's own Git settings ignore, and in a copy without
+   history when someone starts one. One that a `.gitignore` in the copy takes
+   back in stays: an agent there could commit it. When a secret
    cannot be read, nothing is packed. Links are left behind, and so is any file
    reached through one: a file is packed only when every folder on its way
    down from the project's folder is a real folder. When the folder is in a
