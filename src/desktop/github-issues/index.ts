@@ -1,10 +1,9 @@
 export {
-  githubFeedGateway,
   type GithubFeedCalls,
   type GithubFeedGateway,
   type GithubFeedOutcome,
 } from "./adapters/github-feed-gateway"
-export { GithubFeedProvider } from "./ui/github-issues-context"
+export { GithubFeedProvider, type ConnectedFeed } from "./ui/github-issues-context"
 export { type GithubIssuesViewProps } from "./ui/github-issues-view"
 export {
   fromGatewayFeed,

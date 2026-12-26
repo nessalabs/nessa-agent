@@ -36,7 +36,6 @@ import {
   PR_GROUP_LABELS,
   SORT_LABELS,
   formatDuration,
-  safeHttpsUrl,
   type FeedItem,
   type FeedKind,
   type FilterFieldIcon,
@@ -50,6 +49,7 @@ import {
   type PrShowFlags,
   type SortKey,
 } from "../model/github-issues-model"
+import { safeHttpsUrl } from "../model/safe-https-url"
 import { composing } from "../../ui/composing"
 
 export interface PopoverPos {

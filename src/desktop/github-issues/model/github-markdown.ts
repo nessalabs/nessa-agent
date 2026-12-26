@@ -1,4 +1,4 @@
-import { safeHttpsUrl } from "./github-issues-model"
+import { safeHttpsUrl } from "./safe-https-url"
 
 export type MarkdownSegment =
   | { readonly kind: "markdown"; readonly text: string }

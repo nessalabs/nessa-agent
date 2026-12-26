@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react"
-import type { GithubFeedGateway } from "../adapters/github-feed-gateway"
-import { safeHttpsUrl } from "../model/github-issues-model"
+import type { GithubFeedCalls, GithubFeedGateway } from "../adapters/github-feed-gateway"
+import { safeHttpsUrl } from "../model/safe-https-url"
 
 export type OpenExternalUrl = (url: string) => void
 
@@ -9,12 +9,14 @@ const defaultOpenUrl: OpenExternalUrl = (url) => {
   if (safe) window.open(safe, "_blank", "noopener,noreferrer")
 }
 
+export type ConnectedFeed = () => Promise<GithubFeedCalls>
+
 interface GithubFeedContextValue {
-  readonly gateway: GithubFeedGateway | undefined
+  readonly gateway: GithubFeedGateway | ConnectedFeed | undefined
   readonly openUrl: OpenExternalUrl
 }
 
-const GithubFeedContext = createContext<GithubFeedContextValue>({
+export const GithubFeedContext = createContext<GithubFeedContextValue>({
   gateway: undefined,
   openUrl: defaultOpenUrl,
 })
@@ -24,7 +26,7 @@ export function GithubFeedProvider({
   openUrl,
   children,
 }: {
-  gateway: GithubFeedGateway | undefined
+  gateway: GithubFeedGateway | ConnectedFeed | undefined
   openUrl?: OpenExternalUrl
   children: ReactNode
 }) {
@@ -39,10 +41,6 @@ export function GithubFeedProvider({
       {children}
     </GithubFeedContext.Provider>
   )
-}
-
-export function useGithubFeedGateway(): GithubFeedGateway | undefined {
-  return useContext(GithubFeedContext).gateway
 }
 
 export function useGithubOpenUrl(): OpenExternalUrl {

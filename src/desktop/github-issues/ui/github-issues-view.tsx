@@ -63,7 +63,8 @@ import {
   type PrShowFlags,
   type SortKey,
 } from "../model/github-issues-model"
-import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
+import { useGithubOpenUrl } from "./github-issues-context"
+import { useGithubFeedGateway } from "./use-github-feed-gateway"
 import { ChecksGlyph, GithubDetailModal, StateGlyph } from "./github-issues-modal"
 import {
   DisplayPopover,
