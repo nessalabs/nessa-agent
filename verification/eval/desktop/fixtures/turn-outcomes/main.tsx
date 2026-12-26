@@ -42,7 +42,8 @@ const running = state === "waiting" || state === "decisions" || state === "chat-
 const asks = ["decisions", "chat-decisions", "send-failure", "issue-note"].includes(
   state ?? "",
 )
-const team = state === "team-retry"
+const modelGone = state === "team-model-gone"
+const team = modelGone || state === "team-retry"
 const approval = state === "approval"
 const gateway = fakeGateway()
 learnFixtureAgents()
@@ -167,6 +168,10 @@ if (state === "switching") gateway.once("switchAgent", () => new Promise(() => {
 
 if (team || state === "retry" || state === "send-failure") {
   gateway.once("send", async () => {
+    if (modelGone) {
+      gateway.profiles.length = 0
+      throw new NessaRpcError("model_not_offered_by_provider", "Model not offered")
+    }
     throw state === "send-failure"
       ? new NessaRpcError("submission_unresolved", "Submission unresolved")
       : new NessaRpcError("selection_changed", "Selection changed")
