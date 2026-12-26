@@ -260,6 +260,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "awsSetup.retry",
     "awsSetup.close",
     "awsSetup.getGateway",
+    "awsSetup.getTemplate",
     "awsSignIn.begin",
     "awsSignIn.renew",
     "awsSignIn.get",
@@ -760,6 +761,7 @@ pub enum ProductMethod {
     AwsSetupRetry,
     AwsSetupClose,
     AwsSetupGetGateway,
+    AwsSetupGetTemplate,
     AwsSignInBegin,
     AwsSignInRenew,
     AwsSignInGet,
@@ -1257,6 +1259,7 @@ impl ProductMethod {
         ProductMethod::AwsSetupRetry,
         ProductMethod::AwsSetupClose,
         ProductMethod::AwsSetupGetGateway,
+        ProductMethod::AwsSetupGetTemplate,
         ProductMethod::AwsSignInBegin,
         ProductMethod::AwsSignInRenew,
         ProductMethod::AwsSignInGet,
@@ -1756,6 +1759,7 @@ impl ProductMethod {
             "awsSetup.retry" => Some(ProductMethod::AwsSetupRetry),
             "awsSetup.close" => Some(ProductMethod::AwsSetupClose),
             "awsSetup.getGateway" => Some(ProductMethod::AwsSetupGetGateway),
+            "awsSetup.getTemplate" => Some(ProductMethod::AwsSetupGetTemplate),
             "awsSignIn.begin" => Some(ProductMethod::AwsSignInBegin),
             "awsSignIn.renew" => Some(ProductMethod::AwsSignInRenew),
             "awsSignIn.get" => Some(ProductMethod::AwsSignInGet),
@@ -2255,6 +2259,7 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => "awsSetup.retry",
             ProductMethod::AwsSetupClose => "awsSetup.close",
             ProductMethod::AwsSetupGetGateway => "awsSetup.getGateway",
+            ProductMethod::AwsSetupGetTemplate => "awsSetup.getTemplate",
             ProductMethod::AwsSignInBegin => "awsSignIn.begin",
             ProductMethod::AwsSignInRenew => "awsSignIn.renew",
             ProductMethod::AwsSignInGet => "awsSignIn.get",
@@ -2753,6 +2758,7 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => Some("machines.manage"),
             ProductMethod::AwsSetupClose => Some("machines.manage"),
             ProductMethod::AwsSetupGetGateway => Some("machines.manage"),
+            ProductMethod::AwsSetupGetTemplate => Some("machines.manage"),
             ProductMethod::AwsSignInBegin => Some("machines.manage"),
             ProductMethod::AwsSignInRenew => Some("machines.manage"),
             ProductMethod::AwsSignInGet => Some("machines.manage"),
@@ -3559,6 +3565,7 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => None,
             ProductMethod::AwsSetupClose => None,
             ProductMethod::AwsSetupGetGateway => None,
+            ProductMethod::AwsSetupGetTemplate => None,
             ProductMethod::AwsSignInBegin => None,
             ProductMethod::AwsSignInRenew => None,
             ProductMethod::AwsSignInGet => None,
@@ -4343,6 +4350,7 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => false,
             ProductMethod::AwsSetupClose => false,
             ProductMethod::AwsSetupGetGateway => false,
+            ProductMethod::AwsSetupGetTemplate => false,
             ProductMethod::AwsSignInBegin => false,
             ProductMethod::AwsSignInRenew => false,
             ProductMethod::AwsSignInGet => false,
@@ -4841,6 +4849,7 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => false,
             ProductMethod::AwsSetupClose => false,
             ProductMethod::AwsSetupGetGateway => false,
+            ProductMethod::AwsSetupGetTemplate => false,
             ProductMethod::AwsSignInBegin => false,
             ProductMethod::AwsSignInRenew => false,
             ProductMethod::AwsSignInGet => false,
@@ -5339,6 +5348,7 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => true,
             ProductMethod::AwsSetupClose => true,
             ProductMethod::AwsSetupGetGateway => false,
+            ProductMethod::AwsSetupGetTemplate => false,
             ProductMethod::AwsSignInBegin => true,
             ProductMethod::AwsSignInRenew => true,
             ProductMethod::AwsSignInGet => false,
@@ -5837,6 +5847,7 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => ProductLane::Requests,
             ProductMethod::AwsSetupClose => ProductLane::Requests,
             ProductMethod::AwsSetupGetGateway => ProductLane::Requests,
+            ProductMethod::AwsSetupGetTemplate => ProductLane::Requests,
             ProductMethod::AwsSignInBegin => ProductLane::Requests,
             ProductMethod::AwsSignInRenew => ProductLane::Requests,
             ProductMethod::AwsSignInGet => ProductLane::Requests,
@@ -7176,6 +7187,9 @@ impl ProductMethod {
             }
             ProductMethod::AwsSetupGetGateway => {
                 decodes::<nessa_contract_machines::methods::AwsSetupGetGateway>(params)
+            }
+            ProductMethod::AwsSetupGetTemplate => {
+                decodes::<nessa_contract_machines::methods::AwsSetupGetTemplate>(params)
             }
             ProductMethod::AwsSignInBegin => {
                 decodes::<nessa_contract_machines::methods::AwsSignInBegin>(params)

@@ -2,23 +2,27 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_aws_setup::application::{
-    Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, StackError,
+    Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, Sizes, StackError,
 };
-use nessa_aws_setup::domain::{Failure, Offer, Profile, ProfileKind, SignedIn, Step, REGIONS};
+use nessa_aws_setup::domain::{
+    Failure, Made, MadeState, Offer, Profile, ProfileKind, SignedIn, Step, REGIONS,
+};
 use nessa_contract_machines::methods::{
     AwsSetupApprove, AwsSetupBegin, AwsSetupClose, AwsSetupDelete, AwsSetupGet, AwsSetupGetGateway,
-    AwsSetupGoBack, AwsSetupListProfiles, AwsSetupPlan, AwsSetupRetry,
+    AwsSetupGetTemplate, AwsSetupGoBack, AwsSetupListProfiles, AwsSetupPlan, AwsSetupRetry,
 };
 use nessa_contract_machines::methods::{
     AwsSetupApproveError, AwsSetupBeginError, AwsSetupCloseError, AwsSetupDeleteError,
-    AwsSetupGetError, AwsSetupGetGatewayError, AwsSetupGoBackError, AwsSetupListProfilesError,
-    AwsSetupPlanError, AwsSetupRetryError,
+    AwsSetupGetError, AwsSetupGetGatewayError, AwsSetupGetTemplateError, AwsSetupGoBackError,
+    AwsSetupListProfilesError, AwsSetupPlanError, AwsSetupRetryError,
 };
 use nessa_contract_machines::shapes::{
-    AwsChange, AwsChangeAction, AwsProfile, AwsProfileKind, AwsRegion, AwsSetupBeginParams,
-    AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupGetGatewayParams, AwsSetupGetGatewayResult,
-    AwsSetupGetResult, AwsSetupListProfilesResult, AwsSetupOffer, AwsSetupPlanParams,
-    AwsSetupPressParams, AwsSetupResult, AwsSetupStep, AwsSetupTrouble, AwsSetupView,
+    AwsChange, AwsChangeAction, AwsMade, AwsMadeState, AwsProfile, AwsProfileKind, AwsRegion,
+    AwsSetupBeginParams, AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupForm,
+    AwsSetupGetGatewayParams, AwsSetupGetGatewayResult, AwsSetupGetResult,
+    AwsSetupGetTemplateParams, AwsSetupGetTemplateResult, AwsSetupListProfilesResult,
+    AwsSetupOffer, AwsSetupPlanParams, AwsSetupPressParams, AwsSetupResult, AwsSetupSizes,
+    AwsSetupStep, AwsSetupTrouble, AwsSetupView,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::shapes::EmptyResult;
@@ -26,6 +30,7 @@ use nessa_product_values::{NoParams, SharedRefusal};
 
 const LISTED_PROFILES: usize = 64;
 const LISTED_CHANGES: usize = 256;
+const LISTED_MADE: usize = 256;
 
 pub struct TeamSetupArea {
     pub desk: Option<Arc<Desk>>,
@@ -45,6 +50,7 @@ impl TeamSetupArea {
             .on::<AwsSetupRetry, _>(&area)
             .on::<AwsSetupClose, _>(&area)
             .on::<AwsSetupGetGateway, _>(&area)
+            .on::<AwsSetupGetTemplate, _>(&area)
     }
 
     fn desk(&self) -> Result<&Desk, NotOffered> {
@@ -67,7 +73,7 @@ macro_rules! not_offered {
 not_offered! {
     AwsSetupListProfilesError AwsSetupBeginError AwsSetupGetError AwsSetupPlanError AwsSetupGoBackError
     AwsSetupApproveError AwsSetupDeleteError AwsSetupRetryError AwsSetupCloseError
-    AwsSetupGetGatewayError
+    AwsSetupGetGatewayError AwsSetupGetTemplateError
 }
 
 fn never<E>() -> Refused<E> {
@@ -146,6 +152,7 @@ impl Handle<AwsSetupPlan> for TeamSetupArea {
         let form = params.form.map(|form| Form {
             gateway_address: form.gateway_address,
             admin_email: form.admin_email,
+            sizes: sizes(form.sizes),
         });
         let seen = AwsSetupPressParams {
             setup: params.setup,
@@ -289,6 +296,67 @@ impl Handle<AwsSetupGetGateway> for TeamSetupArea {
     }
 }
 
+#[async_trait]
+impl Handle<AwsSetupGetTemplate> for TeamSetupArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        params: AwsSetupGetTemplateParams,
+    ) -> Result<AwsSetupGetTemplateResult, Refused<AwsSetupGetTemplateError>> {
+        let picked = params.sizes.map(sizes);
+        let template = self.desk()?.template(picked.as_ref()).map_err(|problem| {
+            tracing::error!(?problem, "the CloudFormation file could not be written");
+            Refused::Shared(SharedRefusal::Unavailable)
+        })?;
+        Ok(AwsSetupGetTemplateResult { template })
+    }
+}
+
+fn sizes(sizes: AwsSetupSizes) -> Sizes {
+    Sizes {
+        gateway: sizes.gateway.as_str().to_owned(),
+        database: sizes.database.as_str().to_owned(),
+        two_zones: sizes.two_zones,
+    }
+}
+
+fn named<T: serde::de::DeserializeOwned>(size: String) -> Option<T> {
+    serde_json::from_value(size.into()).ok()
+}
+
+fn form(form: Form) -> Option<AwsSetupForm> {
+    Some(AwsSetupForm {
+        gateway_address: form.gateway_address,
+        admin_email: form.admin_email,
+        sizes: AwsSetupSizes {
+            gateway: named(form.sizes.gateway)?,
+            database: named(form.sizes.database)?,
+            two_zones: form.sizes.two_zones,
+        },
+    })
+}
+
+fn made(made: Made) -> AwsMade {
+    AwsMade {
+        logical_id: made.logical_id,
+        kind: made.kind,
+        state: match made.state {
+            MadeState::Working => AwsMadeState::Working,
+            MadeState::Done => AwsMadeState::Done,
+            MadeState::Failed => AwsMadeState::Failed,
+            MadeState::Stopped => AwsMadeState::Stopped,
+            MadeState::Undoing => AwsMadeState::Undoing,
+            MadeState::Undone => AwsMadeState::Undone,
+            MadeState::Kept => AwsMadeState::Kept,
+            MadeState::NotRemoved => AwsMadeState::NotRemoved,
+        },
+        failure: made.failure,
+        began_at_ms: made.began_at_ms,
+        ended_at_ms: made.ended_at_ms,
+        reason: made.reason,
+    }
+}
+
 fn pressed(
     desk: &Desk,
     caller: &Caller,
@@ -321,22 +389,22 @@ fn offer(offer: Offer) -> AwsSetupOffer {
     }
 }
 
-fn step(step: &Step) -> (AwsSetupStep, Option<AwsSetupOffer>) {
+fn step(step: &Step) -> AwsSetupStep {
     match step {
-        Step::Looking => (AwsSetupStep::Looking, None),
-        Step::Refused => (AwsSetupStep::Foreign, None),
-        Step::Offering(offered) => (AwsSetupStep::Offering, Some(offer(*offered))),
-        Step::Planning(offered) => (AwsSetupStep::Planning, Some(offer(*offered))),
-        Step::Shown { offer: offered, .. } => (AwsSetupStep::Shown, Some(offer(*offered))),
-        Step::Executing { .. } => (AwsSetupStep::Executing, None),
-        Step::Following { .. } => (AwsSetupStep::Following, None),
-        Step::Protecting | Step::Repairing { .. } => (AwsSetupStep::Protecting, None),
-        Step::Verifying => (AwsSetupStep::Verifying, None),
-        Step::Removable => (AwsSetupStep::Removable, None),
-        Step::Removing => (AwsSetupStep::Removing, None),
-        Step::Ready => (AwsSetupStep::Ready, None),
-        Step::Failed(Failure::Undone) => (AwsSetupStep::Undone, None),
-        Step::Failed(Failure::NotServing) => (AwsSetupStep::NotServing, None),
+        Step::Looking => AwsSetupStep::Looking,
+        Step::Refused => AwsSetupStep::Foreign,
+        Step::Offering(_) => AwsSetupStep::Offering,
+        Step::Planning(_) => AwsSetupStep::Planning,
+        Step::Shown { .. } => AwsSetupStep::Shown,
+        Step::Executing { .. } => AwsSetupStep::Executing,
+        Step::Following { .. } => AwsSetupStep::Following,
+        Step::Protecting(_) | Step::Repairing { .. } => AwsSetupStep::Protecting,
+        Step::Verifying(_) => AwsSetupStep::Verifying,
+        Step::Removable => AwsSetupStep::Removable,
+        Step::Removing => AwsSetupStep::Removing,
+        Step::Ready => AwsSetupStep::Ready,
+        Step::Failed(Failure::Undone(_)) => AwsSetupStep::Undone,
+        Step::Failed(Failure::NotServing) => AwsSetupStep::NotServing,
     }
 }
 
@@ -354,22 +422,33 @@ fn change(change: Change) -> AwsChange {
 }
 
 fn view(desk: DeskView) -> AwsSetupView {
-    let (step, offer) = step(&desk.view.step);
     AwsSetupView {
         setup: desk.setup,
         run: desk.view.run.get(),
         profile: desk.profile,
         region: desk.region,
         release: desk.release,
-        step,
-        offer,
-        truncated: desk.view.changes.len() > LISTED_CHANGES,
+        step: step(&desk.view.step),
+        offer: desk.view.step.offer().map(offer),
+        form: desk.view.form.and_then(form),
+        truncated: desk.view.changes.len() > LISTED_CHANGES
+            || desk.view.progress.made.len() > LISTED_MADE,
         changes: desk
             .view
             .changes
             .into_iter()
             .take(LISTED_CHANGES)
             .map(change)
+            .collect(),
+        undoing: desk.view.progress.undoing
+            || matches!(desk.view.step, Step::Failed(Failure::Undone(_))),
+        made: desk
+            .view
+            .progress
+            .made
+            .into_iter()
+            .take(LISTED_MADE)
+            .map(made)
             .collect(),
         trouble: desk
             .view

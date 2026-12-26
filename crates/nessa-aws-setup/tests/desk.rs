@@ -1,12 +1,13 @@
 use async_trait::async_trait;
 use nessa_aws_setup::application::{
     Accounts, Answer, Change, Desk, DeskError, DeskView, Evidence, Form, GatewayOrigin, Opened,
-    Press, Release, ReleaseSource, Releases, Served, StackError, Stacks, Stage, Write,
+    Press, Release, ReleaseSource, Releases, Served, Sizes, StackError, Stacks, Stage, Write,
 };
 use nessa_aws_setup::domain::{
-    ChangeSetId, ExecuteAnswer, Lifetime, Offer, Profile, ProfileKind, Run, Seen, Settled, Step,
+    ChangeSetId, ExecuteAnswer, Lifetime, Offer, Profile, ProfileKind, Progress, Run, Seen,
+    Settled, Step,
 };
-use nessa_aws_setup::infrastructure::{MemoryAudit, MemoryCloud, Outcome};
+use nessa_aws_setup::infrastructure::{MemoryAudit, MemoryCloud, Outcome, Template};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -120,6 +121,7 @@ fn audited(
                 .collect(),
         )),
         Arc::new(Shipped),
+        Arc::new(Template::shipped().unwrap()),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
         Lifetime::new(1),
@@ -130,6 +132,11 @@ fn form() -> Form {
     Form {
         gateway_address: "team.example.com".to_owned(),
         admin_email: "admin@example.com".to_owned(),
+        sizes: Sizes {
+            gateway: "t3.small".to_owned(),
+            database: "db.t4g.micro".to_owned(),
+            two_zones: false,
+        },
     }
 }
 
@@ -338,13 +345,14 @@ async fn spec_awsdep_016_a_setup_that_is_left_stops_asking_at_once() {
             asks: asks.clone(),
         }),
         Arc::new(Shipped),
+        Arc::new(Template::shipped().unwrap()),
         Arc::new(MemoryAudit::default()),
         Duration::from_millis(2),
         Lifetime::new(1),
     );
     let begun = desk.begin("team", None, "admin").await.expect("a setup");
     until(&desk, "the gateway being asked", |view| {
-        view.view.step == Step::Verifying && asks.load(Ordering::SeqCst) > 2
+        matches!(view.view.step, Step::Verifying(_)) && asks.load(Ordering::SeqCst) > 2
     })
     .await;
     desk.close(begun.setup, "admin").expect("closed");
@@ -629,6 +637,7 @@ async fn spec_awsdep_017_a_refused_and_a_lost_apply_and_a_discard_are_kept() {
     let desk = Desk::new(
         Arc::new(TroubledAccount(MemoryCloud::empty(), Apply::Denied)),
         Arc::new(Shipped),
+        Arc::new(Template::shipped().unwrap()),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
         Lifetime::new(1),
@@ -776,6 +785,13 @@ impl Stacks for Troubled {
     async fn settled(&self) -> Result<Option<Settled>, StackError> {
         self.0.settled().await
     }
+    async fn asked(&self) -> Result<Vec<Change>, StackError> {
+        Ok(Vec::new())
+    }
+    async fn progress(&self) -> Result<Progress, StackError> {
+        Ok(Progress::default())
+    }
+
     async fn protect(&self) -> Result<(), StackError> {
         self.0.protect().await
     }
@@ -813,6 +829,7 @@ async fn spec_awsdep_017_leaving_while_aws_is_being_asked_is_kept_once_and_never
     let desk = Desk::new(
         Arc::new(TroubledAccount(cloud.clone(), Apply::Hangs)),
         Arc::new(Shipped),
+        Arc::new(Template::shipped().unwrap()),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
         Lifetime::new(1),
@@ -940,6 +957,13 @@ impl Stacks for Waits {
         }
         self.cloud.settled().await
     }
+    async fn asked(&self) -> Result<Vec<Change>, StackError> {
+        Ok(Vec::new())
+    }
+    async fn progress(&self) -> Result<Progress, StackError> {
+        Ok(Progress::default())
+    }
+
     async fn protect(&self) -> Result<(), StackError> {
         self.cloud.protect().await
     }
@@ -983,6 +1007,7 @@ async fn spec_awsdep_017_an_answer_that_comes_after_a_later_call_is_kept_under_i
     let desk = Desk::new(
         Arc::new(WaitingAccount(cloud.clone(), go.clone(), FirstWaits::Plan)),
         Arc::new(Shipped),
+        Arc::new(Template::shipped().unwrap()),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
         Lifetime::new(1),
@@ -1066,6 +1091,7 @@ async fn spec_awsdep_017_a_change_set_that_cannot_be_shown_is_deleted_under_its_
     let desk = Desk::new(
         Arc::new(TroubledAccount(cloud.clone(), Apply::Unshown)),
         Arc::new(Shipped),
+        Arc::new(Template::shipped().unwrap()),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
         Lifetime::new(1),
@@ -1131,6 +1157,7 @@ async fn spec_awsdep_017_a_late_word_on_an_earlier_change_does_not_end_the_recor
             FirstWaits::Follow,
         )),
         Arc::new(Shipped),
+        Arc::new(Template::shipped().unwrap()),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
         Lifetime::new(1),
@@ -1220,6 +1247,7 @@ async fn spec_awsdep_017_a_late_answer_to_an_earlier_apply_is_not_followed_with_
     let desk = Desk::new(
         Arc::new(WaitingAccount(cloud.clone(), go.clone(), FirstWaits::Apply)),
         Arc::new(Shipped),
+        Arc::new(Template::shipped().unwrap()),
         Arc::new(audit.clone()),
         Duration::from_millis(2),
         Lifetime::new(1),
@@ -1314,6 +1342,7 @@ async fn spec_awsdep_016_a_press_kept_from_before_a_restart_is_refused_by_the_ga
                     .collect(),
             )),
             Arc::new(Shipped),
+            Arc::new(Template::shipped().unwrap()),
             Arc::new(MemoryAudit::default()),
             Duration::from_millis(2),
             Lifetime::new(life),
@@ -1392,6 +1421,7 @@ fn naming(go: Option<Gate>) -> Desk {
     Desk::new(
         Arc::new(Unnamed(MemoryCloud::created("1.1.0", true), go)),
         Arc::new(Shipped),
+        Arc::new(Template::shipped().unwrap()),
         Arc::new(MemoryAudit::default()),
         Duration::from_millis(2),
         Lifetime::new(1),

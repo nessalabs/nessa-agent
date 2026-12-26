@@ -11,11 +11,11 @@ import {
   formToSend,
   laterAnswer,
   partChangeWords,
-  partOf,
   pointWords,
   reviewWords,
   takesAway,
-  workRows,
+  untouchedParts,
+  workWords,
   profileToBegin,
 } from "./aws-setup"
 
@@ -45,10 +45,10 @@ function view(step: AwsSetupView["step"], offer?: AwsSetupView["offer"]): AwsSet
 }
 
 const change = (
-  kind: string,
+  logicalId: string,
   action: AwsChange["action"] = "add",
   replaces = false,
-): AwsChange => ({ action, kind, replaces })
+): AwsChange => ({ action, logicalId, replaces })
 
 it("gives every step of every offer one page, and no setup the profile list", () => {
   expect(awsPage(undefined)).toBe("profiles")
@@ -63,6 +63,7 @@ it("gives every step of every offer one page, and no setup the profile list", ()
   expect(awsPage(view("offering", "update"))).toBe("update")
   expect(awsPage(view("planning", "update"))).toBe("update")
   expect(awsPage(view("shown", "update"))).toBe("review")
+  expect(awsPage(view("shown", "create"))).toBe("create")
   for (const step of ["executing", "following", "protecting", "verifying"] as const)
     expect(awsPage(view(step))).toBe("working")
   expect(awsPage(view("notServing"))).toBe("not-serving")
@@ -88,45 +89,27 @@ it("keeps the later of two answers by the order they were asked in", () => {
   expect(laterAnswer(3, 2)).toBe(false)
 })
 
-it("puts every resource type of the stack in a part", () => {
-  const parts: Record<string, string> = {
-    "AWS::EC2::VPC": "network",
-    "AWS::EC2::Subnet": "network",
-    "AWS::EC2::SecurityGroup": "network",
-    "AWS::Route53::RecordSet": "network",
-    "AWS::EC2::Instance": "gateway",
-    "AWS::IAM::Role": "gateway",
-    "AWS::RDS::DBInstance": "database",
-    "AWS::SecretsManager::Secret": "database",
-    "AWS::S3::Bucket": "files",
-    "AWS::KMS::Key": "keys",
-    "AWS::EC2::LaunchTemplate": "sandboxes",
-    "AWS::Cognito::UserPool": "sign-in",
-    "AWS::CloudTrail::Trail": "audit",
-    "AWS::Budgets::Budget": "audit",
-    "AWS::Lambda::Function": "other",
-  }
-  for (const [kind, part] of Object.entries(parts)) expect(partOf(kind)).toBe(part)
-})
-
 it("reads a change set by part, in the order the parts are told", () => {
   const parts = changesByPart([
-    change("AWS::Cognito::UserPool"),
-    change("AWS::EC2::Instance", "modify", true),
-    change("AWS::IAM::Role", "modify"),
-    change("AWS::EC2::VPC"),
-    change("AWS::EC2::Subnet"),
-    change("AWS::S3::Bucket", "remove"),
-    change("AWS::Lambda::Function"),
+    change("SignInPeople0A"),
+    change("GatewayInstance", "modify", true),
+    change("GatewayRole", "modify"),
+    change("NetworkVpc"),
+    change("NetworkVpcSubnet"),
+    change("DataFiles", "remove"),
+    change("Lambda"),
   ])
   expect(parts.map((part) => [part.name, partChangeWords(part)])).toEqual([
-    ["Network", "2 resources added"],
     ["Gateway", "1 resource changed, 1 resource replaced"],
-    ["Files", "1 resource removed"],
+    ["Data", "1 resource removed"],
     ["Sign-in", "1 resource added"],
+    ["Network", "2 resources added"],
     ["Everything else", "1 resource added"],
   ])
   expect(changesByPart([])).toEqual([])
+  expect(untouchedParts([change("GatewayRole"), change("Lambda")])).toBe(
+    "Sandboxes, Data, Sign-in, Network and Audit and cost alarm",
+  )
 })
 
 it("says when a change set deletes or replaces something", () => {
@@ -139,49 +122,80 @@ it("does not call a list that was cut short safe", () => {
   const mild = [change("AWS::IAM::Role", "modify")]
   expect(takesAway(mild, true)).toBe("unknown")
   expect(takesAway([change("AWS::S3::Bucket", "remove")], true)).toBe("yes")
-  expect(reviewWords("update", mild, false)).toContain("Nothing is deleted or replaced")
+  expect(reviewWords(mild, false)).toContain("Nothing is deleted or replaced")
   for (const words of [
-    reviewWords("update", mild, true),
-    reviewWords("update", [change("AWS::S3::Bucket", "remove")], true),
-    reviewWords("create", [change("AWS::EC2::VPC")], true),
+    reviewWords(mild, true),
+    reviewWords([change("AWS::S3::Bucket", "remove")], true),
+    reviewWords([change("AWS::EC2::VPC")], true),
   ]) {
     expect(words).not.toContain("Nothing is deleted")
     expect(words).not.toContain("This is everything")
     expect(words).toContain("more than fits here")
   }
-  expect(reviewWords("update", mild, true)).toContain("cannot say")
+  expect(reviewWords(mild, true)).toContain("cannot say")
 })
 
-it("files a resource kind it does not know, or one named like a built-in, under everything else", () => {
-  for (const kind of [
-    "constructor",
-    "toString",
-    "__proto__",
-    "AWS::constructor::X",
-    "hasOwnProperty::valueOf",
-  ])
-    expect(partOf(kind)).toBe("other")
-  expect(changesByPart([change("constructor")]).map((part) => part.id)).toEqual(["other"])
+const counts = { undoing: false, left: false }
+
+it("spec_awsdep_021_says what AWS is doing to a new gateway and to an update", () => {
+  const create = workWords(view("following", "create"), counts)
+  expect(create.title).toBe("Creating Nessa in AWS")
+  expect(create.says).toContain("15 minutes")
+  const update = workWords(view("following", "update"), counts)
+  expect(update.title).toBe("Updating Nessa to 1.2.0")
+  expect(update.says).not.toContain("15 minutes")
+  for (const step of ["protecting", "verifying"] as const) {
+    expect(workWords(view(step, "create"), counts).says).toBe(
+      "AWS is done. Waiting for the gateway to answer.",
+    )
+    expect(workWords(view(step), counts)).toEqual({
+      title: "Checking Nessa",
+      says: "Waiting for the gateway to answer.",
+    })
+  }
+  expect(workWords(view("following"), counts).title).toBe("AWS is changing Nessa")
 })
 
-it("shows the step being worked on, the ones done and the ones waiting", () => {
-  const states = (step: AwsSetupView["step"]) =>
-    workRows(view(step)).map((row) => row.state)
-  expect(states("executing")).toEqual(["working", "waiting", "waiting"])
-  expect(states("following")).toEqual(["working", "waiting", "waiting"])
-  expect(states("protecting")).toEqual(["done", "working", "waiting"])
-  expect(states("verifying")).toEqual(["done", "done", "working"])
-  expect(workRows(view("verifying"))[2]?.detail).toContain("1.2.0")
+it("spec_awsdep_021_says that AWS is undoing it, and only then that it has", () => {
+  const undoing = { ...counts, undoing: true }
+  expect(workWords(view("following", "create"), undoing)).toEqual({
+    title: "Nessa wasn’t created",
+    says: "AWS is removing what it had made.",
+  })
+  expect(workWords(view("undone", "create"), undoing).says).toBe(
+    "AWS removed what it had made.",
+  )
+  expect(
+    workWords(view("undone", "create"), { undoing: true, left: true }).says,
+  ).toContain("except")
+  expect(workWords(view("undone"), undoing).title).toBe("The change didn’t finish")
+  expect(workWords(view("following", "update"), undoing).says).toBe(
+    "AWS is putting everything back as it was.",
+  )
+  expect(workWords(view("undone", "update"), undoing)).toEqual({
+    title: "The update didn’t finish",
+    says: "AWS put everything back as it was.",
+  })
+})
+
+it("says that a stopped setup stopped, before anything else", () => {
+  const stopped = { ...view("following", "create"), trouble: { message: "no" } }
+  expect(workWords(stopped, { ...counts, undoing: true }).title).toBe("The setup stopped")
 })
 
 it("sends a form only once its needed fields are filled, trimmed", () => {
-  expect(formToSend({ gatewayAddress: " ", adminEmail: "a@b.co" })).toBeUndefined()
+  const sizes = { gateway: "t3.small", database: "db.t4g.micro", twoZones: false }
+  expect(formToSend({ gatewayAddress: " ", adminEmail: "a@b.co" }, sizes)).toBeUndefined()
   expect(
-    formToSend({ gatewayAddress: "team.example.com", adminEmail: "" }),
+    formToSend({ gatewayAddress: "team.example.com", adminEmail: "" }, sizes),
   ).toBeUndefined()
-  expect(
-    formToSend({ gatewayAddress: " Team.Example.com ", adminEmail: " a@b.co " }),
-  ).toEqual({ gatewayAddress: "team.example.com", adminEmail: "a@b.co" })
+  const filled = { gatewayAddress: " Team.Example.com ", adminEmail: " a@b.co " }
+  expect(formToSend(filled, undefined)).toBeUndefined()
+  expect(formToSend(filled, sizes)).toEqual({
+    gatewayAddress: "team.example.com",
+    adminEmail: "a@b.co",
+    sizes,
+  })
 })
 
 it("says where to point the name only when the stack made no record", () => {
@@ -217,15 +231,6 @@ it("reads a working step that says what went wrong as stopped, not moving", () =
     expect(awsStopped(troubled)).toBe(awsMoving(view(step)))
     expect(awsStopped(view(step))).toBe(false)
   }
-})
-
-it("says where a stopped setup stopped, on the row it was working on", () => {
-  const rows = workRows({ ...view("following"), trouble: { message: "no" } })
-  expect(rows.map((row) => row.detail)).toEqual([
-    "Nessa stopped while AWS was applying the changes.",
-    "Deleting the stack by accident is turned off.",
-    "Waiting for the gateway to answer on Nessa 1.2.0.",
-  ])
 })
 
 it("begins with a typed profile only when the list was cut short", () => {

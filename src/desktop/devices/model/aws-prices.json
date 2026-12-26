@@ -1,0 +1,981 @@
+{
+  "read": "2026-12-26",
+  "regions": {
+    "af-south-1": {
+      "servers": {
+        "t3.micro": 0.0136,
+        "t3.small": 0.0271,
+        "t3.medium": 0.0542,
+        "t3.large": 0.1085
+      },
+      "database": {
+        "db.t4g.micro": 0.021,
+        "db.t4g.small": 0.041,
+        "db.t4g.medium": 0.082,
+        "db.t4g.large": 0.164
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.041,
+        "db.t4g.small": 0.082,
+        "db.t4g.medium": 0.164,
+        "db.t4g.large": 0.328
+      },
+      "databaseStorage": 0.151,
+      "databaseStorageTwoZones": 0.302,
+      "disk": 0.1047,
+      "address": 0.005,
+      "files": 0.0274,
+      "trafficOut": 0.154,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-east-1": {
+      "servers": {
+        "t3.micro": 0.0146,
+        "t3.small": 0.0292,
+        "t3.medium": 0.0584,
+        "t3.large": 0.1168
+      },
+      "database": {
+        "db.t4g.micro": 0.028,
+        "db.t4g.small": 0.056,
+        "db.t4g.medium": 0.111,
+        "db.t4g.large": 0.222
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.056,
+        "db.t4g.small": 0.111,
+        "db.t4g.medium": 0.222,
+        "db.t4g.large": 0.445
+      },
+      "databaseStorage": 0.15,
+      "databaseStorageTwoZones": 0.3,
+      "disk": 0.1056,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.12,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-east-2": {
+      "servers": {
+        "t3.micro": 0.0122,
+        "t3.small": 0.0245,
+        "t3.medium": 0.049,
+        "t3.large": 0.0979
+      },
+      "database": {
+        "db.t4g.micro": 0.023,
+        "db.t4g.small": 0.046,
+        "db.t4g.medium": 0.091,
+        "db.t4g.large": 0.182
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.046,
+        "db.t4g.small": 0.091,
+        "db.t4g.medium": 0.182,
+        "db.t4g.large": 0.364
+      },
+      "databaseStorage": 0.124,
+      "databaseStorageTwoZones": 0.248,
+      "disk": 0.0864,
+      "address": 0.005,
+      "files": 0.0225,
+      "trafficOut": 0.1083,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-northeast-1": {
+      "servers": {
+        "t3.micro": 0.0136,
+        "t3.small": 0.0272,
+        "t3.medium": 0.0544,
+        "t3.large": 0.1088
+      },
+      "database": {
+        "db.t4g.micro": 0.025,
+        "db.t4g.small": 0.05,
+        "db.t4g.medium": 0.101,
+        "db.t4g.large": 0.202
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.05,
+        "db.t4g.small": 0.101,
+        "db.t4g.medium": 0.202,
+        "db.t4g.large": 0.403
+      },
+      "databaseStorage": 0.138,
+      "databaseStorageTwoZones": 0.276,
+      "disk": 0.096,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.114,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-northeast-2": {
+      "servers": {
+        "t3.micro": 0.013,
+        "t3.small": 0.026,
+        "t3.medium": 0.052,
+        "t3.large": 0.104
+      },
+      "database": {
+        "db.t4g.micro": 0.025,
+        "db.t4g.small": 0.051,
+        "db.t4g.medium": 0.102,
+        "db.t4g.large": 0.203
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.051,
+        "db.t4g.small": 0.102,
+        "db.t4g.medium": 0.203,
+        "db.t4g.large": 0.406
+      },
+      "databaseStorage": 0.131,
+      "databaseStorageTwoZones": 0.262,
+      "disk": 0.0912,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.126,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-northeast-3": {
+      "servers": {
+        "t3.micro": 0.0136,
+        "t3.small": 0.0272,
+        "t3.medium": 0.0544,
+        "t3.large": 0.1088
+      },
+      "database": {
+        "db.t4g.micro": 0.025,
+        "db.t4g.small": 0.051,
+        "db.t4g.medium": 0.101,
+        "db.t4g.large": 0.202
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.051,
+        "db.t4g.small": 0.101,
+        "db.t4g.medium": 0.202,
+        "db.t4g.large": 0.404
+      },
+      "databaseStorage": 0.138,
+      "databaseStorageTwoZones": 0.276,
+      "disk": 0.096,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.114,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-south-1": {
+      "servers": {
+        "t3.micro": 0.0112,
+        "t3.small": 0.0224,
+        "t3.medium": 0.0448,
+        "t3.large": 0.0896
+      },
+      "database": {
+        "db.t4g.micro": 0.021,
+        "db.t4g.small": 0.042,
+        "db.t4g.medium": 0.084,
+        "db.t4g.large": 0.167
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.042,
+        "db.t4g.small": 0.084,
+        "db.t4g.medium": 0.167,
+        "db.t4g.large": 0.334
+      },
+      "databaseStorage": 0.131,
+      "databaseStorageTwoZones": 0.262,
+      "disk": 0.0912,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.1093,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-south-2": {
+      "servers": {
+        "t3.micro": 0.0112,
+        "t3.small": 0.0224,
+        "t3.medium": 0.0448,
+        "t3.large": 0.0896
+      },
+      "database": {
+        "db.t4g.micro": 0.021,
+        "db.t4g.small": 0.042,
+        "db.t4g.medium": 0.084,
+        "db.t4g.large": 0.167
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.042,
+        "db.t4g.small": 0.084,
+        "db.t4g.medium": 0.167,
+        "db.t4g.large": 0.334
+      },
+      "databaseStorage": 0.131,
+      "databaseStorageTwoZones": 0.262,
+      "disk": 0.0912,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.1093,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-southeast-1": {
+      "servers": {
+        "t3.micro": 0.0132,
+        "t3.small": 0.0264,
+        "t3.medium": 0.0528,
+        "t3.large": 0.1056
+      },
+      "database": {
+        "db.t4g.micro": 0.025,
+        "db.t4g.small": 0.051,
+        "db.t4g.medium": 0.102,
+        "db.t4g.large": 0.203
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.051,
+        "db.t4g.small": 0.102,
+        "db.t4g.medium": 0.203,
+        "db.t4g.large": 0.406
+      },
+      "databaseStorage": 0.138,
+      "databaseStorageTwoZones": 0.276,
+      "disk": 0.096,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.12,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-southeast-2": {
+      "servers": {
+        "t3.micro": 0.0132,
+        "t3.small": 0.0264,
+        "t3.medium": 0.0528,
+        "t3.large": 0.1056
+      },
+      "database": {
+        "db.t4g.micro": 0.025,
+        "db.t4g.small": 0.051,
+        "db.t4g.medium": 0.102,
+        "db.t4g.large": 0.203
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.051,
+        "db.t4g.small": 0.102,
+        "db.t4g.medium": 0.203,
+        "db.t4g.large": 0.406
+      },
+      "databaseStorage": 0.138,
+      "databaseStorageTwoZones": 0.276,
+      "disk": 0.096,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.114,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-southeast-3": {
+      "servers": {
+        "t3.micro": 0.0132,
+        "t3.small": 0.0264,
+        "t3.medium": 0.0528,
+        "t3.large": 0.1056
+      },
+      "database": {
+        "db.t4g.micro": 0.025,
+        "db.t4g.small": 0.051,
+        "db.t4g.medium": 0.102,
+        "db.t4g.large": 0.203
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.051,
+        "db.t4g.small": 0.102,
+        "db.t4g.medium": 0.203,
+        "db.t4g.large": 0.406
+      },
+      "databaseStorage": 0.138,
+      "databaseStorageTwoZones": 0.276,
+      "disk": 0.096,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.132,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-southeast-4": {
+      "servers": {
+        "t3.micro": 0.0132,
+        "t3.small": 0.0264,
+        "t3.medium": 0.0528,
+        "t3.large": 0.1056
+      },
+      "database": {
+        "db.t4g.micro": 0.025,
+        "db.t4g.small": 0.051,
+        "db.t4g.medium": 0.102,
+        "db.t4g.large": 0.203
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.051,
+        "db.t4g.small": 0.102,
+        "db.t4g.medium": 0.203,
+        "db.t4g.large": 0.406
+      },
+      "databaseStorage": 0.138,
+      "databaseStorageTwoZones": 0.276,
+      "disk": 0.096,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.114,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-southeast-5": {
+      "servers": {
+        "t3.micro": 0.0119,
+        "t3.small": 0.0238,
+        "t3.medium": 0.0475,
+        "t3.large": 0.095
+      },
+      "database": {
+        "db.t4g.micro": 0.023,
+        "db.t4g.small": 0.046,
+        "db.t4g.medium": 0.091,
+        "db.t4g.large": 0.183
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.046,
+        "db.t4g.small": 0.091,
+        "db.t4g.medium": 0.183,
+        "db.t4g.large": 0.366
+      },
+      "databaseStorage": 0.124,
+      "databaseStorageTwoZones": 0.248,
+      "disk": 0.0864,
+      "address": 0.005,
+      "files": 0.0225,
+      "trafficOut": 0.108,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-southeast-6": {
+      "servers": {
+        "t3.micro": 0.0139,
+        "t3.small": 0.0277,
+        "t3.medium": 0.0554,
+        "t3.large": 0.1109
+      },
+      "database": {
+        "db.t4g.micro": 0.0266,
+        "db.t4g.small": 0.0533,
+        "db.t4g.medium": 0.1066,
+        "db.t4g.large": 0.2132
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.0533,
+        "db.t4g.small": 0.1066,
+        "db.t4g.medium": 0.2132,
+        "db.t4g.large": 0.4264
+      },
+      "databaseStorage": 0.145,
+      "databaseStorageTwoZones": 0.29,
+      "disk": 0.1008,
+      "address": 0.005,
+      "files": 0.02625,
+      "trafficOut": 0.114,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ap-southeast-7": {
+      "servers": {
+        "t3.micro": 0.0119,
+        "t3.small": 0.0238,
+        "t3.medium": 0.0475,
+        "t3.large": 0.095
+      },
+      "database": {
+        "db.t4g.micro": 0.023,
+        "db.t4g.small": 0.046,
+        "db.t4g.medium": 0.091,
+        "db.t4g.large": 0.183
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.046,
+        "db.t4g.small": 0.091,
+        "db.t4g.medium": 0.183,
+        "db.t4g.large": 0.366
+      },
+      "databaseStorage": 0.124,
+      "databaseStorageTwoZones": 0.248,
+      "disk": 0.0864,
+      "address": 0.005,
+      "files": 0.0225,
+      "trafficOut": 0.108,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ca-central-1": {
+      "servers": {
+        "t3.micro": 0.0116,
+        "t3.small": 0.0232,
+        "t3.medium": 0.0464,
+        "t3.large": 0.0928
+      },
+      "database": {
+        "db.t4g.micro": 0.018,
+        "db.t4g.small": 0.035,
+        "db.t4g.medium": 0.07,
+        "db.t4g.large": 0.141
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.035,
+        "db.t4g.small": 0.07,
+        "db.t4g.medium": 0.141,
+        "db.t4g.large": 0.282
+      },
+      "databaseStorage": 0.127,
+      "databaseStorageTwoZones": 0.254,
+      "disk": 0.088,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "ca-west-1": {
+      "servers": {
+        "t3.micro": 0.0116,
+        "t3.small": 0.0232,
+        "t3.medium": 0.0464,
+        "t3.large": 0.0928
+      },
+      "database": {},
+      "databaseTwoZones": {},
+      "databaseStorage": 0.127,
+      "databaseStorageTwoZones": 0.254,
+      "disk": 0.088,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "eu-central-1": {
+      "servers": {
+        "t3.micro": 0.012,
+        "t3.small": 0.024,
+        "t3.medium": 0.048,
+        "t3.large": 0.096
+      },
+      "database": {
+        "db.t4g.micro": 0.019,
+        "db.t4g.small": 0.037,
+        "db.t4g.medium": 0.074,
+        "db.t4g.large": 0.149
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.037,
+        "db.t4g.small": 0.074,
+        "db.t4g.medium": 0.149,
+        "db.t4g.large": 0.298
+      },
+      "databaseStorage": 0.137,
+      "databaseStorageTwoZones": 0.274,
+      "disk": 0.0952,
+      "address": 0.005,
+      "files": 0.0245,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "eu-central-2": {
+      "servers": {
+        "t3.micro": 0.0132,
+        "t3.small": 0.0264,
+        "t3.medium": 0.0528,
+        "t3.large": 0.1056
+      },
+      "database": {
+        "db.t4g.micro": 0.021,
+        "db.t4g.small": 0.041,
+        "db.t4g.medium": 0.082,
+        "db.t4g.large": 0.164
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.041,
+        "db.t4g.small": 0.082,
+        "db.t4g.medium": 0.164,
+        "db.t4g.large": 0.328
+      },
+      "databaseStorage": 0.1507,
+      "databaseStorageTwoZones": 0.3014,
+      "disk": 0.1142,
+      "address": 0.005,
+      "files": 0.02695,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "eu-north-1": {
+      "servers": {
+        "t3.micro": 0.0108,
+        "t3.small": 0.0216,
+        "t3.medium": 0.0432,
+        "t3.large": 0.0864
+      },
+      "database": {
+        "db.t4g.micro": 0.016,
+        "db.t4g.small": 0.033,
+        "db.t4g.medium": 0.065,
+        "db.t4g.large": 0.13
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.033,
+        "db.t4g.small": 0.065,
+        "db.t4g.medium": 0.13,
+        "db.t4g.large": 0.261
+      },
+      "databaseStorage": 0.12,
+      "databaseStorageTwoZones": 0.24,
+      "disk": 0.0836,
+      "address": 0.005,
+      "files": 0.023,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "eu-south-1": {
+      "servers": {
+        "t3.micro": 0.012,
+        "t3.small": 0.024,
+        "t3.medium": 0.0479,
+        "t3.large": 0.0958
+      },
+      "database": {
+        "db.t4g.micro": 0.018,
+        "db.t4g.small": 0.036,
+        "db.t4g.medium": 0.073,
+        "db.t4g.large": 0.145
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.036,
+        "db.t4g.small": 0.073,
+        "db.t4g.medium": 0.145,
+        "db.t4g.large": 0.29
+      },
+      "databaseStorage": 0.133,
+      "databaseStorageTwoZones": 0.266,
+      "disk": 0.0924,
+      "address": 0.005,
+      "files": 0.024,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "eu-south-2": {
+      "servers": {
+        "t3.micro": 0.0114,
+        "t3.small": 0.0228,
+        "t3.medium": 0.0456,
+        "t3.large": 0.0912
+      },
+      "database": {
+        "db.t4g.micro": 0.018,
+        "db.t4g.small": 0.035,
+        "db.t4g.medium": 0.07,
+        "db.t4g.large": 0.14
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.035,
+        "db.t4g.small": 0.07,
+        "db.t4g.medium": 0.14,
+        "db.t4g.large": 0.28
+      },
+      "databaseStorage": 0.127,
+      "databaseStorageTwoZones": 0.254,
+      "disk": 0.088,
+      "address": 0.005,
+      "files": 0.023,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "eu-west-1": {
+      "servers": {
+        "t3.micro": 0.0114,
+        "t3.small": 0.0228,
+        "t3.medium": 0.0456,
+        "t3.large": 0.0912
+      },
+      "database": {
+        "db.t4g.micro": 0.017,
+        "db.t4g.small": 0.035,
+        "db.t4g.medium": 0.069,
+        "db.t4g.large": 0.138
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.035,
+        "db.t4g.small": 0.069,
+        "db.t4g.medium": 0.138,
+        "db.t4g.large": 0.277
+      },
+      "databaseStorage": 0.127,
+      "databaseStorageTwoZones": 0.254,
+      "disk": 0.088,
+      "address": 0.005,
+      "files": 0.023,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "eu-west-2": {
+      "servers": {
+        "t3.micro": 0.0118,
+        "t3.small": 0.0236,
+        "t3.medium": 0.0472,
+        "t3.large": 0.0944
+      },
+      "database": {
+        "db.t4g.micro": 0.018,
+        "db.t4g.small": 0.036,
+        "db.t4g.medium": 0.072,
+        "db.t4g.large": 0.145
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.036,
+        "db.t4g.small": 0.072,
+        "db.t4g.medium": 0.145,
+        "db.t4g.large": 0.29
+      },
+      "databaseStorage": 0.133,
+      "databaseStorageTwoZones": 0.266,
+      "disk": 0.0928,
+      "address": 0.005,
+      "files": 0.024,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "eu-west-3": {
+      "servers": {
+        "t3.micro": 0.0118,
+        "t3.small": 0.0236,
+        "t3.medium": 0.0472,
+        "t3.large": 0.0944
+      },
+      "database": {
+        "db.t4g.micro": 0.018,
+        "db.t4g.small": 0.036,
+        "db.t4g.medium": 0.072,
+        "db.t4g.large": 0.145
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.036,
+        "db.t4g.small": 0.072,
+        "db.t4g.medium": 0.145,
+        "db.t4g.large": 0.29
+      },
+      "databaseStorage": 0.133,
+      "databaseStorageTwoZones": 0.266,
+      "disk": 0.0928,
+      "address": 0.005,
+      "files": 0.024,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "il-central-1": {
+      "servers": {
+        "t3.micro": 0.012,
+        "t3.small": 0.024,
+        "t3.medium": 0.0479,
+        "t3.large": 0.0958
+      },
+      "database": {
+        "db.t4g.micro": 0.018,
+        "db.t4g.small": 0.037,
+        "db.t4g.medium": 0.072,
+        "db.t4g.large": 0.145
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.037,
+        "db.t4g.small": 0.073,
+        "db.t4g.medium": 0.145,
+        "db.t4g.large": 0.291
+      },
+      "databaseStorage": 0.153,
+      "databaseStorageTwoZones": 0.305,
+      "disk": 0.1056,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.11,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "me-central-1": {
+      "servers": {
+        "t3.micro": 0.0125,
+        "t3.small": 0.0251,
+        "t3.medium": 0.0502,
+        "t3.large": 0.1003
+      },
+      "database": {
+        "db.t4g.micro": 0.019,
+        "db.t4g.small": 0.038,
+        "db.t4g.medium": 0.076,
+        "db.t4g.large": 0.152
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.038,
+        "db.t4g.small": 0.076,
+        "db.t4g.medium": 0.152,
+        "db.t4g.large": 0.304
+      },
+      "databaseStorage": 0.14,
+      "databaseStorageTwoZones": 0.279,
+      "disk": 0.0968,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.11,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "me-south-1": {
+      "servers": {
+        "t3.micro": 0.0125,
+        "t3.small": 0.0251,
+        "t3.medium": 0.0502,
+        "t3.large": 0.1003
+      },
+      "database": {
+        "db.t4g.micro": 0.019,
+        "db.t4g.small": 0.038,
+        "db.t4g.medium": 0.076,
+        "db.t4g.large": 0.152
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.038,
+        "db.t4g.small": 0.076,
+        "db.t4g.medium": 0.152,
+        "db.t4g.large": 0.304
+      },
+      "databaseStorage": 0.14,
+      "databaseStorageTwoZones": 0.279,
+      "disk": 0.0968,
+      "address": 0.005,
+      "files": 0.025,
+      "trafficOut": 0.117,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "mx-central-1": {
+      "servers": {
+        "t3.micro": 0.0109,
+        "t3.small": 0.0218,
+        "t3.medium": 0.0437,
+        "t3.large": 0.0874
+      },
+      "database": {
+        "db.t4g.micro": 0.017,
+        "db.t4g.small": 0.034,
+        "db.t4g.medium": 0.068,
+        "db.t4g.large": 0.135
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.034,
+        "db.t4g.small": 0.068,
+        "db.t4g.medium": 0.135,
+        "db.t4g.large": 0.27
+      },
+      "databaseStorage": 0.121,
+      "databaseStorageTwoZones": 0.242,
+      "disk": 0.084,
+      "address": 0.005,
+      "files": 0.02415,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "sa-east-1": {
+      "servers": {
+        "t3.micro": 0.0168,
+        "t3.small": 0.0336,
+        "t3.medium": 0.0672,
+        "t3.large": 0.1344
+      },
+      "database": {
+        "db.t4g.micro": 0.034,
+        "db.t4g.small": 0.069,
+        "db.t4g.medium": 0.137,
+        "db.t4g.large": 0.275
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.069,
+        "db.t4g.small": 0.137,
+        "db.t4g.medium": 0.275,
+        "db.t4g.large": 0.55
+      },
+      "databaseStorage": 0.219,
+      "databaseStorageTwoZones": 0.438,
+      "disk": 0.152,
+      "address": 0.005,
+      "files": 0.0405,
+      "trafficOut": 0.15,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "us-east-1": {
+      "servers": {
+        "t3.micro": 0.0104,
+        "t3.small": 0.0208,
+        "t3.medium": 0.0416,
+        "t3.large": 0.0832
+      },
+      "database": {
+        "db.t4g.micro": 0.016,
+        "db.t4g.small": 0.032,
+        "db.t4g.medium": 0.065,
+        "db.t4g.large": 0.129
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.032,
+        "db.t4g.small": 0.065,
+        "db.t4g.medium": 0.129,
+        "db.t4g.large": 0.258
+      },
+      "databaseStorage": 0.115,
+      "databaseStorageTwoZones": 0.23,
+      "disk": 0.08,
+      "address": 0.005,
+      "files": 0.023,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "us-east-2": {
+      "servers": {
+        "t3.micro": 0.0104,
+        "t3.small": 0.0208,
+        "t3.medium": 0.0416,
+        "t3.large": 0.0832
+      },
+      "database": {
+        "db.t4g.micro": 0.016,
+        "db.t4g.small": 0.032,
+        "db.t4g.medium": 0.065,
+        "db.t4g.large": 0.129
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.032,
+        "db.t4g.small": 0.065,
+        "db.t4g.medium": 0.129,
+        "db.t4g.large": 0.258
+      },
+      "databaseStorage": 0.115,
+      "databaseStorageTwoZones": 0.23,
+      "disk": 0.08,
+      "address": 0.005,
+      "files": 0.023,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "us-west-1": {
+      "servers": {
+        "t3.micro": 0.0124,
+        "t3.small": 0.0248,
+        "t3.medium": 0.0496,
+        "t3.large": 0.0992
+      },
+      "database": {
+        "db.t4g.micro": 0.021,
+        "db.t4g.small": 0.043,
+        "db.t4g.medium": 0.085,
+        "db.t4g.large": 0.171
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.043,
+        "db.t4g.small": 0.085,
+        "db.t4g.medium": 0.171,
+        "db.t4g.large": 0.342
+      },
+      "databaseStorage": 0.138,
+      "databaseStorageTwoZones": 0.276,
+      "disk": 0.096,
+      "address": 0.005,
+      "files": 0.026,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    },
+    "us-west-2": {
+      "servers": {
+        "t3.micro": 0.0104,
+        "t3.small": 0.0208,
+        "t3.medium": 0.0416,
+        "t3.large": 0.0832
+      },
+      "database": {
+        "db.t4g.micro": 0.016,
+        "db.t4g.small": 0.032,
+        "db.t4g.medium": 0.065,
+        "db.t4g.large": 0.129
+      },
+      "databaseTwoZones": {
+        "db.t4g.micro": 0.032,
+        "db.t4g.small": 0.065,
+        "db.t4g.medium": 0.129,
+        "db.t4g.large": 0.258
+      },
+      "databaseStorage": 0.115,
+      "databaseStorageTwoZones": 0.23,
+      "disk": 0.08,
+      "address": 0.005,
+      "files": 0.023,
+      "trafficOut": 0.09,
+      "key": 1,
+      "secret": 0.4,
+      "zone": 0.5
+    }
+  }
+}

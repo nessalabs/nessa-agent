@@ -1,17 +1,20 @@
 use super::ledger::{Asking, Audited, Ledger};
-use super::ports::{Answer, Change, Form, Plan, Release, Releases, StackError, Stacks, Write};
-use crate::domain::{ChangeSetId, Effect, Event, ExecuteAnswer, Run, Setup, Step};
+use super::ports::{Answer, Change, Form, Release, Releases, StackError, Stacks, Write};
+use crate::domain::{ChangeSetId, Effect, Event, ExecuteAnswer, Progress, Run, Seen, Setup, Step};
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;
 
+const LAST_WATCH: Duration = Duration::from_secs(10);
 const LOST_EXECUTE_ASKS: u32 = 5;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
     pub run: Run,
     pub step: Step,
+    pub form: Option<Form>,
     pub changes: Vec<Change>,
+    pub progress: Progress,
     pub trouble: Option<StackError>,
     pub unrecorded: Option<String>,
 }
@@ -49,13 +52,14 @@ type Told = (Asking, Result<Answer, StackError>);
 enum Carried {
     Nothing,
     Form(Option<Form>),
-    Plan(Plan),
+    Changes(Vec<Change>),
 }
 
 struct Held {
     setup: Setup,
     form: Option<Form>,
-    plan: Option<Plan>,
+    changes: Vec<Change>,
+    progress: Progress,
     trouble: Option<StackError>,
     lost_executes: u32,
     left: bool,
@@ -103,7 +107,8 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             held: Mutex::new(Held {
                 setup,
                 form: None,
-                plan: None,
+                changes: Vec::new(),
+                progress: Progress::default(),
                 trouble: None,
                 lost_executes: 0,
                 left: false,
@@ -121,16 +126,12 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
 
     pub fn view(&self) -> View {
         let held = self.held();
-        let changes = match (held.setup.step(), &held.plan) {
-            (Step::Shown { set, .. } | Step::Executing { set }, Some(plan)) if plan.set == *set => {
-                plan.changes.clone()
-            }
-            _ => Vec::new(),
-        };
         View {
             run: held.setup.run(),
             step: held.setup.step().clone(),
-            changes,
+            form: held.form.clone(),
+            changes: held.changes.clone(),
+            progress: held.progress.clone(),
             trouble: held.trouble.clone(),
             unrecorded: held.ledger.unrecorded().cloned(),
         }
@@ -255,13 +256,17 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             }
             held.trouble = None;
             held.lost_executes = 0;
+            if setup.run() != held.setup.run() {
+                held.changes.clear();
+                held.progress = Progress::default();
+            }
             if let Some((_, by)) = seen {
                 held.ledger.pressed_by(by);
             }
             match carried {
                 Carried::Nothing => {}
                 Carried::Form(form) => held.form = form,
-                Carried::Plan(plan) => held.plan = Some(plan),
+                Carried::Changes(changes) => held.changes = changes,
             }
         }
         held.setup = setup;
@@ -298,11 +303,11 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             (Effect::Look, Step::Looking)
             | (Effect::Plan(_), Step::Planning(_))
             | (Effect::Follow, Step::Following { .. })
-            | (Effect::Protect, Step::Protecting | Step::Repairing { .. })
-            | (Effect::AskRelease, Step::Verifying)
+            | (Effect::Protect, Step::Protecting(_) | Step::Repairing { .. })
+            | (Effect::AskRelease, Step::Verifying(_))
             | (Effect::Remove, Step::Removing)
             | (Effect::Discard { .. }, _) => true,
-            (Effect::Execute { set }, Step::Executing { set: executing }) => set == executing,
+            (Effect::Execute { set }, Step::Executing { set: executing, .. }) => set == executing,
             _ => false,
         };
         if !owned {
@@ -318,6 +323,26 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         let mut held = self.held();
         if held.setup.run() == run {
             held.trouble.get_or_insert(error);
+        }
+    }
+
+    async fn watch(&self, run: Run) {
+        let unlisted = self.held().changes.is_empty();
+        let asked = if unlisted {
+            self.stacks.asked().await.ok()
+        } else {
+            None
+        };
+        let progress = self.stacks.progress().await.ok();
+        let mut held = self.held();
+        if held.left || held.setup.run() != run {
+            return;
+        }
+        if let Some(asked) = asked {
+            held.changes = asked;
+        }
+        if let Some(progress) = progress {
+            held.progress = progress;
         }
     }
 
@@ -366,13 +391,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             Task::Effect(effect) => effect,
             Task::Show(set) => {
                 return Ok(match self.stacks.shown(&set).await {
-                    Ok(changes) => Did::Fed(
-                        Event::Planned {
-                            run,
-                            set: set.clone(),
-                        },
-                        Carried::Plan(Plan { set, changes }),
-                    ),
+                    Ok(changes) => Did::Fed(Event::Planned { run, set }, Carried::Changes(changes)),
                     Err(error) => Did::Unshown(set, error),
                 });
             }
@@ -380,6 +399,9 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         match effect {
             Effect::Look => {
                 let seen = self.stacks.look(&self.release).await?;
+                if seen == Seen::FirstCreationFailed {
+                    let _ = nessa_timer::clock::timeout(LAST_WATCH, self.watch(run)).await;
+                }
                 plain(Event::Looked { run, seen })
             }
             Effect::Plan(offer) => {
@@ -433,9 +455,12 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                         return Ok(Did::Nothing);
                     }
                 }
-                if let Some(settled) = self.stacks.settled().await? {
+                let settled = self.stacks.settled().await?;
+                if let Some(settled) = settled {
+                    let _ = nessa_timer::clock::timeout(LAST_WATCH, self.watch(run)).await;
                     return plain(Event::Settled { run, settled });
                 }
+                self.watch(run).await;
                 nessa_timer::clock::sleep(self.poll).await;
             },
             Effect::Protect => {

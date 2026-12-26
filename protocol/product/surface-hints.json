@@ -1039,6 +1039,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "awsSetup.getTemplate": {
+    "readOnly": true,
+    "destructive": false
+  },
   "awsSignIn.begin": {
     "readOnly": false,
     "destructive": false

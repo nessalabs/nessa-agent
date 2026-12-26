@@ -614,12 +614,20 @@ export {
   type VaultPassphraseChangeStatus,
   type VaultRecoveryCode,
 } from "./generated/product.js"
-export { AwsSetupErrorCode, AwsSignInCause, AwsSignInStep } from "./generated/product.js"
+export {
+  AwsDatabaseSize,
+  AwsGatewaySize,
+  AwsSetupErrorCode,
+  AwsSignInCause,
+  AwsSignInStep,
+} from "./generated/product.js"
 export type {
   AwsChange,
+  AwsMade,
   AwsProfile,
   AwsRegion,
   AwsSetupForm,
+  AwsSetupSizes,
   AwsSetupTrouble,
   AwsSetupView,
   AwsSignInAccount,

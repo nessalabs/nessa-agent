@@ -284,6 +284,7 @@ answered_by_areas! {
     AwsSetupRetry
     AwsSetupClose
     AwsSetupGetGateway
+    AwsSetupGetTemplate
     AwsSignInBegin
     AwsSignInRenew
     AwsSignInGet

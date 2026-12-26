@@ -1982,6 +1982,13 @@
       "destructive": false
     },
     {
+      "name": "awsSetup.getTemplate",
+      "params": "AwsSetupGetTemplateParams",
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "awsSignIn.begin",
       "params": "AwsSignInBeginParams",
       "grant": "machines.manage",

@@ -21301,7 +21301,11 @@
         },
         "offer": {
           "$ref": "#/$defs/AwsSetupOffer",
-          "description": "What is offered, planned or shown, when the step has one."
+          "description": "What the setup does, from the offer to its end. Absent when it has none or AWS does not say."
+        },
+        "form": {
+          "$ref": "#/$defs/AwsSetupForm",
+          "description": "The form the change set was made from, for a first setup."
         },
         "changes": {
           "type": "array",
@@ -21309,10 +21313,20 @@
           "maxItems": 256,
           "description": "The changes of the change set being shown or applied. At most 256."
         },
-        "truncated": {
-          "x-continues": "changes",
+        "made": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AwsMade" },
+          "maxItems": 256,
+          "description": "The resources AWS has begun on, in the order it began. At most 256."
+        },
+        "undoing": {
           "type": "boolean",
-          "description": "True when the change set holds more changes than are listed."
+          "description": "True once AWS began to take the change back."
+        },
+        "truncated": {
+          "x-continues": "changes made",
+          "type": "boolean",
+          "description": "True when either list holds more than is listed."
         },
         "trouble": {
           "$ref": "#/$defs/AwsSetupTrouble",
@@ -21327,6 +21341,8 @@
         "release",
         "step",
         "changes",
+        "made",
+        "undoing",
         "truncated"
       ],
       "description": "The AWS team gateway setup as the gateway holds it."
@@ -21390,10 +21406,115 @@
           "description": "The first admin's email address.",
           "minLength": 3,
           "maxLength": 254
+        },
+        "sizes": {
+          "$ref": "#/$defs/AwsSetupSizes",
+          "description": "The sizes written into the CloudFormation file."
         }
       },
-      "required": ["gatewayAddress", "adminEmail"],
+      "required": ["gatewayAddress", "adminEmail", "sizes"],
       "description": "What the admin fills in for a first setup."
+    },
+    "AwsGatewaySize": {
+      "type": "string",
+      "enum": ["t3.micro", "t3.small", "t3.medium", "t3.large"],
+      "description": "The EC2 instance type the gateway runs on."
+    },
+    "AwsDatabaseSize": {
+      "type": "string",
+      "enum": ["db.t4g.micro", "db.t4g.small", "db.t4g.medium", "db.t4g.large"],
+      "description": "The RDS instance class of the database."
+    },
+    "AwsSetupSizes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gateway": {
+          "$ref": "#/$defs/AwsGatewaySize",
+          "description": "The gateway's instance type."
+        },
+        "database": {
+          "$ref": "#/$defs/AwsDatabaseSize",
+          "description": "The database's instance class."
+        },
+        "twoZones": {
+          "type": "boolean",
+          "description": "Whether a standby database is kept in a second zone."
+        }
+      },
+      "required": ["gateway", "database", "twoZones"],
+      "description": "The sizes an admin picks for a first setup."
+    },
+    "AwsSetupGetTemplateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sizes": {
+          "$ref": "#/$defs/AwsSetupSizes",
+          "description": "The sizes to write into the file; absent, it keeps its own."
+        }
+      },
+      "required": [],
+      "description": "Ask for the CloudFormation file a first setup uploads."
+    },
+    "AwsSetupGetTemplateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "template": {
+          "type": "string",
+          "maxLength": 51200,
+          "description": "The CloudFormation file, exactly as it is uploaded."
+        }
+      },
+      "required": ["template"],
+      "description": "The CloudFormation file."
+    },
+    "AwsMadeState": {
+      "type": "string",
+      "enum": [
+        "working",
+        "done",
+        "failed",
+        "stopped",
+        "undoing",
+        "undone",
+        "kept",
+        "notRemoved"
+      ],
+      "description": "Where one resource stands in the change AWS is applying. Stopped: AWS gave up on it because another one failed. Undone: AWS put it back as it was. Kept: AWS left it in the account on purpose when it undid the rest. Not removed: AWS could not take it back."
+    },
+    "AwsMade": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "logicalId": {
+          "type": "string",
+          "description": "The resource's name in the CloudFormation file."
+        },
+        "kind": { "type": "string", "description": "The CloudFormation resource type." },
+        "state": { "$ref": "#/$defs/AwsMadeState", "description": "Where it stands." },
+        "failure": {
+          "type": "string",
+          "description": "Why AWS could not make it, in AWS's words, empty when AWS gave none. Kept while AWS takes the change back; absent for one that did not fail."
+        },
+        "beganAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When AWS began, in milliseconds since 1970."
+        },
+        "endedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When AWS ended, absent while it works."
+        },
+        "reason": {
+          "type": "string",
+          "description": "What AWS said about one it could not take back."
+        }
+      },
+      "required": ["logicalId", "kind", "state", "beganAtMs"],
+      "description": "One resource of the change AWS is applying."
     },
     "AwsSetupPlanParams": {
       "type": "object",

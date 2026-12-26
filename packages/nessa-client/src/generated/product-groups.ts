@@ -350,6 +350,7 @@ export const productGroups = {
     retryAwsSetup: "awsSetup.retry",
     closeAwsSetup: "awsSetup.close",
     getAwsSetupGateway: "awsSetup.getGateway",
+    getAwsSetupTemplate: "awsSetup.getTemplate",
     beginAwsSignIn: "awsSignIn.begin",
     renewAwsSignIn: "awsSignIn.renew",
     getAwsSignIn: "awsSignIn.get",
