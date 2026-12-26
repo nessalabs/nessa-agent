@@ -15198,12 +15198,24 @@
           ],
           "description": "The call. Null when none came."
         },
+        "endedCallIds": {
+          "type": "array",
+          "maxItems": 500,
+          "x-whole": "crates/nessa-away/src/presentation/folder_calls.rs#NAMED",
+          "items": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "description": "The calls named in workingCallIds that no chat waits for any more, because its turn was stopped or it gave up."
+        },
         "atWork": {
           "type": "boolean",
           "description": "Whether any of the chats is at work, so that more may come."
         }
       },
-      "required": ["call", "atWork"]
+      "required": ["call", "endedCallIds", "atWork"]
     },
     "FolderCallsAnswerParams": {
       "type": "object",

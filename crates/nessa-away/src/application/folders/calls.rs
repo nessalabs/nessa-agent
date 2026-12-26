@@ -41,6 +41,12 @@ struct Held {
     answer: oneshot::Sender<Answer>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fetched {
+    pub call: Option<FolderCall>,
+    pub ended: Vec<String>,
+}
+
 pub struct FolderCalls {
     records: Arc<dyn ChatRecords>,
     held: Mutex<Vec<Held>>,
@@ -55,6 +61,7 @@ struct Holding<'a> {
 impl Drop for Holding<'_> {
     fn drop(&mut self) {
         self.calls.list().retain(|one| one.call.id != self.id);
+        self.calls.came.notify_waiters();
     }
 }
 
@@ -169,21 +176,24 @@ impl FolderCalls {
         Some(one.call.clone())
     }
 
-    pub async fn take(
-        &self,
-        chats: &[String],
-        working: &[String],
-        most: Duration,
-    ) -> Option<FolderCall> {
+    fn ended(&self, working: &[String]) -> Vec<String> {
+        let held = self.list();
+        let is_held = |id: &&String| held.iter().any(|one| one.call.id == **id);
+        working.iter().filter(|id| !is_held(id)).cloned().collect()
+    }
+
+    pub async fn take(&self, chats: &[String], working: &[String], most: Duration) -> Fetched {
         self.still_working(working);
         let until = clock::now() + most;
         loop {
             let came = self.came.notified();
-            if let Some(call) = self.next(chats) {
-                return Some(call);
+            let call = self.next(chats);
+            let ended = self.ended(working);
+            if call.is_some() || !ended.is_empty() {
+                return Fetched { call, ended };
             }
             if clock::timeout_at(until, came).await.is_err() {
-                return None;
+                return Fetched::default();
             }
         }
     }

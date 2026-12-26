@@ -14,7 +14,7 @@ pub use chats::{
     AddCopy, Asker, ChatCopies, ChatMoves, ChatRecords, ChatStands, ChatsHere, Handed, Histories,
     MoveSettings,
 };
-pub use folders::{FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere};
+pub use folders::{Fetched, FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere};
 pub use ports::{
     AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, FarMachine, Files, Machines,
     MoveFailure, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told, Worktrees,

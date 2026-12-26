@@ -75,6 +75,9 @@ This computer names the calls it still works on each time it asks, so a long one
 such as a question to the person, isn't given up. An answer that doesn't arrive is
 sent again. A second answer finds nobody waiting and changes nothing.
 
+The box says which of the named calls no chat waits for any more. This computer then
+takes a question of such a call back. A file it already reads or changes is finished.
+
 ## The person's yes
 
 The first use of a folder is refused, and the agent is told to ask. The question
@@ -90,9 +93,10 @@ It asks a box only while that box runs, holds a chat of this computer, and eithe
 window looked at the chats' places in the last 90 seconds or a chat there was at
 work when it asked last. Otherwise the box would never sleep. A box whose Nessa
 doesn't know the call is left alone for ten minutes. Any other refusal is asked again
-soon. It carries out at most 64 requests of one box at a time.
+soon. It carries out at most 64 requests of one box at a time. With that many in hand
+it takes no more, and still names them to the box every 10 seconds.
 
-A question ends when its chat comes home or is deleted.
+A question ends when its turn is stopped, or its chat comes home or is deleted.
 
 ## Who owns what
 

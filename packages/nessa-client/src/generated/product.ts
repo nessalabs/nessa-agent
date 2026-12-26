@@ -5765,6 +5765,8 @@ export interface FolderCallsTakeParams {
 export interface FolderCallsTakeResult {
   /** The call. Null when none came. */
   call: FolderCall | null
+  /** The calls named in workingCallIds that no chat waits for any more, because its turn was stopped or it gave up. */
+  endedCallIds: string[]
   /** Whether any of the chats is at work, so that more may come. */
   atWork: boolean
 }

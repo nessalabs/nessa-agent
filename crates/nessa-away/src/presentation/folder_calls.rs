@@ -1,6 +1,6 @@
 use super::{asker, chat_of, logged};
 use crate::{
-    application::{folders::sent, ChatCopies, FolderCalls},
+    application::{folders::sent, ChatCopies, Fetched, FolderCalls},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -69,10 +69,16 @@ impl Handle<FolderCallsTake> for FolderCallsArea {
             }
         }
         let working = &params.working_call_ids;
-        let call = self.calls.take(&chats, working, WAITS_FOR_A_CALL).await;
+        let most = if params.session_ids.is_empty() {
+            Duration::ZERO
+        } else {
+            WAITS_FOR_A_CALL
+        };
+        let Fetched { call, ended } = self.calls.take(&chats, working, most).await;
         let at_work = call.is_some() || self.is_any_at_work(&chats).await;
         Ok(FolderCallsTakeResult {
             call: call.map(sent),
+            ended_call_ids: ended,
             at_work,
         })
     }

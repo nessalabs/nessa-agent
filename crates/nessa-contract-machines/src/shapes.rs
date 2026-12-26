@@ -751,6 +751,7 @@ pub struct FolderCallsTakeParams {
 pub struct FolderCallsTakeResult {
     #[serde(deserialize_with = "Option::deserialize")]
     pub call: Option<FolderCall>,
+    pub ended_call_ids: Vec<String>,
     pub at_work: bool,
 }
 #[derive(Deserialize, Serialize)]

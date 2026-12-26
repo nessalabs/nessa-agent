@@ -4,7 +4,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use nessa_away::{
-    application::{FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere},
+    application::{Fetched, FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere},
     domain::AwayError,
     presentation::ChatPlacesArea,
 };
@@ -141,17 +141,20 @@ async fn a_call_nobody_fetches_was_not_done_and_one_that_was_may_be() {
     let (asked, _stop) = asks_for(&calls, read());
     assert!(starts_with(&asked.await.unwrap(), "computer_unreachable"));
     let none = calls.take(&chats, &[], Duration::from_secs(1)).await;
-    assert_eq!(none, None);
+    assert_eq!(none, Fetched::default());
 
     let (asked, _stop) = asks_for(&calls, read());
     let long = Duration::from_secs(50);
-    let taken = calls.take(&chats, &[], long).await.unwrap();
+    let taken = calls.take(&chats, &[], long).await.call.unwrap();
     let working = [taken.id.clone()];
     for _ in 0..4 {
-        assert_eq!(calls.take(&chats, &working, long).await, None);
+        let none = calls.take(&chats, &working, long).await;
+        assert_eq!(none, Fetched::default());
         assert!(!asked.is_finished());
     }
     assert!(starts_with(&asked.await.unwrap(), "outcome_unknown"));
+    let ended = calls.take(&chats, &working, long).await.ended;
+    assert_eq!(ended, working);
     calls.answer(&taken.id, Ok("late".into()));
 }
 
@@ -164,7 +167,7 @@ async fn a_stopped_turn_takes_its_call_back() {
     assert_eq!(asked.await.unwrap(), Err("stopped".into()));
     let chats = [THREAD.to_owned()];
     let none = calls.take(&chats, &[], Duration::from_secs(1)).await;
-    assert_eq!(none, None);
+    assert_eq!(none, Fetched::default());
 }
 
 #[tokio::test]
@@ -303,6 +306,54 @@ async fn a_question_ends_when_its_chat_comes_home() {
     tokio::time::sleep(Duration::from_secs(30)).await;
     assert!(!waiting());
     serving.abort();
+}
+
+#[tokio::test]
+async fn a_question_ends_when_the_turn_that_asked_is_stopped() {
+    let (both, calls, folders, runs) = away().await;
+    *folders.takes.lock().unwrap() = Duration::from_secs(600);
+    let serving = tokio::spawn(runs.clone().keep_serving());
+    runs.notice();
+    let ask = FolderRequest::Ask {
+        path: "/notes".into(),
+        why: "to read them".into(),
+    };
+    let (asked, stop) = asks_for(&calls, ask);
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let waiting = || Arc::strong_count(&folders.at_work) > 1;
+    assert!(waiting());
+    stop.send(true).unwrap();
+    asked.await.unwrap().unwrap_err();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!waiting());
+    let answers = both.world.cloud.far.asked("folderCalls.answer");
+    assert!(answers.is_empty());
+    serving.abort();
+}
+
+#[tokio::test]
+async fn slow_calls_are_kept_when_no_more_can_be_taken_on() {
+    let (both, calls, folders, runs) = away().await;
+    *folders.takes.lock().unwrap() = Duration::from_secs(200);
+    let serving = tokio::spawn(runs.clone().keep_serving());
+    runs.notice();
+    let mut slow: Vec<_> = (0..64).map(|_| asks_for(&calls, read())).collect();
+    tokio::time::sleep(Duration::from_secs(100)).await;
+    assert_eq!(folders.used.lock().unwrap().len(), 64);
+    let ask = both.world.cloud.far.asked("folderCalls.take").len();
+    assert!(ask < 64 + 20, "{ask}");
+    let (stopped, stop) = slow.pop().unwrap();
+    stop.send(true).unwrap();
+    stopped.await.unwrap().unwrap_err();
+    let (next, _stop) = asks_for(&calls, read());
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert!(!next.is_finished());
+    assert_eq!(folders.used.lock().unwrap().len(), 64);
+    for (slow, _stop) in slow {
+        assert_eq!(slow.await.unwrap(), Ok("read /notes/a".into()));
+    }
+    serving.abort();
+    drop(both);
 }
 
 #[tokio::test]

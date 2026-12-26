@@ -22,6 +22,7 @@ const ANSWER_TRIES: u32 = 6;
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 const MOST_AT_ONCE: usize = 64;
 const MOST_NAMED: usize = 500;
+const SAYS_EVERY: Duration = Duration::from_secs(10);
 const QUICKEST_ROUND: Duration = Duration::from_secs(1);
 const UNKNOWN_THERE: &str = "not_supported";
 const LEFT: &str = "stopped: the chat no longer runs there";
@@ -61,6 +62,7 @@ struct Link<'a> {
     who: &'a str,
     far: Mutex<Option<Arc<dyn FarMachine>>>,
     chats: watch::Sender<Vec<String>>,
+    ended: watch::Sender<HashSet<String>>,
 }
 
 impl Link<'_> {
@@ -122,13 +124,27 @@ impl Link<'_> {
         }
     }
 
+    fn still_wanted(&self, in_hand: &HashSet<String>) -> Vec<String> {
+        let ended = self.ended.borrow();
+        in_hand.difference(&ended).cloned().collect()
+    }
+
+    fn hear_ended(&self, ids: Vec<String>, in_hand: &HashSet<String>) {
+        self.ended.send_modify(|ended| {
+            ended.extend(ids);
+            ended.retain(|id| in_hand.contains(id));
+        });
+    }
+
     async fn carries_out(&self, call: FolderCall) -> String {
         let folders = &self.runs.folders;
         let answer = folders.use_folder(&call, self.machine, self.who);
         let answer = if matches!(call.request, FolderRequest::Ask { .. }) {
             let mut chats = self.chats.subscribe();
+            let mut ended = self.ended.subscribe();
             tokio::select! {
                 answer = answer => answer,
+                _ = ended.wait_for(|ended| ended.contains(&call.id)) => return call.id,
                 _ = chats.wait_for(|chats| !chats.contains(&call.chat)) => Err(LEFT.into()),
             }
         } else {
@@ -230,6 +246,7 @@ impl FolderRuns {
             who,
             far: Mutex::default(),
             chats: watch::Sender::default(),
+            ended: watch::Sender::default(),
         };
         let of = (machine.to_owned(), who.to_owned());
         let mut in_hand = InHand {
@@ -240,13 +257,11 @@ impl FolderRuns {
         let mut wait = self.settings.first_wait;
         let mut rounds = 0;
         loop {
-            while in_hand.ids.len() >= MOST_AT_ONCE {
-                in_hand.one_ends().await;
-            }
             if !(at_work || self.is_noticed() || !in_hand.ids.is_empty()) {
                 break;
             }
             let began = clock::now();
+            let is_full = in_hand.ids.len() >= MOST_AT_ONCE;
             let round = async {
                 let chats = self.there_for(&of)?;
                 link.chats.send_replace(chats.clone());
@@ -257,8 +272,8 @@ impl FolderRuns {
                 }
                 let mut named = chats.clone();
                 named.rotate_left(rounds * MOST_NAMED % chats.len());
-                named.truncate(MOST_NAMED);
-                let working = in_hand.ids.iter().cloned().collect();
+                named.truncate(if is_full { 0 } else { MOST_NAMED });
+                let working = link.still_wanted(&in_hand.ids);
                 let taken = in_hand.meanwhile(link.take(&named, working)).await?;
                 Ok(Some((chats, taken)))
             };
@@ -268,6 +283,12 @@ impl FolderRuns {
                 Ok(None) => break,
                 Ok(Some((chats, taken))) => {
                     wait = self.settings.first_wait;
+                    link.hear_ended(taken.ended_call_ids, &in_hand.ids);
+                    if is_full {
+                        let room = clock::timeout(SAYS_EVERY, in_hand.one_ends());
+                        let _ = room.await;
+                        continue;
+                    }
                     at_work = taken.at_work;
                     let call = taken.call.map(heard).transpose();
                     match call {
