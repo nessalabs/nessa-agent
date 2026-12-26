@@ -6,6 +6,7 @@ import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import {
   frameBridge,
   type FrameBridge,
+  type FramePicks,
   type FrameTabs,
 } from "../adapters/frame-bridge-driver"
 import { appName } from "../model/app-name"
@@ -17,7 +18,15 @@ export function useFrameBridge(
   appId: string,
   view: string,
   place: ShownPlace,
-  { at, tab }: { readonly at?: string; readonly tab?: string } = {},
+  {
+    at,
+    tab,
+    picks,
+  }: {
+    readonly at?: string
+    readonly tab?: string
+    readonly picks?: FramePicks
+  } = {},
 ): FrameBridge | undefined {
   const { appSessions, listing, pickedCommands } = useContext(InstalledAppsContext)
   const appTabs = useContext(AppTabsContext)
@@ -109,6 +118,7 @@ export function useFrameBridge(
       },
       undefined,
       () => document.hasFocus(),
+      picks,
     )
     const attended = () => made.attended()
     window.addEventListener("focus", attended)
@@ -122,7 +132,7 @@ export function useFrameBridge(
       unwatch?.()
       made.end()
     }
-  }, [appId, view, place, at, appSessions, pickedCommands])
+  }, [appId, view, place, at, appSessions, pickedCommands, picks])
   useEffect(() => {
     bridge?.project(projectId)
   }, [bridge, projectId])

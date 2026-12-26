@@ -82,6 +82,10 @@ pub mod names {
     pub const AGENT37_DISCONNECT: &str = "agent37.disconnect";
     pub const BOXES_GET_PROVIDER: &str = "boxes.getProvider";
     pub const BOXES_SET_PROVIDER: &str = "boxes.setProvider";
+    pub const MACHINE_FOLDERS_LIST_PLACES: &str = "machineFolders.listPlaces";
+    pub const MACHINE_FOLDERS_LIST: &str = "machineFolders.list";
+    pub const MACHINE_FOLDERS_SEARCH: &str = "machineFolders.search";
+    pub const MACHINE_FOLDERS_CREATE: &str = "machineFolders.create";
     pub const AWS_SETUP_LIST_PROFILES: &str = "awsSetup.listProfiles";
     pub const AWS_SETUP_BEGIN: &str = "awsSetup.begin";
     pub const AWS_SETUP_GET: &str = "awsSetup.get";
@@ -204,6 +208,10 @@ pub mod names {
         AGENT37_DISCONNECT,
         BOXES_GET_PROVIDER,
         BOXES_SET_PROVIDER,
+        MACHINE_FOLDERS_LIST_PLACES,
+        MACHINE_FOLDERS_LIST,
+        MACHINE_FOLDERS_SEARCH,
+        MACHINE_FOLDERS_CREATE,
         AWS_SETUP_LIST_PROFILES,
         AWS_SETUP_BEGIN,
         AWS_SETUP_GET,
@@ -1382,6 +1390,66 @@ impl ErrorCode for BoxesSetProviderError {
         match *self {
             Self::VaultLocked => "vault_locked",
             Self::BoxProviderNotConnected => "box_provider_not_connected",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineFoldersListPlacesError {}
+impl ErrorCode for MachineFoldersListPlacesError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineFoldersListError {
+    PathNotFound,
+    NotAFolder,
+    FolderDenied,
+}
+impl ErrorCode for MachineFoldersListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+            Self::FolderDenied => "folder_denied",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineFoldersSearchError {
+    PathNotFound,
+    NotAFolder,
+    FolderDenied,
+}
+impl ErrorCode for MachineFoldersSearchError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+            Self::FolderDenied => "folder_denied",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineFoldersCreateError {
+    PathNotFound,
+    NotAFolder,
+    FolderDenied,
+    FolderExists,
+    FolderNameRefused,
+}
+impl ErrorCode for MachineFoldersCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+            Self::FolderDenied => "folder_denied",
+            Self::FolderExists => "folder_exists",
+            Self::FolderNameRefused => "folder_name_refused",
         }
     }
 }
@@ -3400,6 +3468,50 @@ impl Method for BoxesSetProvider {
     type Params = shapes::BoxesSetProviderParams;
     type Answer = shapes::CloudChoice;
     type Error = BoxesSetProviderError;
+}
+pub struct MachineFoldersListPlaces;
+impl Method for MachineFoldersListPlaces {
+    const NAME: &'static str = names::MACHINE_FOLDERS_LIST_PLACES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::MachineFoldersListPlacesResult;
+    type Error = MachineFoldersListPlacesError;
+}
+pub struct MachineFoldersList;
+impl Method for MachineFoldersList {
+    const NAME: &'static str = names::MACHINE_FOLDERS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::MachineFoldersListParams;
+    type Answer = shapes::MachineFoldersListResult;
+    type Error = MachineFoldersListError;
+}
+pub struct MachineFoldersSearch;
+impl Method for MachineFoldersSearch {
+    const NAME: &'static str = names::MACHINE_FOLDERS_SEARCH;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::MachineFoldersSearchParams;
+    type Answer = shapes::MachineFoldersSearchResult;
+    type Error = MachineFoldersSearchError;
+}
+pub struct MachineFoldersCreate;
+impl Method for MachineFoldersCreate {
+    const NAME: &'static str = names::MACHINE_FOLDERS_CREATE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::MachineFoldersCreateParams;
+    type Answer = shapes::MachineEntry;
+    type Error = MachineFoldersCreateError;
 }
 pub struct AwsSetupListProfiles;
 impl Method for AwsSetupListProfiles {

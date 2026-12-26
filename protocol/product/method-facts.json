@@ -2609,6 +2609,35 @@
       "repeat": "once",
       "errors": ["preview_unavailable", "preview_service_unavailable", "preview_limit"]
     },
+    "machineFolders.listPlaces": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "machineFolders.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["path_not_found", "not_a_folder", "folder_denied"]
+    },
+    "machineFolders.search": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["path_not_found", "not_a_folder", "folder_denied"]
+    },
+    "machineFolders.create": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-gateway-machines/tests/machine_folders.rs::spec_machfolder_004_a_repeat_makes_nothing_more"
+      ],
+      "errors": [
+        "path_not_found",
+        "not_a_folder",
+        "folder_denied",
+        "folder_exists",
+        "folder_name_refused"
+      ]
+    },
     "awsSetup.listProfiles": {
       "changes": false,
       "repeat": "safe",

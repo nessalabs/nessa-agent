@@ -3,6 +3,8 @@ import {
   type PageCommand,
   type PageContext,
   type PageHostContext,
+  type PagePick,
+  type PagePicked,
   type PageReference,
   type PageTheme,
 } from "../protocol/page-messages.js"
@@ -27,6 +29,9 @@ export interface NessaPage {
   onCommand(handler: (command: PageCommand) => void): () => void
   onTheme(handler: (theme: PageTheme) => void): () => void
   open(reference: PageReference, options?: PageOpenOptions): Promise<void>
+  pick<Kind extends PagePick["kind"]>(
+    ask: Extract<PagePick, { kind: Kind }>,
+  ): Promise<PagePicked[Kind] | null>
 }
 
 function audience<T>() {
@@ -116,6 +121,14 @@ export function createNessaPage(
     onTheme: (handler) => themes.join(handler),
     open: async (reference, options = {}) => {
       await link.ask(pageMessages.open, { ...reference, ...options })
+    },
+    pick: async <Kind extends PagePick["kind"]>(
+      ask: Extract<PagePick, { kind: Kind }>,
+    ) => {
+      const { picked } = (await link.ask(pageMessages.pick, ask)) as {
+        picked: PagePicked[Kind] | null
+      }
+      return picked
     },
   }
 }

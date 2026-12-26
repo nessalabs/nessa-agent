@@ -155,6 +155,8 @@ import {
   type HeldFileReader,
 } from "../conversation"
 import { monotonicElapsed } from "../clock"
+import { machineFoldersWhenUsed } from "./folder-picker/adapters/when-used"
+import type { MachineFoldersSource } from "./folder-picker/application/ports"
 import { sampleSecretsGateway, secretsGateway, type SecretsGateway } from "./secrets"
 import {
   voiceGateway,
@@ -327,6 +329,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
   readonly secrets: SecretsGateway
+  readonly machineFolders?: MachineFoldersSource
   readonly githubFeed: ConnectedFeed | undefined
   /**
    * The saved voice key: Settings manages it, and Talk asks for it before a
@@ -935,6 +938,13 @@ export function createDesktopDependencies(
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     githubFeed: source ? () => source.connected() : undefined,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
+    machineFolders: source
+      ? machineFoldersWhenUsed(async () =>
+          (
+            await import("./folder-picker/adapters/gateway/machine-folders")
+          ).gatewayMachineFolders(callsAt),
+        )
+      : samples?.machineFolders,
     secrets: source ? secretsGateway(() => source.connected()) : sampleSecretsGateway(),
     voiceKey: source
       ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))

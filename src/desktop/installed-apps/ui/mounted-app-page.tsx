@@ -20,6 +20,7 @@ import "./mounted-app-page.css"
 import type { ShownPlace } from "../../workspace/model/app-view"
 import { appName } from "../model/app-name"
 import { sidebarView, wholeAppView } from "../model/app-views"
+import { AppPick, useAppPicks } from "./app-pick"
 import { useFrameBridge } from "./use-frame-bridge"
 import { useOpenReference } from "./use-open-reference"
 
@@ -70,7 +71,8 @@ export function MountedAppPage({
         : place === "tab" || listed.views.some((each) => each.id === view)
           ? undefined
           : { kind: "view_removed" }
-  const bridge = useFrameBridge(appId, view, place, { at, tab })
+  const { picks, picking, closed } = useAppPicks()
+  const bridge = useFrameBridge(appId, view, place, { at, tab, picks })
   const openReference = useOpenReference({ appId, view }, place)
   const [loaded, setPhase] = useState<MountPhase>(() =>
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
@@ -195,6 +197,7 @@ export function MountedAppPage({
 
   return (
     <div className="mounted-app-page" data-mounted-app={appId} data-place={place}>
+      {picking ? <AppPick picking={picking} closed={closed} /> : null}
       <div className="mounted-app-body">
         {phase.kind === "ready" && sandbox ? (
           <SandboxedDocumentFrame

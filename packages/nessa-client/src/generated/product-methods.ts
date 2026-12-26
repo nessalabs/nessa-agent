@@ -357,6 +357,13 @@ import type {
   LinkedFoldersAddParams,
   LinkedFoldersListParams,
   LinkedFoldersRemoveParams,
+  MachineEntry,
+  MachineFoldersCreateParams,
+  MachineFoldersListParams,
+  MachineFoldersListPlacesResult,
+  MachineFoldersListResult,
+  MachineFoldersSearchParams,
+  MachineFoldersSearchResult,
   MachinesGetOverviewResult,
   McpAppsCallToolParams,
   McpAppsCallToolResult,
@@ -3359,6 +3366,32 @@ export interface ProductMethods {
     params: PreviewsOpenParams
     result: PreviewOpenResult
     errors: "preview_unavailable" | "preview_service_unavailable" | "preview_limit"
+  }
+  "machineFolders.listPlaces": {
+    params: Record<string, never>
+    result: MachineFoldersListPlacesResult
+    errors: never
+  }
+  "machineFolders.list": {
+    params: MachineFoldersListParams
+    result: MachineFoldersListResult
+    errors: "path_not_found" | "not_a_folder" | "folder_denied"
+  }
+  "machineFolders.search": {
+    params: MachineFoldersSearchParams
+    result: MachineFoldersSearchResult
+    errors: "path_not_found" | "not_a_folder" | "folder_denied"
+  }
+  "machineFolders.create": {
+    params: Omit<MachineFoldersCreateParams, "requestId">
+    result: MachineEntry
+    requestId: true
+    errors:
+      | "path_not_found"
+      | "not_a_folder"
+      | "folder_denied"
+      | "folder_exists"
+      | "folder_name_refused"
   }
   "awsSetup.listProfiles": {
     params: Record<string, never>

@@ -204,6 +204,7 @@ export const methodErrorEnums = {
   EnterpriseJoinErrorCode: enterpriseInviteMethods,
   EnterpriseAdminErrorCode: enterpriseAdminMethods,
   LinkedFolderErrorCode: ["linkedFolders.", "folderAsks."],
+  MachineFolderErrorCode: ["machineFolders."],
   FolderGrantErrorCode: ["folderGrants.set", "folderGrants.revoke", "folderGrants.list"],
   FollowErrorCode: [
     "records.follow",

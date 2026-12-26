@@ -420,6 +420,23 @@ async function openAppPane(page, query) {
   await page.waitForTimeout(400)
 }
 
+const appPickSources = [
+  "src/desktop/installed-apps/ui/app-pick.tsx",
+  "src/desktop/installed-apps/ui/use-frame-bridge.ts",
+]
+
+async function openAppPick(page, asks, picker) {
+  await openAppPane(page, "Results of the spring")
+  await page
+    .locator(".workspace-app-pane")
+    .frameLocator("iframe[data-mounted-app-frame]")
+    .frameLocator("iframe")
+    .getByRole("button", { name: asks })
+    .click()
+  await page.locator(picker).first().waitFor()
+  await page.waitForTimeout(400)
+}
+
 const appHomeSources = [
   "src/desktop/issues/ui/app-homes.",
   "src/desktop/issues/ui/project-page.",
@@ -638,6 +655,28 @@ export const screens = [
       ...appPaneSources,
       "src/desktop/installed-apps/ui/mounted-app-rows.tsx",
       "src/desktop/installed-apps/ui/mounted-app-menu.tsx",
+    ],
+  },
+  {
+    name: "app-folder-pick",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: (page) =>
+      openAppPick(page, "Choose a folder", '[data-folder-window] [role="option"]'),
+    sources: [...appPickSources, "src/desktop/folder-picker/"],
+  },
+  {
+    name: "app-model-pick",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: (page) =>
+      openAppPick(page, "Choose a model", '[data-slot="model-level-picker-row"]'),
+    sources: [
+      ...appPickSources,
+      "src/desktop/installed-apps/ui/choose-model.tsx",
+      "src/desktop/ui/catalogue-model-picker.tsx",
     ],
   },
   {
