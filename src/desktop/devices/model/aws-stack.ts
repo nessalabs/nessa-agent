@@ -353,6 +353,27 @@ function openPorts(resource: AwsResource): string {
     : `open on ${[...new Set(ports)].join(" and ")}`
 }
 
+function refersTo(resource: AwsResource, name: string): string | undefined {
+  const value = own(resource.properties, name)
+  const ref = isObject(value) ? own(value, "Ref") : undefined
+  return typeof ref === "string" ? ref : undefined
+}
+
+function reachesOut({ resources }: AwsStack, subnet: string): boolean {
+  const tables = resources.flatMap((resource) =>
+    resource.kind === "AWS::EC2::SubnetRouteTableAssociation" &&
+    refersTo(resource, "SubnetId") === subnet
+      ? (refersTo(resource, "RouteTableId") ?? [])
+      : [],
+  )
+  return resources.some(
+    (resource) =>
+      resource.kind === "AWS::EC2::Route" &&
+      refersTo(resource, "GatewayId") !== undefined &&
+      tables.includes(refersTo(resource, "RouteTableId") ?? ""),
+  )
+}
+
 function told(stack: AwsStack, resource: AwsResource): readonly (string | undefined)[] {
   const text = (name: string, words: (value: string) => string = (value) => value) => {
     const value = property(stack, resource, name)
@@ -367,10 +388,7 @@ function told(stack: AwsStack, resource: AwsResource): readonly (string | undefi
     case "AWS::EC2::VPC":
       return [text("CidrBlock")]
     case "AWS::EC2::Subnet":
-      return [
-        text("CidrBlock"),
-        property(stack, resource, "MapPublicIpOnLaunch") === true ? "public" : "private",
-      ]
+      return [text("CidrBlock"), reachesOut(stack, resource.id) ? "public" : "private"]
     case "AWS::RDS::DBInstance":
       return [
         text("EngineVersion", (value) => `Postgres ${value}`),

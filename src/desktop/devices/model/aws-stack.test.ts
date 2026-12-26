@@ -122,3 +122,12 @@ it("tells two choices of sizes apart", () => {
   for (const other of [{ gateway: "c" }, { database: "c" }, { twoZones: true }])
     expect(sameSizes(sizes, { ...sizes, ...other })).toBe(false)
 })
+
+it("spec_awsdep_020_calls a subnet public only when its routes reach the internet", () => {
+  const stack = stackOf(released)
+  const said = stack.resources
+    .filter(({ kind }) => kind === "AWS::EC2::Subnet")
+    .map((subnet) => [subnet.id.includes("Public"), factsOf(stack, subnet)] as const)
+  expect(said).toHaveLength(4)
+  for (const [open, facts] of said) expect(facts).toContain(open ? "public" : "private")
+})

@@ -237,9 +237,11 @@ export function workWords(
       }
     return {
       title: offer === "update" ? "The update didn’t finish" : "The change didn’t finish",
-      says: over
-        ? "AWS put everything back as it was."
-        : "AWS is putting everything back as it was.",
+      says: !over
+        ? "AWS is putting everything back as it was."
+        : progress.left
+          ? "AWS put everything back as it was, except what is named here."
+          : "AWS put everything back as it was.",
     }
   }
   const applied = view.step === "protecting" || view.step === "verifying"

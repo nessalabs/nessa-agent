@@ -587,6 +587,35 @@ it("spec_awsdep_020_confirms the cost of the sizes AWS was asked for", async () 
   expect(confirming()?.textContent).toContain(textOf("[data-aws-total]"))
 })
 
+it("spec_awsdep_020_creates nothing while the cost of the asked sizes is still being read", async () => {
+  const { gateway, state } = gatewayAt(offering())
+  await show(gateway)
+  await choose("gateway-size", "t3.large")
+  await type("gateway-address", "team.example.com")
+  await type("admin-email", "admin@example.com")
+  const template = gateway.template
+  let answered = () => {}
+  gateway.template = async (sizes) => {
+    await new Promise<void>((resolve) => {
+      answered = resolve
+    })
+    return template(sizes)
+  }
+  gateway.plan = async () => {
+    state.open = view("shown", { offer: "create", changes: [...adds], form })
+    return ok(state.open)
+  }
+  await press("plan")
+  const create = () =>
+    confirming()?.querySelector<HTMLButtonElement>('[data-aws-action="approve"]')
+  expect(create()?.disabled).toBe(true)
+  expect(confirming()?.textContent).not.toContain("Estimated cost")
+  answered()
+  await settle()
+  expect(create()?.disabled).toBe(false)
+  expect(confirming()?.textContent).toContain(textOf("[data-aws-total]"))
+})
+
 it("spec_awsdep_022_says the cost is over the estimate where AWS lists no price", async () => {
   const { gateway } = gatewayAt(
     view("shown", {
@@ -601,6 +630,60 @@ it("spec_awsdep_022_says the cost is over the estimate where AWS lists no price"
   expect(textOf("[data-aws-pill]")).toContain("over $")
   expect(textOf("[data-aws-total]")).toMatch(/^over \$/)
   expect(confirming()?.textContent).toContain("Over $")
+})
+
+it("spec_awsdep_021_removes no stack of a setup opened elsewhere meanwhile", async () => {
+  const { gateway, state, asked } = gatewayAt(view("undone", { offer: "create", form }))
+  await show(gateway)
+  await press("start-over")
+  state.open = view("removable", { setup: 2, profile: "other" })
+  await settle(80)
+  expect(asked).toEqual(["again"])
+  expect(page()).toBe("removable")
+})
+
+it("spec_awsdep_021_names what AWS kept when a failed setup is opened again", async () => {
+  const { gateway } = gatewayAt(
+    view("removable", {
+      made: [
+        made("DataBlobs", "kept"),
+        made("DataDatabase", "notRemoved", { reason: "In use." }),
+      ],
+      undoing: true,
+    }),
+  )
+  await show(gateway)
+  expect(textOf("[data-aws-kept]")).not.toBe("")
+  expect(textOf("[data-aws-not-removed]")).toContain("In use.")
+  expect(container.textContent).not.toContain("empty")
+})
+
+it("spec_awsdep_021_a stopped setup stops its clocks", async () => {
+  const going = view("following", {
+    offer: "create",
+    changes: [...adds],
+    form,
+    made: [made("GatewayInstance", "working")],
+  })
+  const { gateway, state } = gatewayAt(going)
+  let now = 61_000
+  await act(async () => {
+    root.render(
+      <ClockProvider now={() => now} elapsed={() => 0}>
+        <AwsSetup gateway={gateway} onBack={() => {}} onConnect={() => {}} />
+      </ClockProvider>,
+    )
+  })
+  await settle()
+  expect(textOf(".aws-elapsed")).toBe("1:00")
+  state.open = {
+    ...going,
+    trouble: { code: AwsSetupErrorCode.AwsUnavailable, message: "" },
+  }
+  await settle()
+  now = 181_000
+  await settle(1_100)
+  expect(textOf(".aws-elapsed")).toBe("1:00")
 })
 
 it("shows the removal page when nobody here asked to start over", async () => {

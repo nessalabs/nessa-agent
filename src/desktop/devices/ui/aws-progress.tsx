@@ -1,6 +1,6 @@
 import { ProportionBar } from "@nessa-ui/react/proportion-bar"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { ListRow } from "../../ui/list-row"
@@ -70,7 +70,12 @@ export function AwsProgressView({
 }) {
   const groups = useOpened()
   const ticking = useNow(1_000)
-  const now = moving ? ticking : (progress.endedAtMs ?? ticking)
+  const [held, setHeld] = useState(ticking)
+  if (moving && held !== ticking) setHeld(ticking)
+  const unfinished = progress.groups.some(({ rows }) =>
+    rows.some(({ state }) => state === "working" || state === "undoing"),
+  )
+  const whole = moving || unfinished ? held : (progress.endedAtMs ?? held)
   const word = offer === "create" ? "created" : offer === "update" ? "updated" : "done"
   return (
     <>
@@ -83,7 +88,7 @@ export function AwsProgressView({
             </span>
             {progress.beganAtMs !== undefined && (
               <span className="devices-muted aws-elapsed">
-                {clock(progress.beganAtMs, now)}
+                {clock(progress.beganAtMs, whole)}
               </span>
             )}
           </p>
@@ -159,7 +164,7 @@ export function AwsProgressView({
                           description={row.detail}
                           trailing={
                             <State state={row.state} moving={moving}>
-                              {rowWords(row, now, progress.undoing, offer)}
+                              {rowWords(row, held, progress.undoing, offer)}
                             </State>
                           }
                           data-aws-made-row={row.id}

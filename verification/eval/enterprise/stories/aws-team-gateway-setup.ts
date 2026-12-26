@@ -247,7 +247,12 @@ export default story(
         await page.locator('[data-aws-field="gateway-address"]').fill(FORM.gatewayAddress)
         await page.locator('[data-aws-field="admin-email"]').fill(FORM.adminEmail)
 
-        assert.equal(await page.locator("[data-aws-group]").count(), 6)
+        await waitFor(
+          () => page.locator("[data-aws-group]").count(),
+          (groups) => groups === 6,
+          AbortSignal.any([abort, AbortSignal.timeout(STEP_TIMEOUT_MS)]),
+          "the resources in their six parts",
+        )
         const total = page.locator("[data-aws-total]")
         const estimated = await total.innerText()
         await page.locator('[data-aws-field="gateway-size"]').click()

@@ -138,6 +138,7 @@ export function AwsSetup({
   const [picked, setPicked] = useState<AwsSetupSizes | undefined>()
   const [stack, setStack] = useState<Read<AwsStack>>(unread)
   const [onward, setOnward] = useState<Onward | undefined>()
+  const [startedOver, setStartedOver] = useState<number | undefined>()
   const offerForm = useId()
   const [pressed, setPressed] = useState<Press | undefined>()
   const [message, setMessage] = useState("")
@@ -313,6 +314,7 @@ export function AwsSetup({
 
   function startOver(seen: AwsSetupView) {
     const removes = seen.step === "removable"
+    setStartedOver(seen.setup)
     goOn(removes ? "removed" : "retry", removes ? "remove" : "again", () =>
       removes ? gateway.remove(seen) : gateway.again(seen),
     )
@@ -328,9 +330,10 @@ export function AwsSetup({
   useEffect(() => {
     if (onward === undefined || pressed !== undefined) return
     if (!staying) setOnward(undefined)
-    else if (view.step === "removable")
-      onwards.current("removed", "remove", () => gateway.remove(view))
-  }, [gateway, onward, pressed, staying, view])
+    else if (view.step !== "removable") return
+    else if (view.setup !== startedOver) setOnward(undefined)
+    else onwards.current("removed", "remove", () => gateway.remove(view))
+  }, [gateway, onward, pressed, staying, startedOver, view])
 
   const listed = profiles.state === "known" ? profiles.value : undefined
   const regions = listed?.regions ?? []
@@ -704,6 +707,7 @@ export function AwsSetup({
           {after}
           <AwsConfirm
             busy={busy}
+            priced={current || stack.state === "failed"}
             rows={[
               { label: "Account", value: view.profile },
               {
@@ -723,7 +727,7 @@ export function AwsSetup({
                 label: "Resources",
                 value: `${view.changes.length}${view.truncated ? " or more" : ""}`,
               },
-              ...(estimated
+              ...(estimated && current
                 ? [
                     {
                       label: "Estimated cost",
@@ -943,11 +947,16 @@ export function AwsSetup({
     )
   } else if (page === "removable" || page === "removing") {
     const removing = (page === "removing" && !stopped) || pressed === "remove"
+    const progress = awsProgress(view, undefined)
+    const remains = progress.kept.length + progress.notRemoved.length > 0
     body = (
       <>
         <Heading title="The first setup did not finish">
-          AWS kept an empty Nessa stack. Remove it to start again; your data stays.
+          {remains
+            ? "AWS kept what is named here. Remove the stack to start again; what AWS kept stays."
+            : "AWS kept an empty Nessa stack. Remove it to start again; your data stays."}
         </Heading>
+        <AwsWhy progress={progress} />
         <div className="devices-actions">
           {stopped ? (
             <>

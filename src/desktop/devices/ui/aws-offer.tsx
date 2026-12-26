@@ -378,11 +378,13 @@ export function AwsPill({
 export function AwsConfirm({
   rows,
   busy,
+  priced,
   onCreate,
   onCancel,
 }: {
   rows: readonly { readonly label: string; readonly value: string }[]
   busy: boolean
+  priced: boolean
   onCreate: () => void
   onCancel: () => void
 }) {
@@ -413,7 +415,7 @@ export function AwsConfirm({
           <Button
             variant="inverse"
             size="30"
-            disabled={busy}
+            disabled={busy || !priced}
             onClick={onCreate}
             data-aws-action="approve"
           >

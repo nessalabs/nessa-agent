@@ -311,8 +311,14 @@ impl Stacks for MemoryCloud {
     }
 
     async fn asked(&self) -> Result<Vec<Change>, StackError> {
-        let last = self.cloud().last.clone();
-        match last {
+        let running = {
+            let cloud = self.cloud();
+            match &cloud.status {
+                Status::Changing { by } => by.clone(),
+                _ => cloud.last.clone(),
+            }
+        };
+        match running {
             Some(set) => self.shown(&set).await,
             None => Ok(Vec::new()),
         }

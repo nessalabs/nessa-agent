@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;
 
+const LAST_WATCH: Duration = Duration::from_secs(10);
 const LOST_EXECUTE_ASKS: u32 = 5;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -399,7 +400,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             Effect::Look => {
                 let seen = self.stacks.look(&self.release).await?;
                 if seen == Seen::FirstCreationFailed {
-                    self.watch(run).await;
+                    let _ = nessa_timer::clock::timeout(LAST_WATCH, self.watch(run)).await;
                 }
                 plain(Event::Looked { run, seen })
             }
@@ -455,10 +456,11 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                     }
                 }
                 let settled = self.stacks.settled().await?;
-                self.watch(run).await;
                 if let Some(settled) = settled {
+                    let _ = nessa_timer::clock::timeout(LAST_WATCH, self.watch(run)).await;
                     return plain(Event::Settled { run, settled });
                 }
+                self.watch(run).await;
                 nessa_timer::clock::sleep(self.poll).await;
             },
             Effect::Protect => {

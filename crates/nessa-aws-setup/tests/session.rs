@@ -1678,14 +1678,14 @@ async fn spec_awsdep_021_a_setup_found_under_way_still_lists_everything_it_makes
         async move { session.again().await }
     });
     let mut found = session.view();
-    for _ in 0..1000 {
-        found = session.view();
-        if matches!(found.step, Step::Following { mine: None, .. })
-            && !found.progress.made.is_empty()
-        {
-            break;
-        }
+    let mut looks = 0;
+    while !matches!(found.step, Step::Following { mine: None, .. })
+        || found.progress.made.is_empty()
+    {
+        looks += 1;
+        assert!(looks < 1000, "the setup found under way showed no progress");
         tokio::time::sleep(Duration::from_millis(2)).await;
+        found = session.view();
     }
     assert_eq!(found.step.offer(), Some(Offer::Create));
     assert_eq!(found.changes.len(), all);
