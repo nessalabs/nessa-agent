@@ -876,7 +876,7 @@ export function BrowserSurface({
         <IconButton
           icon={<RotateCw />}
           label="Reload"
-          className="workspace-browser-travel"
+          className="workspace-browser-travel workspace-browser-reload"
           disabled={!ready}
           onClick={() => command("reload")}
         />

@@ -34,6 +34,11 @@
   color: var(--foreground);
 }
 
+.workspace-browser-toolbar:has(.browser-address[data-editing])
+  :is(.workspace-browser-reload, .workspace-browser-actions, .workspace-browser-more) {
+  display: none;
+}
+
 .browser-address-box:has(> button.browser-address:focus-visible) {
   outline: var(--desktop-focus-outline);
   outline-offset: -1.5px;
