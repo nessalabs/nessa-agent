@@ -1,4 +1,5 @@
 use nessa_auth::domain::{AppNamespace, OrganizationId};
+use nessa_data::{Epoch, SqlStore};
 use nessa_docs::application::{
     AccessAsk, DocLog, DocMerge, DocPorts, Draws, JoinedDoc, LiveDocs, LiveEvent, LiveId,
     MergedDoc, NewText, Piece, Save,
@@ -11,7 +12,6 @@ use nessa_docs::stand_ins::{
     Fault, Faults, ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions,
 };
 use nessa_docs_core::edits::{Splice, TextEdit};
-use nessa_sql::{Epoch, SqlStore};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 

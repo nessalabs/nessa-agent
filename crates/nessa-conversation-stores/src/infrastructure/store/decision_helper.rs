@@ -6,7 +6,7 @@ use nessa_conversation_core::decision_helper::{
     MAX_DECISION_CHANGES, MAX_HELPER_NOTES, MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_session_view::view::OwnerAsk;
 
 use super::{decode_decision_log_row, next_revision, read, unreadable, DECISION_LOG_COLUMNS};
@@ -21,7 +21,7 @@ use crate::application::{
 const MAX_OWED_TURNS_READ: usize = 32;
 const MAX_QUEUE_LISTED: usize = 64;
 
-fn failed(error: nessa_local_database::rusqlite::Error) -> ConversationError {
+fn failed(error: nessa_data::local::rusqlite::Error) -> ConversationError {
     tracing::warn!(%error, "decision helper store query failed");
     ConversationError::Metadata
 }
@@ -473,7 +473,7 @@ fn owed_where(kind: HelperTurnKind) -> (&'static str, &'static str) {
 fn decision_rows(
     connection: &Connection,
     sql: &str,
-    values: impl nessa_local_database::rusqlite::Params,
+    values: impl nessa_data::local::rusqlite::Params,
 ) -> Result<Vec<StoredDecisionLogRow>, ConversationError> {
     let mut statement = connection.prepare_cached(sql).map_err(failed)?;
     let mut rows = statement.query(values).map_err(failed)?;

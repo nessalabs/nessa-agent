@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{MAX_CURSORS, MAX_SOURCE_RESETS, SOURCE_RESET_BYTES};
-use nessa_local_database::rusqlite::{types::Type, StatementStatus};
+use nessa_data::local::rusqlite::{types::Type, StatementStatus};
 
 async fn captured_sender(f: &Fixture) -> Delivery {
     f.store.queue(f.record(1)).await.unwrap();

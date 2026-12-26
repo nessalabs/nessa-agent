@@ -46,7 +46,7 @@ nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-session-records = { path = "../nessa-session-records" }
 nessa-sync = { workspace = true }
-nessa-local-database = { path = "../nessa-local-database" }
+nessa-data = { path = "../nessa-data" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 regex = "1"
 # Blocking HTTP to a hosted gateway and its identity provider (`hosted::http`).

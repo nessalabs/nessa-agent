@@ -4,7 +4,7 @@ use crate::read_only_sync::application::{
     offline::{SavedReads, SavedTranscript},
     CacheError, CachedCatalogueEntry, CachedCataloguePage, CachedProgress,
 };
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::{
     catalogue::{CatalogueProgress, EntryKey, MAX_CATALOGUE_ENTRIES, MAX_CATALOGUE_PAYLOAD_BYTES},

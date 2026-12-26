@@ -135,7 +135,7 @@ pub(crate) fn reader(config: &Environment) -> Result<SecretReader, RunError> {
         .as_deref()
         .ok_or_else(|| failed("store")(&"no private directory is configured"))?;
     let wraps = key_wraps(config, auth)?;
-    let rows = nessa_sql::SqlReader::sqlite(&auth.join(SECRETS.file()), SQL_SCHEMA)
+    let rows = nessa_data::SqlReader::sqlite(&auth.join(SECRETS.file()), SQL_SCHEMA)
         .map_err(|error| failed("store")(&error))?;
     Ok(SecretReader::new(
         Arc::new(SqlSealedReads::new(rows)),

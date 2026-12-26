@@ -26,7 +26,7 @@ async fn tenancy(store: &CellStore) -> Result<Arc<dyn TenancyStore>, RunError> {
     match &store.tenancy {
         CellTenancy::File(file) => {
             let file = file.clone();
-            let opened = nessa_telemetry::blocking(move || nessa_sql::SqliteTenancy::open(&file))
+            let opened = nessa_telemetry::blocking(move || nessa_data::SqliteTenancy::open(&file))
                 .await
                 .map_err(|error| refused(&error))?
                 .map_err(|error| refused(&error))?;

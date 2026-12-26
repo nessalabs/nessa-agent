@@ -1424,9 +1424,9 @@ fn journal_rows(fixture: &SubscriptionFixture) -> i64 {
         ._directory
         .path()
         .join("conversations/metadata.sqlite3");
-    nessa_local_database::rusqlite::Connection::open_with_flags(
+    nessa_data::local::rusqlite::Connection::open_with_flags(
         path.with_extension("grants.sqlite3"),
-        nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        nessa_data::local::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .unwrap()
     .query_row("SELECT COUNT(*) FROM share_grant_changes", [], |row| {
@@ -1493,7 +1493,7 @@ async fn grant_gateway(
 }
 
 fn link_person(fixture: &SubscriptionFixture) {
-    let connection = nessa_local_database::rusqlite::Connection::open(grant_file(fixture)).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(grant_file(fixture)).unwrap();
     connection.busy_timeout(Duration::from_secs(5)).unwrap();
     connection
         .execute(

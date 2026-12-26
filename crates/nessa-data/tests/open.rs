@@ -1,4 +1,4 @@
-use nessa_local_database::{open, open_current, open_existing, OpenError, Schema, Upgrade};
+use nessa_data::local::{open, open_current, open_existing, OpenError, Schema, Upgrade};
 use std::path::PathBuf;
 
 const DEFINITION: &str = "CREATE TABLE parents (id TEXT PRIMARY KEY) STRICT;
@@ -305,8 +305,8 @@ fn the_file_is_created_private_before_sqlite_opens_it() {
     ));
 }
 
-fn rusqlite_connection(path: &std::path::Path) -> nessa_local_database::rusqlite::Connection {
-    nessa_local_database::rusqlite::Connection::open(path).unwrap()
+fn rusqlite_connection(path: &std::path::Path) -> nessa_data::local::rusqlite::Connection {
+    nessa_data::local::rusqlite::Connection::open(path).unwrap()
 }
 
 #[test]

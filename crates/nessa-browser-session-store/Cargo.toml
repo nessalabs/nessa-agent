@@ -16,7 +16,7 @@ test-support = ["dep:nessa-local-storage", "dep:tempfile"]
 nessa-auth = { path = "../nessa-auth" }
 nessa-browser-sessions = { path = "../nessa-browser-sessions" }
 nessa-local-storage = { path = "../nessa-local-storage", optional = true }
-nessa-sql = { path = "../nessa-sql" }
+nessa-data = { path = "../nessa-data" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -25,6 +25,7 @@ tokio = { version = "1", features = ["sync"] }
 tracing = "0.1"
 
 [dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-browser-session-store = { path = ".", features = ["test-support"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 

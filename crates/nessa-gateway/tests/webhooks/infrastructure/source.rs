@@ -111,7 +111,7 @@ pub(super) async fn physical(f: &Fixture) -> Arc<RecordStorage> {
     storage
 }
 fn saved(path: &Path) -> Vec<(String, i64)> {
-    let c = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+    let c = nessa_data::local::rusqlite::Connection::open(path).unwrap();
     ["cursors", "deliveries", "audit"]
         .into_iter()
         .map(|table| {

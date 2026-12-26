@@ -13,7 +13,7 @@ use super::super::super::{capacity, codec, intents, journal, restoration, source
 use super::Fixture;
 use crate::application::{DeliveryCause, Outbox, PENDING_LIMIT, RETAINED_LIMIT};
 use crate::domain::{Delivery, Observation};
-use nessa_local_database::rusqlite::{params, Transaction};
+use nessa_data::local::rusqlite::{params, Transaction};
 use nessa_local_storage::OpenMode;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;

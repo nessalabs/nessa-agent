@@ -7,7 +7,7 @@ use crate::application::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{params, Connection},
     OpenError, Schema,
 };
@@ -27,7 +27,7 @@ impl LocalThreadReports {
     /// Open the database at `path`, in a private directory owned by this OS
     /// user, creating it when absent.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let connection = nessa_local_database::open(path, &Schema::new(DEFINITION)?)?;
+        let connection = nessa_data::local::open(path, &Schema::new(DEFINITION)?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -49,7 +49,7 @@ impl LocalThreadReports {
     }
 }
 
-fn failed(error: nessa_local_database::rusqlite::Error) -> ConversationError {
+fn failed(error: nessa_data::local::rusqlite::Error) -> ConversationError {
     tracing::warn!(%error, "the thread report store did not answer");
     ConversationError::Metadata
 }

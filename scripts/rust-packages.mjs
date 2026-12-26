@@ -66,9 +66,9 @@ export const NOT_SHARED = Object.freeze({
     "local-auth.yml",
     "Once on Linux, in a step of its own.",
   ),
-  "nessa-local-database": elsewhere(
+  "nessa-data": elsewhere(
     "local-auth.yml",
-    "Answers differ on each system, so its own step runs before the shared ones.",
+    "Answers differ on each system, so its own step runs before the shared ones. Its eval features would unify into every shared crate.",
   ),
   "nessa-browser-session-store": elsewhere(
     "store-contract.yml",
@@ -89,10 +89,6 @@ export const NOT_SHARED = Object.freeze({
   "nessa-secrets": elsewhere(
     "local-auth.yml",
     "On Linux only: here, and with Postgres in store-contract.yml.",
-  ),
-  "nessa-sql": elsewhere(
-    "local-auth.yml",
-    "Its tests need eval features that would unify into every shared crate.",
   ),
   "nessa-apps-core": onLinux,
   "nessa-browser-contracts": onLinux,

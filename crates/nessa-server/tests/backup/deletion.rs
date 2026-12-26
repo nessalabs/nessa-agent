@@ -280,8 +280,7 @@ async fn a_damaged_fence_row_leaves_the_stored_revoke() {
     assert!(before.contains("kept-party"));
     assert!(before.contains("damaged-party"));
 
-    let connection =
-        nessa_local_database::rusqlite::Connection::open(namespace_grants(root)).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(namespace_grants(root)).unwrap();
     let changed = connection
         .execute(
             "UPDATE share_grant_changes

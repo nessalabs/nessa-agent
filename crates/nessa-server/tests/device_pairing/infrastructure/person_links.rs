@@ -18,7 +18,7 @@ use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore,
 };
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_server::conversation::domain::Creation;
 use nessa_server::{
@@ -850,7 +850,7 @@ async fn attribution_requires_the_exact_granted_credential_and_organization() {
         connection.execute("DELETE FROM person_links", []).unwrap();
         connection.execute(
             "INSERT INTO person_links (organization_id,gateway_principal,person_principal,credential_id,invitation) VALUES (?1,?2,'person',?3,'synthetic-invitation')",
-            nessa_local_database::rusqlite::params![org, before.principal_id.as_str(), credential],
+            nessa_data::local::rusqlite::params![org, before.principal_id.as_str(), credential],
         ).unwrap();
         let held = metadata
             .held_grant(conversation.id(), receiver)

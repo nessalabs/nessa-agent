@@ -15,7 +15,7 @@ nessa-account-key-core = { path = "../nessa-account-key-core" }
 nessa-cloud-client = { path = "../nessa-cloud-client" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
-nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-data = { path = "../nessa-data", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }

@@ -91,7 +91,7 @@ test("each owned crate maps to the package script CI already runs for it", () =>
   ])
   assert.deepEqual(plan(["crates/nessa-mcp/src/lib.rs"]).commands, ["mcp:check"])
   assert.deepEqual(plan(["crates/nessa-images/src/lib.rs"]).commands, ["images:check"])
-  assert.deepEqual(plan(["crates/nessa-local-database/src/lib.rs"]).commands, [
+  assert.deepEqual(plan(["crates/nessa-data/src/local/mod.rs"]).commands, [
     "database:check",
   ])
   assert.deepEqual(plan(["scripts/agents/record-mcp-clients.mjs"]).commands, [

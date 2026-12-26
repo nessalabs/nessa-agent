@@ -33,7 +33,7 @@ use nessa_auth::{
     domain::{GroupRefusal, Owner},
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sql::{params, SqlError, SqlStore, Tx};
+use nessa_data::{params, SqlError, SqlStore, Tx};
 use rows::{Head, Kept};
 use std::{
     collections::{HashMap, HashSet},

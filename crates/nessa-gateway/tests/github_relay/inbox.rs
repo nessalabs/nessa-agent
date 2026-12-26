@@ -55,8 +55,8 @@ impl crate::github_relay::application::LiveSelectionAdmission for TestSelection 
 }
 struct TestKey;
 impl crate::github_relay::application::InboxKeySource for TestKey {
-    fn load(&self) -> Result<Arc<nessa_local_database::DatabaseKey>, Failure> {
-        Ok(Arc::new(nessa_local_database::DatabaseKey::new([11; 32])))
+    fn load(&self) -> Result<Arc<nessa_data::local::DatabaseKey>, Failure> {
+        Ok(Arc::new(nessa_data::local::DatabaseKey::new([11; 32])))
     }
 }
 fn store(directory: &tempfile::TempDir) -> SqliteRelayStore {
@@ -145,14 +145,14 @@ async fn gap_is_durable_and_requires_explicit_owner_acknowledgement() {
     assert_eq!(store.cursor(&binding).await, Err(Failure::Gap(10)));
     store.bind(&binding, true).await.unwrap();
     assert_eq!(store.cursor(&binding).await.unwrap(), 10);
-    let schema = nessa_local_database::Schema::new(include_str!(
+    let schema = nessa_data::local::Schema::new(include_str!(
         "../../src/github_relay/infrastructure/schema.sql"
     ))
     .unwrap();
-    let db = nessa_local_database::open_encrypted(
+    let db = nessa_data::local::open_encrypted(
         &directory.path().join("private/inbox.sqlite"),
         &schema,
-        &nessa_local_database::DatabaseKey::new([11; 32]),
+        &nessa_data::local::DatabaseKey::new([11; 32]),
     )
     .unwrap();
     let evidence:(String,String,i64,i64)=db.query_row("SELECT cause,initiator,before_cursor,after_cursor FROM audit WHERE cause='gap_accepted'",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).unwrap();
@@ -180,14 +180,14 @@ async fn retention_records_delivery_identity_and_system_cause_with_cursor_unchan
     store.commit(&binding, 1, &page("11", 2)).await.unwrap();
     assert_eq!(store.events(&binding).await.unwrap().len(), 1);
     assert_eq!(store.cursor(&binding).await.unwrap(), 2);
-    let schema = nessa_local_database::Schema::new(include_str!(
+    let schema = nessa_data::local::Schema::new(include_str!(
         "../../src/github_relay/infrastructure/schema.sql"
     ))
     .unwrap();
-    let db = nessa_local_database::open_encrypted(
+    let db = nessa_data::local::open_encrypted(
         &directory.path().join("private/inbox.sqlite"),
         &schema,
-        &nessa_local_database::DatabaseKey::new([11; 32]),
+        &nessa_data::local::DatabaseKey::new([11; 32]),
     )
     .unwrap();
     let identity:String=db.query_row("SELECT delivery_id FROM audit WHERE cause='retention_expired' AND initiator='system:local-relay'",[],|r|r.get(0)).unwrap();
@@ -261,14 +261,14 @@ async fn a_real_sqlite_write_failure_rolls_back_the_whole_page() {
     let store = store(&directory);
     let binding = binding("11");
     store.bind(&binding, false).await.unwrap();
-    let schema = nessa_local_database::Schema::new(include_str!(
+    let schema = nessa_data::local::Schema::new(include_str!(
         "../../src/github_relay/infrastructure/schema.sql"
     ))
     .unwrap();
-    let db = nessa_local_database::open_encrypted(
+    let db = nessa_data::local::open_encrypted(
         &directory.path().join("private/inbox.sqlite"),
         &schema,
-        &nessa_local_database::DatabaseKey::new([11; 32]),
+        &nessa_data::local::DatabaseKey::new([11; 32]),
     )
     .unwrap();
     db.execute_batch("CREATE TRIGGER disk_failure BEFORE INSERT ON events WHEN NEW.sequence=2 BEGIN SELECT RAISE(ABORT,'injected write failure'); END;").unwrap();
@@ -496,14 +496,14 @@ async fn a_full_inbox_expiry_keeps_each_deletion_identity_in_the_bounded_audit()
     let store = store(&directory);
     let binding = binding("11");
     store.bind(&binding, false).await.unwrap();
-    let schema = nessa_local_database::Schema::new(include_str!(
+    let schema = nessa_data::local::Schema::new(include_str!(
         "../../src/github_relay/infrastructure/schema.sql"
     ))
     .unwrap();
-    let db = nessa_local_database::open_encrypted(
+    let db = nessa_data::local::open_encrypted(
         &directory.path().join("private/inbox.sqlite"),
         &schema,
-        &nessa_local_database::DatabaseKey::new([11; 32]),
+        &nessa_data::local::DatabaseKey::new([11; 32]),
     )
     .unwrap();
     db.execute("WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n < ?) INSERT INTO events(user_id,repository_id,sequence,delivery_id,event,payload,received_at,stored_at) SELECT '11','42',n,printf('%08x-0000-4000-8000-000000000000',n),'issues','{}','2026-01-01T00:00:00Z',0 FROM numbers",[crate::github_relay::domain::contract::STORED_EVENTS]).unwrap();
@@ -518,10 +518,10 @@ async fn a_full_inbox_expiry_keeps_each_deletion_identity_in_the_bounded_audit()
         .commit(&binding, count, &page("11", count + 1))
         .await
         .unwrap();
-    let db = nessa_local_database::open_encrypted(
+    let db = nessa_data::local::open_encrypted(
         &directory.path().join("private/inbox.sqlite"),
         &schema,
-        &nessa_local_database::DatabaseKey::new([11; 32]),
+        &nessa_data::local::DatabaseKey::new([11; 32]),
     )
     .unwrap();
     let evidence: i64 = db
@@ -633,13 +633,13 @@ async fn opt_in_survives_restart_without_resetting_the_cursor_and_disable_fences
         store.commit(&first, 0, &first_page).await,
         Err(Failure::CursorChanged)
     );
-    let db = nessa_local_database::open_encrypted(
+    let db = nessa_data::local::open_encrypted(
         &directory.path().join("private/inbox.sqlite"),
-        &nessa_local_database::Schema::new(include_str!(
+        &nessa_data::local::Schema::new(include_str!(
             "../../src/github_relay/infrastructure/schema.sql"
         ))
         .unwrap(),
-        &nessa_local_database::DatabaseKey::new([11; 32]),
+        &nessa_data::local::DatabaseKey::new([11; 32]),
     )
     .unwrap();
     let (cause, initiator): (String, String) = db
@@ -717,13 +717,13 @@ async fn cleanup_audit_failure_refuses_disable_and_preserves_selection() {
     live.set(1, true, "owner", false).await.unwrap();
     let binding = store.bindings().await.unwrap().remove(0);
     store.commit(&binding, 0, &page("11", 1)).await.unwrap();
-    let db = nessa_local_database::open_encrypted(
+    let db = nessa_data::local::open_encrypted(
         &directory.path().join("private/inbox.sqlite"),
-        &nessa_local_database::Schema::new(include_str!(
+        &nessa_data::local::Schema::new(include_str!(
             "../../src/github_relay/infrastructure/schema.sql"
         ))
         .unwrap(),
-        &nessa_local_database::DatabaseKey::new([11; 32]),
+        &nessa_data::local::DatabaseKey::new([11; 32]),
     )
     .unwrap();
     db.execute_batch("CREATE TRIGGER refuse_cleanup BEFORE INSERT ON binding_audit WHEN NEW.cause='live_events_disabled' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;").unwrap();
@@ -931,7 +931,7 @@ struct PausedSelectionKey {
     release: (std::sync::Mutex<bool>, std::sync::Condvar),
 }
 impl crate::github_relay::application::InboxKeySource for PausedSelectionKey {
-    fn load(&self) -> Result<Arc<nessa_local_database::DatabaseKey>, Failure> {
+    fn load(&self) -> Result<Arc<nessa_data::local::DatabaseKey>, Failure> {
         if self.pause.swap(false, Ordering::SeqCst) {
             self.entered.notify_one();
             let (released, wake) = &self.release;
@@ -940,7 +940,7 @@ impl crate::github_relay::application::InboxKeySource for PausedSelectionKey {
                 ready = wake.wait(ready).unwrap();
             }
         }
-        Ok(Arc::new(nessa_local_database::DatabaseKey::new([11; 32])))
+        Ok(Arc::new(nessa_data::local::DatabaseKey::new([11; 32])))
     }
 }
 
@@ -991,13 +991,13 @@ async fn an_in_flight_old_unlock_cannot_remove_a_new_live_selection() {
     wake.notify_one();
     assert_eq!(old_disable.await.unwrap(), Err(Failure::VaultLocked));
     assert_eq!(store.bindings().await.unwrap(), vec![new]);
-    let db = nessa_local_database::open_encrypted(
+    let db = nessa_data::local::open_encrypted(
         &directory.path().join("private/inbox.sqlite"),
-        &nessa_local_database::Schema::new(include_str!(
+        &nessa_data::local::Schema::new(include_str!(
             "../../src/github_relay/infrastructure/schema.sql"
         ))
         .unwrap(),
-        &nessa_local_database::DatabaseKey::new([11; 32]),
+        &nessa_data::local::DatabaseKey::new([11; 32]),
     )
     .unwrap();
     let stale_deletions: i64 = db
@@ -1010,21 +1010,21 @@ async fn an_in_flight_old_unlock_cannot_remove_a_new_live_selection() {
     assert_eq!(stale_deletions, 0);
 }
 
-fn inbox_db(directory: &tempfile::TempDir) -> nessa_local_database::rusqlite::Connection {
-    nessa_local_database::open_encrypted(
+fn inbox_db(directory: &tempfile::TempDir) -> nessa_data::local::rusqlite::Connection {
+    nessa_data::local::open_encrypted(
         &directory.path().join("private/inbox.sqlite"),
-        &nessa_local_database::Schema::new(include_str!(
+        &nessa_data::local::Schema::new(include_str!(
             "../../src/github_relay/infrastructure/schema.sql"
         ))
         .unwrap(),
-        &nessa_local_database::DatabaseKey::new([11; 32]),
+        &nessa_data::local::DatabaseKey::new([11; 32]),
     )
     .unwrap()
 }
 fn audit_cap() -> i64 {
     crate::github_relay::domain::contract::AUDIT_ROWS
 }
-fn fill_store_to_cap(db: &nessa_local_database::rusqlite::Connection, table: &str, columns: &str) {
+fn fill_store_to_cap(db: &nessa_data::local::rusqlite::Connection, table: &str, columns: &str) {
     let existing: i64 = db
         .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
             row.get(0)
@@ -1063,7 +1063,7 @@ fn audit_rows(directory: &tempfile::TempDir, cause: &str, after_cursor: i64) -> 
     inbox_db(directory)
         .query_row(
             "SELECT COUNT(*) FROM audit WHERE cause=? AND after_cursor=?",
-            nessa_local_database::rusqlite::params![cause, after_cursor],
+            nessa_data::local::rusqlite::params![cause, after_cursor],
             |row| row.get(0),
         )
         .unwrap()

@@ -17,7 +17,7 @@ use crate::application::background_tasks::{
 };
 use crate::domain::{BackgroundTaskId, TaskInitiator};
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{params, Connection, OptionalExtension},
     OpenError, Schema,
 };
@@ -31,8 +31,7 @@ pub struct LocalBackgroundTasks {
 }
 impl LocalBackgroundTasks {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let connection =
-            nessa_local_database::open(path, &Schema::new(include_str!("schema.sql"))?)?;
+        let connection = nessa_data::local::open(path, &Schema::new(include_str!("schema.sql"))?)?;
         // Validate all current rows once before indexed recovery can omit a
         // corrupted retained flag. Stream history rather than collecting it.
         {
@@ -65,7 +64,7 @@ impl LocalBackgroundTasks {
         })
     }
 }
-fn failed(error: nessa_local_database::rusqlite::Error) -> BackgroundTaskError {
+fn failed(error: nessa_data::local::rusqlite::Error) -> BackgroundTaskError {
     tracing::warn!(%error, "background task store failed");
     BackgroundTaskError::Storage
 }

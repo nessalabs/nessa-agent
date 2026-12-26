@@ -11,7 +11,7 @@ use crate::{
     domain::{Delivery, Phase},
 };
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     params, Connection, Error, ErrorCode, OptionalExtension, Transaction,
 };
 use nessa_sync::replication::domain::Scope;

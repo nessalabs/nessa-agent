@@ -1,7 +1,7 @@
 //! Production composition keeps attribution independent of listener/data presence.
 use super::*;
 use nessa_auth::domain::pairing::ConsentClass;
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 
 fn namespace(gateway: &Gateway) -> PathBuf {
     gateway.root.path().join("data/ci")
@@ -62,11 +62,11 @@ async fn an_agentless_gateway_refuses_foreign_grants_before_creating_conversatio
     let mut gateway = Gateway::new(false);
     let path = grants(&gateway);
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
-    let schema = nessa_local_database::Schema::new(
+    let schema = nessa_data::local::Schema::new(
         "CREATE TABLE preserved (value TEXT);\nPRAGMA user_version = 99;",
     )
     .unwrap();
-    let connection = nessa_local_database::open(&path, &schema).unwrap();
+    let connection = nessa_data::local::open(&path, &schema).unwrap();
     connection
         .execute("INSERT INTO preserved VALUES ('keep')", [])
         .unwrap();

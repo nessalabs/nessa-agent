@@ -8,6 +8,7 @@ use nessa_builders::{
     infrastructure::{DurableBuildersAudit, SqlReleaseRecords, UnixMilliseconds, WirePages},
 };
 use nessa_conversation::application::ConversationService;
+use nessa_data::SqlStore;
 use nessa_gateway_cloud::nessa_cloud::{
     builders::{ArtifactShelf, BuildersGate, PageKeysNotReady, PublishedReleases},
     publish::{
@@ -21,7 +22,6 @@ use nessa_publish::{
     infrastructure::SqliteLedger,
 };
 use nessa_sdk::sessions::PublishedFile;
-use nessa_sql::SqlStore;
 use url::Url;
 
 use super::local_auth::SystemClock;

@@ -216,7 +216,7 @@ fn command_rows(root: &Path) -> i64 {
     if !path.exists() {
         return 0;
     }
-    let db = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+    let db = nessa_data::local::rusqlite::Connection::open(path).unwrap();
     db.busy_timeout(Duration::from_secs(5)).unwrap();
     db.query_row(
         "SELECT COUNT(*) FROM event_records WHERE schema_id = 'nessa.command'",

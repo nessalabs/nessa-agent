@@ -10,7 +10,7 @@ use nessa_auth::{
     },
     domain::pairing::{PairingRecord, PersonLinkCause, PersonLinkChange, PersonLinkInitiator},
 };
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::sync::{Arc, Mutex, Weak};
 
 /// The grant-file attribution effect owner bound once by composition.
@@ -26,7 +26,7 @@ impl LocalPersonLinks {
         path: &std::path::Path,
         source: Arc<dyn PairingLinkSource>,
         clock: Arc<dyn Clock>,
-    ) -> Result<Arc<Self>, nessa_local_database::OpenError> {
+    ) -> Result<Arc<Self>, nessa_data::local::OpenError> {
         let connection = super::grant_database::open(path)?;
         Ok(Arc::new(Self {
             connection: Arc::new(Mutex::new(connection)),
@@ -76,7 +76,7 @@ impl LocalConversationStore {
         Ok(links)
     }
 }
-fn unavailable(_: nessa_local_database::rusqlite::Error) -> PersonLinkError {
+fn unavailable(_: nessa_data::local::rusqlite::Error) -> PersonLinkError {
     PersonLinkError::Unavailable
 }
 

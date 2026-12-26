@@ -16,7 +16,7 @@ use nessa_agent_ports::agent_execution::sessions::{
 use nessa_contract_sessions::shapes::RecordReadErrorCode;
 use nessa_contract_sessions::shapes::{SessionsGetRecordsHeadResult, SessionsListRecordsResult};
 use nessa_conversation_stores::infrastructure::{LocalConversationStore, NessaRecordReadSource};
-use nessa_local_database::rusqlite::{params, Connection};
+use nessa_data::local::rusqlite::{params, Connection};
 use nessa_product_codecs::record_read::decode_page_request;
 use nessa_protocol::product::passive_read::{decode_scope, wire_scope};
 use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;

@@ -2371,10 +2371,10 @@ impl ExportClock for AuditReadClock {
 
 fn deleted_conversations(namespace: &Path) -> HashSet<String> {
     let path = namespace.join("conversations").join("metadata.sqlite3");
-    let Ok(connection) = nessa_local_database::rusqlite::Connection::open_with_flags(
+    let Ok(connection) = nessa_data::local::rusqlite::Connection::open_with_flags(
         &path,
-        nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
-            | nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        nessa_data::local::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+            | nessa_data::local::rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     ) else {
         return HashSet::new();
     };

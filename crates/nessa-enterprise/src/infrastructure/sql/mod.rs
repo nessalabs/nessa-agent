@@ -15,7 +15,7 @@ use crate::domain::{
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::OrganizationId;
-use nessa_sql::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
+use nessa_data::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
 use std::sync::Arc;
 
 pub const SCHEMA: SqlSchema = SqlSchema {
@@ -79,6 +79,7 @@ CREATE INDEX enterprise_audit_by_enterprise ON enterprise_audit(enterprise, entr
 CREATE TABLE authority_audit(
     entry bigint PRIMARY KEY CHECK(entry > 0),
     body bytea NOT NULL);",
+    steps: &[],
 };
 
 #[derive(Clone)]
@@ -103,7 +104,7 @@ fn encode_checked(record: &EnterpriseRecord) -> Result<Vec<u8>, SqlError> {
     Ok(body)
 }
 
-fn decoded(rows: &[nessa_sql::Row]) -> Result<Vec<EnterpriseRecord>, SqlError> {
+fn decoded(rows: &[nessa_data::Row]) -> Result<Vec<EnterpriseRecord>, SqlError> {
     rows.iter()
         .map(|row| decode_record(&row.get::<Vec<u8>>(0)?).map_err(corrupt))
         .collect()
@@ -557,7 +558,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("enterprise").join("authority.sqlite");
         nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
-        let store = SqlStore::sqlite(&path, SCHEMA, nessa_sql::Epoch::FIRST).unwrap();
+        let store = SqlStore::sqlite(&path, SCHEMA, nessa_data::Epoch::FIRST).unwrap();
         let record = solo();
         let founded = store
             .write(|tx| {

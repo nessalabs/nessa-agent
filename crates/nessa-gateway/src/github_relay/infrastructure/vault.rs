@@ -2,7 +2,7 @@ use crate::github_relay::{
     application::{InboxKeySource, LiveSelectionAdmission},
     domain::Failure,
 };
-use nessa_local_database::DatabaseKey;
+use nessa_data::local::DatabaseKey;
 use nessa_vault::application::SecretStore;
 use std::{io::Read, path::PathBuf, sync::Arc};
 
@@ -123,11 +123,11 @@ mod tests {
                 let path = path.clone();
                 std::thread::spawn(move || {
                     let key = key.load().unwrap();
-                    let schema = nessa_local_database::Schema::new(
+                    let schema = nessa_data::local::Schema::new(
                         "CREATE TABLE x(value TEXT);\nPRAGMA user_version = 1;",
                     )
                     .unwrap();
-                    nessa_local_database::open_encrypted(&path, &schema, &key).unwrap();
+                    nessa_data::local::open_encrypted(&path, &schema, &key).unwrap();
                 })
             })
             .collect();

@@ -17,9 +17,9 @@ async fn mounted(state: ProductRouteState) -> (SocketAddr, JoinHandle<()>) {
 }
 pub(super) fn receiver_effects(namespace: &Namespace) -> i64 {
     let path = crate::composition::local_auth::receiver_journal(&namespace.root());
-    let connection = nessa_local_database::rusqlite::Connection::open_with_flags(
+    let connection = nessa_data::local::rusqlite::Connection::open_with_flags(
         path,
-        nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        nessa_data::local::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .unwrap();
     connection

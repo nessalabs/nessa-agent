@@ -40,15 +40,15 @@ impl Scheduler for NamedJobs {
 
 #[derive(Clone)]
 pub(crate) struct OpenedStore {
-    pub(crate) store: nessa_sql::SqlStore,
+    pub(crate) store: nessa_data::SqlStore,
     pub(crate) place: std::path::PathBuf,
 }
 
 pub(crate) struct SqlStoreSpec {
     pub(crate) name: &'static str,
     file: &'static str,
-    schema: nessa_sql::SqlSchema,
-    opening: fn(&Path, nessa_sql::SqlError) -> RunError,
+    schema: nessa_data::SqlSchema,
+    opening: fn(&Path, nessa_data::SqlError) -> RunError,
 }
 
 pub(crate) const BROWSER_SESSIONS: SqlStoreSpec = SqlStoreSpec {
@@ -72,12 +72,16 @@ pub(crate) const TEAM_PROFILES: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::TeamProfiles, path, error),
 };
 
-fn opening_sql(dataset: crate::core::Dataset, path: &Path, error: nessa_sql::SqlError) -> RunError {
+fn opening_sql(
+    dataset: crate::core::Dataset,
+    path: &Path,
+    error: nessa_data::SqlError,
+) -> RunError {
     match error {
-        nessa_sql::SqlError::Open(error) => RunError::opening(dataset, path, error),
-        nessa_sql::SqlError::SchemaMismatch { .. } | nessa_sql::SqlError::Conversion(_) => {
-            RunError::dataset_refused(dataset, path, error)
-        }
+        nessa_data::SqlError::Open(error) => RunError::opening(dataset, path, error),
+        nessa_data::SqlError::SchemaMismatch { .. }
+        | nessa_data::SqlError::Upgrade { .. }
+        | nessa_data::SqlError::Conversion(_) => RunError::dataset_refused(dataset, path, error),
         other => RunError::Authentication(format!("{dataset} at {}: {other}", path.display())),
     }
 }
@@ -194,7 +198,7 @@ pub(crate) fn administration(
         .map(|spec| {
             let schema = nessa_postgres::DeploymentSchemas::store(&shared.deployment, spec.name)
                 .map_err(|error| refused(&error))?;
-            nessa_sql::postgres_layout(schema, spec.schema).map_err(|error| refused(&error))
+            nessa_data::postgres_layout(schema, spec.schema).map_err(|error| refused(&error))
         })
         .collect::<Result<Vec<_>, _>>()?;
     nessa_postgres::PostgresAdministration::new(pool, shared.deployment.clone(), stores)
@@ -431,7 +435,7 @@ fn local_sql_floor(auth: Option<&Path>) -> Result<u64, RunError> {
     };
     SQL_STORES.iter().try_fold(0, |floor, spec| {
         let path = auth.join(spec.file);
-        nessa_sql::SqlStore::sqlite_fence(&path)
+        nessa_data::SqlStore::sqlite_fence(&path)
             .map(|fence| floor.max(fence))
             .map_err(|error| (spec.opening)(&path, error))
     })
@@ -572,7 +576,7 @@ impl Leader {
         let local = auth.join(spec.file);
         let (place, store) = match &self.records {
             Records::Local => {
-                let store = nessa_sql::SqlStore::sqlite(&local, spec.schema, self.epoch());
+                let store = nessa_data::SqlStore::sqlite(&local, spec.schema, self.epoch());
                 (local, store)
             }
             Records::Shared {
@@ -583,13 +587,13 @@ impl Leader {
                 let schema = nessa_postgres::DeploymentSchemas::store(deployment, spec.name)
                     .map_err(|error| (spec.opening)(&local, error.into()))?;
                 let place = std::path::PathBuf::from(format!("postgres:{schema}"));
-                let target = nessa_sql::PostgresTarget {
+                let target = nessa_data::PostgresTarget {
                     database: database.clone(),
                     schema,
                 };
                 (
                     place,
-                    nessa_sql::SqlStore::postgres(&target, spec.schema, self.epoch()),
+                    nessa_data::SqlStore::postgres(&target, spec.schema, self.epoch()),
                 )
             }
         };
@@ -804,7 +808,7 @@ mod tests {
         nessa_local_storage::create_directory(&namespace).unwrap();
         nessa_local_storage::create_directory(&auth).unwrap();
         drop(
-            nessa_sql::SqlStore::sqlite(
+            nessa_data::SqlStore::sqlite(
                 &auth.join(BROWSER_SESSIONS.file),
                 BROWSER_SESSIONS.schema,
                 Epoch::new(7).unwrap(),
@@ -812,7 +816,7 @@ mod tests {
             .unwrap(),
         );
         drop(
-            nessa_sql::SqlStore::sqlite(
+            nessa_data::SqlStore::sqlite(
                 &auth.join(SANDBOXES.file),
                 SANDBOXES.schema,
                 Epoch::new(9).unwrap(),
@@ -874,7 +878,7 @@ mod tests {
         let namespace = directory.path().join("namespace");
         let conversations = super::super::local_auth::conversation_root(&namespace);
         std::fs::create_dir_all(local_records(&namespace)).unwrap();
-        nessa_local_database::rusqlite::Connection::open(
+        nessa_data::local::rusqlite::Connection::open(
             conversations.join(nessa_conversation_stores::infrastructure::METADATA_FILE),
         )
         .unwrap()

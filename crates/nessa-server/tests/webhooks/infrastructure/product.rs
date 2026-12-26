@@ -35,7 +35,7 @@ use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, CedarOwnerPhonePolicyEvaluator, GrantWritePause,
     LocalConversationStore,
 };
-use nessa_local_database::rusqlite::{Connection, OpenFlags};
+use nessa_data::local::rusqlite::{Connection, OpenFlags};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::{
     domain::{ConversationApprovalMode, ConversationModelId},

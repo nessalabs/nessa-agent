@@ -25,7 +25,7 @@ nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-enterprise-core = { path = "../nessa-enterprise-core" }
 nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-secrets = { path = "../nessa-secrets" }
-nessa-sql = { path = "../nessa-sql" }
+nessa-data = { path = "../nessa-data" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -40,6 +40,7 @@ uuid = { version = "1", features = ["v4"] }
 x509-parser = "0.18"
 
 [dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 hyper = { version = "1", features = ["server", "http1"] }
 nessa-auth = { path = "../nessa-auth", features = ["contract-tests"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }

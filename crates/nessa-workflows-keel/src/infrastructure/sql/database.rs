@@ -4,7 +4,7 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use nessa_local_database::{
+use nessa_data::local::{
     open,
     rusqlite::{Connection, Transaction, TransactionBehavior},
     OpenError, Schema,

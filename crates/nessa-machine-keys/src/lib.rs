@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use nessa_sql::{params, SqlError, SqlSchema, SqlStore, ToSql, Tx};
+use nessa_data::{params, SqlError, SqlSchema, SqlStore, ToSql, Tx};
 use workspace_sdk::{
     domain::machines::{MachineError, MachineKey},
     ports::IRetiredKeys,
@@ -17,6 +17,7 @@ CREATE TABLE retired_machine_keys(
     machine_key TEXT PRIMARY KEY) WITHOUT ROWID;",
     postgres: "CREATE TABLE retired_machine_keys(
     machine_key text PRIMARY KEY);",
+    steps: &[],
 };
 
 const ASKED_AT_ONCE: usize = 500;

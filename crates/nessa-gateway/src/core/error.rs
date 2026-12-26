@@ -14,8 +14,8 @@ use crate::env::EnvironmentError;
 use nessa_auth::adapters::local::LocalStoreError;
 use nessa_auth::application::credential_registry::CredentialRegistryAuditError;
 use nessa_auth::application::pairing::PrivateStateError;
+use nessa_data::local::{rusqlite, OpenError};
 use nessa_device_pairing::infrastructure::{GatewayIdentityError, PairingRuntimeError};
-use nessa_local_database::{rusqlite, OpenError};
 use std::fmt;
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
@@ -229,6 +229,7 @@ impl RunError {
             | OpenError::File(_)
             | OpenError::ConfigurationAfterCommit { .. }
             | OpenError::Database(_)
+            | OpenError::Refused
             | OpenError::UnversionedSchema => {
                 Self::Agent(format!("{dataset} at {}: {cause}", path.display()))
             }
@@ -556,7 +557,7 @@ mod tests {
                     nessa_local_storage::open(path, nessa_local_storage::OpenMode::CreateNew)
                         .unwrap(),
                 );
-                let connection = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+                let connection = nessa_data::local::rusqlite::Connection::open(path).unwrap();
                 connection.execute_batch(definition).unwrap();
             });
             assert_refused_for_good(&error);

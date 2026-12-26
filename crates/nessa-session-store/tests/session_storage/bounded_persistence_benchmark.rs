@@ -7,7 +7,7 @@ use nessa_agent_domain::agent_execution::{
     },
 };
 use nessa_agent_ports::agent_execution::subagents::OwnershipStore;
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use nessa_session_store::SqliteOwnershipStore;
 use std::{io::Write, sync::Arc, time::Instant};
 

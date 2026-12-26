@@ -3,7 +3,7 @@
 
 use super::records::ReadOnlyCache;
 use crate::read_only_sync::application::CacheError;
-use nessa_local_database::rusqlite::params;
+use nessa_data::local::rusqlite::params;
 
 impl ReadOnlyCache {
     pub(crate) fn grant_place(&self, receiver: &str) -> Result<Option<String>, CacheError> {
@@ -160,7 +160,7 @@ impl ReadOnlyCache {
     }
 }
 
-use nessa_local_database::rusqlite::{OptionalExtension, Transaction};
+use nessa_data::local::rusqlite::{OptionalExtension, Transaction};
 
 /// Last record that still grants each conversation. An earlier tombstone does
 /// not survive a later grant in the same frame.

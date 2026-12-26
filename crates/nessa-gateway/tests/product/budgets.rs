@@ -64,7 +64,7 @@ const CONVERSATION: &str = "0b7e2c4a-5d3f-4e21-9a8b-6c1d2e3f4a5b";
 pub(crate) fn ledger(directory: &tempfile::TempDir) -> Ledger {
     let path = directory.path().join("egress").join("ledger.sqlite");
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
-    let ledger = Ledger::over(nessa_sql::SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST).unwrap());
+    let ledger = Ledger::over(nessa_data::SqlStore::sqlite(&path, SCHEMA, Epoch::FIRST).unwrap());
     ledger.set_store_clock(Some(NOW));
     ledger
 }

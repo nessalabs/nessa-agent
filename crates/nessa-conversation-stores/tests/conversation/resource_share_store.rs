@@ -12,7 +12,7 @@ use crate::infrastructure::LocalShareRows;
 use nessa_auth::application::group_admin::GroupResources;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRows, SharedKind, SharedResource};
 use nessa_auth::domain::{GroupId, GroupRefusal, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use std::path::PathBuf;
 
 struct Opened {

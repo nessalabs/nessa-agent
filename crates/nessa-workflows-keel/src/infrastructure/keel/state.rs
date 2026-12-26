@@ -8,7 +8,7 @@ use keel_rt::{
     ClaimError, Execution, ExecutionId, ExecutionSnapshot, InitializeError, LeaseEpoch, OwnerId,
     StateStore, StoreError, Timestamp, WorkflowDefinition, DEFAULT_LEASE_TTL,
 };
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension};
 
 use crate::infrastructure::sql::{signed, unavailable, unsigned, WorkflowDatabase};
 use nessa_workflows::{application::StoreProblem, domain::RunId};
@@ -96,7 +96,7 @@ impl KeelState {
 
     pub async fn tried(&self, run: &RunId, tries: u32) -> Result<(), StoreProblem> {
         let run = run.clone();
-        let write = move |connection: &nessa_local_database::rusqlite::Transaction<'_>| {
+        let write = move |connection: &nessa_data::local::rusqlite::Transaction<'_>| {
             let changed = connection.execute(
                 "UPDATE engine_runs SET tries = ?2 WHERE run = ?1",
                 params![run.as_str(), tries],

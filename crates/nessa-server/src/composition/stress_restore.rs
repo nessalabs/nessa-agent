@@ -9,8 +9,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use nessa_local_database::rusqlite::{params, Connection};
-use nessa_local_database::Schema;
+use nessa_data::local::rusqlite::{params, Connection};
+use nessa_data::local::Schema;
 use nessa_local_storage::{create_directory, open, OpenMode};
 use nessa_sdk::executions::{ExecutionId, ExecutionOutcome, Initiation, SubmissionMode};
 use nessa_sdk::prompts::{PromptText, UserMessage};
@@ -160,13 +160,12 @@ fn write_metadata(
         "../../../nessa-conversation-stores/src/infrastructure/schema.sql"
     ))
     .map_err(|error| error.to_string())?;
-    let connection =
-        nessa_local_database::open(path, &schema).map_err(|error| error.to_string())?;
+    let connection = nessa_data::local::open(path, &schema).map_err(|error| error.to_string())?;
     let grants_schema = Schema::new(include_str!(
         "../../../nessa-conversation-stores/src/infrastructure/store/grants.sql"
     ))
     .map_err(|error| error.to_string())?;
-    drop(nessa_local_database::open(grants, &grants_schema).map_err(|error| error.to_string())?);
+    drop(nessa_data::local::open(grants, &grants_schema).map_err(|error| error.to_string())?);
     connection
         .execute(
             "INSERT INTO catalogue_owners(organization_id, owner_kind, owner_id, head) VALUES ('restored', 'person', 'restored', 1)",

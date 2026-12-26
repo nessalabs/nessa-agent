@@ -466,9 +466,9 @@ async fn interrupted_grant_copy_reuses_the_saved_record_prefix_and_grant_place()
         assert_eq!(saved.downloaded, head);
         assert_eq!(saved.applied, head);
     });
-    let stored = nessa_local_database::rusqlite::Connection::open_with_flags(
+    let stored = nessa_data::local::rusqlite::Connection::open_with_flags(
         &path,
-        nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        nessa_data::local::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .unwrap();
     let count: i64 = stored
