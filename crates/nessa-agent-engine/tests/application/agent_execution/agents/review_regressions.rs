@@ -683,6 +683,7 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
+        posts: None,
         notes: Vec::new(),
     });
     assert!(matches!(

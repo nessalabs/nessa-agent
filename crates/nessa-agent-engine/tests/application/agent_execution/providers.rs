@@ -219,6 +219,7 @@ pub(super) async fn provider_agent_with_review(
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
+        posts: None,
         notes: Vec::new(),
     };
     let mut accepted = snapshot.invocations[0].clone();

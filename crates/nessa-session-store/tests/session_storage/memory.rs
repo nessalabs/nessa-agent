@@ -30,6 +30,7 @@ fn opening(id: &SessionId, name: &str) -> (SessionSaveUnit, SessionSnapshot) {
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
+        posts: None,
         notes: Vec::new(),
     };
     (SessionSaveUnit::new(vec![change]).unwrap(), snapshot)

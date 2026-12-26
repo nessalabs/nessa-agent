@@ -91,6 +91,15 @@ pub(super) fn turn_outcome(record: &super::TurnOutcomeRecord) -> usize {
         .saturating_add(record.outcome.as_bytes().len())
 }
 
+/// One post's payload beyond its slot in the list.
+pub(super) fn post(record: &super::PostRecord) -> usize {
+    record
+        .turn
+        .as_str()
+        .len()
+        .saturating_add(record.text.as_str().len())
+}
+
 /// One plan's payload beyond its slot in the snapshot.
 pub(super) fn plan(record: &super::PlanRecord) -> usize {
     record
@@ -299,6 +308,7 @@ fn snapshot_header(value: &SessionSnapshot) -> usize {
         )
         .saturating_add(value.plan.as_ref().map_or(0, plan))
         .saturating_add(value.earlier_plans.iter().map(plan).sum::<usize>())
+        .saturating_add(value.posts.iter().flatten().map(post).sum::<usize>())
         .saturating_add(
             value
                 .turn_outcomes
@@ -344,6 +354,13 @@ fn snapshot_slots(value: &SessionSnapshot) -> usize {
                 .earlier_plans
                 .capacity()
                 .saturating_mul(size_of::<super::PlanRecord>()),
+        )
+        .saturating_add(
+            value
+                .posts
+                .as_ref()
+                .map_or(0, Vec::capacity)
+                .saturating_mul(size_of::<super::PostRecord>()),
         )
 }
 
@@ -535,7 +552,9 @@ pub(super) fn touched(
         | SessionChange::ProviderIdentityChanged { .. }
         | SessionChange::Handoff(_)
         | SessionChange::Plan(_)
-        | SessionChange::TurnOutcome(_) => snapshot_header(snapshot),
+        | SessionChange::TurnOutcome(_)
+        | SessionChange::PostsOnly
+        | SessionChange::Post(_) => snapshot_header(snapshot),
         SessionChange::InputAccepted(_) => {
             if include_input {
                 record.map_or(0, invocation)

@@ -688,6 +688,7 @@ async fn initialization_unit_left_unfinished_is_completed_by_the_next_opening() 
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
+        posts: None,
         notes: Vec::new(),
     };
     assert_eq!(

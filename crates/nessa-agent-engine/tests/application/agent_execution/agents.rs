@@ -1154,6 +1154,7 @@ async fn unfinished_saved_invocations_are_retained_without_automatic_replay() {
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
+        posts: None,
         notes: Vec::new(),
     });
     let agent = attached_agent(provider.clone(), storage.manager().await)
@@ -1298,6 +1299,7 @@ async fn restored_unresolved_admission_is_never_redispatched_by_retry() {
             plan: None,
             earlier_plans: Vec::new(),
             turn_outcomes: Vec::new(),
+            posts: None,
             notes: Vec::new(),
         });
         let agent = attached_agent(provider.clone(), storage.manager().await)

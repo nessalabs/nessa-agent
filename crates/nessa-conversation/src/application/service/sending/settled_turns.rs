@@ -77,6 +77,7 @@ pub struct SettledHistory {
     turns: Vec<InvocationRecord>,
     owed: HashSet<ExecutionId>,
     finished: HashSet<ExecutionId>,
+    posts_only: bool,
 }
 
 impl SettledHistory {
@@ -85,7 +86,12 @@ impl SettledHistory {
             turns: snapshot.invocations.clone(),
             owed: owed_turn_ids(snapshot).into_iter().collect(),
             finished: finished_turn_ids(snapshot).into_iter().collect(),
+            posts_only: snapshot.posts.is_some(),
         }
+    }
+
+    pub fn posts_only(&self) -> bool {
+        self.posts_only
     }
 }
 

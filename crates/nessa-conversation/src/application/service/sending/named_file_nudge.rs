@@ -117,6 +117,9 @@ impl ConversationService {
         let Some(history) = self.settled_history(conversation, &reader).await else {
             return Look::Over;
         };
+        if history.posts_only() {
+            return Look::Over;
+        }
         let Some(mut start) = invocation(&history, execution.as_str()) else {
             return Look::Settling;
         };

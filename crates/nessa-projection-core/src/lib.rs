@@ -8,6 +8,7 @@ pub mod guide;
 pub mod listing;
 pub mod pagination;
 pub mod path;
+pub mod posts;
 pub mod slice;
 pub mod text;
 pub mod window;
@@ -18,6 +19,8 @@ mod changes_proofs;
 mod cursor_proofs;
 #[cfg(kani)]
 mod pagination_proofs;
+#[cfg(kani)]
+mod posts_proofs;
 #[cfg(kani)]
 mod slice_proofs;
 #[cfg(kani)]
