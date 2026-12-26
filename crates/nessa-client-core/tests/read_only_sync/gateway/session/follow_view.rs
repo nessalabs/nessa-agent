@@ -28,6 +28,7 @@ pub(crate) fn blank(text: &str) -> SessionView {
         side_of: None,
         posts_only: None,
         messages: vec![SessionMessage {
+            person_words: None,
             uploads: None,
             turn_id: "exec".into(),
             turn: 0,

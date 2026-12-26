@@ -10,8 +10,8 @@ use nessa_agent_domain::agent_execution::prompts::MessageSender;
 use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
 use nessa_agent_domain::agent_execution::{
     executions::{
-        ExecutionId, ExecutionOutcome, Initiator, InvocationStage, MessageChunk, MessageKind,
-        Resumption, SubmissionMode,
+        ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
+        SubmissionMode,
     },
     permissions::{
         PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
@@ -3244,12 +3244,6 @@ pub(crate) fn hidden_input(record: &InvocationRecord) -> bool {
 /// turn's message both read it here, so they never disagree.
 fn person_text(record: &InvocationRecord) -> &str {
     resumed_request(record).unwrap_or_else(|| record.request.user_message.text_str())
-}
-
-pub fn words_of_person(record: &InvocationRecord) -> Option<&str> {
-    let by_person = matches!(record.initiation.initiator(), Initiator::Owner)
-        && matches!(record.request.user_message.sender(), MessageSender::Person);
-    Some(person_text(record)).filter(|text| by_person && !text.trim().is_empty())
 }
 
 #[cfg(test)]

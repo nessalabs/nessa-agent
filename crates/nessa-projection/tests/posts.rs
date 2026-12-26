@@ -1,10 +1,9 @@
 use super::tests::{committed, completed_snapshot, projection, scheduled};
-use crate::projection::{bound_view, earlier_turns, words_of_person, Projection, MAX_VIEW_BYTES};
+use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::reply_from;
 use crate::tool_uis::NoMcpToolUis;
 use nessa_agent_domain::agent_execution::executions::{
     AgentSource, ExecutionId, ExecutionOutcome, Initiation, InvocationStage, MessageChunk,
-    SharedInitiator,
 };
 use nessa_agent_domain::agent_execution::prompts::{
     MessageSender, PersonWords, PromptText, UserMessage,
@@ -444,18 +443,6 @@ fn posts_too_long_for_a_view_are_read_again_as_earlier_ones() {
         message = page.messages[0].clone();
     }
     assert_eq!(kept.concat(), long.concat());
-}
-
-#[test]
-fn spec_words_002_only_the_persons_own_turn_gives_their_words() {
-    let own = turn("own", MessageSender::Person);
-    assert_eq!(words_of_person(&own), Some("asked own"));
-    let mut shared = own.clone();
-    shared.initiation = Initiation::shared(SharedInitiator::new("kai").unwrap());
-    let internal = turn("nessa", MessageSender::Internal);
-    for not_theirs in [shared, internal] {
-        assert_eq!(words_of_person(&not_theirs), None);
-    }
 }
 
 #[test]

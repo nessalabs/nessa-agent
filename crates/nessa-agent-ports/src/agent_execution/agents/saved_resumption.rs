@@ -265,7 +265,9 @@ pub fn successor_request(
         original.uploads().to_vec(),
     )
     .map_err(|error| AgentError::InvalidInput(error.to_string()))?
-    .sent_by(original.sender().clone());
+    .sent_by(original.sender().clone())
+    .passing_on(original.person_words().to_vec())
+    .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
     Ok(ExecutionRequest {
         execution_id: successor,
         user_message: message,

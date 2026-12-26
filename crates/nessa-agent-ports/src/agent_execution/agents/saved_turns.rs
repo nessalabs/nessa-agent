@@ -471,7 +471,7 @@ mod tests {
     };
     use nessa_agent_domain::agent_execution::{
         executions::{Initiation, InvocationKind, Resumption},
-        prompts::{PromptText, UserMessage},
+        prompts::{PersonWords, PromptText, UserMessage},
         sessions::{ExecutionSessionId, SessionId},
     };
 
@@ -624,6 +624,27 @@ mod tests {
             seen(&history, next.as_str()),
             Some((Applied::No, false, false))
         );
+    }
+
+    #[test]
+    fn spec_words_006_a_turn_run_again_carries_the_persons_words() {
+        let cause = SchedulingCause::Suspended;
+        let mut first = cancelled(0, SubmissionMode::Queued, cause);
+        let words = PersonWords::new(
+            ExecutionId::new("theirs").unwrap(),
+            PromptText::new("Keep it").unwrap(),
+        )
+        .unwrap();
+        first.request.user_message = first
+            .request
+            .user_message
+            .passing_on(vec![words.clone()])
+            .unwrap();
+        let next = Resumption::of(&first.request.execution_id)
+            .successor()
+            .unwrap();
+        let again = successor_request(&first, cause, next).unwrap();
+        assert_eq!(again.user_message.person_words(), [words]);
     }
 
     #[test]

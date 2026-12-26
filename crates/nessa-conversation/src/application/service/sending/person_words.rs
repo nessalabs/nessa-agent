@@ -1,7 +1,13 @@
 use super::super::ConversationService;
+use super::turn_origins::TurnOrigin;
 use crate::application::{AgentToolSource, SubmittedPersonWords};
-use nessa_agent_domain::agent_execution::prompts::{PersonWords, UserMessage};
-use nessa_projection::words_of_person;
+use nessa_agent_domain::agent_execution::{
+    executions::{ExecutionId, Initiator},
+    prompts::{PersonWords, UserMessage},
+};
+use nessa_agent_ports::agent_execution::{
+    agents::saved_resumption::message_id, sessions::InvocationRecord,
+};
 
 const THIS_TURN: &str = "current";
 
@@ -60,29 +66,51 @@ impl ConversationService {
             .ok_or(PersonWordsRefused::Unavailable)?;
         let mut words: Vec<SubmittedPersonWords> = Vec::with_capacity(named.len());
         for name in named {
-            let turn = if name == THIS_TURN {
+            let not_theirs = || PersonWordsRefused::NotTheirs(name.clone());
+            let named = if name == THIS_TURN {
                 source.execution()
             } else {
                 name
             };
-            if words.iter().any(|earlier| earlier.turn == turn) {
+            let named = ExecutionId::new(named).map_err(|_| not_theirs())?;
+            let turn = message_id(&snapshot.invocations, &named);
+            if words.iter().any(|earlier| earlier.turn == turn.as_str()) {
                 return Err(PersonWordsRefused::Repeated(name.clone()));
             }
-            let text = snapshot
+            let record = snapshot
                 .invocations
                 .iter()
-                .find(|record| record.request.execution_id.as_str() == turn)
-                .filter(|record| record.actor.principal_id() == source.asked_of.as_str())
-                .and_then(words_of_person)
-                .ok_or_else(|| PersonWordsRefused::NotTheirs(name.clone()))?;
+                .find(|record| &record.request.execution_id == turn)
+                .ok_or_else(not_theirs)?;
+            if !self.wrote(source, record).await? {
+                return Err(not_theirs());
+            }
+            let text = record.request.user_message.text_str();
             if text.len() > PersonWords::MAX_TEXT_BYTES {
                 return Err(PersonWordsRefused::TooLong(name.clone()));
             }
             words.push(SubmittedPersonWords {
-                turn: turn.to_owned(),
+                turn: turn.as_str().to_owned(),
                 text: text.to_owned(),
             });
         }
         Ok(words)
+    }
+
+    async fn wrote(
+        &self,
+        source: &AgentToolSource,
+        record: &InvocationRecord,
+    ) -> Result<bool, PersonWordsRefused> {
+        if record.actor.principal_id() != source.asked_of.as_str()
+            || !matches!(record.initiation.initiator(), Initiator::Owner)
+            || record.request.user_message.text_str().trim().is_empty()
+        {
+            return Ok(false);
+        }
+        self.turn_origin(&source.source, record)
+            .await
+            .map(|origin| matches!(origin, TurnOrigin::Person { .. }))
+            .map_err(|_| PersonWordsRefused::Unavailable)
     }
 }

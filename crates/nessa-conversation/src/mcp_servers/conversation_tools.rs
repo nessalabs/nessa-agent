@@ -171,7 +171,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             "items": {"type": "string", "minLength": 1, "maxLength": 256},
             "minItems": 1,
             "maxItems": UserMessage::MAX_PERSON_WORDS,
-            "description": "Messages the person wrote in this conversation, to pass on in their exact words: \"current\" for the one that started this turn, or a turnId from read_transcript. Nessa copies the text itself and gives it to the other agent beside your message, marked as the person's own; you cannot change it. Text only: say in your message what their files or images show. Use it whenever you hand on what they asked.",
+            "description": "Messages the person wrote in this conversation, to pass on in their exact words: \"current\" for the one that started this turn, or a turnId from read_transcript. Nessa copies the text itself and gives it to the other agent beside your message, marked as the person's own; you cannot change it. Text only: say in your message what their files or images show. A thread on another machine takes none. Use it whenever you hand on what they asked.",
         });
         vec![
             json!({
@@ -1250,6 +1250,7 @@ fn place_refused(why: &PlaceRefused) -> String {
 /// at work as it may (`subagents.maxLiveThreads`).
 const NOT_YOUR_THREAD: &str = "not_your_thread: close_thread with a threadId closes only a thread this thread created; ask that thread to close itself";
 const NOTE_TAKES_NO_WORDS: &str = "invalid_request: a passive note takes no attach; send it queued or steering, or leave attach out";
+const MACHINE_TAKES_NO_WORDS: &str = "invalid_request: a thread on another machine takes no attach yet; quote what the person asked in your message; nothing was made or sent";
 const THREAD_LIMIT: &str = "thread_limit_reached: this conversation already has as many threads at work as it may; threads made but not yet given work count too; inside this turn, close a thread, or wait with subscribe and its executionId until a busy thread finishes its turn, then create the next one; a turn a report starts cannot create threads";
 
 pub(super) fn code(error: ConversationError) -> String {
@@ -1329,6 +1330,9 @@ async fn run(
                     &args.message,
                 )
                 .map_err(code)?;
+            if elsewhere && !args.attach.is_empty() {
+                return Err(MACHINE_TAKES_NO_WORDS.into());
+            }
             let source = service
                 .admit_thread_start(
                     source,
@@ -1347,10 +1351,15 @@ async fn run(
                     ConversationError::PlaceRefused(why) => place_refused(&why),
                     error => code(error),
                 })?;
-            let words = service
-                .person_words(&source, &args.attach)
-                .await
-                .map_err(|refused| refused.code())?;
+            let words = match service.person_words(&source, &args.attach).await {
+                Ok(words) => words,
+                Err(refused) => {
+                    return Err(match service.conversation_exists(&target).await {
+                        Ok(true) => made_elsewhere(&service, &source, &target, &request).await,
+                        _ => refused.code(),
+                    })
+                }
+            };
             let storage = service.commands().ok_or("command_unavailable")?;
             let receipt = service
                 .create_owned_thread(
@@ -1468,6 +1477,9 @@ async fn run(
                 }
             };
             let storage = service.commands().ok_or("command_unavailable")?;
+            if !args.attach.is_empty() && service.placed_thread(&target).map_err(code)?.is_some() {
+                return Err(MACHINE_TAKES_NO_WORDS.into());
+            }
             let words = service
                 .person_words(&source, &args.attach)
                 .await
