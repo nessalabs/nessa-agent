@@ -24,6 +24,7 @@ nessa-product-values = { path = "../nessa-product-values" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-chat-ports = { workspace = true }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-changes = { path = "../nessa-changes" }

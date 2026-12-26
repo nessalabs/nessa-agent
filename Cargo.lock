@@ -4641,6 +4641,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-chat-ports"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-agent-ports",
+ "nessa-auth-core",
+ "nessa-conversation-core",
+ "nessa-session-view",
+ "nessa-types",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-client-core"
 version = "0.1.0"
 dependencies = [
@@ -4869,6 +4882,7 @@ dependencies = [
  "nessa-auth",
  "nessa-browser-contracts",
  "nessa-changes",
+ "nessa-chat-ports",
  "nessa-contract-sessions",
  "nessa-conversation-core",
  "nessa-data",

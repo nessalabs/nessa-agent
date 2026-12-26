@@ -1352,6 +1352,12 @@ gateway and the agent tools both use. Its `SchemaGuideShape` is the port `GuideS
 The guides themselves are kept in nessa-conversation-stores' channels store, so backups
 and erasure carry them.
 
+`nessa-chat-ports` (`crates/nessa-chat-ports/src/lib.rs`) sits in the `ports` layer and
+owns the narrow contract between `nessa-conversation` and extracted chat parts:
+`ChatFacts` (admission, shared `OwnerMoves` steady hold, retirement, running status,
+folder, project owner, listed projects, writing app) and `ChatParts` (owner change,
+chat deletion, owner deletion, view decoration, and project-emptiness hooks).
+
 The `nessa-conversation` crate (`crates/nessa-conversation/src/`) groups durable
 conversation ownership and access (domain) and shared Agent orchestration
 (application), with what they lean on: the MCP servers a conversation's agents reach (`mcp_servers`,
