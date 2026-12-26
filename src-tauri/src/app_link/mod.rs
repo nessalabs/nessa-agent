@@ -3,7 +3,7 @@ mod ports;
 mod replica;
 
 pub use ports::{
-    AppLauncher, LinkFiles, LinkListener, LinkNetwork, LinkPorts, LinkStream, Pending,
+    AppLauncher, LaunchedApp, LinkFiles, LinkListener, LinkNetwork, LinkPorts, LinkStream, Pending,
 };
 pub use replica::{Applied, Replica};
 

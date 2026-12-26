@@ -7,8 +7,8 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::app_link::infrastructure::socket;
 use crate::app_link::{
-    proof, proven, Build, Challenge, Hello, LinkFile, LinkPorts, NessaState, PanelAnswer, PanelAsk,
-    Peer, Proof, Role, ToNessa, ToPanel, Welcome,
+    proof, proven, Build, Challenge, Hello, LaunchedApp, LinkFile, LinkPorts, NessaState,
+    PanelAnswer, PanelAsk, Peer, Proof, Role, ToNessa, ToPanel, Welcome,
 };
 use crate::host_log;
 
@@ -51,6 +51,7 @@ struct Shared {
     peer: Peer,
     connection: Mutex<Option<Connection>>,
     connecting: tokio::sync::Mutex<()>,
+    launched: Mutex<Option<Box<dyn LaunchedApp>>>,
     generation: AtomicU64,
     pending: Mutex<HashMap<u64, Pending>>,
     next_ask: AtomicU64,
@@ -69,6 +70,7 @@ impl NessaLink {
                 peer,
                 connection: Mutex::new(None),
                 connecting: tokio::sync::Mutex::new(()),
+                launched: Mutex::new(None),
                 generation: AtomicU64::new(0),
                 pending: Mutex::new(HashMap::new()),
                 next_ask: AtomicU64::new(0),
@@ -243,6 +245,17 @@ impl Shared {
             .retain(|_, pending| pending.generation != generation);
     }
 
+    fn launch_unless_running(&self) -> std::io::Result<()> {
+        let mut launched = self
+            .launched
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !launched.as_ref().is_some_and(|panel| panel.running()) {
+            *launched = Some(self.ports.launcher.launch(Role::Panel)?);
+        }
+        Ok(())
+    }
+
     async fn connect(self: &Arc<Self>, reach: Reach) -> Result<(), String> {
         if !self.ports.files.has_folder() {
             return Err("there is no folder for the link to Nessa Panel".to_owned());
@@ -275,9 +288,7 @@ impl Shared {
                 }
             }
             if reach == Reach::Start && attempt % LAUNCH_EVERY == 0 {
-                self.ports
-                    .launcher
-                    .launch(Role::Panel)
+                self.launch_unless_running()
                     .map_err(|error| format!("could not start Nessa Panel: {error}"))?;
             }
             if attempt + 1 < attempts {

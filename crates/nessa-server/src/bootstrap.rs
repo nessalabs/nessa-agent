@@ -6,7 +6,13 @@ use crate::core::{ending, logging, Launch, RunError};
 #[cfg(unix)]
 use crate::{core::log_file, env::Environment};
 use nessa_gateway_cloud::nessa_cloud::shared_docs::{move_app_content, MOVING_COMMAND};
+use nessa_timer::clock;
 use nessa_workflows_keel::{run_workflow_script, SCRIPT_COMMAND};
+use std::future::Future;
+use std::time::Duration;
+use tokio::runtime::Runtime;
+
+const BLOCKED_WORK_WAIT: Duration = Duration::from_secs(3);
 
 /// Bootstrap logging, runtime, and the HTTP/WebSocket server.
 pub fn run() -> std::process::ExitCode {
@@ -87,10 +93,31 @@ fn run_protected() -> std::process::ExitCode {
         }
     };
 
-    ending::report(
-        runtime.block_on(CompositionRoot::run(command, &launch)),
+    run_to_end(
+        runtime,
+        CompositionRoot::run(command, &launch),
         &launch,
+        BLOCKED_WORK_WAIT,
     )
+}
+
+fn run_to_end(
+    runtime: Runtime,
+    work: impl Future<Output = Result<(), RunError>>,
+    launch: &Launch,
+    blocked_work_wait: Duration,
+) -> std::process::ExitCode {
+    let status = ending::report(runtime.block_on(work), launch);
+    if !finished_within(runtime, blocked_work_wait) {
+        tracing::warn!("the wait for blocking work ran out before exit");
+    }
+    status
+}
+
+fn finished_within(runtime: Runtime, wait: Duration) -> bool {
+    let began = clock::os::now();
+    runtime.shutdown_timeout(wait);
+    clock::os::now() - began < wait
 }
 
 /// The command these arguments name, or the one failure any invocation can end

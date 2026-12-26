@@ -48,6 +48,8 @@ owns the chart and the TLA+ model.
   Check: `cargo test -p nessa-app app_link::replica`.
 - **PANELAPP-010**: An install the panel asks for names the release it offered, and Nessa installs only that release: when it holds another, it refuses, keeps its own offer and downloads nothing.
   Check: `cargo test -p nessa-app updater::tests::an_install_asked_for_another_release_is_refused_and_keeps_the_offer`.
+- **PANELAPP-011**: Nessa launches Nessa Panel only when the panel it launched before is no longer running, so a slow start is waited for and a panel that ended is launched again.
+  Check: `cargo test -p nessa-app -- a_panel_that_is_slow_to_start_is_launched_once a_launched_panel_that_ended_is_launched_again a_launched_app_is_running_until_its_process_ends`. The interleaving is `OnePanel` in PANELAPP-001.
 
 ## Plan
 
