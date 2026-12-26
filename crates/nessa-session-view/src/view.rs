@@ -1543,6 +1543,10 @@ impl OwnerAskRefusal {
 }
 
 impl OwnerAsk {
+    pub fn is_screening(&self) -> bool {
+        self.shown_at_ms.is_none() && self.screening_deadline_ms.is_some()
+    }
+
     /// Whether every part fits. Checked when it is asked and again when it
     /// is read back, so a damaged row is never shown.
     ///

@@ -1,6 +1,6 @@
 use super::super::{
-    asked_of, list_entries, listed_ids, question_entries, ConversationCaller, ConversationService,
-    LiveConversation, LiveTurn, ObservationPage, MAX_LISTED_CONVERSATIONS,
+    agent_review_entries, asked_of, list_entries, listed_ids, question_entries, ConversationCaller,
+    ConversationService, LiveConversation, LiveTurn, ObservationPage, MAX_LISTED_CONVERSATIONS,
 };
 use crate::application::{
     CatalogueHead, ConversationAccessPolicyEvaluator, ConversationError, ListedConversation,
@@ -44,6 +44,7 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
         since_ms: running_edge.and_then(|edge| edge.at_ms),
         plan,
         questions: Vec::new(),
+        reviewed: false,
         initiator: asked_of(turn).map(str::to_owned),
     }
 }
@@ -362,17 +363,22 @@ impl ConversationService {
         &self,
         owned: &[ListedConversation],
     ) -> HashMap<ConversationId, LiveTurn> {
+        self.running_among(owned.iter().map(|listed| listed.conversation.id()))
+            .await
+    }
+
+    pub(in crate::application::service) async fn running_among(
+        &self,
+        ids: impl Iterator<Item = &ConversationId>,
+    ) -> HashMap<ConversationId, LiveTurn> {
         let live: HashMap<ConversationId, Arc<LiveConversation>> = {
             let owners = self.inner.conversations.lock().await;
-            owned
-                .iter()
-                .filter_map(|listed| {
-                    let id = listed.conversation.id();
-                    let slot = owners.get(id)?;
-                    let live = slot.value.get()?.as_ref().ok()?;
-                    Some((id.clone(), live.clone()))
-                })
-                .collect()
+            ids.filter_map(|id| {
+                let slot = owners.get(id)?;
+                let live = slot.value.get()?.as_ref().ok()?;
+                Some((id.clone(), live.clone()))
+            })
+            .collect()
         };
         let mut turns = HashMap::new();
         for (id, live) in live {
@@ -382,6 +388,8 @@ impl ConversationService {
                 .session()
                 .read_snapshot(|snapshot| LiveTurn {
                     questions: question_entries(&pending, Some(snapshot), &|_| true),
+                    reviewed: !live.app_reviews.entries().is_empty()
+                        || !agent_review_entries(&live, Some(snapshot)).is_empty(),
                     ..live_turn(snapshot)
                 })
                 .await;

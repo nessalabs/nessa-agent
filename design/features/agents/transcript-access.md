@@ -18,11 +18,13 @@ IDs for navigating a branch. Issue assignments stay on their assigned chat.
 ## Plan
 
 Reuse SDK committed history, projection, attachment holds and Cedar read
-admission. The built-in MCP tools bind to their calling conversation. Product
+admission. The built-in MCP tools bind to their calling conversation; the chat
+that leads a project may also name another chat of that project
+([project view](project-view.md)). Product
 methods take sessionId for the authenticated CLI, MCP catalog and clients.
 A fork keeps its frozen carried text and source identity. Save the root with
 the fork so deleting an ancestor does not change it. Never walk into a
-different chat for content. A fork's copied text has no copied upload holds.
+fork's source for content. A fork's copied text has no copied upload holds.
 
 | Order | Result |
 |---|---|

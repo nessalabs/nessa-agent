@@ -1097,7 +1097,9 @@ relay. Conversation application admission derives the actor from the live source
 turn, Cedar decides owner delegation, and target commands retain their existing
 durable receipts and permission handling. Observation polls an independent
 committed reader and never opens an Agent. The ownership and ordering table is
-[agent thread tools](design/agent-thread-tools.md). `ask_owner` asks the
+[agent thread tools](design/agent-thread-tools.md). `list_threads` shows the
+chat that leads a project that project's other chats, and lets it read them.
+`ask_owner` asks the
 person one decision (a short question, two to four choices with what each
 does, a recommendation and why): it is kept on the conversation's summary
 until the owner's next message there, whose summary write takes it down, and

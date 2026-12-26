@@ -764,6 +764,17 @@ submitted has the existing duplicate allowance; a failed store settlement leaves
 the durable row available after restart. The claim map is transient coordination,
 not ownership of a child or an alternative durable store.
 
+## See the project's other chats
+
+The chat that leads a project can call `list_threads`: each chat of its
+project and whether it waits on the person, works, is idle or is archived.
+`read_transcript` and `search_transcript` read one of them by its `threadId`.
+Cedar decides each chat with `conversation.read_project`, which asks one fact:
+which chat leads the project that chat is in. A project whose coordinator is
+off has none. These are reads: they wake no agent, and a turn a report started
+may make them too. The rules are in
+[project view](../../design/features/agents/project-view.md).
+
 ## Inspect the calling session
 
 In a live agent turn, call `whoami({})` on `nessa-agents`. The relay binds
@@ -784,6 +795,10 @@ does not identify which upstream backend produced a particular reply.
 thread can be its own fork root. For a shared chat, Cedar checks the
 person using the share against each related conversation. Acting as the
 owner in the source chat grants no access to its parent or children.
+
+`project` names the project the chat is in, the chat that leads it and whether
+that is this one. `ownerStartedTurn` says whether the owner started this turn.
+Only the MCP tool answers these two.
 
 `subagents` describes direct children on the first SDK ownership page,
 including their Nessa IDs, titles, agent, model and open state. Open does

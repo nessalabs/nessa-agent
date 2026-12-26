@@ -340,9 +340,7 @@ impl ConversationService {
                     Some(store) => store.get(&id).await?.map(|channel| SharedWork {
                         owner: channel.owner().clone(),
                         title: Some(channel.name().as_str().to_owned()),
-                        lead: channel
-                            .coordinator_on()
-                            .then(|| channel.coordinator_id().to_string()),
+                        lead: channel.lead().map(|lead| lead.to_string()),
                     }),
                     None => None,
                 }

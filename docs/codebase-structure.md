@@ -3167,7 +3167,10 @@ at exit; the gateway socket passes its handshake client id to each send
 
 `crates/nessa-conversation/src/mcp_servers/conversation_tools.rs` adapts the built-in MCP tools to the
 conversation application. Its sibling `transcript_tools.rs` binds transcript
-and attachment reads to the calling chat. `application/service/reading/transcript.rs`
+and attachment reads to the calling chat, or to another chat of the project it
+leads; `project_tools.rs` lists those chats, from
+`application/service/reading/project_view.rs`, with the state that
+`crates/nessa-projection-core/src/chat_state.rs` derives. `application/service/reading/transcript.rs`
 serves these reads and the product methods from committed history, the
 public turn projection and conversation-scoped attachment holds.
 `crates/nessa-projection/src/transcript.rs` owns the page cursor, text

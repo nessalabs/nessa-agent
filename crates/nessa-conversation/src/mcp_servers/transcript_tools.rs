@@ -4,7 +4,7 @@ use super::{
 };
 use crate::application::{
     transcript::{ATTACHMENT, READ, SEARCH, WHOAMI},
-    AgentToolRequest, ConversationService,
+    AgentToolRequest, ConversationError, ConversationService,
 };
 use nessa_contract_sessions::shapes::{
     AttachmentsReadParams, SessionsGetTranscriptParams, SessionsSearchTranscriptParams,
@@ -21,9 +21,9 @@ pub(super) fn definitions() -> Vec<Value> {
     let schema: Value = serde_json::from_str(include_str!("../../../../protocol/product/v1.json"))
         .expect("valid product schema");
     let tools = [
-            (WHOAMI, "SessionsGetIdentityParams", "Show this session’s title, selected model and access, fork ancestry, visible child agents, delegating chat and suggested tools."),
-            (READ, "SessionsGetTranscriptParams", "Read this chat newest first, including copied fork text. Set includeTools for reported tool inputs and results. Pass next as before for older turns. A clipped turn has shortened text or tool activity."),
-            (SEARCH, "SessionsSearchTranscriptParams", "Find literal text in this chat's messages and tool activity, ignoring case. Set before to the current turn index to exclude the search itself. Pass next as before even on empty pages until absent."),
+            (WHOAMI, "SessionsGetIdentityParams", "Show this session’s title, selected model and access, fork ancestry, visible child agents, delegating chat and suggested tools. project names the project this chat is in, if any, leadThreadId the chat that leads it, and leads whether that is this one. ownerStartedTurn is false in a turn a report or another person started: create_thread, send_message, subscribe, stop_thread and close_thread are refused in it."),
+            (READ, "SessionsGetTranscriptParams", "Read this chat newest first, or, from the chat that leads a project, another chat of that project by its threadId from list_threads. Copied fork text is included. Set includeTools for reported tool inputs and results. Pass next as before for older turns. A clipped turn has shortened text or tool activity."),
+            (SEARCH, "SessionsSearchTranscriptParams", "Find literal text in this chat's messages and tool activity, ignoring case, or in those of another chat of the project this one leads, by its threadId. Set before to the current turn index to exclude the search itself. Pass next as before even on empty pages until absent."),
             (ATTACHMENT, "AttachmentsReadParams", "Read an upload by attachmentId from read_transcript. Omit offset for a native image when it fits. Otherwise decode base64 data and continue at nextOffset until absent."),
         ];
     tools
@@ -34,6 +34,9 @@ pub(super) fn definitions() -> Vec<Value> {
                 .as_object_mut()
                 .expect("object params")
                 .remove("sessionId");
+            if matches!(name, READ | SEARCH) {
+                input["properties"]["threadId"] = json!({"type": "string", "description": "Another chat of the project this chat leads. Leave it out for this chat."});
+            }
             input["required"]
                 .as_array_mut()
                 .expect("required fields")
@@ -42,6 +45,22 @@ pub(super) fn definitions() -> Vec<Value> {
                 "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}})
         })
         .collect()
+}
+
+const NOT_IN_YOUR_PROJECT: &str = "not_in_your_project: only the chat that leads a project reads another chat, and only one of that project";
+
+pub(super) fn thread_named(tool: &str, arguments: &mut Value) -> Result<Option<String>, String> {
+    if !matches!(tool, READ | SEARCH) {
+        return Ok(None);
+    }
+    match arguments
+        .as_object_mut()
+        .and_then(|fields| fields.remove("threadId"))
+    {
+        None => Ok(None),
+        Some(Value::String(named)) => Ok(Some(named)),
+        Some(_) => Err("invalid_request".into()),
+    }
 }
 
 pub(super) enum TranscriptArgs {
@@ -78,17 +97,25 @@ pub(super) async fn run(
     source: ConversationId,
     call: String,
     tool: String,
-    arguments: Value,
+    mut arguments: Value,
     stop: watch::Receiver<bool>,
 ) -> Result<Value, String> {
+    let other = thread_named(&tool, &mut arguments)?
+        .map(|named| ConversationId::new(&named).map_err(|_| "invalid_request".to_owned()))
+        .transpose()?
+        .filter(|named| named != &source);
     let parsed = parse_args(&tool, &source, arguments)?;
     let command = identity(&source, &call, &tool);
+    let refused = |error| match error {
+        ConversationError::NotFound if other.is_some() => NOT_IN_YOUR_PROJECT.to_owned(),
+        error => code(error),
+    };
     let admitted = service
         .admit_agent_tool(
             source,
             call.clone(),
             tool,
-            None,
+            other.clone(),
             AgentToolRequest {
                 logical: call,
                 command,
@@ -96,8 +123,8 @@ pub(super) async fn run(
             stop,
         )
         .await
-        .map_err(code)?;
-    let id = admitted.conversation();
+        .map_err(refused)?;
+    let id = other.as_ref().unwrap_or(admitted.conversation());
     let caller = admitted.caller();
     let result = match parsed {
         TranscriptArgs::Whoami => {
@@ -105,7 +132,21 @@ pub(super) async fn run(
             if identity.active_turn_id.as_deref() != Some(admitted.execution()) {
                 return Err("busy".into());
             }
-            serde_json::to_value(identity)
+            let project = service.project_told(id, &caller).await.map_err(code)?;
+            serde_json::to_value(identity).map(|mut answer| {
+                answer["ownerStartedTurn"] = admitted.owner_initiated().into();
+                if let Some(project) = project {
+                    answer["project"] = json!({
+                        "projectId": project.id,
+                        "name": project.name,
+                        "leads": project.lead.as_ref() == Some(id),
+                    });
+                    if let Some(lead) = project.lead {
+                        answer["project"]["leadThreadId"] = lead.to_string().into();
+                    }
+                }
+                answer
+            })
         }
         TranscriptArgs::Read(p) => serde_json::to_value(
             service
@@ -156,6 +197,12 @@ pub(super) async fn run(
             serde_json::to_value(range)
         }
     };
+    if let Some(other) = &other {
+        service
+            .check_project_read(&admitted, other)
+            .await
+            .map_err(refused)?;
+    }
     result
         .map(super::conversation_tools::answer)
         .map_err(|_| "busy".into())

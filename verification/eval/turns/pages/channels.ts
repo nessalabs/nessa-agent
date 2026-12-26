@@ -12,6 +12,7 @@ export const COORDINATOR_JOB = "You are this channel's coordinator."
 export const COORDINATOR_RULES = [
   "This chat shows the person only what you post with post_message.",
   "answer yourself, and start no thread to find the answer",
+  "look first: list_threads shows this project's threads",
   "continue that thread with send_message",
 ]
 
