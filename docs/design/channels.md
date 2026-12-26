@@ -153,6 +153,12 @@ switching the coordinator, rewording the job later, or upgrading a file whose
 coordinators were pinned before jobs existed (they keep `job` NULL) never
 changes a saved prompt or restarts a session.
 
+Its chat shows only what it posts with `post_message`
+([posts](../../design/features/agents/posts.md)). That is fixed when the chat
+is first opened, for one whose kept job is today's job, which tells the agent
+so. A coordinator chat that has a turn, or was told an older job, keeps
+showing everything.
+
 The stress step `coordinator` makes a channel with it on (its coordinator is
 the list's first row before a word is said, and opens from there; its first
 chat is the coordinator, told its job), switches it off in settings (a new chat there

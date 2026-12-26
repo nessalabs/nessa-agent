@@ -283,6 +283,29 @@ describe("a conversation view as a transcript", () => {
     ])
   })
 
+  it("keeps saying the agent works after a post, and shows nothing of a turn that posted nothing", () => {
+    const shown = (postsOnly: true | undefined) =>
+      transcriptFrom(
+        view("c", {
+          ...(postsOnly ? { postsOnly } : {}),
+          messages: [
+            turn({ turnId: "quiet", userText: "", parts: [], status: "completed" }),
+            turn({ turnId: "e2", parts: [textPart("On it.", 0)], status: "running" }),
+          ],
+        }),
+        1,
+        at,
+        GATEWAY_NOW_MS,
+      )
+    expect(shown(undefined).activity).toBeNull()
+    const posts = shown(true)
+    expect(posts.activity?.label).toBe("Thinking")
+    expect(posts.messages.map((message) => message.id)).toEqual([
+      inputId("e2"),
+      replyId("e2"),
+    ])
+  })
+
   it("names the step its cloud machine is on instead of Thinking, and puts a finished one on the reply it waited for", () => {
     const S = GATEWAY_NOW_MS
     const running = transcriptFrom(
