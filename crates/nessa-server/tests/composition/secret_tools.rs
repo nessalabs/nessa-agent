@@ -38,13 +38,17 @@ impl SecretStore for NoVault {
 }
 
 #[derive(Default)]
-struct Record(Mutex<Vec<(String, Progress)>>);
+struct Record(Mutex<Vec<(String, Progress)>>, Mutex<Option<&'static str>>);
 
 #[async_trait::async_trait]
 impl SecretAudit for Record {
     async fn record(&self, event: SecretEvent) -> Result<(), String> {
         if event.act == SecretAct::Use {
             let name = event.name.as_str().to_owned();
+            let ended = event.progress != Progress::Asked;
+            if ended && *self.1.lock().unwrap() == Some(name.as_str()) {
+                return Err("full".to_owned());
+            }
             self.0.lock().unwrap().push((name, event.progress));
         }
         Ok(())
@@ -146,6 +150,22 @@ async fn spec_namedsecret_009_runs_with_the_key_and_hides_it() {
             used("NEXT_KEY", Progress::Done),
         ]
     );
+}
+
+#[tokio::test]
+async fn spec_namedsecret_010_an_end_that_is_not_on_record_is_no_success() {
+    let folder = tempfile::tempdir().unwrap();
+    let (secrets, record) = holding(&[("ONE_KEY", KEY), ("NEXT_KEY", NEXT)]).await;
+    *record.1.lock().unwrap() = Some("ONE_KEY");
+    let (_go, stop) = watch::channel(false);
+    let names = ["ONE_KEY", "NEXT_KEY"];
+    let said = ran(&secrets, &shells(), folder.path(), &names, "true", stop).await;
+    let Err(Refused(why)) = said else {
+        panic!("its end is not on record")
+    };
+    assert!(why.starts_with("unrecorded"));
+    let last = record.0.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(last, ("NEXT_KEY".to_owned(), Progress::Done));
 }
 
 #[tokio::test]

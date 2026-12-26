@@ -63,7 +63,7 @@ primitive lives in the window.
   Required scenarios: known-formats, named-by-what-stands-before-it, what-is-not-a-key, one-key-twice
 - **NAMEDSECRET-002**: Pressing Send with a key in the message sends nothing. A step above the composer names the key, with the name ready to be typed over, and offers to save it in the vault or to use it in this chat only. Escape goes back to the message as it was. A key that is not one is sent as typed.
   Required scenarios: the-step-opens, not-a-key, from-the-overview
-- **NAMEDSECRET-003**: In every order of presses and answers, a message goes at most once, and it goes only after every key in it is kept or was said not to be one. A key that could not be kept leaves the message in the composer, and the step says why. A message that was changed meanwhile is not sent.
+- **NAMEDSECRET-003**: In every order of presses and answers, a message goes at most once, and it goes only after every key in it is kept or was said not to be one. A key that could not be kept leaves the message in the composer, and the step says why. A message that was changed meanwhile is not sent. Once Send needs no more answers from the person, the message goes also when they move to another chat before it left.
   Required scenarios: every-order, typing-after-a-refusal
 - **NAMEDSECRET-004**: Saving to a vault that is locked or not set up asks for its password first, in the vault's own dialog, and then goes on by itself. Closing that dialog keeps the step open and sends nothing.
   Required scenarios: vault-dismissed
@@ -77,7 +77,7 @@ primitive lives in the window.
   Required scenarios: every-policy-counts, given-to-another-chat, a-saved-name
 - **NAMEDSECRET-009**: A command runs with the key in its environment, in the chat's folder, for a turn its person started, on this computer only. What it says comes back with the key hidden.
   Required scenarios: runs-with-the-key-and-hides-it, elsewhere-is-refused
-- **NAMEDSECRET-010**: Keeping, giving, using and deleting a key are recorded before they happen and as they ended, also when refused, and never with the key. Nothing happens that can't be recorded.
+- **NAMEDSECRET-010**: Keeping, giving, using and deleting a key are recorded before they happen and as they ended, also when refused, and never with the key. Nothing happens that can't be recorded. A command whose end can't be recorded is answered as an error, not with its output.
   Required scenarios: every-change-and-use-is-on-record, nothing-happens-without-a-record
 - **NAMEDSECRET-011**: Settings lists the keys by name under Security and deletes one. A deleted key can't be used from then on.
   Required scenarios: listed-and-deleted

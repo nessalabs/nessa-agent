@@ -88,6 +88,23 @@ it("[NAMEDSECRET-008|test|a-saved-name] lends a saved key by its name", async ()
   expect(now.sent[0]).toMatch(/^use \$GROQ_API_KEY and \$HOME\n\n\$GROQ_API_KEY is a key/)
 })
 
+it("[NAMEDSECRET-003|test|moved-on-after-send] sends a message with a saved name also when the person moved on", async () => {
+  const { now, run } = chat("use $GROQ_API_KEY")
+  run.press()
+  run.leave()
+  await settled()
+  expect(now.sent).toHaveLength(1)
+})
+
+it("[NAMEDSECRET-003|test|moved-on-while-asked] sends nothing when the person left the step unanswered", async () => {
+  const { now, run } = chat(`use ${KEY}`)
+  run.press()
+  run.tell({ type: "keep", keepIn: "memory" })
+  run.leave()
+  await settled()
+  expect(now).toEqual({ draft: `use ${KEY}`, sent: [] })
+})
+
 it("[NAMEDSECRET-008|test|not-lent] still sends when nothing could be lent", async () => {
   const { now, run } = chat("use $GROQ_API_KEY", {
     list: async () => ({ ok: false, why: "unanswered" }),

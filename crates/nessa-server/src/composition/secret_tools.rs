@@ -146,7 +146,7 @@ async fn take_all(
         match secrets.take(&name, turn).await {
             Ok(value) => taken.push((name, value)),
             Err(error) => {
-                end_all(secrets, &taken, turn, Err("not_run")).await;
+                let _ = end_all(secrets, &taken, turn, Err("not_run")).await;
                 return Err(why(&name, error));
             }
         }
@@ -159,10 +159,14 @@ async fn end_all(
     taken: &[(SecretName, SecretValue)],
     turn: Turn<'_>,
     ended: Result<(), &'static str>,
-) {
+) -> Result<(), Refused> {
+    let mut recorded = Ok(());
     for (name, _) in taken {
-        let _ = secrets.used(name, turn, ended).await;
+        recorded = recorded.and(secrets.used(name, turn, ended).await);
     }
+    recorded.map_err(|_| {
+        refused("unrecorded: how this command ended is not on record, so its output is not shown. It may have run. Ask the person before running it again.")
+    })
 }
 
 fn stopping(mut stop: watch::Receiver<bool>, turn: Turn<'_>) -> watch::Receiver<Option<TaskStop>> {
@@ -203,7 +207,7 @@ async fn run(
     let mut environment = Environment::new();
     for (name, value) in &taken {
         let Some(key) = LentKey::new(Zeroizing::new(value.expose().to_owned())) else {
-            end_all(secrets, &taken, turn, Err("not_run")).await;
+            let _ = end_all(secrets, &taken, turn, Err("not_run")).await;
             return Err(refused("unavailable: nothing ran"));
         };
         environment.push((name.as_str().into(), key.expose().into()));
@@ -218,7 +222,7 @@ async fn run(
         TaskCause::SpawnFailed => Err("not_started"),
         TaskCause::WorkerFailed | TaskCause::Interrupted => Err("unsure"),
     };
-    end_all(secrets, &taken, turn, ended).await;
+    end_all(secrets, &taken, turn, ended).await?;
     Ok(shown(outcome, &hidden))
 }
 
