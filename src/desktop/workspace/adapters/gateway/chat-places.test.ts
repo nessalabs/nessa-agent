@@ -99,6 +99,26 @@ describe("CHATMOVE-013: hearing where chats are", () => {
     expect(places.current()).toEqual([at("going")])
   })
 
+  it("lets no list asked before a move replace what the move answered", async () => {
+    const { places, listSessionPlaces } = setUp({ items: [at("here")] })
+    const heard = vi.fn()
+    places.subscribe(heard)
+    let answer = (_: { items: SessionPlace[]; complete: boolean }) => {}
+    listSessionPlaces.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    )
+    listSessionPlaces.mockRejectedValueOnce(new Error("gone"))
+    const old = places.read().catch(() => "failed")
+    await vi.waitFor(() => expect(listSessionPlaces).toHaveBeenCalledTimes(1))
+    const moved = places.move("c1", "box-1")
+    await vi.waitFor(() => expect(places.current()).toEqual([at("going")]))
+    answer({ items: [at("here")], complete: true })
+    expect(await moved).toBeNull()
+    expect(await old).toBe("failed")
+    expect(places.current()).toEqual([at("going")])
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
   it("answers a move with why the chat stays, once the new places are read", async () => {
     const { places, moveSessionPlace } = setUp({ items: [at("here")] }, "It is working.")
     expect(await places.move("c1", "box-1")).toBe("It is working.")

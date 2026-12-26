@@ -1225,6 +1225,15 @@ export function rehomeDraft(
   }
 }
 
+export function isHeldSomewhere(state: WorkspaceState, sessionId: string): boolean {
+  return !!sessionOf(state, sessionId) || Object.hasOwn(state.listedAs, sessionId)
+}
+
+export function isReadable(state: WorkspaceState, sessionId: string): boolean {
+  const session = sessionOf(state, sessionId)
+  return session ? knownToSource(session) : isHeldSomewhere(state, sessionId)
+}
+
 export function rehomeSession(
   state: WorkspaceState,
   from: string,

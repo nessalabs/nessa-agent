@@ -1148,7 +1148,7 @@ describe("CHATMOVE-009: a chat listed under a new id", () => {
     }
   }
 
-  it("takes its open view and its pinned files along", () => {
+  it("takes its open view along and leaves its pins with their files", () => {
     const pin = { sessionId: "a", artifactId: "f", name: "f", mimeType: "t", size: 1 }
     const view = {
       kind: "decisions",
@@ -1166,7 +1166,7 @@ describe("CHATMOVE-009: a chat listed under a new id", () => {
     const { chatPlaces: places, listedAs } = moved()
     const state = chatPlacesHeard(held, { places, listedAs })
     expect(state.chatDetails.view?.sessionId).toBe(there)
-    expect(state.outputPins).toEqual([{ ...pin, sessionId: there }])
+    expect(state.outputPins).toEqual([pin])
   })
 
   it("keeps them when the place is heard and the box speaks before the list is read", () => {

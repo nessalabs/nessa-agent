@@ -22,7 +22,12 @@ import { failureReason, type WorkspaceDependencies } from "../../application/por
 import { shownSessionIds, unreadShown } from "../../application/usecases/updates"
 import { pendingAccess } from "../../application/usecases/access"
 import { applyPendingAccess } from "./access-commands"
-import { entry, sessionOf, type WorkspaceState } from "../../application/workspace-state"
+import {
+  entry,
+  isHeldSomewhere,
+  sessionOf,
+  type WorkspaceState,
+} from "../../application/workspace-state"
 import { fromSource, knownToSource } from "../../model/revision"
 import { workspaceActions } from "./slice"
 import { shownWindow } from "../../application/usecases/window"
@@ -113,7 +118,7 @@ export function workspaceEffects(
     effect: (_action, api) => {
       const state = api.getState().workspace
       for (const sessionId of [...reading.keys()])
-        if (!sessionOf(state, sessionId)) reading.delete(sessionId)
+        if (!isHeldSomewhere(state, sessionId)) reading.delete(sessionId)
       for (const sessionId of shownSessionIds(state)) {
         // Held, being read, or refused: a refused read waits to be asked for again.
         if (

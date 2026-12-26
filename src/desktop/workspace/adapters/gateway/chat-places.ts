@@ -25,6 +25,7 @@ export function chatPlaces({
   let held: readonly ChatPlace[] = []
   let reading: Promise<readonly ChatPlace[]> | undefined
   let again = false
+  let answeredMoves = 0
   let stop = () => {}
   let unattend = () => {}
   const look = () => void read().catch(() => {})
@@ -43,7 +44,12 @@ export function chatPlaces({
     const { machines } = await connected()
     do {
       again = false
+      const since = answeredMoves
       const { items, complete } = await machines.listSessionPlaces()
+      if (since !== answeredMoves) {
+        again = true
+        continue
+      }
       const places = items.map(placeFrom)
       const named = new Set(places.map((place) => place.sessionId))
       const unnamed = held.filter((place) => !named.has(place.sessionId))
@@ -82,6 +88,7 @@ export function chatPlaces({
     async move(sessionId, boxId) {
       const { machines } = await connected()
       const { place, stays } = await machines.moveSessionPlace({ sessionId, boxId })
+      answeredMoves += 1
       if (place)
         hear([...held.filter((each) => each.sessionId !== sessionId), placeFrom(place)])
       await read().catch(() => held)

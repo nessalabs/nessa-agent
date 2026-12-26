@@ -36,6 +36,8 @@ import {
   paneShowingSession,
   rehomeDraft,
   rehomeSession,
+  isHeldSomewhere,
+  isReadable,
   sessionOf,
   shownIds,
   withPanes,
@@ -69,9 +71,7 @@ function removedSince(state: WorkspaceState, session: SessionSummary): boolean {
  * exception (`supersedes`).
  */
 function holdsConversation(state: WorkspaceState, transcript: Transcript): boolean {
-  const session = sessionOf(state, transcript.sessionId)
-  if (session === undefined || !knownToSource(session) || !fromSource(transcript))
-    return false
+  if (!isReadable(state, transcript.sessionId) || !fromSource(transcript)) return false
   const held = entry(state.transcripts, transcript.sessionId)
   if (held) return supersedes(transcript, held)
   const remembered = entry(state.conversationRevisions, transcript.sessionId)
@@ -284,18 +284,9 @@ function movedWithTheirChats(
   state: WorkspaceState,
   listedAs: Readonly<Record<string, string>>,
 ): WorkspaceState {
-  const isPinMoved = state.outputPins.some(
-    ({ sessionId }) => listedNow(listedAs, sessionId) !== sessionId,
-  )
-  const pinned = isPinMoved
-    ? state.outputPins.map((pin) => ({
-        ...pin,
-        sessionId: listedNow(listedAs, pin.sessionId),
-      }))
-    : state.outputPins
   return Object.keys(state.sessions).reduce(
     (current, id) => rehomeSession(current, id, listedNow(listedAs, id)),
-    isPinMoved ? { ...state, outputPins: pinned } : state,
+    state,
   )
 }
 
@@ -480,8 +471,7 @@ export function transcriptLoaded(
   state: WorkspaceState,
   { transcript }: { transcript: Transcript },
 ): WorkspaceState {
-  if (!sessionOf(state, transcript.sessionId) || !holdsConversation(state, transcript))
-    return state
+  if (!holdsConversation(state, transcript)) return state
   return withTranscript(state, transcript)
 }
 
@@ -498,7 +488,7 @@ export function transcriptFailed(
   // nothing on screen shows the session, changes nothing: shown again, it is
   // read afresh.
   if (
-    !sessionOf(state, sessionId) ||
+    !isHeldSomewhere(state, sessionId) ||
     entry(state.transcripts, sessionId) ||
     !shownIds(state).has(sessionId)
   )
@@ -545,10 +535,7 @@ function sessionsInPanes(state: WorkspaceState): SessionSummary[] {
  * resync (`effects.ts`).
  */
 export function shownSessionIds(state: WorkspaceState): string[] {
-  return [...shownIds(state)].filter((sessionId) => {
-    const session = sessionOf(state, sessionId)
-    return session !== undefined && knownToSource(session)
-  })
+  return [...shownIds(state)].filter((sessionId) => isReadable(state, sessionId))
 }
 
 /**

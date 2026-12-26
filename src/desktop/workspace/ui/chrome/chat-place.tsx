@@ -76,6 +76,7 @@ export function ChatPlaceRow({
   const known = ("cloud" in move && move.cloud) || cloud
   const cloudName = known ? cloudProvider(known).name : "Cloud"
   const doing = doingWords(move, place)
+  const runsOn = target === "cloud" ? cloudName : hereName
   const note = moveNote(move, place)
   const choices = [
     {
@@ -113,9 +114,7 @@ export function ChatPlaceRow({
           size={16}
           aria-hidden="true"
         />
-        <span className="chat-context-name">
-          {target === "cloud" ? cloudName : hereName}
-        </span>
+        <span className="chat-context-name">{runsOn}</span>
         {doing ? <span className="chat-context-trail">{doing}</span> : null}
         <DesktopIcon
           name="chevronRight"
@@ -154,7 +153,7 @@ export function ChatPlaceRow({
         </div>
       ) : null}
       <span className="sr-only" role="status">
-        {doing}
+        {doing ?? `Runs on ${runsOn}`}
       </span>
       <p className="chat-place-note" role="status" data-chat-place-note="">
         {note ? <span>{note}</span> : null}

@@ -182,7 +182,7 @@ describe("CHATMOVE-013: Environment says where a chat runs and moves it", () => 
     expect(place().dataset.chatPlaceDoing).toBe(doing)
     expect(find("[data-cloud-sign]") !== null).toBe(sign)
     if (sign) expect(find("[data-cloud-sign]")?.getAttribute("aria-hidden")).toBe("false")
-    expect(find('.sr-only[role="status"]')?.textContent).toBe(doing ?? "")
+    expect(find('.sr-only[role="status"]')?.textContent).toBe(doing ?? "Runs on Cloud")
     expect(selectRunsInTheCloud(store.getState(), sessionId)).toBe(sign)
     expect(selectChatMoving(store.getState(), sessionId)).toBe(work !== "there")
   })

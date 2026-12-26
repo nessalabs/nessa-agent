@@ -89,6 +89,8 @@ window shows at once.
 
 Its name, its pin and its project stay the ones kept here. So naming, pinning,
 archiving and deleting always go here, and reading and sending go where it runs.
+A file it made stays on the computer it was made on, so a pinned file keeps pointing
+there and opens from there while the chat is away.
 
 The move uses the same steps as [a project's switch](../desktop/project-place.md),
 without the project's copy there. The box makes a project just for this chat. It says
