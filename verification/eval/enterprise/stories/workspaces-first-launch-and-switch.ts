@@ -264,7 +264,7 @@ export default story(
               0,
               `This Mac lists no ${name} page`,
             )
-          await localPeople.locator("[data-join-organization]").waitFor({
+          await page.locator(".settings-masthead [data-join-organization]").waitFor({
             timeout: 15_000,
           })
 
