@@ -22,7 +22,10 @@ use crate::{
         infrastructure::LocalConversationStore,
     },
 };
-use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::agent_execution::{
+    prompts::{PromptText, UserMessage},
+    sessions::SessionId,
+};
 use nessa_agent_ports::agent_execution::{
     executions::{ExecutionUpdate, PlanProgress},
     sessions::{CommittedSession, SessionStorage, SessionStorageLease, StorageFuture},
@@ -1101,6 +1104,47 @@ async fn a_summary_that_cannot_be_written_does_not_fail_the_message() {
         .unwrap();
     assert_eq!(listing.summaries.writes.load(Ordering::SeqCst), writes);
     listing.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_post_goes_over_only_a_message_whose_summary_was_written() {
+    let listing = listing(ConversationLimits::default());
+    let conversation = id();
+    let service = &listing.service;
+    service
+        .create(
+            conversation.clone(),
+            owner(),
+            crate::application::RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let said = async |text| {
+        let message = UserMessage::text_only(PromptText::new(text).unwrap());
+        service
+            .summarize_message(&conversation, &message, None, None, None)
+            .await
+    };
+    listing.summaries.record_fails.store(true, Ordering::SeqCst);
+    assert_eq!(said("lost").await, None);
+    listing
+        .summaries
+        .record_fails
+        .store(false, Ordering::SeqCst);
+
+    let first = said("first").await.unwrap();
+    let second = said("second").await.unwrap();
+    let writes = || listing.summaries.writes.load(Ordering::SeqCst);
+    let before = writes();
+    service
+        .summarize_post_over(&conversation, first, "answers the first")
+        .await;
+    assert_eq!(writes(), before);
+    service
+        .summarize_post_over(&conversation, second, "answers the second")
+        .await;
+    assert_eq!(writes(), before + 1);
+    service.shutdown().await.unwrap();
 }
 
 #[tokio::test]

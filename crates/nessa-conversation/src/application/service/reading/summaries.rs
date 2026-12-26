@@ -9,7 +9,7 @@ use tokio::sync::OwnedMutexGuard;
 
 impl ConversationService {
     /// Record in the conversation's summary that `message` was accepted.
-    pub(in crate::application::service) async fn summarize_message(
+    pub(in crate::application) async fn summarize_message(
         &self,
         id: &ConversationId,
         message: &UserMessage,
@@ -17,7 +17,6 @@ impl ConversationService {
         settled_by_principal: Option<&str>,
         writes: Option<OwnedMutexGuard<()>>,
     ) -> Option<u64> {
-        let mut said_at = None;
         let at_ms = self.inner.clock.unix_milliseconds();
         let first_file = message
             .files()
@@ -25,7 +24,7 @@ impl ConversationService {
             .map(LinkedFile::name)
             .or_else(|| message.uploads().first().map(|file| file.name()));
         self.change_summary_with_settler(id, writes, settled_by_principal, |previous| {
-            let next =
+            Some(
                 ConversationSummary::after_message(previous, message.text_str(), first_file, at_ms)
                     .answering(
                         answered.map(|(ask, _)| ask),
@@ -35,12 +34,10 @@ impl ConversationService {
                                 settler
                             }),
                         at_ms,
-                    );
-            said_at = Some(next.updated_at_ms());
-            Some(next)
+                    ),
+            )
         })
-        .await;
-        said_at
+        .await
     }
 
     /// Record in the conversation's summary that the agent replied `reply`.
@@ -56,7 +53,7 @@ impl ConversationService {
         .await;
     }
 
-    pub(in crate::application::service) async fn summarize_post_over(
+    pub(in crate::application) async fn summarize_post_over(
         &self,
         id: &ConversationId,
         said_at: u64,
@@ -115,21 +112,21 @@ impl ConversationService {
         writes: Option<OwnedMutexGuard<()>>,
         settled_by_principal: Option<&str>,
         change: impl FnOnce(Option<&ConversationSummary>) -> Option<ConversationSummary>,
-    ) {
+    ) -> Option<u64> {
         let _writes = match writes {
             Some(writes) => writes,
             None => self.inner.records.summary_writes().lock(id).await,
         };
         match load_conversation(self.inner.metadata.as_ref(), id).await {
             Ok(Some(record)) if record.deletion().is_none() => {}
-            Ok(_) => return,
+            Ok(_) => return None,
             Err(error) => {
                 tracing::warn!(
                     conversation_id = %id,
                     %error,
                     "conversation record could not be read; its summary was left as it was"
                 );
-                return;
+                return None;
             }
         }
         let previous = match self.inner.summaries.load(id).await {
@@ -140,19 +137,20 @@ impl ConversationService {
                     %error,
                     "conversation summary could not be read; left as it was"
                 );
-                return;
+                return None;
             }
         };
-        let Some(next) = change(previous.as_ref()) else {
-            return;
-        };
+        let next = change(previous.as_ref())?;
+        let at_ms = next.updated_at_ms();
         if let Err(error) = self.record_summary(id, next, settled_by_principal).await {
             tracing::warn!(
                 conversation_id = %id,
                 %error,
                 "conversation summary could not be written; the list shows the last one"
             );
+            return None;
         }
+        Some(at_ms)
     }
 
     pub(in crate::application) async fn project_id_of(
