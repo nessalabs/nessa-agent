@@ -75,7 +75,7 @@ another place is not built yet.
 | Fact | Owner |
 | --- | --- |
 | Where a project's new sessions start (its home) and its twins | The root's `channel_places` row on the Mac's gateway, changed only by `projects.setHome` |
-| Which cloud a switch uses | The Mac gateway's cloud choice (`boxes.getProvider`): the default cloud in Settings, or the only connected one while that one has no connection. A switch reads it once, in its first step, and carries it to its end |
+| Which cloud a switch uses | The Mac gateway's cloud choice (`boxes.getProvider`): the default cloud in Settings, or while nobody chose one there, the only connected cloud, else Boat. A switch reads it once, in its first step, and carries it to its end |
 | Which box is the person's, on each cloud | The Mac gateway's Cloud Box store (`boxes.ensure`) |
 | That a channel is a twin, and of which root | The twin's own record on the box (`twinOf`) |
 | What a new session starts with (agent, model, access) | The root channel; the twin keeps none of its own |

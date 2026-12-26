@@ -29,7 +29,7 @@ const stepText = {
 } as const
 
 const shortStep = {
-  signIn: "Connecting…",
+  signIn: "Waiting for sign-in…",
   box: "Setting up…",
   reach: "Starting…",
   twin: "Getting the project ready…",

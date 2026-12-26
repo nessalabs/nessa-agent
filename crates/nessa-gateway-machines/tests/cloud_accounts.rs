@@ -11,9 +11,9 @@ use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_machines::workspaces::application::{
-    Agent37Enrollment, BoatAuthorization, BoatSignIn, BoatTokens, BoxCloud, CloudChoice,
-    GrantFailure, PendingCallback, RecoveryAudit, RecoveryEvent, Settings, SignInCallbacks,
-    Workspaces,
+    Agent37Enrollment, BoatAuthorization, BoatSignIn, BoatTokens, BoxCloud, ChoiceCause,
+    CloudChoice, GrantFailure, PendingCallback, RecoveryAudit, RecoveryEvent, Settings,
+    SignInCallbacks, Workspaces,
 };
 use nessa_gateway_machines::workspaces::domain::{
     Agent37Connection, BoatConnection, BoatGrant, Cloud, CloudConnection, Failure, MadeFrom,
@@ -104,19 +104,19 @@ impl BoxCloud for Accepts {
 }
 
 struct Chosen {
-    cloud: Mutex<Cloud>,
+    cloud: Mutex<Option<Cloud>>,
     reads: Mutex<Option<Failure>>,
     writes: Mutex<Option<Failure>>,
 }
 
 #[async_trait]
 impl CloudChoice for Chosen {
-    async fn read(&self) -> Result<Cloud, Failure> {
+    async fn read(&self) -> Result<Option<Cloud>, Failure> {
         refusal(&self.reads)?;
         Ok(*self.cloud.lock().unwrap())
     }
 
-    async fn save(&self, cloud: Cloud) -> Result<(), Failure> {
+    async fn save(&self, cloud: Option<Cloud>) -> Result<(), Failure> {
         refusal(&self.writes)?;
         *self.cloud.lock().unwrap() = cloud;
         Ok(())
@@ -253,7 +253,7 @@ fn world(boat: Option<CloudConnection>, agent37: Option<CloudConnection>, offers
     let provider = Arc::new(Accepts::default());
     let recorded = Arc::new(Recorded::default());
     let choice = Arc::new(Chosen {
-        cloud: Mutex::new(Cloud::Boat),
+        cloud: Mutex::default(),
         reads: Mutex::default(),
         writes: Mutex::default(),
     });
@@ -543,28 +543,66 @@ async fn leaving_the_chosen_cloud_sends_new_boxes_to_boat_even_when_leaving_fail
 
 /// PROJPLACE-003: nobody has to choose the only cloud they have.
 #[tokio::test]
-async fn spec_projplace_003_the_only_connected_cloud_is_the_default() {
+async fn spec_projplace_003_the_only_connected_cloud_is_the_default_until_someone_chooses() {
     let world = world(None, Some(agent37_key().await), ALL);
     let by = caller();
     let default = || ask::<BoxesGetProvider>(&world.area, &by, json!({}));
-    assert_eq!(default().await.unwrap(), json!({ "cloud": "agent37" }));
-    assert!(world.recorded.0.lock().unwrap().is_empty());
-
-    fails(&world.boat.reads, Failure::Locked);
-    assert_eq!(default().await.unwrap(), json!({ "cloud": "boat" }));
-    *world.boat.reads.lock().unwrap() = None;
-
     let agent37 = json!({ "cloud": "agent37" });
-    let chosen = ask::<BoxesSetProvider>(&world.area, &by, agent37.clone()).await;
-    assert_eq!(chosen.unwrap(), agent37);
-    assert_eq!(world.recorded.0.lock().unwrap().len(), 1);
+    let boat = json!({ "cloud": "boat" });
+    assert_eq!(default().await.unwrap(), agent37);
+    fails(&world.boat.reads, Failure::Locked);
+    assert_eq!(default().await.unwrap(), boat);
+    *world.boat.reads.lock().unwrap() = None;
     *world.boat.saved.lock().unwrap() = Some(boat_token());
-    assert_eq!(default().await.unwrap(), agent37);
+    assert_eq!(default().await.unwrap(), boat);
 
-    *world.agent37.saved.lock().unwrap() = None;
-    assert_eq!(default().await.unwrap(), json!({ "cloud": "boat" }));
+    let chosen = ask::<BoxesSetProvider>(&world.area, &by, boat.clone()).await;
+    assert_eq!(chosen.unwrap(), boat);
     *world.boat.saved.lock().unwrap() = None;
-    assert_eq!(default().await.unwrap(), agent37);
+    assert_eq!(default().await.unwrap(), boat);
+}
+
+/// PROJPLACE-003: a choice goes with the connection someone removes, and the
+/// record says where new boxes go from then on.
+#[tokio::test]
+async fn spec_projplace_003_leaving_a_cloud_forgets_the_choice_of_it() {
+    let world = world(Some(boat_token()), Some(agent37_key().await), ALL);
+    let by = caller();
+    let boat = json!({ "cloud": "boat" });
+    ask::<BoxesSetProvider>(&world.area, &by, boat)
+        .await
+        .unwrap();
+    ask::<BoatDisconnect>(&world.area, &by, json!({}))
+        .await
+        .unwrap();
+    let now = ask::<BoxesGetProvider>(&world.area, &by, json!({})).await;
+    assert_eq!(now.unwrap(), json!({ "cloud": "agent37" }));
+    ask::<Agent37Disconnect>(&world.area, &by, json!({}))
+        .await
+        .unwrap();
+    let now = ask::<BoxesGetProvider>(&world.area, &by, json!({})).await;
+    assert_eq!(now.unwrap(), json!({ "cloud": "boat" }));
+
+    let recorded = world.recorded.0.lock().unwrap();
+    let moves: Vec<_> = recorded
+        .iter()
+        .map(
+            |RecoveryEvent::CloudChosen {
+                 before,
+                 after,
+                 cause,
+                 ..
+             }| (*before, *after, *cause),
+        )
+        .collect();
+    assert_eq!(
+        moves,
+        [
+            (Cloud::Boat, Cloud::Boat, ChoiceCause::Chosen),
+            (Cloud::Boat, Cloud::Agent37, ChoiceCause::Disconnected),
+            (Cloud::Agent37, Cloud::Boat, ChoiceCause::Disconnected),
+        ]
+    );
 }
 
 #[tokio::test]

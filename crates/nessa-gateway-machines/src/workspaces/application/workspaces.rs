@@ -48,8 +48,9 @@ impl ChoiceCause {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecoveryEvent {
-    /// New boxes are about to go to `after` instead of `before`, for `cause`,
-    /// at `by`'s request. Recorded before the choice is saved.
+    /// New boxes are about to go to `after`, for `cause`, at `by`'s request;
+    /// until then they went to `before`, which is the same when someone chooses
+    /// the cloud they already went to. Recorded before anything is saved.
     CloudChosen {
         before: Cloud,
         after: Cloud,
@@ -61,21 +62,21 @@ pub trait RecoveryAudit: Send + Sync {
     fn record(&self, event: &RecoveryEvent) -> Result<(), Failure>;
 }
 
-/// Which cloud new boxes are made on.
+/// The cloud that someone chose for new boxes, if anyone did.
 #[async_trait]
 pub trait CloudChoice: Send + Sync {
-    async fn read(&self) -> Result<Cloud, Failure>;
-    async fn save(&self, cloud: Cloud) -> Result<(), Failure>;
+    async fn read(&self) -> Result<Option<Cloud>, Failure>;
+    async fn save(&self, cloud: Option<Cloud>) -> Result<(), Failure>;
 }
 /// The one cloud a gateway that offers no choice makes VMs on.
 struct OnlyCloud(Cloud);
 #[async_trait]
 impl CloudChoice for OnlyCloud {
-    async fn read(&self) -> Result<Cloud, Failure> {
-        Ok(self.0)
+    async fn read(&self) -> Result<Option<Cloud>, Failure> {
+        Ok(Some(self.0))
     }
-    async fn save(&self, cloud: Cloud) -> Result<(), Failure> {
-        if cloud == self.0 {
+    async fn save(&self, cloud: Option<Cloud>) -> Result<(), Failure> {
+        if cloud.is_none_or(|cloud| cloud == self.0) {
             Ok(())
         } else {
             Err(Failure::InvalidInput)
@@ -174,22 +175,33 @@ impl Workspaces {
     pub fn settings(&self, cloud: Cloud) -> Option<Arc<dyn Settings>> {
         self.parts(cloud).ok().map(|parts| parts.settings.clone())
     }
-    /// The cloud new boxes are made on: the chosen one, or the only connected
-    /// one while the chosen one has no connection.
+    /// The cloud new boxes are made on.
     pub async fn cloud(&self) -> Result<Cloud, Failure> {
         let chosen = self.choice.read().await?;
-        let Err(Failure::NotConfigured) = read_connection(self.parts(chosen)?).await else {
+        self.destination(chosen, None).await
+    }
+    /// Where new boxes go: `chosen`, or while nobody chose, the only cloud
+    /// with a connection, else Boat. `leaving` counts as not connected.
+    async fn destination(
+        &self,
+        chosen: Option<Cloud>,
+        leaving: Option<Cloud>,
+    ) -> Result<Cloud, Failure> {
+        if let Some(chosen) = chosen {
             return Ok(chosen);
-        };
+        }
         let mut connected = Vec::new();
-        for parts in self.clouds.iter().filter(|parts| parts.cloud != chosen) {
-            if read_connection(parts).await.is_ok() {
+        for parts in self.clouds.iter() {
+            // One that cannot be read may be connected.
+            if Some(parts.cloud) != leaving
+                && read_connection(parts).await.err() != Some(Failure::NotConfigured)
+            {
                 connected.push(parts.cloud);
             }
         }
         match connected.as_slice() {
             [only] => Ok(*only),
-            _ => Ok(chosen),
+            _ => Ok(Cloud::Boat),
         }
     }
     /// Make new boxes on `cloud`, which must be connected.
@@ -199,21 +211,18 @@ impl Workspaces {
     pub async fn choose(&self, cloud: Cloud, by: &str) -> Result<(), Failure> {
         let _choosing = self.choosing.lock().await;
         read_connection(self.parts(cloud)?).await?;
-        self.switch(cloud, ChoiceCause::Chosen, by).await
-    }
-    /// Make new boxes go to `after`, recorded first.
-    async fn switch(&self, after: Cloud, cause: ChoiceCause, by: &str) -> Result<(), Failure> {
-        let before = self.choice.read().await?;
-        if before == after {
+        let chosen = self.choice.read().await?;
+        if chosen == Some(cloud) {
             return Ok(());
         }
+        let before = self.destination(chosen, None).await?;
         self.record_recovery(&RecoveryEvent::CloudChosen {
             before,
-            after,
-            cause,
+            after: cloud,
+            cause: ChoiceCause::Chosen,
             by: by.to_owned(),
         })?;
-        self.choice.save(after).await
+        self.choice.save(Some(cloud)).await
     }
     /// Whether the cloud new boxes are made on is connected.
     pub async fn connected(&self) -> bool {
@@ -267,16 +276,27 @@ impl Workspaces {
         )?))
         .await
     }
-    /// Forget `cloud`'s connection. If new boxes were going to `cloud`, they
-    /// go to Boat again (recorded first); then its connection is cleared.
-    /// Boxes already made there keep running, and are managed in that
+    /// Forget `cloud`'s connection. A choice of `cloud` is forgotten before it,
+    /// as if nobody chose, and where new boxes go from then on is recorded
+    /// first. Boxes already made there keep running, and are managed in that
     /// cloud's own console until it is connected again.
     pub async fn disconnect(&self, cloud: Cloud, by: &str) -> Result<(), Failure> {
         let _choosing = self.choosing.lock().await;
         let parts = self.parts(cloud)?.clone();
-        if cloud != Cloud::Boat && self.choice.read().await? == cloud {
-            self.switch(Cloud::Boat, ChoiceCause::Disconnected, by)
-                .await?;
+        let chosen = self.choice.read().await?;
+        let before = self.destination(chosen, None).await?;
+        let kept = chosen.filter(|chosen| *chosen != cloud);
+        let after = self.destination(kept, Some(cloud)).await?;
+        if before != after {
+            self.record_recovery(&RecoveryEvent::CloudChosen {
+                before,
+                after,
+                cause: ChoiceCause::Disconnected,
+                by: by.to_owned(),
+            })?;
+        }
+        if kept != chosen {
+            self.choice.save(kept).await?;
         }
         parts.settings.clear().await
     }
