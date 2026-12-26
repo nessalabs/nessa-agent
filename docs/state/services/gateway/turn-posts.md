@@ -3,7 +3,7 @@ id: gateway-turn-posts
 title: What a chat that shows only posts shows
 kind: operation
 status: implemented
-sourceRevision: "3841b63974c13422bed273b6ed1329993a9692e9"
+sourceRevision: "42f096d268984d5c29cc0df96b5b8dbd08bacfd9"
 parent: gateway
 summary: A project's lead chat shows only what its agent posts with
   post_message, and works unseen the rest of the time. A turn the person wrote
@@ -32,7 +32,7 @@ model:
       stays.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "3841b63974c13422bed273b6ed1329993a9692e9"
+  sourceRevision: "42f096d268984d5c29cc0df96b5b8dbd08bacfd9"
   checker: tlc-1.7.4
   date: 2026-12-25T23:49:00.331Z
   config: tla/services/gateway/TurnPosts.cfg
