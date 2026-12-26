@@ -243,6 +243,11 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
   }),
   dismissDeadLetter: async () => ({ items: [] }),
 }
+const webhooksEmptyFixture: NessaCloudWebhooksGateway = {
+  ...webhooksFixture,
+  list: async () => ({ state: "connected", streamState: "idle", items: [] }),
+  deadLetters: async () => ({ items: [] }),
+}
 const webhooksDisconnectedFixture: NessaCloudWebhooksGateway = {
   ...webhooksFixture,
   list: async () => ({
@@ -937,6 +942,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                   view === "accounts" ||
                                   view === "accounts-clouds" ||
                                   view === "webhooks" ||
+                                  view === "webhooks-empty" ||
                                   view === "webhooks-disconnected"
                                     ? nessaCloudFixture
                                     : undefined
@@ -966,9 +972,11 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                       gateway={
                                         view === "webhooks"
                                           ? webhooksFixture
-                                          : view === "webhooks-disconnected"
-                                            ? webhooksDisconnectedFixture
-                                            : undefined
+                                          : view === "webhooks-empty"
+                                            ? webhooksEmptyFixture
+                                            : view === "webhooks-disconnected"
+                                              ? webhooksDisconnectedFixture
+                                              : undefined
                                       }
                                     >
                                       <TeamsProvider gateway={teamsPreview}>
@@ -1022,6 +1030,8 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                                       ? "accounts"
                                                                       : view ===
                                                                             "webhooks" ||
+                                                                          view ===
+                                                                            "webhooks-empty" ||
                                                                           view ===
                                                                             "webhooks-disconnected"
                                                                         ? "webhooks"

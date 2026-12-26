@@ -86,6 +86,7 @@ export const inventory: Inventory = {
     "linked-devices",
     "accounts",
     "webhooks",
+    "webhooks-empty",
     "webhooks-disconnected",
     "apps",
     "ready",

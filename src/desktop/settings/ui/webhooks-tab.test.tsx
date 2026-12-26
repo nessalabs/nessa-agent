@@ -268,10 +268,17 @@ describe("WebhooksTab", () => {
   it("[NCHOOK-003|test|the-github-app-is-one-row] connects the GitHub App once, then shows it once with its settings in the menu", async () => {
     let hooks: NessaCloudHookSummary[] = []
     let streamState: NessaCloudHooksStreamState = NessaCloudHooksStreamState.Idle
+    let isDown = true
+    let answer = () => {}
+    const asked = new Promise<void>((resolve) => (answer = resolve))
     const opened: string[] = []
     const webhooksGateway: NessaCloudWebhooksGateway = {
-      list: async () => ({ state: "connected", streamState, items: hooks }),
+      list: async () => {
+        await asked
+        return { state: "connected", streamState, items: hooks }
+      },
       create: async (params) => {
+        if (isDown) throw new Error("down")
         const hook: NessaCloudHookSummary = {
           ...params,
           hookId: "hook_app",
@@ -301,13 +308,26 @@ describe("WebhooksTab", () => {
         </Provider>,
       ),
     )
+    expect(host.textContent).not.toContain("GitHub App")
+    await act(async () => answer())
     expect(host.textContent).not.toContain("Idle")
 
-    const connect = host.querySelector<HTMLButtonElement>(
-      '[data-webhooks="connect-github"]',
+    const connect = async () => {
+      const button = host.querySelector<HTMLButtonElement>(
+        '[data-webhooks="connect-github"]',
+      )
+      button?.focus()
+      await act(async () => button?.click())
+    }
+    await connect()
+    expect(host.textContent).toContain("Could not start GitHub App connection.")
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute("data-webhooks")).toBe(
+        "connect-github",
+      ),
     )
-    connect?.focus()
-    await act(async () => connect?.click())
+    isDown = false
+    await connect()
 
     expect(host.textContent?.split("GitHub App")).toHaveLength(2)
     expect(host.textContent).toContain("To Reconnect storm · 0 delivered")

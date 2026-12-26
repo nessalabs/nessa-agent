@@ -124,7 +124,7 @@ function WebhookMenu({
             onSelect={onConfigure}
           >
             <DesktopIcon name="openInBrowser" />
-            Configure on GitHub…
+            Configure on GitHub
           </MenuItem>
         ) : null}
         <MenuItem disabled={busy} data-webhooks={`copy-${hook.hookId}`} onSelect={onCopy}>
@@ -579,7 +579,7 @@ export function WebhooksTab() {
       ) : (
         <>
           <Group note={errorNote}>
-            {hasGithubApp ? null : (
+            {hasGithubApp === false ? (
               <ItemRow
                 label={webhookProviderLabel(NessaCloudHookProvider.GithubApp)}
                 detail="Sends CI failures, PR reviews and issue updates to a chat."
@@ -595,7 +595,7 @@ export function WebhooksTab() {
                   </RowAction>
                 }
               />
-            )}
+            ) : null}
             <ItemRow
               label="Incoming webhooks"
               control={
