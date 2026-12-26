@@ -200,6 +200,7 @@ fn card(model: &str) -> ChatCard {
 
 pub struct TheirBox {
     area: ChatCopiesArea,
+    records: Arc<FileChatRecords>,
     pub side: Arc<Side>,
     pub storage: Arc<RecordStorage>,
 }
@@ -215,15 +216,17 @@ impl TheirBox {
         let at = world.dir.path().canonicalize().unwrap().join(machine);
         let side = Side::new(None, None);
         let storage = Arc::new(RecordStorage::new(at.join("histories")).unwrap());
+        let records = Arc::new(FileChatRecords::new(at.join("chats")));
         let copies = Arc::new(ChatCopies::new(
             side.clone(),
             Arc::new(StoredHistories(storage.clone())),
             Handed::on_a_box(&world.cloud.root.join(machine)),
-            Arc::new(FileChatRecords::new(at.join("chats"))),
+            records.clone(),
             world.notes.clone(),
         ));
         let there = Arc::new(Self {
             area: ChatCopiesArea { copies },
+            records,
             side,
             storage,
         });
@@ -771,6 +774,51 @@ async fn spec_chatmove_011_a_box_notes_a_step_once_it_can() {
         assert_eq!(both.noted(action), 1);
         assert_eq!(both.runs().await, (false, true));
     }
+}
+
+#[tokio::test]
+async fn spec_chatmove_011_a_close_that_was_not_noted_is_noted_as_done() {
+    let both = Both::new().await;
+    both.goes().await;
+    both.moves.come_home(THREAD, "owner").await.unwrap();
+    *both.world.notes.1.lock().unwrap() = Some("copy_closed");
+    let _ = both.moves.go_on(THREAD).await;
+    *both.world.notes.1.lock().unwrap() = None;
+    both.moves.go_on(THREAD).await.unwrap();
+    both.there.area.copies.forget_deleted().await;
+    let notes = both.world.notes.0.lock().unwrap();
+    let closed: Vec<_> = notes
+        .iter()
+        .filter(|note| note.action == "copy_closed")
+        .map(|note| note.failure.as_deref())
+        .collect();
+    assert_eq!(closed, [None]);
+}
+
+#[tokio::test]
+async fn spec_chatmove_011_the_end_of_a_copy_keeps_its_time_until_it_is_noted() {
+    let both = Both::new().await;
+    both.goes().await;
+    *both.world.notes.1.lock().unwrap() = Some("copy_forgotten");
+    let me = signed_in("owner");
+    let chat = json!({ "requestId": "ask", "sessionId": THREAD });
+    let gone = both.there.asked(&me, "sessionCopies.delete", chat).await;
+    assert!(gone.is_err());
+    let copies = &both.there.area.copies;
+    copies.forget_deleted().await;
+    let ended = both.there.records.read(THREAD).unwrap().unwrap().untold;
+    *both.world.notes.1.lock().unwrap() = None;
+    copies.forget_deleted().await;
+    copies.forget_deleted().await;
+    assert_eq!(both.there.records.read(THREAD).unwrap(), None);
+    let notes = both.world.notes.0.lock().unwrap();
+    let told: Vec<_> = notes
+        .iter()
+        .filter(|note| note.action == "copy_forgotten")
+        .cloned()
+        .collect();
+    assert_eq!(told, ended);
+    assert_eq!(told.len(), 1);
 }
 
 #[tokio::test]

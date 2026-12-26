@@ -50,16 +50,29 @@ impl Ledger {
             }
             told += 1;
         }
+        let ended = failed.is_none() && record.has_ended();
         record.untold.drain(..told);
-        if told > 0 {
+        if ended {
+            self.records.remove(&record.chat)?;
+        } else if told > 0 {
             self.records.save(record)?;
         }
         failed.map_or(Ok(()), Err)
     }
 
-    pub(super) fn end(&self, mut record: ChatRecord, event: &AwayEvent) -> Result<(), AwayError> {
+    pub(super) fn told(&self, chat: &str) -> Result<Option<ChatRecord>, AwayError> {
+        let Some(mut record) = self.records.read(chat)? else {
+            return Ok(None);
+        };
+        let ended = record.has_ended();
         self.tell(&mut record)?;
-        self.audit.record(event)?;
-        self.records.remove(&record.chat)
+        Ok((!ended).then_some(record))
+    }
+
+    pub(super) fn end(&self, mut record: ChatRecord, event: AwayEvent) -> Result<(), AwayError> {
+        if record.has_ended() {
+            return self.tell(&mut record);
+        }
+        self.keep(&mut record, event)
     }
 }

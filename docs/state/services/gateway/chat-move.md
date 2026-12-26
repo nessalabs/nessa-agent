@@ -102,7 +102,8 @@ file, and leaves the record only once it is there. When the file can't be writte
 the step still counts and its note waits in the record, with the time when it
 happened. The next step, a repeated order and the look at moved chats each try
 again, oldest first. A stop between writing the note and saving that it was written
-writes it twice, with the same time.
+writes it twice, with the same time. The last note, that the chat or its copy is
+deleted, waits the same way, and the record goes once it is written.
 
 ## Carrying what was said
 
@@ -126,7 +127,7 @@ histories would part.
 | What was said | the conversation's history in the place that runs it |
 | Which of the two folders may be worked in | the folder move's own ledger, as for [a thread on another machine](away-thread.md) |
 | Whether the box exists | `CloudBoxes` |
-| Who owns the chat on the box | the box's desktop surface, which a window signs in to the box as. This computer makes its calls for a chat as that surface (`call-as-window`), so whoever opens the box can open the chat. Those for a thread's turns stay the gateway's own |
+| Who owns the chat on the box | the box's desktop surface, which a window signs in to the box as. This computer makes its calls for a chat as that surface (`call-as-window`), so whoever opens the box can open the chat. Those for a thread's turns stay the gateway's own. A box whose helper is too old for such a call is given this build's helper first |
 | Who may touch a copy that is still on its way | Cedar's `conversation.move`, asked about the person who sent it |
 | A step that is saved and not noted yet | the chat's record, in `untold` |
 | Which boxes may hold a copy | the chat's record on this computer |

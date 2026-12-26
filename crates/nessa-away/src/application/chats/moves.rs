@@ -6,7 +6,7 @@ use crate::{
         aways::now_ms, keeper::waits, locks::Locks, Ask, AwayAudit, Aways, CallsAs, FarMachine,
         MoveFailure, Place,
     },
-    domain::{AwayError, AwayEvent, BoxProject, ChatCard, ChatRecord, ChatRuns},
+    domain::{AwayError, AwayEvent, BoxProject, ChatCard, ChatRecord, ChatRuns, ENDED},
 };
 use futures_util::{stream::FuturesUnordered, StreamExt};
 use nessa_away_core::{ChatEvent, ChatPlace, ChatStep, OnTheBox, Stands, Work};
@@ -539,12 +539,12 @@ impl ChatMoves {
             machine: journey.machine.clone(),
             action: "chat_forgotten".into(),
             before: format!("{:?}", journey.place),
-            after: "deleted".into(),
+            after: ENDED.into(),
             cause: DELETED.into(),
             failure: None,
             initiator: record.who.clone(),
         };
-        self.ledger.end(record, &event)
+        self.ledger.end(record, event)
     }
 
     pub async fn go_on(&self, chat: &str) -> Result<ChatRecord, AwayError> {
@@ -865,8 +865,7 @@ impl ChatMoves {
 
     async fn tells(&self, chat: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
-        let record = self.ledger.read(chat)?;
-        record.map_or(Ok(()), |mut record| self.ledger.tell(&mut record))
+        self.ledger.told(chat).map(drop)
     }
 
     async fn look_at(&self, record: &ChatRecord) -> Result<(), AwayError> {

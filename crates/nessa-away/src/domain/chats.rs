@@ -29,7 +29,13 @@ pub struct ChatRecord {
     pub untold: Vec<AwayEvent>,
 }
 
+pub(crate) const ENDED: &str = "deleted";
+
 impl ChatRecord {
+    pub fn has_ended(&self) -> bool {
+        self.untold.last().is_some_and(|event| event.after == ENDED)
+    }
+
     pub fn new(chat: &str, runs: ChatRuns, who: &str) -> Self {
         Self {
             chat: chat.to_owned(),

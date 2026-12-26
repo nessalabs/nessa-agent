@@ -1,7 +1,7 @@
 use super::{ledger::Ledger, wire, Asker, ChatRecords, ChatStands, ChatsHere, Handed, Histories};
 use crate::{
     application::{aways::now_ms, locks::Locks, AwayAudit},
-    domain::{AwayError, AwayEvent, ChatCard, ChatRecord, ChatRuns},
+    domain::{AwayError, AwayEvent, ChatCard, ChatRecord, ChatRuns, ENDED},
 };
 use nessa_away_core::{ChatCopy, CopyStands};
 use nessa_contract_machines::shapes;
@@ -126,10 +126,8 @@ impl ChatCopies {
 
     pub async fn add(&self, ask: &AddCopy, who: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(&ask.chat).lock_owned().await;
-        let mut known = self.record(&ask.chat)?;
-        if let Some((record, _)) = &mut known {
-            self.ledger.tell(record)?;
-        }
+        self.ledger.told(&ask.chat)?;
+        let known = self.record(&ask.chat)?;
         let had = known.as_ref().and_then(|(_, copy)| *copy);
         if had.is_some_and(|had| had.stands() == CopyStands::Held && had.trip() == ask.trip) {
             return Ok(());
@@ -169,8 +167,8 @@ impl ChatCopies {
 
     pub async fn open(&self, chat: &str, trip: u32, who: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
+        self.ledger.told(chat)?;
         let (mut record, copy) = self.kept(chat)?;
-        self.ledger.tell(&mut record)?;
         if copy.may_run() && copy.trip() == trip {
             return Ok(());
         }
@@ -183,22 +181,28 @@ impl ChatCopies {
         Ok(())
     }
 
-    pub async fn may_forget(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
-        match self.record(chat) {
-            Ok(Some((record, _))) => self.here.may_move_from(chat, &record.who, who).await,
-            Ok(None) | Err(AwayError::Refused(_)) => Ok(true),
-            Err(error) => Err(error),
+    pub async fn forget(&self, chat: &str, who: &Asker<'_>) -> Result<(), AwayError> {
+        let _held = self.locks.of(chat).lock_owned().await;
+        if let Some(record) = self.ledger.read(chat)? {
+            let is_visit = matches!(record.runs, ChatRuns::Visits(_));
+            if is_visit && !self.here.may_move_from(chat, &record.who, who).await? {
+                return Err(AwayError::NoSession);
+            }
         }
+        self.clear(chat, who.principal).await
+    }
+
+    async fn clear_deleted(&self, chat: &str, who: &str) -> Result<(), AwayError> {
+        let _held = self.locks.of(chat).lock_owned().await;
+        self.clear(chat, who).await
     }
 
     async fn tells(&self, chat: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
-        let record = self.ledger.read(chat)?;
-        record.map_or(Ok(()), |mut record| self.ledger.tell(&mut record))
+        self.ledger.told(chat).map(drop)
     }
 
-    pub async fn forget(&self, chat: &str, who: &str) -> Result<(), AwayError> {
-        let _held = self.locks.of(chat).lock_owned().await;
+    async fn clear(&self, chat: &str, who: &str) -> Result<(), AwayError> {
         let Some(record) = self.ledger.read(chat)? else {
             self.handed.clear(chat, None);
             return Ok(());
@@ -217,12 +221,12 @@ impl ChatCopies {
             machine: "here".into(),
             action: "copy_forgotten".into(),
             before: format!("{:?}", record.runs),
-            after: "deleted".into(),
+            after: ENDED.into(),
             cause: "the chat was deleted".into(),
             failure: None,
             initiator: who.to_owned(),
         };
-        self.ledger.end(record, &event)
+        self.ledger.end(record, event)
     }
 
     pub(super) async fn keep_looking(&self, every: Duration) {
@@ -247,7 +251,7 @@ impl ChatCopies {
             }
             let forgotten = match self.here.stands(&record.chat).await {
                 Ok(ChatStands::Kept) => Ok(()),
-                Ok(_) => self.forget(&record.chat, &record.who).await,
+                Ok(_) => self.clear_deleted(&record.chat, &record.who).await,
                 Err(error) => Err(error),
             };
             if let Err(error) = forgotten {
@@ -258,8 +262,8 @@ impl ChatCopies {
 
     pub async fn close(&self, chat: &str, trip: u32, who: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
-        let (mut record, copy) = self.kept(chat)?;
-        self.ledger.tell(&mut record)?;
+        self.ledger.told(chat)?;
+        let (record, copy) = self.kept(chat)?;
         if !copy.may_run() && copy.trip() == trip {
             return Ok(());
         }
@@ -274,7 +278,8 @@ impl ChatCopies {
                 self.save(&mut record, Some(held), "copy_closed", cause, who)
             })
             .await;
-        if let Err(error) = &left {
+        let undone = left.as_ref().err();
+        if let Some(error) = undone.filter(|error| !matches!(error, AwayError::Unrecorded(_))) {
             let word = Some(error.word());
             let (mut record, _) = self.kept(chat)?;
             let before = format!("{:?}", record.runs);
