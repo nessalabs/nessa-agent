@@ -164,26 +164,31 @@ fn is_zero(count: &usize) -> bool {
 
 impl Entry {
     fn of(chat: &ConversationId, turn: &str, title: Option<String>, said: &UserMessage) -> Self {
-        let whole = said.text_str();
         let mut entry = Self {
             thread_id: chat.to_string(),
             title,
             turn_id: turn.to_owned(),
-            text: whole.to_owned(),
+            text: said.text_str().to_owned(),
             cut: false,
             attachments: said.images().len() + said.files().len() + said.uploads().len(),
         };
-        let mut end = whole.len().min(MOST_TEXT_BYTES);
-        loop {
-            while !whole.is_char_boundary(end) {
-                end -= 1;
-            }
-            entry.text = whole[..end].to_owned();
-            entry.cut = end < whole.len();
-            if end == 0 || entry.line().len() <= 2 * MOST_TEXT_BYTES {
-                return entry;
-            }
-            end /= 2;
+        entry.keep(MOST_TEXT_BYTES);
+        entry.fit(2 * MOST_TEXT_BYTES);
+        entry
+    }
+
+    fn keep(&mut self, text_bytes: usize) {
+        let mut end = self.text.len().min(text_bytes);
+        while !self.text.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.cut |= end < self.text.len();
+        self.text.truncate(end);
+    }
+
+    fn fit(&mut self, line_bytes: usize) {
+        while !self.text.is_empty() && self.line().len() > line_bytes {
+            self.keep(self.text.len() / 2);
         }
     }
 
@@ -212,7 +217,10 @@ impl<'a> Gathered<'a> {
         let mut length = PREAMBLE.len() + earlier_line(usize::MAX).len();
         let mut kept = Vec::new();
         let mut full = false;
-        for (notice, entry) in self.said {
+        for (notice, mut entry) in self.said {
+            if kept.is_empty() {
+                entry.fit(limit.saturating_sub(length + 1));
+            }
             let line = entry.line();
             length += 1 + line.len();
             full |= !kept.is_empty() && length > limit;
@@ -674,7 +682,9 @@ mod tests {
         assert_eq!(long.said[0].0.id, 19);
         assert!(long.said.len() > 1);
 
-        let (_, one) = gathered("ship it").within(1);
+        let (text, one) = gathered(&"a".repeat(1000)).within(1024);
+        assert!(text.len() <= 1024);
         assert_eq!(one.said.len(), 1);
+        assert!(one.said[0].1.cut && !one.said[0].1.text.is_empty());
     }
 }
