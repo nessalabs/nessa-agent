@@ -66,11 +66,36 @@ export const appFeatures = [
     simple: false,
     advanced: true,
   },
+  {
+    id: "step-agents",
+    label: "Who does what",
+    detail: "In a project’s settings, which agent plans, works and reviews.",
+    simple: false,
+    advanced: true,
+  },
 ] as const satisfies readonly AppFeatureShape[]
 
 /** A row of the table; `detail` only where a row has one. */
 export type AppFeature = (typeof appFeatures)[number] & Pick<AppFeatureShape, "detail">
 export type AppFeatureId = AppFeature["id"]
+
+interface AppPresetShape {
+  id: string
+  label: string
+  features: readonly AppFeatureId[]
+}
+
+export const appPresets = [
+  {
+    id: "everything",
+    label: "Everything",
+    features: ["terminal-settings", "ssh-hosts", "teams", "step-agents"],
+  },
+  { id: "agents", label: "Several agents", features: ["step-agents"] },
+  { id: "team", label: "Working as a team", features: ["teams", "step-agents"] },
+] as const satisfies readonly AppPresetShape[]
+
+export type AppPresetId = (typeof appPresets)[number]["id"]
 
 /** The mode in force, and the features the person turned the other way from Advanced's default. */
 export interface FeatureSettings {
@@ -90,6 +115,7 @@ export const defaultFeatureSettings: FeatureSettings = { mode: "simple", picks: 
 export type FeatureChange =
   | { readonly kind: "mode"; readonly mode: AppMode }
   | { readonly kind: "feature"; readonly id: AppFeatureId; readonly on: boolean }
+  | { readonly kind: "preset"; readonly id: AppPresetId }
 
 function feature(id: AppFeatureId): AppFeature {
   const found = appFeatures.find((each) => each.id === id)
@@ -127,7 +153,27 @@ export function applyFeatureChange(
             : { ...rest, [change.id]: change.on },
       }
     }
+    case "preset":
+      return appFeatures.reduce<FeatureSettings>(
+        (next, { id }) =>
+          applyFeatureChange(next, { kind: "feature", id, on: shows(change.id, id) }),
+        settings,
+      )
   }
+}
+
+function shows(preset: AppPresetId, id: AppFeatureId): boolean {
+  const features: readonly AppFeatureId[] | undefined = appPresets.find(
+    (each) => each.id === preset,
+  )?.features
+  return features?.includes(id) === true
+}
+
+export function presetShown(settings: FeatureSettings): AppPresetId | undefined {
+  const advanced: FeatureSettings = { ...settings, mode: "advanced" }
+  return appPresets.find((preset) =>
+    appFeatures.every(({ id }) => featureOn(advanced, id) === shows(preset.id, id)),
+  )?.id
 }
 
 /**

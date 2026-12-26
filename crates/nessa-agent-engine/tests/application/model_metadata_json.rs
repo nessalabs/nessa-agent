@@ -45,10 +45,12 @@ fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
         keys,
         [
             ("openai", "gpt-6-astra"),
+            ("openai", "gpt-6.1-sol"),
             ("openai", "gpt-5.6-sol"),
             ("openai", "gpt-5.6-terra"),
             ("openai", "gpt-5.6-luna"),
             ("anthropic", "claude-fable-5-1"),
+            ("anthropic", "claude-opus-5-5"),
             ("anthropic", "claude-opus-5"),
             ("anthropic", "claude-sonnet-5"),
             ("anthropic", "claude-haiku-4-5-20251001"),

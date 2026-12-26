@@ -120,9 +120,10 @@ style, then clears the choice.
 ## Its coordinator
 
 A made channel has a coordinator: the main agent that starts threads and keeps
-the person up to date. It is on unless the person turns it off when making
-the channel (`projects.create` with `coordinator: false`), and it can be
-switched at any time in the channel's settings (`projects.setCoordinator`).
+the person up to date. The window always makes a project with it on and
+offers no switch. A client can still make a channel without one
+(`projects.create` with `coordinator: false`) and switch it at any time
+(`projects.setCoordinator`).
 Only the owner switches it: the gateway checks Cedar's channel-settings
 action and audits each switch as
 `channel_coordinator`, from what it was to what it became. Switches are taken
@@ -163,6 +164,17 @@ the list's first row before a word is said, and opens from there; its first
 chat is the coordinator, told its job), switches it off in settings (a new chat there
 is a thread, told no job), on again (the same chat still answers), and makes
 a second channel with it off.
+
+### Who does what
+
+A project keeps which agent, model and thinking level does each step of its
+work: planning, plan review, work, work review and docs. A step nobody picked
+gets a suggestion from the agents that can start here. The coordinator is told
+the list in its first instructions, and with its next turn whenever the list
+says something its present session was not told. The rules and what happens in
+which order are in [Who does what](../../design/features/agents/who-does-what.md);
+the picks are rows of `channel_step_agents`, and
+`application/service/creating/step_agents.rs` decides when to tell.
 
 ## Changing where a channel runs
 

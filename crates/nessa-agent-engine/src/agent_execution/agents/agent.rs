@@ -795,6 +795,10 @@ impl Agent {
         }
         result
     }
+    /// Whether its sessions are given the host's instructions.
+    pub fn instructed(&self) -> bool {
+        self.current_provider().instructed()
+    }
     /// The confirmed current effort, retained for later attachments.
     /// `None` leaves the native provider's default selected.
     pub fn effort_level(&self) -> Option<EffortLevel> {

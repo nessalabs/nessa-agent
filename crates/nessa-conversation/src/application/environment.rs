@@ -491,6 +491,9 @@ impl AgentProvider for LeaseFence {
     fn native_hooks_allowed(&self) -> bool {
         self.inner.native_hooks_allowed()
     }
+    fn instructed(&self) -> bool {
+        self.inner.instructed()
+    }
     fn restores_saved_context(&self, saved: &ExecutionSessionId, has_invocations: bool) -> bool {
         self.inner.restores_saved_context(saved, has_invocations)
     }

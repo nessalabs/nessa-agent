@@ -332,6 +332,7 @@ impl ConversationService {
                 environment: None,
                 channel: None,
                 fork: false,
+                effort: requested.effort.clone(),
             },
         )
         .await
@@ -487,6 +488,10 @@ fn binding(
     let mut digest = Sha256::new();
     digest.update(b"nessa.sessions.create\0");
     digest.update(canonical);
+    if let Some(level) = &requested.effort {
+        digest.update(b"\0effort\0");
+        digest.update(level.as_str());
+    }
     Ok(CreationBinding::new(
         caller.actor()?,
         conversation_session(id),

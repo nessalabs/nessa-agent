@@ -29,8 +29,6 @@ const made: WireChannel = {
   createdAtMs: 1,
 }
 
-const main = "00000000-0000-4000-8000-0000000000aa"
-
 const unread = (): Promise<AgentsListResult> => Promise.reject(new Error("unread"))
 
 const runnable = (modelId: string) => ({
@@ -40,6 +38,7 @@ const runnable = (modelId: string) => ({
   reasoning: false,
   imageInput: false,
   effortLevels: [],
+  startLevels: [],
   fastMode: false,
   approvalModes: [],
 })
@@ -188,23 +187,62 @@ describe("the flow's bounds", () => {
     expect(channelRules).toEqual(asked)
   })
 
-  it("switches a made channel's coordinator and keeps its main chat while off", async () => {
-    const { source, asked } = over({
-      "projects.setCoordinator": ({ on }) => ({
-        project: { ...made, coordinatorSessionId: main, coordinatorOn: on },
-      }),
-    })
-    const off = await source.setCoordinator?.(made.projectId, false, "req-off")
-    expect(asked[0]?.params).toEqual({
-      requestId: "req-off",
+  it("[WHODOES-009|component|the-window-reads-and-saves] reads and saves who does what", async () => {
+    const claude = { agent: "claude", model: "claude-opus-5-5", effort: "medium" }
+    const steps = (picked?: typeof claude) => ({
       projectId: made.projectId,
-      on: false,
+      steps: (["planning", "plan_review", "work", "work_review", "docs"] as const).map(
+        (step) =>
+          step === "docs"
+            ? { step }
+            : {
+                step,
+                suggested: { agent: "codex", model: "gpt-6.1-sol" },
+                ...(picked && step === "work" ? { picked } : {}),
+                used:
+                  picked && step === "work"
+                    ? picked
+                    : { agent: "codex", model: "gpt-6.1-sol" },
+              },
+      ),
     })
-    expect(off?.coordinatorOn).toBe(false)
-    expect(off?.coordinatorConversationId).toBe(main)
-    const on = await source.setCoordinator?.(made.projectId, true, "req-on")
-    expect(on?.coordinatorOn).toBe(true)
-    expect(on?.coordinatorConversationId).toBe(main)
+    const { source, asked } = over({
+      "stepAgents.get": () => steps(),
+      "stepAgents.set": ({ pick }) => steps(pick as typeof claude | undefined),
+    })
+    const gpt = { model: { provider: "openai", modelId: "gpt-6.1-sol" } }
+    const opus = {
+      model: { provider: "anthropic", modelId: "claude-opus-5-5" },
+      level: "medium",
+    }
+    const read = await source.stepAgents?.(made.projectId)
+    expect(read?.map(({ step }) => step)).toEqual([
+      "planning",
+      "plan_review",
+      "work",
+      "work_review",
+      "docs",
+    ])
+    expect(read?.[2]).toEqual({ step: "work", suggested: gpt, used: gpt })
+    expect(read?.[4]).toEqual({ step: "docs" })
+    const saved = await source.setStepAgents?.(
+      made.projectId,
+      { steps: ["work"], pick: opus },
+      "req-pick",
+    )
+    expect(asked[1]?.params).toEqual({
+      requestId: "req-pick",
+      projectId: made.projectId,
+      steps: ["work"],
+      pick: claude,
+    })
+    expect(saved?.[2]).toEqual({ step: "work", suggested: gpt, picked: opus, used: opus })
+    await source.setStepAgents?.(made.projectId, { steps: ["work"] }, "req-back")
+    expect(asked[2]?.params).toEqual({
+      requestId: "req-back",
+      projectId: made.projectId,
+      steps: ["work"],
+    })
   })
 
   it("copies a project's folder piece by piece, and shows its icon", async () => {

@@ -152,6 +152,7 @@ const agentsList = {
             },
           ],
           effortLevels: [],
+          startLevels: [],
           fastMode: false,
         },
       ],

@@ -436,7 +436,7 @@ export function runningModel(
   return runs && catalogueModel(catalog, runs.agent, running)
 }
 
-function describedModel(agent: string, modelId: string): ModelRef | undefined {
+export function describedModel(agent: string, modelId: string): ModelRef | undefined {
   const provider = agentChoice(agent)?.description.catalogProvider
   return provider === undefined ? undefined : { provider, modelId }
 }

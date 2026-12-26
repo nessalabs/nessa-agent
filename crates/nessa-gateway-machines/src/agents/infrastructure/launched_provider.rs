@@ -243,6 +243,9 @@ impl AgentProvider for LaunchedProvider {
     fn native_hooks_allowed(&self) -> bool {
         self.built.native_hooks_allowed()
     }
+    fn instructed(&self) -> bool {
+        self.built.instructed()
+    }
     fn launch_fingerprint(&self) -> String {
         self.built.launch_fingerprint()
     }

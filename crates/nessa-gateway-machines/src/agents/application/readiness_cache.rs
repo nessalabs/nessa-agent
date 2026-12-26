@@ -128,6 +128,13 @@ impl AgentReadinessCache {
         }
     }
 
+    pub fn last(&self) -> Option<Vec<(AgentId, Readiness)>> {
+        match &lock(&self.kept).latest {
+            Some(Reading::Answered(answers)) => Some(answers.as_ref().clone()),
+            Some(Reading::Lost) | None => None,
+        }
+    }
+
     fn setup_open(&self) -> bool {
         lock(&self.kept)
             .asked_at

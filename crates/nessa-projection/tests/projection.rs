@@ -3730,8 +3730,21 @@ mod notes {
     use crate::projection::MAX_VIEW_NOTES;
     use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiator};
     use nessa_agent_ports::agent_execution::sessions::{
-        NoteDelivery, NoteId, NoteRecord, NoteRetirement, NoteRetirementReason, NoteText,
+        HostMark, NoteDelivery, NoteId, NoteRecord, NoteRetirement, NoteRetirementReason, NoteText,
     };
+
+    #[test]
+    fn spec_whodoes_007_not_shown() {
+        let mut snapshot = completed_snapshot("execution", Vec::new());
+        let mut from_nessa = note(1, NoteDelivery::NextTurn);
+        from_nessa.mark = Some(HostMark::new(HostMark::NESSA, "who_does_what:change").unwrap());
+        let mut from_a_rule = note(2, NoteDelivery::NextTurn);
+        from_a_rule.mark = Some(HostMark::new("project_rule", "one").unwrap());
+        snapshot.notes = vec![note(0, NoteDelivery::NextTurn), from_nessa, from_a_rule];
+        let view = shown_snapshot(&snapshot);
+        assert_eq!(ids(&view), ["note-0", "note-2"]);
+        assert_eq!(view.messages.len(), 1);
+    }
 
     fn note(index: usize, delivery: NoteDelivery) -> NoteRecord {
         NoteRecord {
