@@ -45,6 +45,10 @@
   font: inherit;
 }
 
+.aws-row:not(:has(.desktop-list-row-description)) {
+  grid-template-areas: "leading title trailing";
+}
+
 .aws-row:focus-visible {
   outline: var(--desktop-focus-outline);
 }
