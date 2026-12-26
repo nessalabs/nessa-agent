@@ -14,7 +14,7 @@ use std::{cell::Cell, fmt, io::Read, rc::Rc};
 // The retained output envelope is 128 MiB, with a 4 MiB prompt and independent
 // bounded provider/cleanup diagnostics. Count decoded text and structural slots
 // here; final typed validation enforces actual retained capacities and payloads.
-const CHANGE_BYTES: usize = 160 * 1024 * 1024;
+pub(super) const CHANGE_BYTES: usize = 160 * 1024 * 1024;
 const FINALIZED_RECIPE_BYTES: usize = 2 * 128 * ERROR_BYTES;
 const FINALIZED_RECIPE_NODES: usize = 2 * 128 * 128;
 /// Longer than `u64::MAX` in decimal. A `schemaVersion` string past this is not

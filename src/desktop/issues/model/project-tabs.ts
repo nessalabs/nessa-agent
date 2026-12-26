@@ -27,6 +27,7 @@ export interface BrowserTab {
   readonly title: string | null
   readonly private?: boolean
   readonly origin?: string
+  readonly cloud?: string
 }
 
 export interface OpenedArtifact {
@@ -414,13 +415,17 @@ export function browserMoved(
   id: string,
   url: string,
   title: string | null,
+  cloud?: string,
 ): ProjectTabs {
   const at = state.tabs.find((tab) => tab.id === id)
-  if (at?.kind !== "browser" || (at.url === url && at.title === title)) return state
-  return {
-    ...state,
-    tabs: state.tabs.map((tab) => (tab.id === id ? { ...at, url, title } : tab)),
-  }
+  if (
+    at?.kind !== "browser" ||
+    (at.url === url && at.title === title && at.cloud === cloud)
+  )
+    return state
+  const { cloud: _was, ...rest } = at
+  const next = { ...rest, url, title, ...(cloud === undefined ? {} : { cloud }) }
+  return { ...state, tabs: state.tabs.map((tab) => (tab.id === id ? next : tab)) }
 }
 
 export function browserPrivacy(

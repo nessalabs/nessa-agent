@@ -135,6 +135,8 @@ export const SessionList = memo(function SessionList() {
   return (
     <section
       className="workspace-list"
+      data-flip="region"
+      data-flip-id="list-column"
       aria-label={title}
       inert={!open}
       aria-hidden={!open || undefined}

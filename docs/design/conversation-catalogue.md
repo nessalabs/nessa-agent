@@ -6,11 +6,10 @@ and latest visible change revision. A deletion keeps the original creation key
 and advances the change revision once, when the tombstone first fences it.
 Changing a tombstone's erasure progress does not change the catalogue value.
 
-The existing alpha schema is replaced as a whole. `nessa-data` refuses
-an older file with `OpenError::Version` and leaves it untouched. An operator must
-explicitly move or remove old local alpha metadata after deciding what to keep;
-opening it never imports or resets ownership or deletion evidence. A new file
-gets a new incarnation. This is not a silent cache reset.
+An older file is brought forward by its steps, or started again when it is from
+before the first version Nessa keeps
+([saved data](../../design/features/gateway/saved-data.md)). A new file gets a new
+incarnation.
 
 The reader accepts an authenticated organization and principal from the caller's
 current session. SQL narrows to that exact owner, and every returned conversation

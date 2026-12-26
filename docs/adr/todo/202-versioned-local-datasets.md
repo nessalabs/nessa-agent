@@ -74,7 +74,9 @@ own reasons, which already work this way.
 context, one per version, from the oldest version it still brings forward.
 They run at open, under the store's own lock, all or nothing (see
 "Migrations" below). A newer version, or one older than the first step, is
-refused under rule 3, and there is no downgrade. A step that fails keeps its
+refused under rule 3, and there is no downgrade. Four stores instead start
+again below a version stated beside their schema, all from before launch
+([saved data](../../../design/features/gateway/saved-data.md), SAVED-004). A step that fails keeps its
 own cause and step. It is not reported as "too old". During alpha a store may
 still refuse an older version and have the owner reset it by hand, as for
 196; once Nessa leaves alpha, every 1.x version is brought forward. Rule 1
@@ -153,6 +155,10 @@ records, and turns an installed app with no source from the team's trust to loca
 kept in `installed_trust_lowered` until that is recorded
 (`spec_plugin_005_a_version_5_stores_team_installs_without_a_source_become_local`).
 
+Chat records are not tables and are never rewritten. A record from an earlier
+version is converted in memory each time it is read
+([saved data](../../../design/features/gateway/saved-data.md), SAVED-001 to 003).
+
 A store on `SqlStore` carries its steps in `SqlSchema::steps`, each written for
 SQLite and for Postgres. The transaction that upgrades
 raises the fence first, so an older leader changes nothing
@@ -193,7 +199,10 @@ choices:
 - **Keep 196's refusal as it is.** It is honest per store, but it leaves the
   relaunch loop.
 - **Readers for old shapes** (serde defaults, optional fields). Every old shape
-  would live in the domain forever, which "One current contract" forbids.
+  would live in the domain forever, which "One current contract" forbids. A
+  chat record is converted instead: one step per version, applied to the saved
+  JSON before anything typed reads it, so only the current shape has a reader
+  ([saved data](../../../design/features/gateway/saved-data.md)).
 - **Down-migrations and backups.** Twice the code, and a backup would keep
   erased conversations readable.
 - **Quarantining degradable stores.** Nothing reads the quarantine, and erasure

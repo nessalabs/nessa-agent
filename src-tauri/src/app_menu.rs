@@ -12,20 +12,29 @@ use tauri::{
 
 pub const NEW_TAB: &str = "menu.new-tab";
 pub const FOCUS_ADDRESS: &str = "menu.focus-address";
+pub const BOOKMARK_PAGE: &str = "menu.bookmark-page";
 pub const CLOSE_TAB: &str = "menu.close-tab";
 pub const CLOSE_WINDOW: &str = "menu.close-window";
 
 const NEW_TAB_SHORTCUT: MenuShortcut = MenuShortcut {
     code: "KeyT",
     key: "t",
+    shift: false,
 };
 const FOCUS_ADDRESS_SHORTCUT: MenuShortcut = MenuShortcut {
     code: "KeyL",
     key: "l",
+    shift: false,
+};
+const BOOKMARK_PAGE_SHORTCUT: MenuShortcut = MenuShortcut {
+    code: "KeyB",
+    key: "B",
+    shift: true,
 };
 const CLOSE_TAB_SHORTCUT: MenuShortcut = MenuShortcut {
     code: "KeyW",
     key: "w",
+    shift: false,
 };
 
 const fn go_to_tab(
@@ -33,7 +42,14 @@ const fn go_to_tab(
     code: &'static str,
     key: &'static str,
 ) -> (&'static str, MenuShortcut) {
-    (id, MenuShortcut { code, key })
+    (
+        id,
+        MenuShortcut {
+            code,
+            key,
+            shift: false,
+        },
+    )
 }
 
 const GO_TO_TAB: [(&str, MenuShortcut); 9] = [
@@ -64,6 +80,7 @@ impl MenuAction {
         match id {
             NEW_TAB => Some(Self::Shortcut(NEW_TAB_SHORTCUT)),
             FOCUS_ADDRESS => Some(Self::Shortcut(FOCUS_ADDRESS_SHORTCUT)),
+            BOOKMARK_PAGE => Some(Self::Shortcut(BOOKMARK_PAGE_SHORTCUT)),
             CLOSE_TAB => Some(Self::Shortcut(CLOSE_TAB_SHORTCUT)),
             CLOSE_WINDOW => Some(Self::CloseWindow),
             _ => GO_TO_TAB
@@ -127,6 +144,13 @@ pub fn build(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
         true,
         Some("CmdOrCtrl+L"),
     )?;
+    let bookmark_page = MenuItem::with_id(
+        app,
+        BOOKMARK_PAGE,
+        "Bookmark This Page",
+        true,
+        Some("CmdOrCtrl+Shift+B"),
+    )?;
     let close_tab = MenuItem::with_id(app, CLOSE_TAB, "Close Tab", true, Some("CmdOrCtrl+W"))?;
     let close_window = MenuItem::with_id(
         app,
@@ -142,6 +166,7 @@ pub fn build(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
         &[
             &new_tab,
             &focus_address,
+            &bookmark_page,
             &PredefinedMenuItem::separator(app)?,
             &close_tab,
             &close_window,
@@ -256,6 +281,10 @@ mod tests {
             Some(MenuAction::Shortcut(FOCUS_ADDRESS_SHORTCUT))
         );
         assert_eq!(
+            MenuAction::from_id(BOOKMARK_PAGE),
+            Some(MenuAction::Shortcut(BOOKMARK_PAGE_SHORTCUT))
+        );
+        assert_eq!(
             MenuAction::from_id(CLOSE_TAB),
             Some(MenuAction::Shortcut(CLOSE_TAB_SHORTCUT))
         );
@@ -285,7 +314,12 @@ mod tests {
             }
             assert_eq!(route(crate::panel::SETUP_WINDOW, action), Dispatch::Ignore);
         }
-        for shortcut in [NEW_TAB_SHORTCUT, FOCUS_ADDRESS_SHORTCUT, CLOSE_TAB_SHORTCUT] {
+        for shortcut in [
+            NEW_TAB_SHORTCUT,
+            FOCUS_ADDRESS_SHORTCUT,
+            BOOKMARK_PAGE_SHORTCUT,
+            CLOSE_TAB_SHORTCUT,
+        ] {
             assert!(takes_keyboard(shortcut));
         }
         assert_eq!(MenuAction::from_id("menu.go-to-tab-0"), None);
@@ -305,6 +339,10 @@ mod tests {
             assert_eq!(
                 route(label, MenuAction::Shortcut(FOCUS_ADDRESS_SHORTCUT)),
                 Dispatch::Forward(FOCUS_ADDRESS_SHORTCUT)
+            );
+            assert_eq!(
+                route(label, MenuAction::Shortcut(BOOKMARK_PAGE_SHORTCUT)),
+                Dispatch::Forward(BOOKMARK_PAGE_SHORTCUT)
             );
             assert_eq!(
                 route(label, MenuAction::Shortcut(CLOSE_TAB_SHORTCUT)),

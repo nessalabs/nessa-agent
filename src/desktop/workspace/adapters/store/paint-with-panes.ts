@@ -34,11 +34,6 @@ export const spareFoldFrame = 2
 /** The frame, after the commit, on which the grid paints new boxes. */
 export const paneBoxFrame = 3
 
-/**
- * The frame after the scene text returns. The session list keeps the measure
- * it had through the box paint and that reveal, and takes its new one here,
- * with its tab stop.
- */
 export const listPaintFrame = 5
 
 interface Listener {

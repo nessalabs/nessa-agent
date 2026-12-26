@@ -1,5 +1,7 @@
+import { isLoopback } from "../../browser/browser-forwards"
+import { parseRemoteQualifiedId } from "../../workspace/model/gateway-id"
 import type { Parking } from "./parked-tabs"
-import type { ProjectTabs } from "./project-tabs"
+import type { BrowserTab, ProjectTabs } from "./project-tabs"
 
 const generalPrefix = "~general"
 
@@ -24,4 +26,15 @@ export function spacesOf(
       ((projects[project]?.tabs.length ?? 0) > 0 || parkedIn.has(project)),
   )
   return spaces.length > 0 ? spaces : emptySpaces
+}
+
+export function cloudAddressOf(page: BrowserTab): string | null {
+  if (page.cloud !== undefined) return page.cloud
+  const remote = page.origin !== undefined && parseRemoteQualifiedId(page.origin) !== null
+  return remote && isLoopback(page.url) ? page.url : null
+}
+
+export function lonePage(tabs: ProjectTabs | undefined): BrowserTab | null {
+  const only = tabs?.tabs.length === 1 ? tabs.tabs[0] : undefined
+  return only?.kind === "browser" && only.url !== "" ? only : null
 }

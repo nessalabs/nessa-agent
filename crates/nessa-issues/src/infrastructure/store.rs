@@ -113,8 +113,7 @@ pub struct LocalIssueStore {
 
 impl LocalIssueStore {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let connection =
-            nessa_data::local::open(path, &Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)?)?;
+        let connection = nessa_data::local::open(path, &schema()?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -122,9 +121,7 @@ impl LocalIssueStore {
 
     pub fn open_or_reset(path: &Path) -> Result<(Self, bool), OpenError> {
         match Self::open(path) {
-            Err(OpenError::Version { found, expected })
-                if found > 0 && found < i64::from(expected) =>
-            {
+            Err(OpenError::Version { found, .. }) if schema()?.starts_again(found) => {
                 reset(path).map_err(OpenError::File)?;
                 Ok((Self::open(path)?, true))
             }
@@ -2165,6 +2162,12 @@ impl IssueStore for LocalIssueStore {
                 .collect()
         })
     }
+}
+
+fn schema() -> Result<Schema, OpenError> {
+    Schema::new(DEFINITION)?
+        .with_upgrades(&UPGRADES)?
+        .starting_again_before(4)
 }
 
 fn reset(path: &Path) -> std::io::Result<()> {

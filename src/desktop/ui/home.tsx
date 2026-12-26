@@ -15,21 +15,6 @@ import { greetingAt } from "../model/greeting"
 import type { ComposerProfile } from "./composer-profile-picker"
 import { useNow } from "../../clock"
 
-/**
- * The first thing the window shows: a rainy night scene across the top, or a
- * picture the person chose in its place (`ui/header-art.tsx`), then a
- * greeting for the hour of the person's day (`model/greeting.ts`, read from
- * the window's clock each minute) — "Working late?" only when it is — and the
- * composer beneath it. A new session's pane shows the same home, its
- * composer wired to that session through the props below.
- * A draft that outgrows the composer turns it into a page filling the
- * workspace, headed by the same greeting (`model/page-mode.ts`). The change
- * is immediate, with no animation between the two layouts.
- *
- * The composer sits in a box of its own, which a pane names with
- * `composerClassName` so a new session's home in a small pane can dock it
- * as a conversation does (`workspace/ui/panes/conversation.css`).
- */
 export function Home({
   onSend,
   unsendable,

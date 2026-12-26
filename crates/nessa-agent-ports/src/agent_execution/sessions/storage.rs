@@ -60,9 +60,10 @@ pub enum StorageError {
     /// can no longer name. This is not a failure to decode one conversation's
     /// saved bytes. A later attempt can succeed once the database is usable.
     Store(String),
-    /// The record's `schemaVersion` is missing or is not [`Self::SCHEMA_VERSION`].
+    /// The record's `schemaVersion` is missing, or is one this build neither
+    /// writes nor converts from.
     ///
-    /// The reader does not decode the rest of that record. `found` is the
+    /// None of that record's changes apply. `found` is the
     /// integer when the field is present. `None` means the field was absent.
     AnotherVersion {
         /// The `schemaVersion` integer in the record, when the field is present.
@@ -1293,16 +1294,6 @@ impl StorageError {
     #[doc(hidden)]
     pub const DIAGNOSTIC_BYTES: usize = 4096;
     /// `schemaVersion` written on every session-record batch and transcript checkpoint.
-    ///
-    /// This build reads only [`Self::SCHEMA_VERSION`]. A record stamped 1 or 2
-    /// (before turns saved who started them), 3 (before artifacts had ids
-    /// and versions) or 4 (while a session kept its artifacts), a finished object with no
-    /// marker, or any other unsigned integer is [`Self::AnotherVersion`] and is
-    /// not decoded. A marker that is not an
-    /// unsigned integer is [`Self::Corrupt`]. A missing marker together with a
-    /// body the walk refuses is also [`Self::Corrupt`]: the broken body is
-    /// reported, not another version. Old files are deleted by hand. Nothing
-    /// is migrated.
     pub const SCHEMA_VERSION: u64 = 5;
     fn measure(
         mut pending: Vec<(&StorageError, usize)>,

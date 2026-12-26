@@ -370,12 +370,10 @@ it("pictures the pane's header and leaves its conversation out of the copy", asy
   const pane = host.querySelector<HTMLElement>('[data-pane-key="1"]')
   if (!pane) throw new Error("no pane")
   // The window's drag region and the focused pane's mark are no part of a copy.
-  // The header picture's night scene is tens of thousands of characters; shaping
-  // it is the lift's long layout.
   pane.setAttribute("data-pane-focused", "")
   const sliver = document.createElement("div")
   sliver.dataset.sliver = ""
-  sliver.textContent = "night"
+  sliver.textContent = "picture"
   pane.prepend(sliver)
   await press(60, 16, header(1))
   pointer("pointermove", 90, 40)

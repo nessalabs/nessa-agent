@@ -121,7 +121,7 @@ export function ParkedDock({
       ) : null}
       {listOpen && at ? (
         <PopoverSurface
-          className="project-park-menu"
+          className="project-park-menu pointed-caret"
           data-cover="park-menu"
           role="dialog"
           aria-label="Parked"

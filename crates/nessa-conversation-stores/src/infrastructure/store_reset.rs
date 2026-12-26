@@ -60,7 +60,7 @@ fn found(path: &Path, schema: Result<Schema, OpenError>) -> io::Result<Found> {
         },
     );
     Ok(match version {
-        Ok(found) if found > 0 && found < expected && !schema.upgrades(found) => Found::Older,
+        Ok(found) if schema.starts_again(found) => Found::Older,
         Ok(found) if found > expected => Found::Newer,
         _ => Found::Usable,
     })

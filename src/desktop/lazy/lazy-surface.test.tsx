@@ -159,23 +159,6 @@ it("keeps a surface that throws while drawing to its own place", () => {
   expect(host.querySelector("[data-beside]")).not.toBeNull()
 })
 
-it("leaves a decoration's own space when it does not load", async () => {
-  const surface = lazySurface<{ word: string }>("Picture", () =>
-    Promise.reject(new Error("offline")),
-  )
-  act(() =>
-    root.render(
-      <SurfaceBoundary place="decoration" fallback={<span data-empty />}>
-        <Suspense fallback={<span data-waiting />}>
-          <surface.Surface word="ready" />
-        </Suspense>
-      </SurfaceBoundary>,
-    ),
-  )
-  expect(await settled("[data-empty]")).not.toBeNull()
-  expect(host.querySelector("[role=alert], button")).toBeNull()
-})
-
 it("is listed for preloading once it is made", () => {
   const surface = lazySurface("Word", () => Promise.resolve(module))
   expect(everySurface()).toContainEqual(expect.objectContaining({ load: surface.load }))

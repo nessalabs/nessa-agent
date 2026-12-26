@@ -116,6 +116,7 @@ export const WorkspacePanel = memo(function WorkspacePanel({
         aria-label="Panel"
         tabIndex={-1}
         data-flip="slide"
+        data-flip-docked="right"
         data-flip-id="panel"
         data-maximized={maximized || undefined}
         {...{ [chatPanelAttribute]: "" }}

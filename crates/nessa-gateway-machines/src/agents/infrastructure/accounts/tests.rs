@@ -91,6 +91,11 @@ fn an_older_store_is_reset_and_a_newer_one_refused() {
 }
 
 #[test]
+fn spec_saved_004_version_3_is_never_reset() {
+    assert!(!schema().expect("schema").starts_again(3));
+}
+
+#[test]
 fn the_default_row_is_shared_built_in_and_never_removing() {
     let (_directory, connection) = store();
     assert!(insert(
