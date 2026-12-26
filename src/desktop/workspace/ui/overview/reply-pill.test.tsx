@@ -4,6 +4,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { sampleSecretsGateway, SecretsProvider } from "../../../secrets"
 import { setComposerText } from "../../adapters/store/commands"
 import { outboxOf, ready } from "../../testing"
 import { messageTooLongCopy } from "../failure-copy"
@@ -106,5 +107,53 @@ describe("sending", () => {
     expect(kept()).toBe("日本")
     await press(13)
     expect(sent()).toBe(1)
+  })
+
+  it("[NAMEDSECRET-002|test|from-the-overview] asks about a key before it is sent", async () => {
+    const { store } = await ready()
+    const [sessionId] = Object.keys(store.getState().workspace.sessions)
+    const key = `sk-proj-${"aB3dE6gH9jK2mN5pQ8".repeat(2)}`
+    store.dispatch(setComposerText({ sessionId, text: `use ${key}` }))
+    await act(async () =>
+      root.render(
+        <Provider store={store}>
+          <SecretsProvider value={sampleSecretsGateway()}>
+            <ReplyPill sessionId={sessionId} agent="Codex" onLeave={() => {}} />
+          </SecretsProvider>
+        </Provider>,
+      ),
+    )
+    const press = (on: Element | null, repeat = false) =>
+      act(async () => {
+        on?.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            repeat,
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      })
+    const before = outboxOf(store, sessionId).length
+    await press(host.querySelector("textarea"))
+    expect(host.querySelector("[data-secret-step]")).not.toBeNull()
+    expect(outboxOf(store, sessionId)).toHaveLength(before)
+    const held = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    await act(async () => {
+      host.querySelector("[data-secret-row]")?.dispatchEvent(held)
+    })
+    expect(held.defaultPrevented).toBe(true)
+    const use = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "Use in this chat",
+    )
+    await act(async () => use?.click())
+    expect(host.querySelector("[data-secret-step]")).toBeNull()
+    expect(JSON.stringify(store.getState())).not.toContain(key)
+    expect(JSON.stringify(store.getState())).toContain("use $OPENAI_API_KEY")
   })
 })

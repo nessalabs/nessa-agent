@@ -29,6 +29,12 @@ export const securityPage = {
           detail: "Enable on next unlock.",
           keywords: "fingerprint biometric touch id unlock password passphrase keychain",
         },
+        {
+          id: "saved-keys",
+          label: "Saved API keys",
+          detail: "Type @vault in a message to save one, or paste a key and press Send.",
+          keywords: "secret token credential openai anthropic elevenlabs delete forget",
+        },
       ],
     },
   ],

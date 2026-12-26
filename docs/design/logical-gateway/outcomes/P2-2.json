@@ -1139,6 +1139,14 @@
     "note": "The adapter crate every later Postgres adapter uses: one async pool per deployment for the records, a separate two-connection pool the lease opens for itself so its keep-alive never waits behind record traffic, and one `BlockingDatabase` (its own runtime and pool) shared by the synchronous adapters, because a pool runs its connections on the runtime that opened them; a version row per schema component (a mismatch refuses to start, contract 9), and the lease row whose deadline is the database's own clock."
   },
   {
+    "id": "B25",
+    "item": "A command run with a named key (`run_with_secrets`)",
+    "sites": ["crates/nessa-server/src/composition/secret_tools.rs"],
+    "parts": [{ "outcome": "replica" }],
+    "text": "Per replica",
+    "note": "Not a loop: one task for each call, in the process that took the call, so the end of the command is recorded also when the caller has left. It ends with the command."
+  },
+  {
     "id": "B22",
     "item": "Term watcher (`Leader::stop_when_deposed`)",
     "sites": ["crates/nessa-server/src/composition/leader.rs"],

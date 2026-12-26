@@ -1,0 +1,38 @@
+{
+  "NessaNamedSecret": {
+    "entityTypes": {
+      "Person": {
+        "shape": { "type": "Record", "attributes": {}, "additionalAttributes": false }
+      },
+      "Secret": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "owner": { "type": "Entity", "name": "Person", "required": true },
+            "givenTo": {
+              "type": "Set",
+              "element": { "type": "String" },
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      }
+    },
+    "actions": {
+      "use": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Secret"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "session": { "type": "String", "required": true }
+            },
+            "additionalAttributes": false
+          }
+        }
+      }
+    }
+  }
+}

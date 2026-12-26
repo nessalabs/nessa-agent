@@ -1,4 +1,4 @@
-pub use crate::lent_key::LentKey;
+pub use crate::LentKey;
 use nessa_away_core::{Away, Machine, Site};
 use std::{fmt, path::PathBuf};
 
