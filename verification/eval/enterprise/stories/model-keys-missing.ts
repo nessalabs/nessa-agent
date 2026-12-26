@@ -3,6 +3,7 @@ import {
   advancedMode,
   gateway,
   mock,
+  person,
   settingsPanel,
   story,
   waitFor,
@@ -16,8 +17,12 @@ export default story(
   {
     rule: "MACC-006",
     scenario: "no-key-says-where-to-add-one",
-    needs: ["world.local", "world.window.chromium"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    needs: ["world.hosted", "world.window.chromium"],
+    world: {
+      gateway: gateway.hosted(),
+      people: { owner: person({ role: "owner" }) },
+      agents: { codex: mock.codex() },
+    },
   },
   async ({ people, agents, seed, abort }) => {
     const owner = await people.owner.app()
