@@ -5623,7 +5623,7 @@ export interface AwayKeyLendParams {
   key: string
 }
 /** What a chat is set to, sent along when it moves to another gateway. Its title stays with the gateway it began on. */
-export interface ChatCard {
+export interface SessionCard {
   /** The agent it runs on. */
   agent: string
   /** The model it uses. */
@@ -5632,24 +5632,24 @@ export interface ChatCard {
   approvalMode: ApprovalMode
 }
 /** How this gateway's copy of a chat stands. none: it has no whole copy. held: it has one, which takes no messages. open: the chat runs here. */
-export const ChatCopyStands = { None: "none", Held: "held", Open: "open" } as const
-export type ChatCopyStands = (typeof ChatCopyStands)[keyof typeof ChatCopyStands]
-/** This gateway's copy of a chat that began on another one (chatCopies.get), and which agents could go on with it here. */
-export interface ChatCopy {
+export const SessionCopyStands = { None: "none", Held: "held", Open: "open" } as const
+export type SessionCopyStands = (typeof SessionCopyStands)[keyof typeof SessionCopyStands]
+/** This gateway's copy of a chat that began on another one (sessionCopies.get), and which agents could go on with it here. */
+export interface SessionCopy {
   /** How the copy stands. */
-  stands: ChatCopyStands
+  stands: SessionCopyStands
   /** The move that brought it to this standing, or null when there is no copy. */
   trip: number | null
   /** The agents set up on this gateway. */
   agents: string[] | null
 }
-/** Ask how this gateway's copy of a chat stands (chatCopies.get). */
-export interface ChatCopiesGetParams {
+/** Ask how this gateway's copy of a chat stands (sessionCopies.get). */
+export interface SessionCopiesGetParams {
   /** The chat. It keeps its id wherever it runs. */
   sessionId: string
 }
-/** Take a chat's history from the folder it was carried to, and hold the copy (chatCopies.add). The Nessa that the chat began on carries the history to this machine first, then calls this. The copy takes no messages until chatCopies.open. A history that does not begin with what is here is refused copy_unfit. */
-export interface ChatCopiesAddParams {
+/** Take a chat's history from the folder it was carried to, and hold the copy (sessionCopies.add). The Nessa that the chat began on carries the history to this machine first, then calls this. The copy takes no messages until sessionCopies.open. A history that does not begin with what is here is refused copy_unfit. */
+export interface SessionCopiesAddParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The chat. It keeps its id wherever it runs. */
@@ -5659,10 +5659,10 @@ export interface ChatCopiesAddParams {
   /** The project here that the chat's files belong to. */
   projectId: string
   /** What the chat is set to. */
-  card: ChatCard
+  card: SessionCard
 }
-/** Let the chat run here (chatCopies.open). Called once its own gateway has saved that it no longer runs there. */
-export interface ChatCopiesOpenParams {
+/** Let the chat run here (sessionCopies.open). Called once its own gateway has saved that it no longer runs there. */
+export interface SessionCopiesOpenParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The chat. It keeps its id wherever it runs. */
@@ -5670,8 +5670,8 @@ export interface ChatCopiesOpenParams {
   /** Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused. */
   trip: number
 }
-/** Stop the chat here, so that it can go home (chatCopies.close). Refused copy_at_work while its agent works. From then on it takes no messages here. */
-export interface ChatCopiesCloseParams {
+/** Stop the chat here, so that it can go home (sessionCopies.close). Refused copy_at_work while its agent works. From then on it takes no messages here. */
+export interface SessionCopiesCloseParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The chat. It keeps its id wherever it runs. */
@@ -5679,15 +5679,15 @@ export interface ChatCopiesCloseParams {
   /** Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused. */
   trip: number
 }
-/** Delete the copy, its history and what was carried here for it (chatCopies.delete). Called when the chat was deleted where it began, also when the copy never arrived whole. Nothing here for the chat is success. */
-export interface ChatCopiesDeleteParams {
+/** Delete the copy, its history and what was carried here for it (sessionCopies.delete). Called when the chat was deleted where it began, also when the copy never arrived whole. Nothing here for the chat is success. */
+export interface SessionCopiesDeleteParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The chat. It keeps its id wherever it runs. */
   sessionId: string
 }
-/** Write the history of a closed copy into the folder it is carried home from (chatCopies.pack). */
-export interface ChatCopiesPackParams {
+/** Write the history of a closed copy into the folder it is carried home from (sessionCopies.pack). */
+export interface SessionCopiesPackParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The chat. It keeps its id wherever it runs. */
@@ -5695,34 +5695,35 @@ export interface ChatCopiesPackParams {
   /** Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused. */
   trip: number
 }
-/** The history is ready to be carried, and this is what the chat is set to now (chatCopies.pack). */
-export interface ChatCopiesPackResult {
+/** The history is ready to be carried, and this is what the chat is set to now (sessionCopies.pack). */
+export interface SessionCopiesPackResult {
   /** What the chat is set to. */
-  card: ChatCard
+  card: SessionCard
 }
 /** Why a step of a chat's move was refused. copy_at_work: its agent works here. copy_not_now: it doesn't fit how the copy stands, for example a call of an earlier move. copy_unfit: the history can't be read, or does not begin with what is here. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded. */
-export const ChatCopyErrorCode = {
+export const SessionCopyErrorCode = {
   CopyAtWork: "copy_at_work",
   CopyNotNow: "copy_not_now",
   CopyUnfit: "copy_unfit",
   Unavailable: "unavailable",
   AuditUnavailable: "audit_unavailable",
 } as const
-export type ChatCopyErrorCode = (typeof ChatCopyErrorCode)[keyof typeof ChatCopyErrorCode]
+export type SessionCopyErrorCode =
+  (typeof SessionCopyErrorCode)[keyof typeof SessionCopyErrorCode]
 /** Where a chat runs. here: on this gateway. going: it is on its way to a box, and takes no messages. there: on the box. returning: it is on its way back, and takes no messages. */
-export const ChatWork = {
+export const SessionWork = {
   Here: "here",
   Going: "going",
   There: "there",
   Returning: "returning",
 } as const
-export type ChatWork = (typeof ChatWork)[keyof typeof ChatWork]
-/** Where one chat runs that was moved to a box at least once (chatPlaces.list). */
-export interface ChatPlace {
+export type SessionWork = (typeof SessionWork)[keyof typeof SessionWork]
+/** Where one chat runs that was moved to a box at least once (sessionPlaces.list). */
+export interface SessionPlace {
   /** The chat. It keeps its id wherever it runs. */
   sessionId: string
   /** Where the chat runs. */
-  work: ChatWork
+  work: SessionWork
   /** The box it moves to, runs on or comes back from. Null when it runs here. */
   boxId: string | null
   /** Why the step it is on failed last, in words for the person. The step is tried again by itself. Null when nothing failed. */
@@ -5731,14 +5732,14 @@ export interface ChatPlace {
   told: string | null
 }
 /** Every chat of this gateway that was moved to a box at least once. A chat that isn't listed runs here. */
-export interface ChatPlaceList {
+export interface SessionPlaceList {
   /** The chats, in the order of their ids. */
-  items: ChatPlace[]
+  items: SessionPlace[]
   /** False when there are more than are listed, or one could not be read. */
   complete: boolean
 }
-/** Move a chat to a box, or back here (chatPlaces.move). It answers once the move has begun. The rest goes on by itself, also after a restart, and chatPlaces.list shows it. */
-export interface ChatPlacesMoveParams {
+/** Move a chat to a box, or back here (sessionPlaces.move). It answers once the move has begun. The rest goes on by itself, also after a restart, and sessionPlaces.list shows it. */
+export interface SessionPlacesMoveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The chat. */
@@ -5747,20 +5748,20 @@ export interface ChatPlacesMoveParams {
   boxId: string | null
 }
 /** What became of the asked move. */
-export interface ChatPlacesMoveResult {
+export interface SessionPlacesMoveResult {
   /** Where the chat runs now, or null when it never moved. */
-  place: ChatPlace | null
+  place: SessionPlace | null
   /** Why the chat stays where it is, in words for the person, for example that it is at work. Null when the move has begun. Nothing was changed when it is set. */
   stays: string | null
 }
 /** Why a chat's place could not be read or changed. session_not_found: there is no such chat for the caller to move. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded. */
-export const ChatPlaceErrorCode = {
+export const SessionPlaceErrorCode = {
   SessionNotFound: "session_not_found",
   Unavailable: "unavailable",
   AuditUnavailable: "audit_unavailable",
 } as const
-export type ChatPlaceErrorCode =
-  (typeof ChatPlaceErrorCode)[keyof typeof ChatPlaceErrorCode]
+export type SessionPlaceErrorCode =
+  (typeof SessionPlaceErrorCode)[keyof typeof SessionPlaceErrorCode]
 /** Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. unavailable: the vault could not be read or written. audit_unavailable: it could not be recorded. Nothing was done, unless the answer says that the outcome is unknown: then list the keys. vault_locked: unlock the vault first. */
 export const AwayKeyErrorCode = {
   AwayKeyNotTaken: "away_key_not_taken",
@@ -14282,14 +14283,14 @@ export const ProductMethod = {
   AwayKeysSet: "awayKeys.set",
   AwayKeysDelete: "awayKeys.delete",
   AwayKeysLend: "awayKeys.lend",
-  ChatCopiesGet: "chatCopies.get",
-  ChatCopiesAdd: "chatCopies.add",
-  ChatCopiesOpen: "chatCopies.open",
-  ChatCopiesClose: "chatCopies.close",
-  ChatCopiesPack: "chatCopies.pack",
-  ChatCopiesDelete: "chatCopies.delete",
-  ChatPlacesList: "chatPlaces.list",
-  ChatPlacesMove: "chatPlaces.move",
+  SessionCopiesGet: "sessionCopies.get",
+  SessionCopiesAdd: "sessionCopies.add",
+  SessionCopiesOpen: "sessionCopies.open",
+  SessionCopiesClose: "sessionCopies.close",
+  SessionCopiesPack: "sessionCopies.pack",
+  SessionCopiesDelete: "sessionCopies.delete",
+  SessionPlacesList: "sessionPlaces.list",
+  SessionPlacesMove: "sessionPlaces.move",
   AgentsList: "agents.list",
   AgentsListDetails: "agents.listDetails",
   AgentsApplyLaunchSources: "agents.applyLaunchSources",
@@ -15029,14 +15030,14 @@ export const productReadyMethods = [
   "awayKeys.set",
   "awayKeys.delete",
   "awayKeys.lend",
-  "chatCopies.get",
-  "chatCopies.add",
-  "chatCopies.open",
-  "chatCopies.close",
-  "chatCopies.pack",
-  "chatCopies.delete",
-  "chatPlaces.list",
-  "chatPlaces.move",
+  "sessionCopies.get",
+  "sessionCopies.add",
+  "sessionCopies.open",
+  "sessionCopies.close",
+  "sessionCopies.pack",
+  "sessionCopies.delete",
+  "sessionPlaces.list",
+  "sessionPlaces.move",
   "agents.list",
   "agents.listDetails",
   "agents.applyLaunchSources",
@@ -15534,14 +15535,14 @@ export const productMethodGrants = {
   "awayKeys.set": "machines.manage",
   "awayKeys.delete": "machines.manage",
   "awayKeys.lend": "machines.manage",
-  "chatCopies.get": "machines.manage",
-  "chatCopies.add": "machines.manage",
-  "chatCopies.open": "machines.manage",
-  "chatCopies.close": "machines.manage",
-  "chatCopies.pack": "machines.manage",
-  "chatCopies.delete": "machines.manage",
-  "chatPlaces.list": "machines.manage",
-  "chatPlaces.move": "machines.manage",
+  "sessionCopies.get": "machines.manage",
+  "sessionCopies.add": "machines.manage",
+  "sessionCopies.open": "machines.manage",
+  "sessionCopies.close": "machines.manage",
+  "sessionCopies.pack": "machines.manage",
+  "sessionCopies.delete": "machines.manage",
+  "sessionPlaces.list": "machines.manage",
+  "sessionPlaces.move": "machines.manage",
   "agents.list": "agents.read",
   "agents.listDetails": "agents.read",
   "agents.applyLaunchSources": "agents.manage",

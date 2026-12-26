@@ -1159,43 +1159,43 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: true,
     errors: ["audit_unavailable", "away_key_not_taken"],
   },
-  "chatCopies.get": { changes: false, repeat: "safe", requestId: false, errors: [] },
-  "chatCopies.add": {
+  "sessionCopies.get": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "sessionCopies.add": {
     changes: true,
     repeat: "once",
     requestId: true,
     errors: ["audit_unavailable", "copy_not_now", "copy_unfit"],
     answeredWithin: { ms: 120000 },
   },
-  "chatCopies.open": {
+  "sessionCopies.open": {
     changes: true,
     repeat: "once",
     requestId: true,
     errors: ["audit_unavailable", "copy_not_now"],
   },
-  "chatCopies.close": {
+  "sessionCopies.close": {
     changes: true,
     repeat: "once",
     requestId: true,
     errors: ["audit_unavailable", "copy_at_work", "copy_not_now"],
     answeredWithin: { ms: 120000 },
   },
-  "chatCopies.pack": {
+  "sessionCopies.pack": {
     changes: true,
     repeat: "once",
     requestId: true,
     errors: ["copy_not_now", "copy_unfit"],
     answeredWithin: { ms: 120000 },
   },
-  "chatCopies.delete": {
+  "sessionCopies.delete": {
     changes: true,
     repeat: "once",
     requestId: true,
     errors: ["audit_unavailable", "copy_not_now"],
     answeredWithin: { ms: 120000 },
   },
-  "chatPlaces.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
-  "chatPlaces.move": {
+  "sessionPlaces.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "sessionPlaces.move": {
     changes: true,
     repeat: "once",
     requestId: true,

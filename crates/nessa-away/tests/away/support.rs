@@ -390,7 +390,7 @@ impl FarMachine for Reached {
             let _ = release.await;
         }
         let chats = far.chats.lock().unwrap().get(&self.1).cloned();
-        let answer = match chats.filter(|_| method.starts_with("chatCopies.")) {
+        let answer = match chats.filter(|_| method.starts_with("sessionCopies.")) {
             Some(chats) => chats.answer(method, &params).await?,
             None => far.answer(method, &params),
         };
@@ -425,12 +425,12 @@ fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
         "reviews.answer" => is::<shapes::ReviewsAnswerParams>(params),
         "awayKeys.lend" => is::<machines::AwayKeyLendParams>(params),
         "sessions.delete" => is::<shapes::SessionsDeleteParams>(params),
-        "chatCopies.get" => is::<machines::ChatCopiesGetParams>(params),
-        "chatCopies.add" => is::<machines::ChatCopiesAddParams>(params),
-        "chatCopies.open" => is::<machines::ChatCopiesOpenParams>(params),
-        "chatCopies.close" => is::<machines::ChatCopiesCloseParams>(params),
-        "chatCopies.pack" => is::<machines::ChatCopiesPackParams>(params),
-        "chatCopies.delete" => is::<machines::ChatCopiesDeleteParams>(params),
+        "sessionCopies.get" => is::<machines::SessionCopiesGetParams>(params),
+        "sessionCopies.add" => is::<machines::SessionCopiesAddParams>(params),
+        "sessionCopies.open" => is::<machines::SessionCopiesOpenParams>(params),
+        "sessionCopies.close" => is::<machines::SessionCopiesCloseParams>(params),
+        "sessionCopies.pack" => is::<machines::SessionCopiesPackParams>(params),
+        "sessionCopies.delete" => is::<machines::SessionCopiesDeleteParams>(params),
         other => Err(format!("{other} isn't agreed")),
     }
 }

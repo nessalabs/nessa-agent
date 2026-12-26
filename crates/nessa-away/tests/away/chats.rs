@@ -20,8 +20,8 @@ use nessa_away::{
 use nessa_away_core::{ChatPlace, Stands, Work};
 use nessa_contract_machines::{
     methods::{
-        ChatCopiesAdd, ChatCopiesClose, ChatCopiesDelete, ChatCopiesGet, ChatCopiesOpen,
-        ChatCopiesPack, ChatPlacesList, ChatPlacesMove,
+        SessionCopiesAdd, SessionCopiesClose, SessionCopiesDelete, SessionCopiesGet,
+        SessionCopiesOpen, SessionCopiesPack, SessionPlacesList, SessionPlacesMove,
     },
     shapes,
 };
@@ -226,19 +226,19 @@ impl TheirBox {
         there
     }
 
-    async fn stands(&self) -> shapes::ChatCopyStands {
+    async fn stands(&self) -> shapes::SessionCopyStands {
         self.area.copies.state(THREAD).await.unwrap().stands
     }
 
     pub async fn asked(&self, caller: &Caller, method: &str, params: Value) -> Answered {
         let area = &self.area;
         match method {
-            "chatCopies.get" => ask::<ChatCopiesGet>(area, caller, params).await,
-            "chatCopies.add" => ask::<ChatCopiesAdd>(area, caller, params).await,
-            "chatCopies.open" => ask::<ChatCopiesOpen>(area, caller, params).await,
-            "chatCopies.close" => ask::<ChatCopiesClose>(area, caller, params).await,
-            "chatCopies.pack" => ask::<ChatCopiesPack>(area, caller, params).await,
-            "chatCopies.delete" => ask::<ChatCopiesDelete>(area, caller, params).await,
+            "sessionCopies.get" => ask::<SessionCopiesGet>(area, caller, params).await,
+            "sessionCopies.add" => ask::<SessionCopiesAdd>(area, caller, params).await,
+            "sessionCopies.open" => ask::<SessionCopiesOpen>(area, caller, params).await,
+            "sessionCopies.close" => ask::<SessionCopiesClose>(area, caller, params).await,
+            "sessionCopies.pack" => ask::<SessionCopiesPack>(area, caller, params).await,
+            "sessionCopies.delete" => ask::<SessionCopiesDelete>(area, caller, params).await,
             other => panic!("{other} isn't a method of a box"),
         }
     }
@@ -321,7 +321,7 @@ impl Both {
 
     async fn runs(&self) -> (bool, bool) {
         let there = self.there.area.copies.state(THREAD).await.unwrap().stands;
-        let there = there == shapes::ChatCopyStands::Open;
+        let there = there == shapes::SessionCopyStands::Open;
         (self.record().may_run_here(), there)
     }
 
@@ -464,11 +464,11 @@ async fn spec_chatmove_002_a_chat_goes_and_comes_back_whole() {
 async fn spec_chatmove_003_a_restart_at_every_step_carries_on() {
     for method in [
         "projects.create",
-        "chatCopies.get",
-        "chatCopies.add",
-        "chatCopies.open",
-        "chatCopies.close",
-        "chatCopies.pack",
+        "sessionCopies.get",
+        "sessionCopies.add",
+        "sessionCopies.open",
+        "sessionCopies.close",
+        "sessionCopies.pack",
     ] {
         for after in [false, true] {
             let mut both = Both::new().await;
@@ -538,21 +538,21 @@ async fn spec_chatmove_012_a_deleted_chat_is_deleted_there_too() {
     far.refuses
         .lock()
         .unwrap()
-        .insert("chatCopies.delete", lost);
+        .insert("sessionCopies.delete", lost);
     both.is_deleted().await;
     both.moves.look().await;
     assert!(both.kept().unwrap().trouble.is_some());
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
     };
-    let list = ask::<ChatPlacesList>(&area, &signed_in("owner"), json!({})).await;
+    let list = ask::<SessionPlacesList>(&area, &signed_in("owner"), json!({})).await;
     assert_eq!(list, Ok(json!({ "items": [], "complete": true })));
-    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::Open);
+    assert_eq!(both.there.stands().await, shapes::SessionCopyStands::Open);
 
     both.waits().await;
     both.moves.look().await;
     assert!(both.there.side.deleted.load(Ordering::SeqCst));
-    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::None);
+    assert_eq!(both.there.stands().await, shapes::SessionCopyStands::None);
     assert_eq!(both.kept(), None);
     for storage in [&both.storage, &both.there.storage] {
         assert!(is_erased(storage).await);
@@ -569,12 +569,12 @@ async fn spec_chatmove_012_every_box_it_was_on_forgets_a_deleted_chat() {
     both.comes_back().await;
     both.moves.leave(THREAD, ANOTHER, "owner").await.unwrap();
     both.moves.go_on(THREAD).await.unwrap();
-    assert_eq!(another.stands().await, shapes::ChatCopyStands::Open);
-    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::Held);
+    assert_eq!(another.stands().await, shapes::SessionCopyStands::Open);
+    assert_eq!(both.there.stands().await, shapes::SessionCopyStands::Held);
     both.is_deleted().await;
     both.moves.look().await;
     for there in [&both.there, &another] {
-        assert_eq!(there.stands().await, shapes::ChatCopyStands::None);
+        assert_eq!(there.stands().await, shapes::SessionCopyStands::None);
         assert!(is_erased(&there.storage).await);
     }
     assert_eq!(both.kept(), None);
@@ -585,7 +585,7 @@ async fn spec_chatmove_012_a_chat_deleted_before_it_arrived_leaves_nothing_there
     let both = Both::new().await;
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
     let far = &both.world.cloud.far;
-    far.loses.lock().unwrap().push("chatCopies.add");
+    far.loses.lock().unwrap().push("sessionCopies.add");
     assert!(both.moves.go_on(THREAD).await.is_err());
     let handed = both.world.cloud.root.join(THEIRS).join("nessa-chats");
     let carried = || std::fs::read_dir(&handed).unwrap().count();
@@ -601,7 +601,7 @@ async fn spec_chatmove_012_a_chat_deleted_before_it_arrived_leaves_nothing_there
 async fn spec_chatmove_012_a_delete_ends_a_move_on_its_way() {
     let both = Both::new().await;
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
-    let (reached, release) = both.world.cloud.far.holds("chatCopies.add");
+    let (reached, release) = both.world.cloud.far.holds("sessionCopies.add");
     let looking = {
         let moves = both.moves.clone();
         tokio::spawn(async move { moves.look().await })
@@ -613,7 +613,7 @@ async fn spec_chatmove_012_a_delete_ends_a_move_on_its_way() {
     drop(release);
     both.moves.look().await;
     assert_eq!(both.kept(), None);
-    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::None);
+    assert_eq!(both.there.stands().await, shapes::SessionCopyStands::None);
 }
 
 #[tokio::test]
@@ -631,10 +631,10 @@ async fn a_copy_deleted_on_the_box_itself_is_cleared_there() {
     let both = Both::new().await;
     both.goes().await;
     both.there.area.copies.forget_deleted().await;
-    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::Open);
+    assert_eq!(both.there.stands().await, shapes::SessionCopyStands::Open);
     both.there.side.deleted.store(true, Ordering::SeqCst);
     both.there.area.copies.forget_deleted().await;
-    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::None);
+    assert_eq!(both.there.stands().await, shapes::SessionCopyStands::None);
 }
 
 #[tokio::test]
@@ -690,7 +690,10 @@ async fn spec_chatmove_002_a_later_trip_goes_on_in_the_same_project() {
     let far = &both.world.cloud.far;
     assert_eq!(far.asked("projects.create").len(), 1);
     let gone = AwayError::Refused("copy_not_now".into());
-    far.refuses.lock().unwrap().insert("chatCopies.add", gone);
+    far.refuses
+        .lock()
+        .unwrap()
+        .insert("sessionCopies.add", gone);
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
     assert!(both.moves.go_on(THREAD).await.is_err());
     assert_eq!(both.work().0, Work::Home);
@@ -746,13 +749,16 @@ async fn spec_chatmove_010_a_copy_on_its_way_is_only_for_who_sent_it() {
         "card": { "agent": "claude", "model": "m", "approvalMode": "ask" },
     });
     let me = signed_in("owner");
-    let began = both.there.asked(&me, "chatCopies.add", order.clone()).await;
+    let began = both
+        .there
+        .asked(&me, "sessionCopies.add", order.clone())
+        .await;
     assert_eq!(began.unwrap_err().1, "copy_unfit");
     let other = signed_in("somebody-else");
-    let taken = both.there.asked(&other, "chatCopies.add", order).await;
+    let taken = both.there.asked(&other, "sessionCopies.add", order).await;
     assert_eq!(taken.unwrap_err().1, "copy_not_now");
     let chat = json!({ "requestId": "ask", "sessionId": THREAD });
-    let taken = both.there.asked(&other, "chatCopies.delete", chat).await;
+    let taken = both.there.asked(&other, "sessionCopies.delete", chat).await;
     assert_eq!(taken.unwrap_err().1, "copy_not_now");
 }
 
@@ -764,7 +770,7 @@ async fn one_chat_that_can_not_be_read_leaves_the_list_incomplete() {
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
     };
-    let list = ask::<ChatPlacesList>(&area, &signed_in("owner"), json!({})).await;
+    let list = ask::<SessionPlacesList>(&area, &signed_in("owner"), json!({})).await;
     assert_eq!(list, Ok(json!({ "items": [], "complete": false })));
 }
 
@@ -776,12 +782,15 @@ async fn spec_chatmove_003_a_chat_the_box_was_not_told_to_open_opens_later() {
     };
     let far = &both.world.cloud.far;
     let lost = AwayError::Lost("no answer".into());
-    far.refuses.lock().unwrap().insert("chatCopies.open", lost);
+    far.refuses
+        .lock()
+        .unwrap()
+        .insert("sessionCopies.open", lost);
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
     assert!(both.moves.go_on(THREAD).await.is_err());
     assert_eq!(both.work().0, Work::There);
     let list = || async {
-        let list = ask::<ChatPlacesList>(&area, &signed_in("owner"), json!({})).await;
+        let list = ask::<SessionPlacesList>(&area, &signed_in("owner"), json!({})).await;
         list.unwrap()["items"][0]["work"].clone()
     };
     assert_eq!(list().await, "going");
@@ -850,7 +859,7 @@ async fn spec_chatmove_006_what_a_box_lacks_is_named_before_the_chat_leaves() {
     assert!(left.to_string().contains("claude"), "{left}");
     let older = AwayError::Refused("invalid_request".into());
     let refuses = &both.world.cloud.far.refuses;
-    refuses.lock().unwrap().insert("chatCopies.get", older);
+    refuses.lock().unwrap().insert("sessionCopies.get", older);
     let left = both.moves.leave(THREAD, THEIRS, "owner").await.unwrap_err();
     assert!(left.to_string().contains("Update Nessa"), "{left}");
     assert_eq!(ChatRecords::read(both.records.as_ref(), THREAD), Ok(None));
@@ -876,7 +885,7 @@ async fn spec_chatmove_013_a_move_can_be_called_off_until_the_chat_is_there() {
     let both = Both::new().await;
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
     let far = &both.world.cloud.far;
-    far.loses.lock().unwrap().push("chatCopies.add");
+    far.loses.lock().unwrap().push("sessionCopies.add");
     assert!(both.moves.go_on(THREAD).await.is_err());
     let back = both.moves.come_home(THREAD, "owner").await.unwrap();
     assert!(back.may_run_here());
@@ -888,7 +897,7 @@ async fn spec_chatmove_013_a_move_can_be_called_off_until_the_chat_is_there() {
 async fn a_move_is_called_off_while_a_step_of_it_runs() {
     let both = Both::new().await;
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
-    let (reached, release) = both.world.cloud.far.holds("chatCopies.add");
+    let (reached, release) = both.world.cloud.far.holds("sessionCopies.add");
     let going = {
         let moves = both.moves.clone();
         tokio::spawn(async move { moves.go_on(THREAD).await })
@@ -913,7 +922,7 @@ async fn a_chat_that_began_on_a_machine_is_never_taken_for_a_copy() {
     assert!(matches!(went, Err(AwayError::Refused(_))), "{went:?}");
     assert_eq!(both.runs().await, (true, false));
     let kept = both.there.area.copies.state(THREAD).await.unwrap();
-    assert_eq!(kept.stands, shapes::ChatCopyStands::None);
+    assert_eq!(kept.stands, shapes::SessionCopyStands::None);
 }
 
 #[tokio::test]
@@ -921,7 +930,7 @@ async fn spec_chatmove_011_each_step_is_recorded_also_when_it_fails() {
     let both = Both::new().await;
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
     let far = &both.world.cloud.far;
-    far.loses.lock().unwrap().push("chatCopies.add");
+    far.loses.lock().unwrap().push("sessionCopies.add");
     assert!(both.moves.go_on(THREAD).await.is_err());
     both.moves.go_on(THREAD).await.unwrap();
     both.comes_back().await;
@@ -960,9 +969,9 @@ async fn a_person_asks_for_a_move_and_sees_where_the_chat_runs() {
         moves: both.moves.clone(),
     };
     let me = signed_in("owner");
-    let nowhere = ask::<ChatPlacesList>(&area, &me, json!({})).await;
+    let nowhere = ask::<SessionPlacesList>(&area, &me, json!({})).await;
     assert_eq!(nowhere, Ok(json!({ "items": [], "complete": true })));
-    let gone = ask::<ChatPlacesMove>(&area, &me, asks(Some(THEIRS))).await;
+    let gone = ask::<SessionPlacesMove>(&area, &me, asks(Some(THEIRS))).await;
     let going = json!({
         "sessionId": THREAD,
         "work": "going",
@@ -971,15 +980,21 @@ async fn a_person_asks_for_a_move_and_sees_where_the_chat_runs() {
         "told": null,
     });
     assert_eq!(gone, Ok(json!({ "place": going, "stays": null })));
-    let again = ask::<ChatPlacesMove>(&area, &me, asks(Some(THEIRS))).await;
+    let again = ask::<SessionPlacesMove>(&area, &me, asks(Some(THEIRS))).await;
     assert_eq!(again, gone);
     both.moves.go_on(THREAD).await.unwrap();
-    let there = ask::<ChatPlacesList>(&area, &me, json!({})).await.unwrap();
+    let there = ask::<SessionPlacesList>(&area, &me, json!({}))
+        .await
+        .unwrap();
     assert_eq!(there["items"][0]["work"], "there");
-    let back = ask::<ChatPlacesMove>(&area, &me, asks(None)).await.unwrap();
+    let back = ask::<SessionPlacesMove>(&area, &me, asks(None))
+        .await
+        .unwrap();
     assert_eq!(back["place"]["work"], "returning");
     both.moves.go_on(THREAD).await.unwrap();
-    let here = ask::<ChatPlacesList>(&area, &me, json!({})).await.unwrap();
+    let here = ask::<SessionPlacesList>(&area, &me, json!({}))
+        .await
+        .unwrap();
     assert_eq!(here["items"][0]["work"], "here");
     assert_eq!(here["items"][0]["boxId"], Value::Null);
 }
@@ -991,7 +1006,7 @@ async fn a_chat_that_stays_says_why_and_nothing_was_changed() {
         moves: both.moves.clone(),
     };
     *both.mac.at_work.lock().unwrap() = true;
-    let stays = ask::<ChatPlacesMove>(&area, &signed_in("owner"), asks(Some(THEIRS))).await;
+    let stays = ask::<SessionPlacesMove>(&area, &signed_in("owner"), asks(Some(THEIRS))).await;
     let why = AwayError::AtWork.to_string();
     assert_eq!(stays, Ok(json!({ "place": null, "stays": why })));
     assert!(both.moves.read(THREAD).unwrap().is_none());
@@ -1004,19 +1019,23 @@ async fn spec_chatmove_010_only_the_owner_moves_a_chat() {
         moves: both.moves.clone(),
     };
     let other = signed_in("somebody-else");
-    let asked = ask::<ChatPlacesMove>(&area, &other, asks(Some(THEIRS))).await;
+    let asked = ask::<SessionPlacesMove>(&area, &other, asks(Some(THEIRS))).await;
     assert_eq!(asked, Err((Happened::Nothing, "session_not_found", None)));
     assert!(both.moves.read(THREAD).unwrap().is_none());
     both.goes().await;
-    let seen = ask::<ChatPlacesList>(&area, &other, json!({})).await;
+    let seen = ask::<SessionPlacesList>(&area, &other, json!({})).await;
     assert_eq!(seen, Ok(json!({ "items": [], "complete": true })));
     let order = json!({ "requestId": "ask", "sessionId": THREAD, "trip": 1 });
-    for method in ["chatCopies.open", "chatCopies.close", "chatCopies.pack"] {
+    for method in [
+        "sessionCopies.open",
+        "sessionCopies.close",
+        "sessionCopies.pack",
+    ] {
         let asked = both.there.asked(&other, method, order.clone()).await;
         assert_eq!(asked, Err((Happened::Nothing, "copy_not_now", None)));
     }
     let chat = json!({ "sessionId": THREAD });
-    let seen = both.there.asked(&other, "chatCopies.get", chat).await;
+    let seen = both.there.asked(&other, "sessionCopies.get", chat).await;
     assert_eq!(seen.unwrap()["stands"], "none");
     assert_eq!(both.runs().await, (false, true));
 }
@@ -1028,7 +1047,7 @@ async fn spec_chatmove_012_the_history_here_is_kept_until_the_delete_is_done() {
     both.mac.erases.store(true, Ordering::SeqCst);
     both.is_deleted().await;
     both.moves.look().await;
-    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::None);
+    assert_eq!(both.there.stands().await, shapes::SessionCopyStands::None);
     assert!(!is_erased(&both.storage).await);
     assert!(both.kept().unwrap().boxes.is_empty());
     both.mac.erases.store(false, Ordering::SeqCst);
@@ -1056,7 +1075,7 @@ async fn spec_chatmove_013_a_move_called_off_needs_nothing_from_the_files_there(
     let both = Both::new().await;
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
     let far = &both.world.cloud.far;
-    far.loses.lock().unwrap().push("chatCopies.add");
+    far.loses.lock().unwrap().push("sessionCopies.add");
     assert!(both.moves.go_on(THREAD).await.is_err());
     let files = || both.world.records().read(THREAD).unwrap().unwrap().away;
     assert_eq!(files().work(), Work::There);
@@ -1098,7 +1117,7 @@ async fn spec_chatmove_002_files_that_can_not_come_back_leave_the_chat_there() {
 #[tokio::test]
 async fn one_long_move_does_not_hold_up_a_delete() {
     let both = Both::new().await;
-    let (reached, release) = both.world.cloud.far.holds("chatCopies.add");
+    let (reached, release) = both.world.cloud.far.holds("sessionCopies.add");
     let looking = {
         let copies = both.there.area.copies.clone();
         tokio::spawn(both.moves.clone().keep_looking(copies))

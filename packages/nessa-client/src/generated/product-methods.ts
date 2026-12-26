@@ -131,17 +131,6 @@ import type {
   ChangesReadFileResult,
   ChangesSetGuideParams,
   ChangesSetGuideResult,
-  ChatCopiesAddParams,
-  ChatCopiesCloseParams,
-  ChatCopiesDeleteParams,
-  ChatCopiesGetParams,
-  ChatCopiesOpenParams,
-  ChatCopiesPackParams,
-  ChatCopiesPackResult,
-  ChatCopy,
-  ChatPlaceList,
-  ChatPlacesMoveParams,
-  ChatPlacesMoveResult,
   CloudBoxCreateResult,
   CloudBoxIdParams,
   CloudBoxResult,
@@ -573,12 +562,23 @@ import type {
   Secrets,
   ServerHealthResult,
   SessionCommandReceipt,
+  SessionCopiesAddParams,
+  SessionCopiesCloseParams,
+  SessionCopiesDeleteParams,
+  SessionCopiesGetParams,
+  SessionCopiesOpenParams,
+  SessionCopiesPackParams,
+  SessionCopiesPackResult,
+  SessionCopy,
   SessionCreateResult,
   SessionEarlier,
   SessionEvent,
   SessionIdentity,
   SessionMessageReceipt,
   SessionMutationResult,
+  SessionPlaceList,
+  SessionPlacesMoveParams,
+  SessionPlacesMoveResult,
   SessionReceipt,
   SessionSendParams,
   SessionView,
@@ -1847,45 +1847,49 @@ export interface ProductMethods {
     requestId: true
     errors: "audit_unavailable" | "away_key_not_taken"
   }
-  "chatCopies.get": { params: ChatCopiesGetParams; result: ChatCopy; errors: never }
-  "chatCopies.add": {
-    params: Omit<ChatCopiesAddParams, "requestId">
+  "sessionCopies.get": {
+    params: SessionCopiesGetParams
+    result: SessionCopy
+    errors: never
+  }
+  "sessionCopies.add": {
+    params: Omit<SessionCopiesAddParams, "requestId">
     result: EmptyResult
     requestId: true
     errors: "audit_unavailable" | "copy_not_now" | "copy_unfit"
   }
-  "chatCopies.open": {
-    params: Omit<ChatCopiesOpenParams, "requestId">
+  "sessionCopies.open": {
+    params: Omit<SessionCopiesOpenParams, "requestId">
     result: EmptyResult
     requestId: true
     errors: "audit_unavailable" | "copy_not_now"
   }
-  "chatCopies.close": {
-    params: Omit<ChatCopiesCloseParams, "requestId">
+  "sessionCopies.close": {
+    params: Omit<SessionCopiesCloseParams, "requestId">
     result: EmptyResult
     requestId: true
     errors: "audit_unavailable" | "copy_at_work" | "copy_not_now"
   }
-  "chatCopies.pack": {
-    params: Omit<ChatCopiesPackParams, "requestId">
-    result: ChatCopiesPackResult
+  "sessionCopies.pack": {
+    params: Omit<SessionCopiesPackParams, "requestId">
+    result: SessionCopiesPackResult
     requestId: true
     errors: "copy_not_now" | "copy_unfit"
   }
-  "chatCopies.delete": {
-    params: Omit<ChatCopiesDeleteParams, "requestId">
+  "sessionCopies.delete": {
+    params: Omit<SessionCopiesDeleteParams, "requestId">
     result: EmptyResult
     requestId: true
     errors: "audit_unavailable" | "copy_not_now"
   }
-  "chatPlaces.list": {
+  "sessionPlaces.list": {
     params: Record<string, never>
-    result: ChatPlaceList
+    result: SessionPlaceList
     errors: never
   }
-  "chatPlaces.move": {
-    params: Omit<ChatPlacesMoveParams, "requestId">
-    result: ChatPlacesMoveResult
+  "sessionPlaces.move": {
+    params: Omit<SessionPlacesMoveParams, "requestId">
+    result: SessionPlacesMoveResult
     requestId: true
     errors: "audit_unavailable" | "session_not_found"
   }

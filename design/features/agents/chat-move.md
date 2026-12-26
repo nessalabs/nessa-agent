@@ -67,7 +67,7 @@ The state page has the table: [move one chat to a box and back](../../../docs/st
 - [x] `history` A storage takes a chat's history from another one, unit by unit.
 - [x] `hold` A gateway holds a copy and lets it run only when it is told.
 - [x] `move` The steps there and back, with the folder move that exists.
-- [x] `calls` `chatPlaces.list` and `chatPlaces.move` for a person, and `chatCopies.*` for the computer the chat began on.
+- [x] `calls` `sessionPlaces.list` and `sessionPlaces.move` for a person, and `sessionCopies.*` for the computer the chat began on.
 - [ ] `window` The row, Environment in Chat details, and the composer during a move.
 - [ ] `story` The evaluation story with the stand-in cloud. It runs through the calls today, and through the window once that is built.
 

@@ -1030,57 +1030,57 @@
       "destructive": false
     },
     {
-      "name": "chatCopies.get",
-      "params": "ChatCopiesGetParams",
+      "name": "sessionCopies.get",
+      "params": "SessionCopiesGetParams",
       "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
-      "name": "chatCopies.add",
-      "params": "ChatCopiesAddParams",
+      "name": "sessionCopies.add",
+      "params": "SessionCopiesAddParams",
       "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
-      "name": "chatCopies.open",
-      "params": "ChatCopiesOpenParams",
+      "name": "sessionCopies.open",
+      "params": "SessionCopiesOpenParams",
       "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
-      "name": "chatCopies.close",
-      "params": "ChatCopiesCloseParams",
+      "name": "sessionCopies.close",
+      "params": "SessionCopiesCloseParams",
       "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
-      "name": "chatCopies.pack",
-      "params": "ChatCopiesPackParams",
+      "name": "sessionCopies.pack",
+      "params": "SessionCopiesPackParams",
       "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
-      "name": "chatCopies.delete",
-      "params": "ChatCopiesDeleteParams",
+      "name": "sessionCopies.delete",
+      "params": "SessionCopiesDeleteParams",
       "grant": "machines.manage",
       "readOnly": false,
       "destructive": true
     },
     {
-      "name": "chatPlaces.list",
+      "name": "sessionPlaces.list",
       "params": null,
       "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
-      "name": "chatPlaces.move",
-      "params": "ChatPlacesMoveParams",
+      "name": "sessionPlaces.move",
+      "params": "SessionPlacesMoveParams",
       "grant": "machines.manage",
       "readOnly": false,
       "destructive": false

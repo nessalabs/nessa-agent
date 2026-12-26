@@ -224,16 +224,16 @@
       "client": "agents",
       "permission": "machines"
     },
-    "chatCopies": {
-      "one": "chatCopy",
-      "many": "chatCopies",
+    "sessionCopies": {
+      "one": "sessionCopy",
+      "many": "sessionCopies",
       "area": "machines",
       "client": "machines",
       "permission": "machines"
     },
-    "chatPlaces": {
-      "one": "chatPlace",
-      "many": "chatPlaces",
+    "sessionPlaces": {
+      "one": "sessionPlace",
+      "many": "sessionPlaces",
       "area": "machines",
       "client": "machines",
       "permission": "machines"
@@ -1481,51 +1481,51 @@
       "permission": null,
       "right": null
     },
-    "chatCopies.get": {
+    "sessionCopies.get": {
       "area": "machines",
-      "client": "machines.getChatCopy",
+      "client": "machines.getSessionCopy",
       "permission": "machines.manage",
       "right": null
     },
-    "chatCopies.add": {
+    "sessionCopies.add": {
       "area": "machines",
-      "client": "machines.addChatCopy",
+      "client": "machines.addSessionCopy",
       "permission": "machines.manage",
       "right": null
     },
-    "chatCopies.open": {
+    "sessionCopies.open": {
       "area": "machines",
-      "client": "machines.openChatCopy",
+      "client": "machines.openSessionCopy",
       "permission": "machines.manage",
       "right": null
     },
-    "chatCopies.close": {
+    "sessionCopies.close": {
       "area": "machines",
-      "client": "machines.closeChatCopy",
+      "client": "machines.closeSessionCopy",
       "permission": "machines.manage",
       "right": null
     },
-    "chatCopies.pack": {
+    "sessionCopies.pack": {
       "area": "machines",
-      "client": "machines.packChatCopy",
+      "client": "machines.packSessionCopy",
       "permission": "machines.manage",
       "right": null
     },
-    "chatCopies.delete": {
+    "sessionCopies.delete": {
       "area": "machines",
-      "client": "machines.deleteChatCopy",
+      "client": "machines.deleteSessionCopy",
       "permission": "machines.manage",
       "right": null
     },
-    "chatPlaces.list": {
+    "sessionPlaces.list": {
       "area": "machines",
-      "client": "machines.listChatPlaces",
+      "client": "machines.listSessionPlaces",
       "permission": "machines.manage",
       "right": null
     },
-    "chatPlaces.move": {
+    "sessionPlaces.move": {
       "area": "machines",
-      "client": "machines.moveChatPlace",
+      "client": "machines.moveSessionPlace",
       "permission": "machines.manage",
       "right": null
     },

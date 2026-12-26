@@ -14815,7 +14815,7 @@
       },
       "required": ["requestId", "agent", "key"]
     },
-    "ChatCard": {
+    "SessionCard": {
       "type": "object",
       "additionalProperties": false,
       "description": "What a chat is set to, sent along when it moves to another gateway. Its title stays with the gateway it began on.",
@@ -14841,18 +14841,18 @@
       },
       "required": ["agent", "model", "approvalMode"]
     },
-    "ChatCopyStands": {
+    "SessionCopyStands": {
       "type": "string",
       "enum": ["none", "held", "open"],
       "description": "How this gateway's copy of a chat stands. none: it has no whole copy. held: it has one, which takes no messages. open: the chat runs here."
     },
-    "ChatCopy": {
+    "SessionCopy": {
       "type": "object",
       "additionalProperties": false,
-      "description": "This gateway's copy of a chat that began on another one (chatCopies.get), and which agents could go on with it here.",
+      "description": "This gateway's copy of a chat that began on another one (sessionCopies.get), and which agents could go on with it here.",
       "properties": {
         "stands": {
-          "$ref": "#/$defs/ChatCopyStands",
+          "$ref": "#/$defs/SessionCopyStands",
           "description": "How the copy stands."
         },
         "trip": {
@@ -14876,10 +14876,10 @@
       },
       "required": ["stands", "trip", "agents"]
     },
-    "ChatCopiesGetParams": {
+    "SessionCopiesGetParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Ask how this gateway's copy of a chat stands (chatCopies.get).",
+      "description": "Ask how this gateway's copy of a chat stands (sessionCopies.get).",
       "properties": {
         "sessionId": {
           "type": "string",
@@ -14891,10 +14891,10 @@
       },
       "required": ["sessionId"]
     },
-    "ChatCopiesAddParams": {
+    "SessionCopiesAddParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Take a chat's history from the folder it was carried to, and hold the copy (chatCopies.add). The Nessa that the chat began on carries the history to this machine first, then calls this. The copy takes no messages until chatCopies.open. A history that does not begin with what is here is refused copy_unfit.",
+      "description": "Take a chat's history from the folder it was carried to, and hold the copy (sessionCopies.add). The Nessa that the chat began on carries the history to this machine first, then calls this. The copy takes no messages until sessionCopies.open. A history that does not begin with what is here is refused copy_unfit.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -14924,16 +14924,16 @@
           "description": "The project here that the chat's files belong to."
         },
         "card": {
-          "$ref": "#/$defs/ChatCard",
+          "$ref": "#/$defs/SessionCard",
           "description": "What the chat is set to."
         }
       },
       "required": ["requestId", "sessionId", "trip", "projectId", "card"]
     },
-    "ChatCopiesOpenParams": {
+    "SessionCopiesOpenParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Let the chat run here (chatCopies.open). Called once its own gateway has saved that it no longer runs there.",
+      "description": "Let the chat run here (sessionCopies.open). Called once its own gateway has saved that it no longer runs there.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -14958,10 +14958,10 @@
       },
       "required": ["requestId", "sessionId", "trip"]
     },
-    "ChatCopiesCloseParams": {
+    "SessionCopiesCloseParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Stop the chat here, so that it can go home (chatCopies.close). Refused copy_at_work while its agent works. From then on it takes no messages here.",
+      "description": "Stop the chat here, so that it can go home (sessionCopies.close). Refused copy_at_work while its agent works. From then on it takes no messages here.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -14986,10 +14986,10 @@
       },
       "required": ["requestId", "sessionId", "trip"]
     },
-    "ChatCopiesDeleteParams": {
+    "SessionCopiesDeleteParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Delete the copy, its history and what was carried here for it (chatCopies.delete). Called when the chat was deleted where it began, also when the copy never arrived whole. Nothing here for the chat is success.",
+      "description": "Delete the copy, its history and what was carried here for it (sessionCopies.delete). Called when the chat was deleted where it began, also when the copy never arrived whole. Nothing here for the chat is success.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -15008,10 +15008,10 @@
       },
       "required": ["requestId", "sessionId"]
     },
-    "ChatCopiesPackParams": {
+    "SessionCopiesPackParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Write the history of a closed copy into the folder it is carried home from (chatCopies.pack).",
+      "description": "Write the history of a closed copy into the folder it is carried home from (sessionCopies.pack).",
       "properties": {
         "requestId": {
           "type": "string",
@@ -15036,19 +15036,19 @@
       },
       "required": ["requestId", "sessionId", "trip"]
     },
-    "ChatCopiesPackResult": {
+    "SessionCopiesPackResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The history is ready to be carried, and this is what the chat is set to now (chatCopies.pack).",
+      "description": "The history is ready to be carried, and this is what the chat is set to now (sessionCopies.pack).",
       "properties": {
         "card": {
-          "$ref": "#/$defs/ChatCard",
+          "$ref": "#/$defs/SessionCard",
           "description": "What the chat is set to."
         }
       },
       "required": ["card"]
     },
-    "ChatCopyErrorCode": {
+    "SessionCopyErrorCode": {
       "type": "string",
       "enum": [
         "copy_at_work",
@@ -15059,15 +15059,15 @@
       ],
       "description": "Why a step of a chat's move was refused. copy_at_work: its agent works here. copy_not_now: it doesn't fit how the copy stands, for example a call of an earlier move. copy_unfit: the history can't be read, or does not begin with what is here. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded."
     },
-    "ChatWork": {
+    "SessionWork": {
       "type": "string",
       "enum": ["here", "going", "there", "returning"],
       "description": "Where a chat runs. here: on this gateway. going: it is on its way to a box, and takes no messages. there: on the box. returning: it is on its way back, and takes no messages."
     },
-    "ChatPlace": {
+    "SessionPlace": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Where one chat runs that was moved to a box at least once (chatPlaces.list).",
+      "description": "Where one chat runs that was moved to a box at least once (sessionPlaces.list).",
       "properties": {
         "sessionId": {
           "type": "string",
@@ -15077,7 +15077,7 @@
           "description": "The chat. It keeps its id wherever it runs."
         },
         "work": {
-          "$ref": "#/$defs/ChatWork",
+          "$ref": "#/$defs/SessionWork",
           "description": "Where the chat runs."
         },
         "boxId": {
@@ -15102,7 +15102,7 @@
       },
       "required": ["sessionId", "work", "boxId", "trouble", "told"]
     },
-    "ChatPlaceList": {
+    "SessionPlaceList": {
       "type": "object",
       "additionalProperties": false,
       "description": "Every chat of this gateway that was moved to a box at least once. A chat that isn't listed runs here.",
@@ -15110,7 +15110,7 @@
         "items": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/ChatPlace"
+            "$ref": "#/$defs/SessionPlace"
           },
           "maxItems": 500,
           "description": "The chats, in the order of their ids."
@@ -15122,10 +15122,10 @@
       },
       "required": ["items", "complete"]
     },
-    "ChatPlacesMoveParams": {
+    "SessionPlacesMoveParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Move a chat to a box, or back here (chatPlaces.move). It answers once the move has begun. The rest goes on by itself, also after a restart, and chatPlaces.list shows it.",
+      "description": "Move a chat to a box, or back here (sessionPlaces.move). It answers once the move has begun. The rest goes on by itself, also after a restart, and sessionPlaces.list shows it.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -15151,7 +15151,7 @@
       },
       "required": ["requestId", "sessionId", "boxId"]
     },
-    "ChatPlacesMoveResult": {
+    "SessionPlacesMoveResult": {
       "type": "object",
       "additionalProperties": false,
       "description": "What became of the asked move.",
@@ -15159,7 +15159,7 @@
         "place": {
           "anyOf": [
             {
-              "$ref": "#/$defs/ChatPlace"
+              "$ref": "#/$defs/SessionPlace"
             },
             {
               "type": "null"
@@ -15176,7 +15176,7 @@
       },
       "required": ["place", "stays"]
     },
-    "ChatPlaceErrorCode": {
+    "SessionPlaceErrorCode": {
       "type": "string",
       "enum": ["session_not_found", "unavailable", "audit_unavailable"],
       "description": "Why a chat's place could not be read or changed. session_not_found: there is no such chat for the caller to move. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded."

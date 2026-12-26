@@ -6,14 +6,14 @@ use crate::{
 use async_trait::async_trait;
 use nessa_contract_machines::{
     methods::{
-        ChatCopiesAdd, ChatCopiesAddError, ChatCopiesClose, ChatCopiesCloseError, ChatCopiesDelete,
-        ChatCopiesDeleteError, ChatCopiesGet, ChatCopiesGetError, ChatCopiesOpen,
-        ChatCopiesOpenError, ChatCopiesPack, ChatCopiesPackError,
+        SessionCopiesAdd, SessionCopiesAddError, SessionCopiesClose, SessionCopiesCloseError,
+        SessionCopiesDelete, SessionCopiesDeleteError, SessionCopiesGet, SessionCopiesGetError,
+        SessionCopiesOpen, SessionCopiesOpenError, SessionCopiesPack, SessionCopiesPackError,
     },
     shapes::{
-        ChatCopiesAddParams, ChatCopiesCloseParams, ChatCopiesDeleteParams, ChatCopiesGetParams,
-        ChatCopiesOpenParams, ChatCopiesPackParams, ChatCopiesPackResult, ChatCopy,
-        ChatCopyErrorCode,
+        SessionCopiesAddParams, SessionCopiesCloseParams, SessionCopiesDeleteParams,
+        SessionCopiesGetParams, SessionCopiesOpenParams, SessionCopiesPackParams,
+        SessionCopiesPackResult, SessionCopy, SessionCopyErrorCode,
     },
 };
 use nessa_gateway_frame::{reason, Caller, Handle, Refused, Routes};
@@ -24,13 +24,13 @@ pub struct ChatCopiesArea {
     pub copies: Arc<ChatCopies>,
 }
 
-fn code(error: &AwayError) -> ChatCopyErrorCode {
+fn code(error: &AwayError) -> SessionCopyErrorCode {
     match error {
-        AwayError::AtWork | AwayError::Stays(_) => ChatCopyErrorCode::CopyAtWork,
-        AwayError::History(_) => ChatCopyErrorCode::CopyUnfit,
-        AwayError::Refused(_) | AwayError::NoSession => ChatCopyErrorCode::CopyNotNow,
-        AwayError::Unrecorded(_) => ChatCopyErrorCode::AuditUnavailable,
-        _ => ChatCopyErrorCode::Unavailable,
+        AwayError::AtWork | AwayError::Stays(_) => SessionCopyErrorCode::CopyAtWork,
+        AwayError::History(_) => SessionCopyErrorCode::CopyUnfit,
+        AwayError::Refused(_) | AwayError::NoSession => SessionCopyErrorCode::CopyNotNow,
+        AwayError::Unrecorded(_) => SessionCopyErrorCode::AuditUnavailable,
+        _ => SessionCopyErrorCode::Unavailable,
     }
 }
 
@@ -39,13 +39,13 @@ macro_rules! from_away {
         impl From<AwayError> for Refused<$error> {
             fn from(error: AwayError) -> Self {
                 let because = match code(&error) {
-                    $(ChatCopyErrorCode::$code => reason!($error, $code),)*
-                    $(ChatCopyErrorCode::$never => {
+                    $(SessionCopyErrorCode::$code => reason!($error, $code),)*
+                    $(SessionCopyErrorCode::$never => {
                         return Self::UnknownShared(SharedRefusal::Unavailable)
                     })*
                 };
                 match code(&error) {
-                    ChatCopyErrorCode::Unavailable | ChatCopyErrorCode::AuditUnavailable => {
+                    SessionCopyErrorCode::Unavailable | SessionCopyErrorCode::AuditUnavailable => {
                         Self::maybe_done(because)
                     }
                     _ => Self::nothing_done(because),
@@ -56,17 +56,17 @@ macro_rules! from_away {
 }
 
 from_away! {
-    ChatCopiesGetError { Unavailable }
+    SessionCopiesGetError { Unavailable }
         never { CopyAtWork CopyNotNow CopyUnfit AuditUnavailable }
-    ChatCopiesAddError { CopyNotNow CopyUnfit Unavailable AuditUnavailable }
+    SessionCopiesAddError { CopyNotNow CopyUnfit Unavailable AuditUnavailable }
         never { CopyAtWork }
-    ChatCopiesOpenError { CopyNotNow Unavailable AuditUnavailable }
+    SessionCopiesOpenError { CopyNotNow Unavailable AuditUnavailable }
         never { CopyAtWork CopyUnfit }
-    ChatCopiesCloseError { CopyAtWork CopyNotNow Unavailable AuditUnavailable }
+    SessionCopiesCloseError { CopyAtWork CopyNotNow Unavailable AuditUnavailable }
         never { CopyUnfit }
-    ChatCopiesPackError { CopyNotNow CopyUnfit Unavailable }
+    SessionCopiesPackError { CopyNotNow CopyUnfit Unavailable }
         never { CopyAtWork AuditUnavailable }
-    ChatCopiesDeleteError { CopyNotNow Unavailable AuditUnavailable }
+    SessionCopiesDeleteError { CopyNotNow Unavailable AuditUnavailable }
         never { CopyAtWork CopyUnfit }
 }
 
@@ -77,23 +77,23 @@ fn number<E>(trip: u64) -> Result<u32, Refused<E>> {
 impl ChatCopiesArea {
     pub fn not_set_up() -> Routes {
         Routes::new()
-            .not_set_up::<ChatCopiesGet>()
-            .not_set_up::<ChatCopiesAdd>()
-            .not_set_up::<ChatCopiesOpen>()
-            .not_set_up::<ChatCopiesClose>()
-            .not_set_up::<ChatCopiesPack>()
-            .not_set_up::<ChatCopiesDelete>()
+            .not_set_up::<SessionCopiesGet>()
+            .not_set_up::<SessionCopiesAdd>()
+            .not_set_up::<SessionCopiesOpen>()
+            .not_set_up::<SessionCopiesClose>()
+            .not_set_up::<SessionCopiesPack>()
+            .not_set_up::<SessionCopiesDelete>()
     }
 
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ChatCopiesGet, _>(&area)
-            .on::<ChatCopiesAdd, _>(&area)
-            .on::<ChatCopiesOpen, _>(&area)
-            .on::<ChatCopiesClose, _>(&area)
-            .on::<ChatCopiesPack, _>(&area)
-            .on::<ChatCopiesDelete, _>(&area)
+            .on::<SessionCopiesGet, _>(&area)
+            .on::<SessionCopiesAdd, _>(&area)
+            .on::<SessionCopiesOpen, _>(&area)
+            .on::<SessionCopiesClose, _>(&area)
+            .on::<SessionCopiesPack, _>(&area)
+            .on::<SessionCopiesDelete, _>(&area)
     }
 
     async fn admit(&self, chat: &str, caller: &Caller) -> Result<(), AwayError> {
@@ -112,12 +112,12 @@ fn told<T, E: From<AwayError>>(what: &str, chat: &str, done: Result<T, AwayError
 }
 
 #[async_trait]
-impl Handle<ChatCopiesGet> for ChatCopiesArea {
+impl Handle<SessionCopiesGet> for ChatCopiesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChatCopiesGetParams,
-    ) -> Result<ChatCopy, Refused<ChatCopiesGetError>> {
+        params: SessionCopiesGetParams,
+    ) -> Result<SessionCopy, Refused<SessionCopiesGetError>> {
         let chat = chat_of("get", &params.session_id)?;
         let state = async {
             if self.copies.may_change(&chat, &asker(caller)).await? {
@@ -131,12 +131,12 @@ impl Handle<ChatCopiesGet> for ChatCopiesArea {
 }
 
 #[async_trait]
-impl Handle<ChatCopiesAdd> for ChatCopiesArea {
+impl Handle<SessionCopiesAdd> for ChatCopiesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChatCopiesAddParams,
-    ) -> Result<EmptyResult, Refused<ChatCopiesAddError>> {
+        params: SessionCopiesAddParams,
+    ) -> Result<EmptyResult, Refused<SessionCopiesAddError>> {
         let chat = chat_of(&params.request_id, &params.session_id)?;
         let ask = AddCopy {
             chat: chat.clone(),
@@ -153,12 +153,12 @@ impl Handle<ChatCopiesAdd> for ChatCopiesArea {
 }
 
 #[async_trait]
-impl Handle<ChatCopiesOpen> for ChatCopiesArea {
+impl Handle<SessionCopiesOpen> for ChatCopiesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChatCopiesOpenParams,
-    ) -> Result<EmptyResult, Refused<ChatCopiesOpenError>> {
+        params: SessionCopiesOpenParams,
+    ) -> Result<EmptyResult, Refused<SessionCopiesOpenError>> {
         let chat = chat_of(&params.request_id, &params.session_id)?;
         let trip = number(params.trip)?;
         let opened = async {
@@ -171,12 +171,12 @@ impl Handle<ChatCopiesOpen> for ChatCopiesArea {
 }
 
 #[async_trait]
-impl Handle<ChatCopiesClose> for ChatCopiesArea {
+impl Handle<SessionCopiesClose> for ChatCopiesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChatCopiesCloseParams,
-    ) -> Result<EmptyResult, Refused<ChatCopiesCloseError>> {
+        params: SessionCopiesCloseParams,
+    ) -> Result<EmptyResult, Refused<SessionCopiesCloseError>> {
         let chat = chat_of(&params.request_id, &params.session_id)?;
         let trip = number(params.trip)?;
         let closed = async {
@@ -189,29 +189,29 @@ impl Handle<ChatCopiesClose> for ChatCopiesArea {
 }
 
 #[async_trait]
-impl Handle<ChatCopiesPack> for ChatCopiesArea {
+impl Handle<SessionCopiesPack> for ChatCopiesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChatCopiesPackParams,
-    ) -> Result<ChatCopiesPackResult, Refused<ChatCopiesPackError>> {
+        params: SessionCopiesPackParams,
+    ) -> Result<SessionCopiesPackResult, Refused<SessionCopiesPackError>> {
         let chat = chat_of(&params.request_id, &params.session_id)?;
         let trip = number(params.trip)?;
         let packed = async {
             self.admit(&chat, caller).await?;
             self.copies.pack(&chat, trip).await
         };
-        told("pack", &chat, packed.await).map(|card| ChatCopiesPackResult { card: card.into() })
+        told("pack", &chat, packed.await).map(|card| SessionCopiesPackResult { card: card.into() })
     }
 }
 
 #[async_trait]
-impl Handle<ChatCopiesDelete> for ChatCopiesArea {
+impl Handle<SessionCopiesDelete> for ChatCopiesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChatCopiesDeleteParams,
-    ) -> Result<EmptyResult, Refused<ChatCopiesDeleteError>> {
+        params: SessionCopiesDeleteParams,
+    ) -> Result<EmptyResult, Refused<SessionCopiesDeleteError>> {
         let chat = chat_of(&params.request_id, &params.session_id)?;
         let forgotten = async {
             let who = caller.principal().as_str();

@@ -180,11 +180,11 @@ impl TimeLimit {
             | "modelKeys.set"
             | "workflows.runScript" => Self::Always(Duration::from_millis(60000)),
             "attachments.writeUpload" => Self::Always(Duration::from_millis(180000)),
-            "chatCopies.add"
-            | "chatCopies.close"
-            | "chatCopies.pack"
-            | "chatCopies.delete"
-            | "chatPlaces.move"
+            "sessionCopies.add"
+            | "sessionCopies.close"
+            | "sessionCopies.pack"
+            | "sessionCopies.delete"
+            | "sessionPlaces.move"
             | "mcpServers.authorize"
             | "github.listRepositories"
             | "github.getFeed"

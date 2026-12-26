@@ -3673,7 +3673,7 @@ the other end of a folder move. Its rules are
 A whole chat that moves is in the same crate, since it carries its files the same
 way. `application/chats/moves.rs` is the side of the computer where the chat began,
 and `copies.rs` that of the box. `wire.rs` turns their calls into typed answers,
-`presentation/` answers `chatPlaces.*` and `chatCopies.*`, and `chat_records.rs` keeps
+`presentation/` answers `sessionPlaces.*` and `sessionCopies.*`, and `chat_records.rs` keeps
 where each chat runs. The next step is
 [`nessa-away-core`'s](../crates/nessa-away-core/src/chat.rs) `ChatPlace::next`.
 `moved_chats.rs` is what the conversation service asks before it opens a chat and

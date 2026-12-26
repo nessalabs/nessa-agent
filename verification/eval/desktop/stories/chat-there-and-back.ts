@@ -48,12 +48,13 @@ export default story(
       )
       const is = (work: string) =>
         waitFor(
-          async () => (await machines.listChatPlaces()).items[0],
+          async () => (await machines.listSessionPlaces()).items[0],
           (place) => place?.work === work,
           soon(),
           `the chat to be ${work}`,
         )
-      const move = (to: string | null) => machines.moveChatPlace({ sessionId, boxId: to })
+      const move = (to: string | null) =>
+        machines.moveSessionPlace({ sessionId, boxId: to })
 
       const asked = await move(boxId)
       assert.equal(asked.stays, null)
@@ -121,7 +122,7 @@ export default story(
       const again = JSON.stringify(there.call("sessions.get", { sessionId }))
       assert.ok(again.includes(HOME_AGAIN), again)
       await client.sessions.delete({ sessionId })
-      assert.deepEqual((await machines.listChatPlaces()).items, [])
+      assert.deepEqual((await machines.listSessionPlaces()).items, [])
       const isGoneThere = async () => {
         try {
           there.call("sessions.get", { sessionId })

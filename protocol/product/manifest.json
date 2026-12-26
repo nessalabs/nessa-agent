@@ -743,53 +743,53 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
-    "chatCopies.get": {
-      "params": "ChatCopiesGetParams",
+    "sessionCopies.get": {
+      "params": "SessionCopiesGetParams",
       "grant": "machines.manage",
       "lane": "requests",
-      "result": "ChatCopy"
+      "result": "SessionCopy"
     },
-    "chatCopies.add": {
-      "params": "ChatCopiesAddParams",
-      "grant": "machines.manage",
-      "lane": "requests",
-      "result": "EmptyResult"
-    },
-    "chatCopies.open": {
-      "params": "ChatCopiesOpenParams",
+    "sessionCopies.add": {
+      "params": "SessionCopiesAddParams",
       "grant": "machines.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
-    "chatCopies.close": {
-      "params": "ChatCopiesCloseParams",
+    "sessionCopies.open": {
+      "params": "SessionCopiesOpenParams",
       "grant": "machines.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
-    "chatCopies.pack": {
-      "params": "ChatCopiesPackParams",
-      "grant": "machines.manage",
-      "lane": "requests",
-      "result": "ChatCopiesPackResult"
-    },
-    "chatCopies.delete": {
-      "params": "ChatCopiesDeleteParams",
+    "sessionCopies.close": {
+      "params": "SessionCopiesCloseParams",
       "grant": "machines.manage",
       "lane": "requests",
       "result": "EmptyResult"
     },
-    "chatPlaces.list": {
+    "sessionCopies.pack": {
+      "params": "SessionCopiesPackParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "SessionCopiesPackResult"
+    },
+    "sessionCopies.delete": {
+      "params": "SessionCopiesDeleteParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "sessionPlaces.list": {
       "params": null,
       "grant": "machines.manage",
       "lane": "requests",
-      "result": "ChatPlaceList"
+      "result": "SessionPlaceList"
     },
-    "chatPlaces.move": {
-      "params": "ChatPlacesMoveParams",
+    "sessionPlaces.move": {
+      "params": "SessionPlacesMoveParams",
       "grant": "machines.manage",
       "lane": "requests",
-      "result": "ChatPlacesMoveResult"
+      "result": "SessionPlacesMoveResult"
     },
     "agents.list": {
       "params": null,

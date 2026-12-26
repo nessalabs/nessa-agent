@@ -230,8 +230,8 @@ impl ChatMoves {
         &self,
         far: &dyn FarMachine,
         chat: &str,
-    ) -> Result<shapes::ChatCopy, AwayError> {
-        call(far, "chatCopies.get", json!({ "sessionId": chat })).await
+    ) -> Result<shapes::SessionCopy, AwayError> {
+        call(far, "sessionCopies.get", json!({ "sessionId": chat })).await
     }
 
     async fn is_ready(&self, chat: &str, machine: &str, who: &str) -> Result<(), AwayError> {
@@ -500,11 +500,11 @@ impl ChatMoves {
         let Some(far) = self.far(machine, &record.who).await? else {
             return Ok(());
         };
-        let order = shapes::ChatCopiesDeleteParams {
+        let order = shapes::SessionCopiesDeleteParams {
             request_id: request(),
             session_id: record.chat.clone(),
         };
-        call::<Value>(far.as_ref(), "chatCopies.delete", order)
+        call::<Value>(far.as_ref(), "sessionCopies.delete", order)
             .await
             .map(drop)
     }
@@ -637,21 +637,21 @@ impl ChatMoves {
                 self.happens(journey, ChatEvent::Arrived, "chat_arrived", cause)
             }
             ChatStep::OpenThere => {
-                let order = shapes::ChatCopiesOpenParams {
+                let order = shapes::SessionCopiesOpenParams {
                     request_id: request(),
                     session_id: chat,
                     trip: trip.into(),
                 };
-                let opened = call::<Value>(far()?, "chatCopies.open", order).await;
+                let opened = call::<Value>(far()?, "sessionCopies.open", order).await;
                 opened.map(drop)
             }
             ChatStep::HoldThere => {
-                let order = shapes::ChatCopiesCloseParams {
+                let order = shapes::SessionCopiesCloseParams {
                     request_id: request(),
                     session_id: chat,
                     trip: trip.into(),
                 };
-                match call::<Value>(far()?, "chatCopies.close", order).await {
+                match call::<Value>(far()?, "sessionCopies.close", order).await {
                     Err(AwayError::AtWork) => {
                         journey.record.told = Some(AwayError::AtWork.to_string());
                         let cause = "it is at work there";
@@ -693,7 +693,7 @@ impl ChatMoves {
         &self,
         journey: &mut Journey,
         far: &dyn FarMachine,
-        card: &shapes::ChatCard,
+        card: &shapes::SessionCard,
     ) -> Result<String, AwayError> {
         let trip = journey.place.trips();
         let record = &mut journey.record;
@@ -727,7 +727,7 @@ impl ChatMoves {
     }
 
     async fn send(&self, journey: &mut Journey, far: &dyn FarMachine) -> Result<(), AwayError> {
-        let card = shapes::ChatCard::from(self.here.card(&journey.record.chat).await?);
+        let card = shapes::SessionCard::from(self.here.card(&journey.record.chat).await?);
         let project_id = self.project_there(journey, far, &card).await?;
         let chat = &journey.record.chat;
         let trip = journey.place.trips();
@@ -741,8 +741,8 @@ impl ChatMoves {
         carried.await.map_err(not_carried)?;
         let added = call::<Value>(
             far,
-            "chatCopies.add",
-            shapes::ChatCopiesAddParams {
+            "sessionCopies.add",
+            shapes::SessionCopiesAddParams {
                 request_id: request(),
                 session_id: chat.clone(),
                 trip: trip.into(),
@@ -761,10 +761,10 @@ impl ChatMoves {
     async fn bring(&self, journey: &mut Journey, far: &dyn FarMachine) -> Result<(), AwayError> {
         let chat = journey.record.chat.clone();
         let trip = journey.place.trips();
-        let packed: shapes::ChatCopiesPackResult = call(
+        let packed: shapes::SessionCopiesPackResult = call(
             far,
-            "chatCopies.pack",
-            shapes::ChatCopiesPackParams {
+            "sessionCopies.pack",
+            shapes::SessionCopiesPackParams {
                 request_id: request(),
                 session_id: chat.clone(),
                 trip: trip.into(),

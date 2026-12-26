@@ -6,8 +6,13 @@ use crate::{
 use async_trait::async_trait;
 use nessa_away_core::Work;
 use nessa_contract_machines::{
-    methods::{ChatPlacesList, ChatPlacesListError, ChatPlacesMove, ChatPlacesMoveError},
-    shapes::{ChatPlace, ChatPlaceList, ChatPlacesMoveParams, ChatPlacesMoveResult, ChatWork},
+    methods::{
+        SessionPlacesList, SessionPlacesListError, SessionPlacesMove, SessionPlacesMoveError,
+    },
+    shapes::{
+        SessionPlace, SessionPlaceList, SessionPlacesMoveParams, SessionPlacesMoveResult,
+        SessionWork,
+    },
 };
 use nessa_gateway_frame::{reason, Caller, Handle, Refused, Routes};
 use nessa_product_values::{NoParams, SharedRefusal};
@@ -19,21 +24,21 @@ pub struct ChatPlacesArea {
     pub moves: Arc<ChatMoves>,
 }
 
-fn shown(record: ChatRecord) -> Option<ChatPlace> {
+fn shown(record: ChatRecord) -> Option<SessionPlace> {
     let ChatRuns::Ours { place, machine } = record.runs else {
         return None;
     };
     let work = match place.work() {
-        Work::Home => ChatWork::Here,
-        Work::Going => ChatWork::Going,
-        Work::There if !record.opened => ChatWork::Going,
-        Work::There => ChatWork::There,
-        Work::Returning => ChatWork::Returning,
+        Work::Home => SessionWork::Here,
+        Work::Going => SessionWork::Going,
+        Work::There if !record.opened => SessionWork::Going,
+        Work::There => SessionWork::There,
+        Work::Returning => SessionWork::Returning,
     };
-    Some(ChatPlace {
+    Some(SessionPlace {
         session_id: record.chat,
         work,
-        box_id: (work != ChatWork::Here).then_some(machine),
+        box_id: (work != SessionWork::Here).then_some(machine),
         trouble: record.trouble,
         told: record.told,
     })
@@ -42,24 +47,24 @@ fn shown(record: ChatRecord) -> Option<ChatPlace> {
 impl ChatPlacesArea {
     pub fn not_set_up() -> Routes {
         Routes::new()
-            .not_set_up::<ChatPlacesList>()
-            .not_set_up::<ChatPlacesMove>()
+            .not_set_up::<SessionPlacesList>()
+            .not_set_up::<SessionPlacesMove>()
     }
 
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ChatPlacesList, _>(&area)
-            .on::<ChatPlacesMove, _>(&area)
+            .on::<SessionPlacesList, _>(&area)
+            .on::<SessionPlacesMove, _>(&area)
     }
 
-    fn place(&self, chat: &str) -> Result<Option<ChatPlace>, AwayError> {
+    fn place(&self, chat: &str) -> Result<Option<SessionPlace>, AwayError> {
         Ok(self.moves.read(chat)?.and_then(shown))
     }
 
     async fn moved(&self, chat: &str, to: Option<&str>, who: &str) -> Result<(), AwayError> {
         let now = self.place(chat)?;
-        let is_here = now.as_ref().is_none_or(|now| now.work == ChatWork::Here);
+        let is_here = now.as_ref().is_none_or(|now| now.work == SessionWork::Here);
         let Some(to) = to else {
             if !is_here {
                 self.moves.come_home(chat, who).await?;
@@ -67,7 +72,7 @@ impl ChatPlacesArea {
             return Ok(());
         };
         let is_on_its_way = now.is_some_and(|now| {
-            now.box_id.as_deref() == Some(to) && now.work != ChatWork::Returning
+            now.box_id.as_deref() == Some(to) && now.work != SessionWork::Returning
         });
         if !is_on_its_way {
             self.moves.leave(chat, to, who).await?;
@@ -77,12 +82,12 @@ impl ChatPlacesArea {
 }
 
 #[async_trait]
-impl Handle<ChatPlacesList> for ChatPlacesArea {
+impl Handle<SessionPlacesList> for ChatPlacesArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<ChatPlaceList, Refused<ChatPlacesListError>> {
+    ) -> Result<SessionPlaceList, Refused<SessionPlacesListError>> {
         let unavailable = |error: AwayError| {
             tracing::warn!(%error, "where chats run can't be read");
             Refused::Shared(SharedRefusal::Unavailable)
@@ -111,24 +116,24 @@ impl Handle<ChatPlacesList> for ChatPlacesArea {
             items.push(place);
         }
         items.sort_by(|a, b| a.session_id.cmp(&b.session_id));
-        Ok(ChatPlaceList { items, complete })
+        Ok(SessionPlaceList { items, complete })
     }
 }
 
 #[async_trait]
-impl Handle<ChatPlacesMove> for ChatPlacesArea {
+impl Handle<SessionPlacesMove> for ChatPlacesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChatPlacesMoveParams,
-    ) -> Result<ChatPlacesMoveResult, Refused<ChatPlacesMoveError>> {
+        params: SessionPlacesMoveParams,
+    ) -> Result<SessionPlacesMoveResult, Refused<SessionPlacesMoveError>> {
         let chat = chat_of(&params.request_id, &params.session_id)?;
         let unavailable = || Refused::Shared(SharedRefusal::Unavailable);
         match self.moves.may_move(&chat, &asker(caller)).await {
             Ok(true) => {}
             Ok(false) => {
                 return Err(Refused::nothing_done(reason!(
-                    ChatPlacesMoveError,
+                    SessionPlacesMoveError,
                     SessionNotFound
                 )))
             }
@@ -146,7 +151,7 @@ impl Handle<ChatPlacesMove> for ChatPlacesArea {
                 match error {
                     AwayError::Unrecorded(_) => {
                         return Err(Refused::maybe_done(reason!(
-                            ChatPlacesMoveError,
+                            SessionPlacesMoveError,
                             AuditUnavailable
                         )))
                     }
@@ -160,6 +165,6 @@ impl Handle<ChatPlacesMove> for ChatPlacesArea {
         let place = self
             .place(&chat)
             .map_err(|_| Refused::UnknownShared(SharedRefusal::Unavailable))?;
-        Ok(ChatPlacesMoveResult { place, stays })
+        Ok(SessionPlacesMoveResult { place, stays })
     }
 }

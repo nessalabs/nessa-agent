@@ -1121,46 +1121,46 @@
       "repeat": "once",
       "errors": ["audit_unavailable", "away_key_not_taken"]
     },
-    "chatCopies.get": {
+    "sessionCopies.get": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "chatCopies.add": {
+    "sessionCopies.add": {
       "changes": true,
       "repeat": "once",
       "errors": ["audit_unavailable", "copy_not_now", "copy_unfit"],
       "answeredWithin": 120
     },
-    "chatCopies.open": {
+    "sessionCopies.open": {
       "changes": true,
       "repeat": "once",
       "errors": ["audit_unavailable", "copy_not_now"]
     },
-    "chatCopies.close": {
+    "sessionCopies.close": {
       "changes": true,
       "repeat": "once",
       "errors": ["audit_unavailable", "copy_at_work", "copy_not_now"],
       "answeredWithin": 120
     },
-    "chatCopies.pack": {
+    "sessionCopies.pack": {
       "changes": true,
       "repeat": "once",
       "errors": ["copy_not_now", "copy_unfit"],
       "answeredWithin": 120
     },
-    "chatCopies.delete": {
+    "sessionCopies.delete": {
       "changes": true,
       "repeat": "once",
       "errors": ["audit_unavailable", "copy_not_now"],
       "answeredWithin": 120
     },
-    "chatPlaces.list": {
+    "sessionPlaces.list": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
-    "chatPlaces.move": {
+    "sessionPlaces.move": {
       "changes": true,
       "repeat": "once",
       "errors": ["audit_unavailable", "session_not_found"],

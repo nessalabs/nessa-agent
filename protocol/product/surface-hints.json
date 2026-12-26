@@ -527,35 +527,35 @@
     "readOnly": false,
     "destructive": false
   },
-  "chatCopies.get": {
+  "sessionCopies.get": {
     "readOnly": true,
     "destructive": false
   },
-  "chatCopies.add": {
+  "sessionCopies.add": {
     "readOnly": false,
     "destructive": false
   },
-  "chatCopies.open": {
+  "sessionCopies.open": {
     "readOnly": false,
     "destructive": false
   },
-  "chatCopies.close": {
+  "sessionCopies.close": {
     "readOnly": false,
     "destructive": false
   },
-  "chatCopies.pack": {
+  "sessionCopies.pack": {
     "readOnly": false,
     "destructive": false
   },
-  "chatCopies.delete": {
+  "sessionCopies.delete": {
     "readOnly": false,
     "destructive": true
   },
-  "chatPlaces.list": {
+  "sessionPlaces.list": {
     "readOnly": true,
     "destructive": false
   },
-  "chatPlaces.move": {
+  "sessionPlaces.move": {
     "readOnly": false,
     "destructive": false
   },

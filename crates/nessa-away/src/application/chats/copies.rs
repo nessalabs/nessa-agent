@@ -66,12 +66,12 @@ impl ChatCopies {
         }
     }
 
-    pub async fn state(&self, chat: &str) -> Result<shapes::ChatCopy, AwayError> {
+    pub async fn state(&self, chat: &str) -> Result<shapes::SessionCopy, AwayError> {
         let copy = self.record(chat)?.and_then(|(_, copy)| copy);
         Ok(wire::told(copy, self.agents().await))
     }
 
-    pub async fn none(&self) -> shapes::ChatCopy {
+    pub async fn none(&self) -> shapes::SessionCopy {
         wire::told(None, self.agents().await)
     }
 

@@ -565,13 +565,13 @@ pub struct AwayKeyLendParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatCard {
+pub struct SessionCard {
     pub agent: String,
     pub model: String,
     pub approval_mode: ApprovalMode,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ChatCopyStands {
+pub enum SessionCopyStands {
     #[serde(rename = "none")]
     None,
     #[serde(rename = "held")]
@@ -579,7 +579,7 @@ pub enum ChatCopyStands {
     #[serde(rename = "open")]
     Open,
 }
-impl ChatCopyStands {
+impl SessionCopyStands {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::None => "none",
@@ -590,8 +590,8 @@ impl ChatCopyStands {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatCopy {
-    pub stands: ChatCopyStands,
+pub struct SessionCopy {
+    pub stands: SessionCopyStands,
     #[serde(deserialize_with = "Option::deserialize")]
     pub trip: Option<u64>,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -599,52 +599,52 @@ pub struct ChatCopy {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatCopiesGetParams {
+pub struct SessionCopiesGetParams {
     pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatCopiesAddParams {
+pub struct SessionCopiesAddParams {
     pub request_id: String,
     pub session_id: String,
     pub trip: u64,
     pub project_id: String,
-    pub card: ChatCard,
+    pub card: SessionCard,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatCopiesOpenParams {
+pub struct SessionCopiesOpenParams {
     pub request_id: String,
     pub session_id: String,
     pub trip: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatCopiesCloseParams {
+pub struct SessionCopiesCloseParams {
     pub request_id: String,
     pub session_id: String,
     pub trip: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatCopiesDeleteParams {
+pub struct SessionCopiesDeleteParams {
     pub request_id: String,
     pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatCopiesPackParams {
+pub struct SessionCopiesPackParams {
     pub request_id: String,
     pub session_id: String,
     pub trip: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatCopiesPackResult {
-    pub card: ChatCard,
+pub struct SessionCopiesPackResult {
+    pub card: SessionCard,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ChatCopyErrorCode {
+pub enum SessionCopyErrorCode {
     #[serde(rename = "copy_at_work")]
     CopyAtWork,
     #[serde(rename = "copy_not_now")]
@@ -656,7 +656,7 @@ pub enum ChatCopyErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
-impl ChatCopyErrorCode {
+impl SessionCopyErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::CopyAtWork => "copy_at_work",
@@ -667,13 +667,13 @@ impl ChatCopyErrorCode {
         }
     }
 }
-impl nessa_product_values::ErrorCode for ChatCopyErrorCode {
+impl nessa_product_values::ErrorCode for SessionCopyErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ChatWork {
+pub enum SessionWork {
     #[serde(rename = "here")]
     Here,
     #[serde(rename = "going")]
@@ -683,7 +683,7 @@ pub enum ChatWork {
     #[serde(rename = "returning")]
     Returning,
 }
-impl ChatWork {
+impl SessionWork {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Here => "here",
@@ -695,9 +695,9 @@ impl ChatWork {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatPlace {
+pub struct SessionPlace {
     pub session_id: String,
-    pub work: ChatWork,
+    pub work: SessionWork,
     #[serde(deserialize_with = "Option::deserialize")]
     pub box_id: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -707,13 +707,13 @@ pub struct ChatPlace {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatPlaceList {
-    pub items: Vec<ChatPlace>,
+pub struct SessionPlaceList {
+    pub items: Vec<SessionPlace>,
     pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatPlacesMoveParams {
+pub struct SessionPlacesMoveParams {
     pub request_id: String,
     pub session_id: String,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -721,14 +721,14 @@ pub struct ChatPlacesMoveParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatPlacesMoveResult {
+pub struct SessionPlacesMoveResult {
     #[serde(deserialize_with = "Option::deserialize")]
-    pub place: Option<ChatPlace>,
+    pub place: Option<SessionPlace>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub stays: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ChatPlaceErrorCode {
+pub enum SessionPlaceErrorCode {
     #[serde(rename = "session_not_found")]
     SessionNotFound,
     #[serde(rename = "unavailable")]
@@ -736,7 +736,7 @@ pub enum ChatPlaceErrorCode {
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
-impl ChatPlaceErrorCode {
+impl SessionPlaceErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SessionNotFound => "session_not_found",
@@ -745,7 +745,7 @@ impl ChatPlaceErrorCode {
         }
     }
 }
-impl nessa_product_values::ErrorCode for ChatPlaceErrorCode {
+impl nessa_product_values::ErrorCode for SessionPlaceErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
