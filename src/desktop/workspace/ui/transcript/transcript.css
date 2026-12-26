@@ -664,7 +664,7 @@
 }
 
 .workspace-conversation [data-slot="code-block"] diffs-container {
-  --diffs-bg: transparent !important;
+  --diffs-bg: transparent;
 }
 
 .workspace-conversation .workspace-run-block [data-slot="code-block"] {
