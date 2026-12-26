@@ -15,7 +15,10 @@ sources:
   - crates/nessa-away/src/infrastructure/moved_chats.rs
   - crates/nessa-conversation/src/application/service/moving/leaving.rs
   - crates/nessa-conversation/src/application/service/moving/arriving.rs
-sourceRevision: "8e0fe12b9181a054ecc097da0f2aa027260770de"
+  - src/desktop/workspace/model/chat-place.ts
+  - src/desktop/workspace/adapters/gateway/chat-places.ts
+  - src/desktop/workspace/adapters/store/chat-move-commands.ts
+sourceRevision: "7d4ac2271acbf9de19f9b54d46d25f5d93817c22"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatMove.tla
@@ -131,6 +134,11 @@ histories would part.
 | Who may touch a copy that is still on its way | Cedar's `conversation.move`, asked about the person who sent it |
 | A step that is saved and not noted yet | the chat's record, in `untold` |
 | Which boxes may hold a copy | the chat's record on this computer |
+| What the window shows as the chat's place | the chat's record, read through `sessionPlaces.list`; the window decides nothing about it |
+| Which id the window lists the chat under | `listedAs` in the window's `chat-place.ts`, from that place and the box's gateway |
+| The chat's name, pin and project | the conversation on this computer |
+| That a project on a box was made for one chat | that project's own `twinOf`, which names the chat |
+| The steps before the order to move: sign in, find the box, reach it | the window's switch, the same one as [a project's](../desktop/workspace/project-place.md) |
 | Whether the chat was deleted | the conversation's own record |
 
 ## Rules

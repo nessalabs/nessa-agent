@@ -3684,6 +3684,11 @@ what it tells that one was deleted, which `ChatMoves::forget` then finishes. The
 unpacks a history (`history_copy.rs`, `history_file.rs`). Its rules are
 [moving one chat to the cloud and back](../design/features/agents/chat-move.md).
 
+In the window, `src/desktop/workspace/model/chat-place.ts` joins a chat and its copy into one
+row, `adapters/gateway/chat-places.ts` reads where chats are, `adapters/store/chat-move-commands.ts`
+moves one with the steps in `cloud-steps.ts`, which a project's switch uses too, and
+`ui/chrome/chat-place.tsx` and `cloud-sign.tsx` show it.
+
 ## Cloud copies
 
 A computer's encrypted copies in Nessa Cloud are made, removed and read by

@@ -861,6 +861,7 @@ pub(super) async fn product_state(
                         histories: built.histories.clone(),
                         issues: issues.as_ref().map(|issues| issues.store.clone() as _),
                         organization: organization.clone(),
+                        gateway: gateway.clone(),
                     });
                     let scheduler = leader.scheduler();
                     let threads = away.threads.clone();

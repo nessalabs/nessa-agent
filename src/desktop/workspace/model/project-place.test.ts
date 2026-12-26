@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { CloudKind } from "./cloud-box"
 import {
+  chatRoute,
   placeFailureWords,
   placeTransition,
   settledPlace,
@@ -264,4 +265,41 @@ describe("[PROJPLACE-002|test|one-cloud-per-switch-in-any-order] project place, 
       expect(home).toBe(last)
     })
   }
+})
+
+describe("CHATMOVE-013: one chat's way to the cloud", () => {
+  const moving = (step: "signIn" | "box" | "reach"): PlaceSwitch => ({
+    phase: "moving",
+    target: "cloud",
+    step,
+    v: 1,
+  })
+
+  it.each([
+    ["signIn", "box"],
+    ["box", "reach"],
+    ["reach", "commit"],
+  ] as const)("after %s comes %s: the project makes no copy", (step, next) => {
+    const { effect } = placeTransition(
+      moving(step),
+      { kind: "done", v: 1, step },
+      chatRoute,
+    )
+    expect(effect?.step).toBe(next)
+  })
+
+  it("keeps the server's own words for a refused move", () => {
+    const { state } = placeTransition(
+      { phase: "committing", target: "cloud", v: 1 },
+      {
+        kind: "committed",
+        v: 1,
+        outcome: "refused",
+        home: "here",
+        said: "It is working.",
+      },
+      chatRoute,
+    )
+    expect(state).toMatchObject({ phase: "failed", said: "It is working." })
+  })
 })

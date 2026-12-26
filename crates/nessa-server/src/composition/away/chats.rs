@@ -7,10 +7,10 @@ use crate::conversation::{
 };
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId, ResourceId};
 use nessa_away::{
     application::{chats::SaveLeaving, Asker, ChatStands, ChatsHere},
-    domain::{ApprovalMode, AwayError, ChatCard},
+    domain::{ApprovalMode, AwayError, ChatCard, ChatRoot},
 };
 use nessa_conversation::application::Arrival;
 use nessa_issues::{application::IssueStore, domain::ThreadId};
@@ -27,6 +27,7 @@ pub(super) struct GatewayChats {
     pub(super) service: ConversationService,
     pub(super) saved: Arc<dyn ConversationRepository>,
     pub(super) organization: OrganizationId,
+    pub(super) gateway: ResourceId,
     pub(super) issues: Option<Arc<dyn IssueStore>>,
 }
 
@@ -122,6 +123,16 @@ impl ChatsHere for GatewayChats {
                 .to_owned(),
             model: saved.model().as_str().to_owned(),
             approval_mode: carried(saved.approval_mode()),
+        })
+    }
+
+    async fn root(&self, chat: &str) -> Result<ChatRoot, AwayError> {
+        let id = chat_id(chat)?;
+        let project = self.service.channel_id_of(&id).await.map_err(unread)?;
+        let project = project.unwrap_or_else(ChannelId::default_channel);
+        Ok(ChatRoot {
+            gateway: self.gateway.as_str().to_owned(),
+            project: project.as_str().to_owned(),
         })
     }
 

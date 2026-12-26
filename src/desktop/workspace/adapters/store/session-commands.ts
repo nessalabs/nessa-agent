@@ -21,6 +21,7 @@ import {
   type TurnMessage,
   type QuestionChoice,
 } from "../../model/transcript"
+import { listedNow } from "../../model/chat-place"
 import { differentFlight } from "../../application/question-flights"
 import {
   failureReason,
@@ -66,6 +67,7 @@ import {
   draftOf,
   entry,
   holdsOutboxEntry,
+  isChatMoving,
   modelForNextTurn,
   viewSelection,
   onScreen,
@@ -111,6 +113,7 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
 
 export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
   const model = modelForNextTurn(state, sessionId)
+  if (isChatMoving(state, sessionId)) return true
   if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
     return true
   const session = sessionOf(state, sessionId)
@@ -129,12 +132,13 @@ export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
  * often it is sent. A refusal marks the message as not sent, with the reason.
  */
 function deliver(
-  sessionId: string,
+  givenId: string,
   message: TurnMessage,
   model: ModelRef,
   initiator: Initiator,
 ): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { workspace, newId }) => {
+    const sessionId = listedNow(getState().workspace.listedAs, givenId)
     const asked = sessionOf(getState().workspace, sessionId)
     if (asked && !knownToSource(asked)) await dispatch(chatProfilesSettled(sessionId))
     const state = getState().workspace
@@ -654,6 +658,7 @@ export function sendWaitingMessage(sessionId: string): WorkspaceCommand {
     )
       return
     if (
+      isChatMoving(state, sessionId) ||
       turnBusy(state, sessionId) ||
       modelChanging(state, sessionId) ||
       entry(state.accessChoices, sessionId)?.state === "changing"
@@ -715,7 +720,8 @@ function deliverOnStagedModel(
       return "waiting"
     }
     const staged = await dispatch(applyStagedModel(sessionId, message, model, initiator))
-    const held = entry(getState().workspace.outbox, sessionId)?.find(
+    const { outbox, listedAs } = getState().workspace
+    const held = entry(outbox, listedNow(listedAs, sessionId))?.find(
       (row) =>
         row.id === message.id &&
         row.delivery?.state === "sending" &&
@@ -771,7 +777,8 @@ export function resendMessage({
     const refused = entry(state.outbox, sessionId)?.find(
       (message) => message.id === messageId,
     )
-    if (refused?.delivery?.state !== "failed") return "not-asked"
+    if (refused?.delivery?.state !== "failed" || isChatMoving(state, sessionId))
+      return "not-asked"
     if (refused.delivery.answerUnconfirmed) return "unknown"
     if (
       refused.delivery.reason === "not-waiting" ||

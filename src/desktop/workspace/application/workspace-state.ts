@@ -41,6 +41,7 @@ import {
   focusedPane,
   panesOf,
   paneShowing,
+  removePane,
   replaceItem,
   type Pane,
   type PaneLayout,
@@ -55,6 +56,7 @@ import { inGroup, type AgentsGroup } from "../model/overview/agents-glance"
 import { drawn, type SideColumn } from "../../model/side-column"
 import type { WindowArrangement } from "../model/shown-window"
 import type { SessionView } from "../model/session-groups"
+import { isMoving, listedNow, placeOfChat, type ChatPlace } from "../model/chat-place"
 import { keepShownDrafts, type Draft } from "../model/session-lifecycle"
 import type { ChatPanel } from "../model/chat-panel"
 import { noChatDetails, type ChatDetails } from "../model/chat-details"
@@ -148,7 +150,18 @@ export function holdsOutboxEntry(
   sessionId: string,
   message: TurnMessage,
 ): boolean {
-  return entry(state.outbox, sessionId)?.includes(message) === true
+  return (
+    entry(state.outbox, listedNow(state.listedAs, sessionId))?.includes(message) === true
+  )
+}
+
+export function isChatMoving(
+  state: Pick<WorkspaceState, "chatPlaces" | "chatMoves">,
+  sessionId: string,
+): boolean {
+  const place = placeOfChat(state.chatPlaces, sessionId)
+  const move = entry(state.chatMoves, parseQualifiedId(sessionId).rawId)
+  return move?.phase === "committing" || (place !== undefined && isMoving(place))
 }
 
 export interface WorkspaceState {
@@ -332,6 +345,7 @@ export interface WorkspaceState {
    * filter is.
    */
   readonly shareable: boolean
+  readonly chatsMove: boolean
   /** The share dialog, while it is open (`usecases/sharing.ts`). */
   readonly share: ShareDialog | null
   /**
@@ -355,6 +369,9 @@ export interface WorkspaceState {
    * failed (`model/project-place.ts`); a project with none is settled.
    */
   readonly places: Readonly<Record<string, PlaceSwitch>>
+  readonly chatPlaces: Readonly<Record<string, ChatPlace>>
+  readonly listedAs: Readonly<Record<string, string>>
+  readonly chatMoves: Readonly<Record<string, PlaceSwitch>>
   /**
    * The title being renamed where it stands, and what is typed so far
    * (`usecases/row-editing.ts`). The window's, not the row's: a row is drawn
@@ -589,10 +606,14 @@ export const initialWorkspace: WorkspaceState = {
     showAllChannels: [],
   },
   shareable: false,
+  chatsMove: false,
   share: null,
   channelMaking: { creatable: false, pickable: false, sources: false, home: null },
   channelCreation: null,
   places: {},
+  chatPlaces: {},
+  listedAs: {},
+  chatMoves: {},
   renaming: null,
   deleteAsked: null,
   shareChange: null,
@@ -1198,16 +1219,77 @@ export function rehomeDraft(
 ): WorkspaceState {
   const draft = draftOf(state, from)
   if (!draft || from === to || sessionOf(state, to) || draftOf(state, to)) return state
-  const moved = <T>(record: Readonly<Record<string, T>>): Readonly<Record<string, T>> => {
-    if (!Object.hasOwn(record, from)) return record
-    const { [from]: value, ...rest } = record
-    return { ...rest, [to]: value as T }
+  return {
+    ...renamed(state, from, to),
+    drafts: { ...without(state.drafts, from), [to]: { ...draft, id: to } },
   }
+}
+
+export function rehomeSession(
+  state: WorkspaceState,
+  from: string,
+  to: string,
+): WorkspaceState {
+  const session = sessionOf(state, from)
+  if (!session || from === to) return state
+  const next = renamed(state, from, to)
+  const { gatewayId } = parseQualifiedId(to)
+  return {
+    ...next,
+    sessions: {
+      ...without(state.sessions, from),
+      [to]: sessionOf(state, to) ?? { ...session, id: to, gatewayId, revision: 1 },
+    },
+    transcripts: without(next.transcripts, to),
+    conversationRevisions: without(state.conversationRevisions, from),
+    transcriptFailures: without(state.transcriptFailures, from),
+    outbox: rekeyed(state.outbox, from, to),
+    answers: without(state.answers, from),
+    heldSession: state.heldSession === from ? to : state.heldSession,
+    renaming:
+      state.renaming?.sessionId === from
+        ? { ...state.renaming, sessionId: to }
+        : state.renaming,
+    deleteAsked: state.deleteAsked === from ? to : state.deleteAsked,
+  }
+}
+
+function rekeyed<T>(
+  record: Readonly<Record<string, T>>,
+  from: string,
+  to: string,
+): Readonly<Record<string, T>> {
+  if (!Object.hasOwn(record, from)) return record
+  const { [from]: value, ...rest } = record
+  return { ...rest, [to]: value as T }
+}
+
+function renamed(state: WorkspaceState, from: string, to: string): WorkspaceState {
+  const moved = <T>(record: Readonly<Record<string, T>>) => rekeyed(record, from, to)
   const item = (id: string) => paneItemKey(sessionItem(id))
+  const layout = (panes: PaneLayout | null) => {
+    const twice = panes && paneShowing(panes, item(to)) && paneShowing(panes, item(from))
+    return twice
+      ? removePane(panes, twice.key)
+      : panes && replaceItem(panes, item(from), item(to))
+  }
+  const { view } = state.chatDetails
   return {
     ...state,
-    drafts: { ...without(state.drafts, from), [to]: { ...draft, id: to } },
-    panes: state.panes && replaceItem(state.panes, item(from), item(to)),
+    chatDetails:
+      view?.sessionId === from
+        ? { ...state.chatDetails, view: { ...view, sessionId: to } }
+        : state.chatDetails,
+    panes: layout(state.panes),
+    panesByWorkspace: Object.fromEntries(
+      Object.entries(state.panesByWorkspace).map(([id, saved]) => [
+        id,
+        { ...saved, panes: layout(saved.panes) },
+      ]),
+    ),
+    tabLayouts: Object.fromEntries(
+      Object.entries(state.tabLayouts).map(([id, panes]) => [id, layout(panes)]),
+    ),
     panels: moved(state.panels),
     transcripts: moved(state.transcripts),
     chosenModels: moved(state.chosenModels),

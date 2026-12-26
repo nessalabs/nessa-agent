@@ -132,6 +132,13 @@
   align-self: start;
 }
 
+.project-chats-time [data-cloud-sign] {
+  display: inline-block;
+  margin-inline-end: 6px;
+  color: var(--desktop-muted);
+  vertical-align: -2px;
+}
+
 .project-chats-time {
   min-width: 52px;
   color: var(--desktop-faint);

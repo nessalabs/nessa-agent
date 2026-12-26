@@ -1,4 +1,4 @@
-use crate::domain::{AwayError, ChatCard, ChatRecord};
+use crate::domain::{AwayError, ChatCard, ChatRecord, ChatRoot};
 use async_trait::async_trait;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +28,7 @@ pub type SaveLeaving<'a> = &'a (dyn Fn() -> Result<(), AwayError> + Send + Sync)
 pub trait ChatsHere: Send + Sync {
     async fn agents(&self) -> Result<Option<Vec<String>>, AwayError>;
     async fn card(&self, chat: &str) -> Result<ChatCard, AwayError>;
+    async fn root(&self, chat: &str) -> Result<ChatRoot, AwayError>;
     async fn folder(&self, chat: &str) -> Result<Option<PathBuf>, AwayError>;
     async fn is_known(&self, chat: &str) -> Result<bool, AwayError>;
     async fn stands(&self, chat: &str) -> Result<ChatStands, AwayError>;

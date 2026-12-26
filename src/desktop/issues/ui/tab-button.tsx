@@ -7,6 +7,7 @@ import { panesOf } from "../../split-panes/model/pane-layout"
 import { viewTitle } from "../../installed-apps/model/app-views"
 import { usePaneViews } from "../../workspace/ui/app-content"
 import { paneItemOf } from "../../workspace/model/pane-item"
+import { CloudSign } from "../../workspace/ui/chrome/cloud-sign"
 import type { WithIssues } from "./issues-selector"
 
 import { PaneStack, useTabLayout } from "./tab-faces"
@@ -25,6 +26,7 @@ export function TabButton({
   agent = false,
   privateTab = false,
   holdsPanes = false,
+  chatId,
   dragItem,
   onSelect,
   onClose,
@@ -45,6 +47,7 @@ export function TabButton({
   agent?: boolean
   privateTab?: boolean
   holdsPanes?: boolean
+  chatId?: string
   dragItem?: string
   onSelect: (id: string) => void
   onClose?: (id: string) => void
@@ -150,6 +153,7 @@ export function TabButton({
         />
       ) : null}
       <span className="project-tab-label">{shownLabel}</span>
+      {chatId ? <CloudSign sessionId={chatId} className="project-tab-sound" /> : null}
       {audible ? (
         <DesktopIcon
           name="speaker"

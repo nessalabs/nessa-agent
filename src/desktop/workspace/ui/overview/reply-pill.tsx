@@ -97,7 +97,7 @@ export function ReplyPill({
     sizeReplyPill(textarea, draft)
   }, [draft, field])
 
-  const unsendable = useUnsendable(selection)
+  const unsendable = useUnsendable(selection, undefined, sessionId)
 
   const secrets = useSecretStep({
     sessionId,

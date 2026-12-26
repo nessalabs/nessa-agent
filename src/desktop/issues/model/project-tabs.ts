@@ -471,16 +471,16 @@ export function dropSession(state: ProjectTabs, sessionId: string): ProjectTabs 
 
 export function renameSession(state: ProjectTabs, from: string, to: string): ProjectTabs {
   const id = chatTabId(from)
-  const besideOne = state.tabs.some(
-    (tab) => tab.kind === "artifact" && tab.chat.sessionId === from,
-  )
+  const besideOne = sessionsNamed(state).includes(from)
   const beside = besideOne
     ? {
         ...state,
         tabs: state.tabs.map((tab) =>
           tab.kind === "artifact" && tab.chat.sessionId === from
             ? { ...tab, chat: { ...tab.chat, sessionId: to } }
-            : tab,
+            : tab.kind === "chats" && tab.peek === from
+              ? { ...tab, peek: to }
+              : tab,
         ),
       }
     : state
@@ -491,6 +491,15 @@ export function renameSession(state: ProjectTabs, from: string, to: string): Pro
     ),
     front: beside.front === id ? chatTabId(to) : beside.front,
   }
+}
+
+export function sessionsNamed(state: ProjectTabs): readonly string[] {
+  const hidden = state.tabs.flatMap((tab) =>
+    tab.kind === "artifact" && !tab.chat.shown && tab.chat.sessionId !== null
+      ? [tab.chat.sessionId]
+      : [],
+  )
+  return [...chatSessions(state), ...hidden]
 }
 
 export function chatSessions(state: ProjectTabs): readonly string[] {

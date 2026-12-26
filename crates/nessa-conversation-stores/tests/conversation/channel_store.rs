@@ -641,6 +641,13 @@ async fn a_twin_names_its_root_after_a_reopen() {
         .unwrap();
     assert_eq!(read.twin_of(), Some(&root));
     assert_eq!(read, twin);
+
+    let chat = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
+    let root = root.made_for(Some(chat));
+    let holds = made("holds", "a chat's own", 2).with_twin_of(Some(root.clone()));
+    store(directory.path()).create(holds.clone()).await.unwrap();
+    let read = store(directory.path()).get(holds.id()).await.unwrap();
+    assert_eq!(read.unwrap().twin_of(), Some(&root));
 }
 
 #[test]

@@ -13,7 +13,7 @@ use crate::{
     limits::ThreadLimits,
 };
 use async_trait::async_trait;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth::domain::{OrganizationId, ResourceId};
 use nessa_away::{
     application::{
         AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, Handed, MoveSettings,
@@ -91,6 +91,7 @@ pub(super) struct ServedChats {
     pub(super) histories: Arc<RecordStorage>,
     pub(super) issues: Option<Arc<dyn IssueStore>>,
     pub(super) organization: OrganizationId,
+    pub(super) gateway: ResourceId,
 }
 
 pub(super) struct Moving {
@@ -112,6 +113,7 @@ impl Away {
             service: served.service,
             saved: served.saved,
             organization: served.organization,
+            gateway: served.gateway,
             issues: served.issues,
         });
         let histories = Arc::new(StoredHistories(served.histories));

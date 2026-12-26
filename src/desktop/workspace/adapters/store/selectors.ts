@@ -15,7 +15,9 @@ import type { QuotedSelection } from "../../model/quoted-selections"
 import { canChange, formHeld, waitingOn } from "../../application/usecases/sharing"
 import { createSelector } from "@reduxjs/toolkit"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
-import { LOCAL_GATEWAY_ID, readsFrom } from "../../model/gateway-id"
+import { LOCAL_GATEWAY_ID, parseQualifiedId, readsFrom } from "../../model/gateway-id"
+import { placeOfChat, type ChatPlace } from "../../model/chat-place"
+import type { CloudKind } from "../../model/cloud-box"
 import {
   type Channel,
   type ModelRef,
@@ -71,6 +73,7 @@ import {
   paneShowingItem,
   windowWidget,
   contentKind,
+  isChatMoving,
   isDefaultChannel,
   answerOf,
   type Answer,
@@ -223,6 +226,40 @@ export const selectProjects = createSelector([selectChannels], (channels) =>
   channels.filter((channel) => !isDefaultChannel(channel.id)),
 )
 const selectSessions = (state: Root) => state.workspace.sessions
+
+export const selectChatPlace = (state: Root, sessionId: string): ChatPlace | undefined =>
+  placeOfChat(state.workspace.chatPlaces, sessionId)
+
+export const selectMovesAway = (state: Root, sessionId: string): boolean => {
+  const session = selectSession(state, sessionId)
+  if (!state.workspace.chatsMove || !session || session.access !== undefined) return false
+  return (
+    selectChatPlace(state, sessionId) !== undefined ||
+    parseQualifiedId(sessionId).gatewayId === LOCAL_GATEWAY_ID
+  )
+}
+
+export const selectChatMoving = (state: Root, sessionId: string): boolean => {
+  return isChatMoving(state.workspace, sessionId)
+}
+
+const cloudItIsListedOn = (state: Root, sessionId: string): CloudKind | undefined =>
+  entry(state.workspace.gateways, parseQualifiedId(sessionId).gatewayId)?.cloudBox?.cloud
+
+export const selectCloudOf = (state: Root, sessionId: string): CloudKind | undefined => {
+  const boxId = selectChatPlace(state, sessionId)?.boxId
+  const box = Object.values(state.workspace.gateways).find(
+    ({ cloudBox }) => cloudBox !== undefined && cloudBox.boxId === boxId,
+  )
+  return box?.cloudBox?.cloud ?? cloudItIsListedOn(state, sessionId)
+}
+
+export const selectRunsInTheCloud = (state: Root, sessionId: string): boolean => {
+  const place = selectChatPlace(state, sessionId)
+  return place
+    ? place.work === "there" || place.work === "returning"
+    : cloudItIsListedOn(state, sessionId) !== undefined
+}
 
 export const selectSession = (
   state: Root,
