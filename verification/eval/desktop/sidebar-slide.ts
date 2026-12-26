@@ -206,6 +206,8 @@ export async function slidesAsOne(page: Page, project: Locator, abort: AbortSign
     )
     await page.reload()
     await page.locator(SURFACES[layout]).first().waitFor()
+    if (layout !== "issues")
+      await page.locator(".workspace-chat [contenteditable]").first().waitFor()
   }
   const everyWay = async (where: string, layout: keyof typeof SURFACES) => {
     const surface = SURFACES[layout]

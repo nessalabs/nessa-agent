@@ -45,6 +45,7 @@ Sources, each quoted where a rule below rests on it:
 | The row beside the sidebar gives or takes its room | The page, a session list or the chat is laid out again on every frame at its edge, so its text, buttons, lists and pictures leave from where they stood and none is thrown | `flip.test.tsx`, a region; COLUMNS-002 |
 | Panes are split or closed and the sidebar folds for room | The panes fly to their new places and the sidebar waits for them | `flip.test.tsx`, a region when the panes change and a folding column with the panes changed |
 | Panes change while the sidebar is on its way, or the sidebar is toggled while panes fly | The sidebar, and every pane, carries on from where it is drawn; the change plays as a change of panes | `flip.test.tsx`, a sidebar on its way out and panes in flight; COLUMNS-002 |
+| The columns are fitted before the window is first drawn | They land at once: nobody saw the place they would leave | `flip.test.tsx`, a change before the first frame; CLS-001 |
 | Motion is reduced | Nothing is held and everything lands at once | `flip.test.tsx`, a zero-duration shape |
 
 ## Requirements

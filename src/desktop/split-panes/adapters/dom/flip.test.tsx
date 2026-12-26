@@ -6,11 +6,14 @@
  * at its column's old place and send it twice as far: a column title then
  * swept under the window's controls.
  */
-import { act, useRef, useState } from "react"
+import { act, useLayoutEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { curveOf, FlipScope, flyPane } from "./flip"
 import { marks } from "./marks"
+
+const firstFrame = () =>
+  act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
 
 let host: HTMLDivElement
 /** Each slide begun: the element and the shift it starts from. */
@@ -80,6 +83,7 @@ it("slides a carried element by its own difference, wherever the browser draws a
   }
   const root = createRoot(host)
   await act(async () => root.render(<Window />))
+  await firstFrame()
   await act(async () => toggle())
   expect(begun).toEqual([
     { id: "list", shift: 216 },
@@ -121,6 +125,7 @@ it("slides what a cover hides with the cover, and leaves a folded column where i
   }
   const root = createRoot(host)
   await act(async () => root.render(<Window />))
+  await firstFrame()
   await act(async () => toggle())
   expect(begun).toEqual([
     { id: "overview", shift: 216 },
@@ -173,6 +178,7 @@ it("holds a pane's pinned name where it stands while its pane moves under it", a
   const root = createRoot(host)
   try {
     await act(async () => root.render(<Pane />))
+    await firstFrame()
     await act(async () => open())
     // Its pane flies in from 64px left; the name answers it with 64px right: still.
     expect(begun.find(({ id }) => id === "name:a")).toEqual({ id: "name:a", shift: 64 })
@@ -246,6 +252,7 @@ it("reads where every pane landed before any flight starts, so the page lays out
   }
   const root = createRoot(host)
   await act(async () => root.render(<Panes />))
+  await firstFrame()
   log.length = 0
   await act(async () => swap())
   expect(log).toContain("write")
@@ -288,6 +295,7 @@ it("reads counter-scale offsets only for panes that move", async () => {
   const root = createRoot(host)
   try {
     await act(async () => root.render(<Panes />))
+    await firstFrame()
     read.length = 0
     await act(async () => change())
     expect(read).toEqual(["moving"])
@@ -322,6 +330,7 @@ it("does not resolve flight styles after a shape update that moves nothing", asy
   const root = createRoot(host)
   try {
     await act(async () => root.render(<Panes />))
+    await firstFrame()
     await act(async () => change())
     expect(after).toBe(0)
     expect(begun).toEqual([])
@@ -362,6 +371,7 @@ it("retires interrupted flights without delayed body restoration, including a re
   const root = createRoot(host)
   try {
     await act(async () => root.render(<Panes phase={0} />))
+    await firstFrame()
     const body = host.querySelector("article > div")
     await act(async () => root.render(<Panes phase={1} />))
     const firstEnd = finish.length
@@ -415,6 +425,7 @@ it("lands a zero-duration shape without geometry reads and cancels an earlier fl
   const root = createRoot(host)
   try {
     await act(async () => root.render(<Pane phase={0} />))
+    await firstFrame()
     const body = host.querySelector("article > div")
     await act(async () => root.render(<Pane phase={1} />))
     expect(rect).not.toHaveBeenCalled()
@@ -541,12 +552,32 @@ describe("a region", () => {
     }
     const root = createRoot(host)
     await act(async () => root.render(<Page shape="one" columns="open" left={240} />))
+    await firstFrame()
     for (const next of changes) {
       played.clear()
       await act(async () => root.render(<Page {...next} />))
     }
     await act(async () => root.unmount())
   }
+
+  it("lands at once when it changes before its first frame, with no place to leave", async () => {
+    function Page() {
+      const scope = useRef<HTMLDivElement>(null)
+      const [open, setOpen] = useState(true)
+      useLayoutEffect(() => setOpen(false), [])
+      return (
+        <FlipScope shape="one" columns={String(open)} root={scope}>
+          <div ref={scope}>
+            <div data-flip="region" data-flip-id="page" data-left={open ? 240 : 0} />
+          </div>
+        </FlipScope>
+      )
+    }
+    const root = createRoot(host)
+    await act(async () => root.render(<Page />))
+    expect(played.size).toBe(0)
+    await act(async () => root.unmount())
+  })
 
   it("takes a folded column's room by its edge, laying out its pane with it", async () => {
     await change({ shape: "one", columns: "closed", left: 0 })
@@ -635,7 +666,7 @@ it.each(["same", "changed"])(
     const root = createRoot(host)
     try {
       await act(async () => root.render(<Page open />))
-      frames.length = 0
+      frames.splice(0).forEach((run) => run(0))
       await act(async () => root.render(<Page open={false} />))
       const moving = [...flights, slide]
       expect(flights).toHaveLength(2)
