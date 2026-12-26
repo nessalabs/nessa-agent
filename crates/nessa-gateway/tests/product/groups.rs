@@ -16,6 +16,7 @@ use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
 use nessa_contract_people::shapes::{
     GroupMemberView, GroupView, GroupsListMembersResult, GroupsListResult,
+    MembershipRole as ShownRole,
 };
 use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
@@ -348,8 +349,8 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     assert_eq!(
         members["items"],
         json!([
-            {"membershipId": "membership", "principalId": "principal", "displayName": "Ada"},
-            {"membershipId": "reader-membership", "principalId": "reader", "displayName": "Grace"}
+            {"membershipId": "membership", "principalId": "principal", "role": "admin", "displayName": "Ada"},
+            {"membershipId": "reader-membership", "principalId": "reader", "role": "member", "displayName": "Grace"}
         ])
     );
     assert_eq!(
@@ -429,6 +430,7 @@ fn the_largest_answers_fit_one_frame() {
             .map(|_| GroupMemberView {
                 membership_id: escaped.clone(),
                 principal_id: escaped.clone(),
+                role: ShownRole::Member,
                 display_name: Some("\u{1F600}".repeat(64)),
             })
             .collect(),
