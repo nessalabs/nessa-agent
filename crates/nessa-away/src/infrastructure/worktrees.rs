@@ -107,12 +107,12 @@ impl GitWorktrees {
     ) -> Result<Vec<String>, AwayError> {
         let mut asked = tempfile::tempfile().map_err(git_failed)?;
         for path in paths {
-            write!(asked, "{path}\0").map_err(git_failed)?;
+            write!(asked, "./{path}\0").map_err(git_failed)?;
         }
         asked.rewind().map_err(git_failed)?;
         let ran = self
             .git(folder)
-            .args(["-c", "core.excludesFile=/dev/null"])
+            .args(["-c", "core.excludesFile="])
             .args(["check-ignore", "-z", "--stdin"])
             .stdin(asked)
             .output()
@@ -122,7 +122,9 @@ impl GitWorktrees {
             return Err(refused(&ran.stderr));
         }
         let ignored = String::from_utf8_lossy(&ran.stdout);
-        let ignored = ignored.split('\0').filter(|path| !path.is_empty());
+        let ignored = ignored
+            .split('\0')
+            .filter_map(|path| path.strip_prefix("./"));
         Ok(ignored.map(str::to_owned).collect())
     }
 

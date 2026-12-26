@@ -159,23 +159,26 @@ impl Copies {
                 tracing::warn!("git could not list a project's files to copy");
                 CopyRefusal::Unavailable
             })?;
-            let mut secrets = Vec::new();
-            for path in ignored_secrets(root)? {
-                let full = root.join(path);
-                let Ok(path) = full.strip_prefix(folder) else {
-                    continue;
-                };
-                match File::open(&full) {
-                    Ok(_) => secrets.push(path.to_owned()),
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    Err(error) => {
+            let mut secrets: Vec<PathBuf> = ignored_secrets(root)?
+                .into_iter()
+                .filter_map(|path| {
+                    root.join(path)
+                        .strip_prefix(folder)
+                        .ok()
+                        .map(Path::to_owned)
+                })
+                .collect();
+            if !secrets.is_empty() && folder.join(".git").is_dir() {
+                secrets = self.ignored_in_a_copy(folder, &secrets, &files)?;
+            }
+            for path in &secrets {
+                match File::open(folder.join(path)) {
+                    Err(error) if error.kind() != io::ErrorKind::NotFound => {
                         tracing::warn!(path = %path.display(), "a project's secret file cannot be read");
                         return Err(unavailable(error));
                     }
+                    _ => {}
                 }
-            }
-            if folder.join(".git").is_dir() {
-                secrets = self.ignored_in_a_copy(folder, &secrets, &files)?;
             }
             files.extend(secrets);
             return Ok(files);
@@ -191,18 +194,43 @@ impl Copies {
         secrets: &[PathBuf],
         carried: &[PathBuf],
     ) -> Result<Vec<PathBuf>, CopyRefusal> {
+        let copy = tempfile::tempdir().map_err(unavailable)?;
+        let made = self
+            .git(copy.path())
+            .args(["init", "--quiet", "--template="])
+            .status()
+            .map_err(unavailable)?;
+        if !made.success() {
+            tracing::warn!("git could not make a folder to ask in");
+            return Err(CopyRefusal::Unavailable);
+        }
+        let exclude = Path::new(".git/info/exclude");
+        let rules = carried
+            .iter()
+            .map(PathBuf::as_path)
+            .filter(|path| path.file_name().is_some_and(|name| name == ".gitignore"))
+            .chain([exclude])
+            .filter(|path| file_beneath(folder, path));
+        for path in rules {
+            let there = copy.path().join(path);
+            if let Some(parent) = there.parent() {
+                fs::create_dir_all(parent).map_err(unavailable)?;
+            }
+            fs::copy(folder.join(path), there).map_err(unavailable)?;
+        }
         let mut asked = tempfile::tempfile().map_err(unavailable)?;
         for path in secrets {
             asked
-                .write_all(path.as_os_str().as_encoded_bytes())
+                .write_all(b"./")
+                .and_then(|()| asked.write_all(path.as_os_str().as_encoded_bytes()))
                 .and_then(|()| asked.write_all(&[0]))
                 .map_err(unavailable)?;
         }
         asked.seek(SeekFrom::Start(0)).map_err(unavailable)?;
         let answer = self
-            .git(folder)
-            .args(["-c", "core.excludesFile=/dev/null"])
-            .args(["check-ignore", "--verbose", "-z", "--stdin"])
+            .git(copy.path())
+            .args(["-c", "core.excludesFile="])
+            .args(["check-ignore", "-z", "--stdin"])
             .stdin(asked)
             .output()
             .map_err(unavailable)?;
@@ -210,23 +238,11 @@ impl Copies {
             tracing::warn!("git could not say which secrets a copy would ignore");
             return Err(CopyRefusal::Unavailable);
         }
-        let carried: std::collections::BTreeSet<&Path> =
-            carried.iter().map(PathBuf::as_path).collect();
-        let told: Vec<&str> = answer
+        Ok(answer
             .stdout
             .split(|byte| *byte == 0)
-            .map(|word| std::str::from_utf8(word).unwrap_or_default())
-            .collect();
-        Ok(told
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|told| {
-                let (rules, rule) = (Path::new(told[0]), told[2]);
-                let goes_along = rules == Path::new(".git/info/exclude") || carried.contains(rules);
-                goes_along && !rule.starts_with('!')
-            })
-            .map(|told| PathBuf::from(told[3]))
+            .filter_map(|path| std::str::from_utf8(path.strip_prefix(b"./")?).ok())
+            .map(PathBuf::from)
             .collect())
     }
 

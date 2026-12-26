@@ -431,6 +431,9 @@ fn spec_projplace_004_a_secret_the_copy_would_not_ignore_stays() {
     write("own/server.pem", "ignored by a rule that stays");
     write(".git/info/exclude", "*.key\n");
     write("a.key", "ignored there too");
+    write(".gitignore", "*.pfx\n");
+    write("own/both.pfx", "ignored by both");
+    write(":(odd)y.key", "an odd name");
     write("app/.gitignore", ".env.local\n");
     write("app/.env.local", "KEY=1");
     fs::set_permissions(at.join("app/.env.local"), fs::Permissions::from_mode(0o600)).unwrap();
@@ -444,10 +447,12 @@ fn spec_projplace_004_a_secret_the_copy_would_not_ignore_stays() {
     assert_eq!(mode.mode() & 0o777, 0o600);
     assert!(there.join("a.key").exists());
     assert!(!there.join(".env").exists());
-    assert!(!there.join("own").exists());
+    assert!(there.join(":(odd)y.key").exists());
+    assert!(there.join("own/both.pfx").exists());
+    assert!(!there.join("own/server.pem").exists());
     git(there, &["config", "--unset", "core.excludesFile"]);
     git(there, &["add", "-A"]);
-    assert_eq!(git(there, &["ls-files"]), "app/.gitignore\n");
+    assert_eq!(git(there, &["ls-files"]), ".gitignore\napp/.gitignore\n");
 }
 
 #[cfg(unix)]
@@ -462,6 +467,15 @@ fn spec_projplace_004_nothing_is_copied_when_the_list_of_secrets_is_refused() {
         .status();
     assert!(ran.unwrap().success());
     fs::write(project.path().join("kept.txt"), "1").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let secret = project.path().join("a.key");
+    fs::write(&secret, "1").unwrap();
+    fs::write(project.path().join(".gitignore"), "*.key\n").unwrap();
+    fs::set_permissions(&secret, fs::Permissions::from_mode(0o000)).unwrap();
+    if File::open(&secret).is_err() {
+        let refused = Copies::new(data.path()).pack("root", project.path());
+        assert_eq!(refused.map(|_| ()), Err(CopyRefusal::Unavailable));
+    }
     fs::create_dir(project.path().join(".workspaceignore")).unwrap();
     assert_eq!(
         Copies::new(data.path())

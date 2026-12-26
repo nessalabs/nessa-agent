@@ -769,6 +769,7 @@ async fn spec_away_009_a_secret_the_new_folder_would_not_ignore_stays() {
     write(".env", "only this computer ignores it");
     write("own/.gitignore", "*\n");
     write("own/server.pem", "ignored by a rule that stays");
+    write(":(odd)/.env.local", "KEY=0");
     write("app/.env.local", "KEY=1");
     write("kept/.env.local", "KEY=2");
     write(".workspaceignore", "kept\n");
@@ -782,6 +783,7 @@ async fn spec_away_009_a_secret_the_new_folder_would_not_ignore_stays() {
     let home = world.home();
     let copied = std::fs::metadata(home.join("app/.env.local")).unwrap();
     assert_eq!(copied.permissions().mode() & 0o777, 0o600);
+    assert!(home.join(":(odd)/.env.local").exists());
     for stays in [".env", "own", "kept"] {
         assert!(!home.join(stays).exists(), "{stays}");
     }
