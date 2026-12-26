@@ -193,14 +193,14 @@ export async function pageRowCard(engine: Engine, context: CheckContext): Promis
         win.__cards.push([host, Number(document.timeline.currentTime)])
     }
     new MutationObserver(note).observe(document.body, { childList: true, subtree: true })
-    for (const row of document.querySelectorAll(".issues-side [data-space]"))
+    for (const row of Array.from(document.querySelectorAll(".issues-side [data-space]")))
       row.addEventListener("pointerenter", () =>
         win.__cards.push([
           `over ${row.getAttribute("data-space")}`,
           Number(document.timeline.currentTime),
         ]),
       )
-    return [...document.querySelectorAll(".issues-side [data-space]")].map((row) =>
+    return Array.from(document.querySelectorAll(".issues-side [data-space]")).map((row) =>
       row.getAttribute("data-space"),
     )
   })
