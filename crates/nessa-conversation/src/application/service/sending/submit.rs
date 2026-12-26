@@ -1370,9 +1370,7 @@ impl ConversationService {
             // turn's watcher can record its reply, which must land after it. A
             // retry of a message the agent already had says nothing new.
             // The same write takes down the question the message answered:
-            // the list never shows the message and the question still up. A
-            // message its chat does not show changes nothing in the list, unless
-            // it answered a question.
+            // the list never shows the message and the question still up.
             let shows = answered.is_some()
                 || nessa_projection::message_shows(&message)
                 || !live.agent.session().shows_only_posts().await;

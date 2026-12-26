@@ -60,8 +60,6 @@ pub struct ConversationView {
     pub sandbox: Option<ConversationSandboxView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_of: Option<String>,
-    /// The conversation shows only what its agent posts: `messages` leave
-    /// out the rest of each turn. Absent for one that shows everything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub posts_only: Option<bool>,
     /// The conversation's latest lease: where its agent runs and under what

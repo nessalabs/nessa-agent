@@ -3002,7 +3002,6 @@ fn changes_are_the_owners_and_the_owners_agents_and_nobody_elses() {
     }
 }
 
-/// The plan and posts are written by any turn of the owner's agent in the owner's live
 /// conversation, and by nobody else: not a person, not a paired reader, not
 /// another owner's turn, not in a deleted conversation.
 #[test]

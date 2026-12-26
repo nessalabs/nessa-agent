@@ -2,16 +2,11 @@ use super::super::ConversationService;
 use crate::application::AgentToolSource;
 use nessa_agent_ports::agent_execution::sessions::{PostRecordError, PostText};
 
-/// Why `post_message` did not record a post.
 #[derive(Debug)]
 pub enum PostWriteError {
-    /// The conversation is not open here, so its history is not held.
     Unavailable,
-    /// Recorded, but not yet saved: the next save carries it.
     NotSaved,
-    /// The conversation shows everything its agent says.
     ShowsEverything,
-    /// The turn made as many posts as a turn may.
     TooMany,
 }
 
@@ -27,8 +22,6 @@ impl PostWriteError {
 }
 
 impl ConversationService {
-    /// Record `text`, posted by the turn of the conversation `source`
-    /// admitted, and make it the conversation's last line in a list.
     pub async fn agent_post(
         &self,
         source: &AgentToolSource,

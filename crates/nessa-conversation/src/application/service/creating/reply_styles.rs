@@ -213,8 +213,6 @@ impl ConversationService {
         store.pin(id, PinnedStart { role, style, job }).await
     }
 
-    /// Whether `id` was made to show only what its agent posts: the job it
-    /// was given at its start is the one that tells its agent so.
     pub(in crate::application::service) async fn shows_only_posts(
         &self,
         id: &ConversationId,

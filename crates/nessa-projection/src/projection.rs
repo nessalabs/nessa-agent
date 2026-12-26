@@ -328,7 +328,6 @@ pub struct Projection {
     /// The turns folded here that the person started ([`starts_turn`]), read
     /// from their records, which the view's messages do not carry.
     person_turns: HashSet<String>,
-    /// What a conversation that shows only posts shows of its turns.
     posted: Option<Arc<PostedTurns>>,
 }
 

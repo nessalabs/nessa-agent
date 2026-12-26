@@ -770,8 +770,6 @@ impl ConversationService {
     }
 }
 
-/// Fixes that `agent`'s conversation shows only its posts. One that has a
-/// turn already keeps showing everything.
 async fn show_only_posts(agent: &Agent) -> Result<(), ConversationError> {
     match agent.session().show_only_posts().await {
         Ok(_) => Ok(()),

@@ -1,6 +1,3 @@
-//! ```text
-//! post_message ──admit──▶ checked ──agent_post──▶ SessionSnapshot::posts ──▶ view.messages
-//! ```
 use crate::application::{AgentToolRequest, ConversationService, POST_MESSAGE_TOOL};
 use crate::mcp_servers::owner_ask::parse;
 use nessa_agent_ports::agent_execution::sessions::{PostRecord, PostText};
@@ -40,7 +37,6 @@ pub(super) fn checked(arguments: Value) -> Result<PostText, String> {
     PostText::new(text).map_err(|_| "post_text".to_owned())
 }
 
-/// Checks the text, admits the turn, and records the post for it.
 pub(super) async fn run(
     service: ConversationService,
     source: ConversationId,

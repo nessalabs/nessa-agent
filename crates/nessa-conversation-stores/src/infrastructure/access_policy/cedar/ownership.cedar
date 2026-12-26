@@ -962,8 +962,8 @@ when {
 };
 
 // Any turn of the owner's agent records the plan it keeps for its own
-// conversation (`update_plan`) and posts to the person in it
-// (`post_message`): each shows the person the work, and changes nothing else.
+// conversation (`update_plan`): it shows the person the work, and changes
+// nothing else.
 @id("agent.plan_and_post")
 permit (
     principal is NessaConversation::AgentTurn,

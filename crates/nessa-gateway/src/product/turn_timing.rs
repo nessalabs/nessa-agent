@@ -123,7 +123,6 @@ impl TurnTimings {
     /// The file write is not done here. A blocking thread asks the store, so
     /// a slow disk does not hold the conversation read.
     pub fn observe(&self, view: &ConversationView, now_ms: u64) {
-        // A view of posts alone does not say when the agent began to reply.
         if !self.store.available() || view.posts_only == Some(true) {
             return;
         }

@@ -1,13 +1,3 @@
-//! A conversation that shows only what its agent posts: what its view keeps
-//! of each turn. What a turn shows is decided in one place,
-//! [`PostedTurn::shows`], from the history; here the view's messages are cut
-//! to it, so every reader of a view gets the same chat and draws it as any
-//! other. The transcript an agent or a person reads whole
-//! ([`crate::transcript`]) is not cut.
-//!
-//! ```text
-//! SessionSnapshot::posts ──PostedTurns::of──▶ facts per turn ──cut──▶ ConversationMessage::parts
-//! ```
 use super::projection::injected_place;
 use nessa_agent_domain::agent_execution::executions::MessageKind;
 use nessa_agent_domain::agent_execution::prompts::{MessageSender, UserMessage};
@@ -20,20 +10,14 @@ use nessa_session_view::view::{
 };
 use std::collections::HashMap;
 
-/// What the history of a conversation that shows only posts says of its
-/// turns, by execution id.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PostedTurns(HashMap<String, TurnFacts>);
 
 #[derive(Clone, Debug, Default)]
 struct TurnFacts {
-    /// Its message shows ([`message_shows`]).
     shown: bool,
-    /// It answers the person: its own message shows, or it goes on with a
-    /// turn that answers them.
     by_person: bool,
     wrote_at: Option<usize>,
-    /// How many of its events come before the reply it can show.
     reply_at: usize,
     posts: Vec<PostRecord>,
 }
@@ -54,16 +38,11 @@ impl TurnFacts {
     }
 }
 
-/// Whether a conversation that shows only posts shows `message` as any other
-/// does. Only another agent's is left out: a thread's report, or what another
-/// chat's agent sent. So a turn is taken as one the person need not hear of
-/// only when that is on record, and any other answers for itself.
 pub fn message_shows(message: &UserMessage) -> bool {
     !matches!(message.sender(), MessageSender::Agent(_))
 }
 
 impl PostedTurns {
-    /// `None` for a conversation that shows everything.
     pub(crate) fn of(snapshot: &SessionSnapshot) -> Option<Self> {
         let posts = snapshot.posts.as_ref()?;
         let mut turns: HashMap<String, TurnFacts> = HashMap::new();
@@ -106,7 +85,6 @@ impl PostedTurns {
         Some(Self(turns))
     }
 
-    /// Leaves in `view` only what a conversation that shows only posts shows.
     pub(crate) fn cut_view(&self, view: &mut ConversationView) {
         view.posts_only = Some(true);
         for message in &mut view.messages {
@@ -132,7 +110,6 @@ impl PostedTurns {
             .retain(|tool| kept.contains(&(tool.execution_id.as_str(), tool.tool_id.as_str())));
     }
 
-    /// A turn not in the history yet has nothing to show but that it works.
     fn shown(&self, execution: &str) -> bool {
         self.0.get(execution).is_none_or(|turn| turn.shown)
     }
@@ -184,12 +161,10 @@ impl PostedTurns {
             if last_words(since).is_empty()
                 && message.status == ConversationMessageStatus::Completed
             {
-                // Done without a word to them: what it did is the answer.
                 push_after(&mut parts, since.to_vec());
             }
         }
         if ended && message.status != ConversationMessageStatus::Completed {
-            // Why Nessa stopped a turn is a notice in it.
             let notices = message
                 .parts
                 .iter()
@@ -204,7 +179,6 @@ impl PostedTurns {
     }
 }
 
-/// The text `event` adds, and the message it belongs to.
 fn words(event: &ExecutionEvent) -> Option<(Option<&str>, &str)> {
     match event.update() {
         ExecutionUpdate::Message(chunk) if chunk.kind() == MessageKind::Text => {
@@ -214,10 +188,6 @@ fn words(event: &ExecutionEvent) -> Option<(Option<&str>, &str)> {
     }
 }
 
-/// Where the reply to what the person wrote at `wrote_at` can begin: where the
-/// text that was being written then began, so a sentence is not cut. With no
-/// words since, what the agent said before may still answer what they wrote
-/// first, unless it posted.
 fn reply_at(events: &[ExecutionEvent], wrote_at: usize, posted: bool) -> usize {
     let since = events.get(wrote_at..).unwrap_or_default();
     if !since
@@ -248,7 +218,6 @@ fn blank(pending: &mut ConversationPending) {
     pending.plugin = None;
 }
 
-/// `more` after `parts`, each at an offset past the one before it.
 fn push_after(parts: &mut Vec<ConversationPart>, more: Vec<ConversationPart>) {
     for mut part in more {
         let after = parts.last().map_or(0, |last| last.offset + 1);
@@ -257,7 +226,6 @@ fn push_after(parts: &mut Vec<ConversationPart>, more: Vec<ConversationPart>) {
     }
 }
 
-/// The last run of text in `parts`, with no tool call inside it.
 fn last_words(parts: &[ConversationPart]) -> Vec<ConversationPart> {
     let Some(end) = parts
         .iter()
@@ -276,9 +244,6 @@ fn last_words(parts: &[ConversationPart]) -> Vec<ConversationPart> {
         .collect()
 }
 
-/// How many events of `execution` come before the reply it shows, or `None`
-/// when it shows no reply. A conversation that shows everything shows it from
-/// the start.
 pub fn reply_from(snapshot: &SessionSnapshot, execution: &str) -> Option<usize> {
     let Some(turns) = PostedTurns::of(snapshot) else {
         return Some(0);

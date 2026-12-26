@@ -976,8 +976,6 @@ export function transcriptFrom(
       pushNotes(notes.byExecution.get(attempt.turnId) ?? [])
       pushHandoffs(switches.byExecution.get(attempt.turnId) ?? [])
     }
-    // A turn at work with nothing streaming yet: what it is doing, and since
-    // it was asked. A post is whole when it shows, so it is not streaming.
     if (working && (view.postsOnly || parts[parts.length - 1]?.kind !== "text"))
       activity = { label: lastTool?.title || "Thinking", since: seen(input) }
   }

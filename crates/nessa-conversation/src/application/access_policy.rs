@@ -198,8 +198,6 @@ pub enum AccessAction {
     /// Record the agent's plan for its own conversation (`update_plan`):
     /// any turn of the owner's agent. A person never writes it.
     PlanWrite,
-    /// Post a message to the person in the agent's own conversation
-    /// (`post_message`): any turn of the owner's agent, never a person.
     Post,
     AppRecordsRead,
     AppRecordsChange,

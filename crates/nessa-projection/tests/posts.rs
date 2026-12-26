@@ -1,5 +1,3 @@
-//! What a view of a conversation that shows only posts keeps of its turns.
-
 use super::tests::{committed, completed_snapshot, projection, scheduled};
 use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::reply_from;
@@ -25,7 +23,6 @@ fn id(turn: &str) -> ExecutionId {
     ExecutionId::new(turn).unwrap()
 }
 
-/// A finished turn: it says it looks, calls a tool, then replies.
 fn turn(name: &str, sender: MessageSender) -> InvocationRecord {
     let said = |text: &str| {
         ExecutionEvent::new(id(name), ExecutionUpdate::Message(MessageChunk::text(text)))
@@ -189,10 +186,7 @@ fn a_message_the_person_wrote_in_shows_what_came_of_it() {
     };
     let call = turn("a", MessageSender::Person).events.remove(1);
     let on_it = [("a", 1, "On it.")];
-    // The events, where they wrote, the posts, where the reply begins, and
-    // what shows, a tool call as an empty text.
     for (events, wrote, posts, from, shown) in [
-        // Only calls since: what it said first, as it did not post, then those.
         (
             vec![words("Three."), call.clone()],
             1,
@@ -207,9 +201,7 @@ fn a_message_the_person_wrote_in_shows_what_came_of_it() {
             1,
             vec!["On it.", ""],
         ),
-        // Nothing since.
         (vec![words("Three.")], 1, &[], 0, vec!["Three."]),
-        // Words since are the reply, and a sentence under way is kept whole.
         (
             vec![words("Look"), call.clone(), words("Done.")],
             1,
@@ -306,8 +298,6 @@ fn a_turn_that_goes_on_with_the_persons_answers_for_it() {
     again.resumed_from = Some(id("first"));
     let snapshot = chat(vec![first, again], &[]);
     assert_eq!(reply_from(&snapshot, "again"), Some(0));
-    // One that goes on with a report the person wrote into answers them, and
-    // still leaves the report out.
     let mut steered = scheduled("steer", InvocationStage::Injected, Some("report"));
     steered.target_event_offset = Some(1);
     let mut again = turn("again", source());
