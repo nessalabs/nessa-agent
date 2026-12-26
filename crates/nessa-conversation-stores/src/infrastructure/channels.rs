@@ -31,7 +31,9 @@ const DEFINITION: &str = include_str!("channels.sql");
 const UPGRADES: [Upgrade; 1] = [Upgrade::new(14, include_str!("channels_from_14.sql"))];
 
 pub(crate) fn schema() -> Result<Schema, OpenError> {
-    Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)
+    Schema::new(DEFINITION)?
+        .with_upgrades(&UPGRADES)?
+        .starting_again_before(14)
 }
 const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, twin_of, made_for";
 const COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, \

@@ -37,7 +37,7 @@ fn channels() -> i64 {
 #[test]
 fn an_older_metadata_file_starts_the_whole_folder_again() {
     let (_directory, root) = folder();
-    write_at(&root.join(METADATA_FILE), metadata() - 1);
+    write_at(&root.join(METADATA_FILE), 26);
     write_at(&root.join(CHANNELS_FILE), channels());
     assert!(reset_older_stores(&root).unwrap());
     assert!(
@@ -50,7 +50,7 @@ fn an_older_metadata_file_starts_the_whole_folder_again() {
 #[test]
 fn an_older_channels_file_alone_starts_the_folder_again() {
     let (_directory, root) = folder();
-    write_at(&root.join(CHANNELS_FILE), channels() - 2);
+    write_at(&root.join(CHANNELS_FILE), 13);
     assert!(reset_older_stores(&root).unwrap());
     assert!(!root.exists());
 }
@@ -59,7 +59,7 @@ fn an_older_channels_file_alone_starts_the_folder_again() {
 fn a_newer_file_leaves_everything_even_beside_an_older_one() {
     let (_directory, root) = folder();
     write_at(&root.join(METADATA_FILE), metadata() + 1);
-    write_at(&root.join(CHANNELS_FILE), channels() - 2);
+    write_at(&root.join(CHANNELS_FILE), 13);
     assert!(!reset_older_stores(&root).unwrap());
     assert!(root.join(METADATA_FILE).is_file());
     assert!(root.join(CHANNELS_FILE).is_file());

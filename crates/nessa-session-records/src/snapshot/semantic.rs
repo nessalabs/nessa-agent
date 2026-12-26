@@ -14,6 +14,7 @@ use super::{
     records::{Acknowledgement, CancellationContext, Event, Metadata, Provider},
     scheduling::SchedulingEvent,
     settlement::Settlement,
+    steps::{to_current, RecordStep, Unread, RECORD_STEPS},
     tools::corrupt,
 };
 #[cfg(test)]
@@ -583,8 +584,16 @@ pub fn decode_batch(
     bytes: &[u8],
     context: &ProviderContext,
 ) -> Result<Vec<SessionChange>, StorageError> {
-    super::decode::preflight_semantic_batch(bytes)?;
-    let batch: WireBatch = serde_json::from_slice(bytes).map_err(corrupt)?;
+    decode_batch_with(bytes, context, RECORD_STEPS)
+}
+
+pub(super) fn decode_batch_with(
+    bytes: &[u8],
+    context: &ProviderContext,
+    steps: &[RecordStep],
+) -> Result<Vec<SessionChange>, StorageError> {
+    let bytes = to_current(bytes, steps).map_err(|unread| unread.error)?;
+    let batch: WireBatch = serde_json::from_slice(&bytes).map_err(corrupt)?;
     // Preflight already classified `schemaVersion`. The field stays so a body
     // without it cannot deserialize.
     let _ = batch.schema_version;
@@ -620,18 +629,24 @@ pub(crate) enum BatchRead {
 /// does not read is [`BatchRead::Whole`]. A single change that does not decode
 /// is [`ReadChange::Failed`] and the changes after it are not returned.
 pub(crate) fn read_batch(bytes: &[u8], context: &ProviderContext) -> BatchRead {
-    let walk = super::decode::walk_semantic_batch(bytes);
-    if walk.result.is_err() {
-        return BatchRead::Whole {
-            lease: walk.lease_failed,
-        };
-    }
+    read_batch_with(bytes, context, RECORD_STEPS)
+}
+
+pub(super) fn read_batch_with(
+    bytes: &[u8],
+    context: &ProviderContext,
+    steps: &[RecordStep],
+) -> BatchRead {
+    let bytes = match to_current(bytes, steps) {
+        Ok(bytes) => bytes,
+        Err(Unread { lease, .. }) => return BatchRead::Whole { lease },
+    };
     // Preflight permits a repeated field, and `serde_json::Value` then keeps
     // the last one. A visitor that refuses the repeated key runs before any
     // change is converted, so the unit is one gap and the last definition
     // does not apply. A repeated key inside the lease object is still that
     // lease failing to decode.
-    let value = match json_without_duplicate_keys(bytes) {
+    let value = match json_without_duplicate_keys(&bytes) {
         Ok(value) => value,
         Err(lease) => return BatchRead::Whole { lease },
     };
@@ -667,7 +682,7 @@ pub(crate) fn read_batch(bytes: &[u8], context: &ProviderContext) -> BatchRead {
 
 /// JSON objects keep every key. A repeated name, including one written with a
 /// different escape, is refused before a typed conversion can collapse it.
-fn json_without_duplicate_keys(bytes: &[u8]) -> Result<Value, bool> {
+pub(super) fn json_without_duplicate_keys(bytes: &[u8]) -> Result<Value, bool> {
     let lease = std::cell::Cell::new(false);
     let mut deserializer = serde_json::Deserializer::from_slice(bytes);
     let value = UniqueJson {

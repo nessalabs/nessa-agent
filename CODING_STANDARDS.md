@@ -631,7 +631,10 @@ paths in macros and trait-disambiguation syntax when Rust requires it.
 Do not implement backward-compatibility shims, deprecated aliases, legacy
 fallbacks, or dual protocol paths. Update affected callers, fixtures, tests, and
 documentation together. Retrofit local development data to the current shape
-when needed; do not retain an old reader to accommodate it. Preserve identity and
+when needed; do not retain an old reader to accommodate it. What a person saved is
+converted by a step, one per version, at the edge of the store that holds it; past
+that edge only the current shape exists
+([saved data](design/features/gateway/saved-data.md)). Preserve identity and
 revocation data when converting auth records, and never silently reset a registry.
 
 Do not bump protocol, schema, or package versions merely because implementation
