@@ -93,6 +93,13 @@ impl ConversationService {
         let _ = self.inner.creating.step_agents.agents.set(agents);
     }
 
+    pub async fn startable_agents(&self) -> Result<Option<Vec<StartableAgent>>, ConversationError> {
+        match self.inner.creating.step_agents.agents.get() {
+            Some(agents) => agents.startable().await,
+            None => Ok(None),
+        }
+    }
+
     async fn steps_of(
         &self,
         channel: &Channel,

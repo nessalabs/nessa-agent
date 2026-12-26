@@ -562,12 +562,23 @@ import type {
   Secrets,
   ServerHealthResult,
   SessionCommandReceipt,
+  SessionCopiesAddParams,
+  SessionCopiesCloseParams,
+  SessionCopiesDeleteParams,
+  SessionCopiesGetParams,
+  SessionCopiesOpenParams,
+  SessionCopiesPackParams,
+  SessionCopiesPackResult,
+  SessionCopy,
   SessionCreateResult,
   SessionEarlier,
   SessionEvent,
   SessionIdentity,
   SessionMessageReceipt,
   SessionMutationResult,
+  SessionPlaceList,
+  SessionPlacesMoveParams,
+  SessionPlacesMoveResult,
   SessionReceipt,
   SessionSendParams,
   SessionView,
@@ -1835,6 +1846,52 @@ export interface ProductMethods {
     result: EmptyResult
     requestId: true
     errors: "audit_unavailable" | "away_key_not_taken"
+  }
+  "sessionCopies.get": {
+    params: SessionCopiesGetParams
+    result: SessionCopy
+    errors: never
+  }
+  "sessionCopies.add": {
+    params: Omit<SessionCopiesAddParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "audit_unavailable" | "copy_not_now" | "copy_unfit"
+  }
+  "sessionCopies.open": {
+    params: Omit<SessionCopiesOpenParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "audit_unavailable" | "copy_not_now"
+  }
+  "sessionCopies.close": {
+    params: Omit<SessionCopiesCloseParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "audit_unavailable" | "copy_at_work" | "copy_not_now"
+  }
+  "sessionCopies.pack": {
+    params: Omit<SessionCopiesPackParams, "requestId">
+    result: SessionCopiesPackResult
+    requestId: true
+    errors: "copy_not_now" | "copy_unfit"
+  }
+  "sessionCopies.delete": {
+    params: Omit<SessionCopiesDeleteParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "audit_unavailable" | "copy_not_now"
+  }
+  "sessionPlaces.list": {
+    params: Record<string, never>
+    result: SessionPlaceList
+    errors: never
+  }
+  "sessionPlaces.move": {
+    params: Omit<SessionPlacesMoveParams, "requestId">
+    result: SessionPlacesMoveResult
+    requestId: true
+    errors: "audit_unavailable" | "session_not_found"
   }
   "agents.list": {
     params: Record<string, never>

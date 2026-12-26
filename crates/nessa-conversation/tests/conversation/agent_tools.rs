@@ -1850,6 +1850,11 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
         ),
         async {
             tokio::time::sleep(Duration::from_millis(300)).await;
+            let left = service.leave(&source, async { Ok(()) }).await;
+            assert!(
+                matches!(left, Err(crate::application::NotLeft::ThreadsAtWork)),
+                "{left:?}"
+            );
             let _ = finish.send(());
         }
     );

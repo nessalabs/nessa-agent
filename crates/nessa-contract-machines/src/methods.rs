@@ -18,6 +18,14 @@ pub mod names {
     pub const AWAY_KEYS_SET: &str = "awayKeys.set";
     pub const AWAY_KEYS_DELETE: &str = "awayKeys.delete";
     pub const AWAY_KEYS_LEND: &str = "awayKeys.lend";
+    pub const SESSION_COPIES_GET: &str = "sessionCopies.get";
+    pub const SESSION_COPIES_ADD: &str = "sessionCopies.add";
+    pub const SESSION_COPIES_OPEN: &str = "sessionCopies.open";
+    pub const SESSION_COPIES_CLOSE: &str = "sessionCopies.close";
+    pub const SESSION_COPIES_PACK: &str = "sessionCopies.pack";
+    pub const SESSION_COPIES_DELETE: &str = "sessionCopies.delete";
+    pub const SESSION_PLACES_LIST: &str = "sessionPlaces.list";
+    pub const SESSION_PLACES_MOVE: &str = "sessionPlaces.move";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_LIST_DETAILS: &str = "agents.listDetails";
     pub const AGENTS_APPLY_LAUNCH_SOURCES: &str = "agents.applyLaunchSources";
@@ -130,6 +138,14 @@ pub mod names {
         AWAY_KEYS_SET,
         AWAY_KEYS_DELETE,
         AWAY_KEYS_LEND,
+        SESSION_COPIES_GET,
+        SESSION_COPIES_ADD,
+        SESSION_COPIES_OPEN,
+        SESSION_COPIES_CLOSE,
+        SESSION_COPIES_PACK,
+        SESSION_COPIES_DELETE,
+        SESSION_PLACES_LIST,
+        SESSION_PLACES_MOVE,
         AGENTS_LIST,
         AGENTS_LIST_DETAILS,
         AGENTS_APPLY_LAUNCH_SOURCES,
@@ -388,6 +404,110 @@ impl ErrorCode for AwayKeysLendError {
         match *self {
             Self::AuditUnavailable => "audit_unavailable",
             Self::AwayKeyNotTaken => "away_key_not_taken",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionCopiesGetError {}
+impl ErrorCode for SessionCopiesGetError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionCopiesAddError {
+    AuditUnavailable,
+    CopyNotNow,
+    CopyUnfit,
+}
+impl ErrorCode for SessionCopiesAddError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CopyNotNow => "copy_not_now",
+            Self::CopyUnfit => "copy_unfit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionCopiesOpenError {
+    AuditUnavailable,
+    CopyNotNow,
+}
+impl ErrorCode for SessionCopiesOpenError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CopyNotNow => "copy_not_now",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionCopiesCloseError {
+    AuditUnavailable,
+    CopyAtWork,
+    CopyNotNow,
+}
+impl ErrorCode for SessionCopiesCloseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CopyAtWork => "copy_at_work",
+            Self::CopyNotNow => "copy_not_now",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionCopiesPackError {
+    CopyNotNow,
+    CopyUnfit,
+}
+impl ErrorCode for SessionCopiesPackError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CopyNotNow => "copy_not_now",
+            Self::CopyUnfit => "copy_unfit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionCopiesDeleteError {
+    AuditUnavailable,
+    CopyNotNow,
+}
+impl ErrorCode for SessionCopiesDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CopyNotNow => "copy_not_now",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionPlacesListError {}
+impl ErrorCode for SessionPlacesListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionPlacesMoveError {
+    AuditUnavailable,
+    SessionNotFound,
+}
+impl ErrorCode for SessionPlacesMoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SessionNotFound => "session_not_found",
         }
     }
 }
@@ -2556,6 +2676,94 @@ impl Method for AwayKeysLend {
     type Params = shapes::AwayKeyLendParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = AwayKeysLendError;
+}
+pub struct SessionCopiesGet;
+impl Method for SessionCopiesGet {
+    const NAME: &'static str = names::SESSION_COPIES_GET;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SessionCopiesGetParams;
+    type Answer = shapes::SessionCopy;
+    type Error = SessionCopiesGetError;
+}
+pub struct SessionCopiesAdd;
+impl Method for SessionCopiesAdd {
+    const NAME: &'static str = names::SESSION_COPIES_ADD;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::SessionCopiesAddParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SessionCopiesAddError;
+}
+pub struct SessionCopiesOpen;
+impl Method for SessionCopiesOpen {
+    const NAME: &'static str = names::SESSION_COPIES_OPEN;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SessionCopiesOpenParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SessionCopiesOpenError;
+}
+pub struct SessionCopiesClose;
+impl Method for SessionCopiesClose {
+    const NAME: &'static str = names::SESSION_COPIES_CLOSE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::SessionCopiesCloseParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SessionCopiesCloseError;
+}
+pub struct SessionCopiesPack;
+impl Method for SessionCopiesPack {
+    const NAME: &'static str = names::SESSION_COPIES_PACK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::SessionCopiesPackParams;
+    type Answer = shapes::SessionCopiesPackResult;
+    type Error = SessionCopiesPackError;
+}
+pub struct SessionCopiesDelete;
+impl Method for SessionCopiesDelete {
+    const NAME: &'static str = names::SESSION_COPIES_DELETE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::SessionCopiesDeleteParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SessionCopiesDeleteError;
+}
+pub struct SessionPlacesList;
+impl Method for SessionPlacesList {
+    const NAME: &'static str = names::SESSION_PLACES_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::SessionPlaceList;
+    type Error = SessionPlacesListError;
+}
+pub struct SessionPlacesMove;
+impl Method for SessionPlacesMove {
+    const NAME: &'static str = names::SESSION_PLACES_MOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::SessionPlacesMoveParams;
+    type Answer = shapes::SessionPlacesMoveResult;
+    type Error = SessionPlacesMoveError;
 }
 pub struct AgentsList;
 impl Method for AgentsList {

@@ -37,6 +37,7 @@ pub use creating::owned_threads::CREATE_STEP;
 pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
 pub use creating::step_agents::{StartableAgents, StepAgentStore};
 use futures_util::FutureExt;
+pub use moving::arriving::Arrival;
 pub use moving::channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
     CopyRefusal, FolderPack, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite, PlacedChannel,
@@ -45,6 +46,7 @@ pub use moving::channels::{
 pub use moving::group_owners::{
     ChannelWork, ChannelWorkStore, ChannelWorkStores, OwnerTransferred, TransferredWork,
 };
+pub use moving::leaving::NotLeft;
 use nessa_agent_domain::agent_execution::permissions::{PendingQuestion, PendingReview};
 use nessa_agent_domain::agent_execution::{
     executions::{AgentSource, ExecutionId, Initiation, Initiator, InvocationStage},

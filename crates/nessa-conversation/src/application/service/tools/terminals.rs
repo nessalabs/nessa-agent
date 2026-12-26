@@ -84,6 +84,9 @@ impl ConversationService {
         if let Some(placed) = self.placed_thread(id)? {
             return Ok(ConversationFolder::Folder(placed.folder));
         }
+        if let Some(folder) = self.own_folder(id)? {
+            return Ok(ConversationFolder::Folder(folder));
+        }
         if let Some(TerminalPlace::Here { folder }) = self.inner.tools.workplaces.get(id) {
             return Ok(ConversationFolder::Folder(folder));
         }
@@ -150,6 +153,10 @@ impl ConversationService {
                 // same as a send to it (ADR 1417).
                 if self.inner.environment.elsewhere(id).await? {
                     return Err(ConversationError::EnvironmentNotConfigured);
+                }
+                self.inner.environment.has_not_moved(id).await?;
+                if let Some(folder) = self.own_folder(id)? {
+                    return Ok(TerminalPlace::Here { folder });
                 }
                 if let Some(place) = self.inner.tools.workplaces.get(id) {
                     return Ok(place);

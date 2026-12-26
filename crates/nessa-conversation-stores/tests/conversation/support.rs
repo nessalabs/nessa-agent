@@ -15,7 +15,7 @@ use crate::application::{
     ReviewNoticeAuditRecord, UnfinishedDeletions,
 };
 use crate::application::{
-    AnswerAttempt, ConversationAgentSwitch, SelectionRecord, SwitchAuditPhase,
+    AnswerAttempt, ConversationAgentSwitch, SelectionRecord, SettledChoice, SwitchAuditPhase,
 };
 use crate::domain::{Conversation, ConversationDeletion, ProviderSessionErasure};
 use crate::infrastructure::CedarConversationAccessPolicy;
@@ -817,6 +817,22 @@ impl ConversationRepository for MemoryRepository {
                 }
                 _ => Ok(found),
             }
+        })
+    }
+    fn settle_choice(
+        &self,
+        id: &ConversationId,
+        choice: SettledChoice,
+    ) -> ConversationFuture<'_, Conversation> {
+        let id = id.clone();
+        Box::pin(async move {
+            let mut records = self.records.lock().unwrap();
+            let record = records.get_mut(&id).ok_or(ConversationError::NotFound)?;
+            *record = record
+                .clone()
+                .with_agent_selection(choice.agent, choice.model)
+                .with_approval_mode(choice.approval_mode);
+            Ok(record.clone())
         })
     }
     fn close_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {

@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 use nessa_away::{
-    application::{FarMachine, Machines},
+    application::{CallsAs, FarMachine, Machines},
     domain::{AwayError, KnownMachine},
 };
 use nessa_away_core::Stands;
 use nessa_gateway_machines::workspaces::{
     application::CloudBoxes,
     domain::{CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxState, MadeFor, RefusedFor},
-    infrastructure::HELPER_IN_HOME as HELPER,
+    infrastructure::{renew_helper, HELPER_IN_HOME as HELPER},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -20,11 +20,12 @@ use std::{
 use workspace_sdk::{
     domain::machines::MachineError,
     moving::{IFolder, MoveError, RemoteFolder},
-    ports::{IConnection, ProcessEnd},
+    ports::{IConnection, ProcessEnd, RunOutput},
 };
 use zeroize::Zeroizing;
 
 const CALL_WAIT: Duration = Duration::from_secs(90);
+const UNKNOWN_CALL: ProcessEnd = ProcessEnd::Exited(2);
 const LEND: &str = "awayKeys.lend";
 const FITS_IN_A_PIPE: usize = 4096;
 const UNSENT: &str = "transport";
@@ -176,10 +177,36 @@ async fn printed(
     command: &str,
     input: Option<std::fs::File>,
 ) -> Result<String, AwayError> {
-    let ran = connection
+    said(run(connection, command, input).await?)
+}
+
+async fn run(
+    connection: &dyn IConnection,
+    command: &str,
+    input: Option<std::fs::File>,
+) -> Result<RunOutput, AwayError> {
+    connection
         .run(command, input, CALL_WAIT)
         .await
-        .map_err(|error| AwayError::Lost(error.to_string()))?;
+        .map_err(|error| AwayError::Lost(error.to_string()))
+}
+
+async fn asked(
+    connection: &dyn IConnection,
+    command: &str,
+    method: &str,
+    params: &Value,
+) -> Result<RunOutput, AwayError> {
+    let input = if method == LEND {
+        through_a_pipe(params)
+    } else {
+        through_a_file(params)
+    }
+    .map_err(|error| AwayError::Record(error.to_string()))?;
+    run(connection, command, Some(input)).await
+}
+
+fn said(ran: RunOutput) -> Result<String, AwayError> {
     if ran.end == ProcessEnd::Exited(0) {
         return Ok(ran.output);
     }
@@ -213,15 +240,19 @@ impl FarMachine for BoxMachine {
         }
     }
 
-    async fn call(&self, method: &str, params: Value) -> Result<Value, AwayError> {
-        let input = if method == LEND {
-            through_a_pipe(&params)
-        } else {
-            through_a_file(&params)
+    async fn call(&self, who: CallsAs, method: &str, params: Value) -> Result<Value, AwayError> {
+        let call = match who {
+            CallsAs::Gateway => "call",
+            CallsAs::Window => "call-as-window",
+        };
+        let command = format!("\"$HOME/{HELPER}\" {call} {method}");
+        let connection = self.connection.as_ref();
+        let mut ran = asked(connection, &command, method, &params).await?;
+        if ran.end == UNKNOWN_CALL {
+            renew_helper(connection).await.map_err(machine)?;
+            ran = asked(connection, &command, method, &params).await?;
         }
-        .map_err(|error| AwayError::Record(error.to_string()))?;
-        let command = format!("\"$HOME/{HELPER}\" call {method}");
-        let answer = printed(self.connection.as_ref(), &command, Some(input)).await?;
+        let answer = said(ran)?;
         serde_json::from_str(answer.trim())
             .map_err(|error| AwayError::Unreadable(error.to_string()))
     }
@@ -229,7 +260,79 @@ impl FarMachine for BoxMachine {
 
 #[cfg(test)]
 mod tests {
-    use super::{not_done, AwayError};
+    use super::{
+        async_trait, not_done, AwayError, BoxMachine, CallsAs, Duration, FarMachine, IConnection,
+        ProcessEnd, RunOutput, UNKNOWN_CALL,
+    };
+    use serde_json::json;
+    use std::sync::{Arc, Mutex};
+    use workspace_sdk::ports::{ConnectionStream, FileChannel};
+
+    #[derive(Default)]
+    struct OldHelper {
+        ran: Mutex<Vec<String>>,
+        stays_old: bool,
+    }
+
+    #[async_trait]
+    impl IConnection for OldHelper {
+        async fn stream(
+            self: Arc<Self>,
+            _: &str,
+            _: Option<&[u8]>,
+        ) -> workspace_sdk::Result<ConnectionStream> {
+            Err(workspace_sdk::Error::Unsupported("stream".into()))
+        }
+        async fn run(
+            &self,
+            command: &str,
+            _: Option<std::fs::File>,
+            _: Duration,
+        ) -> workspace_sdk::Result<RunOutput> {
+            let mut ran = self.ran.lock().unwrap();
+            let is_new = !self.stays_old && ran.iter().any(|one| one.contains("cat >"));
+            let knows = is_new || !command.contains("call-as-window");
+            ran.push(command.to_owned());
+            Ok(RunOutput {
+                end: if knows {
+                    ProcessEnd::Exited(0)
+                } else {
+                    UNKNOWN_CALL
+                },
+                output: if knows { "{}".into() } else { String::new() },
+                stderr: "usage: helper".into(),
+            })
+        }
+        async fn files(self: Arc<Self>) -> workspace_sdk::Result<FileChannel> {
+            Err(workspace_sdk::Error::Unsupported("files".into()))
+        }
+        fn forwarded_socket(&self) -> Option<&str> {
+            None
+        }
+    }
+
+    async fn asks(helper: OldHelper) -> (Result<(), AwayError>, usize) {
+        let connection = Arc::new(helper);
+        let far = BoxMachine {
+            connection: connection.clone(),
+            home: "/home/box".into(),
+        };
+        let asked = far.call(CallsAs::Window, "sessionCopies.get", json!({}));
+        let answer = asked.await.map(drop);
+        let ran = connection.ran.lock().unwrap().len();
+        (answer, ran)
+    }
+
+    #[tokio::test]
+    async fn spec_chatmove_006_a_box_with_an_older_helper_gets_this_one() {
+        assert_eq!(asks(OldHelper::default()).await, (Ok(()), 3));
+        let stays_old = OldHelper {
+            stays_old: true,
+            ..OldHelper::default()
+        };
+        let lost = AwayError::Lost("usage: helper".into());
+        assert_eq!(asks(stays_old).await, (Err(lost), 3));
+    }
 
     #[test]
     fn spec_away_013_only_the_gateways_own_answer_says_that_a_session_is_gone() {

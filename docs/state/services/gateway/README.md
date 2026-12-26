@@ -95,6 +95,7 @@ models link back to the source that owns those decisions.
 - [The machine of a Cloud Box](cloud-box-machine.md) (proposed)
 - [A thread on another machine](away-thread.md)
 - [The place of a thread on another machine](away-place.md)
+- [Move one chat to a box and back](chat-move.md)
 - [The key of a thread's machine](thread-key.md)
 - [Put a persistent cloud gateway to sleep](cloud-box-sleep.md)
 - [Let a remote agent use one folder on this computer](directory-grants.md)

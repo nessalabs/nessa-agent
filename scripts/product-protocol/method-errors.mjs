@@ -25,6 +25,8 @@ export const methodErrorEnums = {
   Agent37ErrorCode: ["agent37."],
   AgentAccountErrorCode: ["agentAccounts."],
   AwayKeyErrorCode: ["awayKeys."],
+  SessionCopyErrorCode: ["sessionCopies."],
+  SessionPlaceErrorCode: ["sessionPlaces."],
   SecretErrorCode: ["secrets."],
   AgentRuntimeCommandErrorCode: [
     "agents.list",

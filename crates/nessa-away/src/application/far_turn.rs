@@ -2,7 +2,7 @@ use super::{
     aways::{Aways, Turn},
     heard::{Heard, Message, Page, View},
     steps::Hand,
-    SignIn, Told,
+    CallsAs, SignIn, Told,
 };
 use crate::domain::{AwayError, FarSession};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -114,7 +114,7 @@ impl Aways {
         let mut calls = 0;
         loop {
             let answer = match self.reach(hand).await {
-                Ok(far) => far.call(method, params.clone()).await,
+                Ok(far) => far.call(CallsAs::Gateway, method, params.clone()).await,
                 Err(error) => Err(error),
             };
             let answer = hand.sign_in.hide_in(answer);

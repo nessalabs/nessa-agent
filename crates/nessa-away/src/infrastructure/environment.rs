@@ -1,7 +1,7 @@
 use super::AwayProvider;
 use crate::{
-    application::{Ask, Aways, Place},
-    domain::Placed,
+    application::{Ask, Aways, ChatRecords, Place},
+    domain::{ChatRecord, Placed},
 };
 use nessa_agent_domain::agent_execution::leases::{
     EnvironmentRef, LeaseCleanup, LeaseEndCause, LeaseId, LeaseRefusal, LeaseTerms, LeaseWork,
@@ -14,22 +14,38 @@ use nessa_conversation::application::{
     PlaceRefused, PlacedThread,
 };
 use nessa_conversation_core::ConversationId;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 pub struct AwayThreads {
     aways: Arc<Aways>,
+    chats: Arc<dyn ChatRecords>,
 }
 
 impl AwayThreads {
-    pub fn new(aways: Arc<Aways>) -> Self {
-        Self { aways }
+    pub fn new(aways: Arc<Aways>, chats: Arc<dyn ChatRecords>) -> Self {
+        Self { aways, chats }
     }
 
-    fn placed_here(&self, thread: &ConversationId) -> Result<Option<Placed>, ConversationError> {
-        self.aways.placed(&thread.to_string()).map_err(|error| {
+    fn read(
+        &self,
+        thread: &ConversationId,
+        whose: impl FnOnce(Option<ChatRecord>) -> bool,
+    ) -> Result<Option<Placed>, ConversationError> {
+        let id = thread.to_string();
+        let read = || {
+            if !whose(self.chats.read(&id)?) {
+                return Ok(None);
+            }
+            self.aways.placed(&id)
+        };
+        read().map_err(|error| {
             tracing::warn!(%error, %thread, "a thread's place can't be read");
             ConversationError::PlacementUnreadable
         })
+    }
+
+    fn placed_here(&self, thread: &ConversationId) -> Result<Option<Placed>, ConversationError> {
+        self.read(thread, |chat| chat.is_none())
     }
 }
 
@@ -72,6 +88,12 @@ impl OtherMachines for AwayThreads {
 
     fn placed(&self, thread: &ConversationId) -> Result<Option<PlacedThread>, ConversationError> {
         Ok(self.placed_here(thread)?.map(told))
+    }
+
+    fn own_folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
+        Ok(self
+            .read(chat, |chat| chat.is_some_and(|chat| chat.has_left_before()))?
+            .map(|placed| placed.folder))
     }
 
     fn environment(

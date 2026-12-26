@@ -1,6 +1,6 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::shapes::{
-    ApprovalModeChoice, BudgetPeriod, FollowId, NativeHooksChoice, ProductGrant,
+    ApprovalMode, ApprovalModeChoice, BudgetPeriod, FollowId, NativeHooksChoice, ProductGrant,
 };
 use serde::{Deserialize, Serialize};
 
@@ -562,6 +562,193 @@ pub struct AwayKeyLendParams {
     pub request_id: String,
     pub agent: String,
     pub key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCard {
+    pub agent: String,
+    pub model: String,
+    pub approval_mode: ApprovalMode,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionCopyStands {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "held")]
+    Held,
+    #[serde(rename = "open")]
+    Open,
+}
+impl SessionCopyStands {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Held => "held",
+            Self::Open => "open",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCopy {
+    pub stands: SessionCopyStands,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub trip: Option<u64>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub agents: Option<Vec<String>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCopiesGetParams {
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCopiesAddParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub trip: u64,
+    pub project_id: String,
+    pub card: SessionCard,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCopiesOpenParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub trip: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCopiesCloseParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub trip: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCopiesDeleteParams {
+    pub request_id: String,
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCopiesPackParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub trip: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCopiesPackResult {
+    pub card: SessionCard,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionCopyErrorCode {
+    #[serde(rename = "copy_at_work")]
+    CopyAtWork,
+    #[serde(rename = "copy_not_now")]
+    CopyNotNow,
+    #[serde(rename = "copy_unfit")]
+    CopyUnfit,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl SessionCopyErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CopyAtWork => "copy_at_work",
+            Self::CopyNotNow => "copy_not_now",
+            Self::CopyUnfit => "copy_unfit",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for SessionCopyErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionWork {
+    #[serde(rename = "here")]
+    Here,
+    #[serde(rename = "going")]
+    Going,
+    #[serde(rename = "there")]
+    There,
+    #[serde(rename = "returning")]
+    Returning,
+}
+impl SessionWork {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Here => "here",
+            Self::Going => "going",
+            Self::There => "there",
+            Self::Returning => "returning",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPlace {
+    pub session_id: String,
+    pub work: SessionWork,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub box_id: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub trouble: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub told: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPlaceList {
+    pub items: Vec<SessionPlace>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPlacesMoveParams {
+    pub request_id: String,
+    pub session_id: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub box_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPlacesMoveResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub place: Option<SessionPlace>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub stays: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionPlaceErrorCode {
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl SessionPlaceErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SessionNotFound => "session_not_found",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for SessionPlaceErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwayKeyErrorCode {

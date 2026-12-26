@@ -577,7 +577,7 @@ async fn spec_away_014_each_step_is_recorded() {
     *world.threads.0.lock().unwrap() = ThreadStands::Closed;
     world.aways.look().await;
     let notes = world.notes.0.lock().unwrap();
-    let actions: Vec<_> = notes.iter().map(|note| note.action).collect();
+    let actions: Vec<_> = notes.iter().map(|note| note.action.as_ref()).collect();
     assert_eq!(
         actions,
         [
@@ -615,7 +615,7 @@ async fn spec_away_014_a_failed_step_is_recorded() {
     let failed: Vec<_> = notes.iter().filter(|note| note.failure.is_some()).collect();
     assert_eq!(failed.len(), 1);
     assert_eq!(
-        (failed[0].action, failed[0].failure),
+        (failed[0].action.as_ref(), failed[0].failure.as_deref()),
         ("send_files", Some("lost"))
     );
 }
@@ -1010,7 +1010,7 @@ async fn spec_away_016_a_place_whose_thread_was_refused_is_taken_back() {
     assert!(!home.exists());
     assert_eq!(git(&world.project, &["branch", "--list", "nessa/*"]), "");
     assert_eq!(world.records().read(THREAD).unwrap(), None);
-    let last = world.notes.0.lock().unwrap().last().unwrap().action;
+    let last = world.notes.0.lock().unwrap().last().unwrap().action.clone();
     assert_eq!(last, "place_gone");
 
     let world = placed(World::new()).await;

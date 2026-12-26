@@ -768,6 +768,8 @@ pub(super) async fn product_state(
             },
         )),
     )?;
+    #[cfg(unix)]
+    let mut moving_chats = None;
     let mut creation_counts: Option<
         Arc<dyn nessa_gateway::conversation::application::ConversationCreations>,
     > = None;
@@ -803,7 +805,9 @@ pub(super) async fn product_state(
                             .stop_children_on_parent_stop,
                         live_threads: settings.subagents.live_threads(),
                         #[cfg(unix)]
-                        other_machines: aways.as_ref().map(super::away::other_machines),
+                        other_machines: aways.as_ref().map(super::away::Away::other_machines),
+                        #[cfg(unix)]
+                        moved_chats: aways.as_ref().map(|away| away.moved.clone() as _),
                         read_work_budget: limits.read_work_budget(),
                         live_conversations: limits.live_conversations(),
                         agent_idle: limits.agent_idle(),
@@ -850,11 +854,23 @@ pub(super) async fn product_state(
                     &cloud_boxes_service,
                 );
                 #[cfg(unix)]
-                if let Some(aways) = &aways {
-                    aways.bind_threads(Arc::new(super::away::SavedThreads(built.metadata.clone())));
-                    leader
-                        .scheduler()
-                        .spawn("away_threads", Box::pin(aways.clone().keep_looking()));
+                if let Some(away) = &aways {
+                    let moving = away.serve(super::away::ServedChats {
+                        service: built.service.clone(),
+                        saved: built.metadata.clone(),
+                        histories: built.histories.clone(),
+                        issues: issues.as_ref().map(|issues| issues.store.clone() as _),
+                        organization: organization.clone(),
+                    });
+                    let scheduler = leader.scheduler();
+                    let threads = away.threads.clone();
+                    scheduler.spawn("away_threads", Box::pin(threads.keep_looking()));
+                    let moves = moving.moves.clone();
+                    scheduler.spawn(
+                        "moved_chats",
+                        Box::pin(moves.keep_looking(moving.copies.clone())),
+                    );
+                    moving_chats = Some(moving);
                 }
                 built
                     .service
@@ -1147,6 +1163,10 @@ pub(super) async fn product_state(
         agents.readiness.clone(),
         config.thread_machine(),
     );
+    #[cfg(unix)]
+    {
+        product = product.with_areas(super::away::routes(moving_chats));
+    }
     product = product.with_areas(away_key_routes).with_areas(
         nessa_gateway_machines::NamedSecretsArea {
             secrets: named_secrets,
@@ -1898,6 +1918,7 @@ struct BuiltConversations {
     catalogue_watches: Arc<dyn WatchCatalogue>,
     receivers: Arc<dyn ReceiverAuthority>,
     metadata: Arc<LocalConversationStore>,
+    histories: Arc<nessa_sdk::session_storage::RecordStorage>,
     share_grants: Arc<dyn ShareGrants>,
     attachments: (AttachmentService, HeldReads),
     agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing>,
@@ -1940,6 +1961,8 @@ struct ConversationSettings {
     live_threads: Option<usize>,
     #[cfg(unix)]
     other_machines: Option<Arc<dyn crate::conversation::application::OtherMachines>>,
+    #[cfg(unix)]
+    moved_chats: Option<Arc<dyn nessa_conversation::application::ConversationPlaces>>,
     /// How much work one passive read may do.
     read_work_budget: std::time::Duration,
     /// The most conversations open, each with its agent, at once.
@@ -2319,6 +2342,8 @@ async fn conversations(
         stop_children_on_parent_stop,
         live_threads,
         other_machines,
+        #[cfg(unix)]
+        moved_chats,
         read_work_budget,
         live_conversations,
         agent_idle,
@@ -2762,6 +2787,10 @@ async fn conversations(
         Some(machines) => environment.with_other_machines(machines),
         None => environment,
     };
+    let environment = match moved_chats {
+        Some(moved) => environment.with_moved_chats(moved),
+        None => environment,
+    };
     let dependencies = ConversationDependencies {
         input_files: Some(Arc::new(
             crate::conversation::application::InputFileDelivery {
@@ -3123,6 +3152,7 @@ async fn conversations(
         receivers,
         share_grants: metadata.clone(),
         metadata,
+        histories: storage,
         attachments: (attachments.service, attachments.reads),
         agents_catalog,
         native_hooks: built.native_hooks,

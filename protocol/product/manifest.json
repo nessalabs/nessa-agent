@@ -743,6 +743,54 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "sessionCopies.get": {
+      "params": "SessionCopiesGetParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "SessionCopy"
+    },
+    "sessionCopies.add": {
+      "params": "SessionCopiesAddParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "sessionCopies.open": {
+      "params": "SessionCopiesOpenParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "sessionCopies.close": {
+      "params": "SessionCopiesCloseParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "sessionCopies.pack": {
+      "params": "SessionCopiesPackParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "SessionCopiesPackResult"
+    },
+    "sessionCopies.delete": {
+      "params": "SessionCopiesDeleteParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "sessionPlaces.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "SessionPlaceList"
+    },
+    "sessionPlaces.move": {
+      "params": "SessionPlacesMoveParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "SessionPlacesMoveResult"
+    },
     "agents.list": {
       "params": null,
       "grant": "agents.read",

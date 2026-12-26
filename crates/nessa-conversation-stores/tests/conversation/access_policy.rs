@@ -606,6 +606,29 @@ fn sandbox_reset_admits_an_owner_of_a_live_conversation_in_its_organization_only
 }
 
 #[test]
+fn spec_chatmove_010_only_the_person_who_owns_a_live_chat_moves_it() {
+    let policy = policy();
+    let live = conversation("org", "owner", false);
+    assert_eq!(
+        allowed_by(&person(&policy, AccessAction::Move, &live, "org", "owner")),
+        Some(&["owner.move".to_owned()][..])
+    );
+    let of_an_app = conversation("org", "owner", false).in_project_made_for(Some(principal("app")));
+    for (chat, org, who) in [
+        (&live, "org", "other"),
+        (&live, "elsewhere", "owner"),
+        (&conversation("org", "owner", true), "org", "owner"),
+        (&of_an_app, "org", "owner"),
+        (&of_an_app, "org", "app"),
+    ] {
+        assert_eq!(
+            person(&policy, AccessAction::Move, chat, org, who),
+            AccessDecision::Deny(AccessDenial::NotPermitted)
+        );
+    }
+}
+
+#[test]
 fn owner_act_admits_the_owner_until_the_conversation_is_deleted() {
     let policy = policy();
     assert_eq!(

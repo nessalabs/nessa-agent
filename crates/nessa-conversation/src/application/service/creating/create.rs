@@ -1,5 +1,6 @@
 use super::super::ending::parking::ParkWhen;
 use super::super::moving::channels::{AgentBrief, AgentPlace};
+use super::super::records::SelectionHeld;
 use super::super::{
     supervised, ConversationCaller, ConversationService, Halt, LiveConversation, RequestedAgent,
     RequestedConversation, Slot,
@@ -624,7 +625,12 @@ impl ConversationService {
                 continue;
             };
             if self
-                .park_held(&id, slot, ParkWhen::UnusedSince(touched), submissions)
+                .park_held(
+                    &id,
+                    slot,
+                    ParkWhen::UnusedSince(touched),
+                    SelectionHeld::of_guard(&submissions),
+                )
                 .await
             {
                 return true;

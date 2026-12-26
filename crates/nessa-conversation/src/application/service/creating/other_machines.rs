@@ -43,6 +43,16 @@ impl ConversationService {
         self.inner.agents.select(asked.or_else(usual))
     }
 
+    pub(in crate::application::service) fn own_folder(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<PathBuf>, ConversationError> {
+        match self.inner.environment.other_machines() {
+            Some(machines) => machines.own_folder(id),
+            None => Ok(None),
+        }
+    }
+
     pub fn placed_thread(
         &self,
         id: &ConversationId,

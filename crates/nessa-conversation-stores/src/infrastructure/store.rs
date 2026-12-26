@@ -5,7 +5,7 @@ mod creations;
 mod decision_helper;
 mod export;
 mod grant_database;
-use crate::application::SelectionRecord;
+use crate::application::{SelectionRecord, SettledChoice};
 pub use grant_database::access_grants_path;
 pub use grant_database::ConversationStoreOpenError;
 use nessa_auth::application::owner_moves::OwnerMoving;
@@ -1673,6 +1673,13 @@ impl ConversationRepository for LocalConversationStore {
                 .map_err(failed)?;
             Ok(found)
         })
+    }
+    fn settle_choice(
+        &self,
+        id: &ConversationId,
+        choice: SettledChoice,
+    ) -> ConversationFuture<'_, Conversation> {
+        agent_switches::settle_choice(self, id, choice)
     }
     fn close_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
         let id = id.to_string();

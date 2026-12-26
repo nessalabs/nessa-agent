@@ -14815,6 +14815,372 @@
       },
       "required": ["requestId", "agent", "key"]
     },
+    "SessionCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a chat is set to, sent along when it moves to another gateway. Its title stays with the gateway it began on.",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent it runs on."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The model it uses."
+        },
+        "approvalMode": {
+          "$ref": "#/$defs/ApprovalMode",
+          "description": "What its agent may do without asking."
+        }
+      },
+      "required": ["agent", "model", "approvalMode"]
+    },
+    "SessionCopyStands": {
+      "type": "string",
+      "enum": ["none", "held", "open"],
+      "description": "How this gateway's copy of a chat stands. none: it has no whole copy. held: it has one, which takes no messages. open: the chat runs here."
+    },
+    "SessionCopy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "This gateway's copy of a chat that began on another one (sessionCopies.get), and which agents could go on with it here.",
+      "properties": {
+        "stands": {
+          "$ref": "#/$defs/SessionCopyStands",
+          "description": "How the copy stands."
+        },
+        "trip": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The move that brought it to this standing, or null when there is no copy."
+        },
+        "agents": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "x-utf8MaxBytes": 32
+          },
+          "maxItems": 64,
+          "x-whole": "crates/nessa-types/src/agents/registry.rs#MAX_AGENTS",
+          "description": "The agents set up on this gateway."
+        }
+      },
+      "required": ["stands", "trip", "agents"]
+    },
+    "SessionCopiesGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ask how this gateway's copy of a chat stands (sessionCopies.get).",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "SessionCopiesAddParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take a chat's history from the folder it was carried to, and hold the copy (sessionCopies.add). The Nessa that the chat began on carries the history to this machine first, then calls this. The copy takes no messages until sessionCopies.open. A history that does not begin with what is here is refused copy_unfit.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        },
+        "trip": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The project here that the chat's files belong to."
+        },
+        "card": {
+          "$ref": "#/$defs/SessionCard",
+          "description": "What the chat is set to."
+        }
+      },
+      "required": ["requestId", "sessionId", "trip", "projectId", "card"]
+    },
+    "SessionCopiesOpenParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Let the chat run here (sessionCopies.open). Called once its own gateway has saved that it no longer runs there.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        },
+        "trip": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused."
+        }
+      },
+      "required": ["requestId", "sessionId", "trip"]
+    },
+    "SessionCopiesCloseParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Stop the chat here, so that it can go home (sessionCopies.close). Refused copy_at_work while its agent works. From then on it takes no messages here.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        },
+        "trip": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused."
+        }
+      },
+      "required": ["requestId", "sessionId", "trip"]
+    },
+    "SessionCopiesDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Delete the copy, its history and what was carried here for it (sessionCopies.delete). Called when the chat was deleted where it began, also when the copy never arrived whole. Nothing here for the chat is success.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        }
+      },
+      "required": ["requestId", "sessionId"]
+    },
+    "SessionCopiesPackParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Write the history of a closed copy into the folder it is carried home from (sessionCopies.pack).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        },
+        "trip": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused."
+        }
+      },
+      "required": ["requestId", "sessionId", "trip"]
+    },
+    "SessionCopiesPackResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The history is ready to be carried, and this is what the chat is set to now (sessionCopies.pack).",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/SessionCard",
+          "description": "What the chat is set to."
+        }
+      },
+      "required": ["card"]
+    },
+    "SessionCopyErrorCode": {
+      "type": "string",
+      "enum": [
+        "copy_at_work",
+        "copy_not_now",
+        "copy_unfit",
+        "unavailable",
+        "audit_unavailable"
+      ],
+      "description": "Why a step of a chat's move was refused. copy_at_work: its agent works here. copy_not_now: it doesn't fit how the copy stands, for example a call of an earlier move. copy_unfit: the history can't be read, or does not begin with what is here. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded."
+    },
+    "SessionWork": {
+      "type": "string",
+      "enum": ["here", "going", "there", "returning"],
+      "description": "Where a chat runs. here: on this gateway. going: it is on its way to a box, and takes no messages. there: on the box. returning: it is on its way back, and takes no messages."
+    },
+    "SessionPlace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where one chat runs that was moved to a box at least once (sessionPlaces.list).",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        },
+        "work": {
+          "$ref": "#/$defs/SessionWork",
+          "description": "Where the chat runs."
+        },
+        "boxId": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The box it moves to, runs on or comes back from. Null when it runs here."
+        },
+        "trouble": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Why the step it is on failed last, in words for the person. The step is tried again by itself. Null when nothing failed."
+        },
+        "told": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What the person should know of its last move, for example that its files couldn't be joined. Null when there is nothing to tell."
+        }
+      },
+      "required": ["sessionId", "work", "boxId", "trouble", "told"]
+    },
+    "SessionPlaceList": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every chat of this gateway that was moved to a box at least once. A chat that isn't listed runs here.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SessionPlace"
+          },
+          "maxItems": 500,
+          "description": "The chats, in the order of their ids."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when there are more than are listed, or one could not be read."
+        }
+      },
+      "required": ["items", "complete"]
+    },
+    "SessionPlacesMoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Move a chat to a box, or back here (sessionPlaces.move). It answers once the move has begun. The rest goes on by itself, also after a restart, and sessionPlaces.list shows it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat."
+        },
+        "boxId": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The box it goes to. Null brings it back here, or calls off a move there that is still on its way."
+        }
+      },
+      "required": ["requestId", "sessionId", "boxId"]
+    },
+    "SessionPlacesMoveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What became of the asked move.",
+      "properties": {
+        "place": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionPlace"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the chat runs now, or null when it never moved."
+        },
+        "stays": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Why the chat stays where it is, in words for the person, for example that it is at work. Null when the move has begun. Nothing was changed when it is set."
+        }
+      },
+      "required": ["place", "stays"]
+    },
+    "SessionPlaceErrorCode": {
+      "type": "string",
+      "enum": ["session_not_found", "unavailable", "audit_unavailable"],
+      "description": "Why a chat's place could not be read or changed. session_not_found: there is no such chat for the caller to move. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded."
+    },
     "AwayKeyErrorCode": {
       "type": "string",
       "enum": ["away_key_not_taken", "unavailable", "audit_unavailable", "vault_locked"],

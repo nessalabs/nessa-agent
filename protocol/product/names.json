@@ -224,6 +224,20 @@
       "client": "agents",
       "permission": "machines"
     },
+    "sessionCopies": {
+      "one": "sessionCopy",
+      "many": "sessionCopies",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
+    "sessionPlaces": {
+      "one": "sessionPlace",
+      "many": "sessionPlaces",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
     "budgets": {
       "one": "budget",
       "many": "budgets",
@@ -1465,6 +1479,54 @@
       "area": "desk",
       "client": "connection.stopFollow",
       "permission": null,
+      "right": null
+    },
+    "sessionCopies.get": {
+      "area": "machines",
+      "client": "machines.getSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionCopies.add": {
+      "area": "machines",
+      "client": "machines.addSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionCopies.open": {
+      "area": "machines",
+      "client": "machines.openSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionCopies.close": {
+      "area": "machines",
+      "client": "machines.closeSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionCopies.pack": {
+      "area": "machines",
+      "client": "machines.packSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionCopies.delete": {
+      "area": "machines",
+      "client": "machines.deleteSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionPlaces.list": {
+      "area": "machines",
+      "client": "machines.listSessionPlaces",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionPlaces.move": {
+      "area": "machines",
+      "client": "machines.moveSessionPlace",
+      "permission": "machines.manage",
       "right": null
     },
     "agents.list": {

@@ -26,6 +26,23 @@ when {
     !resource.deleted
 };
 
+@id("owner.move")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.move",
+    resource is NessaConversation::Conversation
+)
+when {
+    !(principal has app) &&
+    !(resource has madeFor) &&
+    !(resource has decisionHelper && resource.decisionHelper) &&
+    resource.ownerKind == "person" &&
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
 // The owner finishes deleting it after the tombstone is committed. A repeat
 // delete returns the same receipt and carries on erasure. A live conversation
 // is still `conversation.act`.

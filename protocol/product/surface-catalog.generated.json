@@ -1030,6 +1030,62 @@
       "destructive": false
     },
     {
+      "name": "sessionCopies.get",
+      "params": "SessionCopiesGetParams",
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessionCopies.add",
+      "params": "SessionCopiesAddParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessionCopies.open",
+      "params": "SessionCopiesOpenParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessionCopies.close",
+      "params": "SessionCopiesCloseParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessionCopies.pack",
+      "params": "SessionCopiesPackParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessionCopies.delete",
+      "params": "SessionCopiesDeleteParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "sessionPlaces.list",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessionPlaces.move",
+      "params": "SessionPlacesMoveParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "agents.list",
       "params": null,
       "grant": "agents.read",

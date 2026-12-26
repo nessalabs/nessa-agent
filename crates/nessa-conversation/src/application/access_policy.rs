@@ -238,11 +238,12 @@ pub enum AccessAction {
     HelperContextRead,
     HelperNotesWrite,
     ReadProject,
+    Move,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 77] = [
+    pub const ALL: [Self; 78] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -320,6 +321,7 @@ impl AccessAction {
         Self::HelperContextRead,
         Self::HelperNotesWrite,
         Self::ReadProject,
+        Self::Move,
     ];
 
     /// The action's name, as the policy spells it.
@@ -402,6 +404,7 @@ impl AccessAction {
             Self::HelperContextRead => "helper.context_read",
             Self::HelperNotesWrite => "helper.notes_write",
             Self::ReadProject => "conversation.read_project",
+            Self::Move => "conversation.move",
         }
     }
 }
@@ -487,6 +490,22 @@ impl<'a> AccessResource<'a> {
             made_for: conversation.made_for(),
             full_access: conversation.approval_mode() == ConversationApprovalMode::Full,
             decision_helper: conversation.is_decision_helper(),
+            created_by: None,
+            project_lead: None,
+            asked_of: None,
+        }
+    }
+
+    pub fn unarrived(id: &'a ConversationId, owner: &'a Owner) -> Self {
+        Self::Conversation {
+            id: Some(id),
+            owner,
+            app_namespace: &AppNamespace::DEFAULT,
+            deleted: false,
+            agent: None,
+            made_for: None,
+            full_access: false,
+            decision_helper: false,
             created_by: None,
             project_lead: None,
             asked_of: None,

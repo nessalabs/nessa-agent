@@ -3200,6 +3200,13 @@ impl ConversationRepository for GatedCreateRepository {
     fn requires_mode_verification(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         self.inner.requires_mode_verification(id)
     }
+    fn settle_choice(
+        &self,
+        id: &ConversationId,
+        choice: crate::application::SettledChoice,
+    ) -> ConversationFuture<'_, Conversation> {
+        self.inner.settle_choice(id, choice)
+    }
     fn close_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
         self.inner.close_thread(id)
     }

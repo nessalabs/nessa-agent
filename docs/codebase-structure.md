@@ -3672,6 +3672,18 @@ workspace-sdk (`carrier.rs`), and the lease and agent port (`environment.rs`,
 the other end of a folder move. Its rules are
 [threads on other machines](../design/features/agents/away-threads.md).
 
+A whole chat that moves is in the same crate, since it carries its files the same
+way. `application/chats/moves.rs` is the side of the computer where the chat began,
+and `copies.rs` that of the box. `wire.rs` turns their calls into typed answers,
+`presentation/` answers `sessionPlaces.*` and `sessionCopies.*`, and `chat_records.rs` keeps
+where each chat runs. The next step is
+[`nessa-away-core`'s](../crates/nessa-away-core/src/chat.rs) `ChatPlace::next`.
+`moved_chats.rs` is what the conversation service asks before it opens a chat and
+what it tells that one was deleted, which `ChatMoves::forget` then finishes. The service lets a chat go and takes it back in
+`service/moving/leaving.rs` and `arriving.rs`, and `nessa-session-store` packs and
+unpacks a history (`history_copy.rs`, `history_file.rs`). Its rules are
+[moving one chat to the cloud and back](../design/features/agents/chat-move.md).
+
 ## Cloud copies
 
 A computer's encrypted copies in Nessa Cloud are made, removed and read by

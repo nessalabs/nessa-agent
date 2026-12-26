@@ -1,16 +1,18 @@
 use super::{
+    locks::Locks,
     steps::{Hand, Steps},
-    AskForSignIn, AsksFor, AwayAudit, AwayEvent, AwayRecords, Files, Machines, SignIns, Threads,
-    Told, Worktrees,
+    AskForSignIn, AsksFor, AwayAudit, AwayRecords, Files, Machines, SignIns, Threads, Told,
+    Worktrees,
 };
-use crate::domain::{branch_of, AwayError, AwayMachine, AwayRecord, KnownMachine, Placed};
+use crate::domain::{
+    branch_of, AwayError, AwayEvent, AwayMachine, AwayRecord, KnownMachine, Placed,
+};
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
 use nessa_away_core::{has_room, Away, Quiet, Seen, Site, SiteEvent, Step, Work};
 use nessa_timer::clock;
 use std::{
-    collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex as StdMutex, OnceLock, PoisonError, Weak},
+    sync::{Arc, OnceLock},
     time::{Duration, UNIX_EPOCH},
 };
 use tokio::sync::{watch, Mutex};
@@ -74,12 +76,12 @@ pub struct Aways {
     pub(super) audit: Arc<dyn AwayAudit>,
     pub(super) threads: OnceLock<Arc<dyn Threads>>,
     pub(super) settings: AwaySettings,
-    locks: StdMutex<HashMap<String, Weak<Mutex<()>>>>,
+    locks: Locks,
     slots: Mutex<()>,
 }
 
 pub(super) const NESSA: &str = "nessa";
-const TRIES: u32 = 3;
+pub(super) const TRIES: u32 = 3;
 
 pub(super) fn now_ms() -> u64 {
     clock::wall_now()
@@ -108,7 +110,7 @@ impl Aways {
             audit,
             threads: OnceLock::new(),
             settings,
-            locks: StdMutex::default(),
+            locks: Locks::default(),
             slots: Mutex::default(),
         }
     }
@@ -118,14 +120,7 @@ impl Aways {
     }
 
     pub(super) fn lock_of(&self, thread: &str) -> Arc<Mutex<()>> {
-        let mut locks = self.locks.lock().unwrap_or_else(PoisonError::into_inner);
-        locks.retain(|_, weak| weak.strong_count() > 0);
-        if let Some(lock) = locks.get(thread).and_then(Weak::upgrade) {
-            return lock;
-        }
-        let lock = Arc::new(Mutex::new(()));
-        locks.insert(thread.to_owned(), Arc::downgrade(&lock));
-        lock
+        self.locks.of(thread)
     }
 
     pub fn placed(&self, thread: &str) -> Result<Option<Placed>, AwayError> {
@@ -331,6 +326,30 @@ impl Aways {
         Ok(true)
     }
 
+    pub async fn files_never_left(&self, chat: &str) -> Result<(), AwayError> {
+        let lock = self.lock_of(chat);
+        let _held = lock.lock().await;
+        let record = self.records.read(chat)?.ok_or(AwayError::NotPlaced)?;
+        let who = record.made_by.clone();
+        let mut hand = Hand::new(record, &who);
+        if hand.record.away.work() == Work::Home {
+            return Ok(());
+        }
+        self.reopen(&mut hand, "the chat goes on here", None).await
+    }
+
+    pub async fn files_stay_there(&self, chat: &str) -> Result<(), AwayError> {
+        let lock = self.lock_of(chat);
+        let _held = lock.lock().await;
+        let record = self.records.read(chat)?.ok_or(AwayError::NotPlaced)?;
+        let who = record.made_by.clone();
+        let mut hand = Hand::new(record, &who);
+        if hand.record.away.work() != Work::Returning {
+            return Ok(());
+        }
+        self.leave_there(&mut hand, "the chat goes on there").await
+    }
+
     pub async fn turn(
         &self,
         turn: &Turn,
@@ -430,13 +449,14 @@ impl Aways {
         who: &str,
     ) -> Result<(), AwayError> {
         self.audit.record(&AwayEvent {
+            at_ms: now_ms(),
             thread: after.thread.clone(),
             machine: after.machine.id.clone(),
-            action,
+            action: action.into(),
             before: before.map_or_else(|| "none".into(), standing),
             after: standing(after),
             cause: cause.to_owned(),
-            failure,
+            failure: failure.map(Into::into),
             initiator: who.to_owned(),
         })
     }

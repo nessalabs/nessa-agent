@@ -6,14 +6,15 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
-        Ask, AskForSignIn, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways, FarMachine,
-        Files, Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands, Threads, Told,
-        Turn, Worktrees,
+        Ask, AskForSignIn, AwayAudit, AwayRecords, AwaySettings, Aways, CallsAs, FarMachine, Files,
+        Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands, Threads, Told, Turn,
+        Worktrees,
     },
-    domain::{AwayError, AwayRecord, KnownMachine, LentKey},
+    domain::{AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey},
     infrastructure::{Carrier, FileAwayRecords, GitWorktrees},
 };
 use nessa_away_core::{Stands, Work};
+use nessa_contract_machines::shapes as machines;
 use nessa_contract_sessions::shapes;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -26,10 +27,12 @@ use std::{
 };
 use tempfile::TempDir;
 use tokio::sync::watch;
+use tokio::sync::{oneshot, Notify};
 use workspace_sdk::moving::{Folder, IFolder};
 
 pub const THREAD: &str = "11111111-2222-4333-8444-555555555555";
 pub const THEIRS: &str = "their-box";
+pub const ANOTHER: &str = "their-other-box";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Does {
@@ -43,8 +46,15 @@ pub enum Does {
     EndsFirst(&'static str, Box<Does>),
 }
 
+#[async_trait]
+pub trait FarChats: Send + Sync {
+    async fn answer(&self, method: &str, params: &Value) -> Result<Value, AwayError>;
+}
+
 #[derive(Default)]
 pub struct Far {
+    pub chats: Mutex<BTreeMap<String, Arc<dyn FarChats>>>,
+    pub answers_lost: Mutex<Vec<&'static str>>,
     pub does: Mutex<Vec<Does>>,
     pub always: Mutex<Option<Does>>,
     pub calls: Mutex<Vec<(String, Value)>>,
@@ -59,6 +69,24 @@ pub struct Far {
     turn: Mutex<Option<(String, Does, &'static str)>>,
     earlier: Mutex<Vec<Value>>,
     at_work: Mutex<Option<String>>,
+    held: Mutex<Option<Held>>,
+}
+
+type Held = (&'static str, Arc<Notify>, oneshot::Receiver<()>);
+
+impl Far {
+    pub fn holds(&self, method: &'static str) -> (Arc<Notify>, oneshot::Sender<()>) {
+        let reached = Arc::new(Notify::new());
+        let (release, released) = oneshot::channel();
+        *self.held.lock().unwrap() = Some((method, reached.clone(), released));
+        (reached, release)
+    }
+}
+
+fn taken(names: &Mutex<Vec<&'static str>>, method: &str) -> bool {
+    let mut names = names.lock().unwrap();
+    let at = names.iter().position(|name| *name == method);
+    at.map(|at| names.remove(at)).is_some()
 }
 
 impl Far {
@@ -272,7 +300,7 @@ impl Machines for CloudPort {
         let boxes = self.0.boxes.lock().unwrap();
         Ok(boxes
             .keys()
-            .filter(|id| *id == THEIRS)
+            .filter(|id| [THEIRS, ANOTHER].contains(&id.as_str()))
             .map(|id| KnownMachine {
                 id: id.clone(),
                 name: "A box".into(),
@@ -335,8 +363,10 @@ impl FarMachine for Reached {
         std::fs::create_dir_all(&at).unwrap();
         Ok(Arc::new(Folder::open(at).unwrap()))
     }
-    async fn call(&self, method: &str, params: Value) -> Result<Value, AwayError> {
+    async fn call(&self, who: CallsAs, method: &str, params: Value) -> Result<Value, AwayError> {
         let far = &self.0.far;
+        let is_a_chat = far.chats.lock().unwrap().contains_key(&self.1);
+        assert_eq!(who == CallsAs::Window, is_a_chat, "{method} as {who:?}");
         {
             let mut lost = far.lost.lock().unwrap();
             if *lost > 0 {
@@ -344,12 +374,9 @@ impl FarMachine for Reached {
                 return Err(AwayError::Lost("no answer".into()));
             }
         }
-        let mut loses = far.loses.lock().unwrap();
-        if let Some(at) = loses.iter().position(|lost| *lost == method) {
-            loses.remove(at);
+        if taken(&far.loses, method) {
             return Err(AwayError::Lost("no answer".into()));
         }
-        drop(loses);
         let refused = far.refuses.lock().unwrap().remove(method);
         if let Some(refused) = refused {
             if refused == AwayError::NoSession {
@@ -359,7 +386,19 @@ impl FarMachine for Reached {
             return Err(refused);
         }
         assert_eq!(asked_as_agreed(method, &params), Ok(()), "{method}");
-        let answer = far.answer(method, &params);
+        let held = far.held.lock().unwrap().take_if(|held| held.0 == method);
+        if let Some((_, reached, release)) = held {
+            reached.notify_one();
+            let _ = release.await;
+        }
+        let chats = far.chats.lock().unwrap().get(&self.1).cloned();
+        let answer = match chats.filter(|_| method.starts_with("sessionCopies.")) {
+            Some(chats) => chats.answer(method, &params).await?,
+            None => far.answer(method, &params),
+        };
+        if taken(&far.answers_lost, method) {
+            return Err(AwayError::Lost("no answer".into()));
+        }
         if answer.is_null() {
             return Err(AwayError::Refused("it is gone".into()));
         }
@@ -386,7 +425,14 @@ fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
         "sessions.get" => is::<shapes::SessionsGetParams>(params),
         "reviews.read" => is::<shapes::ReviewsReadParams>(params),
         "reviews.answer" => is::<shapes::ReviewsAnswerParams>(params),
-        "awayKeys.lend" => is::<nessa_contract_machines::shapes::AwayKeyLendParams>(params),
+        "awayKeys.lend" => is::<machines::AwayKeyLendParams>(params),
+        "sessions.delete" => is::<shapes::SessionsDeleteParams>(params),
+        "sessionCopies.get" => is::<machines::SessionCopiesGetParams>(params),
+        "sessionCopies.add" => is::<machines::SessionCopiesAddParams>(params),
+        "sessionCopies.open" => is::<machines::SessionCopiesOpenParams>(params),
+        "sessionCopies.close" => is::<machines::SessionCopiesCloseParams>(params),
+        "sessionCopies.pack" => is::<machines::SessionCopiesPackParams>(params),
+        "sessionCopies.delete" => is::<machines::SessionCopiesDeleteParams>(params),
         other => Err(format!("{other} isn't agreed")),
     }
 }
@@ -407,10 +453,18 @@ fn answered_as_agreed(method: &str, answer: &Value) -> Result<(), String> {
 }
 
 #[derive(Default)]
-pub struct Notes(pub Mutex<Vec<AwayEvent>>);
+pub struct Notes(pub Mutex<Vec<AwayEvent>>, pub Mutex<Option<&'static str>>);
 
 impl AwayAudit for Notes {
     fn record(&self, event: &AwayEvent) -> Result<(), AwayError> {
+        if self
+            .1
+            .lock()
+            .unwrap()
+            .is_some_and(|action| action == event.action)
+        {
+            return Err(AwayError::Unrecorded("the disk is full".into()));
+        }
         self.0.lock().unwrap().push(event.clone());
         Ok(())
     }

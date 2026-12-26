@@ -640,6 +640,10 @@ impl OtherMachines for Places {
             folder: "/away".into(),
         }))
     }
+    fn own_folder(&self, _: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
+        Ok(None)
+    }
+
     fn environment(
         &self,
         _: &ConversationId,

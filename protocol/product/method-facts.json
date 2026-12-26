@@ -1121,6 +1121,51 @@
       "repeat": "once",
       "errors": ["audit_unavailable", "away_key_not_taken"]
     },
+    "sessionCopies.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "sessionCopies.add": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "copy_not_now", "copy_unfit"],
+      "answeredWithin": 120
+    },
+    "sessionCopies.open": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "copy_not_now"]
+    },
+    "sessionCopies.close": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "copy_at_work", "copy_not_now"],
+      "answeredWithin": 120
+    },
+    "sessionCopies.pack": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["copy_not_now", "copy_unfit"],
+      "answeredWithin": 120
+    },
+    "sessionCopies.delete": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "copy_not_now"],
+      "answeredWithin": 120
+    },
+    "sessionPlaces.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "sessionPlaces.move": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "session_not_found"],
+      "answeredWithin": 120
+    },
     "agents.list": {
       "changes": false,
       "repeat": "safe",

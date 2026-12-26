@@ -523,6 +523,14 @@ answered_by_areas! {
     AccountKeySetServerAccess
     AccountKeyListUnlocks
     CloudGetUsage
+    SessionCopiesGet
+    SessionCopiesAdd
+    SessionCopiesOpen
+    SessionCopiesClose
+    SessionCopiesPack
+    SessionCopiesDelete
+    SessionPlacesList
+    SessionPlacesMove
 }
 
 pub(super) use answered_by_an_area;

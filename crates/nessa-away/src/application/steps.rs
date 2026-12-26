@@ -172,19 +172,7 @@ impl Aways {
             Step::SendFiles => return self.send(hand).await,
             Step::BringFiles => return self.bring(hand).await,
             Step::GiveUpFiles => {
-                let was = hand.record.away.work();
-                let opened = self
-                    .files
-                    .open_again(&hand.record.move_key(), was, &hand.record.folder)
-                    .await?;
-                hand.record.running = None;
-                hand.record.far = None;
-                let mut told = opened.told;
-                if was != Work::Going && !opened.came_home {
-                    told.insert(0, GONE.into());
-                }
-                let (event, cause) = (Event::GaveUp, "the machine is gone");
-                self.happens_and_tells(hand, event, "files_given_up", cause, told)?;
+                self.reopen(hand, "the machine is gone", Some(GONE)).await?;
             }
             Step::StopMachine => {
                 if self
@@ -222,6 +210,42 @@ impl Aways {
             Step::RunTurn | Step::Rest => {}
         }
         Ok(Vec::new())
+    }
+
+    pub(super) async fn reopen(
+        &self,
+        hand: &mut Hand,
+        cause: &str,
+        lost: Option<&str>,
+    ) -> Result<(), AwayError> {
+        let was = hand.record.away.work();
+        let opened = self
+            .files
+            .open_again(&hand.record.move_key(), was, &hand.record.folder)
+            .await?;
+        hand.record.running = None;
+        hand.record.far = None;
+        let mut told = opened.told;
+        if let Some(lost) = lost.filter(|_| was != Work::Going && !opened.came_home) {
+            told.insert(0, lost.into());
+        }
+        self.happens_and_tells(hand, Event::GaveUp, "files_given_up", cause, told)
+    }
+
+    pub(super) async fn leave_there(&self, hand: &mut Hand, why: &str) -> Result<(), AwayError> {
+        let far = self.reach(hand).await?;
+        let folder = far.folder(&hand.record.far_root()).await?;
+        let kept = self
+            .files
+            .give_up_home(
+                &hand.record.move_key(),
+                folder.as_ref(),
+                &hand.record.folder,
+            )
+            .await?;
+        let told = kept.map(|at| format!("What was changed is kept in {}", at.display()));
+        let told = told.into_iter().collect();
+        self.happens_and_tells(hand, Event::StaysThere, "files_stay_there", why, told)
     }
 
     async fn gone(&self, hand: &Hand) -> Result<(), AwayError> {
@@ -319,14 +343,7 @@ impl Aways {
             Err(MoveFailure::AskAgain(why)) => Err(AwayError::Lost(why)),
             Err(MoveFailure::Stuck(why) | MoveFailure::Occupied(why)) => Err(AwayError::Files(why)),
             Err(MoveFailure::GiveUp(why)) => {
-                let kept = self
-                    .files
-                    .give_up_home(&key, folder.as_ref(), &home)
-                    .await?;
-                let told = kept.map(|at| format!("What was changed is kept in {}", at.display()));
-                let told = told.into_iter().collect();
-                let action = "files_stay_there";
-                self.happens_and_tells(hand, Event::StaysThere, action, &why, told)?;
+                self.leave_there(hand, &why).await?;
                 Err(AwayError::Files(why))
             }
         }

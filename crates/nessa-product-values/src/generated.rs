@@ -180,15 +180,12 @@ impl TimeLimit {
             | "modelKeys.set"
             | "workflows.runScript" => Self::Always(Duration::from_millis(60000)),
             "attachments.writeUpload" => Self::Always(Duration::from_millis(180000)),
-            "mcpApps.callTool"
-            | "mcpApps.getResource"
-            | "mcpApps.sendMessage"
-            | "mcpApps.setModelContext" => Self::Always(Duration::from_millis(370000)),
-            "mcpServers.save" | "mcpServers.delete" | "mcpServers.revoke" | "connectors.create"
-            | "connectors.delete" | "connectors.revoke" => {
-                Self::Always(Duration::from_millis(70000))
-            }
-            "mcpServers.authorize"
+            "sessionCopies.add"
+            | "sessionCopies.close"
+            | "sessionCopies.pack"
+            | "sessionCopies.delete"
+            | "sessionPlaces.move"
+            | "mcpServers.authorize"
             | "github.listRepositories"
             | "github.getFeed"
             | "github.listIssues"
@@ -208,6 +205,14 @@ impl TimeLimit {
             | "pages.publishDraft"
             | "pages.copy"
             | "pages.createArtifact" => Self::Always(Duration::from_millis(120000)),
+            "mcpApps.callTool"
+            | "mcpApps.getResource"
+            | "mcpApps.sendMessage"
+            | "mcpApps.setModelContext" => Self::Always(Duration::from_millis(370000)),
+            "mcpServers.save" | "mcpServers.delete" | "mcpServers.revoke" | "connectors.create"
+            | "connectors.delete" | "connectors.revoke" => {
+                Self::Always(Duration::from_millis(70000))
+            }
             "github.setLiveEvents"
             | "github.getStatus"
             | "github.connect"

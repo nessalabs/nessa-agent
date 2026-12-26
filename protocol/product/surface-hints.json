@@ -527,6 +527,38 @@
     "readOnly": false,
     "destructive": false
   },
+  "sessionCopies.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessionCopies.add": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessionCopies.open": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessionCopies.close": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessionCopies.pack": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessionCopies.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "sessionPlaces.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "sessionPlaces.move": {
+    "readOnly": false,
+    "destructive": false
+  },
   "agents.list": {
     "readOnly": true,
     "destructive": false

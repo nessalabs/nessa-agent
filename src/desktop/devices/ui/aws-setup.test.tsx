@@ -125,11 +125,11 @@ function gatewayAt(open: AwsSetupView | undefined) {
     return ok(state.open)
   }
   const gateway: AwsSetupGateway = {
-    pollMs: 5,
+    pollMs: 15,
     signIn: {
       timeZone: "America/Vancouver",
-      pollMs: 5,
-      openingPollMs: 5,
+      pollMs: 15,
+      openingPollMs: 15,
       read: async () => ok(state.signIn),
       begin: async (region, startUrl) => {
         asked.push(`sign in ${region} ${startUrl ?? ""}`.trim())

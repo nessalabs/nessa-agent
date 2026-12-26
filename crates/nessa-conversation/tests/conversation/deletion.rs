@@ -10,7 +10,7 @@ use crate::application::StopCause;
 use crate::application::SubmittedMessage;
 use crate::application::{
     ConversationAgentSwitch, ConversationModelApplication, ConversationModelRequest,
-    ConversationModelRequestState, SelectionRecord,
+    ConversationModelRequestState, SelectionRecord, SettledChoice,
 };
 use crate::conversation_test_support::{
     claude_erasers, only, AcceptingCreationAudit, MemoryAttachments, MemoryListing,
@@ -885,6 +885,13 @@ impl ConversationRepository for Unfenceable {
     fn requires_mode_verification(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         self.0.requires_mode_verification(id)
     }
+    fn settle_choice(
+        &self,
+        id: &ConversationId,
+        choice: SettledChoice,
+    ) -> ConversationFuture<'_, Conversation> {
+        self.0.settle_choice(id, choice)
+    }
     fn close_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
         self.0.close_thread(id)
     }
@@ -1148,6 +1155,13 @@ impl ConversationRepository for Faulty {
     }
     fn requires_mode_verification(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         self.repository.requires_mode_verification(id)
+    }
+    fn settle_choice(
+        &self,
+        id: &ConversationId,
+        choice: SettledChoice,
+    ) -> ConversationFuture<'_, Conversation> {
+        self.repository.settle_choice(id, choice)
     }
     fn close_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
         self.repository.close_thread(id)
@@ -2375,6 +2389,13 @@ impl ConversationRepository for PausingRepository {
     }
     fn requires_mode_verification(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         self.inner.requires_mode_verification(id)
+    }
+    fn settle_choice(
+        &self,
+        id: &ConversationId,
+        choice: SettledChoice,
+    ) -> ConversationFuture<'_, Conversation> {
+        self.inner.settle_choice(id, choice)
     }
     fn close_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
         self.inner.close_thread(id)

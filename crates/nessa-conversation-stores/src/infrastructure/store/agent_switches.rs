@@ -6,8 +6,9 @@ use super::{
 };
 use crate::application::{
     ConversationAgentSwitch, ConversationAgentSwitchState, ConversationError, ConversationFuture,
-    ConversationModelRequestState, SelectionRecord, SwitchOrigin,
+    ConversationModelRequestState, SelectionRecord, SettledChoice, SwitchOrigin,
 };
+use crate::domain::Conversation;
 use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
@@ -386,5 +387,52 @@ pub(super) fn note_failure<'a>(
             return Err(ConversationError::Metadata);
         }
         Ok(())
+    })
+}
+
+pub(super) fn settle_choice<'a>(
+    store: &'a LocalConversationStore,
+    id: &ConversationId,
+    choice: SettledChoice,
+) -> ConversationFuture<'a, Conversation> {
+    let id = id.clone();
+    let changes = store.changes.clone();
+    store.run(move |connection| {
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(failed)?;
+        let current = read(&transaction, &id)?.ok_or(ConversationError::NotFound)?;
+        if current.deletion().is_some() {
+            return Err(ConversationError::Deleted);
+        }
+        let is_pending = read_switch(&transaction, &id, None)?.is_some()
+            || model_changes::read_request(&transaction, &id, None)?.is_some()
+            || read_mode_request(&transaction, &id, None)?.is_some();
+        if is_pending {
+            return Err(ConversationError::RequestConflict);
+        }
+        let settled = current
+            .clone()
+            .with_agent_selection(choice.agent, choice.model)
+            .with_approval_mode(choice.approval_mode);
+        if settled == current {
+            return Ok(settled);
+        }
+        let revision = next_revision(&transaction, current.owner(), false)?;
+        transaction
+            .execute(
+                "UPDATE conversations SET agent=?1,model=?2,approval_mode=?3,change_revision=?4 WHERE id=?5",
+                params![
+                    choice.agent.name(),
+                    settled.model().as_str(),
+                    choice.approval_mode.as_str(),
+                    revision,
+                    id.to_string(),
+                ],
+            )
+            .map_err(failed)?;
+        transaction.commit().map_err(failed)?;
+        changes.publish(current.owner());
+        Ok(settled)
     })
 }

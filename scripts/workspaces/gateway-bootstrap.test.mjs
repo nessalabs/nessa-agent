@@ -32,7 +32,7 @@ function sandbox(t) {
   const program = (name, body) =>
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   const run = (command, env = {}) =>
-    spawnSync("bash", [bootstrap, command], {
+    spawnSync("bash", [bootstrap, ...[command].flat()], {
       encoding: "utf8",
       env: {
         ...process.env,
@@ -130,6 +130,24 @@ echo '{}'`,
   assert.equal(result.status, 0, result.stderr)
   assert.deepEqual(JSON.parse(result.stdout), { reopened: true })
   assert.ok(statSync(join(root, "reopened")).isFile())
+})
+
+test("a call is the owner's, and one as the window is the desktop surface's", (t) => {
+  const { box, program, run } = sandbox(t)
+  program("curl", "exit 0")
+  program("nessa", `printf '{"asked":"%s"}\\n' "$*"`)
+  const surfaces = join(box, "gateway", "auth", "surfaces")
+  for (const [command, token] of [
+    ["call", "nessa-cli.token"],
+    ["call-as-window", "nessa-panel.token"],
+  ]) {
+    const result = run([command, "sessions.get"])
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(
+      JSON.parse(result.stdout).asked,
+      `call sessions.get --params - --credential-file ${join(surfaces, token)}`,
+    )
+  }
 })
 
 test("create starts both processes and prints the app tunnel and the desktop credential", (t) => {

@@ -119,6 +119,10 @@ async fn put_in_box(
     run(machine, &command, Some(file)).await.map(|_| ())
 }
 
+pub async fn renew_helper(machine: &dyn IConnection) -> Result<(), CloudBoxError> {
+    put_in_box(machine, "bin/nessa-gateway-bootstrap", "0755", BOX_HELPER).await
+}
+
 async fn carried(
     machine: &dyn IConnection,
     release: BoxRelease,
@@ -166,7 +170,7 @@ impl BoxSetup for HelperBoxSetup {
         made_for: MadeFor,
     ) -> Result<(), CloudBoxError> {
         let release = self.release().await?;
-        put_in_box(machine, "bin/nessa-gateway-bootstrap", "0755", BOX_HELPER).await?;
+        renew_helper(machine).await?;
         put_in_box(machine, "gateway.env", "0644", &gateway_env(made_for)).await?;
         put_in_box(machine, "install-cloud-box", "0755", BOX_INSTALLER).await?;
         let release = carried(machine, release).await?;

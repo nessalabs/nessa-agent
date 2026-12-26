@@ -3879,3 +3879,64 @@ async fn spec_whodoes_008_starts_at_the_level() {
         .unwrap();
     assert_eq!(last(&fixture), level("high"));
 }
+
+fn arriving(channel: &Channel) -> crate::application::Arrival {
+    crate::application::Arrival {
+        choice: crate::application::SettledChoice {
+            agent: AgentId::CODEX,
+            model: ConversationModelId::new(CODEX_MODEL).unwrap(),
+            approval_mode: ConversationApprovalMode::Auto,
+        },
+        channel: Some(channel.id().clone()),
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_chatmove_007_a_chat_that_arrives_again_works_where_its_files_are_now() {
+    let real = Fixture::new();
+    let before = real
+        .channel("before", Some(&absolute("/work/design-system")))
+        .await;
+    let now = real
+        .channel("now", Some(&absolute("/work/brand-kit")))
+        .await;
+    let chat = new_id();
+    for channel in [&before, &now, &now] {
+        real.service
+            .arrives(chat.clone(), caller("person", "arrives"), arriving(channel))
+            .await
+            .unwrap();
+        let placed = real.service.channel_id_of(&chat).await.unwrap();
+        assert_eq!(placed.as_ref(), Some(channel.id()));
+    }
+    real.service.shutdown().await.unwrap();
+}
+
+struct Fetches(Mutex<Vec<String>>);
+
+impl crate::application::OpenPreparation for Fetches {
+    fn prepare(&self, conversation_id: &str) -> Result<(), ConversationError> {
+        self.0.lock().unwrap().push(conversation_id.into());
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn spec_chatmove_002_a_restored_chat_fetches_its_history_before_it_leaves() {
+    let real = Fixture::new();
+    let chat = new_id();
+    real.service
+        .create(
+            chat.clone(),
+            caller("person", "make"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let fetches = Arc::new(Fetches(Mutex::default()));
+    real.service.set_open_preparation(fetches.clone());
+    real.service.may_leave(&chat).await.unwrap();
+    assert_eq!(*fetches.0.lock().unwrap(), [chat.to_string()]);
+    real.service.shutdown().await.unwrap();
+}
