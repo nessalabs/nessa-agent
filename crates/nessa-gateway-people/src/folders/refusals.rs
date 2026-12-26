@@ -55,6 +55,7 @@ impl FromFolders for FolderGrantsSetError {
             WalkRefusal::Leaves
             | WalkRefusal::NotFolder
             | WalkRefusal::Exists
+            | WalkRefusal::Changed
             | WalkRefusal::TooLarge
             | WalkRefusal::Io => None,
         }
@@ -87,9 +88,11 @@ impl FromFolders for LinkedFoldersAddError {
             WalkRefusal::Missing => Some(Self::PathNotFound),
             WalkRefusal::Special | WalkRefusal::NotFolder => Some(Self::NotAFolder),
             WalkRefusal::Unsupported => Some(Self::FolderNotSupported),
-            WalkRefusal::Leaves | WalkRefusal::Exists | WalkRefusal::TooLarge | WalkRefusal::Io => {
-                None
-            }
+            WalkRefusal::Leaves
+            | WalkRefusal::Exists
+            | WalkRefusal::Changed
+            | WalkRefusal::TooLarge
+            | WalkRefusal::Io => None,
         }
     }
 
@@ -104,9 +107,11 @@ impl FromFolders for FolderAsksAnswerError {
             WalkRefusal::Missing => Some(Self::PathNotFound),
             WalkRefusal::Special | WalkRefusal::NotFolder => Some(Self::NotAFolder),
             WalkRefusal::Unsupported => Some(Self::FolderNotSupported),
-            WalkRefusal::Leaves | WalkRefusal::Exists | WalkRefusal::TooLarge | WalkRefusal::Io => {
-                None
-            }
+            WalkRefusal::Leaves
+            | WalkRefusal::Exists
+            | WalkRefusal::Changed
+            | WalkRefusal::TooLarge
+            | WalkRefusal::Io => None,
         }
     }
 

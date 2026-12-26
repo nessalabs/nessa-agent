@@ -14,8 +14,9 @@ use nessa_contract_machines::{
         SessionPlacesMoveResult, SessionWork,
     },
 };
-use nessa_gateway_frame::{reason, Caller, Handle, Refused, Routes};
+use nessa_gateway_frame::{fit, reason, Caller, Handle, Refused, Routes};
 use nessa_product_values::{NoParams, SharedRefusal};
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use std::sync::Arc;
 
 const LISTED: usize = 500;
@@ -124,16 +125,17 @@ impl Handle<SessionPlacesList> for ChatPlacesArea {
                     continue;
                 }
             }
-            if items.len() == LISTED {
-                complete = false;
-                break;
-            }
             items.push(place);
         }
         if !items.is_empty() {
             self.folders.notice();
         }
-        items.sort_by(|a, b| a.session_id.cmp(&b.session_id));
+        items.sort_by_key(|item: &SessionPlace| {
+            let is_here = item.work == SessionWork::Here;
+            (is_here, item.session_id.clone())
+        });
+        let (items, all_fit) = fit(items, LISTED, LISTED_ROOM_BYTES);
+        let complete = complete && all_fit;
         Ok(SessionPlaceList { items, complete })
     }
 }

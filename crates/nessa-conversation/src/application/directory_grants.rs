@@ -254,6 +254,7 @@ pub enum WalkRefusal {
     Leaves,
     Missing,
     Exists,
+    Changed,
     /// A path component that should be a folder is a file.
     NotFolder,
     /// Not a regular file or folder: a FIFO, socket or device.
@@ -280,6 +281,7 @@ pub trait WalkedPath: Send {
     /// Create or replace a regular file whose parent exists.
     fn write(&self, bytes: &[u8]) -> Result<(), WalkRefusal>;
     fn create(&self, bytes: &[u8]) -> Result<(), WalkRefusal>;
+    fn replace(&self, was: &[u8], bytes: &[u8]) -> Result<(), WalkRefusal>;
 }
 
 /// Why a call refused for a changed grant was refused.
@@ -432,6 +434,28 @@ impl DirectoryAccess {
     /// Record a call the harness ran without asking: it ran outside this
     /// gate, so it is recorded as not allowed, with that reason.
     pub fn record_unasked(&self, subject: &DirectorySubject, tool: &str, call: &DirectoryCall) {
+        let why = "ran without asking, outside Nessa's gate";
+        self.record_refused(subject, DirectoryOperation::Tool.name(), tool, why, call);
+    }
+
+    pub fn record_unanswered(
+        &self,
+        subject: &DirectorySubject,
+        named: &str,
+        why: &str,
+        call: &DirectoryCall,
+    ) {
+        self.record_refused(subject, "manage", named, why, call);
+    }
+
+    fn record_refused(
+        &self,
+        subject: &DirectorySubject,
+        operation: &'static str,
+        target: &str,
+        why: &str,
+        call: &DirectoryCall,
+    ) {
         let revision = self
             .store
             .constraint(subject)
@@ -441,11 +465,11 @@ impl DirectoryAccess {
         self.record(DirectoryDecisionRecord {
             subject: subject.clone(),
             revision,
-            operation: DirectoryOperation::Tool.name(),
-            target: tool.to_owned(),
+            operation,
+            target: target.to_owned(),
             allowed: false,
             policy_ids: Vec::new(),
-            reason: Some("ran without asking, outside Nessa's gate".to_owned()),
+            reason: Some(why.to_owned()),
             approval: None,
             call: call.clone(),
         });

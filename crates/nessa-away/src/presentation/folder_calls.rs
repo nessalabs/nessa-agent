@@ -1,6 +1,6 @@
 use super::{asker, chat_of, logged};
 use crate::{
-    application::{folders::sent, ChatCopies, Fetched, FolderCalls},
+    application::{folders::sent, Admitted, ChatCopies, Fetched, FolderCalls},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -12,7 +12,7 @@ use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::{shapes::EmptyResult, SharedRefusal};
 use std::{sync::Arc, time::Duration};
 
-const WAITS_FOR_A_CALL: Duration = Duration::from_secs(25);
+const LONGEST_WAIT_SECONDS: u64 = 25;
 const NAMED: usize = 500;
 
 pub struct FolderCallsArea {
@@ -56,24 +56,23 @@ impl Handle<FolderCallsTake> for FolderCallsArea {
         caller: &Caller,
         params: FolderCallsTakeParams,
     ) -> Result<FolderCallsTakeResult, Refused<FolderCallsTakeError>> {
-        if params.session_ids.len() > NAMED || params.working_call_ids.len() > NAMED {
+        if params.session_ids.len() > NAMED
+            || params.working_call_ids.len() > NAMED
+            || params.wait_seconds > LONGEST_WAIT_SECONDS
+        {
             return Err(Refused::Shared(SharedRefusal::InvalidRequest));
         }
         let mut chats = Vec::new();
         for chat in &params.session_ids {
             let chat = chat_of("take", chat)?;
-            match self.copies.may_change(&chat, &asker(caller)).await {
-                Ok(true) => chats.push(chat),
-                Ok(false) => {}
+            match self.copies.admits(&chat, &asker(caller)).await {
+                Ok(Admitted::Yes) => chats.push(chat),
+                Ok(Admitted::No | Admitted::NoCopy) => {}
                 Err(error) => return Err(unavailable("take", &chat, &error)),
             }
         }
         let working = &params.working_call_ids;
-        let most = if params.session_ids.is_empty() {
-            Duration::ZERO
-        } else {
-            WAITS_FOR_A_CALL
-        };
+        let most = Duration::from_secs(params.wait_seconds);
         let Fetched { call, ended } = self.calls.take(&chats, working, most).await;
         let at_work = call.is_some() || self.is_any_at_work(&chats).await;
         Ok(FolderCallsTakeResult {
@@ -94,9 +93,11 @@ impl Handle<FolderCallsAnswer> for FolderCallsArea {
         let Some(chat) = self.calls.chat_of(&params.call_id) else {
             return Ok(EmptyResult {});
         };
-        match self.copies.may_change(&chat, &asker(caller)).await {
-            Ok(true) => {}
-            Ok(false) => return Err(Refused::Shared(SharedRefusal::NotAllowed)),
+        match self.copies.admits(&chat, &asker(caller)).await {
+            Ok(Admitted::Yes) => {}
+            Ok(Admitted::No | Admitted::NoCopy) => {
+                return Err(Refused::Shared(SharedRefusal::NotAllowed))
+            }
             Err(error) => return Err(unavailable("answer", &chat, &error)),
         }
         let answer = if params.done {

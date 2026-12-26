@@ -15103,7 +15103,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 500,
-          "x-utf8MaxBytes": 500,
+          "x-utf8MaxBytes": 2000,
           "description": "What the chat needs the folder for. Only with ask."
         },
         "after": {
@@ -15148,7 +15148,7 @@
     "FolderCallsTakeParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Fetch the next thing that chats on this machine want from folders on the caller's computer (folderCalls.take). It waits up to 25 seconds for one. Each call is handed over once: when the answer is lost, its chat is told that the outcome isn't known.",
+      "description": "Fetch the next thing that chats on this machine want from folders on the caller's computer (folderCalls.take). It waits for one as long as waitSeconds says. Each call is handed over once: when the answer is lost, its chat is told that the outcome isn't known.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -15178,9 +15178,15 @@
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           },
           "description": "The calls fetched before that the caller still works on. One that isn't named for a minute counts as lost."
+        },
+        "waitSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 25,
+          "description": "How long to wait for one, in seconds. 0 answers at once."
         }
       },
-      "required": ["requestId", "sessionIds", "workingCallIds"]
+      "required": ["requestId", "sessionIds", "workingCallIds", "waitSeconds"]
     },
     "FolderCallsTakeResult": {
       "type": "object",
@@ -15272,7 +15278,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 500,
-          "x-utf8MaxBytes": 500,
+          "x-utf8MaxBytes": 2000,
           "description": "What the chat needs it for, in its agent's words."
         }
       },

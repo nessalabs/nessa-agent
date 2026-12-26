@@ -745,6 +745,7 @@ pub struct FolderCallsTakeParams {
     pub request_id: String,
     pub session_ids: Vec<String>,
     pub working_call_ids: Vec<String>,
+    pub wait_seconds: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

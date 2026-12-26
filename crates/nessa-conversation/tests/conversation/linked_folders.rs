@@ -97,6 +97,9 @@ impl WalkedPath for Meddled {
     fn create(&self, bytes: &[u8]) -> Result<(), WalkRefusal> {
         self.path.create(bytes)
     }
+    fn replace(&self, was: &[u8], bytes: &[u8]) -> Result<(), WalkRefusal> {
+        self.path.replace(was, bytes)
+    }
 }
 
 struct Computer {
@@ -360,6 +363,31 @@ fn spec_folderlink_006_a_file_made_in_the_meantime_is_left_alone() {
 }
 
 #[test]
+fn spec_folderlink_006_a_save_between_the_look_and_the_change_is_kept() {
+    let mut computer = computer();
+    let ours = project("aaaaaaaaaa");
+    computer.link(&ours, "design");
+    let read = computer.read(&ours, "design/notes.md").unwrap();
+    let version = read["version"].as_str().unwrap().to_owned();
+    let notes = computer.base.join("design/notes.md");
+    computer.files.puts = Some(notes.clone());
+    let written = computer.write(&ours, "design/notes.md", "mine", Some(&version));
+    assert!(written.unwrap_err().starts_with("file_changed"));
+    assert_eq!(computer.holds("design/notes.md"), "the person's");
+
+    fs::write(&notes, "one two two").unwrap();
+    let edit = FolderRequest::Edit {
+        path: computer.at("design/notes.md"),
+        old: "one".into(),
+        new: "1".into(),
+        version,
+    };
+    let edited = computer.asks(&ours, edit);
+    assert!(edited.unwrap_err().starts_with("file_changed"));
+    assert_eq!(computer.holds("design/notes.md"), "the person's");
+}
+
+#[test]
 fn a_list_that_is_cut_says_so() {
     let computer = computer();
     let ours = project("aaaaaaaaaa");
@@ -417,7 +445,9 @@ async fn spec_folderlink_004_the_person_answers_once_and_silence_is_no() {
     let asks = Arc::new(FolderAsks::default());
     let wait = |ask| {
         let asks = asks.clone();
-        tokio::spawn(async move { asks.wait(ask, Duration::from_secs(600)).await })
+        tokio::spawn(async move {
+            Ok::<_, String>(asks.open(ask)?.wait(Duration::from_secs(600)).await)
+        })
     };
     let settle = || tokio::time::sleep(Duration::from_millis(1));
 
@@ -445,7 +475,9 @@ async fn spec_folderlink_004_one_yes_answers_every_chat_that_waits_for_the_folde
     let asks = Arc::new(FolderAsks::default());
     let wait = |ask| {
         let asks = asks.clone();
-        tokio::spawn(async move { asks.wait(ask, Duration::from_secs(600)).await })
+        tokio::spawn(async move {
+            Ok::<_, String>(asks.open(ask)?.wait(Duration::from_secs(600)).await)
+        })
     };
     let one = wait(ask("1", "one", "/design"));
     let two = wait(ask("2", "two", "/design/logo"));

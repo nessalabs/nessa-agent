@@ -22,6 +22,7 @@ const ANSWER_TRIES: u32 = 6;
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 const MOST_AT_ONCE: usize = 64;
 const MOST_NAMED: usize = 500;
+const ONE_SWEEP: Duration = Duration::from_secs(25);
 const SAYS_EVERY: Duration = Duration::from_secs(10);
 const QUICKEST_ROUND: Duration = Duration::from_secs(1);
 const UNKNOWN_THERE: &str = "not_supported";
@@ -92,11 +93,13 @@ impl Link<'_> {
         &self,
         chats: &[String],
         working: Vec<String>,
+        most: Duration,
     ) -> Result<FolderCallsTakeResult, AwayError> {
         let params = json!({
             "requestId": uuid::Uuid::new_v4().to_string(),
             "sessionIds": chats,
             "workingCallIds": working,
+            "waitSeconds": most.as_secs(),
         });
         let taken = self.call("folderCalls.take", params).await?;
         serde_json::from_value(taken).map_err(|error| AwayError::Unreadable(error.to_string()))
@@ -253,11 +256,11 @@ impl FolderRuns {
             ids: HashSet::new(),
             running: FuturesUnordered::new(),
         };
-        let mut at_work = false;
+        let (mut batches, mut at_rest) = (0, 0);
         let mut wait = self.settings.first_wait;
         let mut rounds = 0;
         loop {
-            if !(at_work || self.is_noticed() || !in_hand.ids.is_empty()) {
+            if !(at_rest < batches || self.is_noticed() || !in_hand.ids.is_empty()) {
                 break;
             }
             let began = clock::now();
@@ -273,15 +276,19 @@ impl FolderRuns {
                 let mut named = chats.clone();
                 named.rotate_left(rounds * MOST_NAMED % chats.len());
                 named.truncate(if is_full { 0 } else { MOST_NAMED });
+                let batches = chats.len().div_ceil(MOST_NAMED);
+                let most = match batches {
+                    _ if is_full => Duration::ZERO,
+                    batches => (ONE_SWEEP / batches as u32).max(QUICKEST_ROUND),
+                };
                 let working = link.still_wanted(&in_hand.ids);
-                let taken = in_hand.meanwhile(link.take(&named, working)).await?;
-                Ok(Some((chats, taken)))
+                let taken = in_hand.meanwhile(link.take(&named, working, most)).await?;
+                Ok(Some((chats, taken, batches)))
             };
             let round = round.await;
-            rounds = rounds.wrapping_add(1);
             let next = match round {
                 Ok(None) => break,
-                Ok(Some((chats, taken))) => {
+                Ok(Some((chats, taken, sweep))) => {
                     wait = self.settings.first_wait;
                     link.hear_ended(taken.ended_call_ids, &in_hand.ids);
                     if is_full {
@@ -289,7 +296,9 @@ impl FolderRuns {
                         let _ = room.await;
                         continue;
                     }
-                    at_work = taken.at_work;
+                    rounds = rounds.wrapping_add(1);
+                    batches = sweep;
+                    at_rest = if taken.at_work { 0 } else { at_rest + 1 };
                     let call = taken.call.map(heard).transpose();
                     match call {
                         Ok(None) => {}

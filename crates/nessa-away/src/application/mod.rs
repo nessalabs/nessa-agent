@@ -11,8 +11,8 @@ mod steps;
 
 pub use aways::{Ask, AwaySettings, Aways, Place, Turn};
 pub use chats::{
-    AddCopy, Asker, ChatCopies, ChatMoves, ChatRecords, ChatStands, ChatsHere, Handed, Histories,
-    MoveSettings,
+    AddCopy, Admitted, Asker, ChatCopies, ChatMoves, ChatRecords, ChatStands, ChatsHere, Handed,
+    Histories, MoveSettings,
 };
 pub use folders::{Fetched, FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere};
 pub use ports::{

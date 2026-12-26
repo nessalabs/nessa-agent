@@ -153,6 +153,7 @@ pub(super) fn code(refusal: WalkRefusal) -> String {
         WalkRefusal::Leaves => "outside_folder",
         WalkRefusal::Missing => "not_found",
         WalkRefusal::Exists => "file_exists",
+        WalkRefusal::Changed => "file_changed",
         WalkRefusal::NotFolder => "not_a_folder",
         WalkRefusal::Special => "not_a_file",
         WalkRefusal::TooLarge => "too_large",

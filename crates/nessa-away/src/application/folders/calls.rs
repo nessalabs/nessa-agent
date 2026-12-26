@@ -130,6 +130,7 @@ impl FolderCalls {
         mut stop: watch::Receiver<bool>,
     ) -> Answer {
         self.is_away(&chat)?;
+        let is_change = request.is_change();
         let id = uuid::Uuid::new_v4().to_string();
         let mut answered = self.put(FolderCall {
             id: id.clone(),
@@ -145,7 +146,10 @@ impl FolderCalls {
                 answer = &mut answered => {
                     return answer.unwrap_or_else(|_| Err(UNKNOWN.into()));
                 }
-                _ = stop.wait_for(|stop| *stop) => return Err(STOPPED.into()),
+                _ = stop.wait_for(|stop| *stop) => {
+                    let may_be_done = is_change && self.is_taken(&id);
+                    return Err(if may_be_done { UNKNOWN } else { STOPPED }.into());
+                }
                 () = clock::sleep(LOOK_EVERY) => {
                     if let Some(why) = self.given_up(&id) {
                         return Err(why.into());
@@ -153,6 +157,12 @@ impl FolderCalls {
                 }
             }
         }
+    }
+
+    fn is_taken(&self, id: &str) -> bool {
+        let held = self.list();
+        let mut held = held.iter();
+        held.any(|one| one.call.id == id && matches!(one.stage, Stage::Taken { .. }))
     }
 
     fn still_working(&self, working: &[String]) {

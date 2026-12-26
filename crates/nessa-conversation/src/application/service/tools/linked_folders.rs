@@ -3,8 +3,7 @@ use crate::application::{
     carry_out, fit_one_list, inside, is_link_of, link_of, AgentToolSource, ConversationCaller,
     ConversationError, ConversationService, DirectoryAccess, DirectoryApproval, DirectoryCall,
     DirectoryChange, DirectoryFiles, DirectoryOperation, DirectoryTarget, FarFolders, FolderAsk,
-    FolderAskEnd, FolderRequest, LinkedFolder, ASK_WAITING, FOLDER_ASK_WAIT, MAX_FOLDER_WHY_CHARS,
-    NOT_AWAY,
+    FolderAskEnd, FolderRequest, LinkedFolder, FOLDER_ASK_WAIT, MAX_FOLDER_WHY_CHARS, NOT_AWAY,
 };
 use crate::domain::{
     ChannelId, DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
@@ -75,6 +74,23 @@ fn refuse(
     let decided = directory.decide_and_audit(subject, &operation, named, call, None);
     let why = if decided.recorded { why } else { NOT_RECORDED };
     why.to_owned()
+}
+
+struct Unanswered {
+    directory: Arc<DirectoryAccess>,
+    subject: DirectorySubject,
+    named: String,
+    call: DirectoryCall,
+    why: Option<&'static str>,
+}
+
+impl Drop for Unanswered {
+    fn drop(&mut self) {
+        if let Some(why) = self.why {
+            self.directory
+                .record_unanswered(&self.subject, &self.named, why, &self.call);
+        }
+    }
 }
 
 fn note_ask(
@@ -203,37 +219,56 @@ impl ConversationService {
             return Err("bad_reason: say in one line what you need the folder for".into());
         }
         let (directory, files) = self.directory()?;
-        let asks = &self.inner.tools.folder_asks;
-        let is_waiting = asks.of(&call.conversation).is_some();
         let conversation = call.conversation.clone();
-        let (folder, is_linked) = {
-            let project = project.clone();
+        let (folder, subject) = {
+            let (directory, project, call) = (directory.clone(), project.clone(), call.clone());
             nessa_telemetry::blocking(move || {
                 let subject = link_of(&project, &path).map_err(|_| UNAVAILABLE)?;
                 note_ask(&directory, &subject, &path, &call)?;
-                if is_waiting {
-                    return Err(ASK_WAITING.into());
-                }
-                let place = files.place(&path).ok_or(NOT_A_FOLDER)?;
-                let folder = files.folder(&place).map_err(|_| NOT_A_FOLDER)?;
-                let link = link_with(&directory, &project, &folder).map_err(|_| UNAVAILABLE)?;
-                Ok::<_, String>((folder, link.is_some()))
+                let place = files.place(&path);
+                let Some(folder) = place.and_then(|place| files.folder(&place).ok()) else {
+                    let why = "no folder is there to link";
+                    directory.record_unanswered(&subject, &path, why, &call);
+                    return Err(NOT_A_FOLDER.into());
+                };
+                let subject = link_of(&project, &folder).map_err(|_| UNAVAILABLE)?;
+                Ok::<_, String>((folder, subject))
             })
             .await
             .map_err(|_| UNAVAILABLE.to_owned())??
         };
-        let linked = || format!("{folder} is linked: every chat of this project may use it");
-        if is_linked {
-            return Ok(linked());
-        }
-        let ask = FolderAsk {
+        let mut unanswered = Unanswered {
+            directory: directory.clone(),
+            subject,
+            named: folder.clone(),
+            call,
+            why: Some("the person wasn't asked"),
+        };
+        let asked = self.inner.tools.folder_asks.open(FolderAsk {
             id: uuid::Uuid::new_v4().to_string(),
             conversation,
-            project,
+            project: project.clone(),
             path: folder.clone(),
             why,
+        })?;
+        unanswered.why = Some("taken back before the person answered");
+        let is_linked = {
+            let (directory, folder) = (directory.clone(), folder.clone());
+            nessa_telemetry::blocking(move || link_with(&directory, &project, &folder))
+                .await
+                .map_err(|_| UNAVAILABLE)?
+                .map_err(|_| UNAVAILABLE)?
+                .is_some()
         };
-        match asks.wait(ask, FOLDER_ASK_WAIT).await? {
+        let linked = || format!("{folder} is linked: every chat of this project may use it");
+        if is_linked {
+            unanswered.why = None;
+            return Ok(linked());
+        }
+        let end = asked.wait(FOLDER_ASK_WAIT).await;
+        unanswered.why = (end == FolderAskEnd::NoAnswer).then_some("the person didn't answer");
+        drop(unanswered);
+        match end {
             FolderAskEnd::Allowed => Ok(linked()),
             FolderAskEnd::Denied => {
                 Err("denied: the person said no. Don't ask for this folder again".into())
@@ -292,6 +327,7 @@ impl ConversationService {
                 DirectoryResource::from_canonical(LOCAL_ENVIRONMENT.into(), folder.clone())
                     .map_err(|_| FolderGrantError::Invalid)?;
             let subject = link_of(&of, &folder).map_err(|_| FolderGrantError::Invalid)?;
+            let _change = directory.one_change_at_a_time();
             let mut held = links(&directory, &of)?;
             if held.iter().all(|(link, _)| *link != subject) {
                 held.push((subject.clone(), folder.clone()));

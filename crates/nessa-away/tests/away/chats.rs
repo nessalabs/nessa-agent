@@ -252,6 +252,10 @@ impl TheirBox {
         there
     }
 
+    pub fn loses_its_record(&self) {
+        ChatRecords::remove(self.records.as_ref(), THREAD).unwrap();
+    }
+
     async fn stands(&self) -> shapes::SessionCopyStands {
         self.area.copies.state(THREAD).await.unwrap().stands
     }
@@ -382,6 +386,18 @@ impl Both {
         self.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
         self.moves.go_on(THREAD).await.unwrap();
         assert_eq!(self.runs().await, (false, true));
+    }
+
+    pub fn sends_more(&self, how_many: usize) {
+        let record = self.record();
+        for number in 0..how_many {
+            let chat = format!("00000000-0000-4000-8000-{number:012}");
+            let record = ChatRecord {
+                chat,
+                ..record.clone()
+            };
+            ChatRecords::save(self.records.as_ref(), &record).unwrap();
+        }
     }
 
     pub async fn comes_back(&self) {

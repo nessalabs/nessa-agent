@@ -24,7 +24,7 @@ const MAX_LINKED_FOLDERS_BYTES: usize = 49_152;
 pub const MAX_FOLDER_WHY_CHARS: usize = 500;
 const MAX_WAITING: usize = 32;
 
-pub(crate) const ASK_WAITING: &str = "ask_waiting: the person has another folder to answer first";
+const ASK_WAITING: &str = "ask_waiting: the person has another folder to answer first";
 const CHANGED: &str = "file_changed: it isn't what you read. Read it again, then change it";
 const EXISTS: &str = "file_exists: read it first and give its version";
 
@@ -159,14 +159,18 @@ pub(crate) fn carry_out(
     request: &FolderRequest,
     file: &dyn WalkedPath,
 ) -> Result<Result<String, String>, WalkRefusal> {
-    let put = |text: &str, is_new: bool| {
+    let put = |text: &str, was: Option<&[u8]>| {
         if text.len() as u64 > MAX_DIRECTORY_READ_BYTES {
             return Err(WalkRefusal::TooLarge);
         }
-        if is_new {
-            file.create(text.as_bytes())?;
-        } else {
-            file.write(text.as_bytes())?;
+        match was {
+            None => file.create(text.as_bytes())?,
+            Some(was) => match file.replace(was, text.as_bytes()) {
+                Err(WalkRefusal::Changed | WalkRefusal::Missing) => {
+                    return Ok(Err(CHANGED.into()));
+                }
+                replaced => replaced?,
+            },
         }
         Ok(Ok(
             json!({"written": true, "version": version_of(text.as_bytes())}).to_string(),
@@ -189,7 +193,7 @@ pub(crate) fn carry_out(
         FolderRequest::Write {
             content, version, ..
         } => match (file.read(MAX_DIRECTORY_READ_BYTES), version) {
-            (Err(WalkRefusal::Missing), None) => match put(content, true) {
+            (Err(WalkRefusal::Missing), None) => match put(content, None) {
                 Err(WalkRefusal::Exists) => Ok(Err(EXISTS.into())),
                 put => put,
             },
@@ -197,7 +201,7 @@ pub(crate) fn carry_out(
             (Err(refusal), _) => Err(refusal),
             (Ok(_), None) => Ok(Err(EXISTS.into())),
             (Ok(now), Some(version)) if version_of(&now) != *version => Ok(Err(CHANGED.into())),
-            (Ok(_), Some(_)) => put(content, false),
+            (Ok(now), Some(_)) => put(content, Some(&now)),
         },
         FolderRequest::Edit {
             old, new, version, ..
@@ -206,8 +210,8 @@ pub(crate) fn carry_out(
             if version_of(&now) != *version {
                 return Ok(Err(CHANGED.into()));
             }
-            match text_of(now).and_then(|text| edited(&text, old, new)) {
-                Ok(text) => put(&text, false),
+            match text_of(now.clone()).and_then(|text| edited(&text, old, new)) {
+                Ok(text) => put(&text, Some(&now)),
                 Err(error) => Ok(Err(error)),
             }
         }
@@ -238,9 +242,20 @@ struct Waiting {
 #[derive(Default)]
 pub struct FolderAsks(Mutex<Vec<Waiting>>);
 
-struct Asked<'a> {
+pub struct Asked<'a> {
     asks: &'a FolderAsks,
     id: String,
+    answer: oneshot::Receiver<bool>,
+}
+
+impl Asked<'_> {
+    pub async fn wait(mut self, most: Duration) -> FolderAskEnd {
+        match nessa_timer::clock::timeout(most, &mut self.answer).await {
+            Ok(Ok(true)) => FolderAskEnd::Allowed,
+            Ok(Ok(false)) => FolderAskEnd::Denied,
+            _ => FolderAskEnd::NoAnswer,
+        }
+    }
 }
 
 impl Drop for Asked<'_> {
@@ -284,29 +299,22 @@ impl FolderAsks {
         }
     }
 
-    pub async fn wait(&self, ask: FolderAsk, most: Duration) -> Result<FolderAskEnd, String> {
+    pub fn open(&self, ask: FolderAsk) -> Result<Asked<'_>, String> {
         let (answered, answer) = oneshot::channel();
-        let asked = {
-            let mut asks = self.list();
-            if asks
-                .iter()
-                .any(|one| one.ask.conversation == ask.conversation)
-            {
-                return Err(ASK_WAITING.into());
-            }
-            if asks.len() >= MAX_WAITING {
-                return Err("too_many_asks".into());
-            }
-            let id = ask.id.clone();
-            asks.push(Waiting { ask, answered });
-            Asked { asks: self, id }
-        };
-        let answer = nessa_timer::clock::timeout(most, answer).await;
-        std::mem::drop(asked);
-        Ok(match answer {
-            Ok(Ok(true)) => FolderAskEnd::Allowed,
-            Ok(Ok(false)) => FolderAskEnd::Denied,
-            _ => FolderAskEnd::NoAnswer,
+        let mut asks = self.list();
+        let is_waiting = |one: &Waiting| one.ask.conversation == ask.conversation;
+        if asks.iter().any(is_waiting) {
+            return Err(ASK_WAITING.into());
+        }
+        if asks.len() >= MAX_WAITING {
+            return Err("too_many_asks".into());
+        }
+        let id = ask.id.clone();
+        asks.push(Waiting { ask, answered });
+        Ok(Asked {
+            asks: self,
+            id,
+            answer,
         })
     }
 }

@@ -1,5 +1,5 @@
 use super::*;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 
 fn folder() -> (tempfile::TempDir, String) {
     let dir = tempfile::tempdir().unwrap();
@@ -134,4 +134,29 @@ fn writes_create_or_replace_only_under_an_existing_parent() {
         LocalDirectoryFiles.walk(&root, "missing/new.txt"),
         Err(WalkRefusal::Missing)
     ));
+}
+
+#[test]
+fn a_file_is_replaced_in_place_only_while_it_is_what_was_read() {
+    let (_dir, root) = folder();
+    let path = format!("{root}/a.txt");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    let before = std::fs::metadata(&path).unwrap();
+    let walked = LocalDirectoryFiles.walk(&root, "a.txt").unwrap();
+    walked.replace(b"inside", b"it").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"it");
+    let after = std::fs::metadata(&path).unwrap();
+    assert_eq!((after.ino(), after.mode()), (before.ino(), before.mode()));
+
+    let changed = Err(WalkRefusal::Changed);
+    std::fs::write(&path, b"the person's").unwrap();
+    assert_eq!(walked.replace(b"it", b"mine"), changed);
+    assert_eq!(walked.replace(b"the person", b"mine"), changed);
+    assert_eq!(std::fs::read(&path).unwrap(), b"the person's");
+    std::fs::remove_file(&path).unwrap();
+    let missing = Err(WalkRefusal::Missing);
+    assert_eq!(walked.replace(b"the person's", b"mine"), missing);
+    symlink(format!("{root}extra/secret"), &path).unwrap();
+    let leaves = Err(WalkRefusal::Leaves);
+    assert_eq!(walked.replace(b"outside", b"mine"), leaves);
 }

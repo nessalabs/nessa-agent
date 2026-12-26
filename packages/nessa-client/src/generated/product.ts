@@ -5752,7 +5752,7 @@ export interface FolderCall {
   /** What takes its place. Only with edit. */
   newText?: string
 }
-/** Fetch the next thing that chats on this machine want from folders on the caller's computer (folderCalls.take). It waits up to 25 seconds for one. Each call is handed over once: when the answer is lost, its chat is told that the outcome isn't known. */
+/** Fetch the next thing that chats on this machine want from folders on the caller's computer (folderCalls.take). It waits for one as long as waitSeconds says. Each call is handed over once: when the answer is lost, its chat is told that the outcome isn't known. */
 export interface FolderCallsTakeParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -5760,6 +5760,8 @@ export interface FolderCallsTakeParams {
   sessionIds: string[]
   /** The calls fetched before that the caller still works on. One that isn't named for a minute counts as lost. */
   workingCallIds: string[]
+  /** How long to wait for one, in seconds. 0 answers at once. */
+  waitSeconds: number
 }
 /** The next call, when there is one. */
 export interface FolderCallsTakeResult {

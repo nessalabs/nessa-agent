@@ -42,7 +42,9 @@ from, once the person linked that folder to the chat's project. The files are re
 and changed where they are.
 
 The box can't call this computer. It holds what its chats want in memory, and this
-computer fetches it with a call that waits up to 25 seconds.
+computer fetches it with a call that waits up to 25 seconds. A box with more than 500
+of its chats is asked in parts that share those 25 seconds, and it rests only once no
+part is at work.
 
 ```mermaid
 stateDiagram-v2
@@ -76,14 +78,20 @@ such as a question to the person, isn't given up. An answer that doesn't arrive 
 sent again. A second answer finds nobody waiting and changes nothing.
 
 The box says which of the named calls no chat waits for any more. This computer then
-takes a question of such a call back. A file it already reads or changes is finished.
+takes a question of such a call back. A file it already reads or changes is finished,
+so an agent stopped during a change hears that it may have been made.
+
+A file is changed in place and through one handle: this computer reads it, compares it
+with what the agent read, and writes. A save in between is found and kept. Another
+program that writes in the same instant as Nessa isn't held off.
 
 ## The person's yes
 
 The first use of a folder is refused, and the agent is told to ask. The question
 waits on this computer for ten minutes and is shown with the chat's place
 (`sessionPlaces.list`). Yes links the folder to the project, for each of its chats. The box learns nothing
-about a path that can't be linked, and each try is noted.
+about a path that can't be linked. Each try is noted, and so is a question that nobody
+answered or that was taken back.
 Nothing on the box can say yes: `folderAsks.answer` is a call to this computer by
 the person who may change the project's settings, and not by a paired device.
 

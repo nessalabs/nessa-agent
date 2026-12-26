@@ -3968,7 +3968,7 @@ mod linked_folders {
         chat: ConversationId,
         project: crate::domain::ChannelId,
         folder: String,
-        _dir: tempfile::TempDir,
+        dir: tempfile::TempDir,
     }
 
     type Asking = tokio::task::JoinHandle<Result<String, String>>;
@@ -4015,7 +4015,7 @@ mod linked_folders {
                 chat,
                 project: project.id().clone(),
                 folder: folder.to_str().unwrap().to_owned(),
-                _dir: dir,
+                dir,
             }
         }
 
@@ -4052,6 +4052,70 @@ mod linked_folders {
                 .linked_folders(&who, &self.project, change("list"), paired)
                 .await
         }
+    }
+
+    #[tokio::test]
+    async fn spec_folderlink_003_a_question_nobody_answered_is_noted() {
+        let at = Project::new().await;
+        let (asking, _) = at.waits().await;
+        asking.abort();
+        assert!(asking.await.unwrap_err().is_cancelled());
+        let (asking, _) = at.waits().await;
+        tokio::time::pause();
+        let silent = asking.await.unwrap().unwrap_err();
+        assert!(silent.starts_with("no_answer"));
+        let notes = nessa_data::local::rusqlite::Connection::open(
+            at.dir.path().join("store/grants.sqlite3"),
+        );
+        let notes = notes.unwrap();
+        let mut notes = notes
+            .prepare("SELECT target, allowed, reason FROM directory_decisions ORDER BY sequence")
+            .unwrap();
+        let notes = notes
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<Result<Vec<(String, bool, Option<String>)>, _>>()
+            .unwrap();
+        let note = |allowed, why: Option<&str>| (at.folder.clone(), allowed, why.map(Into::into));
+        let back = Some("taken back before the person answered");
+        let silent = Some("the person didn't answer");
+        let kept = [
+            note(true, None),
+            note(false, back),
+            note(true, None),
+            note(false, silent),
+        ];
+        assert_eq!(notes, kept);
+        tokio::time::resume();
+        at.real.service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn folders_linked_at_once_still_fit_one_list() {
+        let at = Project::new().await;
+        let deep = format!("{}/{}", at.folder, vec!["x".repeat(200); 17].join("/"));
+        let links = (0..24).map(|number| {
+            let path = format!("{deep}/{number}");
+            std::fs::create_dir_all(&path).unwrap();
+            let (service, project) = (at.real.service.clone(), at.project.clone());
+            tokio::spawn(async move {
+                let who = caller("person", "link");
+                let change = change(&format!("link-{number}"));
+                service
+                    .link_folder(&who, &project, path, change, false)
+                    .await
+            })
+        });
+        let links = futures_util::future::join_all(links).await;
+        let is_full = |one: &Result<_, _>| *one == Err(FolderGrantError::TooMany);
+        let links: Vec<_> = links.into_iter().map(Result::unwrap).collect();
+        assert!(links.iter().any(is_full));
+        assert!(links.iter().all(|one| one.is_ok() || is_full(one)));
+        let listed = at.links(false).await.unwrap();
+        assert!(crate::application::fit_one_list(
+            listed.iter().map(|one| &one.path)
+        ));
+        at.real.service.shutdown().await.unwrap();
     }
 
     #[tokio::test]
@@ -4092,7 +4156,7 @@ mod linked_folders {
         assert!(gone.starts_with("cannot_link"));
         let (asking, ask) = at.waits().await;
         assert_eq!(ask.path, at.folder);
-        let more = at.asks("/nowhere/at/all").await.unwrap().unwrap_err();
+        let more = at.asks(&at.folder).await.unwrap().unwrap_err();
         assert!(more.starts_with("ask_waiting"));
 
         let owner = caller("person", "answer");

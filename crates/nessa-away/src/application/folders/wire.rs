@@ -87,6 +87,7 @@ pub(crate) fn heard(call: shapes::FolderCall) -> Result<FolderCall, AwayError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nessa_conversation::application::MAX_FOLDER_WHY_CHARS;
 
     #[test]
     fn every_request_arrives_as_it_was_sent() {
@@ -134,5 +135,17 @@ mod tests {
         });
         short.action = Action::Edit;
         assert!(heard(short).is_err());
+    }
+
+    #[test]
+    fn a_reason_in_any_language_fits_the_wire() {
+        let product: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).unwrap();
+        for shape in ["FolderCall", "SessionFolderAsk"] {
+            let why = &product["$defs"][shape]["properties"]["why"];
+            let longest = MAX_FOLDER_WHY_CHARS as u64;
+            assert_eq!(why["maxLength"].as_u64(), Some(longest));
+            assert_eq!(why["x-utf8MaxBytes"].as_u64(), Some(longest * 4));
+        }
     }
 }

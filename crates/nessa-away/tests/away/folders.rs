@@ -171,6 +171,31 @@ async fn a_stopped_turn_takes_its_call_back() {
 }
 
 #[tokio::test]
+async fn a_change_stopped_after_it_was_fetched_may_have_been_made() {
+    let (_both, calls, _, _) = away().await;
+    let write = || FolderRequest::Write {
+        path: "/notes/a".into(),
+        content: "new".into(),
+        version: None,
+    };
+    let chats = [THREAD.to_owned()];
+    for (request, taken, code) in [
+        (write(), false, "stopped"),
+        (write(), true, "outcome_unknown"),
+        (read(), true, "stopped"),
+    ] {
+        let (asked, stop) = asks_for(&calls, request);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if taken {
+            let fetched = calls.take(&chats, &[], Duration::ZERO).await;
+            assert!(fetched.call.is_some());
+        }
+        stop.send(true).unwrap();
+        assert!(starts_with(&asked.await.unwrap(), code));
+    }
+}
+
+#[tokio::test]
 async fn a_call_is_done_once_when_the_way_breaks() {
     let (both, calls, folders, runs) = away().await;
     let serving = tokio::spawn(runs.clone().keep_serving());
@@ -362,7 +387,8 @@ async fn only_the_person_who_sent_a_chat_fetches_and_answers_for_it() {
     let (asked, _stop) = asks_for(&calls, read());
     tokio::time::sleep(Duration::from_secs(1)).await;
     let other = signed_in("somebody-else");
-    let take = json!({ "requestId": "t", "sessionIds": [THREAD], "workingCallIds": [] });
+    let take =
+        json!({ "requestId": "t", "sessionIds": [THREAD], "workingCallIds": [], "waitSeconds": 0 });
     let owner = signed_in("owner");
     let taken = both.there.asked(&other, "folderCalls.take", take.clone());
     assert_eq!(taken.await.unwrap()["call"], json!(null));
@@ -374,6 +400,66 @@ async fn only_the_person_who_sent_a_chat_fetches_and_answers_for_it() {
     let answered = both.there.asked(&owner, "folderCalls.answer", said);
     assert_eq!(answered.await, Ok(json!({})));
     assert_eq!(asked.await.unwrap(), Ok("mine".into()));
+}
+
+#[tokio::test]
+async fn nobody_fetches_or_answers_for_a_chat_with_no_record_there() {
+    let (both, calls, _, _) = away().await;
+    let owner = signed_in("owner");
+    let (_asked, _stop) = asks_for(&calls, read());
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let chats = [THREAD.to_owned()];
+    let taken = calls.take(&chats, &[], Duration::ZERO).await.call.unwrap();
+    both.there.loses_its_record();
+    let said = json!({ "requestId": "a", "callId": taken.id, "done": true, "said": "x" });
+    let answered = both.there.asked(&owner, "folderCalls.answer", said);
+    assert_eq!(answered.await.unwrap_err().1, "not_allowed");
+    *both.there.side.at_work.lock().unwrap() = true;
+    let take = json!({
+        "requestId": "t", "sessionIds": [THREAD], "workingCallIds": [], "waitSeconds": 0
+    });
+    let taken = both.there.asked(&owner, "folderCalls.take", take);
+    let nothing = json!({ "call": null, "endedCallIds": [], "atWork": false });
+    assert_eq!(taken.await, Ok(nothing));
+}
+
+#[tokio::test]
+async fn many_chats_on_one_box_are_all_heard_in_one_sweep() {
+    let (both, calls, _, runs) = away().await;
+    both.sends_more(1_100);
+    *both.there.side.at_work.lock().unwrap() = true;
+    let serving = tokio::spawn(runs.clone().keep_serving());
+    runs.notice();
+    for _ in 0..4 {
+        tokio::time::sleep(Duration::from_secs(47)).await;
+        let began = tokio::time::Instant::now();
+        let (asked, _stop) = asks_for(&calls, read());
+        assert_eq!(asked.await.unwrap(), Ok("read /notes/a".into()));
+        assert!(tokio::time::Instant::now() - began < Duration::from_secs(30));
+    }
+    serving.abort();
+}
+
+#[tokio::test]
+async fn places_that_do_not_fit_one_answer_are_cut_and_it_says_so() {
+    let (both, _, folders, runs) = away().await;
+    both.sends_more(400);
+    *folders.asks.lock().unwrap() = Some(FolderAsk {
+        id: "one".into(),
+        conversation: THREAD.into(),
+        project: ChannelId::new("ch_abcdefghij").unwrap(),
+        path: format!("/{}", "x".repeat(200)),
+        why: "why".into(),
+    });
+    let area = ChatPlacesArea {
+        moves: both.moves.clone(),
+        folders: runs,
+    };
+    let listed = ask::<SessionPlacesList>(&area, &signed_in("owner"), json!({})).await;
+    let listed = listed.unwrap();
+    assert_eq!(listed["complete"], json!(false));
+    assert!(listed["items"].as_array().unwrap().len() > 50);
+    assert!(listed.to_string().len() < 65_536 - 1024);
 }
 
 #[tokio::test]
