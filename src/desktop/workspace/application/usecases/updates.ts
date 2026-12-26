@@ -18,6 +18,7 @@ import {
 import { paneCount, removePane, singlePane } from "../../../split-panes/model/pane-layout"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { forgotten, remembered, removedAt } from "../../model/retention"
+import { listedNow, type ChatPlace } from "../../model/chat-place"
 import { homeGateway, rooted, rootsOf } from "../../model/project-join"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
 import { parseQualifiedId, qualifyEntityId } from "../../model/gateway-id"
@@ -34,6 +35,9 @@ import {
   paneIds,
   paneShowingSession,
   rehomeDraft,
+  rehomeSession,
+  isHeldSomewhere,
+  isReadable,
   sessionOf,
   shownIds,
   withPanes,
@@ -67,9 +71,7 @@ function removedSince(state: WorkspaceState, session: SessionSummary): boolean {
  * exception (`supersedes`).
  */
 function holdsConversation(state: WorkspaceState, transcript: Transcript): boolean {
-  const session = sessionOf(state, transcript.sessionId)
-  if (session === undefined || !knownToSource(session) || !fromSource(transcript))
-    return false
+  if (!isReadable(state, transcript.sessionId) || !fromSource(transcript)) return false
   const held = entry(state.transcripts, transcript.sessionId)
   if (held) return supersedes(transcript, held)
   const remembered = entry(state.conversationRevisions, transcript.sessionId)
@@ -169,9 +171,11 @@ export function indexLoaded(
     summaryHeard,
     draftsFollowHome(
       refiled({
-        ...state,
+        ...movedWithTheirChats(state, index.listedAs ?? {}),
         sections: index.sections,
         channels: index.channels,
+        chatPlaces: byChat(index.chatPlaces ?? []),
+        listedAs: index.listedAs ?? {},
       }),
     ),
   )
@@ -274,6 +278,37 @@ function refiled(state: WorkspaceState): WorkspaceState {
     if (filed !== session) sessions = { ...sessions, [session.id]: filed }
   }
   return sessions === state.sessions ? state : { ...state, sessions }
+}
+
+function movedWithTheirChats(
+  state: WorkspaceState,
+  listedAs: Readonly<Record<string, string>>,
+): WorkspaceState {
+  return Object.keys(state.sessions).reduce(
+    (current, id) => rehomeSession(current, id, listedNow(listedAs, id)),
+    state,
+  )
+}
+
+function byChat(places: readonly ChatPlace[]): Readonly<Record<string, ChatPlace>> {
+  return Object.fromEntries(places.map((place) => [place.sessionId, place]))
+}
+
+export function chatPlacesHeard(
+  state: WorkspaceState,
+  {
+    places,
+    listedAs,
+  }: {
+    places: readonly ChatPlace[]
+    listedAs: Readonly<Record<string, string>>
+  },
+): WorkspaceState {
+  return {
+    ...movedWithTheirChats(state, listedAs),
+    chatPlaces: byChat(places),
+    listedAs,
+  }
 }
 
 function draftsFollowHome(state: WorkspaceState): WorkspaceState {
@@ -436,8 +471,7 @@ export function transcriptLoaded(
   state: WorkspaceState,
   { transcript }: { transcript: Transcript },
 ): WorkspaceState {
-  if (!sessionOf(state, transcript.sessionId) || !holdsConversation(state, transcript))
-    return state
+  if (!holdsConversation(state, transcript)) return state
   return withTranscript(state, transcript)
 }
 
@@ -454,7 +488,7 @@ export function transcriptFailed(
   // nothing on screen shows the session, changes nothing: shown again, it is
   // read afresh.
   if (
-    !sessionOf(state, sessionId) ||
+    !isHeldSomewhere(state, sessionId) ||
     entry(state.transcripts, sessionId) ||
     !shownIds(state).has(sessionId)
   )
@@ -501,10 +535,7 @@ function sessionsInPanes(state: WorkspaceState): SessionSummary[] {
  * resync (`effects.ts`).
  */
 export function shownSessionIds(state: WorkspaceState): string[] {
-  return [...shownIds(state)].filter((sessionId) => {
-    const session = sessionOf(state, sessionId)
-    return session !== undefined && knownToSource(session)
-  })
+  return [...shownIds(state)].filter((sessionId) => isReadable(state, sessionId))
 }
 
 /**

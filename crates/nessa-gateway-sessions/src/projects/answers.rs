@@ -59,6 +59,7 @@ pub(super) fn made(project: &Channel, at: &ChannelPlace) -> WireChannel {
             gateway: root.gateway().to_owned(),
             project: root.channel().as_str().to_owned(),
             coordinator: root.coordinator().map(ToString::to_string),
+            session: root.chat().map(ToString::to_string),
         }),
     }
 }

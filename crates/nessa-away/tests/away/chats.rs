@@ -14,7 +14,7 @@ use nessa_away::{
         chats::SaveLeaving, Ask, Asker, AwayRecords, ChatCopies, ChatMoves, ChatRecords,
         ChatStands, ChatsHere, Handed, Histories, MoveSettings, Place,
     },
-    domain::{AwayError, ChatCard, ChatRecord, ChatRuns},
+    domain::{AwayError, ChatCard, ChatRecord, ChatRoot, ChatRuns},
     infrastructure::{AwayThreads, FileChatRecords, MovedChats},
 };
 use nessa_away_core::{ChatPlace, Stands, Work};
@@ -121,6 +121,12 @@ impl ChatsHere for Side {
     async fn card(&self, _: &str) -> Result<ChatCard, AwayError> {
         let card = self.cards.lock().unwrap().clone();
         card.ok_or(AwayError::NoSession)
+    }
+    async fn root(&self, _: &str) -> Result<ChatRoot, AwayError> {
+        Ok(ChatRoot {
+            gateway: "the-mac".into(),
+            project: "default".into(),
+        })
     }
     async fn folder(&self, _: &str) -> Result<Option<PathBuf>, AwayError> {
         Ok(self.folder.clone())
@@ -704,7 +710,10 @@ async fn spec_chatmove_002_a_later_trip_goes_on_in_the_same_project() {
     both.goes().await;
     both.comes_back().await;
     let far = &both.world.cloud.far;
-    assert_eq!(far.asked("projects.create").len(), 1);
+    let made = far.asked("projects.create");
+    assert_eq!(made.len(), 1);
+    let root = json!({ "gateway": "the-mac", "project": "default", "session": THREAD });
+    assert_eq!(made[0]["twinOf"], root);
     let gone = AwayError::Refused("copy_not_now".into());
     far.refuses
         .lock()

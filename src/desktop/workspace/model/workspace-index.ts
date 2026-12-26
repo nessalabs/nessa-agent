@@ -10,6 +10,7 @@ import {
   agentChoices,
   type AgentId,
 } from "../../../onboarding/model/onboarding"
+import type { ChatPlace } from "./chat-place"
 import type { AccessMode } from "./access"
 import type { TranscriptQuestion } from "./transcript"
 import {
@@ -80,7 +81,12 @@ export interface Channel {
    * identity and the root's index id there. The window lists its sessions
    * under that root and does not list it.
    */
-  readonly twinOf?: { readonly gateway: string; readonly channel: string }
+  readonly twinOf?: {
+    readonly gateway: string
+    readonly channel: string
+    readonly chat?: string
+  }
+  readonly chatFolders?: readonly string[]
   /** Who owns it, as its gateway says: a person or a team (group). */
   readonly owner?: ChannelOwner
   /**
@@ -250,6 +256,8 @@ export interface WorkspaceIndex {
   readonly sections: readonly Section[]
   readonly channels: readonly Channel[]
   readonly sessions: readonly SessionSummary[]
+  readonly chatPlaces?: readonly ChatPlace[]
+  readonly listedAs?: Readonly<Record<string, string>>
 }
 
 /** What an index said that contradicts the rest of it, by id: left out. */
@@ -295,6 +303,8 @@ export function consistentIndex(index: WorkspaceIndex): {
       sections: [...sections.kept.values()],
       channels: [...channels.kept.values()],
       sessions: [...sessions.kept.values()],
+      chatPlaces: index.chatPlaces,
+      listedAs: index.listedAs,
     },
     contradictions: {
       sections: sections.left,

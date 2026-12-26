@@ -8,6 +8,7 @@
  * show, and what opening it does, is decided here per kind of item.
  */
 import type { ArtifactAsk } from "../../model/artifacts"
+import { listedNow } from "../../model/chat-place"
 import { homeGateway } from "../../model/project-join"
 import { fitted as fittedColumn } from "../../../model/side-column"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
@@ -147,6 +148,10 @@ function openItem(
   return withPanes(opened(state, item), next)
 }
 
+function listedChat(state: WorkspaceState, sessionId: string): PaneItem {
+  return sessionItem(listedNow(state.listedAs, sessionId))
+}
+
 /**
  * Opens a session: shows it in `pane` — the focused pane when none is named
  * — or, shown already, focuses the pane showing it. A session in no pane
@@ -157,7 +162,7 @@ export function openSession(
   state: WorkspaceState,
   { sessionId, pane }: { sessionId: string; pane?: PaneKey },
 ): WorkspaceState {
-  return openItem(state, { item: sessionItem(sessionId), pane })
+  return openItem(state, { item: listedChat(state, sessionId), pane })
 }
 
 /**
@@ -317,7 +322,7 @@ export function openBeside(
   },
 ): WorkspaceState {
   return openItemBeside(state, {
-    item: sessionItem(sessionId),
+    item: listedChat(state, sessionId),
     target,
     side,
     room,
@@ -356,7 +361,7 @@ export function dropSession(
     room,
   }: { sessionId: string; target: PaneKey; zone: Zone; room: PaneRoom | undefined },
 ): WorkspaceState {
-  return dropItem(state, { item: sessionItem(sessionId), target, zone, room })
+  return dropItem(state, { item: listedChat(state, sessionId), target, zone, room })
 }
 
 export function dropPage(

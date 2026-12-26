@@ -7,13 +7,14 @@ import {
   pickPlace,
   placeOf,
   retryPlace,
-} from "../../adapters/store/commands"
+} from "../../adapters/store/place-commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel, selectGateway } from "../../adapters/store/selectors"
 import { cloudProvider } from "../../../clouds/model/clouds"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import {
   settledPlace,
+  shortStepWords,
   shownPlace,
   type Place,
   placeFailureWords,
@@ -26,13 +27,6 @@ const stepText = {
   box: "Setting up your cloud box…",
   reach: "Starting your cloud box…",
   twin: "Getting the project ready there…",
-} as const
-
-const shortStep = {
-  signIn: "Waiting for sign-in…",
-  box: "Setting up…",
-  reach: "Starting…",
-  twin: "Getting the project ready…",
 } as const
 
 function folderNameAt(folder: string): number {
@@ -100,7 +94,7 @@ export function WhereItRuns({ channelId }: { channelId: string }) {
         : failed
   const doing =
     switching.phase === "moving"
-      ? shortStep[switching.step]
+      ? shortStepWords[switching.step]
       : switching.phase === "committing"
         ? "Switching…"
         : null

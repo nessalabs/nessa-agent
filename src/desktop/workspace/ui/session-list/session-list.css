@@ -225,6 +225,11 @@
   align-self: center;
 }
 
+.workspace-session [data-cloud-sign] {
+  margin-inline-end: 6px;
+  color: var(--desktop-muted);
+}
+
 .workspace-session time {
   color: var(--desktop-faint);
   font-size: var(--desktop-text-caption);

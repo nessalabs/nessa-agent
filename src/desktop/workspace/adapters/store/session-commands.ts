@@ -13,6 +13,7 @@ import {
   retryModelRefresh,
   selectionForMessage,
   modelUnsettled,
+  transcriptNow,
 } from "./model-commands"
 import {
   atWork,
@@ -21,6 +22,7 @@ import {
   type TurnMessage,
   type QuestionChoice,
 } from "../../model/transcript"
+import { listedNow } from "../../model/chat-place"
 import { differentFlight } from "../../application/question-flights"
 import {
   failureReason,
@@ -66,6 +68,7 @@ import {
   draftOf,
   entry,
   holdsOutboxEntry,
+  isChatMoving,
   modelForNextTurn,
   viewSelection,
   onScreen,
@@ -111,6 +114,7 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
 
 export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
   const model = modelForNextTurn(state, sessionId)
+  if (isChatMoving(state, sessionId)) return true
   if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
     return true
   const session = sessionOf(state, sessionId)
@@ -129,15 +133,17 @@ export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
  * often it is sent. A refusal marks the message as not sent, with the reason.
  */
 function deliver(
-  sessionId: string,
+  givenId: string,
   message: TurnMessage,
   model: ModelRef,
   initiator: Initiator,
 ): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { workspace, newId }) => {
-    const asked = sessionOf(getState().workspace, sessionId)
-    if (asked && !knownToSource(asked)) await dispatch(chatProfilesSettled(sessionId))
+    const listed = () => listedNow(getState().workspace.listedAs, givenId)
+    const asked = sessionOf(getState().workspace, listed())
+    if (asked && !knownToSource(asked)) await dispatch(chatProfilesSettled(listed()))
     const state = getState().workspace
+    const sessionId = listed()
     const session = sessionOf(state, sessionId)
     const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
     if (!session || !holdsOutboxEntry(state, sessionId, message)) return "not-asked"
@@ -329,7 +335,7 @@ export function refuseStaleAnswer(
  * message stays, to be sent again or let go.
  */
 export function sendMessage({
-  sessionId,
+  sessionId: givenId,
   text,
   initiator,
   messageId,
@@ -357,6 +363,7 @@ export function sendMessage({
   | { initiator: "person"; selection: ComposerSelection; text?: never; spoken?: never }
 )): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { now, newId }) => {
+    let sessionId = givenId
     const quoted = selection?.quoteIds
       ? (entry(getState().workspace.composerQuotes, sessionId) ?? [])
       : []
@@ -368,11 +375,9 @@ export function sendMessage({
     const before = getState().workspace
     if (entry(before.modelChoices, sessionId)?.state === "refresh-required") {
       const pick = entry(before.stagedModels, sessionId)
-      if (
-        !(await dispatch(retryModelRefresh(sessionId))) ||
-        entry(getState().workspace.stagedModels, sessionId) !== pick
-      )
-        return "not-asked"
+      if (!(await dispatch(retryModelRefresh(sessionId)))) return "not-asked"
+      sessionId = listedNow(getState().workspace.listedAs, givenId)
+      if (entry(getState().workspace.stagedModels, sessionId) !== pick) return "not-asked"
     }
     const state = getState().workspace
     const model = modelForNextTurn(state, sessionId)
@@ -416,11 +421,12 @@ export function sendMessage({
 }
 
 export function sendOrKeep(sessionId: string, text: string): WorkspaceCommand {
-  return (dispatch) =>
+  return (dispatch, getState) =>
     void dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
       (outcome) => {
+        const listed = listedNow(getState().workspace.listedAs, sessionId)
         if (outcome === "not-asked" || outcome === "too-long")
-          dispatch(workspaceActions.setComposerText({ sessionId, text }))
+          dispatch(workspaceActions.setComposerText({ sessionId: listed, text }))
       },
     )
 }
@@ -654,6 +660,7 @@ export function sendWaitingMessage(sessionId: string): WorkspaceCommand {
     )
       return
     if (
+      isChatMoving(state, sessionId) ||
       turnBusy(state, sessionId) ||
       modelChanging(state, sessionId) ||
       entry(state.accessChoices, sessionId)?.state === "changing"
@@ -675,12 +682,14 @@ export function sendWaitingMessage(sessionId: string): WorkspaceCommand {
 }
 
 function deliverOnStagedModel(
-  sessionId: string,
+  givenId: string,
   message: TurnMessage,
   model: ModelRef,
   initiator: Initiator,
 ): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState) => {
+    const listed = () => listedNow(getState().workspace.listedAs, givenId)
+    let sessionId = listed()
     if (
       entry(getState().workspace.modelChoices, sessionId)?.state === "refresh-required" &&
       !(await dispatch(retryModelRefresh(sessionId, message)))
@@ -691,6 +700,7 @@ function deliverOnStagedModel(
       )
       return "unknown"
     }
+    sessionId = listed()
     const state = getState().workspace
     if (!holdsOutboxEntry(state, sessionId, message)) return "not-asked"
     if (dispatch(refuseStaleAnswer(sessionId, message))) return "stale"
@@ -715,6 +725,7 @@ function deliverOnStagedModel(
       return "waiting"
     }
     const staged = await dispatch(applyStagedModel(sessionId, message, model, initiator))
+    sessionId = listed()
     const held = entry(getState().workspace.outbox, sessionId)?.find(
       (row) =>
         row.id === message.id &&
@@ -758,7 +769,7 @@ function deliverOnStagedModel(
  * that did take it the first time takes it once.
  */
 export function resendMessage({
-  sessionId,
+  sessionId: givenId,
   messageId,
   initiator,
 }: {
@@ -767,11 +778,14 @@ export function resendMessage({
   initiator: Initiator
 }): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { workspace }) => {
+    const listed = () => listedNow(getState().workspace.listedAs, givenId)
+    let sessionId = listed()
     const state = getState().workspace
     const refused = entry(state.outbox, sessionId)?.find(
       (message) => message.id === messageId,
     )
-    if (refused?.delivery?.state !== "failed") return "not-asked"
+    if (refused?.delivery?.state !== "failed" || isChatMoving(state, sessionId))
+      return "not-asked"
     if (refused.delivery.answerUnconfirmed) return "unknown"
     if (
       refused.delivery.reason === "not-waiting" ||
@@ -785,20 +799,24 @@ export function resendMessage({
       return "not-asked"
     if (entry(state.modelChoices, sessionId)?.state === "refresh-required") {
       if (!(await dispatch(retryModelRefresh(sessionId, refused)))) return "unknown"
+      sessionId = listed()
       if (
         !holdsOutboxEntry(getState().workspace, sessionId, refused) ||
-        modelChanging(getState().workspace, sessionId)
+        modelChanging(getState().workspace, sessionId) ||
+        isChatMoving(getState().workspace, sessionId)
       )
         return "not-asked"
     } else if (refused.delivery.diagnostic?.code === "selection_changed") {
       try {
-        const transcript = await workspace.transcript(sessionId, "fresh")
+        const transcript = await transcriptNow(workspace, listed)
+        sessionId = listed()
         if (!holdsOutboxEntry(getState().workspace, sessionId, refused))
           return "not-asked"
         if (teamChat(getState().workspace, sessionId)) {
           dispatch(workspaceActions.transcriptLoaded({ transcript }))
           const refreshed = await dispatch(readChatProfiles(sessionId, true))
           if (!refreshed) return "unknown"
+          sessionId = listed()
           if (!profileTurnNow(getState().workspace, sessionId)) return "not-asked"
         } else dispatch(acceptSelection(sessionId, transcript))
       } catch (error) {
@@ -807,7 +825,8 @@ export function resendMessage({
       const current = getState().workspace
       if (
         !holdsOutboxEntry(current, sessionId, refused) ||
-        modelChanging(current, sessionId)
+        modelChanging(current, sessionId) ||
+        isChatMoving(current, sessionId)
       )
         return "not-asked"
     }

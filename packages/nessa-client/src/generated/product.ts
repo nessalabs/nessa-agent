@@ -7707,6 +7707,8 @@ export interface ProjectTwinOf {
   project: string
   /** The root's coordinatorSessionId, which the twin takes as its own: a project's coordinator chat is one session id on every place. Omitted, the twin has a coordinator id of its own. */
   coordinator?: string
+  /** The one session this project was made for, when the root's session moved here with a folder of its own. New sessions of the root don't start in it. Omitted, the project is the root's twin. */
+  session?: string
 }
 /** Make a project (projects.create). Repeating the same requestId with the same project answers the project it made; with another, request_reused. The folder is the one path a request may name, and only here: a session names its project, never a folder. */
 export interface ProjectsCreateParams {

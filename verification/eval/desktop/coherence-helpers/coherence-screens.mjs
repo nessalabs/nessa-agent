@@ -176,6 +176,64 @@ async function openGithubIssue(page) {
     .waitFor()
 }
 
+const chatPlaceSources = [
+  "src/desktop/workspace/ui/chrome/chat-place.",
+  "src/desktop/workspace/ui/chrome/cloud-sign.",
+  "src/desktop/workspace/ui/chrome/chat-context.",
+  "src/desktop/workspace/adapters/in-memory/sample-chat-places.",
+]
+
+const chatPlace = (name, scene, then = async () => {}) => ({
+  name: `chat-place-${name}`,
+  page: `/desktop.html?chat-place=${scene}`,
+  ready: css.workspace,
+  size: { width: 1280, height: 860 },
+  open: async (page) => {
+    await page
+      .locator(".workspace-session", { hasText: "Split panes for the chat" })
+      .first()
+      .click()
+    await page.locator("[data-chat-context-button]").first().click()
+    await page.locator("[data-chat-place]").waitFor()
+    await then(page)
+    await page.waitForTimeout(300)
+  },
+  sources: chatPlaceSources,
+})
+
+const openPlaces = (page) => page.locator("[data-chat-place-open]").click()
+
+const chatPlaceScreens = [
+  chatPlace("home-open", "home", openPlaces),
+  chatPlace("going", "going"),
+  chatPlace("there-open", "there", openPlaces),
+  chatPlace("returning-open", "returning", openPlaces),
+  chatPlace("failed", "home", async (page) => {
+    await openPlaces(page)
+    await page.locator('[data-chat-place-choice="cloud"]').click()
+    await page.getByRole("button", { name: "Try again" }).waitFor()
+  }),
+  {
+    name: "chat-place-recents",
+    page: "/desktop.html?chat-place=loose",
+    ready: css.workspace,
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page.locator(".issues-side-new").first().click()
+      await page.getByRole("button", { name: "Chats", exact: true }).click()
+      await page.getByText("Split panes for the chat workspace").first().click()
+      await page.getByRole("button", { name: "Open as a tab" }).first().click()
+      await page.locator(".issues-side [data-cloud-sign]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/general-tabs.tsx",
+      "src/desktop/issues/ui/issues-sidebar.",
+      "src/desktop/workspace/ui/chrome/cloud-sign.",
+    ],
+  },
+]
+
 const sharedProjectSources = [
   "shares-preview.html",
   `${SHARES}fixture/preview.tsx`,
@@ -774,6 +832,7 @@ export const screens = [
       "src/desktop/issues/ui/general-tabs.tsx",
     ],
   },
+  ...chatPlaceScreens,
   {
     name: "chat-image-tile",
     page: "/desktop.html",

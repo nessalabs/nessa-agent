@@ -14,6 +14,7 @@ export interface Joined {
   readonly sessions: readonly SessionSummary[]
   /** Each twin's index id, to its root's: for sessions that arrive later. */
   readonly roots: ReadonlyMap<string, string>
+  readonly copies: ReadonlySet<string>
 }
 
 /**
@@ -32,12 +33,26 @@ export function joinProjects(
 ): Joined {
   const roots = new Map<string, string>()
   const twinsOf = new Map<string, Channel[]>()
+  const foldersOf = new Map<string, string[]>()
+  const chatIn = new Map<string, string>()
   const kept: Channel[] = []
   const rootIds = new Set(
     channels.filter((channel) => channel.gatewayId === LOCAL_GATEWAY_ID).map((c) => c.id),
   )
   for (const channel of channels) {
     const twinOf = channel.twinOf
+    const isOurs =
+      twinOf?.gateway === context.localIdentity || context.localIdentity === undefined
+    if (twinOf?.chat !== undefined && channel.gatewayId !== LOCAL_GATEWAY_ID && isOurs) {
+      chatIn.set(channel.id, twinOf.chat)
+      if (!rootIds.has(twinOf.channel)) continue
+      roots.set(channel.id, twinOf.channel)
+      foldersOf.set(twinOf.channel, [
+        ...(foldersOf.get(twinOf.channel) ?? []),
+        channel.id,
+      ])
+      continue
+    }
     if (
       twinOf &&
       channel.gatewayId !== LOCAL_GATEWAY_ID &&
@@ -52,7 +67,9 @@ export function joinProjects(
     kept.push(channel)
   }
   const begun = new Set(sessions.map((session) => session.id))
-  const joined = kept.map((channel) => {
+  const joined = kept.map((each) => {
+    const chatFolders = foldersOf.get(each.id)
+    const channel = chatFolders ? { ...each, chatFolders } : each
     if (channel.gatewayId !== LOCAL_GATEWAY_ID || !channel.place) return channel
     const on: Record<string, string> = { [LOCAL_GATEWAY_ID]: channel.id }
     for (const twin of channel.place.twins) {
@@ -79,6 +96,13 @@ export function joinProjects(
     channels: joined,
     sessions: sessions.map((session) => rooted(session, roots)),
     roots,
+    copies: new Set(
+      sessions
+        .filter(
+          ({ id, channelId }) => chatIn.get(channelId) === parseQualifiedId(id).rawId,
+        )
+        .map((session) => session.id),
+    ),
   }
 }
 
@@ -117,7 +141,10 @@ export function rootsOf(channels: readonly Channel[]): ReadonlyMap<string, strin
   if (held) return held
   const roots = new Map<string, string>()
   for (const channel of channels)
-    for (const id of Object.values(channel.places?.on ?? {}))
+    for (const id of [
+      ...Object.values(channel.places?.on ?? {}),
+      ...(channel.chatFolders ?? []),
+    ])
       if (id !== channel.id) roots.set(id, channel.id)
   rootsByChannels.set(channels, roots)
   return roots

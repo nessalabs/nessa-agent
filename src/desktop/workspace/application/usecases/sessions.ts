@@ -17,6 +17,7 @@ import {
 import type { Initiator } from "../ports"
 import type { WorkspaceFailureReason } from "../../model/failure"
 import { knownToSource } from "../../model/revision"
+import { listedNow } from "../../model/chat-place"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { sameModel, type ModelRef } from "../../model/workspace-index"
 import { startSession } from "../../model/session-lifecycle"
@@ -154,10 +155,11 @@ export function messageSent(
 /** Changes one message in a session's outbox; the same state when nothing changes. */
 function withSent(
   state: WorkspaceState,
-  sessionId: string,
+  givenId: string,
   messageId: string,
   change: (message: TurnMessage) => TurnMessage | null,
 ): WorkspaceState {
+  const sessionId = listedNow(state.listedAs, givenId)
   const sent = entry(state.outbox, sessionId)
   const index = sent?.findIndex((message) => message.id === messageId) ?? -1
   if (!sent || index < 0) return state
@@ -287,7 +289,7 @@ export function messageDelivered(
 export function sendFailed(
   state: WorkspaceState,
   {
-    sessionId,
+    sessionId: givenId,
     messageId,
     reason,
     diagnostic,
@@ -302,6 +304,7 @@ export function sendFailed(
     failureAt?: "selection" | "refresh" | "answer-unconfirmed"
   },
 ): WorkspaceState {
+  const sessionId = listedNow(state.listedAs, givenId)
   const delivery = {
     state: "failed" as const,
     reason,

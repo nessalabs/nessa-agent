@@ -22,7 +22,7 @@ import {
   type PlaceFailure,
   type PlaceSwitch,
 } from "../../model/project-place"
-import { cloudBoxRefusalWords } from "../../model/cloud-box"
+import { takeCloudStep } from "./cloud-steps"
 import { loadWorkspace, type WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -109,12 +109,6 @@ const refused = (error: unknown): PlaceFailure | undefined =>
         : undefined
     : undefined
 
-const notConnected = {
-  failed: "signIn",
-  locked: "locked",
-  "not-connected": "notConnected",
-} as const satisfies Record<string, PlaceFailure>
-
 /** Runs one step of a switch and hands its answer back to the reducer. */
 function runStep(
   channelId: string,
@@ -161,52 +155,17 @@ function runStep(
       )
       return
     }
-    let asked = effect.cloud
-    try {
-      if (!cloudPlaces) throw new ChannelCreationError("unavailable")
-      if (step === "signIn") {
-        const cloud = await cloudPlaces.chosen()
-        asked = cloud
-        const wanted = () => {
-          const now = getState().workspace.places[channelId]
-          return now?.phase === "moving" && now.v === v
-        }
-        if (!wanted()) return
-        const answer = await cloudPlaces.connect(cloud, wanted)
-        dispatch(
-          placeEvent(
-            channelId,
-            answer === "connected"
-              ? { kind: "done", v, step, cloud }
-              : { kind: "failed", v, step, cloud, cause: notConnected[answer] },
-          ),
-        )
-        return
-      }
-      if (!effect.cloud) throw new ChannelCreationError("unavailable")
-      const box = await cloudPlaces.box(effect.cloud)
-      if (step === "reach") await cloudPlaces.reach(box.gatewayId)
-      else if (step === "twin") await twinOn(box.gatewayId)
-      dispatch(placeEvent(channelId, { kind: "done", v, step }))
-    } catch (error) {
-      console.error(`Switching where a project runs failed at ${step}`, error)
-      const cause: PlaceFailure =
-        step === "box"
-          ? "box"
-          : step === "reach"
-            ? "unreachable"
-            : step === "twin"
-              ? error instanceof ChannelCreationError &&
-                error.reason === "folder-too-large"
-                ? "tooLarge"
-                : "twin"
-              : "cloud"
-      const said =
-        step === "box" || step === "reach" ? cloudBoxRefusalWords(error) : undefined
-      dispatch(
-        placeEvent(channelId, { kind: "failed", v, step, cause, cloud: asked, said }),
-      )
+    const wanted = () => {
+      const now = getState().workspace.places[channelId]
+      return now?.phase === "moving" && now.v === v
     }
+    const answer = await takeCloudStep({
+      effect: { ...effect, step },
+      cloudPlaces,
+      wanted,
+      twin: twinOn,
+    })
+    if (answer) dispatch(placeEvent(channelId, answer))
 
     async function twinOn(gatewayId: string): Promise<string> {
       const root = channelOf(getState().workspace, channelId)
