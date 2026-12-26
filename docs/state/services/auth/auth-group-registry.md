@@ -3,6 +3,7 @@ id: auth-group-registry
 title: Change an organization's groups
 kind: statechart
 status: implemented
+sourceRevision: "d50940454e47c6333ee0946f18a7b71dbcc8c8fb"
 parent: auth
 summary: Groups nest under one root group per organization. A change is checked
   against the whole registry before it is saved, a group that owns work is never
@@ -79,7 +80,7 @@ stateDiagram-v2
 
 | Step | What happens |
 | --- | --- |
-| `groups.list`, `groups.listMembers` | An org admin (Cedar `organization.manage`) reads the live groups, root first, and one group's direct members at one revision. |
+| `groups.list`, `groups.listMembers` | An org admin (Cedar `organization.manage`) reads the live groups, root first, and one group's direct members at one revision. Each member carries their role in the organization, which is the same in every group. |
 | `groups.create`, `groups.rename`, `groups.move` | Saved when the revision is current and every group still reaches the root within 8 groups, with no cycle and a live parent. |
 | `groups.delete` | Refused for the root, while the group has child groups, and while any store says it owns work (`GroupResources`, asked under the write fence). Its members leave it and its id is never reused. |
 | `groups.addMember`, `groups.removeMember` | An org admin (Cedar `organization.manage`) puts any active membership in a group, their own included, or takes it out. An admin owns the organization's groups, so joining a team is an admin change like any other: a lone admin can put themselves in a team to give it work. |
@@ -102,4 +103,4 @@ stateDiagram-v2
 - The tree rules: `crates/nessa-auth/src/domain/group_tests.rs` applies every sequence of up to three changes over a small tree and checks the whole tree and the closure after each.
 - Cedar: `group.changeMember` allows another person's membership and denies the admin's own or a change asked without the facts (`cedar/evaluator_tests.rs`).
 - The registry: `registry/groups_tests.rs` (revision conflict, reopen, the people a membership change is about through the window, owned and parent deletes, closure, the write fence, schema conversion, before and after kept in each transition, a stored cycle or history that does not add up refused on open).
-- The wire: `crates/nessa-gateway/tests/product/groups.rs`, `crates/nessa-gateway-people/tests/groups.rs` and the evaluation stories GROUP-001 to 009.
+- The wire: `crates/nessa-gateway/tests/product/groups.rs`, `crates/nessa-gateway-people/tests/groups.rs` and the evaluation stories GROUP-001 to 011.

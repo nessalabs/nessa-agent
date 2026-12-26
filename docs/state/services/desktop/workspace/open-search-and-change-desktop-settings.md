@@ -3,7 +3,7 @@ id: "desktop-workspace-open-search-and-change-desktop-settings"
 title: "open, search, and change desktop settings"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "49557bb2db0b5b7bb397b4b0dc1bed08d9519fbf"
+sourceRevision: "d50940454e47c6333ee0946f18a7b71dbcc8c8fb"
 summary: "Settings opens inside the desktop."
 parent: "desktop-workspace"
 sources:
@@ -141,7 +141,9 @@ gateway (`source.connected()`), and its Voice row in Accounts is shown only when
 
 On **This Mac** (where `organization.getMembershipSource` reports an unmanaged local gateway),
 the person is alone: `placeOf` puts People and Usage & limits in General and lists
-neither Teams nor Enterprise, so the Teams tab is gone. People shows the person and
+none of Teams, Organization and Enterprise, so the third tab is gone. In an organization
+that tab carries the organization's name: `organizationName` reads it from the active
+workspace, and `scopeLabel` says "Organization" when there is none. People shows the person and
 **Join an organization**, which dispatches `nessa:join-organization` to open
 the window's Join Organization dialog. While the first-launch workspace cover
 (`workspace-first-launch`) is shown, Settings stays closed and the underlying

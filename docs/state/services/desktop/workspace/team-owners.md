@@ -3,8 +3,9 @@ id: desktop-workspace-team-owners
 title: Give a project to a team, and manage teams
 kind: statechart
 status: implemented
+sourceRevision: "d50940454e47c6333ee0946f18a7b71dbcc8c8fb"
 parent: desktop-workspace
-summary: Settings › Teams, the New project owner question and a project's Access
+summary: Settings › Teams and Organization, the New project owner question and a project's Access
   read what the gateway answers (groups.list, owners.list, owners.listPeople) and
   send changes naming what they read. The gateway alone decides who may own what
   and which team change is saved; the window shows its refusal and reads again.
@@ -19,6 +20,7 @@ sources:
   - src/desktop/teams/ui/move-owner-dialog.tsx
   - src/desktop/settings/adapters/teams-gateway.ts
   - src/desktop/settings/ui/teams-tab.tsx
+  - src/desktop/settings/ui/organization-tab.tsx
   - src/desktop/teams/ui/project-access.tsx
   - src/desktop/workspace/ui/channel-creation/new-channel.tsx
 diagramLinks: {}
@@ -44,12 +46,15 @@ modelCheck:
 ---
 # Give a project to a team, and manage teams
 
-Teams show only in Advanced mode. Three places use them:
+Teams show only in Advanced mode. Four places use them:
 
 - **Settings › Teams** lists the organization's teams (`groups.list`, admins
   only) and opens one team's page: its people (`groups.listMembers`), the teams
   inside it, and the projects it owns. Its ⋯ menu renames it, moves it into
-  another team, or deletes it.
+  another team or to the top level, or deletes it. The root group is not a team,
+  so the list leaves it out.
+- **Settings › Organization** shows what the root group holds for everyone: the
+  model keys, the profiles and the projects it owns.
 - **New project** asks "Who should own it?" after the name, when the person
   reaches at least one team. The answers are `owners.list`: you, then each
   team you reach, deepest first.
@@ -63,6 +68,7 @@ Teams show only in Advanced mode. Three places use them:
 | --- | --- | --- |
 | Which teams exist, their names and places | the group registry | shows `groups.list` at its revision |
 | Who is in a team, Everyone included | the group registry: the root lists every person in the organization, the same people who reach it | shows `groups.listMembers`, never counts it itself |
+| Who is an admin | the membership's role in the auth registry | shows the `role` of `groups.listMembers`, never works it out |
 | Who the person may give work to | the registry's closure, the same read the access policy makes | shows `owners.list`, never filters it |
 | Who may see who reaches an owner | Cedar's `owner.list`, the rule that lets them list that owner's work | shows `owners.listPeople`, or its refusal |
 | Whether a give, delete or move is allowed | the gateway (`projects.create`, `owners.set`, `groups.*`) | shows the refusal's reason |

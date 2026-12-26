@@ -3,13 +3,14 @@ id: desktop-workspace-team-members
 title: Add people to a team, and remove them
 kind: statechart
 status: implemented
+sourceRevision: "d50940454e47c6333ee0946f18a7b71dbcc8c8fb"
 parent: desktop-workspace
 summary: A team's page in Settings › Teams adds the people picked in Add people…
   one groups.addMember at a time, each naming the revision the last answer left,
   and stops at the first refusal. Remove sends one groups.removeMember. A person
   already in, or already out, counts as done. After every change, saved or
-  refused, the page reads its people again. The top team holds everyone, so the
-  gateway refuses membership changes there and the page offers none.
+  refused, the page reads its people again. The root group holds everyone, so the
+  gateway refuses membership changes there, and it has no team page.
 sources:
   - docs/state/tla/services/desktop/workspace/TeamMembers.tla
   - crates/nessa-auth/src/domain/group.rs
@@ -43,9 +44,9 @@ modelCheck:
 A team's page lists its people. **Add people…** opens a sheet of the
 organization's people who are not in the team (the top team's people, which
 are everyone, less the ones shown), where several can be picked. **Remove**
-on a row takes that person out. The top team has neither: everyone in the
-organization is in it, and the gateway refuses `group_root_fixed` for a
-membership change there.
+on a row takes that person out. The root group has no such page: everyone in the
+organization is in it, People lists them, and the gateway refuses
+`group_root_fixed` for a membership change there.
 
 ## One owner for each fact
 

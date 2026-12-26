@@ -3,7 +3,7 @@ id: desktop-workspace-team-chat-profile
 title: Send in a team chat on a profile
 kind: statechart
 status: implemented
-sourceRevision: "384b39d3f150885a11c706909b1126f50418dced"
+sourceRevision: "d50940454e47c6333ee0946f18a7b71dbcc8c8fb"
 parent: desktop-workspace
 summary: A team chat runs only on a profile its team may use. The composer shows
   the profile the next message goes with (the person's pick, else the one the
@@ -69,7 +69,7 @@ team chat shows a profile in the place of the model.
 | Whether a turn may start | the gateway, at turn start | shows the refusal by opening the picker |
 | The profile the next message goes with | the person's pick, held in the window until a bind of it is taken or a read no longer lists it; Send always binds it | shows it |
 | The team's default | none is stored: the only usable profile, when there is exactly one | preselects it |
-| A team's profiles themselves | the gateway's profile registry, changed at the revision Settings › Teams last read (`agentProfiles.save`, `agentProfiles.delete`) | Settings › Teams lists the team's own on its page; a refused change keeps the sheet open with the gateway's reason and reads again |
+| A team's profiles themselves | the gateway's profile registry, changed at the revision Settings › Teams last read (`agentProfiles.save`, `agentProfiles.delete`) | Settings › Teams lists the team's own on its page, and Settings › Organization everyone's; a refused change keeps the sheet open with the gateway's reason and reads again |
 
 ## The composer
 
