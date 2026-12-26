@@ -1,8 +1,6 @@
-/** How a profile gets its keys. */
 export type AwsProfileKind =
   "console" | "keys" | "singleSignOn" | "assumedRole" | "process" | "other"
 
-/** One AWS profile found on this computer. */
 export interface AwsProfile {
   readonly name: string
   readonly region?: string
@@ -21,11 +19,9 @@ export interface AwsSignInAccount {
   readonly name: string
 }
 
-/** Where a browser sign-in stands. */
 export type AwsSignInStep =
   "opening" | "waiting" | "finishing" | "account" | "role" | "done" | "failed"
 
-/** Why a sign-in ended without a profile. */
 export type AwsSignInCause =
   | "cancelled"
   | "expired"
@@ -36,7 +32,6 @@ export type AwsSignInCause =
   | "noAccess"
   | "notSaved"
 
-/** Signing in to AWS with the browser, as far as the page reads it. */
 export interface AwsSignInView {
   readonly attempt: number
   readonly step: AwsSignInStep

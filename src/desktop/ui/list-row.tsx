@@ -50,7 +50,6 @@ export function ListRow({
   selected?: boolean
   /** Holds something not yet seen: the title takes the unread weight. */
   unread?: boolean
-  /** For a `button`: it cannot be pressed now, and dims unless it is `aria-busy`. */
   disabled?: boolean
   /** Anything the row lays over itself, such as the switcher's keys. */
   children?: ReactNode
