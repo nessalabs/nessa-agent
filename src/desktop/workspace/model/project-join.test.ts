@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "./gateway-id"
-import { channelOnGateway, homeGateway, joinProjects, rooted } from "./project-join"
+import {
+  channelOnGateway,
+  homeGateway,
+  joinProjects,
+  rooted,
+  rootsOf,
+} from "./project-join"
 import type { Channel, SessionSummary } from "./workspace-index"
 
 const BOX = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40"
@@ -136,5 +142,53 @@ describe("the project's coordinator chat follows the home until it begins", () =
         [session(onBox, twinId, BOX_GW), session(COORD, "proj", "local")],
       ),
     ).toBe(COORD)
+  })
+})
+
+describe("CHATMOVE-009: the folder a box keeps for one chat", () => {
+  const chatFolder = channel({
+    id: qualifyEntityId(BOX_GW, "ch_chat"),
+    gatewayId: BOX_GW,
+    twinOf: { gateway: "mac-identity", channel: "proj", chat: "a" },
+  })
+  const copyId = qualifyEntityId(BOX_GW, "a")
+
+  it("is no project of its own, and never where new chats start", () => {
+    const joined = joinProjects(
+      [root(null, []), chatFolder],
+      [
+        session("a", "proj", "local"),
+        session(copyId, chatFolder.id, BOX_GW),
+        session(qualifyEntityId(BOX_GW, "b"), chatFolder.id, BOX_GW),
+      ],
+      context,
+    )
+    expect(joined.channels.map((each) => each.id)).toEqual(["proj"])
+    expect(joined.channels[0]?.places?.on).toEqual({ local: "proj" })
+    expect(joined.sessions.map((each) => each.channelId)).toEqual([
+      "proj",
+      "proj",
+      "proj",
+    ])
+    expect([...joined.copies]).toEqual([copyId])
+    expect(rootsOf(joined.channels).get(chatFolder.id)).toBe("proj")
+  })
+
+  it("is no project either when its own project is gone or this computer isn't known yet", () => {
+    const twinOf = { gateway: "mac-identity", channel: "deleted", chat: "a" }
+    const gone = { ...chatFolder, twinOf }
+    expect(joinProjects([gone], [], context).channels).toEqual([])
+    const unknown = { ...context, localIdentity: undefined }
+    expect(joinProjects([chatFolder], [], unknown).channels).toEqual([])
+  })
+
+  it("is a project like any other on another computer", () => {
+    const other = { ...context, localIdentity: "another-mac" }
+    expect(joinProjects([chatFolder], [], other).channels).toHaveLength(1)
+  })
+
+  it("leaves the project's own copy on that box as it was", () => {
+    const joined = joinProjects([root(BOX), twin, chatFolder], [], context)
+    expect(joined.channels[0]?.places?.on).toEqual({ local: "proj", [BOX_GW]: twinId })
   })
 })

@@ -7,12 +7,18 @@ import { SavePublishedFile } from "../../../../conversation"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import { openView, toggleChatContextSection } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectChatContextFolded, selectTranscript } from "../../adapters/store/selectors"
+import {
+  selectChatContextFolded,
+  selectMovesAway,
+  selectRunsInTheCloud,
+  selectTranscript,
+} from "../../adapters/store/selectors"
 import type { Transcript } from "../../model/transcript"
 import { useNativePlugins } from "../../../widgets"
 import { useAccessoryOpen } from "../../adapters/store/widget-hosts"
 import { toDecide } from "../../model/decisions"
 import { useDecisions } from "./decisions-source"
+import { ChatPlaceRow } from "./chat-place"
 import { ChangesSection } from "./changes-section"
 import "./chat-context.css"
 
@@ -28,7 +34,7 @@ export function ChatContext({ sessionId }: { sessionId: string }) {
   return (
     <section className="chat-context" aria-label="Chat details" data-chat-context>
       <Section id="environment" label="Environment" shut={shut} onToggle={toggle}>
-        <Environment transcript={transcript} />
+        <Environment sessionId={sessionId} transcript={transcript} />
       </Section>
       <ChangesSection sessionId={sessionId} />
       <Section id="context" label="Context" shut={shut} onToggle={toggle}>
@@ -237,20 +243,33 @@ function PluginRows({ sessionId }: { sessionId: string }) {
 }
 
 /** Where the agent runs, and the folder it works in there. */
-function Environment({ transcript }: { transcript: Transcript | undefined }) {
+function Environment({
+  sessionId,
+  transcript,
+}: {
+  sessionId: string
+  transcript: Transcript | undefined
+}) {
+  const moves = useWorkspaceSelector((state) => selectMovesAway(state, sessionId))
+  const isCopy = useWorkspaceSelector((state) => selectRunsInTheCloud(state, sessionId))
   const lease = transcript?.lease
   const place =
     lease && lease.state !== "unreadable" ? conversationLeasePlace(lease) : undefined
   const workspace = transcript?.runtime?.workspace
-  if (!place && !workspace) return <p className="chat-context-none">Not started yet</p>
+  if (!moves && !place && !workspace)
+    return <p className="chat-context-none">Not started yet</p>
   return (
     <>
-      {place ? <Row icon="device" label={place} /> : null}
+      {moves ? (
+        <ChatPlaceRow sessionId={sessionId} folder={workspace} />
+      ) : place ? (
+        <Row icon="device" label={place} />
+      ) : null}
       {workspace ? (
         <Row
           icon="folder"
           label={folderName(workspace)}
-          trail={workspace}
+          trail={moves && isCopy ? "Its own copy" : workspace}
           title={workspace}
         />
       ) : null}

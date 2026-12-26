@@ -1,0 +1,100 @@
+import type { SessionPlace } from "@nessa/client/internal"
+import { describe, expect, it, vi } from "vitest"
+import { chatPlaces, MOVING_POLL_MS, RESTING_POLL_MS } from "./chat-places"
+
+const at = (work: SessionPlace["work"]): SessionPlace => ({
+  sessionId: "c1",
+  work,
+  boxId: work === "here" ? null : "box-1",
+  trouble: null,
+  told: null,
+})
+
+function setUp(
+  answer: { items: SessionPlace[]; complete?: boolean },
+  stays: string | null = null,
+) {
+  const listSessionPlaces = vi.fn(async () => ({ complete: true, ...answer }))
+  const moveSessionPlace = vi.fn(async () => ({ place: at("going"), stays }))
+  const attention = new Set<() => void>()
+  const timers: { ms: number; run: () => void; off: boolean }[] = []
+  const places = chatPlaces({
+    connected: async () => ({ machines: { listSessionPlaces, moveSessionPlace } }),
+    onAttention: (run) => {
+      attention.add(run)
+      return () => attention.delete(run)
+    },
+    after: (ms, run) => {
+      const timer = { ms, run, off: false }
+      timers.push(timer)
+      return () => {
+        timer.off = true
+      }
+    },
+  })
+  const waiting = () => timers.filter((timer) => !timer.off)
+  return { places, listSessionPlaces, moveSessionPlace, waiting, attention }
+}
+
+describe("CHATMOVE-013: hearing where chats are", () => {
+  it("asks often while a chat moves and seldom once it rests", async () => {
+    const answer = { items: [at("going")] }
+    const { places, waiting } = setUp(answer)
+    const heard = vi.fn()
+    places.subscribe(heard)
+    await places.read()
+    expect(heard).toHaveBeenCalledWith([at("going")])
+    expect(waiting().map((timer) => timer.ms)).toEqual([MOVING_POLL_MS])
+    answer.items = [at("there")]
+    waiting()[0]!.run()
+    await vi.waitFor(() => expect(heard).toHaveBeenLastCalledWith([at("there")]))
+    await vi.waitFor(() =>
+      expect(waiting().map((timer) => timer.ms)).toEqual([RESTING_POLL_MS]),
+    )
+  })
+
+  it("says nothing when nothing changed, and stops asking when nobody listens", async () => {
+    const { places, waiting } = setUp({ items: [at("there")] })
+    const heard = vi.fn()
+    const stop = places.subscribe(heard)
+    await places.read()
+    await places.read()
+    expect(heard).toHaveBeenCalledTimes(1)
+    stop()
+    expect(waiting()).toEqual([])
+  })
+
+  it("keeps what it knows of a chat that an incomplete list leaves out", async () => {
+    const answer = { items: [at("there")], complete: true }
+    const { places } = setUp(answer)
+    await places.read()
+    Object.assign(answer, { items: [], complete: false })
+    expect(await places.read()).toEqual([at("there")])
+    answer.complete = true
+    expect(await places.read()).toEqual([])
+  })
+
+  it("asks at once when the person comes back to the window", async () => {
+    const { places, attention, listSessionPlaces } = setUp({ items: [] })
+    const stop = places.subscribe(() => {})
+    for (const run of attention) run()
+    await vi.waitFor(() => expect(listSessionPlaces).toHaveBeenCalledTimes(1))
+    stop()
+    expect(attention.size).toBe(0)
+  })
+
+  it("reads once more when asked during a read, so no answer is older than its question", async () => {
+    const { places, listSessionPlaces } = setUp({ items: [] })
+    const first = places.read()
+    await vi.waitFor(() => expect(listSessionPlaces).toHaveBeenCalledTimes(1))
+    await Promise.all([first, places.read(), places.read()])
+    expect(listSessionPlaces).toHaveBeenCalledTimes(2)
+  })
+
+  it("answers a move with why the chat stays, once the new places are read", async () => {
+    const { places, moveSessionPlace } = setUp({ items: [at("here")] }, "It is working.")
+    expect(await places.move("c1", "box-1")).toBe("It is working.")
+    expect(moveSessionPlace).toHaveBeenCalledWith({ sessionId: "c1", boxId: "box-1" })
+    expect(places.current()).toEqual([at("here")])
+  })
+})

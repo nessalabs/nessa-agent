@@ -29,6 +29,7 @@ import {
   transcriptRetried,
   unreadShown,
   updateReceived,
+  chatPlacesHeard,
 } from "./updates"
 
 const loaded = () =>
@@ -1122,5 +1123,89 @@ describe("what is kept of sessions no pane shows", () => {
     expect(removed.removed).toHaveLength(retention.removals)
     expect(removed.removed[0].sessionId).toBe("gone-1")
     expect(removed.removed.at(-1)?.sessionId).toBe(`gone-${retention.removals}`)
+  })
+})
+
+describe("CHATMOVE-009: a chat listed under a new id", () => {
+  const there = qualifyEntityId("gw-box", "a")
+  const moved = () => {
+    const index = testIndex()
+    return {
+      ...index,
+      sessions: index.sessions.map((each) =>
+        each.id === "a" ? { ...each, id: there, revision: each.revision + 1 } : each,
+      ),
+      listedAs: { a: there },
+      chatPlaces: [
+        {
+          sessionId: "a",
+          work: "there" as const,
+          boxId: "box-1",
+          trouble: null,
+          told: null,
+        },
+      ],
+    }
+  }
+
+  it("takes its open view and its pinned files along", () => {
+    const pin = { sessionId: "a", artifactId: "f", name: "f", mimeType: "t", size: 1 }
+    const view = {
+      kind: "decisions",
+      sessionId: "a",
+      askId: null,
+      sideChat: false,
+      sidebarHidden: false,
+    } as const
+    const open = loaded()
+    const held = {
+      ...open,
+      outputPins: [pin],
+      chatDetails: { ...open.chatDetails, view },
+    }
+    const { chatPlaces: places, listedAs } = moved()
+    const state = chatPlacesHeard(held, { places, listedAs })
+    expect(state.chatDetails.view?.sessionId).toBe(there)
+    expect(state.outputPins).toEqual([{ ...pin, sessionId: there }])
+  })
+
+  it("keeps them when the place is heard and the box speaks before the list is read", () => {
+    const typed = {
+      ...loaded(),
+      composerText: { a: { text: "half a thought", revision: 1 } },
+    }
+    const { chatPlaces: places, listedAs, sessions } = moved()
+    const placed = chatPlacesHeard(typed, { places, listedAs })
+    expect(shown(placed)).toEqual([there])
+    const session = sessions.find((each) => each.id === there)
+    if (!session) throw new Error("no moved chat")
+    const spoken = updateReceived(placed, {
+      update: { kind: "session", session: { ...session, preview: "from the box" } },
+    })
+    const state = indexLoaded(spoken, { index: moved(), draftId: "unused", read: "r2" })
+    expect(shown(state)).toEqual([there])
+    expect(state.composerText[there]).toMatchObject({ text: "half a thought" })
+    expect(state.sessions[there]?.preview).toBe("from the box")
+    const home = chatPlacesHeard(state, { places: [], listedAs: { a: "a" } })
+    expect(shown(home)).toEqual(["a"])
+    expect(home.composerText["a"]).toMatchObject({ text: "half a thought" })
+  })
+
+  it("keeps its pane and what is typed, and reads its words again where it is now", () => {
+    const typed = {
+      ...transcriptLoaded(loaded(), { transcript: transcript("a", 1) }),
+      composerText: { a: { text: "half a thought", revision: 1 } },
+    }
+    const state = indexLoaded(typed, { index: moved(), draftId: "unused", read: "r2" })
+    expect(shown(state)).toEqual([there])
+    expect(state.composerText[there]).toMatchObject({ text: "half a thought" })
+    expect(Object.keys(state.sessions)).not.toContain("a")
+    expect(Object.keys(state.transcripts)).not.toContain("a")
+    expect(state.chatPlaces["a"]?.work).toBe("there")
+  })
+
+  it("opens where it is listed when asked for by its old id", () => {
+    const state = indexLoaded(loaded(), { index: moved(), draftId: "unused", read: "r2" })
+    expect(shown(openSession(state, { sessionId: "a" }))).toEqual([there])
   })
 })

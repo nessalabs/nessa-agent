@@ -14,14 +14,14 @@ import { createQuestionFlights } from "../../application/question-flights"
 import { qualifyEntityId } from "../../model/gateway-id"
 import type { Channel, ChannelPlace } from "../../model/workspace-index"
 import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import { loadWorkspace } from "./commands"
 import {
   cancelPlace,
   confirmPlace,
-  loadWorkspace,
   pickPlace,
   placeOf,
   retryPlace,
-} from "./commands"
+} from "./place-commands"
 
 const BOX = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40"
 const BOX_GW = "gw-box"

@@ -231,6 +231,7 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
           twinOf: {
             gateway: wire.twinOf.gateway,
             channel: channelIdFrom(wire.twinOf.project),
+            ...(wire.twinOf.session === undefined ? {} : { chat: wire.twinOf.session }),
           },
         }
       : {}),

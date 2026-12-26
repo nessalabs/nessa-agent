@@ -122,6 +122,7 @@ pub struct TwinOf {
     gateway: String,
     channel: ChannelId,
     coordinator: Option<nessa_conversation_core::ConversationId>,
+    chat: Option<nessa_conversation_core::ConversationId>,
 }
 
 impl TwinOf {
@@ -136,6 +137,7 @@ impl TwinOf {
             gateway: gateway.to_owned(),
             channel,
             coordinator: None,
+            chat: None,
         })
     }
 
@@ -147,8 +149,17 @@ impl TwinOf {
         }
     }
 
+    #[must_use]
+    pub fn made_for(self, chat: Option<nessa_conversation_core::ConversationId>) -> Self {
+        Self { chat, ..self }
+    }
+
     pub fn same_root(&self, other: &Self) -> bool {
-        self.gateway == other.gateway && self.channel == other.channel
+        self.gateway == other.gateway && self.channel == other.channel && self.chat == other.chat
+    }
+
+    pub fn chat(&self) -> Option<&nessa_conversation_core::ConversationId> {
+        self.chat.as_ref()
     }
 
     pub fn coordinator(&self) -> Option<&nessa_conversation_core::ConversationId> {

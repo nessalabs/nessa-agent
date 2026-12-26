@@ -64,6 +64,12 @@ impl ChatRecord {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatRoot {
+    pub gateway: String,
+    pub project: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatCard {
     pub agent: String,
     pub model: String,

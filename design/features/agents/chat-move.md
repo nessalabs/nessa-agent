@@ -68,11 +68,31 @@ The state page has the table: [move one chat to a box and back](../../../docs/st
 - [x] `hold` A gateway holds a copy and lets it run only when it is told.
 - [x] `move` The steps there and back, with the folder move that exists.
 - [x] `calls` `sessionPlaces.list` and `sessionPlaces.move` for a person, and `sessionCopies.*` for the computer the chat began on.
-- [ ] `window` The row, Environment in Chat details, and the composer during a move.
-- [ ] `story` The evaluation story with the stand-in cloud. It runs through the calls today, and through the window once that is built.
+- [x] `window` The row, Environment in Chat details, and the composer during a move.
+- [x] `story` The evaluation story with the stand-in cloud, once through the calls and once through the window.
 
 A step for one chat is O(1). Carrying a history reads all of it on both
 sides and sends what is new since the last trip. The files are sent the same way.
+
+## In the window
+
+The window reads where chats are from this computer only, and asks often while one
+moves. A chat is listed under the gateway that runs it: under its own id here, and
+under its box's id there. When that changes, the panes, the tabs and what is typed go
+along, so an open chat stays open.
+They go in the same step that hears the new
+place, before anything is heard from the box under the new id. A message waits while
+the chat moves, wherever it is written.
+
+The window looks again when the person comes back to it, so a move made in another
+window shows at once.
+
+Its name, its pin and its project stay the ones kept here. So naming, pinning,
+archiving and deleting always go here, and reading and sending go where it runs.
+
+The move uses the same steps as [a project's switch](../desktop/project-place.md),
+without the project's copy there. The box makes a project just for this chat. It says
+which chat it is for, so the window never shows it as a project.
 
 ## What travels
 
@@ -97,6 +117,7 @@ the folder here again. Nothing ran there, so nothing has to come back.
 
 ## Left out
 
+- Choosing a box other than the default cloud's in the window. The call takes any box.
 - Pictures and artifacts of the chat. They stay on the computer where they were made,
   and what was said about them travels.
 
@@ -109,3 +130,5 @@ the folder here again. Nothing ran there, so nothing has to come back.
 - Moving from one box straight to another. The chat comes home in between.
 - `/move` in the composer, which has no slash menu yet.
 - Moving a chat's threads with it.
+- Keeping a voice call going while its chat moves. The call ends, and can be started
+  again where the chat runs.

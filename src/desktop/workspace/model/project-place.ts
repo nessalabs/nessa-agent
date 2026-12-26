@@ -135,6 +135,7 @@ export type PlaceEvent =
        * otherwise, when a queued pick starts rather than being compared.
        */
       readonly home: Place | undefined
+      readonly said?: string
     }
 
 export interface PlaceTransition {
@@ -144,12 +145,23 @@ export interface PlaceTransition {
 
 const firstStep = (target: Place): PlaceStep => (target === "here" ? "commit" : "signIn")
 
-const nextStep: Record<Exclude<PlaceStep, "commit">, PlaceStep> = {
+export const shortStepWords = {
+  signIn: "Waiting for sign-in…",
+  box: "Setting up…",
+  reach: "Starting…",
+  twin: "Getting the project ready…",
+} as const satisfies Record<Exclude<PlaceStep, "commit">, string>
+
+export type PlaceRoute = Readonly<Record<Exclude<PlaceStep, "commit">, PlaceStep>>
+
+const projectRoute: PlaceRoute = {
   signIn: "box",
   box: "reach",
   reach: "twin",
   twin: "commit",
 }
+
+export const chatRoute: PlaceRoute = { ...projectRoute, reach: "commit" }
 
 function begin(target: Place, v: number): PlaceTransition {
   const step = firstStep(target)
@@ -166,7 +178,11 @@ const on = (cloud: CloudKind | undefined) => (cloud === undefined ? {} : { cloud
 
 const unchanged = (state: PlaceSwitch): PlaceTransition => ({ state })
 
-export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTransition {
+export function placeTransition(
+  state: PlaceSwitch,
+  event: PlaceEvent,
+  route: PlaceRoute = projectRoute,
+): PlaceTransition {
   switch (event.kind) {
     case "pick": {
       // A commit is out: the last pick waits for its answer, whatever it is.
@@ -203,7 +219,7 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
     case "done": {
       if (state.phase !== "moving" || state.v !== event.v || state.step !== event.step)
         return unchanged(state)
-      const step = nextStep[event.step]
+      const step = route[event.step]
       const cloud = on(state.cloud ?? event.cloud)
       const { v, target } = state
       return {
@@ -239,6 +255,7 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
         target: state.target,
         cause: event.outcome,
         ...on(state.cloud),
+        ...(event.said === undefined ? {} : { said: event.said }),
       })
     }
   }

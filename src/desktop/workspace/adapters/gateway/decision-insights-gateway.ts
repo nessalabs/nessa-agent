@@ -334,6 +334,8 @@ export function decisionInsightsGateway({
         notify()
         return
       }
+      case "chat-places":
+        return
       case "resync":
         seenSessions.clear()
         detachPush()

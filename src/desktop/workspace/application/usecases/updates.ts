@@ -18,6 +18,7 @@ import {
 import { paneCount, removePane, singlePane } from "../../../split-panes/model/pane-layout"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { forgotten, remembered, removedAt } from "../../model/retention"
+import { listedNow, type ChatPlace } from "../../model/chat-place"
 import { homeGateway, rooted, rootsOf } from "../../model/project-join"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
 import { parseQualifiedId, qualifyEntityId } from "../../model/gateway-id"
@@ -34,6 +35,7 @@ import {
   paneIds,
   paneShowingSession,
   rehomeDraft,
+  rehomeSession,
   sessionOf,
   shownIds,
   withPanes,
@@ -169,9 +171,11 @@ export function indexLoaded(
     summaryHeard,
     draftsFollowHome(
       refiled({
-        ...state,
+        ...movedWithTheirChats(state, index.listedAs ?? {}),
         sections: index.sections,
         channels: index.channels,
+        chatPlaces: byChat(index.chatPlaces ?? []),
+        listedAs: index.listedAs ?? {},
       }),
     ),
   )
@@ -274,6 +278,46 @@ function refiled(state: WorkspaceState): WorkspaceState {
     if (filed !== session) sessions = { ...sessions, [session.id]: filed }
   }
   return sessions === state.sessions ? state : { ...state, sessions }
+}
+
+function movedWithTheirChats(
+  state: WorkspaceState,
+  listedAs: Readonly<Record<string, string>>,
+): WorkspaceState {
+  const isPinMoved = state.outputPins.some(
+    ({ sessionId }) => listedNow(listedAs, sessionId) !== sessionId,
+  )
+  const pinned = isPinMoved
+    ? state.outputPins.map((pin) => ({
+        ...pin,
+        sessionId: listedNow(listedAs, pin.sessionId),
+      }))
+    : state.outputPins
+  return Object.keys(state.sessions).reduce(
+    (current, id) => rehomeSession(current, id, listedNow(listedAs, id)),
+    isPinMoved ? { ...state, outputPins: pinned } : state,
+  )
+}
+
+function byChat(places: readonly ChatPlace[]): Readonly<Record<string, ChatPlace>> {
+  return Object.fromEntries(places.map((place) => [place.sessionId, place]))
+}
+
+export function chatPlacesHeard(
+  state: WorkspaceState,
+  {
+    places,
+    listedAs,
+  }: {
+    places: readonly ChatPlace[]
+    listedAs: Readonly<Record<string, string>>
+  },
+): WorkspaceState {
+  return {
+    ...movedWithTheirChats(state, listedAs),
+    chatPlaces: byChat(places),
+    listedAs,
+  }
 }
 
 function draftsFollowHome(state: WorkspaceState): WorkspaceState {

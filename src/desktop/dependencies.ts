@@ -19,6 +19,7 @@ import type { FolderSource } from "./library"
 import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
+import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
 import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
@@ -623,11 +624,23 @@ export function createDesktopDependencies(
   }
   const callsAt = async (gatewayId: string) =>
     (await clientOf(gatewayId)) as WindowGatewayClient
+  const moves =
+    source && gatewayRegistry
+      ? chatPlaces({
+          connected: () => source.connected(),
+          after,
+          onAttention: (run) => {
+            window.addEventListener("focus", run)
+            return () => window.removeEventListener("focus", run)
+          },
+        })
+      : undefined
   const workspace =
     options.workspace ??
     (gatewayRegistry
       ? multiGatewaySource(
           reached ? withReachedGateways(gatewayRegistry, reached) : gatewayRegistry,
+          moves,
         )
       : undefined) ??
     source ??
@@ -878,6 +891,7 @@ export function createDesktopDependencies(
       ? permissionRulesGateway({ connected: () => source.connected(), newId })
       : undefined,
     vault: options.vault ?? (source ? gatewayVault(() => source.connected()) : undefined),
+    chatPlaces: moves ?? samples?.moves?.chatPlaces,
     cloudPlaces:
       source && gatewayRegistry
         ? cloudPlaces({
@@ -887,7 +901,7 @@ export function createDesktopDependencies(
             after,
             now,
           })
-        : undefined,
+        : samples?.moves?.cloudPlaces,
     installedApps,
     appSessions:
       installedApps && options.connectApp

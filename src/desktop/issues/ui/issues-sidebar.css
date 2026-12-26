@@ -290,6 +290,11 @@
   text-align: center;
 }
 
+.issues-side-space-count[data-signs] {
+  grid-auto-flow: column;
+  gap: 4px;
+}
+
 [data-slot="sidebar-menu-item-row"]:not(:hover, :has(:focus-visible))
   .issues-side-space-end
   .desktop-icon-button,

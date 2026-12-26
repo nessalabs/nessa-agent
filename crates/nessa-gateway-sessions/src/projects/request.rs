@@ -46,15 +46,17 @@ pub(super) fn project(params: &ProjectsCreateParams) -> Option<ChannelRequest> {
             Some(root) => Some(
                 TwinOf::new(&root.gateway, ChannelId::new(&root.project).ok()?)
                     .ok()?
-                    .sharing(match &root.coordinator {
-                        Some(id) => Some(ConversationId::new(id).ok()?),
-                        None => None,
-                    }),
+                    .sharing(chat(root.coordinator.as_deref())?)
+                    .made_for(chat(root.session.as_deref())?),
             ),
             None => None,
         },
         made_for: None,
     })
+}
+
+fn chat(id: Option<&str>) -> Option<Option<ConversationId>> {
+    id.map(|id| ConversationId::new(id).ok()).map_or(Some(None), |id| id.map(Some))
 }
 
 pub(super) fn twin(home: &WireTwin) -> Option<ChannelTwin> {

@@ -236,6 +236,9 @@ fn twin_of_text(twin_of: &TwinOf) -> String {
     if let Some(coordinator) = twin_of.coordinator() {
         kept["coordinator"] = serde_json::Value::String(coordinator.to_string());
     }
+    if let Some(chat) = twin_of.chat() {
+        kept["chat"] = serde_json::Value::String(chat.to_string());
+    }
     kept.to_string()
 }
 
@@ -247,18 +250,21 @@ fn twin_of_read(text: &str) -> Result<TwinOf, ()> {
         channel: String,
         #[serde(default)]
         coordinator: Option<String>,
+        #[serde(default)]
+        chat: Option<String>,
     }
     let kept: Kept = serde_json::from_str(text).map_err(|_| ())?;
-    let coordinator = kept
-        .coordinator
-        .map(|id| ConversationId::new(&id).map_err(|_| ()))
-        .transpose()?;
+    let chat_id = |id: Option<String>| {
+        id.map(|id| ConversationId::new(&id).map_err(|_| ()))
+            .transpose()
+    };
     Ok(TwinOf::new(
         &kept.gateway,
         ChannelId::new(&kept.channel).map_err(|_| ())?,
     )
     .map_err(|_| ())?
-    .sharing(coordinator))
+    .sharing(chat_id(kept.coordinator)?)
+    .made_for(chat_id(kept.chat)?))
 }
 
 fn twins_text(place: &ChannelPlace) -> String {

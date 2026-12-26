@@ -1,3 +1,4 @@
+import type { ChatPlace } from "../model/chat-place"
 import type { CloudKind } from "../model/cloud-box"
 import type { ChatFate } from "../model/session-lifecycle"
 import type { LibraryAsk, LibraryPage } from "../model/artifact-library"
@@ -190,6 +191,11 @@ export type WorkspaceUpdate =
    * index again, and every conversation on screen, to catch up.
    */
   | { readonly kind: "resync" }
+  | {
+      readonly kind: "chat-places"
+      readonly places: readonly ChatPlace[]
+      readonly listedAs: Readonly<Record<string, string>>
+    }
   | {
       readonly kind: "catalog"
       readonly gatewayId: string
@@ -593,6 +599,13 @@ export interface FolderPiece extends FolderPack {
   readonly data: Uint8Array
 }
 
+export interface ChatPlaces {
+  current(): readonly ChatPlace[]
+  read(): Promise<readonly ChatPlace[]>
+  subscribe(listener: (places: readonly ChatPlace[]) => void): () => void
+  move(sessionId: string, boxId: string | null): Promise<string | null>
+}
+
 export interface CloudPlaces {
   chosen(): Promise<CloudKind>
   connect(
@@ -739,6 +752,7 @@ export interface WorkspaceDependencies {
   readonly channels?: ChannelSource
   /** Where it runs, for a project switched to the cloud; absent, it is not offered. */
   readonly cloudPlaces?: CloudPlaces
+  readonly chatPlaces?: ChatPlaces
   /** The system's pickers for a channel's paths; absent where there are none. */
   readonly paths?: PathPicker
   readonly terminals?: TerminalSource

@@ -14,6 +14,7 @@ sources:
   - src/desktop/workspace/model/project-place.ts
   - src/desktop/workspace/model/project-place.test.ts
   - src/desktop/workspace/adapters/store/place-commands.ts
+  - src/desktop/workspace/adapters/store/cloud-steps.ts
   - src/desktop/workspace/adapters/gateway/cloud-places.ts
   - crates/nessa-gateway-machines/src/workspaces/application/workspaces.rs
   - crates/nessa-conversation/src/application/service/moving/channels.rs
@@ -66,9 +67,10 @@ modelCheck:
 # Switch where a project runs without moving running work
 
 A project is made on one gateway: its **root** channel. Where it runs is
-which gateway its new sessions start on, its **home**. A session never moves:
-it stays on the gateway it started on until it ends. Moving a session to
-another place is not built yet.
+which gateway its new sessions start on, its **home**. A project's switch moves no session:
+switching the project leaves it on the gateway where it runs. One session is moved
+by itself, by [its own move](../../gateway/chat-move.md), which reuses the steps
+here up to the box answering.
 
 ## One owner for each fact
 

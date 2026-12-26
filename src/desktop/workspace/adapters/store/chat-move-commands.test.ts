@@ -1,0 +1,198 @@
+import { describe, expect, it, vi } from "vitest"
+import { makeDesktopStore } from "../../../store"
+import type { ChatPlaces, CloudPlaces, WorkspaceSource } from "../../application/ports"
+import { createQuestionFlights } from "../../application/question-flights"
+import type { ChatPlace } from "../../model/chat-place"
+import { qualifyEntityId } from "../../model/gateway-id"
+import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import { chatHeadsFor, chatMoveOf, moveChat, retryChatMove } from "./chat-move-commands"
+import { loadWorkspace, resendMessage, sendMessage, sendWaits } from "./commands"
+import { workspaceActions } from "./slice"
+
+const BOX = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40"
+
+async function setUp(
+  options: {
+    connect?: CloudPlaces["connect"]
+    stays?: () => string | null
+    move?: ChatPlaces["move"]
+    send?: WorkspaceSource["send"]
+    places?: (put: (next: readonly ChatPlace[]) => void) => void
+  } = {},
+) {
+  const asked: string[] = []
+  const index = testIndex()
+  const sessionId = index.sessions[0]!.id
+  let places: readonly ChatPlace[] = []
+  const cloudPlaces: CloudPlaces = {
+    chosen: async () => "boat",
+    connect: options.connect ?? (async () => "connected"),
+    box: async () => {
+      asked.push("box")
+      return { gatewayId: "gw-box", boxId: BOX }
+    },
+    reach: async () => {
+      asked.push("reach")
+    },
+    identity: async () => "mac-identity",
+  }
+  const chatPlaces: ChatPlaces = {
+    current: () => places,
+    read: async () => places,
+    subscribe: () => () => {},
+    move:
+      options.move ??
+      (async (id, boxId) => {
+        asked.push(`move ${id} ${boxId}`)
+        const stays = options.stays?.() ?? null
+        if (stays === null)
+          places = [
+            {
+              sessionId: id,
+              work: boxId === null ? "here" : "going",
+              boxId,
+              trouble: null,
+              told: null,
+            },
+          ]
+        return stays
+      }),
+  }
+  let next = 0
+  const source = fakeSource(index)
+  if (options.send) source.send = options.send
+  const read = source.index.bind(source)
+  options.places?.((next) => (places = next))
+  source.index = async () => ({ ...(await read()), chatPlaces: places })
+  const store = makeDesktopStore({
+    workspace: source,
+    now: () => 1000,
+    newId: () => `id-${++next}`,
+    measure: () => roomyGrid,
+    overviewFilter: keptFilter(),
+    questionFlights: createQuestionFlights(),
+    cloudPlaces,
+    chatPlaces,
+  })
+  await store.dispatch(loadWorkspace())
+  await settle()
+  const now = () => chatMoveOf(store.getState().workspace, sessionId)
+  const heads = () => chatHeadsFor(store.getState().workspace, sessionId)
+  return { store, sessionId, asked, now, heads }
+}
+
+describe("CHATMOVE-013: moving one chat from the window", () => {
+  it("signs in, finds the box, reaches it and moves the chat, with no copy of the project", async () => {
+    const { store, sessionId, asked, now, heads } = await setUp()
+    store.dispatch(moveChat({ sessionId, to: "cloud" }))
+    expect(now()).toMatchObject({ phase: "moving", step: "signIn" })
+    await vi.waitFor(() => expect(now().phase).toBe("settled"))
+    expect(asked).toEqual(["box", "box", "reach", "box", `move ${sessionId} ${BOX}`])
+    expect(heads()).toBe("cloud")
+  })
+
+  it("comes home without asking the cloud anything", async () => {
+    const { store, sessionId, asked, now, heads } = await setUp()
+    store.dispatch(moveChat({ sessionId, to: "cloud" }))
+    await vi.waitFor(() => expect(heads()).toBe("cloud"))
+    await vi.waitFor(() => expect(now().phase).toBe("settled"))
+    asked.length = 0
+    store.dispatch(moveChat({ sessionId, to: "here" }))
+    await vi.waitFor(() => expect(heads()).toBe("here"))
+    expect(asked).toEqual([`move ${sessionId} null`])
+  })
+
+  it("picking this computer again before the chat left calls the move off", async () => {
+    let connected = (_: "connected") => {}
+    const { store, sessionId, asked, now } = await setUp({
+      connect: () => new Promise((resolve) => (connected = resolve)),
+    })
+    store.dispatch(moveChat({ sessionId, to: "cloud" }))
+    await settle()
+    store.dispatch(moveChat({ sessionId, to: "here" }))
+    connected("connected")
+    await settle()
+    expect(now().phase).toBe("settled")
+    expect(asked).toEqual([])
+  })
+
+  it("shows the server's own words when the chat has to stay, and tries again", async () => {
+    let stays: string | null = "This chat is still working."
+    const { store, sessionId, now, heads } = await setUp({ stays: () => stays })
+    store.dispatch(moveChat({ sessionId, to: "cloud" }))
+    await vi.waitFor(() =>
+      expect(now()).toMatchObject({
+        phase: "failed",
+        cause: "refused",
+        said: "This chat is still working.",
+      }),
+    )
+    expect(heads()).toBe("here")
+    stays = null
+    store.dispatch(retryChatMove(sessionId))
+    await vi.waitFor(() => expect(heads()).toBe("cloud"))
+  })
+
+  it("tells what became of a message whose chat was listed anew meanwhile", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    let fail = (_: Error) => {}
+    const { store, sessionId } = await setUp({
+      send: () => new Promise((_, reject) => (fail = reject)),
+    })
+    const there = qualifyEntityId("gw-box", sessionId)
+    const sent = store.dispatch(
+      sendMessage({ sessionId, text: "hello", initiator: "person" }),
+    )
+    await settle()
+    const placed = (work: ChatPlace["work"], shown: string) =>
+      store.dispatch(
+        workspaceActions.chatPlacesHeard({
+          places: [{ sessionId, work, boxId: BOX, trouble: null, told: null }],
+          listedAs: { [sessionId]: shown },
+        }),
+      )
+    placed("there", there)
+    fail(new Error("gone"))
+    await sent
+    const row = () => store.getState().workspace.outbox[there]?.[0]
+    expect(row()?.delivery?.state).toBe("failed")
+    placed("returning", there)
+    const again = { sessionId: there, messageId: row()?.id ?? "", initiator: "person" }
+    expect(await store.dispatch(resendMessage({ ...again, initiator: "person" }))).toBe(
+      "not-asked",
+    )
+    error.mockRestore()
+  })
+
+  it("a lost answer is no failure when the chat did move", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    let put = (_: readonly ChatPlace[]) => {}
+    const { store, sessionId, now, heads } = await setUp({
+      places: (set) => (put = set),
+      move: async (id, boxId) => {
+        const told = { trouble: null, told: null }
+        put([{ sessionId: id, work: "going", boxId, ...told }])
+        throw new Error("gone")
+      },
+    })
+    store.dispatch(moveChat({ sessionId, to: "cloud" }))
+    await vi.waitFor(() => expect(heads()).toBe("cloud"))
+    await vi.waitFor(() => expect(now().phase).toBe("settled"))
+    expect(sendWaits(store.getState().workspace, sessionId)).toBe(true)
+    error.mockRestore()
+  })
+
+  it("a lost answer fails the move instead of guessing", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const { store, sessionId, now } = await setUp({
+      move: async () => {
+        throw new Error("gone")
+      },
+    })
+    store.dispatch(moveChat({ sessionId, to: "cloud" }))
+    await vi.waitFor(() =>
+      expect(now()).toMatchObject({ phase: "failed", cause: "lost" }),
+    )
+    error.mockRestore()
+  })
+})

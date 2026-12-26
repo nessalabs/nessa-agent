@@ -59,7 +59,10 @@ export function loadWorkspace(): WorkspaceCommand<Promise<void>> {
 }
 
 /** The session an update is of, whichever it is. */
-type SessionUpdate = Exclude<WorkspaceUpdate, { kind: "resync" | "catalog" | "runtimes" }>
+type SessionUpdate = Exclude<
+  WorkspaceUpdate,
+  { kind: "resync" | "catalog" | "runtimes" | "chat-places" }
+>
 
 function sessionOfUpdate(update: SessionUpdate): string {
   switch (update.kind) {
@@ -98,6 +101,10 @@ export function followWorkspace(): WorkspaceCommand<() => void> {
     const stopUpdates = workspace.subscribe((update) => {
       if (update.kind === "resync") {
         void dispatch(loadWorkspace())
+        return
+      }
+      if (update.kind === "chat-places") {
+        dispatch(workspaceActions.chatPlacesHeard(update))
         return
       }
       if (update.kind === "catalog") {
