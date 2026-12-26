@@ -27,7 +27,7 @@ describe("[NAMEDSECRET-001|test|known-formats] keys that say whose they are", ()
       "OPENAI_API_KEY",
     ],
     [`sk_${hex.slice(0, 48)}`, "ElevenLabs", "ELEVENLABS_API_KEY"],
-    [`AIza${mixed.slice(0, 35)}`, "Google", "GEMINI_API_KEY"],
+    [`AIza${mixed.slice(0, 35)}`, "Google", "GOOGLE_API_KEY"],
     [`gsk_${mixed.slice(0, 52)}`, "Groq", "GROQ_API_KEY"],
     [`xai-${mixed}${mixed.slice(0, 12)}`, "xAI", "XAI_API_KEY"],
     [`hf_${mixed.slice(0, 34)}`, "Hugging Face", "HF_TOKEN"],

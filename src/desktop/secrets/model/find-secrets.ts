@@ -7,42 +7,37 @@ export interface FoundSecret {
 
 interface Format {
   readonly service: string
-  readonly name: string
+  readonly name?: string
   readonly shape: string
 }
 
 const formats: readonly Format[] = [
   {
     service: "Anthropic",
-    name: "ANTHROPIC_API_KEY",
     shape: "sk-ant-[a-z]+\\d{2}-[\\w-]{24,}",
   },
   {
     service: "OpenRouter",
-    name: "OPENROUTER_API_KEY",
     shape: "sk-or-v1-[0-9a-f]{48,64}",
   },
   {
     service: "OpenAI",
-    name: "OPENAI_API_KEY",
     shape: "sk-(?:proj|svcacct|admin|None)-[\\w-]{24,}",
   },
   {
     service: "OpenAI",
-    name: "OPENAI_API_KEY",
     shape: "sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}",
   },
-  { service: "ElevenLabs", name: "ELEVENLABS_API_KEY", shape: "sk_[0-9a-f]{48}" },
+  { service: "ElevenLabs", shape: "sk_[0-9a-f]{48}" },
   {
     service: "Google",
-    name: "GEMINI_API_KEY",
     shape: "(?:AIza[\\w-]{35}|AQ\\.Ab[\\w-]{30,})",
   },
-  { service: "Groq", name: "GROQ_API_KEY", shape: "gsk_[A-Za-z0-9]{40,}" },
-  { service: "xAI", name: "XAI_API_KEY", shape: "xai-[A-Za-z0-9]{60,}" },
+  { service: "Groq", shape: "gsk_[A-Za-z0-9]{40,}" },
+  { service: "xAI", shape: "xai-[A-Za-z0-9]{60,}" },
   { service: "Hugging Face", name: "HF_TOKEN", shape: "hf_[A-Za-z0-9]{30,}" },
   { service: "Replicate", name: "REPLICATE_API_TOKEN", shape: "r8_[A-Za-z0-9]{30,}" },
-  { service: "Perplexity", name: "PERPLEXITY_API_KEY", shape: "pplx-[A-Za-z0-9]{40,}" },
+  { service: "Perplexity", shape: "pplx-[A-Za-z0-9]{40,}" },
   {
     service: "fal",
     name: "FAL_KEY",
@@ -65,15 +60,13 @@ const formats: readonly Format[] = [
     name: "NOTION_TOKEN",
     shape: "(?:ntn_|secret_)[A-Za-z0-9]{40,}",
   },
-  { service: "Linear", name: "LINEAR_API_KEY", shape: "lin_api_[A-Za-z0-9]{32,}" },
+  { service: "Linear", shape: "lin_api_[A-Za-z0-9]{32,}" },
   {
     service: "SendGrid",
-    name: "SENDGRID_API_KEY",
     shape: "SG\\.[\\w-]{16,}\\.[\\w-]{32,}",
   },
   {
     service: "Resend",
-    name: "RESEND_API_KEY",
     shape: "re_[A-Za-z0-9]{6,}_[A-Za-z0-9]{16,}",
   },
   { service: "npm", name: "NPM_TOKEN", shape: "npm_[A-Za-z0-9]{36}" },
@@ -88,7 +81,7 @@ const services: readonly (readonly [service: string, prefix: string, words: RegE
   ["Higgsfield", "HF", /\bhiggs\s?field\b/i],
   ["ElevenLabs", "ELEVENLABS", /\b(?:eleven\s?labs|xi)\b/i],
   ["OpenAI", "OPENAI", /\bopen\s?ai\b/i],
-  ["Anthropic", "ANTHROPIC", /\b(?:anthropic|claude)\b/i],
+  ["Anthropic", "ANTHROPIC", /\banthropic\b/i],
   ["Mistral", "MISTRAL", /\bmistral\b/i],
   ["Cohere", "COHERE", /\bcohere\b/i],
   ["Deepgram", "DEEPGRAM", /\bdeepgram\b/i],
@@ -107,7 +100,8 @@ const services: readonly (readonly [service: string, prefix: string, words: RegE
 
 const boundary = (shape: string) => `(?<![\\w-])(?:${shape})(?![\\w-])`
 const known = formats.map((format) => ({
-  ...format,
+  service: format.service,
+  name: format.name ?? `${format.service.toUpperCase().replaceAll(" ", "_")}_API_KEY`,
   pattern: new RegExp(boundary(format.shape), "g"),
 }))
 const plainOpenAi = new RegExp(boundary("sk-[A-Za-z0-9]{32,64}"), "g")
@@ -176,7 +170,7 @@ function serviceOfName(name: string): string | undefined {
     ([, prefix, words]) =>
       name.startsWith(`${prefix}_`) || words.test(name.replaceAll("_", " ")),
   )
-  return found?.[0] ?? formats.find((format) => format.name === name)?.service
+  return found?.[0] ?? known.find((format) => format.name === name)?.service
 }
 
 export function secretName(typed: string): string {
