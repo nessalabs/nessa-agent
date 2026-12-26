@@ -84,7 +84,7 @@ export function useSecretStep({
       panel: (
         <SendFailure
           heading="Not sent"
-          summary="Couldn’t check this message for keys. Copy it, then reopen Nessa to try again."
+          summary="Couldn’t check this message for keys. Copy your message, then reopen Nessa to try again."
           details={failureDetails(view.cause)}
         />
       ),
