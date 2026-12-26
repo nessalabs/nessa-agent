@@ -160,7 +160,7 @@ export function TabPanesMenu({
               }}
             >
               <span className="project-park-tile">
-                <PaneFace item={row.item} />
+                <PaneFace item={row.item} size={22} />
               </span>
               <span className="project-park-row-text">
                 <span className="project-park-row-title">{row.title}</span>
