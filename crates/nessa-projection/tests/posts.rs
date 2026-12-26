@@ -276,6 +276,10 @@ fn a_failure_shows_and_a_turn_done_without_a_word_shows_what_it_did() {
         record
             .events
             .retain(|event| matches!(event.update(), ExecutionUpdate::Tool(_)));
+        record.events.push(ExecutionEvent::new(
+            id(name),
+            ExecutionUpdate::Message(MessageChunk::thought("unposted")),
+        ));
         record
     };
     let mut stopped = wordless("stopped");
@@ -285,6 +289,7 @@ fn a_failure_shows_and_a_turn_done_without_a_word_shows_what_it_did() {
     assert_eq!(view.messages[0].status, ConversationMessageStatus::Failed);
     assert!(view.messages[0].error.is_some());
     assert_eq!(texts(&view.messages[0]), Vec::<&str>::new());
+    assert_eq!(view.messages[1].parts.len(), 1);
     assert_eq!(view.messages[1].parts[0].kind, "tool");
     assert!(view.messages[2].parts.is_empty());
     assert_eq!(view.tools.len(), 1);

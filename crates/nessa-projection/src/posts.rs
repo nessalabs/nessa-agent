@@ -161,7 +161,8 @@ impl PostedTurns {
             if last_words(since).is_empty()
                 && message.status == ConversationMessageStatus::Completed
             {
-                push_after(&mut parts, since.to_vec());
+                let done = since.iter().filter(|part| part.kind != "thought");
+                push_after(&mut parts, done.cloned().collect());
             }
         }
         if ended && message.status != ConversationMessageStatus::Completed {
