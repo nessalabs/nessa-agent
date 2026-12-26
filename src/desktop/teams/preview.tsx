@@ -137,7 +137,6 @@ function invitedAt(start: string | null, invites: readonly WaitingInvite[]): Inv
   if (start === null) return { managed: false }
   return {
     managed: true,
-    keeper: start === "provider" ? "provider" : "gateway",
     whole: true,
     invites:
       start === "provider"

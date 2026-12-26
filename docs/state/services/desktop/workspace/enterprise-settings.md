@@ -93,8 +93,9 @@ and compares each page with an oracle written from this chart.
 a shown enterprise answers an ask about the gateway asked about now. Both fail
 when the reducer stops dropping older answers or answers for another key.
 `enterprise-tab.test.tsx` covers each page, the minute poll and that it leaves
-no timer behind. The eval story `enterprise-settings-window` opens the page in
-a real window on a gateway alone in its enterprise of one.
+no timer behind. The eval story `enterprise-settings-window` checks in a real
+window that a gateway alone in its enterprise of one lists no Enterprise page
+(WORKSP-005).
 
 ## Your organization's rule and leaving
 

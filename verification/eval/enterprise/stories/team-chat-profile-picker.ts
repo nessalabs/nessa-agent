@@ -71,9 +71,9 @@ export default story(
   {
     rule: "TPROF-008",
     scenario: "team-chat-profile-picker-in-window",
-    needs: ["world.local", "people.window", "world.window.chromium", "agent.mock"],
+    needs: ["world.hosted", "people.window", "world.window.chromium", "agent.mock"],
     world: {
-      gateway: gateway.local(),
+      gateway: gateway.hosted(),
       people: {
         owner: person({ role: "owner" }),
       },

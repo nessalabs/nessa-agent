@@ -41,18 +41,13 @@ function accessOf(gateway: UsageGateway | undefined, read: Shown<Limits>): Usage
 
 export function useLimits(
   gateway: UsageGateway | undefined,
-  wanted: boolean,
   workspaceId = "",
 ): LimitsRead {
   const currentWorkspaceRef = useRef(workspaceId)
   currentWorkspaceRef.current = workspaceId
-  const asked = gateway !== undefined && wanted
   const [read, reread] = useTeamRead(
-    useMemo(
-      () => (gateway && asked ? () => gateway.limits() : undefined),
-      [gateway, asked],
-    ),
-    asked ? `limits:${workspaceId}` : "",
+    useMemo(() => (gateway ? () => gateway.limits() : undefined), [gateway]),
+    gateway ? `limits:${workspaceId}` : "",
   )
   const [learned, setLearned] = useState<{ workspaceId: string; revision: number }>({
     workspaceId,

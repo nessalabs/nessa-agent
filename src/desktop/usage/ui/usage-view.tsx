@@ -49,6 +49,7 @@ const counts = new Intl.NumberFormat("en-US")
 export function UsageView({
   window: windowId,
   onWindow,
+  grouped,
   grouping,
   onGrouping,
   team,
@@ -64,6 +65,7 @@ export function UsageView({
 }: {
   window: UsageWindowId
   onWindow: (next: UsageWindowId) => void
+  grouped: boolean
   grouping: UsageGrouping
   onGrouping: (next: UsageGrouping) => void
   team: { readonly id: string; readonly name: string } | undefined
@@ -147,93 +149,97 @@ export function UsageView({
         </div>
       )}
 
-      <div className="teams-section">
-        <div className="teams-section-head">
-          {team ? (
-            <h3>People</h3>
-          ) : (
-            <ChoiceMenu
-              tone="quiet"
-              label="Group by"
-              value={grouping}
-              options={groupings}
-              onChange={onGrouping}
-              data-usage-grouping=""
-            />
-          )}
-        </div>
-        <div className="teams-card usage-table" role="table" aria-label="Usage">
-          <div className="usage-row usage-columns" role="row">
-            <span role="columnheader" aria-label="Name" />
-            <span role="columnheader">Cost</span>
-            <span role="columnheader">Limit</span>
-            <span role="columnheader" aria-hidden="true" />
+      {grouped ? (
+        <div className="teams-section">
+          <div className="teams-section-head">
+            {team ? (
+              <h3>People</h3>
+            ) : (
+              <ChoiceMenu
+                tone="quiet"
+                label="Group by"
+                value={grouping}
+                options={groupings}
+                onChange={onGrouping}
+                data-usage-grouping=""
+              />
+            )}
           </div>
-          {failure ? (
-            <ReadFailure text={unreadText(failure)} retry={failure.retry} />
-          ) : null}
-          {read && read.rows.length === 0 ? (
-            <p className="teams-empty">Nothing yet</p>
-          ) : null}
-          {read?.rows.map((row) => (
-            <div
-              key={row.key}
-              className="usage-row"
-              role="row"
-              data-usage-row={row.id}
-              data-opens={row.opens ? "" : undefined}
-            >
-              {row.opens ? (
-                <button
-                  type="button"
-                  className="usage-row-open"
-                  aria-label={`Open ${row.name}`}
-                  onClick={() => onOpenTeam(row.id)}
-                />
-              ) : null}
-              <span className="usage-name" role="cell">
-                {row.kind === "team" ? (
-                  <TeamMark name={row.name} />
-                ) : (
-                  <PersonMark id={row.id} name={row.name} />
-                )}
-                <span className="teams-row-name">
-                  {row.name}
-                  {row.you ? <span className="teams-quiet"> (you)</span> : null}
-                </span>
-              </span>
-              <span className="usage-number" data-cost="" role="cell">
-                {dollars(row.costMicros)}
-              </span>
-              <span className="cost-limit-cell" role="cell">
-                <RowLimit row={row} limits={limits} busy={busy} onLimit={onLimit} />
-              </span>
-              <span className="usage-go" role="cell" aria-hidden="true">
+          <div className="teams-card usage-table" role="table" aria-label="Usage">
+            <div className="usage-row usage-columns" role="row">
+              <span role="columnheader" aria-label="Name" />
+              <span role="columnheader">Cost</span>
+              <span role="columnheader">Limit</span>
+              <span role="columnheader" aria-hidden="true" />
+            </div>
+            {failure ? (
+              <ReadFailure text={unreadText(failure)} retry={failure.retry} />
+            ) : null}
+            {read && read.rows.length === 0 ? (
+              <p className="teams-empty">Nothing yet</p>
+            ) : null}
+            {read?.rows.map((row) => (
+              <div
+                key={row.key}
+                className="usage-row"
+                role="row"
+                data-usage-row={row.id}
+                data-opens={row.opens ? "" : undefined}
+              >
                 {row.opens ? (
-                  <DesktopIcon name="chevronRight" className="teams-chevron" />
+                  <button
+                    type="button"
+                    className="usage-row-open"
+                    aria-label={`Open ${row.name}`}
+                    onClick={() => onOpenTeam(row.id)}
+                  />
                 ) : null}
-              </span>
-            </div>
-          ))}
-          {read?.unattributedMicros ? (
-            <div className="usage-row" role="row" data-usage-row="">
-              <span className="usage-name teams-quiet" role="cell">
-                No team
-              </span>
-              <span className="usage-number" role="cell">
-                {dollars(read.unattributedMicros)}
-              </span>
-              <span role="cell" />
-              <span role="cell" />
-            </div>
-          ) : null}
-          {read && !read.complete ? (
-            <p className="teams-empty">
-              Showing the first {counts.format(read.rows.length)}.
-            </p>
-          ) : null}
+                <span className="usage-name" role="cell">
+                  {row.kind === "team" ? (
+                    <TeamMark name={row.name} />
+                  ) : (
+                    <PersonMark id={row.id} name={row.name} />
+                  )}
+                  <span className="teams-row-name">
+                    {row.name}
+                    {row.you ? <span className="teams-quiet"> (you)</span> : null}
+                  </span>
+                </span>
+                <span className="usage-number" data-cost="" role="cell">
+                  {dollars(row.costMicros)}
+                </span>
+                <span className="cost-limit-cell" role="cell">
+                  <RowLimit row={row} limits={limits} busy={busy} onLimit={onLimit} />
+                </span>
+                <span className="usage-go" role="cell" aria-hidden="true">
+                  {row.opens ? (
+                    <DesktopIcon name="chevronRight" className="teams-chevron" />
+                  ) : null}
+                </span>
+              </div>
+            ))}
+            {read?.unattributedMicros ? (
+              <div className="usage-row" role="row" data-usage-row="">
+                <span className="usage-name teams-quiet" role="cell">
+                  No team
+                </span>
+                <span className="usage-number" role="cell">
+                  {dollars(read.unattributedMicros)}
+                </span>
+                <span role="cell" />
+                <span role="cell" />
+              </div>
+            ) : null}
+            {read && !read.complete ? (
+              <p className="teams-empty">
+                Showing the first {counts.format(read.rows.length)}.
+              </p>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : failure ? (
+        <ReadFailure text={unreadText(failure)} retry={failure.retry} />
+      ) : null}
     </div>
   )
 }

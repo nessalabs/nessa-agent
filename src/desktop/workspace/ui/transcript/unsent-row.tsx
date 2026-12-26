@@ -4,8 +4,7 @@ import { modelName } from "../../model/workspace-index"
 import { useState } from "react"
 import { useClipboardWrite } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
-import { openSettings } from "../../../settings"
-import { useFeature } from "../../../app-mode"
+import { openSettings, useOffersTeams } from "../../../settings"
 import { useRetryMessage } from "../decisions/decision-answers"
 import { discardUnsent } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -53,7 +52,7 @@ export function UnsentRow({
       ) ?? false,
   )
   const ownerName = useOwnerName(sessionId)
-  const teams = useFeature("teams")
+  const teams = useOffersTeams()
   const [copied, setCopied] = useState<"done" | "failed" | null>(null)
   if (message.delivery?.state === "waiting")
     return (

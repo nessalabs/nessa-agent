@@ -52,6 +52,7 @@ const teams = {
     teams: [{ id: "org", parentId: null, name: "Nessa Labs", memberCount: 1 }],
   }),
   people: async () => [],
+  membership: async () => "gateway" as const,
   profiles: async () => ({ revision: 1, profiles: [], models: [] }),
   invited: async () => ({ managed: false, reason: "local" as const }),
 } as unknown as TeamsGateway
@@ -110,7 +111,7 @@ it("[USAGE-006|test|member-sees-no-tab] a person the gateway refuses sees no Usa
       throw new NessaRpcError("not_allowed", "admins only")
     }),
   )
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise"])
+  expect(navNames()).toEqual(["People", "Teams"])
   expect(await search("usage")).not.toContain("Usage & limits")
 })
 
@@ -124,9 +125,9 @@ it("[USAGE-006|test|admin-sees-tab] an admin sees the page once the gateway answ
         }),
     ),
   )
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise"])
+  expect(navNames()).toEqual(["People", "Teams"])
   await act(async () => waiting.forEach((answer) => answer({ revision: 1, limits: [] })))
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise", "Usage & limits"])
+  expect(navNames()).toEqual(["People", "Teams", "Usage & limits"])
   expect(await search("usage")).toContain("Usage & limits")
   await act(async () => root.render(null))
   await openTeams(
@@ -134,7 +135,7 @@ it("[USAGE-006|test|admin-sees-tab] an admin sees the page once the gateway answ
       throw new Error("store unavailable")
     }),
   )
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise", "Usage & limits"])
+  expect(navNames()).toEqual(["People", "Teams", "Usage & limits"])
 })
 
 it("[USAGE-006|test|asked-again-on-open] Settings asks again each time it opens, so a person who stopped being an admin loses the page", async () => {
@@ -144,11 +145,11 @@ it("[USAGE-006|test|asked-again-on-open] Settings asks again each time it opens,
     return { revision: 1, limits: [] }
   })
   await openTeams(gateway)
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise", "Usage & limits"])
+  expect(navNames()).toEqual(["People", "Teams", "Usage & limits"])
   admin = false
   await act(async () => root.render(null))
   await openTeams(gateway)
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise"])
+  expect(navNames()).toEqual(["People", "Teams"])
 })
 
 it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway then refuses takes the page away at once", async () => {
@@ -159,7 +160,7 @@ it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway th
       throw new NessaRpcError("not_allowed", "admins only")
     }),
   )
-  expect(navNames()).toEqual(["People", "Teams", "Enterprise", "Usage & limits"])
+  expect(navNames()).toEqual(["People", "Teams", "Usage & limits"])
   const item = [...document.querySelectorAll<HTMLElement>(".settings-nav-item")].find(
     (each) => each.textContent?.trim() === "Usage & limits",
   )

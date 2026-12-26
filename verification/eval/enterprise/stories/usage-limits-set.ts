@@ -40,9 +40,9 @@ export default story(
   {
     rule: "USAGE-003",
     scenario: "quiet-limit-cell",
-    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    needs: ["world.hosted", "world.window.chromium", "agent.mock"],
     world: {
-      gateway: gateway.local(),
+      gateway: gateway.hosted(),
       agents: { codex: mock.codex() },
     },
   },

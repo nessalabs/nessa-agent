@@ -96,7 +96,6 @@ describe("PeoplePage", () => {
     const read = vi.fn(() =>
       Promise.resolve<Invited>({
         managed: true,
-        keeper: "gateway",
         invites: [],
         whole: true,
       }),
@@ -126,14 +125,12 @@ describe("PeoplePage", () => {
         after === undefined
           ? {
               managed: true,
-              keeper: "gateway",
               invites: [makeInvite(1), makeInvite(2)],
               whole: false,
               next: "inv_2",
             }
           : {
               managed: true,
-              keeper: "gateway",
               invites: [makeInvite(3)],
               whole: true,
             },
@@ -174,7 +171,6 @@ describe("PeoplePage", () => {
       }
       return Promise.resolve<Invited>({
         managed: true,
-        keeper: "gateway",
         invites: [makeInvite(1)],
         whole: true,
       })
@@ -192,7 +188,6 @@ describe("PeoplePage", () => {
   it("clears extra loaded pages when a withdraw is refused and restores focus to Invite… on success", async () => {
     let page1: Invited = {
       managed: true,
-      keeper: "gateway",
       invites: [makeInvite(1)],
       whole: false,
       next: "inv_1",
@@ -203,7 +198,6 @@ describe("PeoplePage", () => {
           ? page1
           : {
               managed: true,
-              keeper: "gateway",
               invites: [makeInvite(2)],
               whole: true,
             },
@@ -215,13 +209,12 @@ describe("PeoplePage", () => {
         shouldFail = false
         page1 = {
           managed: true,
-          keeper: "gateway",
           invites: [makeInvite(1)],
           whole: true,
         }
         return Promise.reject(new Error("gone"))
       }
-      page1 = { managed: true, keeper: "gateway", invites: [], whole: true }
+      page1 = { managed: true, invites: [], whole: true }
       return Promise.resolve()
     })
 

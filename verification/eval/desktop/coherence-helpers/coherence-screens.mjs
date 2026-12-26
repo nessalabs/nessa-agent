@@ -2885,6 +2885,47 @@ export const screens = [
     ],
   },
   {
+    name: "settings-people-alone",
+    page: "/settings-preview.html?view=people-alone",
+    ready: "[data-people-alone]",
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/people-tab.tsx",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings-controls.tsx",
+      "src/desktop/settings/model/belonging.ts",
+      "src/desktop/settings/ui/belonging-context.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
+    name: "settings-people-alone-environments",
+    page: "/settings-preview.html?view=environments-people-alone",
+    ready: ".settings-environment",
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/people-tab.tsx",
+      "src/desktop/settings/ui/environment-picker.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
+    name: "settings-usage-alone",
+    page: "/settings-preview.html?view=people-alone",
+    ready: "[data-people-alone]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Usage & limits" }).click()
+      await page.locator("[data-usage-total]").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/usage-tab.tsx",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
     name: "settings-people-invited",
     page: "/settings-preview.html?view=people",
     ready: "[data-people-page]",
@@ -2926,7 +2967,7 @@ export const screens = [
       await page.locator('button[aria-label="Add people"]').click()
       await page.locator(".teams-dialog").waitFor()
       await page.locator('input[aria-label="Find someone"]').fill("zzz-no-match")
-      await page.locator(".teams-picker-note").waitFor()
+      await page.locator(".teams-picker-empty").waitFor()
     },
     sources: [
       "src/desktop/teams/ui/add-people-dialog.tsx",
@@ -4708,7 +4749,7 @@ export const screens = [
     page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
   },
   {
-    ...teams("invite-dialog", ["invites-section.tsx", "radio-list.tsx"]),
+    ...teams("invite-dialog", ["invites-section.tsx"]),
     page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
     open: async (page) => {
       await page.getByRole("button", { name: "Invite someone" }).click()

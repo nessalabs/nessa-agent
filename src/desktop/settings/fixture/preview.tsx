@@ -66,6 +66,7 @@ import { decisionSettingsGateway } from "../adapters/decision-settings-gateway"
 import { sampleDecisionInsights } from "../../workspace/sample"
 import { changeFeatures } from "../../app-mode"
 import type { TeamsGateway } from "../adapters/teams-gateway"
+import type { UsageGateway } from "../adapters/usage-gateway"
 import { TeamsProvider } from "../ui/teams-context"
 import type { CookieHelpersSource } from "../adapters/cookie-helpers-source"
 import { learnAgents } from "../../../onboarding/model/onboarding"
@@ -466,6 +467,7 @@ function previewTeamsGateway(managed: boolean): TeamsGateway {
     profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     saveProfile: async () => 1,
     removeProfile: async () => 1,
+    membership: async () => (managed ? "gateway" : "provider"),
     invited: async (after) => {
       if (!managed) return { managed: false, reason: "provider" }
       const found = after ? invites.findIndex((each) => each.id === after) : -1
@@ -474,7 +476,6 @@ function previewTeamsGateway(managed: boolean): TeamsGateway {
       const hasMore = start + PAGE_SIZE < invites.length
       return {
         managed: true,
-        keeper: "gateway",
         invites: slice,
         ...(hasMore && slice.length > 0
           ? { whole: false as const, next: slice[slice.length - 1]?.id }
@@ -830,10 +831,37 @@ const nativeHooksFixture: NativeHooksGateway = {
   set: pending,
 }
 
-const showPeoplePreview = view === "people" || view === "people-idp"
-const teamsPreview = showPeoplePreview
-  ? previewTeamsGateway(view === "people")
-  : undefined
+const aloneTeams: TeamsGateway = {
+  ...previewTeamsGateway(false),
+  list: async () => ({
+    revision: 1,
+    teams: [{ groupId: "org", parentId: null, name: "Personal", memberCount: 1 }],
+  }),
+  people: async () => [
+    { principalId: "p_1", membershipId: "m_1", name: "Saurav", revision: 1, you: true },
+  ],
+  membership: async () => "nobody",
+  invited: async () => ({ managed: false, reason: "local" }),
+}
+const aloneUsage: UsageGateway = {
+  limits: async () => ({ revision: 1, limits: [] }),
+  change: async (revision) => revision + 1,
+  summary: async () => ({
+    total: { costMicros: 4_200_000, chats: 12, created: 3, closed: 2 },
+    rows: [],
+    complete: true,
+  }),
+  days: async (days) =>
+    days.map((day, at) => ({ day, costMicros: ((at * 7) % 5) * 100_000 })),
+}
+
+const alonePreview = view === "people-alone" || view === "environments-people-alone"
+const showPeoplePreview = view === "people" || view === "people-idp" || alonePreview
+const teamsPreview = alonePreview
+  ? aloneTeams
+  : showPeoplePreview
+    ? previewTeamsGateway(view === "people")
+    : undefined
 if (showPeoplePreview || view === "terminal-overflow") {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
@@ -991,7 +1019,10 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                               : undefined
                                       }
                                     >
-                                      <TeamsProvider gateway={teamsPreview}>
+                                      <TeamsProvider
+                                        gateway={teamsPreview}
+                                        {...(alonePreview ? { usage: aloneUsage } : {})}
+                                      >
                                         <ActiveWorkspaceProvider
                                           controller={
                                             (environments ?? workspacesFixture)?.workspace
@@ -1019,9 +1050,12 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                     browserSurface
                                                     tab={
                                                       environments
-                                                        ? view === "environments-accounts"
-                                                          ? "accounts"
-                                                          : "decisions"
+                                                        ? alonePreview
+                                                          ? "people"
+                                                          : view ===
+                                                              "environments-accounts"
+                                                            ? "accounts"
+                                                            : "decisions"
                                                         : decisionsPreview
                                                           ? "decisions"
                                                           : showPeoplePreview

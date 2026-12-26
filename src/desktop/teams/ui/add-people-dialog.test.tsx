@@ -108,50 +108,38 @@ describe("AddPeopleDialog invite states", () => {
     expect(onInvite).toHaveBeenCalledWith("bob@acme.test")
   })
 
-  it("explains local gateway limitation and offers no invite when search finds no match", () => {
-    renderDialog({ invite: { status: "unmanaged", reason: "local" } })
-    typeSearch("bob@acme.test")
-
-    expect(document.body.textContent).toContain("No match.")
-    expect(document.body.textContent).toContain(
-      "This gateway has no sign-in for other people. Connect a team gateway to invite them.",
-    )
-    expect(inviteButtons()).toHaveLength(0)
-  })
-
-  it("explains provider-managed membership and offers no invite when search finds no match", () => {
-    renderDialog({ invite: { status: "unmanaged", reason: "provider" } })
-    typeSearch("bob@acme.test")
-
-    expect(document.body.textContent).toContain("No match.")
-    expect(document.body.textContent).toContain(
-      "People come from your identity provider. Add them there.",
-    )
-    expect(inviteButtons()).toHaveLength(0)
-  })
-
-  it.each([
-    {
-      label: "local",
-      invite: { status: "unmanaged" as const, reason: "local" as const },
-      expected:
-        "This gateway has no sign-in for other people. Connect a team gateway to invite them.",
-    },
-    {
-      label: "provider",
-      invite: { status: "unmanaged" as const, reason: "provider" as const },
-      expected: "People come from your identity provider. Add them there.",
-    },
-  ])(
-    "explains $label unmanaged gateway when everyone is already in the team",
-    ({ invite, expected }) => {
-      renderDialog({ everyone: everyoneAlreadyInTeam, invite })
-
-      expect(document.body.textContent).toContain("Everyone is already in this team.")
-      expect(document.body.textContent).toContain(expected)
+  it.each([{ reason: "local" as const }, { reason: "provider" as const }])(
+    "says one line and offers no invite where the $reason decides who is here",
+    ({ reason }) => {
+      renderDialog({ invite: { status: "unmanaged", reason } })
+      typeSearch("bob@acme.test")
+      expect(document.querySelector(".teams-picker-empty")?.textContent).toBe("No match.")
       expect(inviteButtons()).toHaveLength(0)
     },
   )
+
+  it.each([
+    { reason: "local" as const, nobody: "Everyone is already in this team." },
+    { reason: "provider" as const, nobody: "Add people at your identity provider." },
+  ])(
+    "says one line when nobody is left to add and the $reason decides who is here",
+    ({ reason, nobody }) => {
+      renderDialog({
+        everyone: everyoneAlreadyInTeam,
+        invite: { status: "unmanaged", reason },
+      })
+      expect(document.querySelector(".teams-picker-empty")?.textContent).toBe(nobody)
+      expect(inviteButtons()).toHaveLength(0)
+    },
+  )
+
+  it("offers only Done when there is nobody left to add", () => {
+    renderDialog({ everyone: everyoneAlreadyInTeam })
+    const names = [...document.querySelectorAll(".teams-dialog-actions button")].map(
+      (each) => each.textContent,
+    )
+    expect(names).toEqual(["Done"])
+  })
 
   it("offers Invite someone… with managed invites when everyone is already in the team", () => {
     const onInvite = vi.fn()
@@ -164,7 +152,6 @@ describe("AddPeopleDialog invite states", () => {
     const buttons = inviteButtons()
     expect(buttons).toHaveLength(1)
     expect(buttons[0]?.textContent?.trim()).toBe("Invite someone…")
-    expect(document.querySelector(".teams-picker-note")).toBeNull()
   })
 
   it("shows footer Invite… only for managed invites when candidates are listed", () => {
@@ -172,15 +159,12 @@ describe("AddPeopleDialog invite states", () => {
     expect(inviteButtons().map((button) => button.textContent?.trim())).toEqual([
       "Invite…",
     ])
-    expect(document.querySelector(".teams-picker-note")).toBeNull()
 
     renderDialog({ invite: { status: "unmanaged", reason: "local" } })
     expect(inviteButtons()).toHaveLength(0)
-    expect(document.querySelector(".teams-picker-note")).toBeNull()
 
     renderDialog({})
     expect(inviteButtons()).toHaveLength(0)
-    expect(document.querySelector(".teams-picker-note")).toBeNull()
   })
 
   it("shows neither an invite button nor an unmanaged reason while invite status is unknown", () => {
@@ -189,22 +173,5 @@ describe("AddPeopleDialog invite states", () => {
 
     expect(document.body.textContent).toContain("No match.")
     expect(inviteButtons()).toHaveLength(0)
-    expect(document.querySelector(".teams-picker-note")).toBeNull()
-  })
-
-  it("offers Join an organization on a local unmanaged gateway when callback is provided", () => {
-    const onJoinOrganization = vi.fn()
-    renderDialog({
-      everyone: everyoneAlreadyInTeam,
-      invite: { status: "unmanaged", reason: "local", onJoinOrganization },
-    })
-
-    expect(inviteButtons()).toHaveLength(0)
-    const joinBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "Join an organization",
-    )
-    expect(joinBtn).toBeDefined()
-    act(() => joinBtn?.click())
-    expect(onJoinOrganization).toHaveBeenCalledTimes(1)
   })
 })
