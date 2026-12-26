@@ -13,7 +13,7 @@ use workspace_sdk::{
     domain::machines::MoveKey,
     moving::{
         Carried, Decision, FileMoveRecords, Folder, IFolder, IMoveRecords, MoveError, Mover,
-        Refusal, Standing, Why,
+        Refusal, Secrets, Standing, Why,
     },
 };
 
@@ -26,7 +26,7 @@ impl Carrier {
     pub fn new(records: PathBuf) -> Result<Self, AwayError> {
         let records = Arc::new(FileMoveRecords::new(records).map_err(files)?);
         Ok(Self {
-            mover: Mover::new(records.clone()),
+            mover: Mover::new(records.clone()).secrets(Secrets::Travel),
             records,
         })
     }
@@ -68,7 +68,7 @@ fn failure(error: MoveError) -> MoveFailure {
 }
 
 fn stayed(carried: Carried) -> Vec<String> {
-    let told = |why| matches!(why, Why::Secret | Why::Worktree | Why::Special);
+    let told = |why| matches!(why, Why::Worktree | Why::Special);
     let left = carried.left_behind.unwrap_or_default().into_iter();
     left.filter(|left| told(left.why))
         .map(|left| left.path)

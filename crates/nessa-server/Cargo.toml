@@ -155,7 +155,7 @@ nessa-sandbox = { path = "../nessa-sandbox" }
 
 [target.'cfg(unix)'.dependencies]
 nessa-machine-keys = { path = "../nessa-machine-keys" }
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "c87847b4110b38c59eae314a10969868dae8dcf5" }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063" }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 # `nessa env serve` runs command leases' commands in process scopes of their

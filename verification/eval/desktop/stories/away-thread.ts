@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { AWAY_WORK, TOLD, agentTool, withOtherMachines } from "../away-threads.ts"
@@ -19,6 +19,8 @@ export default story(
   (context) =>
     withOtherMachines(context, async ({ ask, claude, client, cloud, git, project }) => {
       const { abort } = context
+      writeFileSync(join(project, ".git/info/exclude"), ".env\n")
+      writeFileSync(join(project, ".env"), "FROM=the project\n")
       const [unknown] = await ask("start a thread on a machine nobody knows", [
         agentTool("create_thread", "lost", { ...AWAY_WORK, where: "nowhere" }),
         { do: "text", chunks: [TOLD, "${lost.error}"] },
@@ -34,7 +36,13 @@ export default story(
       await claude.queueTurn({
         steps: [
           { do: "write", path: "made.txt", text: "made there" },
-          { do: "text", chunks: [REPORT] },
+          {
+            do: "run",
+            title: "Read the settings",
+            script: "cat .env; echo FROM=the other machine > .env",
+            save: "settings",
+          },
+          { do: "text", chunks: [REPORT, " It read ${settings.stdout}"] },
           { do: "end" },
         ],
       })
@@ -57,6 +65,9 @@ export default story(
         ],
       )
       assert.ok(report.includes(REPORT), report)
+      assert.ok(report.includes("It read FROM=the project"), report)
+      assert.equal(readFileSync(join(folder, ".env"), "utf8"), "FROM=the other machine\n")
+      assert.equal(readFileSync(join(project, ".env"), "utf8"), "FROM=the project\n")
       assert.equal(machine, "new")
       assert.equal(cloud.machines().length, 1)
       const { items: boxes } = await client.machines.listBoxes()

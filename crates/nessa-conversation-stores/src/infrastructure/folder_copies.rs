@@ -1,6 +1,7 @@
 use crate::application::{CopyRefusal, FolderPack, SeedChunk, SeedState};
 use crate::domain::COPY_CHUNK_BYTES;
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
@@ -8,6 +9,17 @@ use std::path::{Component, Path, PathBuf};
 const MAX_COPY_BYTES: u64 = crate::domain::MAX_COPY_BYTES as u64;
 
 const SEEDED: &str = "seeded";
+
+const EXCLUDE: &str = ".git/info/exclude";
+
+const SECRET: &str = "NESSA.secret";
+
+#[derive(Default)]
+struct Carried {
+    files: Vec<PathBuf>,
+    secrets: Vec<PathBuf>,
+    exclude: Option<Vec<u8>>,
+}
 
 pub(super) struct Copies {
     root: PathBuf,
@@ -39,11 +51,11 @@ impl Copies {
         let packs = self.packs(key);
         let parent = packs.as_path();
         fs::create_dir_all(parent).map_err(unavailable)?;
-        let files = self.files(folder)?;
+        let carried = self.carried(folder)?;
         let history = folder.join(".git").is_dir();
-        let packed = match write_pack(parent, folder, &files, history)? {
+        let packed = match write_pack(parent, folder, &carried, history)? {
             Some(packed) => Some((packed, history)),
-            None if history => write_pack(parent, folder, &files, false)?.map(|p| (p, false)),
+            None if history => write_pack(parent, folder, &carried, false)?.map(|p| (p, false)),
             None => None,
         };
         let Some(((staged, size, digest), history)) = packed else {
@@ -120,11 +132,11 @@ impl Copies {
         if !part.is_file() {
             clear_parts(&seeds);
         }
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&part)
-            .map_err(unavailable)?;
+        let mut options = fs::OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&part).map_err(unavailable)?;
         let staged = file.metadata().map_err(unavailable)?.len();
         if chunk.offset != staged || staged + chunk.data.len() as u64 > chunk.size {
             return Ok(SeedState::Receiving { received: staged });
@@ -142,7 +154,7 @@ impl Copies {
             return Err(CopyRefusal::Mismatch);
         }
         whole.seek(SeekFrom::Start(0)).map_err(unavailable)?;
-        if let Err(refusal) = unpack(whole, folder) {
+        if let Err(refusal) = self.unpack(whole, folder) {
             if refusal == CopyRefusal::TooLarge {
                 let _ = fs::remove_file(&part);
             }
@@ -153,20 +165,174 @@ impl Copies {
         Ok(SeedState::Seeded)
     }
 
-    fn files(&self, folder: &Path) -> Result<Vec<PathBuf>, CopyRefusal> {
-        if in_work_tree(folder) {
-            return self.git_files(folder).ok_or_else(|| {
+    fn carried(&self, folder: &Path) -> Result<Carried, CopyRefusal> {
+        if let Some(root) = work_tree_of(folder) {
+            let files = self.git_files(folder).ok_or_else(|| {
                 tracing::warn!("git could not list a project's files to copy");
                 CopyRefusal::Unavailable
+            })?;
+            let mut secrets: Vec<PathBuf> = ignored_secrets(root)?
+                .into_iter()
+                .filter_map(|path| {
+                    root.join(path)
+                        .strip_prefix(folder)
+                        .ok()
+                        .map(Path::to_owned)
+                })
+                .collect();
+            if secrets.is_empty() {
+                return Ok(Carried {
+                    files,
+                    ..Carried::default()
+                });
+            }
+            let exclude = excluding(folder, &secrets)?;
+            secrets = self.ignored_in_a_copy(folder, &secrets, &files, &exclude)?;
+            for path in &secrets {
+                match File::open(folder.join(path)) {
+                    Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                        tracing::warn!(path = %path.display(), "a project's secret file cannot be read");
+                        return Err(unavailable(error));
+                    }
+                    _ => {}
+                }
+            }
+            return Ok(Carried {
+                files,
+                secrets,
+                exclude: Some(exclude),
             });
         }
         let mut files = Vec::new();
         walk(folder, Path::new(""), &mut files).map_err(unavailable)?;
-        Ok(files)
+        Ok(Carried {
+            files,
+            ..Carried::default()
+        })
+    }
+
+    fn unpack(&self, mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
+        let mut declared: u64 = 0;
+        let mut secrets = Vec::new();
+        for entry in archive(&file)?
+            .entries()
+            .map_err(|_| CopyRefusal::Mismatch)?
+        {
+            let mut entry = entry.map_err(|_| CopyRefusal::Mismatch)?;
+            if entry.header().entry_type().is_file() {
+                declared = declared.saturating_add(entry.size());
+                if declared > MAX_UNPACKED_BYTES {
+                    return Err(CopyRefusal::TooLarge);
+                }
+                if is_secret(&mut entry)? {
+                    secrets.push(path_of(&entry)?);
+                }
+            }
+        }
+        secrets.retain(|path| plain(path));
+        place(&mut file, folder, |secret, _| !secret)?;
+        if secrets.is_empty() {
+            return Ok(());
+        }
+        let ignored = self.ignored_there(folder, &secrets)?;
+        if ignored.len() < secrets.len() {
+            tracing::warn!(
+                "a copy's own rules would let a secret be committed, so it stays behind"
+            );
+        }
+        place(&mut file, folder, |secret, path| {
+            secret && ignored.contains(path)
+        })
+    }
+
+    fn ignored_there(
+        &self,
+        folder: &Path,
+        secrets: &[PathBuf],
+    ) -> Result<HashSet<PathBuf>, CopyRefusal> {
+        let within = self
+            .git(folder)
+            .args(["rev-parse", "--is-inside-work-tree"])
+            .output()
+            .map_err(unavailable)?;
+        let ignored = if within.status.success() {
+            self.ignored_in(folder, secrets)?
+        } else {
+            let rules: HashSet<PathBuf> = secrets
+                .iter()
+                .flat_map(|path| path.ancestors().skip(1))
+                .map(|at| at.join(".gitignore"))
+                .collect();
+            let exclude = fs::read(folder.join(EXCLUDE)).map_err(unavailable)?;
+            self.ignored_in_a_copy(folder, secrets, &Vec::from_iter(rules), &exclude)?
+        };
+        Ok(ignored.into_iter().collect())
+    }
+
+    fn ignored_in_a_copy(
+        &self,
+        folder: &Path,
+        secrets: &[PathBuf],
+        carried: &[PathBuf],
+        exclude: &[u8],
+    ) -> Result<Vec<PathBuf>, CopyRefusal> {
+        let copy = tempfile::tempdir().map_err(unavailable)?;
+        let made = self
+            .git(copy.path())
+            .args(["init", "--quiet", "--template="])
+            .status()
+            .map_err(unavailable)?;
+        if !made.success() {
+            tracing::warn!("git could not make a folder to ask in");
+            return Err(CopyRefusal::Unavailable);
+        }
+        fs::create_dir_all(copy.path().join(".git/info")).map_err(unavailable)?;
+        fs::write(copy.path().join(EXCLUDE), exclude).map_err(unavailable)?;
+        let rules = carried
+            .iter()
+            .filter(|path| path.file_name().is_some_and(|name| name == ".gitignore"))
+            .filter(|path| file_beneath(folder, path));
+        for path in rules {
+            let there = copy.path().join(path);
+            if let Some(parent) = there.parent() {
+                fs::create_dir_all(parent).map_err(unavailable)?;
+            }
+            fs::copy(folder.join(path), there).map_err(unavailable)?;
+        }
+        self.ignored_in(copy.path(), secrets)
+    }
+
+    fn ignored_in(&self, folder: &Path, secrets: &[PathBuf]) -> Result<Vec<PathBuf>, CopyRefusal> {
+        let mut asked = tempfile::tempfile().map_err(unavailable)?;
+        for path in secrets {
+            asked
+                .write_all(b"./")
+                .and_then(|()| asked.write_all(path.as_os_str().as_encoded_bytes()))
+                .and_then(|()| asked.write_all(&[0]))
+                .map_err(unavailable)?;
+        }
+        asked.seek(SeekFrom::Start(0)).map_err(unavailable)?;
+        let answer = self
+            .git(folder)
+            .args(["-c", "core.excludesFile="])
+            .args(["check-ignore", "-z", "--stdin"])
+            .stdin(asked)
+            .output()
+            .map_err(unavailable)?;
+        if !matches!(answer.status.code(), Some(0 | 1)) {
+            tracing::warn!("git could not say which secrets a copy would ignore");
+            return Err(CopyRefusal::Unavailable);
+        }
+        Ok(answer
+            .stdout
+            .split(|byte| *byte == 0)
+            .filter_map(|path| std::str::from_utf8(path.strip_prefix(b"./")?).ok())
+            .map(PathBuf::from)
+            .collect())
     }
 
     #[allow(clippy::disallowed_types)]
-    fn git_files(&self, folder: &Path) -> Option<Vec<PathBuf>> {
+    fn git(&self, folder: &Path) -> std::process::Command {
         let mut command = std::process::Command::new(&self.git);
         for name in [
             "GIT_DIR",
@@ -177,11 +343,19 @@ impl Copies {
         ] {
             command.env_remove(name);
         }
-        let output = command
+        command
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("LC_ALL", "C")
             .current_dir(folder)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        command
+    }
+
+    fn git_files(&self, folder: &Path) -> Option<Vec<PathBuf>> {
+        let output = self
+            .git(folder)
             .args([
                 "ls-files",
                 "-z",
@@ -189,8 +363,6 @@ impl Copies {
                 "--others",
                 "--exclude-standard",
             ])
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
             .output()
             .ok()?;
         if !output.status.success() {
@@ -229,10 +401,42 @@ fn digest_of(file: &mut File) -> Result<String, CopyRefusal> {
     Ok(format!("sha256:{:x}", hasher.finalize()))
 }
 
-fn in_work_tree(folder: &Path) -> bool {
+fn excluding(folder: &Path, secrets: &[PathBuf]) -> Result<Vec<u8>, CopyRefusal> {
+    let mut rules = if file_beneath(folder, Path::new(EXCLUDE)) {
+        fs::read(folder.join(EXCLUDE)).map_err(unavailable)?
+    } else {
+        Vec::new()
+    };
+    for path in secrets {
+        rules.extend_from_slice(b"\n/");
+        for byte in path.as_os_str().as_encoded_bytes() {
+            if matches!(byte, b'\\' | b'*' | b'?' | b'[' | b' ') {
+                rules.push(b'\\');
+            }
+            rules.push(*byte);
+        }
+    }
+    rules.push(b'\n');
+    Ok(rules)
+}
+
+#[cfg(unix)]
+fn ignored_secrets(root: &Path) -> Result<Vec<String>, CopyRefusal> {
+    workspace_sdk::moving::ignored_secrets(root).map_err(|error| {
+        tracing::warn!(%error, "a project's ignored secrets could not be listed");
+        CopyRefusal::Unavailable
+    })
+}
+
+#[cfg(not(unix))]
+fn ignored_secrets(_: &Path) -> Result<Vec<String>, CopyRefusal> {
+    Ok(Vec::new())
+}
+
+fn work_tree_of(folder: &Path) -> Option<&Path> {
     folder
         .ancestors()
-        .any(|at| fs::symlink_metadata(at.join(".git")).is_ok())
+        .find(|at| fs::symlink_metadata(at.join(".git")).is_ok())
 }
 
 fn file_beneath(folder: &Path, relative: &Path) -> bool {
@@ -302,7 +506,7 @@ impl<W: Write> Write for Bounded<W> {
 fn write_pack(
     dir: &Path,
     folder: &Path,
-    files: &[PathBuf],
+    carried: &Carried,
     history: bool,
 ) -> Result<Option<(tempfile::NamedTempFile, u64, String)>, CopyRefusal> {
     let staged = tempfile::NamedTempFile::new_in(dir).map_err(unavailable)?;
@@ -320,21 +524,37 @@ fn write_pack(
     ));
     builder.follow_symlinks(false);
     builder.mode(tar::HeaderMode::Complete);
-    let mut all = files.to_vec();
+    let mut all = carried.files.clone();
     if history {
         let mut kept = Vec::new();
         walk_all(folder, Path::new(".git"), &mut kept).map_err(unavailable)?;
         all.extend(kept);
     }
     let too_large = |_: &io::Error| over.load(std::sync::atomic::Ordering::Relaxed);
-    for path in &all {
+    if let Some(exclude) = &carried.exclude {
+        all.retain(|path| path != Path::new(EXCLUDE));
+        let mut header = tar::Header::new_gnu();
+        header.set_size(exclude.len() as u64);
+        header.set_mode(0o644);
+        match builder.append_data(&mut header, EXCLUDE, exclude.as_slice()) {
+            Ok(()) => {}
+            Err(error) if too_large(&error) => return Ok(None),
+            Err(error) => return Err(unavailable(error)),
+        }
+    }
+    let marked = carried.secrets.iter().map(|path| (path, true));
+    for (path, secret) in all.iter().map(|path| (path, false)).chain(marked) {
         if !file_beneath(folder, path) {
             continue;
         }
         let Ok(mut source) = File::open(folder.join(path)) else {
             continue;
         };
-        match builder.append_file(path, &mut source) {
+        let mark = secret.then_some((SECRET, b"1".as_slice()));
+        let written = builder
+            .append_pax_extensions(mark)
+            .and_then(|()| builder.append_file(path, &mut source));
+        match written {
             Ok(()) => {}
             Err(error) if too_large(&error) => return Ok(None),
             Err(error) => return Err(unavailable(error)),
@@ -380,22 +600,29 @@ fn archive(file: &File) -> Result<tar::Archive<impl Read>, CopyRefusal> {
     )))
 }
 
-fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
-    let mut declared: u64 = 0;
-    for entry in archive(&file)?
-        .entries()
-        .map_err(|_| CopyRefusal::Mismatch)?
-    {
-        let entry = entry.map_err(|_| CopyRefusal::Mismatch)?;
-        if entry.header().entry_type().is_file() {
-            declared = declared.saturating_add(entry.size());
-            if declared > MAX_UNPACKED_BYTES {
-                return Err(CopyRefusal::TooLarge);
-            }
-        }
-    }
+fn is_secret<R: Read>(entry: &mut tar::Entry<'_, R>) -> Result<bool, CopyRefusal> {
+    let marks = entry.pax_extensions().map_err(|_| CopyRefusal::Mismatch)?;
+    Ok(marks
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|mark| mark.key_bytes() == SECRET.as_bytes()))
+}
+
+fn path_of<R: Read>(entry: &tar::Entry<'_, R>) -> Result<PathBuf, CopyRefusal> {
+    entry
+        .path()
+        .map(|path| path.into_owned())
+        .map_err(|_| CopyRefusal::Mismatch)
+}
+
+fn place(
+    file: &mut File,
+    folder: &Path,
+    wanted: impl Fn(bool, &Path) -> bool,
+) -> Result<(), CopyRefusal> {
     file.seek(SeekFrom::Start(0)).map_err(unavailable)?;
-    for entry in archive(&file)?
+    for entry in archive(file)?
         .entries()
         .map_err(|_| CopyRefusal::Mismatch)?
     {
@@ -404,11 +631,8 @@ fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
         if !(kind.is_file() || kind.is_dir()) {
             continue;
         }
-        let path = entry
-            .path()
-            .map_err(|_| CopyRefusal::Mismatch)?
-            .into_owned();
-        if !plain(&path) {
+        let path = path_of(&entry)?;
+        if !plain(&path) || !wanted(is_secret(&mut entry)?, &path) {
             continue;
         }
         let (dirs, name) = if kind.is_dir() {
@@ -419,7 +643,12 @@ fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
                 path.file_name().map(PathBuf::from),
             )
         };
+        let excludes = path == Path::new(EXCLUDE);
         let Some(parent) = dir_beneath(folder, dirs)? else {
+            if excludes {
+                tracing::warn!("a copy's list of excluded files cannot be written");
+                return Err(CopyRefusal::Unavailable);
+            }
             continue;
         };
         let Some(name) = name else {
@@ -427,6 +656,9 @@ fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
         };
         let target = parent.join(name);
         if fs::symlink_metadata(&target).is_ok() {
+            if excludes {
+                also_exclude(folder, &parent, &mut entry)?;
+            }
             continue;
         }
         let mut staged = tempfile::Builder::new()
@@ -447,6 +679,30 @@ fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
         }
     }
     Ok(())
+}
+
+fn also_exclude(folder: &Path, parent: &Path, arriving: &mut impl Read) -> Result<(), CopyRefusal> {
+    if !file_beneath(folder, Path::new(EXCLUDE)) {
+        tracing::warn!("a copy's list of excluded files is no plain file");
+        return Err(CopyRefusal::Unavailable);
+    }
+    let target = folder.join(EXCLUDE);
+    let mut rules = fs::read(&target).map_err(unavailable)?;
+    let mut more = Vec::new();
+    arriving
+        .read_to_end(&mut more)
+        .map_err(|_| CopyRefusal::Mismatch)?;
+    if rules.ends_with(&more) {
+        return Ok(());
+    }
+    rules.push(b'\n');
+    rules.extend(more);
+    let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(unavailable)?;
+    staged.write_all(&rules).map_err(unavailable)?;
+    staged
+        .persist(&target)
+        .map(|_| ())
+        .map_err(|error| unavailable(error.error))
 }
 
 fn dir_beneath(folder: &Path, relative: &Path) -> Result<Option<PathBuf>, CopyRefusal> {

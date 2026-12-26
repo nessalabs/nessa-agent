@@ -234,7 +234,7 @@ fn a_pack_read_by_an_older_digest_is_gone() {
 }
 
 #[test]
-fn a_git_work_tree_is_copied_as_git_carries_it_with_its_history() {
+fn spec_projplace_004_a_git_work_tree_is_copied_with_its_history_and_ignored_secrets() {
     let git = |dir: &Path, args: &[&str]| {
         #[allow(clippy::disallowed_types)]
         let status = std::process::Command::new("git")
@@ -251,10 +251,13 @@ fn a_git_work_tree_is_copied_as_git_carries_it_with_its_history() {
     if !git(folder.path(), &["init", "-q"]) {
         return;
     }
-    fs::write(folder.path().join(".gitignore"), "target/\n").unwrap();
+    fs::write(folder.path().join(".gitignore"), "target/\n.env\n").unwrap();
     fs::create_dir_all(folder.path().join("target")).unwrap();
     fs::write(folder.path().join("target/built.o"), "ignored").unwrap();
     fs::write(folder.path().join("kept.rs"), "fn main() {}").unwrap();
+    fs::write(folder.path().join(".env"), "KEY=1").unwrap();
+    fs::create_dir_all(folder.path().join("app")).unwrap();
+    fs::write(folder.path().join("app/.env"), "KEY=2").unwrap();
     let copies = Copies::new(data.path());
     let pack = copies.pack("root", folder.path()).unwrap();
     assert!(pack.history);
@@ -266,6 +269,31 @@ fn a_git_work_tree_is_copied_as_git_carries_it_with_its_history() {
     assert!(twin.path().join(".gitignore").is_file());
     assert!(twin.path().join(".git/HEAD").is_file());
     assert!(!twin.path().join("target").exists());
+    #[cfg(unix)]
+    {
+        assert_eq!(fs::read(twin.path().join(".env")).unwrap(), b"KEY=1");
+        let part = tempfile::tempdir().unwrap();
+        let pack = copies.pack("app", &folder.path().join("app")).unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let copies_there = Copies::new(data.path());
+        let whole = copies.read("app", &pack.digest, 0).unwrap();
+        let landed = copies_there.receive(
+            "twin",
+            part.path(),
+            &SeedChunk {
+                digest: pack.digest,
+                size: pack.size,
+                offset: 0,
+                data: whole,
+            },
+        );
+        assert_eq!(landed, Ok(SeedState::Seeded));
+        assert_eq!(fs::read(part.path().join(".env")).unwrap(), b"KEY=2");
+        assert!(!pack.history);
+        assert_eq!(fs::read_dir(part.path()).unwrap().count(), 2);
+        assert!(git(part.path(), &["init", "-q"]));
+        assert!(git(part.path(), &["check-ignore", "-q", ".env"]));
+    }
 }
 
 #[test]
@@ -335,7 +363,10 @@ fn a_file_under_a_linked_folder_is_left_behind() {
     fs::write(outside.path().join("secret.txt"), "secret").unwrap();
     fs::write(folder.path().join("kept.txt"), "kept").unwrap();
     std::os::unix::fs::symlink(outside.path(), folder.path().join("src")).unwrap();
-    let listed = [PathBuf::from("kept.txt"), PathBuf::from("src/secret.txt")];
+    let listed = Carried {
+        files: vec![PathBuf::from("kept.txt"), PathBuf::from("src/secret.txt")],
+        ..Carried::default()
+    };
     let (staged, size, digest) = write_pack(data.path(), folder.path(), &listed, false)
         .unwrap()
         .unwrap();
@@ -360,6 +391,168 @@ fn a_work_tree_git_cannot_list_is_not_copied_whole() {
     copies.git = PathBuf::from("/nonexistent/git");
     assert_eq!(
         copies.pack("root", folder.path()).map(|_| ()),
+        Err(CopyRefusal::Unavailable)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_projplace_004_a_copy_ignores_every_secret_it_holds() {
+    use std::os::unix::fs::PermissionsExt;
+    let git = |dir: &Path, args: &[&str]| {
+        #[allow(clippy::disallowed_types)]
+        let ran = std::process::Command::new("git")
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(ran.status.success(), "{ran:?}");
+        String::from_utf8(ran.stdout).unwrap()
+    };
+    let data = tempfile::tempdir().unwrap();
+    let project = tempfile::tempdir().unwrap();
+    let twin = tempfile::tempdir().unwrap();
+    let at = project.path();
+    git(at, &["init", "-q"]);
+    let write = |path: &str, text: &str| {
+        fs::create_dir_all(at.join(path).parent().unwrap()).unwrap();
+        fs::write(at.join(path), text).unwrap();
+    };
+    let first = [
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@example.com",
+        "commit",
+        "-qm",
+        "First",
+        "--allow-empty",
+    ];
+    git(at, &first);
+    write(".git/mine", ".env\n");
+    let mine = at.join(".git/mine");
+    git(at, &["config", "core.excludesFile", mine.to_str().unwrap()]);
+    write(".env", "only this computer ignores it");
+    write("own/.gitignore", "*\n");
+    write("own/server.pem", "ignored by a rule that stays");
+    write("own/back.pem", "a rule that travels takes it back");
+    write(".git/info/exclude", "*.key\n");
+    write("a.key", "ignored there too");
+    write(".gitignore", "*.pfx\n!own/back.pem\n");
+    write("own/both.pfx", "ignored by both");
+    write(":(odd)y.key", "an odd name");
+    write("own/[a] \\*?.pem", "an odder name");
+    write("app/.gitignore", ".env.local\n");
+    write("app/.env.local", "KEY=1");
+    fs::set_permissions(at.join("app/.env.local"), fs::Permissions::from_mode(0o600)).unwrap();
+    let copies = Copies::new(data.path());
+    let pack = copies.pack("root", at).unwrap();
+    copy_all(&copies, "root", &pack, twin.path());
+    let there = twin.path();
+    let mode = fs::metadata(there.join("app/.env.local"))
+        .unwrap()
+        .permissions();
+    assert_eq!(mode.mode() & 0o777, 0o600);
+    assert!(there.join("a.key").exists());
+    assert!(there.join(".env").exists());
+    assert!(there.join(":(odd)y.key").exists());
+    assert!(there.join("own/both.pfx").exists());
+    assert!(there.join("own/server.pem").exists());
+    assert!(there.join("own/[a] \\*?.pem").exists());
+    assert!(!there.join("own/back.pem").exists());
+    git(there, &["config", "--unset", "core.excludesFile"]);
+    git(there, &["add", "-A"]);
+    assert_eq!(git(there, &["ls-files"]), ".gitignore\napp/.gitignore\n");
+
+    let fresh = tempfile::tempdir().unwrap();
+    let fresh = fresh.path();
+    let carried = copies.carried(at).unwrap();
+    let packed = write_pack(data.path(), at, &carried, false).unwrap();
+    let (staged, ..) = packed.unwrap();
+    copies.unpack(staged.reopen().unwrap(), fresh).unwrap();
+    assert!(!fresh.join(".git/HEAD").exists());
+    assert!(fresh.join("a.key").exists());
+    git(fresh, &["init", "-q"]);
+    git(fresh, &["add", "-A"]);
+    assert_eq!(git(fresh, &["ls-files"]), ".gitignore\napp/.gitignore\n");
+
+    let begun = tempfile::tempdir().unwrap();
+    let begun = begun.path();
+    git(begun, &["init", "-q"]);
+    fs::create_dir_all(begun.join(".git/info")).unwrap();
+    fs::write(begun.join(EXCLUDE), "*.mine").unwrap();
+    for _ in 0..2 {
+        copies.unpack(staged.reopen().unwrap(), begun).unwrap();
+    }
+    let rules = fs::read_to_string(begun.join(EXCLUDE)).unwrap();
+    assert!(rules.starts_with("*.mine\n"));
+    assert_eq!(rules.matches("/a.key\n").count(), 1);
+    git(begun, &["add", "-A"]);
+    assert_eq!(git(begun, &["ls-files"]), ".gitignore\napp/.gitignore\n");
+
+    for starts in [true, false] {
+        let taken = tempfile::tempdir().unwrap();
+        let taken = taken.path();
+        if starts {
+            git(taken, &["init", "-q"]);
+        }
+        fs::create_dir_all(taken.join("app")).unwrap();
+        fs::write(taken.join(".gitignore"), "!.env\n").unwrap();
+        fs::write(taken.join("app/.gitignore"), "!.env.local\n").unwrap();
+        copies.unpack(staged.reopen().unwrap(), taken).unwrap();
+        assert!(!taken.join(".env").exists());
+        assert!(!taken.join("app/.env.local").exists());
+        assert!(taken.join("a.key").exists());
+        git(taken, &["init", "-q"]);
+        git(taken, &["add", "-A"]);
+        assert_eq!(git(taken, &["ls-files"]), ".gitignore\napp/.gitignore\n");
+    }
+
+    let inside = tempfile::tempdir().unwrap();
+    git(inside.path(), &["init", "-q"]);
+    fs::write(inside.path().join(".gitignore"), "*.key\n").unwrap();
+    let below = inside.path().join("project");
+    fs::create_dir(&below).unwrap();
+    copies.unpack(staged.reopen().unwrap(), &below).unwrap();
+    assert!(below.join("a.key").exists());
+    assert!(!below.join(".env").exists());
+
+    let linked = tempfile::tempdir().unwrap();
+    fs::create_dir_all(linked.path().join(".git/info")).unwrap();
+    std::os::unix::fs::symlink(at.join("a.key"), linked.path().join(EXCLUDE)).unwrap();
+    assert_eq!(
+        copies.unpack(staged.reopen().unwrap(), linked.path()),
+        Err(CopyRefusal::Unavailable)
+    );
+    assert!(!linked.path().join("a.key").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_projplace_004_nothing_is_copied_when_the_list_of_secrets_is_refused() {
+    let data = tempfile::tempdir().unwrap();
+    let project = tempfile::tempdir().unwrap();
+    #[allow(clippy::disallowed_types)]
+    let ran = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(project.path())
+        .status();
+    assert!(ran.unwrap().success());
+    fs::write(project.path().join("kept.txt"), "1").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let secret = project.path().join("a.key");
+    fs::write(&secret, "1").unwrap();
+    fs::write(project.path().join(".gitignore"), "*.key\n").unwrap();
+    fs::set_permissions(&secret, fs::Permissions::from_mode(0o000)).unwrap();
+    if File::open(&secret).is_err() {
+        let refused = Copies::new(data.path()).pack("root", project.path());
+        assert_eq!(refused.map(|_| ()), Err(CopyRefusal::Unavailable));
+    }
+    fs::create_dir(project.path().join(".workspaceignore")).unwrap();
+    assert_eq!(
+        Copies::new(data.path())
+            .pack("root", project.path())
+            .map(|_| ()),
         Err(CopyRefusal::Unavailable)
     );
 }
