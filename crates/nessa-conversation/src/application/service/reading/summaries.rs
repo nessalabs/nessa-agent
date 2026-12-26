@@ -16,7 +16,8 @@ impl ConversationService {
         answered: Option<(&str, Settlement)>,
         settled_by_principal: Option<&str>,
         writes: Option<OwnedMutexGuard<()>>,
-    ) {
+    ) -> Option<u64> {
+        let mut said_at = None;
         let at_ms = self.inner.clock.unix_milliseconds();
         let first_file = message
             .files()
@@ -24,7 +25,7 @@ impl ConversationService {
             .map(LinkedFile::name)
             .or_else(|| message.uploads().first().map(|file| file.name()));
         self.change_summary_with_settler(id, writes, settled_by_principal, |previous| {
-            Some(
+            let next =
                 ConversationSummary::after_message(previous, message.text_str(), first_file, at_ms)
                     .answering(
                         answered.map(|(ask, _)| ask),
@@ -34,10 +35,12 @@ impl ConversationService {
                                 settler
                             }),
                         at_ms,
-                    ),
-            )
+                    );
+            said_at = Some(next.updated_at_ms());
+            Some(next)
         })
         .await;
+        said_at
     }
 
     /// Record in the conversation's summary that the agent replied `reply`.
@@ -56,13 +59,13 @@ impl ConversationService {
     pub(in crate::application::service) async fn summarize_post_over(
         &self,
         id: &ConversationId,
-        message: &UserMessage,
+        said_at: u64,
         post: &str,
     ) {
         let at_ms = self.inner.clock.unix_milliseconds();
         self.change_summary(id, None, |previous| {
             previous
-                .is_some_and(|summary| summary.previews_message(message.text_str()))
+                .is_some_and(|summary| summary.updated_at_ms() == said_at)
                 .then(|| ConversationSummary::after_reply(previous, post, at_ms))
                 .flatten()
         })

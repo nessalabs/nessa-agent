@@ -124,8 +124,9 @@ a call made again from the same words said after another message, and keeps a
 message after the posts it followed when they share a place. A post that lands
 before the chat list has the message that asked for it is written to the list
 again after that message, so the list ends on the post. That second write is
-made apart from the send, which never waits for it, and only replaces the
-message's own line: anything written to the list since stays.
+made apart from the send, which never waits for it, and only happens
+while that message is still the newest thing in the list, told by its time:
+everything said in a chat has a later time than what was said before it.
 
 One gap is left. A message goes in when the gateway takes it, a moment before
 the agent reads it. A post the agent was already writing then counts as made

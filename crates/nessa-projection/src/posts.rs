@@ -132,10 +132,12 @@ impl PostedTurns {
             return;
         };
         let before = |post: &PostRecord| {
-            post.after_message
-                .as_ref()
-                .and_then(|id| self.turns.get(id.as_str()))
-                .is_none_or(|last| last.sent < sent)
+            post.after_events <= offset
+                && post
+                    .after_message
+                    .as_ref()
+                    .and_then(|id| self.turns.get(id.as_str()))
+                    .is_none_or(|last| last.sent < sent)
         };
         let past = places(&turn.posts)
             .zip(&turn.posts)

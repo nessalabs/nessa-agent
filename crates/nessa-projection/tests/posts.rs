@@ -271,6 +271,18 @@ fn a_message_stays_after_the_posts_made_before_it() {
 }
 
 #[test]
+fn a_post_saved_without_its_message_keeps_the_order_of_events() {
+    let mut steered = scheduled("one", InvocationStage::Injected, Some("a"));
+    steered.scheduling.truncate(2);
+    steered.target_event_offset = Some(2);
+    let turns = vec![turn("a", MessageSender::Person), steered];
+    let snapshot = chat(turns, &[("a", 1, "first"), ("a", 3, "answer")]);
+    let view = view_of(&snapshot, &[]);
+    assert_eq!(view.messages[1].steering_offset, Some(2));
+    assert_eq!(view.messages[0].parts.last().unwrap().offset, 3);
+}
+
+#[test]
 fn a_post_alone_makes_another_revision() {
     let revision = |posts| {
         let snapshot = chat(vec![turn("a", MessageSender::Person)], posts);
