@@ -226,9 +226,11 @@ fn view(sign_in: SignInView) -> AwsSignInView {
         SignInStage::Role {
             account: chosen,
             roles,
+            truncated,
         } => AwsSignInView {
             account: Some(account(chosen)),
             roles: Some(roles),
+            truncated: Some(truncated),
             ..at(AwsSignInStep::Role)
         },
         SignInStage::Done { profile } => AwsSignInView {

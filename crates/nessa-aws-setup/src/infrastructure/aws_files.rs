@@ -5,10 +5,14 @@ use crate::domain::{
     with_section, Profile, SignedIn,
 };
 use async_trait::async_trait;
+use serde_json::Value;
 use sha1::Digest as _;
+use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use tokio::sync::{Mutex, MutexGuard};
+
+const LINKS_FOLLOWED: usize = 16;
 
 pub struct AwsFiles {
     config: PathBuf,
@@ -16,7 +20,57 @@ pub struct AwsFiles {
     center_cache: PathBuf,
     console_cache: PathBuf,
     writing: Mutex<()>,
-    renewing: Mutex<()>,
+    renewing: Mutex<BTreeMap<PathBuf, Unsaved>>,
+}
+
+struct Unsaved {
+    spent: Value,
+    renewed: Value,
+}
+
+pub(super) struct Renewing<'a> {
+    files: &'a AwsFiles,
+    unsaved: MutexGuard<'a, BTreeMap<PathBuf, Unsaved>>,
+}
+
+impl Renewing<'_> {
+    pub(super) async fn cached(&mut self, signed_in: &SignedIn) -> Option<Value> {
+        let path = self.files.cache(signed_in);
+        let held: Option<Value> = serde_json::from_str(&text(&path).await).ok();
+        let unsaved = self.unsaved.remove(&path);
+        match unsaved.filter(|unsaved| held.as_ref() == Some(&unsaved.spent)) {
+            Some(Unsaved { spent, renewed }) => {
+                self.keep_renewed(signed_in, spent, renewed.clone()).await;
+                Some(renewed)
+            }
+            None => held,
+        }
+    }
+
+    pub(super) async fn keep_renewed(
+        &mut self,
+        signed_in: &SignedIn,
+        spent: Value,
+        renewed: Value,
+    ) {
+        if let Err(problem) = self.keep(signed_in, &renewed.to_string()).await {
+            tracing::error!(problem, "a renewed AWS sign-in was not saved");
+            self.unsaved
+                .insert(self.files.cache(signed_in), Unsaved { spent, renewed });
+        }
+    }
+
+    async fn keep(&self, signed_in: &SignedIn, cache: &str) -> Result<(), String> {
+        let path = self.files.cache(signed_in);
+        let cache = cache.to_owned();
+        blocking(move || replace(&path, &cache, Permits::OnlyOwner)).await
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Permits {
+    OnlyOwner,
+    AsBefore,
 }
 
 fn told(error: &std::io::Error) -> String {
@@ -35,11 +89,24 @@ fn private_folder(folder: &Path) -> std::io::Result<()> {
     builder.create(folder)
 }
 
-fn replace(path: &Path, text: &str) -> std::io::Result<()> {
-    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+fn followed(path: &Path) -> PathBuf {
+    let mut path = path.to_owned();
+    for _ in 0..LINKS_FOLLOWED {
+        let Ok(to) = std::fs::read_link(&path) else {
+            break;
+        };
+        path = path.parent().unwrap_or_else(|| Path::new(".")).join(to);
+    }
+    path
+}
+
+fn replace(path: &Path, text: &str, permits: Permits) -> std::io::Result<()> {
+    let path = followed(path);
     let folder = path.parent().unwrap_or_else(|| Path::new("."));
     private_folder(folder)?;
-    let held = std::fs::metadata(&path).ok();
+    let held = std::fs::metadata(&path)
+        .ok()
+        .filter(|_| permits == Permits::AsBefore);
     let mut random = [0u8; 8];
     getrandom::fill(&mut random).map_err(|error| std::io::Error::other(error.to_string()))?;
     let beside = folder.join(format!(".nessa-{}", hex(&random)));
@@ -95,7 +162,7 @@ impl AwsFiles {
             center_cache,
             console_cache,
             writing: Mutex::new(()),
-            renewing: Mutex::new(()),
+            renewing: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -116,8 +183,11 @@ impl AwsFiles {
         profiles(&text(&self.config).await, &text(&self.credentials).await)
     }
 
-    pub(super) async fn renewing(&self) -> MutexGuard<'_, ()> {
-        self.renewing.lock().await
+    pub(super) async fn renewing(&self) -> Renewing<'_> {
+        Renewing {
+            files: self,
+            unsaved: self.renewing.lock().await,
+        }
     }
 
     fn cache(&self, signed_in: &SignedIn) -> PathBuf {
@@ -138,16 +208,6 @@ impl AwsFiles {
         folder.join(format!("{name}.json"))
     }
 
-    pub(super) async fn cached(&self, signed_in: &SignedIn) -> Option<serde_json::Value> {
-        serde_json::from_str(&text(&self.cache(signed_in)).await).ok()
-    }
-
-    pub(super) async fn keep(&self, signed_in: &SignedIn, cache: &str) -> Result<(), String> {
-        let path = self.cache(signed_in);
-        let cache = cache.to_owned();
-        blocking(move || replace(&path, &cache)).await
-    }
-
     async fn rewrite(
         &self,
         change: impl FnOnce(&str) -> Result<String, String> + Send + 'static,
@@ -159,7 +219,7 @@ impl AwsFiles {
             if written == held {
                 return Ok(());
             }
-            replace(&config, &written)
+            replace(&config, &written, Permits::AsBefore)
         })
         .await
     }
@@ -169,7 +229,7 @@ impl AwsFiles {
         known: Vec<Profile>,
         signed_in: SignedIn,
         wanted: &str,
-        region: &str,
+        region: Option<&str>,
     ) -> Result<String, String> {
         let same = known.iter().find(|profile| {
             profile
@@ -183,7 +243,7 @@ impl AwsFiles {
                 known.iter().any(|profile| profile.name == name)
             }),
         };
-        if same.is_some_and(|profile| profile.region.is_some()) {
+        if same.is_some_and(|profile| profile.region.is_some() || region.is_none()) {
             return Ok(name);
         }
         let is_new = same.is_none();
@@ -192,7 +252,7 @@ impl AwsFiles {
         } else {
             format!("profile {name}")
         };
-        let region = region.to_owned();
+        let region = region.map(str::to_owned);
         self.rewrite(move |held| {
             let mut fields = Vec::new();
             let mut text = held.to_owned();
@@ -226,7 +286,9 @@ impl AwsFiles {
                     }
                 }
             }
-            fields.push(("region", &region));
+            if let Some(region) = &region {
+                fields.push(("region", region));
+            }
             Ok(with_section(&text, &header, &fields))
         })
         .await?;
@@ -240,18 +302,22 @@ impl ProfileStore for AwsFiles {
         self.listed().await
     }
 
-    async fn keep_console(&self, grant: &ConsoleGrant, region: &str) -> Result<String, String> {
-        if !(is_session(&grant.session) && is_region(region)) {
+    async fn keep_console(
+        &self,
+        grant: &ConsoleGrant,
+        region: Option<&str>,
+    ) -> Result<String, String> {
+        if !(is_session(&grant.session) && region.is_none_or(is_region)) {
             return Err("AWS named a sign-in Nessa can't keep".to_owned());
         }
         let _writing = self.writing.lock().await;
         let signed_in = SignedIn::Console {
             session: grant.session.clone(),
         };
-        {
-            let _renewing = self.renewing().await;
-            self.keep(&signed_in, grant.cache.expose()).await?;
-        }
+        self.renewing()
+            .await
+            .keep(&signed_in, grant.cache.expose())
+            .await?;
         let wanted = format!("nessa-{}", signed_in.account().unwrap_or("aws"));
         let known = self.listed().await;
         self.write_profile(known, signed_in, &wanted, region).await
@@ -292,11 +358,11 @@ impl ProfileStore for AwsFiles {
         {
             signed_in = held.clone();
         }
-        {
-            let _renewing = self.renewing().await;
-            self.keep(&signed_in, grant.cache.expose()).await?;
-        }
-        self.write_profile(known, signed_in, &wanted, &picked.region)
+        self.renewing()
+            .await
+            .keep(&signed_in, grant.cache.expose())
+            .await?;
+        self.write_profile(known, signed_in, &wanted, Some(&picked.region))
             .await
     }
 
@@ -312,8 +378,10 @@ impl ProfileStore for AwsFiles {
                     if *start_url == grant.start_url && *region == grant.region)
             })
             .ok_or_else(|| "the profile changed while it was signing in".to_owned())?;
-        let _renewing = self.renewing().await;
-        self.keep(&signed_in, grant.cache.expose()).await?;
+        self.renewing()
+            .await
+            .keep(&signed_in, grant.cache.expose())
+            .await?;
         Ok(profile.to_owned())
     }
 }
@@ -331,9 +399,45 @@ mod tests {
     fn spec_awssign_004_only_this_person_can_read_what_a_sign_in_keeps() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("sso").join("cache").join("a.json");
-        replace(&file, "secret").unwrap();
+        replace(&file, "secret", Permits::OnlyOwner).unwrap();
+        assert_eq!(mode(&file), 0o600);
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        replace(&file, "secret", Permits::OnlyOwner).unwrap();
         assert_eq!(mode(&file), 0o600);
         assert_eq!(mode(file.parent().unwrap()), 0o700);
+    }
+
+    #[tokio::test]
+    async fn spec_awssign_004_a_renewal_that_could_not_be_saved_is_kept_and_saved_later() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = AwsFiles::in_folder(folder.path());
+        let signed_in = SignedIn::Console {
+            session: "arn:aws:iam::000000000001:user/ada".to_owned(),
+        };
+        let spent = serde_json::json!({ "refreshToken": "1" });
+        let renewed = serde_json::json!({ "refreshToken": "2" });
+        let in_the_way = folder.path().join("login");
+        std::fs::write(&in_the_way, "").unwrap();
+        files
+            .renewing()
+            .await
+            .keep_renewed(&signed_in, spent.clone(), renewed.clone())
+            .await;
+        std::fs::remove_file(&in_the_way).unwrap();
+        let path = files.cache(&signed_in);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, spent.to_string()).unwrap();
+        let mut renewing = files.renewing().await;
+        assert_eq!(renewing.cached(&signed_in).await, Some(renewed.clone()));
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(saved, renewed.to_string());
+
+        let newer = serde_json::json!({ "refreshToken": "3" });
+        renewing
+            .unsaved
+            .insert(path.clone(), Unsaved { spent, renewed });
+        std::fs::write(&path, newer.to_string()).unwrap();
+        assert_eq!(renewing.cached(&signed_in).await, Some(newer));
     }
 
     #[test]
@@ -344,10 +448,14 @@ mod tests {
         std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o644)).unwrap();
         let link = folder.path().join("config");
         std::os::unix::fs::symlink(&real, &link).unwrap();
-        replace(&link, "new").unwrap();
+        replace(&link, "new", Permits::AsBefore).unwrap();
         assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
         assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
         assert_eq!(mode(&real), 0o644);
         assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2);
+        std::fs::remove_file(&real).unwrap();
+        replace(&link, "again", Permits::AsBefore).unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "again");
     }
 }

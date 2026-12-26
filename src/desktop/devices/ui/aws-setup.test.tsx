@@ -386,6 +386,40 @@ it("spec_awssign_008_signs in again in the middle of a setup, then looks again",
   expect(asked).toEqual(["renew default", "again"])
 })
 
+it("spec_awssign_008_does not go on with a setup when someone else signed in", async () => {
+  const { gateway, state, asked } = gatewayAt(
+    view("following", {
+      trouble: { code: AwsSetupErrorCode.AwsSignedOut, message: "ada" },
+    }),
+  )
+  await show(gateway)
+  await press("sign-in-again")
+  state.signIn = { attempt: 1, step: "done", profile: "default-2" }
+  await settle()
+  expect(asked).toEqual(["renew default"])
+  expect(container.querySelector("[data-aws-message]")?.textContent).toBe(
+    "You signed in as someone else, saved as default-2. This setup belongs to default.",
+  )
+})
+
+it("says when the gateway stops answering during a sign-in, and when it lost it", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  await press("add-account")
+  await press("sign-in")
+  const read = gateway.signIn.read
+  gateway.signIn.read = async () => ({ ok: false, refusal: undefined })
+  await settle()
+  expect(container.querySelector("[data-aws-lost]")).not.toBeNull()
+  state.signIn = undefined
+  gateway.signIn.read = read
+  await settle()
+  expect(container.querySelector("[data-aws-lost]")).toBeNull()
+  expect(container.querySelector("[data-aws-sign-in-problem]")?.textContent).toBe(
+    "Nessa restarted, which ended the sign-in. Sign in again.",
+  )
+})
+
 it("says why AWS refused and stays on the profiles", async () => {
   const { gateway } = gatewayAt(undefined)
   gateway.begin = async () => ({ ok: false, refusal: AwsSetupErrorCode.AwsDenied })

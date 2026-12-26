@@ -8319,7 +8319,7 @@ export interface AwsSignInView {
   url?: string
   /** The accounts to choose from. */
   accounts?: AwsSignInAccount[]
-  /** True when there are more accounts than are listed. */
+  /** True when there are more accounts, or more roles, than are listed. */
   truncated?: boolean
   /** The chosen account, while its role is chosen. */
   account?: AwsSignInAccount

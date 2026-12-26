@@ -32,6 +32,7 @@ pub enum SignInStage {
     Role {
         account: AwsAccount,
         roles: Vec<String>,
+        truncated: bool,
     },
     Saving,
     Done {
@@ -68,6 +69,7 @@ impl SignInStage {
                 Self::Role {
                     account: held,
                     roles,
+                    ..
                 },
                 Some(role),
             ) => held.id == account && roles.iter().any(|known| known == role),
@@ -149,6 +151,7 @@ mod tests {
                 truncated: false,
             },
             SignInStage::Role {
+                truncated: false,
                 account: ada(),
                 roles: vec!["Admin".to_owned()],
             },

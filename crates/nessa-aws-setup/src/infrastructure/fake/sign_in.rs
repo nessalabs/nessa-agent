@@ -61,6 +61,7 @@ pub struct FakeSignIn {
     pub refuse: Option<String>,
     pub token_seconds: u64,
     pub grants: Vec<String>,
+    pub before_renewal: Option<Box<dyn FnOnce() + Send>>,
     codes: BTreeMap<String, Code>,
     refresh: Option<String>,
     key: Option<Value>,
@@ -76,6 +77,7 @@ impl Default for FakeSignIn {
             refuse: None,
             token_seconds: 900,
             grants: Vec::new(),
+            before_renewal: None,
             codes: BTreeMap::new(),
             refresh: None,
             key: None,
@@ -233,6 +235,11 @@ async fn console_token(
         return refused("invalid_request", "the proof does not fit");
     };
     let grant = held(&body, "grantType").to_owned();
+    if grant == "refresh_token" {
+        if let Some(happens) = fake.before_renewal.take() {
+            happens();
+        }
+    }
     let taken = match grant.as_str() {
         "authorization_code" => redeemed(fake, true, &region, &body),
         "refresh_token" => {
@@ -296,6 +303,11 @@ async fn center_token(State(shared): Shared, Path(region): Path<String>, body: S
     let fake = &mut cloud.sign_in;
     let body: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     let grant = held(&body, "grantType").to_owned();
+    if grant == "refresh_token" {
+        if let Some(happens) = fake.before_renewal.take() {
+            happens();
+        }
+    }
     let ours = held(&body, "clientId") == CENTER_CLIENT
         && held(&body, "clientSecret") == CENTER_SECRET
         && region == fake.company.region;

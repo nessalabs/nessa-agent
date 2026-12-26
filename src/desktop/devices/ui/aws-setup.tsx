@@ -257,8 +257,13 @@ export function AwsSetup({
     setAdding(false)
     setMessage("")
     setTries((was) => ({ ...was, profiles: was.profiles + 1 }))
-    if (view !== undefined && signedOut) void press("again", () => gateway.again(view))
-    else if (view === undefined) begin(profile)
+    if (view === undefined) begin(profile)
+    else if (signedOut && profile === view.profile)
+      void press("again", () => gateway.again(view))
+    else if (signedOut)
+      setMessage(
+        `You signed in as someone else, saved as ${profile}. This setup belongs to ${view.profile}.`,
+      )
   })
   const signedOut = view?.trouble?.code === AwsSetupErrorCode.AwsSignedOut
   const renews = signedOut ? view?.profile : ended
@@ -904,7 +909,7 @@ export function AwsSetup({
         {signing.problem && !signing.open && (
           <p data-aws-sign-in-problem>{signing.problem}</p>
         )}
-        {lost && known && (
+        {(lost || signing.lost) && known && (
           <p className="devices-muted" data-aws-lost>
             Nessa cannot reach its gateway. It keeps trying.
           </p>

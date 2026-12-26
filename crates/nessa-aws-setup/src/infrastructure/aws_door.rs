@@ -442,7 +442,7 @@ impl AwsDoor for AwsDoors {
         })
     }
 
-    async fn accounts(&self, grant: &CenterGrant) -> Result<Listed, SignInCause> {
+    async fn accounts(&self, grant: &CenterGrant) -> Result<Listed<AwsAccount>, SignInCause> {
         let mut accounts = Vec::new();
         let mut next: Option<String> = None;
         for _ in 0..ACCOUNT_PAGES {
@@ -477,12 +477,16 @@ impl AwsDoor for AwsDoors {
         accounts.truncate(ACCOUNTS_LISTED);
         accounts.sort_by_key(|account| (account.name.to_lowercase(), account.id.clone()));
         Ok(Listed {
-            accounts,
+            items: accounts,
             truncated,
         })
     }
 
-    async fn roles(&self, grant: &CenterGrant, account: &str) -> Result<Vec<String>, SignInCause> {
+    async fn roles(
+        &self,
+        grant: &CenterGrant,
+        account: &str,
+    ) -> Result<Listed<String>, SignInCause> {
         let mut roles = Vec::new();
         let mut next: Option<String> = None;
         for _ in 0..ROLE_PAGES {
@@ -506,13 +510,33 @@ impl AwsDoor for AwsDoors {
                     .map(str::to_owned),
             );
             next = text(&answer, "nextToken").ok().map(str::to_owned);
-            if next.is_none() {
+            if next.is_none() || roles.len() > ROLES_LISTED {
                 break;
             }
         }
+        let truncated = next.is_some() || roles.len() > ROLES_LISTED;
         roles.truncate(ROLES_LISTED);
         roles.sort();
-        Ok(roles)
+        Ok(Listed {
+            items: roles,
+            truncated,
+        })
+    }
+
+    async fn reaches(
+        &self,
+        grant: &CenterGrant,
+        account: &str,
+        role: &str,
+    ) -> Result<(), SignInCause> {
+        match self
+            .role_keys(&grant.region, grant.access.expose(), account, role)
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(SignInCause::Unreachable) => Err(SignInCause::Unreachable),
+            Err(_) => Err(SignInCause::NoAccess),
+        }
     }
 }
 

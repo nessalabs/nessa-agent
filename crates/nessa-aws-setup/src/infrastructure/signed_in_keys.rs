@@ -42,6 +42,43 @@ fn console_keys(cache: &Value) -> Option<AwsKeys> {
     })
 }
 
+async fn renewed(
+    signed_in: &SignedIn,
+    region: &str,
+    files: &AwsFiles,
+    doors: &AwsDoors,
+) -> Result<Value, SignInCause> {
+    let expiry = match signed_in {
+        SignedIn::Console { .. } => "/accessToken/expiresAt",
+        SignedIn::IdentityCenter { .. } => "/expiresAt",
+    };
+    let mut renewing = files.renewing().await;
+    let mut cache = renewing
+        .cached(signed_in)
+        .await
+        .ok_or(SignInCause::Expired)?;
+    loop {
+        if is_fresh(cache.pointer(expiry)) {
+            return Ok(cache);
+        }
+        let answer = match signed_in {
+            SignedIn::Console { .. } => doors.renewed_console(&cache, region).await,
+            SignedIn::IdentityCenter { .. } => doors.renewed_center(&cache).await,
+        };
+        match answer {
+            Ok(next) => {
+                renewing.keep_renewed(signed_in, cache, next.clone()).await;
+                return Ok(next);
+            }
+            Err(SignInCause::Unreachable) => return Err(SignInCause::Unreachable),
+            Err(cause) => {
+                let now = renewing.cached(signed_in).await;
+                cache = now.filter(|now| *now != cache).ok_or(cause)?;
+            }
+        }
+    }
+}
+
 impl SignedInKeys {
     pub fn new(
         signed_in: SignedIn,
@@ -59,27 +96,11 @@ impl SignedInKeys {
     }
 
     async fn current(&self) -> Result<Value, SignInCause> {
-        let expiry = match self.signed_in {
-            SignedIn::Console { .. } => "/accessToken/expiresAt",
-            SignedIn::IdentityCenter { .. } => "/expiresAt",
-        };
-        let _renewing = self.files.renewing().await;
-        let cache = self
-            .files
-            .cached(&self.signed_in)
+        let (signed_in, region) = (self.signed_in.clone(), self.region.clone());
+        let (files, doors) = (self.files.clone(), self.doors.clone());
+        nessa_telemetry::spawn(async move { renewed(&signed_in, &region, &files, &doors).await })
             .await
-            .ok_or(SignInCause::Expired)?;
-        if is_fresh(cache.pointer(expiry)) {
-            return Ok(cache);
-        }
-        let renewed = match self.signed_in {
-            SignedIn::Console { .. } => self.doors.renewed_console(&cache, &self.region).await?,
-            SignedIn::IdentityCenter { .. } => self.doors.renewed_center(&cache).await?,
-        };
-        if let Err(problem) = self.files.keep(&self.signed_in, &renewed.to_string()).await {
-            tracing::error!(problem, "a renewed AWS sign-in was not saved");
-        }
-        Ok(renewed)
+            .map_err(|_| SignInCause::Unreachable)?
     }
 
     async fn asked(&self) -> Result<AwsKeys, SignInCause> {
@@ -120,10 +141,10 @@ impl SignedInKeys {
 impl AwsCredentials for SignedInKeys {
     async fn keys(&self) -> Result<AwsKeys, CredentialsError> {
         self.check().await.map_err(|error| match error {
-            StackError::SignedOut(why)
-            | StackError::Denied(why)
-            | StackError::Unavailable(why)
-            | StackError::Stuck(why) => CredentialsError(why),
+            StackError::SignedOut(why) => CredentialsError::SignedOut(why),
+            StackError::Denied(why) | StackError::Unavailable(why) | StackError::Stuck(why) => {
+                CredentialsError::Unavailable(why)
+            }
         })
     }
 }

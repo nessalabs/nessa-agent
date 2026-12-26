@@ -21368,8 +21368,9 @@
           "description": "The accounts to choose from."
         },
         "truncated": {
+          "x-continues": "accounts roles",
           "type": "boolean",
-          "description": "True when there are more accounts than are listed."
+          "description": "True when there are more accounts, or more roles, than are listed."
         },
         "account": {
           "$ref": "#/$defs/AwsSignInAccount",

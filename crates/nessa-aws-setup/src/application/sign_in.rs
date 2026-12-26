@@ -3,6 +3,7 @@ use crate::domain::{
     SignedIn, FIRST_REGION,
 };
 use async_trait::async_trait;
+use nessa_timer::clock::Instant;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -55,8 +56,8 @@ pub struct CenterGrant {
     pub cache: Hidden,
 }
 
-pub struct Listed {
-    pub accounts: Vec<AwsAccount>,
+pub struct Listed<T> {
+    pub items: Vec<T>,
     pub truncated: bool,
 }
 
@@ -90,8 +91,18 @@ pub trait AwsDoor: Send + Sync {
         proof: &Proof,
         code: &str,
     ) -> Result<CenterGrant, SignInCause>;
-    async fn accounts(&self, grant: &CenterGrant) -> Result<Listed, SignInCause>;
-    async fn roles(&self, grant: &CenterGrant, account: &str) -> Result<Vec<String>, SignInCause>;
+    async fn accounts(&self, grant: &CenterGrant) -> Result<Listed<AwsAccount>, SignInCause>;
+    async fn roles(
+        &self,
+        grant: &CenterGrant,
+        account: &str,
+    ) -> Result<Listed<String>, SignInCause>;
+    async fn reaches(
+        &self,
+        grant: &CenterGrant,
+        account: &str,
+        role: &str,
+    ) -> Result<(), SignInCause>;
 }
 
 pub struct Visit {
@@ -115,7 +126,11 @@ pub trait BrowserReturn: Send {
 #[async_trait]
 pub trait ProfileStore: Send + Sync {
     async fn profiles(&self) -> Vec<Profile>;
-    async fn keep_console(&self, grant: &ConsoleGrant, region: &str) -> Result<String, String>;
+    async fn keep_console(
+        &self,
+        grant: &ConsoleGrant,
+        region: Option<&str>,
+    ) -> Result<String, String>;
     async fn keep_center(&self, grant: &CenterGrant, picked: &Picked) -> Result<String, String>;
     async fn renew_center(&self, grant: &CenterGrant, profile: &str) -> Result<String, String>;
 }
@@ -133,13 +148,20 @@ pub enum SignInWay {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Access {
+    pub account: Option<String>,
+    pub role: Option<String>,
+    pub identity: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SignInEnd {
     Asked,
     Chose {
         account: String,
         role: Option<String>,
     },
-    Saving,
+    Saving(Access),
     Saved {
         profile: String,
     },
@@ -177,8 +199,15 @@ pub enum SignInError {
 
 #[derive(Clone)]
 enum Ask {
-    Console { region: String },
-    Center { start_url: String, region: String },
+    Console {
+        door: String,
+        region: Option<String>,
+    },
+    Center {
+        start_url: String,
+        region: String,
+        reaches: Option<(String, String)>,
+    },
 }
 
 #[derive(Clone)]
@@ -296,10 +325,14 @@ impl SignIn {
             .ok_or(SignInError::UnknownRegion)?
             .to_owned();
         let ask = match company {
-            None => Ask::Console { region },
+            None => Ask::Console {
+                door: region.clone(),
+                region: Some(region),
+            },
             Some(address) => Ask::Center {
                 start_url: start_url(address).unwrap_or_default(),
                 region,
+                reaches: None,
             },
         };
         self.start(Asked {
@@ -320,17 +353,24 @@ impl SignIn {
             .ok_or(SignInError::UnknownProfile)?;
         let ask = match known.signed_in {
             None => return Err(SignInError::NoBrowserSignIn),
-            Some(SignedIn::Console { .. }) => Ask::Console {
-                region: known
-                    .region
-                    .as_deref()
-                    .and_then(known_region)
-                    .unwrap_or(FIRST_REGION)
-                    .to_owned(),
-            },
+            Some(SignedIn::Console { .. }) => {
+                let region = known.region.as_deref().and_then(known_region);
+                Ask::Console {
+                    door: region.unwrap_or(FIRST_REGION).to_owned(),
+                    region: region.map(str::to_owned),
+                }
+            }
             Some(SignedIn::IdentityCenter {
-                start_url, region, ..
-            }) => Ask::Center { start_url, region },
+                start_url,
+                region,
+                account,
+                role,
+                ..
+            }) => Ask::Center {
+                start_url,
+                region,
+                reaches: Some((account, role)),
+            },
         };
         self.start(Asked {
             ask,
@@ -477,6 +517,7 @@ impl Inner {
     }
 
     async fn signed_in(&self, attempt: u64, asked: &Asked) -> Result<String, Halt> {
+        let until = nessa_timer::clock::now() + self.deadline;
         let proof = self.aws.proof()?;
         let mut browser = self
             .returns
@@ -485,45 +526,66 @@ impl Inner {
             .map_err(|_| SignInCause::Unreachable)?;
         let redirect = browser.redirect_uri();
         match &asked.ask {
-            Ask::Console { region } => {
-                let url = self.aws.console_url(region, &redirect, &proof);
+            Ask::Console { door, region } => {
+                let url = self.aws.console_url(door, &redirect, &proof);
                 self.go(attempt, SignInStage::Waiting { url })?;
-                let (code, page) = self.code(&mut *browser, &proof).await?;
+                let (code, page) = self.code(until, &mut *browser, &proof).await?;
                 self.go(attempt, SignInStage::Finishing)?;
                 let grant = self
                     .aws
-                    .console_grant(region, &redirect, &proof, &code)
+                    .console_grant(door, &redirect, &proof, &code)
                     .await?;
                 let _ = page.send(true);
-                self.commit(attempt, asked)?;
-                self.kept(self.store.keep_console(&grant, region).await)
+                let who = SignedIn::Console {
+                    session: grant.session.clone(),
+                };
+                self.commit(
+                    attempt,
+                    asked,
+                    Access {
+                        account: who.account().map(str::to_owned),
+                        role: None,
+                        identity: who.identity().map(str::to_owned),
+                    },
+                )?;
+                self.kept(self.store.keep_console(&grant, region.as_deref()).await)
             }
-            Ask::Center { start_url, region } => {
+            Ask::Center {
+                start_url,
+                region,
+                reaches,
+            } => {
                 if start_url.is_empty() {
                     return Err(SignInCause::UnknownAddress.into());
                 }
                 let client = self.aws.center_client(start_url, region).await?;
                 let url = self.aws.center_url(&client, &redirect, &proof);
                 self.go(attempt, SignInStage::Waiting { url })?;
-                let (code, page) = self.code(&mut *browser, &proof).await?;
+                let (code, page) = self.code(until, &mut *browser, &proof).await?;
                 self.go(attempt, SignInStage::Finishing)?;
                 let grant = self
                     .aws
                     .center_grant(&client, &redirect, &proof, &code)
                     .await?;
                 let _ = page.send(true);
-                if let Some(profile) = &asked.renews {
-                    self.commit(attempt, asked)?;
+                let through = |account: &str, role: &str| Access {
+                    account: Some(account.to_owned()),
+                    role: Some(role.to_owned()),
+                    identity: None,
+                };
+                if let (Some(profile), Some((account, role))) = (&asked.renews, reaches) {
+                    self.aws.reaches(&grant, account, role).await?;
+                    self.commit(attempt, asked, through(account, role))?;
                     return self.kept(self.store.renew_center(&grant, profile).await);
                 }
-                let account = self.account(attempt, &grant).await?;
-                let role = self.role(attempt, &grant, &account).await?;
+                let account = self.account(until, attempt, &grant).await?;
+                let role = self.role(until, attempt, &grant, &account).await?;
                 let picked = Picked {
                     account,
                     role,
                     region: region.clone(),
                 };
-                self.commit(attempt, asked)?;
+                self.commit(attempt, asked, through(&picked.account.id, &picked.role))?;
                 self.kept(self.store.keep_center(&grant, &picked).await)
             }
         }
@@ -531,10 +593,10 @@ impl Inner {
 
     async fn code(
         &self,
+        until: Instant,
         browser: &mut dyn BrowserReturn,
         proof: &Proof,
     ) -> Result<(String, oneshot::Sender<bool>), SignInCause> {
-        let until = nessa_timer::clock::now() + self.deadline;
         loop {
             let visit = nessa_timer::clock::timeout_at(until, browser.arrived())
                 .await
@@ -554,7 +616,12 @@ impl Inner {
         }
     }
 
-    async fn picked(&self, attempt: u64, stage: SignInStage) -> Result<String, Halt> {
+    async fn picked(
+        &self,
+        until: Instant,
+        attempt: u64,
+        stage: SignInStage,
+    ) -> Result<String, Halt> {
         let (sender, picked) = oneshot::channel();
         {
             let mut held = self.held();
@@ -563,15 +630,20 @@ impl Inner {
             }
             held.pick = Some(sender);
         }
-        nessa_timer::clock::timeout(self.deadline, picked)
+        nessa_timer::clock::timeout_at(until, picked)
             .await
             .map_err(|_| Halt::Failed(SignInCause::Expired))?
             .map_err(|_| Halt::MovedOn)
     }
 
-    async fn account(&self, attempt: u64, grant: &CenterGrant) -> Result<AwsAccount, Halt> {
+    async fn account(
+        &self,
+        until: Instant,
+        attempt: u64,
+        grant: &CenterGrant,
+    ) -> Result<AwsAccount, Halt> {
         let Listed {
-            accounts,
+            items: accounts,
             truncated,
         } = self.aws.accounts(grant).await?;
         match accounts.as_slice() {
@@ -582,7 +654,7 @@ impl Inner {
                     accounts: accounts.clone(),
                     truncated,
                 };
-                let id = self.picked(attempt, shown).await?;
+                let id = self.picked(until, attempt, shown).await?;
                 accounts
                     .into_iter()
                     .find(|account| account.id == id)
@@ -593,32 +665,37 @@ impl Inner {
 
     async fn role(
         &self,
+        until: Instant,
         attempt: u64,
         grant: &CenterGrant,
         account: &AwsAccount,
     ) -> Result<String, Halt> {
-        let roles = self.aws.roles(grant, &account.id).await?;
+        let Listed {
+            items: roles,
+            truncated,
+        } = self.aws.roles(grant, &account.id).await?;
         match roles.as_slice() {
             [] => Err(SignInCause::NoAccess.into()),
-            [only] => Ok(only.clone()),
+            [only] if !truncated => Ok(only.clone()),
             _ => {
                 let shown = SignInStage::Role {
                     account: account.clone(),
                     roles,
+                    truncated,
                 };
-                self.picked(attempt, shown).await
+                self.picked(until, attempt, shown).await
             }
         }
     }
 
-    fn commit(&self, attempt: u64, asked: &Asked) -> Result<(), Halt> {
+    fn commit(&self, attempt: u64, asked: &Asked, access: Access) -> Result<(), Halt> {
         let mut held = self.held();
         if !held.go(attempt, SignInStage::Saving) {
             return Err(Halt::MovedOn);
         }
         held.task = None;
         self.audit
-            .record_sign_in(&asked.evidence(attempt, &asked.asker, SignInEnd::Saving))
+            .record_sign_in(&asked.evidence(attempt, &asked.asker, SignInEnd::Saving(access)))
             .map_err(|_| Halt::Failed(SignInCause::NotSaved))
     }
 

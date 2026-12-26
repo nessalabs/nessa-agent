@@ -180,23 +180,26 @@ flow then starts from that profile like from any other.
 stateDiagram-v2
     [*] --> Opening: sign in, or sign in again
     Opening --> Waiting: a port is open on this machine and AWS's page is known
-    Waiting --> Finishing: the browser came back, an AWS account's own sign-in
-    Waiting --> Account: the browser came back, a company sign-in
-    Account --> Role: the account has more than one role
-    Account --> Finishing: the account has one role
+    Waiting --> Finishing: the browser came back
+    Finishing --> Account: a company sign-in reaches more than one account
+    Account --> Finishing: an account is chosen
+    Finishing --> Role: the account has more than one role
     Role --> Finishing: a role is chosen
-    Finishing --> Done: recorded, then saved as a profile
+    Finishing --> Saving: recorded, nothing left to choose
+    Saving --> Done: saved as a profile
     Opening --> Failed: AWS refused or did not answer
     Waiting --> Failed: refused, left, replaced, or ten minutes passed
     Account --> Failed: left, replaced, or nothing to choose
     Role --> Failed: left or replaced
-    Finishing --> Failed: no key, not recorded, or not saved
+    Finishing --> Failed: left, replaced, no key, or no access to the account
+    Saving --> Failed: not recorded, or not saved
     Done --> [*]
     Failed --> [*]
 ```
 
 Every press names the attempt the window saw. A press for another attempt, or
-for one that is over, is refused.
+for one that is over, is refused. Saving cannot be left; another sign-in may
+begin meanwhile, and how the save ended is still recorded.
 
 ## Why each step is there
 

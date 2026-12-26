@@ -27,12 +27,14 @@ const overtaken = new Set<string | undefined>([
   AwsSetupErrorCode.AwsSignInNotOpen,
 ])
 
+const goneWords = "Nessa restarted, which ended the sign-in. Sign in again."
+
 function refusalWords(refusal: AwsSetupErrorCode | undefined): string {
   switch (refusal) {
     case AwsSetupErrorCode.NotSupported:
       return "This gateway does not sign in to AWS. Use Nessa on your own computer."
     case AwsSetupErrorCode.AuditUnavailable:
-      return "Nessa could not keep its record of this sign-in, so it did not start. Check the disk."
+      return "Nessa could not keep its record of this sign-in, so it went no further. Check the disk."
     case AwsSetupErrorCode.AwsProfileUnknown:
       return "That account is no longer in the AWS files."
     case AwsSetupErrorCode.AwsNoBrowserSignIn:
@@ -46,6 +48,7 @@ export interface AwsSigningIn {
   readonly view: AwsSignInView | undefined
   readonly open: boolean
   readonly busy: boolean
+  readonly lost: boolean
   readonly problem: string | undefined
   begin(region: string, startUrl?: string): void
   renew(profile: string): void
@@ -60,6 +63,7 @@ export function useAwsSignIn(
 ): AwsSigningIn {
   const [view, setView] = useState<AwsSignInView | undefined>()
   const [busy, setBusy] = useState(false)
+  const [lost, setLost] = useState(false)
   const [refused, setRefused] = useState<string | undefined>()
   const order = useRef({ asked: 0, shown: 0 })
   const live = useRef(true)
@@ -71,7 +75,11 @@ export function useAwsSignIn(
   const heard = useCallback(
     (next: AwsSignInView | undefined) => {
       setView(next)
-      if (next === undefined) return
+      if (next === undefined) {
+        if (followed.current !== undefined) setRefused(goneWords)
+        followed.current = undefined
+        return
+      }
       if (awsSignInOpen(next)) followed.current = next.attempt
       if (next.url !== undefined && toOpen.current === next.attempt) {
         toOpen.current = undefined
@@ -98,12 +106,16 @@ export function useAwsSignIn(
       const answer = await run()
       if (!live.current || !laterAnswer(order.current.shown, asked)) return
       if (!answer.ok) {
-        if (name === "read") return
+        if (name === "read") {
+          setLost(true)
+          return
+        }
         if (!overtaken.has(answer.refusal)) setRefused(refusalWords(answer.refusal))
         await ask(() => gateway.read(), "read")
         return
       }
       order.current.shown = asked
+      setLost(false)
       if (name === "start" && answer.value !== undefined) {
         toOpen.current = answer.value.attempt
         followed.current = answer.value.attempt
@@ -145,6 +157,7 @@ export function useAwsSignIn(
     view,
     open: awsSignInOpen(view),
     busy,
+    lost,
     problem:
       refused ??
       (view !== undefined && order.current.asked > 1
@@ -337,6 +350,11 @@ export function AwsSignInPanel({ signing }: { signing: AwsSigningIn }) {
             if (account) signing.choose(account.id, role)
           }}
         />
+        {view.truncated === true && (
+          <p className="devices-muted aws-note">
+            AWS lists more roles than fit here. For another one, add it with the AWS CLI.
+          </p>
+        )}
         <div className="devices-actions">{cancel}</div>
       </>
     )

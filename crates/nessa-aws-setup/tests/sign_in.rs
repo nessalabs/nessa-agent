@@ -1,16 +1,22 @@
 use async_trait::async_trait;
 use nessa_aws::AwsCredentials as _;
 use nessa_aws_setup::application::{
-    Asker, BrowserReturn, BrowserReturns, ProfileStore as _, SignIn, SignInAudit, SignInEnd,
-    SignInError, SignInEvidence, SignInView, StackError, Visit,
+    Access, Asker, BrowserReturn, BrowserReturns, CenterGrant, ConsoleGrant, Desk, Form, Picked,
+    Press, ProfileStore, Release, ReleaseSource, SignIn, SignInAudit, SignInEnd, SignInError,
+    SignInEvidence, SignInView, StackError, Visit,
 };
-use nessa_aws_setup::domain::{Lifetime, ProfileKind, SignInCause, SignInStage, SignedIn};
+use nessa_aws_setup::domain::{
+    Lifetime, Offer, Profile, ProfileKind, SignInCause, SignInStage, SignedIn, Step,
+};
 use nessa_aws_setup::infrastructure::fake::{FakeCloudFormation, ACCESS_KEY, ACCOUNT};
-use nessa_aws_setup::infrastructure::{AwsDoors, AwsFiles, FileSetupAudit, Reach, SignedInKeys};
+use nessa_aws_setup::infrastructure::{
+    AwsDoors, AwsFiles, FileSetupAudit, KeyExport, MemoryAudit, ProfileAccounts, Reach,
+    SignedInKeys, Template, Timing,
+};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, Semaphore};
 
 const REDIRECT: &str = "http://127.0.0.1:5555/oauth/callback";
 const PERSON: &str = "person-1";
@@ -18,6 +24,14 @@ fn asker() -> Asker {
     Asker {
         person: PERSON.to_owned(),
         request: "press-1".to_owned(),
+    }
+}
+
+fn ada() -> Access {
+    Access {
+        account: Some(ACCOUNT.to_owned()),
+        role: None,
+        identity: Some("ada".to_owned()),
     }
 }
 
@@ -351,7 +365,7 @@ async fn spec_awssign_007_nothing_is_saved_that_was_not_recorded_first() {
         Err(SignInError::Unrecorded(_))
     ));
     assert_eq!(rig.sign_in.read(), None);
-    *rig.kept.refuses.lock().unwrap() = Some(SignInEnd::Saving);
+    *rig.kept.refuses.lock().unwrap() = Some(SignInEnd::Saving(ada()));
     assert_eq!(
         rig.signs_in(None).await,
         SignInStage::Failed(SignInCause::NotSaved)
@@ -365,7 +379,7 @@ async fn spec_awssign_007_nothing_is_saved_that_was_not_recorded_first() {
         rig.ends(),
         [
             SignInEnd::Asked,
-            SignInEnd::Saving,
+            SignInEnd::Saving(ada()),
             SignInEnd::Saved { profile }
         ]
     );
@@ -511,10 +525,276 @@ async fn spec_awssign_007_the_record_holds_who_and_what_and_no_secret() {
         .collect();
     assert_eq!(stages, ["asked", "saving", "saved"]);
     assert_eq!(lines[2]["profile"], format!("nessa-{ACCOUNT}"));
+    assert_eq!(
+        (&lines[1]["account"], &lines[1]["identity"]),
+        (&ACCOUNT.into(), &"ada".into())
+    );
     assert!(lines
         .iter()
         .all(|line| line["initiator"] == PERSON && line["way"] == "console"));
     for secret in ["code-", "refresh-", "fake-", ACCESS_KEY] {
         assert!(!kept.contains(secret), "{kept}");
     }
+}
+
+impl Rig {
+    async fn signs_in_to_the_sandbox(&self) -> String {
+        self.signs_in(Some(COMPANY)).await;
+        let attempt = self.sign_in.read().unwrap().attempt;
+        self.sign_in
+            .choose(attempt, "000000000001", None, &asker())
+            .unwrap();
+        assert_eq!(self.over().await, done("AdministratorAccess-Sandbox"));
+        "AdministratorAccess-Sandbox".to_owned()
+    }
+
+    fn cache(&self, folder: &str) -> std::path::PathBuf {
+        let folder = self.folder.path().join(".aws").join(folder).join("cache");
+        std::fs::read_dir(folder)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path()
+    }
+
+    fn renewals(&self) -> usize {
+        let cloud = self.aws.lock();
+        cloud
+            .sign_in
+            .grants
+            .iter()
+            .filter(|grant| grant.ends_with("refresh_token"))
+            .count()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_007_the_record_names_the_account_and_role_nobody_had_to_choose() {
+    let rig = rig().await;
+    rig.signs_in_to_the_sandbox().await;
+    assert!(rig.ends().contains(&SignInEnd::Saving(Access {
+        account: Some("000000000001".to_owned()),
+        role: Some("AdministratorAccess".to_owned()),
+        identity: None,
+    })));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_008_a_company_sign_in_that_cannot_reach_the_profile_saves_nothing() {
+    let rig = rig().await;
+    let profile = rig.signs_in_to_the_sandbox().await;
+    let before = std::fs::read(rig.cache("sso")).unwrap();
+    rig.aws.lock().sign_in.company.accounts.pop();
+    rig.sign_in.renew(&profile, &asker()).await.unwrap();
+    let query = rig.approves().await;
+    rig.browser.comes_back(&query).await;
+    assert_eq!(rig.over().await, SignInStage::Failed(SignInCause::NoAccess));
+    assert_eq!(std::fs::read(rig.cache("sso")).unwrap(), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_008_signing_in_again_names_no_region_of_its_own() {
+    let rig = rig().await;
+    rig.signs_in(None).await;
+    let bare = rig.config().replace("region = us-west-2\n", "");
+    std::fs::write(rig.folder.path().join(".aws/config"), &bare).unwrap();
+    let profile = format!("nessa-{ACCOUNT}");
+    rig.sign_in.renew(&profile, &asker()).await.unwrap();
+    let query = rig.approves().await;
+    rig.browser.comes_back(&query).await;
+    assert_eq!(rig.over().await, done(&profile));
+    assert_eq!(rig.config(), bare);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_004_a_renewal_outlives_whoever_asked_for_it() {
+    let rig = rig().await;
+    rig.aws.lock().sign_in.token_seconds = 1;
+    rig.signs_in(None).await;
+    rig.aws.lock().sign_in.token_seconds = 900;
+    let cache = rig.cache("login");
+    let before = std::fs::read(&cache).unwrap();
+    let keys = rig.keys(&format!("nessa-{ACCOUNT}")).await;
+    tokio::select! {
+        biased;
+        _ = keys.keys() => panic!("it answered at once"),
+        _ = std::future::ready(()) => {}
+    }
+    for _ in 0..1000 {
+        if std::fs::read(&cache).unwrap() != before {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_ne!(std::fs::read(&cache).unwrap(), before);
+    keys.keys().await.unwrap();
+    assert_eq!(rig.renewals(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_004_a_sign_in_another_tool_renewed_first_is_taken_from_it() {
+    let rig = rig().await;
+    rig.aws.lock().sign_in.token_seconds = 1;
+    rig.signs_in(None).await;
+    let profile = format!("nessa-{ACCOUNT}");
+    let cache = rig.cache("login");
+    let old = std::fs::read(&cache).unwrap();
+    rig.aws.lock().sign_in.token_seconds = 900;
+    rig.keys(&profile).await.keys().await.unwrap();
+    let new = std::fs::read(&cache).unwrap();
+    std::fs::write(&cache, &old).unwrap();
+    rig.aws.lock().sign_in.before_renewal =
+        Some(Box::new(move || std::fs::write(&cache, &new).unwrap()));
+    rig.keys(&profile).await.keys().await.unwrap();
+    assert_eq!(rig.renewals(), 1);
+}
+
+struct Slow {
+    files: Arc<AwsFiles>,
+    may_save: Arc<Semaphore>,
+}
+
+#[async_trait]
+impl ProfileStore for Slow {
+    async fn profiles(&self) -> Vec<Profile> {
+        self.files.profiles().await
+    }
+
+    async fn keep_console(
+        &self,
+        grant: &ConsoleGrant,
+        region: Option<&str>,
+    ) -> Result<String, String> {
+        self.may_save.acquire().await.unwrap().forget();
+        self.files.keep_console(grant, region).await
+    }
+
+    async fn keep_center(&self, grant: &CenterGrant, picked: &Picked) -> Result<String, String> {
+        self.files.keep_center(grant, picked).await
+    }
+
+    async fn renew_center(&self, grant: &CenterGrant, profile: &str) -> Result<String, String> {
+        self.files.renew_center(grant, profile).await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_007_a_save_that_lands_after_another_sign_in_began_is_still_recorded() {
+    let rig = rig().await;
+    let may_save = Arc::new(Semaphore::new(0));
+    let slow = Slow {
+        files: rig.files.clone(),
+        may_save: may_save.clone(),
+    };
+    let sign_in = SignIn::new(
+        Arc::new(rig.doors.clone()),
+        Arc::new(rig.browser.clone()),
+        Arc::new(slow),
+        Arc::new(rig.kept.clone()),
+        Duration::from_secs(60),
+        Lifetime::new(7),
+    );
+    let rig = Rig { sign_in, ..rig };
+    let first = rig.sign_in.begin("us-west-2", None, &asker()).unwrap();
+    let query = rig.approves().await;
+    rig.browser.comes_back(&query).await;
+    rig.until(|stage| *stage == SignInStage::Saving).await;
+    let kept = rig.sign_in.cancel(first.attempt, &asker()).unwrap();
+    assert_eq!(kept.stage, SignInStage::Saving);
+    let second = rig.sign_in.begin("us-west-2", None, &asker()).unwrap();
+    may_save.add_permits(1);
+    let saved = SignInEnd::Saved {
+        profile: format!("nessa-{ACCOUNT}"),
+    };
+    for _ in 0..1000 {
+        if rig.ends().contains(&saved) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let records = rig.kept.records.lock().unwrap().clone();
+    let late = records.iter().find(|record| record.end == saved).unwrap();
+    assert_eq!(late.attempt, first.attempt);
+    assert_eq!(rig.sign_in.read().unwrap().attempt, second.attempt);
+}
+
+struct NoCli;
+
+#[async_trait]
+impl KeyExport for NoCli {
+    async fn export(&self, _profile: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+}
+
+struct Shipped;
+
+#[async_trait]
+impl ReleaseSource for Shipped {
+    async fn current(&self) -> Result<Release, StackError> {
+        Ok(Release {
+            version: "1.1.0".to_owned(),
+            bundle_url: "https://example.invalid/bundle.tar.zst".to_owned(),
+            bundle_sha256: "1".repeat(64),
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_008_a_sign_in_that_ends_in_the_middle_of_a_setup_is_said_to_have_ended() {
+    let rig = rig().await;
+    rig.aws.lock().sign_in.token_seconds = 1;
+    rig.signs_in(None).await;
+    let accounts = ProfileAccounts {
+        files: rig.files.clone(),
+        doors: rig.doors.clone(),
+        export: Arc::new(NoCli),
+        template: Template::shipped().unwrap(),
+        reach: Reach::StandIn(rig.aws.endpoint()),
+        timing: Timing {
+            poll: Duration::from_millis(5),
+            release_poll: Duration::from_millis(5),
+            ..Timing::default()
+        },
+    };
+    let desk = Desk::new(
+        Arc::new(accounts),
+        Arc::new(Shipped),
+        Arc::new(MemoryAudit::default()),
+        Duration::from_millis(5),
+        Lifetime::new(1),
+    );
+    let profile = format!("nessa-{ACCOUNT}");
+    let until = |there: fn(&nessa_aws_setup::application::View) -> bool| {
+        let desk = &desk;
+        async move {
+            for _ in 0..1000 {
+                if let Some(view) = desk.read().filter(|view| there(&view.view)) {
+                    return view;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            panic!("it stayed at {:?}", desk.read());
+        }
+    };
+    desk.begin(&profile, None, PERSON).await.unwrap();
+    let offered = until(|view| view.step == Step::Offering(Offer::Create)).await;
+    rig.aws.lock().sign_in = nessa_aws_setup::infrastructure::fake::FakeSignIn::default();
+    let form = Form {
+        gateway_address: "team.example.com".to_owned(),
+        admin_email: "admin@example.com".to_owned(),
+    };
+    desk.press(
+        offered.setup,
+        offered.view.run.get(),
+        Press::Plan(Some(form)),
+        PERSON,
+    )
+    .unwrap();
+    let stopped = until(|view| view.trouble.is_some()).await;
+    assert!(
+        matches!(stopped.view.trouble, Some(StackError::SignedOut(_))),
+        "{stopped:?}"
+    );
 }

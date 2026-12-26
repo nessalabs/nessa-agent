@@ -1,7 +1,14 @@
 pub fn with_section(text: &str, header: &str, fields: &[(&str, &str)]) -> String {
     let title = format!("[{header}]");
     let is_header = |line: &str| line.trim_start().starts_with('[');
-    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+    if lines.last().is_some_and(String::is_empty) {
+        lines.pop();
+    }
+    let ending = match lines.first() {
+        Some(first) if first.ends_with('\r') => "\r",
+        _ => "",
+    };
     let titled = |line: &str| {
         line.trim_start()
             .strip_prefix('[')
@@ -11,9 +18,9 @@ pub fn with_section(text: &str, header: &str, fields: &[(&str, &str)]) -> String
     let found = lines.iter().position(|line| titled(line));
     let start = found.unwrap_or_else(|| {
         if lines.last().is_some_and(|line| !line.trim().is_empty()) {
-            lines.push(String::new());
+            lines.push(ending.to_owned());
         }
-        lines.push(title);
+        lines.push(format!("{title}{ending}"));
         lines.len() - 1
     });
     for (name, value) in fields.iter().rev() {
@@ -21,7 +28,7 @@ pub fn with_section(text: &str, header: &str, fields: &[(&str, &str)]) -> String
             .iter()
             .position(|line| is_header(line))
             .map_or(lines.len(), |at| start + 1 + at);
-        let written = format!("{name} = {value}");
+        let written = format!("{name} = {value}{ending}");
         let held = lines[start + 1..end].iter().position(|line| {
             !line.starts_with(char::is_whitespace)
                 && line
@@ -109,6 +116,11 @@ output = json
                 "region=eu-west-1 \n",
                 "login_session = arn\nregion = us-west-2\n"
             )
+        );
+        let windows = FILE.replace('\n', "\r\n");
+        assert_eq!(
+            with_section(&windows, "profile new", &[("region", "us-west-2")]),
+            format!("{windows}\r\n[profile new]\r\nregion = us-west-2\r\n")
         );
         let nested = with_section(FILE, "default", &[("region", "us-west-2")]);
         assert_eq!(nested, FILE.replace("us-east-1", "us-west-2"));

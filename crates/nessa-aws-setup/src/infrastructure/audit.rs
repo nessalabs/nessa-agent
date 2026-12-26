@@ -1,6 +1,6 @@
 use crate::application::{
-    Answer, Evidence, SetupAudit, SignInAudit, SignInEnd, SignInEvidence, SignInWay, StackError,
-    Stage, Write,
+    Access, Answer, Evidence, SetupAudit, SignInAudit, SignInEnd, SignInEvidence, SignInWay,
+    StackError, Stage, Write,
 };
 use crate::domain::{ChangeSetId, ExecuteAnswer, Lifetime, Offer, Settled, SignInCause};
 use nessa_local_storage::{create_directory, OpenMode, PrivateDirectory};
@@ -216,13 +216,18 @@ impl SignInAudit for FileSetupAudit {
         let (stage, profile, cause) = match &evidence.end {
             SignInEnd::Asked => ("asked", None, None),
             SignInEnd::Chose { .. } => ("chose", None, None),
-            SignInEnd::Saving => ("saving", None, None),
+            SignInEnd::Saving(_) => ("saving", None, None),
             SignInEnd::Saved { profile } => ("saved", Some(profile), None),
             SignInEnd::Failed(cause) => ("failed", None, Some(cause_word(*cause))),
         };
-        let (account, role) = match &evidence.end {
-            SignInEnd::Chose { account, role } => (Some(account), role.as_ref()),
-            _ => (None, None),
+        let (account, role, identity) = match &evidence.end {
+            SignInEnd::Chose { account, role } => (Some(account), role.as_ref(), None),
+            SignInEnd::Saving(Access {
+                account,
+                role,
+                identity,
+            }) => (account.as_ref(), role.as_ref(), identity.as_ref()),
+            _ => (None, None, None),
         };
         self.keep(
             SIGN_INS,
@@ -239,6 +244,7 @@ impl SignInAudit for FileSetupAudit {
                 "profile": profile,
                 "account": account,
                 "role": role,
+                "identity": identity,
                 "cause": cause,
                 "initiator": evidence.asker.person,
                 "request": evidence.asker.request,
