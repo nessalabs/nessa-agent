@@ -53,7 +53,8 @@ use crate::mcp_servers::{domain::StoredMcpServer, infrastructure::stored_servers
 #[cfg(unix)]
 use nessa_auth::application::ports::Clock;
 #[cfg(unix)]
-use nessa_catalog::application::{CatalogReader, CatalogSnapshot};
+use nessa_catalog::application::CatalogReader;
+use nessa_catalog::application::CatalogSnapshot;
 #[cfg(unix)]
 use nessa_sdk::acp::sessions::AcpConfig;
 use nessa_sdk::permissions::{PermissionDeadlinePolicy, MAX_PERMISSION_DEADLINE};
@@ -580,7 +581,6 @@ pub(super) fn launch_environment(
 /// Not a preference: each harness speaks to one vendor's API and is signed in
 /// to it, so a catalog entry from another vendor is a model that agent cannot
 /// reach, and saying so at startup beats a provider refusing every prompt.
-#[cfg(unix)]
 pub(super) fn catalog_provider(agent: AgentId, catalog: &CatalogSnapshot) -> &'static str {
     catalog
         .agents()
