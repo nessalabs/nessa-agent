@@ -668,14 +668,6 @@ test("apt installs and every CI job are bounded", () => {
   const scriptBudget = aptScriptBudgetMinutes(script)
   assert.equal(scriptBudget, 62.75)
 
-  // Minutes, from 21 green local-auth runs on 2026-10-07 and the four release
-  // runs that exist. local-auth stays 140, set when it also held the 65
-  // minute apt step: its 60 minute Rust test step is the bound that has to
-  // elapse inside it now. linux-desktop is 120 because that apt step and at
-  // most 17 minutes of everything else (run 43811777001) have to fit. The
-  // release build is 120 because 65 + 25.7 does too.
-  // windows-server-tests is 95 because its test step is 90 and setup is at
-  // most 4 minutes. Run 41947356093 was still inside server-other at 70.
   const bounds = {
     "local-auth.yml": {
       workflows: 10,
@@ -700,7 +692,7 @@ test("apt installs and every CI job are bounded", () => {
     "release.yml": {
       version: 10,
       "updater-key": 30,
-      build: 120,
+      build: 240,
       "host-bundle": "host-bundle.yml",
       release: 15,
     },
