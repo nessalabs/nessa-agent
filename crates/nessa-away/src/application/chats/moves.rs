@@ -1,4 +1,4 @@
-use super::{wire, ChatRecords, ChatsHere, Handed, Histories};
+use super::{wire, Asker, ChatRecords, ChatsHere, Handed, Histories};
 use crate::{
     application::{
         aways::{now_ms, NESSA},
@@ -13,7 +13,11 @@ use nessa_contract_machines::shapes;
 use nessa_timer::clock;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
+use tokio::sync::Notify;
 
 const STEPS: usize = 32;
 const LOST: &str = "The machine this chat ran on is gone, and with it what was said and made there. The chat goes on as it was when it left.";
@@ -33,6 +37,50 @@ pub struct ChatMoves {
     audit: Arc<dyn AwayAudit>,
     settings: MoveSettings,
     locks: Locks,
+    called_off: CalledOff,
+    wakes: Notify,
+}
+
+#[derive(Default)]
+struct CalledOff {
+    chats: Mutex<Vec<String>>,
+    changed: Notify,
+}
+
+struct Asked<'a> {
+    of: &'a CalledOff,
+    chat: &'a str,
+}
+
+impl CalledOff {
+    fn list(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+        self.chats.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn ask<'a>(&'a self, chat: &'a str) -> Asked<'a> {
+        self.list().push(chat.to_owned());
+        self.changed.notify_waiters();
+        Asked { of: self, chat }
+    }
+
+    async fn asked(&self, chat: &str) {
+        loop {
+            let changed = self.changed.notified();
+            if self.list().iter().any(|asked| asked == chat) {
+                return;
+            }
+            changed.await;
+        }
+    }
+}
+
+impl Drop for Asked<'_> {
+    fn drop(&mut self) {
+        let mut chats = self.of.list();
+        if let Some(at) = chats.iter().position(|chat| chat == self.chat) {
+            chats.swap_remove(at);
+        }
+    }
 }
 
 struct Journey {
@@ -45,7 +93,7 @@ struct Journey {
 impl Journey {
     fn of(record: ChatRecord, who: &str) -> Result<Self, AwayError> {
         let ChatRuns::Ours { place, machine } = &record.runs else {
-            return Err(AwayError::Refused(
+            return Err(AwayError::Stays(
                 "this chat began on another computer, so it is moved from there".into(),
             ));
         };
@@ -111,11 +159,21 @@ impl ChatMoves {
             audit,
             settings,
             locks: Locks::default(),
+            called_off: CalledOff::default(),
+            wakes: Notify::new(),
         }
     }
 
     pub fn read(&self, chat: &str) -> Result<Option<ChatRecord>, AwayError> {
         self.records.read(chat)
+    }
+
+    pub fn list(&self) -> Result<(Vec<ChatRecord>, Vec<String>), AwayError> {
+        self.records.list()
+    }
+
+    pub async fn may_move(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
+        self.here.may_move(chat, who).await
     }
 
     fn journey(&self, chat: &str, who: &str) -> Result<Journey, AwayError> {
@@ -160,7 +218,7 @@ impl ChatMoves {
         let _held = self.locks.of(chat).lock_owned().await;
         let known = self.records.read(chat)?;
         if known.is_none() && self.aways.placed(chat)?.is_some() {
-            return Err(AwayError::Refused(
+            return Err(AwayError::Stays(
                 "this thread already works on a machine of its own".into(),
             ));
         }
@@ -173,7 +231,7 @@ impl ChatMoves {
         });
         let mut journey = Journey::of(record, who)?;
         if !journey.place.may_run_here() {
-            return Err(AwayError::Refused(
+            return Err(AwayError::Stays(
                 "this chat already runs on another machine".into(),
             ));
         }
@@ -196,29 +254,24 @@ impl ChatMoves {
                 self.saved(&journey, &leaves, "chat_leaves", "asked", None)
             })
             .await?;
+        self.wakes.notify_one();
         Ok(leaves)
     }
 
-    pub async fn turn_back(&self, chat: &str, who: &str) -> Result<ChatRecord, AwayError> {
+    pub async fn come_home(&self, chat: &str, who: &str) -> Result<ChatRecord, AwayError> {
+        let _asked = self.called_off.ask(chat);
         let _held = self.locks.of(chat).lock_owned().await;
         let mut journey = self.journey(chat, who)?;
         journey.record.told = None;
-        self.happens(
-            &mut journey,
-            ChatEvent::TurnsBack,
-            "chat_turns_back",
-            "asked",
-        )?;
-        Ok(journey.record)
-    }
-
-    pub async fn call_off(&self, chat: &str, who: &str) -> Result<ChatRecord, AwayError> {
-        let _held = self.locks.of(chat).lock_owned().await;
-        let mut journey = self.journey(chat, who)?;
-        if journey.place.work() != Work::Going {
-            return Err(AwayError::Refused("this chat isn't leaving".into()));
+        match journey.place.work() {
+            Work::Home | Work::Returning => {}
+            Work::Going => self.stays(&mut journey, "called off", None).await?,
+            Work::There => {
+                let back = ChatEvent::TurnsBack;
+                self.happens(&mut journey, back, "chat_turns_back", "asked")?;
+                self.wakes.notify_one();
+            }
         }
-        self.stays(&mut journey, "called off", None).await?;
         Ok(journey.record)
     }
 
@@ -360,7 +413,12 @@ impl ChatMoves {
             if step == ChatStep::Rest {
                 break;
             }
-            let Err(error) = self.perform(&mut journey, step, far.as_deref()).await else {
+            let is_going = journey.place.work() == Work::Going;
+            let performed = tokio::select! {
+                performed = self.perform(&mut journey, step, far.as_deref()) => performed,
+                () = self.called_off.asked(chat), if is_going => break,
+            };
+            let Err(error) = performed else {
                 continue;
             };
             if journey.place.work() == Work::Going && !may_pass(&error) {
@@ -519,7 +577,10 @@ impl ChatMoves {
     pub async fn keep_looking(self: Arc<Self>) {
         loop {
             self.look().await;
-            clock::sleep(self.settings.look_every).await;
+            tokio::select! {
+                () = self.wakes.notified() => {}
+                () = clock::sleep(self.settings.look_every) => {}
+            }
         }
     }
 

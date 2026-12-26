@@ -1065,6 +1065,20 @@
       "destructive": false
     },
     {
+      "name": "chatPlaces.list",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "chatPlaces.move",
+      "params": "ChatPlacesMoveParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "agents.list",
       "params": null,
       "grant": "agents.read",

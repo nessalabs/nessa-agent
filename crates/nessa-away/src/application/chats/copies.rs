@@ -1,4 +1,4 @@
-use super::{wire, ChatRecords, ChatsHere, Handed, Histories};
+use super::{wire, Asker, ChatRecords, ChatsHere, Handed, Histories};
 use crate::{
     application::{locks::Locks, AwayAudit, AwayEvent},
     domain::{AwayError, ChatCard, ChatRecord, ChatRuns},
@@ -70,6 +70,10 @@ impl ChatCopies {
         Ok(wire::told(copy, self.here.agents().await?))
     }
 
+    pub async fn none(&self) -> Result<shapes::ChatCopy, AwayError> {
+        Ok(wire::told(None, self.here.agents().await?))
+    }
+
     fn save(
         &self,
         record: &mut ChatRecord,
@@ -112,6 +116,13 @@ impl ChatCopies {
         })
     }
 
+    pub async fn may_change(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
+        match self.record(chat)? {
+            Some((_, Some(_))) => self.here.may_move(chat, who).await,
+            _ => Ok(true),
+        }
+    }
+
     pub async fn add(&self, ask: &AddCopy, who: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(&ask.chat).lock_owned().await;
         let known = self.record(&ask.chat)?;
@@ -122,6 +133,9 @@ impl ChatCopies {
         let held = ChatCopy::takes(had, ask.trip).map_err(|_| not_now("added", had))?;
         let mut record = match known {
             Some((record, _)) => record,
+            None if self.here.is_known(&ask.chat).await? => {
+                return Err(AwayError::Refused("this chat began on this machine".into()));
+            }
             None => {
                 let mut record = ChatRecord::new(&ask.chat, ChatRuns::Visits(None), who);
                 let cause = "the chat moves here";
@@ -136,8 +150,15 @@ impl ChatCopies {
         self.here
             .settle(&ask.chat, &ask.card, Some(&ask.project), who)
             .await?;
-        let cause = "its whole history is here";
-        self.save(&mut record, Some(held), "copy_held", cause, who)
+        let ChatCard {
+            agent,
+            model,
+            approval_mode,
+        } = &ask.card;
+        let cause = format!(
+            "its whole history is here, and it goes on with {agent}, {model}, {approval_mode:?}"
+        );
+        self.save(&mut record, Some(held), "copy_held", &cause, who)
     }
 
     pub async fn open(&self, chat: &str, trip: u32, who: &str) -> Result<(), AwayError> {

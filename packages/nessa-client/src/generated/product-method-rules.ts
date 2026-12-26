@@ -1187,6 +1187,14 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     errors: ["copy_not_now", "copy_unfit"],
     answeredWithin: { ms: 120000 },
   },
+  "chatPlaces.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "chatPlaces.move": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["audit_unavailable", "session_not_found"],
+    answeredWithin: { ms: 120000 },
+  },
   "agents.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "agents.listDetails": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "agents.applyLaunchSources": {

@@ -19,6 +19,7 @@ nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-session-store = { path = "../nessa-session-store" }
 nessa-telemetry = { path = "../nessa-telemetry" }
@@ -35,6 +36,7 @@ workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4
 
 [target.'cfg(unix)'.dev-dependencies]
 nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-types = { path = "../nessa-types" }
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
 

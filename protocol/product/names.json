@@ -231,6 +231,13 @@
       "client": "machines",
       "permission": "machines"
     },
+    "chatPlaces": {
+      "one": "chatPlace",
+      "many": "chatPlaces",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
     "budgets": {
       "one": "budget",
       "many": "budgets",
@@ -1501,6 +1508,18 @@
     "chatCopies.pack": {
       "area": "machines",
       "client": "machines.packChatCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "chatPlaces.list": {
+      "area": "machines",
+      "client": "machines.listChatPlaces",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "chatPlaces.move": {
+      "area": "machines",
+      "client": "machines.moveChatPlace",
       "permission": "machines.manage",
       "right": null
     },

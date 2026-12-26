@@ -1,6 +1,6 @@
 use super::AwayProvider;
 use crate::{
-    application::{Ask, Aways, Place},
+    application::{Ask, Aways, ChatRecords, Place},
     domain::Placed,
 };
 use nessa_agent_domain::agent_execution::leases::{
@@ -14,22 +14,39 @@ use nessa_conversation::application::{
     PlaceRefused, PlacedThread,
 };
 use nessa_conversation_core::ConversationId;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 pub struct AwayThreads {
     aways: Arc<Aways>,
+    chats: Arc<dyn ChatRecords>,
 }
 
 impl AwayThreads {
-    pub fn new(aways: Arc<Aways>) -> Self {
-        Self { aways }
+    pub fn new(aways: Arc<Aways>, chats: Arc<dyn ChatRecords>) -> Self {
+        Self { aways, chats }
     }
 
-    fn placed_here(&self, thread: &ConversationId) -> Result<Option<Placed>, ConversationError> {
-        self.aways.placed(&thread.to_string()).map_err(|error| {
+    fn read(
+        &self,
+        thread: &ConversationId,
+        of_a_chat: bool,
+    ) -> Result<Option<Placed>, ConversationError> {
+        let id = thread.to_string();
+        let read = || {
+            let is_a_chat = self.chats.read(&id)?.is_some();
+            if is_a_chat != of_a_chat {
+                return Ok(None);
+            }
+            self.aways.placed(&id)
+        };
+        read().map_err(|error| {
             tracing::warn!(%error, %thread, "a thread's place can't be read");
             ConversationError::PlacementUnreadable
         })
+    }
+
+    fn placed_here(&self, thread: &ConversationId) -> Result<Option<Placed>, ConversationError> {
+        self.read(thread, false)
     }
 }
 
@@ -72,6 +89,10 @@ impl OtherMachines for AwayThreads {
 
     fn placed(&self, thread: &ConversationId) -> Result<Option<PlacedThread>, ConversationError> {
         Ok(self.placed_here(thread)?.map(told))
+    }
+
+    fn own_folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
+        Ok(self.read(chat, true)?.map(|placed| placed.folder))
     }
 
     fn environment(

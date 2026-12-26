@@ -138,6 +138,9 @@ import type {
   ChatCopiesPackParams,
   ChatCopiesPackResult,
   ChatCopy,
+  ChatPlaceList,
+  ChatPlacesMoveParams,
+  ChatPlacesMoveResult,
   CloudBoxCreateResult,
   CloudBoxIdParams,
   CloudBoxResult,
@@ -1867,6 +1870,17 @@ export interface ProductMethods {
     result: ChatCopiesPackResult
     requestId: true
     errors: "copy_not_now" | "copy_unfit"
+  }
+  "chatPlaces.list": {
+    params: Record<string, never>
+    result: ChatPlaceList
+    errors: never
+  }
+  "chatPlaces.move": {
+    params: Omit<ChatPlacesMoveParams, "requestId">
+    result: ChatPlacesMoveResult
+    requestId: true
+    errors: "audit_unavailable" | "session_not_found"
   }
   "agents.list": {
     params: Record<string, never>

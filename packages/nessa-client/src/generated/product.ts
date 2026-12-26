@@ -5702,6 +5702,58 @@ export const ChatCopyErrorCode = {
   AuditUnavailable: "audit_unavailable",
 } as const
 export type ChatCopyErrorCode = (typeof ChatCopyErrorCode)[keyof typeof ChatCopyErrorCode]
+/** Where a chat runs. here: on this gateway. going: it is on its way to a box, and takes no messages. there: on the box. returning: it is on its way back, and takes no messages. */
+export const ChatWork = {
+  Here: "here",
+  Going: "going",
+  There: "there",
+  Returning: "returning",
+} as const
+export type ChatWork = (typeof ChatWork)[keyof typeof ChatWork]
+/** Where one chat runs that was moved to a box at least once (chatPlaces.list). */
+export interface ChatPlace {
+  /** The chat. It keeps its id wherever it runs. */
+  sessionId: string
+  /** Where the chat runs. */
+  work: ChatWork
+  /** The box it moves to, runs on or comes back from. Null when it runs here. */
+  boxId: string | null
+  /** Why the step it is on failed last, in words for the person. The step is tried again by itself. Null when nothing failed. */
+  trouble: string | null
+  /** What the person should know of its last move, for example that its files couldn't be joined. Null when there is nothing to tell. */
+  told: string | null
+}
+/** Every chat of this gateway that was moved to a box at least once. A chat that isn't listed runs here. */
+export interface ChatPlaceList {
+  /** The chats, in the order of their ids. */
+  items: ChatPlace[]
+  /** False when there are more than are listed, or one could not be read. */
+  complete: boolean
+}
+/** Move a chat to a box, or back here (chatPlaces.move). It answers once the move has begun. The rest goes on by itself, also after a restart, and chatPlaces.list shows it. */
+export interface ChatPlacesMoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat. */
+  sessionId: string
+  /** The box it goes to. Null brings it back here, or calls off a move there that is still on its way. */
+  boxId: string | null
+}
+/** What became of the asked move. */
+export interface ChatPlacesMoveResult {
+  /** Where the chat runs now, or null when it never moved. */
+  place: ChatPlace | null
+  /** Why the chat stays where it is, in words for the person, for example that it is at work. Null when the move has begun. Nothing was changed when it is set. */
+  stays: string | null
+}
+/** Why a chat's place could not be read or changed. session_not_found: there is no such chat for the caller to move. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded. */
+export const ChatPlaceErrorCode = {
+  SessionNotFound: "session_not_found",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type ChatPlaceErrorCode =
+  (typeof ChatPlaceErrorCode)[keyof typeof ChatPlaceErrorCode]
 /** Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. unavailable: the vault could not be read or written. audit_unavailable: it could not be recorded. Nothing was done, unless the answer says that the outcome is unknown: then list the keys. vault_locked: unlock the vault first. */
 export const AwayKeyErrorCode = {
   AwayKeyNotTaken: "away_key_not_taken",
@@ -14228,6 +14280,8 @@ export const ProductMethod = {
   ChatCopiesOpen: "chatCopies.open",
   ChatCopiesClose: "chatCopies.close",
   ChatCopiesPack: "chatCopies.pack",
+  ChatPlacesList: "chatPlaces.list",
+  ChatPlacesMove: "chatPlaces.move",
   AgentsList: "agents.list",
   AgentsListDetails: "agents.listDetails",
   AgentsApplyLaunchSources: "agents.applyLaunchSources",
@@ -14972,6 +15026,8 @@ export const productReadyMethods = [
   "chatCopies.open",
   "chatCopies.close",
   "chatCopies.pack",
+  "chatPlaces.list",
+  "chatPlaces.move",
   "agents.list",
   "agents.listDetails",
   "agents.applyLaunchSources",
@@ -15474,6 +15530,8 @@ export const productMethodGrants = {
   "chatCopies.open": "machines.manage",
   "chatCopies.close": "machines.manage",
   "chatCopies.pack": "machines.manage",
+  "chatPlaces.list": "machines.manage",
+  "chatPlaces.move": "machines.manage",
   "agents.list": "agents.read",
   "agents.listDetails": "agents.read",
   "agents.applyLaunchSources": "agents.manage",

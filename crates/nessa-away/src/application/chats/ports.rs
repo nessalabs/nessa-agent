@@ -2,6 +2,12 @@ use crate::domain::{AwayError, ChatCard, ChatRecord};
 use async_trait::async_trait;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy, Debug)]
+pub struct Asker<'a> {
+    pub organization: &'a str,
+    pub principal: &'a str,
+}
+
 pub trait ChatRecords: Send + Sync {
     fn list(&self) -> Result<(Vec<ChatRecord>, Vec<String>), AwayError>;
     fn read(&self, chat: &str) -> Result<Option<ChatRecord>, AwayError>;
@@ -16,6 +22,8 @@ pub trait ChatsHere: Send + Sync {
     async fn agents(&self) -> Result<Vec<String>, AwayError>;
     async fn card(&self, chat: &str) -> Result<ChatCard, AwayError>;
     async fn folder(&self, chat: &str) -> Result<Option<PathBuf>, AwayError>;
+    async fn is_known(&self, chat: &str) -> Result<bool, AwayError>;
+    async fn may_move(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError>;
     async fn may_leave(&self, chat: &str) -> Result<(), AwayError>;
     async fn leave(&self, chat: &str, saved: SaveLeaving<'_>) -> Result<(), AwayError>;
     async fn settle(

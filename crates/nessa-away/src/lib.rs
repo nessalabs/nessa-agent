@@ -7,5 +7,7 @@ pub mod domain;
 #[cfg(unix)]
 pub mod infrastructure;
 mod lent_key;
+#[cfg(unix)]
+pub mod presentation;
 
 pub use lent_key::LentKey;

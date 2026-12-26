@@ -183,6 +183,7 @@ impl TimeLimit {
             "chatCopies.add"
             | "chatCopies.close"
             | "chatCopies.pack"
+            | "chatPlaces.move"
             | "mcpServers.authorize"
             | "github.listRepositories"
             | "github.getFeed"

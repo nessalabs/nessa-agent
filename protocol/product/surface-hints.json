@@ -547,6 +547,14 @@
     "readOnly": false,
     "destructive": false
   },
+  "chatPlaces.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "chatPlaces.move": {
+    "readOnly": false,
+    "destructive": false
+  },
   "agents.list": {
     "readOnly": true,
     "destructive": false

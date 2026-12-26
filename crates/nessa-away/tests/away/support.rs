@@ -27,6 +27,7 @@ use std::{
 };
 use tempfile::TempDir;
 use tokio::sync::watch;
+use tokio::sync::{oneshot, Notify};
 use workspace_sdk::moving::{Folder, IFolder};
 
 pub const THREAD: &str = "11111111-2222-4333-8444-555555555555";
@@ -67,6 +68,18 @@ pub struct Far {
     turn: Mutex<Option<(String, Does, &'static str)>>,
     earlier: Mutex<Vec<Value>>,
     at_work: Mutex<Option<String>>,
+    held: Mutex<Option<Held>>,
+}
+
+type Held = (&'static str, Arc<Notify>, oneshot::Receiver<()>);
+
+impl Far {
+    pub fn holds(&self, method: &'static str) -> (Arc<Notify>, oneshot::Sender<()>) {
+        let reached = Arc::new(Notify::new());
+        let (release, released) = oneshot::channel();
+        *self.held.lock().unwrap() = Some((method, reached.clone(), released));
+        (reached, release)
+    }
 }
 
 fn taken(names: &Mutex<Vec<&'static str>>, method: &str) -> bool {
@@ -370,9 +383,14 @@ impl FarMachine for Reached {
             return Err(refused);
         }
         assert_eq!(asked_as_agreed(method, &params), Ok(()), "{method}");
+        let held = far.held.lock().unwrap().take_if(|held| held.0 == method);
+        if let Some((_, reached, release)) = held {
+            reached.notify_one();
+            let _ = release.await;
+        }
         let chats = far.chats.lock().unwrap().clone();
         let answer = match chats.filter(|_| method.starts_with("chatCopies.")) {
-            Some(chats) => chats.answer(method, &params).await.map_err(as_told)?,
+            Some(chats) => chats.answer(method, &params).await?,
             None => far.answer(method, &params),
         };
         if taken(&far.answers_lost, method) {
@@ -384,14 +402,6 @@ impl FarMachine for Reached {
         assert_eq!(answered_as_agreed(method, &answer), Ok(()), "{method}");
         far.calls.lock().unwrap().push((method.into(), params));
         Ok(answer)
-    }
-}
-
-fn as_told(error: AwayError) -> AwayError {
-    match error {
-        AwayError::AtWork => AwayError::Refused("copy_at_work".into()),
-        AwayError::History(_) => AwayError::Refused("copy_unfit".into()),
-        _ => AwayError::Refused("copy_not_now".into()),
     }
 }
 

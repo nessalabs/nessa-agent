@@ -4415,6 +4415,7 @@ dependencies = [
  "nessa-contract-sessions",
  "nessa-conversation",
  "nessa-conversation-core",
+ "nessa-gateway-frame",
  "nessa-local-storage",
  "nessa-product-values",
  "nessa-session-store",

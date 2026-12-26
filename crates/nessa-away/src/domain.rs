@@ -139,11 +139,13 @@ pub enum AwayError {
     Files(String),
     NoSession,
     AtWork,
+    Stays(String),
     History(String),
     Refused(String),
     Unreadable(String),
     Git(String),
     Record(String),
+    Unrecorded(String),
     TurnFailed(String),
 }
 
@@ -155,11 +157,13 @@ impl AwayError {
             Self::Machine(why) => Self::Machine(change(why)),
             Self::Lost(why) => Self::Lost(change(why)),
             Self::Files(why) => Self::Files(change(why)),
+            Self::Stays(why) => Self::Stays(change(why)),
             Self::History(why) => Self::History(change(why)),
             Self::Refused(why) => Self::Refused(change(why)),
             Self::Unreadable(why) => Self::Unreadable(change(why)),
             Self::Git(why) => Self::Git(change(why)),
             Self::Record(why) => Self::Record(change(why)),
+            Self::Unrecorded(why) => Self::Unrecorded(change(why)),
             Self::TurnFailed(why) => Self::TurnFailed(change(why)),
             error @ (Self::UnknownPlace(_)
             | Self::NoProject
@@ -191,11 +195,13 @@ impl AwayError {
             Self::Files(_) => "files",
             Self::NoSession => "no_session",
             Self::AtWork => "at_work",
+            Self::Stays(_) => "stays",
             Self::History(_) => "history",
             Self::Refused(_) => "refused",
             Self::Unreadable(_) => "unreadable",
             Self::Git(_) => "git",
             Self::Record(_) => "record",
+            Self::Unrecorded(_) => "unrecorded",
             Self::TurnFailed(_) => "turn_failed",
         }
     }
@@ -233,7 +239,7 @@ impl fmt::Display for AwayError {
                 "the place of this thread was taken back before the thread was made. Close it and start a new one",
             ),
             Self::MachineGone => f.write_str("the machine of this thread was deleted"),
-            Self::NoSignIn(why) => f.write_str(why),
+            Self::NoSignIn(why) | Self::Stays(why) => f.write_str(why),
             Self::Machine(why) => write!(f, "the machine isn't ready: {why}"),
             Self::Lost(why) => write!(f, "the connection to the machine was lost: {why}"),
             Self::Files(why) => write!(f, "the files couldn't be moved: {why}"),
@@ -246,6 +252,7 @@ impl fmt::Display for AwayError {
             Self::Unreadable(why) => write!(f, "the machine's answer can't be read: {why}"),
             Self::Git(why) => write!(f, "git failed: {why}"),
             Self::Record(why) => write!(f, "the thread's record can't be used: {why}"),
+            Self::Unrecorded(why) => write!(f, "the step couldn't be recorded: {why}"),
             Self::TurnFailed(why) => f.write_str(why),
         }
     }

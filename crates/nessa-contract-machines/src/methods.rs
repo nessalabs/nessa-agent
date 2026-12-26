@@ -23,6 +23,8 @@ pub mod names {
     pub const CHAT_COPIES_OPEN: &str = "chatCopies.open";
     pub const CHAT_COPIES_CLOSE: &str = "chatCopies.close";
     pub const CHAT_COPIES_PACK: &str = "chatCopies.pack";
+    pub const CHAT_PLACES_LIST: &str = "chatPlaces.list";
+    pub const CHAT_PLACES_MOVE: &str = "chatPlaces.move";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_LIST_DETAILS: &str = "agents.listDetails";
     pub const AGENTS_APPLY_LAUNCH_SOURCES: &str = "agents.applyLaunchSources";
@@ -140,6 +142,8 @@ pub mod names {
         CHAT_COPIES_OPEN,
         CHAT_COPIES_CLOSE,
         CHAT_COPIES_PACK,
+        CHAT_PLACES_LIST,
+        CHAT_PLACES_MOVE,
         AGENTS_LIST,
         AGENTS_LIST_DETAILS,
         AGENTS_APPLY_LAUNCH_SOURCES,
@@ -466,6 +470,28 @@ impl ErrorCode for ChatCopiesPackError {
         match *self {
             Self::CopyNotNow => "copy_not_now",
             Self::CopyUnfit => "copy_unfit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatPlacesListError {}
+impl ErrorCode for ChatPlacesListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatPlacesMoveError {
+    AuditUnavailable,
+    SessionNotFound,
+}
+impl ErrorCode for ChatPlacesMoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SessionNotFound => "session_not_found",
         }
     }
 }
@@ -2689,6 +2715,28 @@ impl Method for ChatCopiesPack {
     type Params = shapes::ChatCopiesPackParams;
     type Answer = shapes::ChatCopiesPackResult;
     type Error = ChatCopiesPackError;
+}
+pub struct ChatPlacesList;
+impl Method for ChatPlacesList {
+    const NAME: &'static str = names::CHAT_PLACES_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::ChatPlaceList;
+    type Error = ChatPlacesListError;
+}
+pub struct ChatPlacesMove;
+impl Method for ChatPlacesMove {
+    const NAME: &'static str = names::CHAT_PLACES_MOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::ChatPlacesMoveParams;
+    type Answer = shapes::ChatPlacesMoveResult;
+    type Error = ChatPlacesMoveError;
 }
 pub struct AgentsList;
 impl Method for AgentsList {

@@ -73,6 +73,6 @@ impl AwayAudit for FileAwayAudit {
             failure: event.failure,
             initiator: &event.initiator,
         })
-        .map_err(|error| AwayError::Record(format!("the audit failed: {error}")))
+        .map_err(|error| AwayError::Unrecorded(error.to_string()))
     }
 }

@@ -666,6 +666,84 @@ impl nessa_product_values::ErrorCode for ChatCopyErrorCode {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ChatWork {
+    #[serde(rename = "here")]
+    Here,
+    #[serde(rename = "going")]
+    Going,
+    #[serde(rename = "there")]
+    There,
+    #[serde(rename = "returning")]
+    Returning,
+}
+impl ChatWork {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Here => "here",
+            Self::Going => "going",
+            Self::There => "there",
+            Self::Returning => "returning",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatPlace {
+    pub session_id: String,
+    pub work: ChatWork,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub box_id: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub trouble: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub told: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatPlaceList {
+    pub items: Vec<ChatPlace>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatPlacesMoveParams {
+    pub request_id: String,
+    pub session_id: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub box_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatPlacesMoveResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub place: Option<ChatPlace>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub stays: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ChatPlaceErrorCode {
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl ChatPlaceErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SessionNotFound => "session_not_found",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ChatPlaceErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwayKeyErrorCode {
     #[serde(rename = "away_key_not_taken")]
     AwayKeyNotTaken,

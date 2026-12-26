@@ -153,6 +153,10 @@ export type ProductShapeName =
   | "ChatCopiesPackResult"
   | "ChatCopy"
   | "ChatCopyStands"
+  | "ChatPlace"
+  | "ChatPlaceList"
+  | "ChatPlacesMoveResult"
+  | "ChatWork"
   | "Cloud"
   | "CloudBoxCreateResult"
   | "CloudBoxRefusedFor"
@@ -995,6 +999,8 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "chatCopies.open": ["EmptyResult"],
   "chatCopies.close": ["EmptyResult"],
   "chatCopies.pack": ["ChatCopiesPackResult"],
+  "chatPlaces.list": ["ChatPlaceList"],
+  "chatPlaces.move": ["ChatPlacesMoveResult"],
   "agents.list": ["AgentsListResult"],
   "agents.listDetails": ["AgentsListDetailsResult"],
   "agents.applyLaunchSources": ["AgentsApplyLaunchSourcesResult"],
@@ -1711,6 +1717,13 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ChatCopy:
     '{"type":["object"],"additionalProperties":false,"properties":{"stands":{"$ref":"ChatCopyStands"},"trip":{"type":["integer","null"],"minimum":1,"maximum":4294967295},"agents":{"type":["array"],"items":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"maxItems":64}},"required":["stands","trip","agents"]}',
   ChatCopyStands: '{"type":["string"],"enum":["none","held","open"]}',
+  ChatPlace:
+    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"work":{"$ref":"ChatWork"},"boxId":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"trouble":{"type":["string","null"],"minLength":1,"maxLength":2000},"told":{"type":["string","null"],"minLength":1,"maxLength":2000}},"required":["sessionId","work","boxId","trouble","told"]}',
+  ChatPlaceList:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"ChatPlace"},"maxItems":500},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  ChatPlacesMoveResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"place":{"anyOf":[{"$ref":"ChatPlace"},{"type":["null"]}]},"stays":{"type":["string","null"],"minLength":1,"maxLength":2000}},"required":["place","stays"]}',
+  ChatWork: '{"type":["string"],"enum":["here","going","there","returning"]}',
   Cloud: '{"type":["string"],"enum":["boat","agent37"]}',
   CloudBoxCreateResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"cloudBox":{"$ref":"CloudBoxSummary"},"credential":{"type":["string"]}},"required":["cloudBox","credential"]}',

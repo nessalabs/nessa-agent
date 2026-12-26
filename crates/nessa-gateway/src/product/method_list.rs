@@ -104,6 +104,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "chatCopies.open",
     "chatCopies.close",
     "chatCopies.pack",
+    "chatPlaces.list",
+    "chatPlaces.move",
     "agents.list",
     "agents.listDetails",
     "agents.applyLaunchSources",
@@ -610,6 +612,8 @@ pub enum ProductMethod {
     ChatCopiesOpen,
     ChatCopiesClose,
     ChatCopiesPack,
+    ChatPlacesList,
+    ChatPlacesMove,
     AgentsList,
     AgentsListDetails,
     AgentsApplyLaunchSources,
@@ -1113,6 +1117,8 @@ impl ProductMethod {
         ProductMethod::ChatCopiesOpen,
         ProductMethod::ChatCopiesClose,
         ProductMethod::ChatCopiesPack,
+        ProductMethod::ChatPlacesList,
+        ProductMethod::ChatPlacesMove,
         ProductMethod::AgentsList,
         ProductMethod::AgentsListDetails,
         ProductMethod::AgentsApplyLaunchSources,
@@ -1618,6 +1624,8 @@ impl ProductMethod {
             "chatCopies.open" => Some(ProductMethod::ChatCopiesOpen),
             "chatCopies.close" => Some(ProductMethod::ChatCopiesClose),
             "chatCopies.pack" => Some(ProductMethod::ChatCopiesPack),
+            "chatPlaces.list" => Some(ProductMethod::ChatPlacesList),
+            "chatPlaces.move" => Some(ProductMethod::ChatPlacesMove),
             "agents.list" => Some(ProductMethod::AgentsList),
             "agents.listDetails" => Some(ProductMethod::AgentsListDetails),
             "agents.applyLaunchSources" => Some(ProductMethod::AgentsApplyLaunchSources),
@@ -2123,6 +2131,8 @@ impl ProductMethod {
             ProductMethod::ChatCopiesOpen => "chatCopies.open",
             ProductMethod::ChatCopiesClose => "chatCopies.close",
             ProductMethod::ChatCopiesPack => "chatCopies.pack",
+            ProductMethod::ChatPlacesList => "chatPlaces.list",
+            ProductMethod::ChatPlacesMove => "chatPlaces.move",
             ProductMethod::AgentsList => "agents.list",
             ProductMethod::AgentsListDetails => "agents.listDetails",
             ProductMethod::AgentsApplyLaunchSources => "agents.applyLaunchSources",
@@ -2627,6 +2637,8 @@ impl ProductMethod {
             ProductMethod::ChatCopiesOpen => Some("machines.manage"),
             ProductMethod::ChatCopiesClose => Some("machines.manage"),
             ProductMethod::ChatCopiesPack => Some("machines.manage"),
+            ProductMethod::ChatPlacesList => Some("machines.manage"),
+            ProductMethod::ChatPlacesMove => Some("machines.manage"),
             ProductMethod::AgentsList => Some("agents.read"),
             ProductMethod::AgentsListDetails => Some("agents.read"),
             ProductMethod::AgentsApplyLaunchSources => Some("agents.manage"),
@@ -3285,6 +3297,8 @@ impl ProductMethod {
             ProductMethod::ChatCopiesOpen => None,
             ProductMethod::ChatCopiesClose => None,
             ProductMethod::ChatCopiesPack => None,
+            ProductMethod::ChatPlacesList => None,
+            ProductMethod::ChatPlacesMove => None,
             ProductMethod::AgentsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Agents,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4229,6 +4243,8 @@ impl ProductMethod {
             ProductMethod::ChatCopiesOpen => false,
             ProductMethod::ChatCopiesClose => false,
             ProductMethod::ChatCopiesPack => false,
+            ProductMethod::ChatPlacesList => false,
+            ProductMethod::ChatPlacesMove => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => false,
@@ -4733,6 +4749,8 @@ impl ProductMethod {
             ProductMethod::ChatCopiesOpen => false,
             ProductMethod::ChatCopiesClose => false,
             ProductMethod::ChatCopiesPack => false,
+            ProductMethod::ChatPlacesList => false,
+            ProductMethod::ChatPlacesMove => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => false,
@@ -5237,6 +5255,8 @@ impl ProductMethod {
             ProductMethod::ChatCopiesOpen => true,
             ProductMethod::ChatCopiesClose => true,
             ProductMethod::ChatCopiesPack => true,
+            ProductMethod::ChatPlacesList => false,
+            ProductMethod::ChatPlacesMove => true,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => true,
@@ -5741,6 +5761,8 @@ impl ProductMethod {
             ProductMethod::ChatCopiesOpen => ProductLane::Requests,
             ProductMethod::ChatCopiesClose => ProductLane::Requests,
             ProductMethod::ChatCopiesPack => ProductLane::Requests,
+            ProductMethod::ChatPlacesList => ProductLane::Requests,
+            ProductMethod::ChatPlacesMove => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
             ProductMethod::AgentsListDetails => ProductLane::Requests,
             ProductMethod::AgentsApplyLaunchSources => ProductLane::Requests,
@@ -6196,6 +6218,9 @@ impl ProductMethod {
             }
             ProductMethod::ChatCopiesPack => {
                 within::<nessa_contract_machines::methods::ChatCopiesPack>()
+            }
+            ProductMethod::ChatPlacesMove => {
+                within::<nessa_contract_machines::methods::ChatPlacesMove>()
             }
             ProductMethod::SessionsSetApprovalMode => {
                 within::<nessa_contract_sessions::methods::SessionsSetApprovalMode>()
@@ -6785,6 +6810,12 @@ impl ProductMethod {
             }
             ProductMethod::ChatCopiesPack => {
                 decodes::<nessa_contract_machines::methods::ChatCopiesPack>(params)
+            }
+            ProductMethod::ChatPlacesList => {
+                decodes::<nessa_contract_machines::methods::ChatPlacesList>(params)
+            }
+            ProductMethod::ChatPlacesMove => {
+                decodes::<nessa_contract_machines::methods::ChatPlacesMove>(params)
             }
             ProductMethod::AgentsList => {
                 decodes::<nessa_contract_machines::methods::AgentsList>(params)

@@ -773,6 +773,18 @@
       "lane": "requests",
       "result": "ChatCopiesPackResult"
     },
+    "chatPlaces.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "ChatPlaceList"
+    },
+    "chatPlaces.move": {
+      "params": "ChatPlacesMoveParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "ChatPlacesMoveResult"
+    },
     "agents.list": {
       "params": null,
       "grant": "agents.read",

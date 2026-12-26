@@ -36,6 +36,10 @@ pub(super) fn refused(error: AwayError) -> AwayError {
         AwayError::AtWork
     } else if *code == ChatCopyErrorCode::CopyUnfit.as_str() {
         AwayError::History("it can't be read, or doesn't begin with what is there".into())
+    } else if *code == ChatCopyErrorCode::Unavailable.as_str()
+        || *code == ChatCopyErrorCode::AuditUnavailable.as_str()
+    {
+        AwayError::Machine("it can't do this now".into())
     } else {
         error
     }
