@@ -2,7 +2,9 @@
 # each built natively in a glibc 2.28 container, packed as
 # nessa-host-<version>-linux-<machine>.tar.zst, described together by one
 # host-manifest.json and signed with the updater key. The rules each step
-# enforces are on docs/state/services/tooling/host-bundle.md.
+# enforces are on docs/state/services/tooling/host-bundle.md. The sandbox
+# archive an AWS stack builds its image from is packed and signed beside them
+# (design/features/gateway/aws-sandbox-image.md), under a manifest of its own.
 #
 # Called by release.yml with the tag's commit and version, where it signs with
 # the release key. On a pull request that changes how the bundle is built it
@@ -22,6 +24,9 @@ on:
       - scripts/desktop/prepare-runtime.mjs
       - scripts/desktop/release-assets.mjs
       - scripts/desktop/runtime-layout.mjs
+      - scripts/desktop/sandbox-archive.mjs
+      - deploy/sandbox-image/**
+      - deploy/aws/sandbox/**
       - scripts/terminal/ghostty.sh
   workflow_call:
     inputs:
@@ -102,13 +107,43 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  sandbox:
+    name: Sandbox archive
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Pack the archive
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p sandbox-staging
+          name="$(node scripts/desktop/sandbox-archive.mjs name ${VERSION:+--version "$VERSION"})"
+          sh deploy/sandbox-image/pack.sh "$PWD/sandbox-staging/$name"
+          ls -l sandbox-staging
+      - name: Install it on the system the stack starts from
+        run: sh deploy/sandbox-image/install-test.sh sandbox-staging/*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-archive
+          path: sandbox-staging/
+          if-no-files-found: error
+          retention-days: 7
+
   manifest:
     name: Host manifest
-    needs: build
+    needs: [build, sandbox]
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     env:
       STAGING: host-staging
+      SANDBOX: sandbox-staging
     steps:
       - uses: actions/checkout@v4
         with:
@@ -122,6 +157,10 @@ jobs:
           pattern: host-bundle-*
           path: ${{ env.STAGING }}
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: sandbox-archive
+          path: ${{ env.SANDBOX }}
       - name: Choose the version
         id: version
         env:
@@ -135,8 +174,11 @@ jobs:
       - name: Describe every bundle from its own bytes
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: node scripts/desktop/host-bundle.mjs manifest --version "$VERSION" --directory "$STAGING"
-      - name: Sign the manifest with the release key
+        run: |
+          set -euo pipefail
+          node scripts/desktop/host-bundle.mjs manifest --version "$VERSION" --directory "$STAGING"
+          node scripts/desktop/sandbox-archive.mjs manifest --version "$VERSION" --directory "$SANDBOX"
+      - name: Sign the manifests with the release key
         if: inputs.version != ''
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -145,8 +187,10 @@ jobs:
         run: |
           set -euo pipefail
           pnpm exec tauri signer sign "$STAGING/host-manifest.json"
+          pnpm exec tauri signer sign "$SANDBOX/sandbox-manifest.json"
           node scripts/desktop/host-bundle.mjs verify --version "$VERSION" --directory "$STAGING"
-      - name: Sign the manifest with a key made for this run
+          node scripts/desktop/sandbox-archive.mjs verify --version "$VERSION" --directory "$SANDBOX"
+      - name: Sign the manifests with a key made for this run
         if: inputs.version == ''
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -155,12 +199,21 @@ jobs:
           key="$RUNNER_TEMP/host-bundle.key"
           pnpm exec tauri signer generate --ci -p "" -w "$key"
           pnpm exec tauri signer sign --private-key-path "$key" --password "" "$STAGING/host-manifest.json"
+          pnpm exec tauri signer sign --private-key-path "$key" --password "" "$SANDBOX/sandbox-manifest.json"
           node scripts/desktop/host-bundle.mjs verify --version "$VERSION" --directory "$STAGING" \
+            --public-key-file "$key.pub"
+          node scripts/desktop/sandbox-archive.mjs verify --version "$VERSION" --directory "$SANDBOX" \
             --public-key-file "$key.pub"
           rm -f "$key" "$key.pub"
       - uses: actions/upload-artifact@v4
         with:
           name: release-host
           path: ${{ env.STAGING }}/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-sandbox
+          path: ${{ env.SANDBOX }}/
           if-no-files-found: error
           retention-days: 7

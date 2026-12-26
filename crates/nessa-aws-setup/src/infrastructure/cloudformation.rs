@@ -462,10 +462,13 @@ impl CloudFormationStacks {
         form: Option<&Form>,
         release: &Release,
     ) -> Result<Pairs, StackError> {
+        let sandbox = release.sandbox.clone().unwrap_or_default();
         let mut given: BTreeMap<&str, String> = BTreeMap::from([
             ("NessaVersion", release.version.clone()),
             ("BundleUrl", release.bundle_url.clone()),
             ("BundleSha256", release.bundle_sha256.clone()),
+            ("SandboxArchiveUrl", sandbox.url),
+            ("SandboxArchiveSha256", sandbox.sha256),
         ]);
         if stack.is_none() {
             let form = form.ok_or_else(|| {
@@ -774,12 +777,16 @@ impl Stacks for CloudFormationStacks {
             Standing::Stuck => Err(stack.stuck()),
             Standing::Created => {
                 let reads = |name: &str, value: &str| {
-                    stack.parameters.get(name).map(String::as_str) == Some(value)
+                    stack.parameters.get(name).map_or("", String::as_str) == value
                 };
                 Ok(Seen::Created {
                     protected: stack.protected,
                     on_this_release: reads("NessaVersion", &release.version)
-                        && reads("BundleSha256", &release.bundle_sha256),
+                        && reads("BundleSha256", &release.bundle_sha256)
+                        && reads(
+                            "SandboxArchiveSha256",
+                            release.sandbox.as_ref().map_or("", |of| &of.sha256),
+                        ),
                 })
             }
         }

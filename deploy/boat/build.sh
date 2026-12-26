@@ -38,24 +38,10 @@ boat() {
     -H 'Content-Type: application/json' "$@" "$api$path"
 }
 
-docker build -f "$root/deploy/sandbox-image/Dockerfile" -t nessa-sandbox:boat "$root"
-digest="$(docker image inspect --format '{{.Id}}' nessa-sandbox:boat)"
-case "$digest" in sha256:*) ;; *) echo "docker named no image id" >&2; exit 1 ;; esac
-hex="${digest#sha256:}"
+sh "$root/deploy/sandbox-image/pack.sh" "$work/payload.tar.gz"
+hex="$(sha256sum "$work/payload.tar.gz" | cut -d ' ' -f 1)"
 snapshot="nessa-sbx-$hex"
-image="$repository@$digest"
-
-container="$(docker create nessa-sandbox:boat)"
-mkdir -p "$work/payload/usr/local/bin" "$work/payload/usr/local/lib" "$work/payload/opt"
-docker cp "$container:/opt/nessa" "$work/payload/opt/nessa"
-docker cp "$container:/usr/local/bin/nessa-sandbox-runner" "$work/payload/usr/local/bin/"
-docker cp "$container:/usr/local/bin/node" "$work/payload/usr/local/bin/"
-docker cp "$container:/usr/local/lib/node_modules" "$work/payload/usr/local/lib/node_modules"
-docker rm "$container" > /dev/null
-chmod 0755 "$work/payload" "$work/payload/usr" "$work/payload/usr/local" \
-  "$work/payload/usr/local/bin" "$work/payload/usr/local/lib" "$work/payload/opt"
-tar -czf "$work/payload.tar.gz" -C "$work/payload" --owner=0 --group=0 .
-sum="$(sha256sum "$work/payload.tar.gz" | cut -d ' ' -f 1)"
+image="$repository@sha256:$hex"
 
 object="${prefix}sandbox-images/$hex.tar.gz"
 aws s3 cp --region "$region" "$work/payload.tar.gz" "s3://$bucket/$object" > /dev/null
@@ -74,13 +60,13 @@ for _ in $(seq 1 120); do
 done
 case "$state" in ready | idle | running) ;; *) echo "the build sandbox is $state" >&2; exit 1 ;; esac
 
-for file in "$here/provision.sh" "$here/nessa-sandbox-boot" "$root/deploy/aws/ami/nessa-sandbox-runner.service"; do
+for file in "$here/provision.sh" "$here/nessa-sandbox-boot"; do
   jq -n --arg path "/tmp/nessa-image/$(basename "$file")" --rawfile content "$file" \
     '{path: $path, content: $content}' > "$work/file.json"
   boat PUT "/sandboxes/$sandbox/files" --data-binary "@$work/file.json" > /dev/null
 done
 
-jq -n --arg url "$url" --arg sum "$sum" \
+jq -n --arg url "$url" --arg sum "$hex" \
   '{command: ("sh /tmp/nessa-image/provision.sh " + ($url | @sh) + " " + $sum), user: "root", timeoutSeconds: 600}' \
   > "$work/command.json"
 boat POST "/sandboxes/$sandbox/commands" --data-binary "@$work/command.json" > "$work/provisioned.json"

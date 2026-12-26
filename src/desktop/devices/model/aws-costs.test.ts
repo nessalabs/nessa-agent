@@ -4,16 +4,16 @@ import {
   dollars,
   estimate,
   firstUse,
-  gigabytes,
+  counted,
   monthly,
-  MOST_GB,
+  MOST_COUNT,
   pricesIn,
   pricesRead,
   total,
   type AwsPrices,
 } from "./aws-costs"
 import table from "./aws-prices.json"
-import { readStack } from "./aws-stack"
+import { readStack, type AwsStack } from "./aws-stack"
 
 const released = readStack(
   readFileSync("deploy/aws/cdk/template/nessa.template.json", "utf8"),
@@ -22,6 +22,8 @@ if (!released) throw new Error("no stack")
 
 const prices: AwsPrices = {
   servers: { "t3.small": 0.02 },
+  sandbox: 0.04,
+  snapshot: 0.05,
   database: { "db.t4g.micro": 0.01 },
   databaseTwoZones: { "db.t4g.micro": 0.02 },
   databaseStorage: 0.1,
@@ -62,7 +64,7 @@ it("spec_awsdep_022_adds up what each resource costs, its working shown", () => 
     },
     GatewayRole: { Type: "AWS::IAM::Role" },
   })
-  const read = estimate(stack, prices, { files: 10, traffic: 150 })
+  const read = estimate(stack, prices, { files: 10, traffic: 150, sandboxHours: 100 })
   expect(read?.unpriced).toEqual([])
   expect(read?.costs.map(({ what, how, group }) => [group, what, how])).toEqual([
     ["gateway", "Server", "730 h × $0.02"],
@@ -94,7 +96,7 @@ it("spec_awsdep_022_names a size without a price instead of counting it as free"
 it("spec_awsdep_022_counts traffic only past the free part", () => {
   const stack = parse({ GatewayRole: { Type: "AWS::IAM::Role" } })
   const traffic = (gb: number) =>
-    estimate(stack, prices, { files: 0, traffic: gb })?.costs.at(-1)
+    estimate(stack, prices, { files: 0, traffic: gb, sandboxHours: 0 })?.costs.at(-1)
   expect(traffic(100)?.amount).toBe(0)
   expect(traffic(100)?.how).toBe("within the free 100 GB")
   expect(traffic(101)?.amount).toBeCloseTo(0.09)
@@ -107,8 +109,12 @@ it("spec_awsdep_022_has a price for the released stack in every region it lists"
     const read = estimate(released, pricesIn(region), firstUse)
     return !read || read.unpriced.length > 0 || total(read.costs) < 20
   })
-  expect(unpriced).toEqual(["ca-west-1"])
+  expect(unpriced).toEqual(["ap-southeast-4", "ca-west-1", "me-central-1"])
   expect(estimate(released, pricesIn("ca-west-1"), firstUse)?.otherSizes).toBe(false)
+  for (const region of ["ap-southeast-4", "me-central-1"])
+    expect(estimate(released, pricesIn(region), firstUse)?.unpriced).toEqual([
+      "Servers for chats",
+    ])
   expect(pricesIn("constructor")).toBeUndefined()
   expect(estimate(released, undefined, firstUse)).toBeUndefined()
   expect(pricesRead).toMatch(/^\d{4}-\d{2}-\d{2}$/)
@@ -124,6 +130,44 @@ it("writes small amounts to the cent and larger ones without", () => {
   ])
 })
 
-it("reads a typed number of gigabytes and keeps it in bounds", () => {
-  expect(["", "12 GB", "-4", "9999999"].map(gigabytes)).toEqual([0, 12, 4, MOST_GB])
+it("reads a typed count and keeps it in bounds", () => {
+  expect(["", "12 GB", "-4", "9999999"].map(counted)).toEqual([0, 12, 4, MOST_COUNT])
+})
+
+it("spec_awsimg_008_counts the stored image and the hours of chats, only when the stack has sandboxes", () => {
+  const use = { files: 0, traffic: 0, sandboxHours: 100 }
+  const recipe = {
+    SandboxesImage: {
+      Type: "AWS::ImageBuilder::Image",
+      Properties: { ImageRecipeArn: { "Fn::GetAtt": ["SandboxesImageRecipe", "Arn"] } },
+    },
+    SandboxesImageRecipe: {
+      Type: "AWS::ImageBuilder::ImageRecipe",
+      Properties: { BlockDeviceMappings: [{ Ebs: { VolumeSize: 8 } }] },
+    },
+  }
+  const sandboxes = (stack: AwsStack, from: AwsPrices = prices) => {
+    const read = estimate(stack, from, use)
+    return {
+      costs: read?.costs
+        .filter(({ group }) => group === "sandboxes")
+        .map(({ what, how }) => [what, how]),
+      unpriced: read?.unpriced,
+      otherSizes: read?.otherSizes,
+    }
+  }
+  expect(sandboxes(parse(recipe))).toEqual({
+    costs: [
+      ["Stored image", "8 GB × $0.05"],
+      ["Servers for chats", "100 h × $0.04"],
+    ],
+    unpriced: [],
+    otherSizes: true,
+  })
+  expect(sandboxes(parse({ GatewayRole: { Type: "AWS::IAM::Role" } })).costs).toEqual([])
+  expect(sandboxes(parse(recipe), { ...prices, sandbox: null })).toEqual({
+    costs: [["Stored image", "8 GB × $0.05"]],
+    unpriced: ["Servers for chats"],
+    otherSizes: false,
+  })
 })

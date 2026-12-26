@@ -29,6 +29,8 @@ const gatewayRole = () => {
   assert.equal(found.length, 1)
   return found[0][1]
 }
+const gatewayInstance = () =>
+  ofType("AWS::EC2::Instance").find(([id]) => id.startsWith("Gateway"))![1]
 const statements = () =>
   gatewayRole().Properties.Policies[0].PolicyDocument.Statement as any[]
 
@@ -587,8 +589,6 @@ test("[AWSDEP-007|test|outputs] the outputs are the ones the gateway and the app
     "GatewayName",
     "GatewayPrivateAddress",
     "GatewayPublicAddress",
-    "GatewayRoleArn",
-    "GatewayVersion",
     "OrganizationKeyArn",
     "PrivateSubnetIds",
     "Region",
@@ -641,8 +641,12 @@ test("[AWSDEP-001|test|every-resource] the stack holds exactly these resources",
     "AWS::EC2::VPC": 1,
     "AWS::EC2::VPCEndpoint": 1,
     "AWS::EC2::VPCGatewayAttachment": 1,
-    "AWS::IAM::InstanceProfile": 2,
-    "AWS::IAM::Role": 2,
+    "AWS::IAM::InstanceProfile": 3,
+    "AWS::IAM::Role": 4,
+    "AWS::ImageBuilder::Component": 1,
+    "AWS::ImageBuilder::Image": 1,
+    "AWS::ImageBuilder::ImageRecipe": 1,
+    "AWS::ImageBuilder::InfrastructureConfiguration": 1,
     "AWS::KMS::Key": 2,
     "AWS::RDS::DBInstance": 1,
     "AWS::RDS::DBParameterGroup": 1,
@@ -783,6 +787,96 @@ test("[AWSDEP-008|test|old-data-expires] old object versions, unfinished uploads
   assert.equal(
     blobs.Properties.BucketEncryption.ServerSideEncryptionConfiguration[0]
       .BucketKeyEnabled,
+    true,
+  )
+})
+
+const IMAGE_CONDITION = "BuildsSandboxImage"
+const ofImage = resources.filter(([id]) => id.startsWith("SandboxesImage"))
+const imageName = {
+  "Fn::Join": ["", ["nessa/sandbox@sha256:", { Ref: "SandboxArchiveSha256" }]],
+}
+
+test("[AWSIMG-001|test|built-in-the-account] the stack builds the image from the release's archive, and only for ec2 with an archive", () => {
+  assert.equal(ofImage.length, 7)
+  for (const [id, resource] of ofImage)
+    assert.equal(resource.Condition, IMAGE_CONDITION, id)
+  assert.deepEqual(template.Conditions[IMAGE_CONDITION], {
+    "Fn::And": [
+      { "Fn::Equals": [{ Ref: "SandboxProvider" }, "ec2"] },
+      { "Fn::Not": [{ "Fn::Equals": [{ Ref: "SandboxArchiveUrl" }, ""] }] },
+    ],
+  })
+  const [text, values] = only("AWS::ImageBuilder::Component").Properties.Data["Fn::Sub"]
+  assert.deepEqual(values, {
+    Url: { Ref: "SandboxArchiveUrl" },
+    Sha256: { Ref: "SandboxArchiveSha256" },
+  })
+  const steps = ["curl ", "sha256sum -c", "tar -xzf", "install-aws.sh"].map((step) =>
+    text.indexOf(step),
+  )
+  assert.ok(steps.every((at) => at > 0))
+  assert.deepEqual(
+    steps,
+    [...steps].sort((a, b) => a - b),
+  )
+})
+
+test("[AWSIMG-002|test|named-by-its-archive] the image and the gateway carry one name, made from the archive's sha256", () => {
+  const recipe = only("AWS::ImageBuilder::ImageRecipe").Properties
+  assert.deepEqual(recipe.AmiTags, {
+    Name: "nessa-sandbox",
+    nessa_deployment: { Ref: "DeploymentId" },
+    nessa_image: imageName,
+  })
+  const gateway = JSON.stringify(gatewayInstance().Properties.UserData)
+  assert.ok(
+    gateway.includes(
+      JSON.stringify({ "Fn::If": [IMAGE_CONDITION, imageName, { Ref: "SandboxImage" }] }),
+    ),
+  )
+})
+
+test("[AWSIMG-003|test|a-new-archive-builds-beside-the-old-image] another archive or another way to build is another recipe", () => {
+  const name = (type: string) => only(type).Properties.Name["Fn::Join"][1]
+  for (const type of ["AWS::ImageBuilder::Component", "AWS::ImageBuilder::ImageRecipe"]) {
+    const [made, stack, archive] = name(type)
+    assert.match(made, /^nessa-sandbox-[0-9a-f]{8}$/)
+    assert.match(JSON.stringify(stack), /AWS::StackId/)
+    assert.deepEqual(archive, { Ref: "SandboxArchiveSha256" })
+  }
+})
+
+test("[AWSIMG-004|test|gateway-waits-for-the-image] the gateway starts or changes only once the image is there", () => {
+  const gateway = gatewayInstance()
+  assert.deepEqual(gateway.Metadata.SandboxImage, {
+    "Fn::If": [
+      IMAGE_CONDITION,
+      { Ref: ofImage.find(([, { Type }]) => Type === "AWS::ImageBuilder::Image")![0] },
+      { Ref: "AWS::NoValue" },
+    ],
+  })
+})
+
+test("[AWSIMG-005|test|nothing-left-of-a-build] the build machine is small, closed and ended, and an image goes with the stack or its successor", () => {
+  const machine = only("AWS::ImageBuilder::InfrastructureConfiguration").Properties
+  assert.deepEqual(machine.InstanceTypes, ["t4g.small"])
+  assert.equal(machine.TerminateInstanceOnFailure, true)
+  assert.equal(machine.InstanceMetadataOptions.HttpTokens, "required")
+  assert.equal(machine.KeyPair, undefined)
+  assert.equal(machine.SecurityGroupIds.length, 1)
+  assert.ok(
+    machine.SecurityGroupIds[0]["Fn::GetAtt"][0].startsWith("SandboxesSecurityGroup"),
+  )
+  const image = only("AWS::ImageBuilder::Image")
+  assert.equal(image.DeletionPolicy, undefined)
+  assert.ok(image.Properties.DeletionSettings.ExecutionRole)
+  assert.ok(
+    image.DependsOn.some((id: string) => id.includes("PrivateSubnet1DefaultRoute")),
+  )
+  assert.equal(
+    only("AWS::ImageBuilder::ImageRecipe").Properties.BlockDeviceMappings[0].Ebs
+      .Encrypted,
     true,
   )
 })

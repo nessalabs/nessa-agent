@@ -1,0 +1,6 @@
+{
+  "publicKey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkKUldUdWVraGc5OTh5RmN3a0tQM2Q2dnZUL1pRVTdmelk5T1ZJM1NkRW5URHhBaE9SYXRkWkRsby8K",
+  "otherPublicKey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkKUldRUUcxb1Q1dWxuZlhYN2xLODFYSzNYOGNYMDNLUGdYV1FJRy91WFBIUjNOcHpyVTh5L1ExZlMK",
+  "manifest": "{\"schema\":1,\"version\":\"9.9.9\",\"archive\":{\"file\":\"nessa-sandbox-9.9.9-linux-aarch64.tar.gz\",\"sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":1234}}",
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdWVraGc5OTh5RmFUdWpYWjYrSjFsTkJYdW9PczFwb29Xbk1SWFhENVMrN2o3ZHMvOEE4YVJxYm5uZXZ1WnRVdHVhVW5Gc0Nlc29saEVPSGJsT016MWZWcWpCZS9MMlFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxCWZpbGU6aG9zdC1tYW5pZmVzdC5qc29uCjVFbk8zeTJ3eVdlZ3V0WjBNSDFmSEh0MEE1OHVXUDMydFRodExoQnpkQ1YybHBlZC9HWEt3TVpKd3kxTDdHK3VFenNkYWlEVWUxV3JHcVR2NnZTd0RRPT0K"
+}

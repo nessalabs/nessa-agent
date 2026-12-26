@@ -24,6 +24,13 @@ pub struct Release {
     pub version: String,
     pub bundle_url: String,
     pub bundle_sha256: String,
+    pub sandbox: Option<SandboxArchive>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SandboxArchive {
+    pub url: String,
+    pub sha256: String,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

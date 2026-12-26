@@ -8,6 +8,8 @@
         "t3.medium": 0.0542,
         "t3.large": 0.1085
       },
+      "sandbox": 0.0485,
+      "snapshot": 0.0595,
       "database": {
         "db.t4g.micro": 0.021,
         "db.t4g.small": 0.041,
@@ -37,6 +39,8 @@
         "t3.medium": 0.0584,
         "t3.large": 0.1168
       },
+      "sandbox": 0.0455,
+      "snapshot": 0.055,
       "database": {
         "db.t4g.micro": 0.028,
         "db.t4g.small": 0.056,
@@ -66,6 +70,8 @@
         "t3.medium": 0.049,
         "t3.large": 0.0979
       },
+      "sandbox": 0.0409,
+      "snapshot": 0.045,
       "database": {
         "db.t4g.micro": 0.023,
         "db.t4g.small": 0.046,
@@ -95,6 +101,8 @@
         "t3.medium": 0.0544,
         "t3.large": 0.1088
       },
+      "sandbox": 0.0455,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.025,
         "db.t4g.small": 0.05,
@@ -124,6 +132,8 @@
         "t3.medium": 0.052,
         "t3.large": 0.104
       },
+      "sandbox": 0.0408,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.025,
         "db.t4g.small": 0.051,
@@ -153,6 +163,8 @@
         "t3.medium": 0.0544,
         "t3.large": 0.1088
       },
+      "sandbox": 0.0455,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.025,
         "db.t4g.small": 0.051,
@@ -182,6 +194,8 @@
         "t3.medium": 0.0448,
         "t3.large": 0.0896
       },
+      "sandbox": 0.0245,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.021,
         "db.t4g.small": 0.042,
@@ -211,6 +225,8 @@
         "t3.medium": 0.0448,
         "t3.large": 0.0896
       },
+      "sandbox": 0.0245,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.021,
         "db.t4g.small": 0.042,
@@ -240,6 +256,8 @@
         "t3.medium": 0.0528,
         "t3.large": 0.1056
       },
+      "sandbox": 0.0417,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.025,
         "db.t4g.small": 0.051,
@@ -269,6 +287,8 @@
         "t3.medium": 0.0528,
         "t3.large": 0.1056
       },
+      "sandbox": 0.0472,
+      "snapshot": 0.055,
       "database": {
         "db.t4g.micro": 0.025,
         "db.t4g.small": 0.051,
@@ -298,6 +318,8 @@
         "t3.medium": 0.0528,
         "t3.large": 0.1056
       },
+      "sandbox": 0.0417,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.025,
         "db.t4g.small": 0.051,
@@ -327,6 +349,8 @@
         "t3.medium": 0.0528,
         "t3.large": 0.1056
       },
+      "sandbox": null,
+      "snapshot": 0.055,
       "database": {
         "db.t4g.micro": 0.025,
         "db.t4g.small": 0.051,
@@ -356,6 +380,8 @@
         "t3.medium": 0.0475,
         "t3.large": 0.095
       },
+      "sandbox": 0.0354,
+      "snapshot": 0.045,
       "database": {
         "db.t4g.micro": 0.023,
         "db.t4g.small": 0.046,
@@ -385,6 +411,8 @@
         "t3.medium": 0.0554,
         "t3.large": 0.1109
       },
+      "sandbox": 0.0495,
+      "snapshot": 0.0577,
       "database": {
         "db.t4g.micro": 0.0266,
         "db.t4g.small": 0.0533,
@@ -414,6 +442,8 @@
         "t3.medium": 0.0475,
         "t3.large": 0.095
       },
+      "sandbox": 0.0354,
+      "snapshot": 0.045,
       "database": {
         "db.t4g.micro": 0.023,
         "db.t4g.small": 0.046,
@@ -443,6 +473,8 @@
         "t3.medium": 0.0464,
         "t3.large": 0.0928
       },
+      "sandbox": 0.0395,
+      "snapshot": 0.055,
       "database": {
         "db.t4g.micro": 0.018,
         "db.t4g.small": 0.035,
@@ -472,6 +504,8 @@
         "t3.medium": 0.0464,
         "t3.large": 0.0928
       },
+      "sandbox": 0.0395,
+      "snapshot": 0.055,
       "database": {},
       "databaseTwoZones": {},
       "databaseStorage": 0.127,
@@ -491,6 +525,8 @@
         "t3.medium": 0.048,
         "t3.large": 0.096
       },
+      "sandbox": 0.0412,
+      "snapshot": 0.054,
       "database": {
         "db.t4g.micro": 0.019,
         "db.t4g.small": 0.037,
@@ -520,6 +556,8 @@
         "t3.medium": 0.0528,
         "t3.large": 0.1056
       },
+      "sandbox": 0.0454,
+      "snapshot": 0.059,
       "database": {
         "db.t4g.micro": 0.021,
         "db.t4g.small": 0.041,
@@ -549,6 +587,8 @@
         "t3.medium": 0.0432,
         "t3.large": 0.0864
       },
+      "sandbox": 0.0387,
+      "snapshot": 0.0475,
       "database": {
         "db.t4g.micro": 0.016,
         "db.t4g.small": 0.033,
@@ -578,6 +618,8 @@
         "t3.medium": 0.0479,
         "t3.large": 0.0958
       },
+      "sandbox": 0.0428,
+      "snapshot": 0.0525,
       "database": {
         "db.t4g.micro": 0.018,
         "db.t4g.small": 0.036,
@@ -607,6 +649,8 @@
         "t3.medium": 0.0456,
         "t3.large": 0.0912
       },
+      "sandbox": 0.0388,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.018,
         "db.t4g.small": 0.035,
@@ -636,6 +680,8 @@
         "t3.medium": 0.0456,
         "t3.large": 0.0912
       },
+      "sandbox": 0.0388,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.017,
         "db.t4g.small": 0.035,
@@ -665,6 +711,8 @@
         "t3.medium": 0.0472,
         "t3.large": 0.0944
       },
+      "sandbox": 0.0429,
+      "snapshot": 0.053,
       "database": {
         "db.t4g.micro": 0.018,
         "db.t4g.small": 0.036,
@@ -694,6 +742,8 @@
         "t3.medium": 0.0472,
         "t3.large": 0.0944
       },
+      "sandbox": 0.0429,
+      "snapshot": 0.053,
       "database": {
         "db.t4g.micro": 0.018,
         "db.t4g.small": 0.036,
@@ -723,6 +773,8 @@
         "t3.medium": 0.0479,
         "t3.large": 0.0958
       },
+      "sandbox": 0.0407,
+      "snapshot": 0.06,
       "database": {
         "db.t4g.micro": 0.018,
         "db.t4g.small": 0.037,
@@ -752,6 +804,8 @@
         "t3.medium": 0.0502,
         "t3.large": 0.1003
       },
+      "sandbox": null,
+      "snapshot": 0.055,
       "database": {
         "db.t4g.micro": 0.019,
         "db.t4g.small": 0.038,
@@ -781,6 +835,8 @@
         "t3.medium": 0.0502,
         "t3.large": 0.1003
       },
+      "sandbox": 0.0449,
+      "snapshot": 0.055,
       "database": {
         "db.t4g.micro": 0.019,
         "db.t4g.small": 0.038,
@@ -810,6 +866,8 @@
         "t3.medium": 0.0437,
         "t3.large": 0.0874
       },
+      "sandbox": 0.0381,
+      "snapshot": 0.053,
       "database": {
         "db.t4g.micro": 0.017,
         "db.t4g.small": 0.034,
@@ -839,6 +897,8 @@
         "t3.medium": 0.0672,
         "t3.large": 0.1344
       },
+      "sandbox": 0.0555,
+      "snapshot": 0.068,
       "database": {
         "db.t4g.micro": 0.034,
         "db.t4g.small": 0.069,
@@ -868,6 +928,8 @@
         "t3.medium": 0.0416,
         "t3.large": 0.0832
       },
+      "sandbox": 0.0363,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.016,
         "db.t4g.small": 0.032,
@@ -897,6 +959,8 @@
         "t3.medium": 0.0416,
         "t3.large": 0.0832
       },
+      "sandbox": 0.0361,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.016,
         "db.t4g.small": 0.032,
@@ -926,6 +990,8 @@
         "t3.medium": 0.0496,
         "t3.large": 0.0992
       },
+      "sandbox": 0.0451,
+      "snapshot": 0.055,
       "database": {
         "db.t4g.micro": 0.021,
         "db.t4g.small": 0.043,
@@ -955,6 +1021,8 @@
         "t3.medium": 0.0416,
         "t3.large": 0.0832
       },
+      "sandbox": 0.0363,
+      "snapshot": 0.05,
       "database": {
         "db.t4g.micro": 0.016,
         "db.t4g.small": 0.032,

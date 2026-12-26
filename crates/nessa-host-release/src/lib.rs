@@ -69,13 +69,7 @@ fn is_sha256(value: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-pub fn checked_host_release(
-    version: Option<&str>,
-    public_key: &str,
-    manifest: &[u8],
-    signature: &str,
-    target: &str,
-) -> Result<HostRelease, String> {
+fn signed(public_key: &str, manifest: &[u8], signature: &str, what: &str) -> Result<(), String> {
     use base64::Engine as _;
     let text = |encoded: &str, what: &str| {
         base64::engine::general_purpose::STANDARD
@@ -87,9 +81,19 @@ pub fn checked_host_release(
     let key = minisign_verify::PublicKey::decode(&text(public_key, "updater key")?)
         .map_err(|_| "the updater key is not a minisign key".to_owned())?;
     let signature = minisign_verify::Signature::decode(&text(signature, "manifest signature")?)
-        .map_err(|_| "the host manifest signature is not a minisign signature".to_owned())?;
+        .map_err(|_| format!("the {what} signature is not a minisign signature"))?;
     key.verify(manifest, &signature, false)
-        .map_err(|_| "the host manifest is not signed with the updater key".to_owned())?;
+        .map_err(|_| format!("the {what} is not signed with the updater key"))
+}
+
+pub fn checked_host_release(
+    version: Option<&str>,
+    public_key: &str,
+    manifest: &[u8],
+    signature: &str,
+    target: &str,
+) -> Result<HostRelease, String> {
+    signed(public_key, manifest, signature, "host manifest")?;
     let manifest: HostManifest =
         serde_json::from_slice(manifest).map_err(|_| "the host manifest is not one".to_owned())?;
     if manifest.schema != 1 || version.is_some_and(|version| manifest.version != version) {
@@ -111,5 +115,53 @@ pub fn checked_host_release(
         sha256: bundle.sha256.clone(),
         glibc: bundle.glibc.clone(),
         url: format!("{RELEASES}/v{version}/{}", bundle.file),
+    })
+}
+
+pub const SANDBOX_MANIFEST: &str = "sandbox-manifest.json";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SandboxManifest {
+    schema: u32,
+    version: String,
+    archive: SandboxFile,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SandboxFile {
+    file: String,
+    sha256: String,
+    #[allow(dead_code)]
+    size: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SandboxArchive {
+    pub url: String,
+    pub sha256: String,
+}
+
+pub fn checked_sandbox_archive(
+    version: &str,
+    public_key: &str,
+    manifest: &[u8],
+    signature: &str,
+) -> Result<SandboxArchive, String> {
+    signed(public_key, manifest, signature, "sandbox manifest")?;
+    let manifest: SandboxManifest = serde_json::from_slice(manifest)
+        .map_err(|_| "the sandbox manifest is not one".to_owned())?;
+    if manifest.schema != 1 || manifest.version != version {
+        return Err(format!(
+            "the sandbox manifest describes {}, not {version}",
+            manifest.version
+        ));
+    }
+    if !is_sha256(&manifest.archive.sha256) {
+        return Err("the sandbox manifest names no sha256".to_owned());
+    }
+    Ok(SandboxArchive {
+        url: format!("{RELEASES}/v{version}/{}", manifest.archive.file),
+        sha256: manifest.archive.sha256,
     })
 }

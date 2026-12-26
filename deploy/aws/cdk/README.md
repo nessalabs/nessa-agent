@@ -58,7 +58,9 @@ Everything that differs between teams is a stack parameter:
 | `AdminEmail` | The first admin. Cognito emails them a one-time password. |
 | `NessaVersion`, `BundleUrl`, `BundleSha256` | The release the gateway runs: the host bundle named in that release's signed `host-manifest.json`. The app checks the signature and passes the address and the sha256, and the instance checks the sha256 again. |
 | `HostImageId` | The Amazon Linux 2023 x86_64 image for the gateway and the NAT instance. Keep the previous value on an update. |
-| `SandboxImage`, `SandboxInstanceTypes` | What the EC2 sandbox provider may launch. The default types are the provider's sizes. |
+| `SandboxArchiveUrl`, `SandboxArchiveSha256` | The release's sandbox archive, from its signed `sandbox-manifest.json`. The stack builds the sandbox image from it ([rules](../../../design/features/gateway/aws-sandbox-image.md)). Empty builds none. |
+| `SandboxImage` | The image sandboxes start from when the stack builds none: Boat's, or on EC2 an AMI you tagged with that name yourself. |
+| `SandboxInstanceTypes` | What the EC2 sandbox provider may launch. The default types are the provider's sizes. |
 | `GatewayInstanceType`, `DatabaseInstanceClass`, `DatabaseMultiAz`, `MonthlyBudgetUsd` | Sizes and the cost alarm. |
 | `DeploymentId`, `CellId` | Names. The deployment id scopes the gateway's permissions. |
 

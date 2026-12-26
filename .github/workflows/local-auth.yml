@@ -269,25 +269,11 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-policy-table --all-targets -- -D warnings
         if: ${{ !cancelled() }}
-      - run: shellcheck deploy/aws/ami/build.sh deploy/aws/ami/provision.sh deploy/aws/ami/nessa-sandbox-boot deploy/boat/build.sh deploy/boat/provision.sh deploy/boat/nessa-sandbox-boot deploy/boat/boot-test.sh
+      - run: shellcheck deploy/sandbox-image/pack.sh deploy/sandbox-image/install.sh deploy/sandbox-image/install-test.sh deploy/aws/sandbox/install-aws.sh deploy/aws/sandbox/nessa-sandbox-boot deploy/boat/build.sh deploy/boat/provision.sh deploy/boat/nessa-sandbox-boot deploy/boat/boot-test.sh
         if: ${{ !cancelled() }}
       - name: The Boat boot script keeps the first delivered environment only
         if: ${{ !cancelled() }}
         run: sh deploy/boat/boot-test.sh
-      - uses: hashicorp/setup-packer@v3
-        if: ${{ !cancelled() }}
-        with:
-          version: 1.11.2
-      - name: The sandbox AMI template is formatted and parses
-        if: ${{ !cancelled() }}
-        working-directory: deploy/aws/ami
-        env:
-          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          packer fmt -check -diff sandbox.pkr.hcl
-          packer init sandbox.pkr.hcl
-          packer validate -syntax-only sandbox.pkr.hcl
       - name: Install the Nessa stack's own dependencies
         if: ${{ !cancelled() }}
         uses: ./.github/actions/pnpm-install
