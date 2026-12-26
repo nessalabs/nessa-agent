@@ -15,6 +15,7 @@ import { useBrowserOverlay } from "../../browser/overlay-hold"
 import { SiteIcon } from "../../browser/site-icon"
 import { placeTooltip } from "../../model/tooltip-placement"
 import { IconButton } from "../../ui/icon-button"
+import { cloudAddressOf } from "../model/general-tabs"
 import type { BrowserTab } from "../model/project-tabs"
 import { noCard, stepCard, tabCard } from "../model/tab-card"
 import { hostOf } from "./tab-ids"
@@ -170,14 +171,14 @@ export function PageRowCard({
           onClick={() => onPin(space, !pinned)}
         />
         <BookmarkButton
-          url={bookmarkAddress(page.url, page.cloud)}
+          url={bookmarkAddress(page.url, cloudAddressOf(page))}
           title={page.title ?? null}
           onShown={(held) => onHold(held, () => card.current?.matches(":hover") === true)}
         />
         <IconButton
           icon="newSession"
           label="Ask about this page"
-          onClick={() => onAsk(space, page.cloud ?? page.url)}
+          onClick={() => onAsk(space, cloudAddressOf(page) ?? page.url)}
         />
       </div>
     </PopoverSurface>,

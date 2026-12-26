@@ -9,6 +9,7 @@ import { fakeSource, settle, testIndex, testStore } from "../../workspace/testin
 import { issuesActions } from "../adapters/store/issues-store"
 import { tabsOf } from "../adapters/store/places-slice"
 import { chooseInNewTab } from "../adapters/store/project-tabs-commands"
+import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import { generalSpaceOf, spacesOf } from "../model/general-tabs"
 import { GeneralTabs } from "./general-tabs"
 
@@ -216,6 +217,36 @@ it("[BROWSERMARK-009] offers no bookmark of a cloud page's passing address, and 
   const text = JSON.stringify(store.getState().workspace.composerText)
   expect(text).toContain("http://localhost:3000/")
   expect(text).not.toContain("61234")
+})
+
+it("[BROWSERMARK-009] knows a cloud chat's page as passing before its port is open", async () => {
+  const fresh = generalSpaceOf("fresh")
+  await act(async () => {
+    store.dispatch(issuesActions.projectShown({ project: fresh, draftId: "draft" }))
+    store.dispatch(
+      issuesActions.browserOpened({
+        project: fresh,
+        url: "http://localhost:3000/",
+        origin: qualifyEntityId("cloud", "chat"),
+      }),
+    )
+  })
+  await move(null, row(fresh))
+  await wait(1_500)
+  const mark = must(card()?.querySelector<HTMLButtonElement>(".browser-bookmark"))
+  expect(mark.disabled).toBe(true)
+  await act(async () => row(fresh).focus())
+  await act(async () => {
+    row(fresh).dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    )
+  })
+  const item = must(
+    [...document.querySelectorAll('[role="menuitem"]')].find(
+      (each) => each.textContent === "Bookmark",
+    ),
+  )
+  expect(item.getAttribute("aria-disabled")).toBe("true")
 })
 
 it("[BROWSERMARK-008] opens a chat beside the page with its address, unsent", async () => {

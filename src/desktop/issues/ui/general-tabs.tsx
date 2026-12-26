@@ -41,7 +41,7 @@ import {
   selectTab,
   showProject,
 } from "../adapters/store/project-tabs-commands"
-import { isGeneral, lonePage, spacesOf } from "../model/general-tabs"
+import { cloudAddressOf, isGeneral, lonePage, spacesOf } from "../model/general-tabs"
 import { pinnedFirst } from "../model/pinned-spaces"
 import { librarySpace } from "../model/space"
 import {
@@ -338,7 +338,7 @@ function PageRowItems({
   const bookmarks = useBookmarks()
   const saved = bookmarkFor(bookmarks, page.url)
   const fits =
-    canBookmark(bookmarkAddress(page.url, page.cloud)) &&
+    canBookmark(bookmarkAddress(page.url, cloudAddressOf(page))) &&
     bookmarks.length < bookmarkLimits.count
   return (
     <>
@@ -353,7 +353,7 @@ function PageRowItems({
         {saved ? "Remove bookmark" : "Bookmark"}
       </MenuItem>
       {onAsk ? (
-        <MenuItem onSelect={() => onAsk(page.cloud ?? page.url)}>
+        <MenuItem onSelect={() => onAsk(cloudAddressOf(page) ?? page.url)}>
           <DesktopIcon name="newSession" />
           Ask about this page
         </MenuItem>
