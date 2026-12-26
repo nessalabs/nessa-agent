@@ -78,7 +78,7 @@ const measure = (page: Page) =>
       }
       const luma = (color: string) => {
         const canvas = document.createElement("canvas").getContext("2d")
-        if (!canvas) return -1
+        if (!canvas) throw new Error("no canvas to read a colour with")
         canvas.fillStyle = color
         canvas.fillRect(0, 0, 1, 1)
         const [red = 0, green = 0, blue = 0] = canvas.getImageData(0, 0, 1, 1).data
@@ -93,7 +93,30 @@ const measure = (page: Page) =>
               .elementFromPoint(box.left + 4, (box.top + box.bottom) / 2)
               ?.closest("input, button")?.tagName
           : undefined
+      const inkNames = [
+        "--desktop-muted",
+        "--desktop-faint",
+        "--desktop-hover-strong",
+        "--desktop-press",
+        "--desktop-focus-ring",
+        "--desktop-focus-outline",
+        "--desktop-private-ink",
+      ]
+      const styleOf = (selector: string) => {
+        const found = document.querySelector(selector)
+        return found ? getComputedStyle(found) : null
+      }
+      const app = styleOf(".project-browser:not([hidden])")
+      const inBox = styleOf(`${bar} .browser-address-box`)
+      const neighbours = Array.from(
+        document.querySelectorAll(`${bar} > .desktop-icon-button`),
+      ).map((each) => each.getBoundingClientRect())
       return {
+        pageInks: inkNames.filter(
+          (name) => app?.getPropertyValue(name) !== inBox?.getPropertyValue(name),
+        ),
+        glyph: rect(`${bar} .browser-address > .browser-address-row-icon`),
+        neighbours: neighbours.map(({ left, right }) => ({ left, right })),
         bar: rect(bar),
         box: rect(`${bar} .browser-address-box`),
         surface: rect(surface),
@@ -169,12 +192,22 @@ export async function addressFieldIsOneSurface(
       `the suggestions follow the address: ${said}`,
     )
     assert.ok(Math.abs(surface.bottom - rows.bottom) < 1, said)
+    assert.ok(open.neighbours.length >= 3, said)
+    for (const { left, right } of open.neighbours)
+      assert.ok(
+        right <= surface.left || left >= surface.right,
+        `the box covers no button beside it: ${said}`,
+      )
+    assert.deepEqual(open.pageInks, [], `the app's inks on the box: ${said}`)
     for (const ink of [open.text, open.icon, open.row])
       assert.ok(Math.abs(ink - open.ground) > 0.35, `ink reads on the box: ${said}`)
     assert.ok(Math.abs(open.textLeft - open.titleLeft) < 1, `one text edge: ${said}`)
     assert.equal(open.fieldOnTop, "INPUT", said)
     assert.equal(open.buttonOnTop, "BUTTON", said)
-    await page.mouse.click(surface.left + 3, rows.bottom - 2)
+    assert.ok(open.glyph, said)
+    await page.mouse.click(open.glyph.left + 8, (open.glyph.top + open.glyph.bottom) / 2)
+    assert.equal((await measure(page)).focused, "Web address", `${said}: the glyph`)
+    await page.mouse.click(surface.left + 2, rows.bottom - 2)
     assert.equal((await measure(page)).focused, "Web address", `${said}: keeps the caret`)
     await page.keyboard.press("Escape")
     await page.locator(SURFACE).waitFor({ state: "detached" })

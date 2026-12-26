@@ -121,7 +121,13 @@ export function AddressBar({
   return (
     <div className="browser-address-box">
       {editing ? (
-        <div className="browser-address" data-editing="">
+        <div
+          className="browser-address"
+          data-editing=""
+          onMouseDown={(event) => {
+            if (event.target !== input.current) event.preventDefault()
+          }}
+        >
           <span className="browser-address-row-icon">
             <DesktopIcon name="search" size={14} />
           </span>
@@ -173,11 +179,7 @@ export function AddressBar({
               }
             }}
           />
-          <div
-            className="browser-address-surface"
-            data-cover="address-surface"
-            onMouseDown={(event) => event.preventDefault()}
-          >
+          <div className="browser-address-surface" data-cover="address-surface">
             {open ? (
               <div
                 id={list}

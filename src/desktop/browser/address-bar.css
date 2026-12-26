@@ -99,11 +99,15 @@
   position: absolute;
   z-index: -1;
   top: calc(-1 * var(--browser-address-rim));
-  right: -6px;
-  left: -6px;
+  right: -2px;
+  left: -2px;
   padding-top: calc(var(--browser-address-height) + 2 * var(--browser-address-rim));
   border-radius: var(--desktop-radius-md);
   background: var(--popover);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.browser-address-surface:has(> .browser-address-rows:not([data-browser-held])) {
   box-shadow:
     0 0 0 1px color-mix(in srgb, currentColor 12%, transparent),
     0 16px 40px rgb(0 0 0 / 0.35);
@@ -114,7 +118,7 @@
   flex-direction: column;
   max-height: min(420px, 60vh);
   overflow-y: auto;
-  padding: 4px 6px 6px;
+  padding: 4px;
 }
 
 .browser-address-rows[data-browser-held] {
@@ -129,7 +133,7 @@
   align-items: center;
   gap: 10px;
   min-height: 32px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: var(--desktop-radius-sm);
   cursor: default;
 }
