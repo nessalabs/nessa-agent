@@ -189,9 +189,9 @@ stateDiagram-v2
     Saving --> Done: saved as a profile
     Opening --> Failed: AWS refused or did not answer
     Waiting --> Failed: refused, left, replaced, or ten minutes passed
-    Account --> Failed: left, replaced, or nothing to choose
-    Role --> Failed: left or replaced
-    Finishing --> Failed: left, replaced, no key, or no access to the account
+    Account --> Failed: left, replaced, or ten minutes passed
+    Role --> Failed: left, replaced, or ten minutes passed
+    Finishing --> Failed: left, replaced, no key, or no account or role to use
     Saving --> Failed: not recorded, or not saved
     Done --> [*]
     Failed --> [*]

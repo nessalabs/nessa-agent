@@ -798,3 +798,37 @@ async fn spec_awssign_008_a_sign_in_that_ends_in_the_middle_of_a_setup_is_said_t
         "{stopped:?}"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_002_choosing_does_not_start_the_ten_minutes_again() {
+    let rig = rig_waiting(Duration::from_secs(3)).await;
+    let began = nessa_timer::clock::now();
+    rig.signs_in(Some(COMPANY)).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let attempt = rig.sign_in.read().unwrap().attempt;
+    rig.sign_in
+        .choose(attempt, ACCOUNT, None, &asker())
+        .unwrap();
+    rig.until(|stage| matches!(stage, SignInStage::Role { .. }))
+        .await;
+    assert_eq!(rig.over().await, SignInStage::Failed(SignInCause::Expired));
+    let took = nessa_timer::clock::now() - began;
+    assert!(took < Duration::from_millis(4000), "{took:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_005_a_list_of_roles_that_was_cut_says_so() {
+    let rig = rig().await;
+    rig.aws.lock().sign_in.company.accounts = vec![(
+        ACCOUNT.to_owned(),
+        "Production".to_owned(),
+        (0..300).map(|role| format!("role-{role}")).collect(),
+    )];
+    let SignInStage::Role {
+        roles, truncated, ..
+    } = rig.signs_in(Some(COMPANY)).await
+    else {
+        panic!("{:?}", rig.sign_in.read());
+    };
+    assert_eq!((roles.len(), truncated), (256, true));
+}

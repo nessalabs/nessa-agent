@@ -53,10 +53,14 @@ impl Renewing<'_> {
         spent: Value,
         renewed: Value,
     ) {
+        let path = self.files.cache(signed_in);
+        let spent = match self.unsaved.remove(&path) {
+            Some(unsaved) if unsaved.renewed == spent => unsaved.spent,
+            _ => spent,
+        };
         if let Err(problem) = self.keep(signed_in, &renewed.to_string()).await {
             tracing::error!(problem, "a renewed AWS sign-in was not saved");
-            self.unsaved
-                .insert(self.files.cache(signed_in), Unsaved { spent, renewed });
+            self.unsaved.insert(path, Unsaved { spent, renewed });
         }
     }
 
@@ -418,11 +422,14 @@ mod tests {
         let renewed = serde_json::json!({ "refreshToken": "2" });
         let in_the_way = folder.path().join("login");
         std::fs::write(&in_the_way, "").unwrap();
-        files
-            .renewing()
-            .await
-            .keep_renewed(&signed_in, spent.clone(), renewed.clone())
-            .await;
+        let between = serde_json::json!({ "refreshToken": "1b" });
+        for (from, to) in [(&spent, &between), (&between, &renewed)] {
+            files
+                .renewing()
+                .await
+                .keep_renewed(&signed_in, from.clone(), to.clone())
+                .await;
+        }
         std::fs::remove_file(&in_the_way).unwrap();
         let path = files.cache(&signed_in);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();

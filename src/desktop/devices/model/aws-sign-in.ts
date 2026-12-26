@@ -66,7 +66,8 @@ const failures: Readonly<Record<AwsSignInCause, string | undefined>> = {
   refused: "AWS did not sign you in. Try again.",
   unreachable: "Nessa could not reach AWS. Check the connection and try again.",
   unknownAddress: "AWS knows no company at that address. Check it and try again.",
-  noAccess: "This sign-in has no access to that AWS account. Ask your AWS admin for it.",
+  noAccess:
+    "This sign-in has no access to an AWS account here. Ask your AWS admin for it.",
   notSaved:
     "You signed in, but Nessa could not save it on this computer. Check the disk.",
 }

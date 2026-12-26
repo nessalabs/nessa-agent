@@ -2,13 +2,12 @@ pub fn with_section(text: &str, header: &str, fields: &[(&str, &str)]) -> String
     let title = format!("[{header}]");
     let is_header = |line: &str| line.trim_start().starts_with('[');
     let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
-    if lines.last().is_some_and(String::is_empty) {
-        lines.pop();
-    }
+    let unfinished = lines.pop().filter(|last| !last.is_empty());
     let ending = match lines.first() {
         Some(first) if first.ends_with('\r') => "\r",
         _ => "",
     };
+    lines.extend(unfinished.map(|last| format!("{last}{ending}")));
     let titled = |line: &str| {
         line.trim_start()
             .strip_prefix('[')
@@ -121,6 +120,18 @@ output = json
         assert_eq!(
             with_section(&windows, "profile new", &[("region", "us-west-2")]),
             format!("{windows}\r\n[profile new]\r\nregion = us-west-2\r\n")
+        );
+        assert_eq!(
+            with_section(
+                windows.trim_end(),
+                "profile new",
+                &[("region", "us-west-2")]
+            ),
+            with_section(
+                &format!("{}\r\n", windows.trim_end()),
+                "profile new",
+                &[("region", "us-west-2")]
+            )
         );
         let nested = with_section(FILE, "default", &[("region", "us-west-2")]);
         assert_eq!(nested, FILE.replace("us-east-1", "us-west-2"));

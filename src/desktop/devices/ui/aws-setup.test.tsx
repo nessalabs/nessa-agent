@@ -420,6 +420,30 @@ it("says when the gateway stops answering during a sign-in, and when it lost it"
   )
 })
 
+it("asks again after a sign-in could not be read, until the gateway answers", async () => {
+  const { gateway } = gatewayAt(undefined)
+  const read = gateway.signIn.read
+  gateway.signIn.read = async () => ({ ok: false, refusal: undefined })
+  await show(gateway)
+  expect(container.querySelector("[data-aws-lost]")).not.toBeNull()
+  gateway.signIn.read = read
+  await settle()
+  expect(container.querySelector("[data-aws-lost]")).toBeNull()
+})
+
+it("says when there are more roles than it lists", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  state.signIn = {
+    attempt: 1,
+    step: "role",
+    account: { id: "000000000001", name: "Sandbox" },
+    roles: ["Admin"],
+    truncated: true,
+  }
+  await show(gateway)
+  expect(container.querySelector(".aws-note")?.textContent).toContain("more roles")
+})
+
 it("says why AWS refused and stays on the profiles", async () => {
   const { gateway } = gatewayAt(undefined)
   gateway.begin = async () => ({ ok: false, refusal: AwsSetupErrorCode.AwsDenied })

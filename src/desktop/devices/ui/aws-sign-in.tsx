@@ -134,7 +134,7 @@ export function useAwsSignIn(
   }, [ask, gateway])
 
   useVisibilityPoll({
-    enabled: awsSignInMoving(view) && !busy,
+    enabled: (awsSignInMoving(view) || lost) && !busy,
     intervalMs: view?.step === "opening" ? gateway.openingPollMs : gateway.pollMs,
     onPoll: () => ask(() => gateway.read(), "read"),
     mode: "after-settle",
