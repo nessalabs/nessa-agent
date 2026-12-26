@@ -2,6 +2,7 @@ mod aways;
 mod carried;
 pub mod chats;
 mod far_turn;
+pub mod folders;
 mod heard;
 mod keeper;
 mod locks;
@@ -10,9 +11,10 @@ mod steps;
 
 pub use aways::{Ask, AwaySettings, Aways, Place, Turn};
 pub use chats::{
-    AddCopy, Asker, ChatCopies, ChatMoves, ChatRecords, ChatStands, ChatsHere, Handed, Histories,
-    MoveSettings,
+    AddCopy, Admitted, Asker, ChatCopies, ChatMoves, ChatRecords, ChatStands, ChatsHere, Handed,
+    Histories, MoveSettings,
 };
+pub use folders::{Fetched, FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere};
 pub use ports::{
     AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, FarMachine, Files, Machines,
     MoveFailure, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told, Worktrees,

@@ -12,6 +12,9 @@ use crate::{
     },
 };
 
+const PEER: DirectorySubjectKind = DirectorySubjectKind::Receiver;
+const PROJECT: DirectorySubjectKind = DirectorySubjectKind::Project;
+
 fn live(values: &[DirectoryCapability], rules: Vec<DirectoryCommandRule>) -> DirectoryConstraint {
     DirectoryConstraint::Live {
         resource: DirectoryResource::from_canonical("local".into(), "/fixture".into()).unwrap(),
@@ -39,7 +42,7 @@ fn exec(within: bool, enforced_boundary: bool, argv: &[&str]) -> DirectoryOperat
 
 fn observe(state: &DirectoryConstraint, operation: &DirectoryOperation) -> DirectoryPolicyAnswer {
     let evaluator: &dyn DirectoryPolicyEvaluator = &CedarDirectoryPolicyEvaluator;
-    evaluator.evaluate(Some(state), operation).unwrap()
+    evaluator.evaluate(PEER, Some(state), operation).unwrap()
 }
 
 fn write(within: bool, owner_approved: bool) -> DirectoryOperation {
@@ -115,7 +118,7 @@ fn resource_identity_and_grant_inputs_are_bounded() {
 fn cedar_requires_live_grant_inside_the_boundary_and_exact_path_capability() {
     let within = DirectoryOperation::Read { within: true };
     assert_eq!(
-        CedarDirectoryPolicyEvaluator.evaluate(None, &within),
+        CedarDirectoryPolicyEvaluator.evaluate(PEER, None, &within),
         Ok(default_denial())
     );
     assert_eq!(
@@ -166,8 +169,11 @@ fn cedar_requires_live_grant_inside_the_boundary_and_exact_path_capability() {
     );
     assert_eq!(observe(&every, &DirectoryOperation::Tool), default_denial());
     assert_eq!(
-        CedarDirectoryPolicyEvaluator
-            .evaluate(Some(&DirectoryConstraint::Revoked { revision: 0 }), &within),
+        CedarDirectoryPolicyEvaluator.evaluate(
+            PEER,
+            Some(&DirectoryConstraint::Revoked { revision: 0 }),
+            &within
+        ),
         Err(DirectoryPolicyError::InvalidFacts)
     );
 }
@@ -211,6 +217,7 @@ fn only_the_owners_own_session_manages_folder_grants() {
     let manage = |action, paired, owns_target, target_active| {
         evaluator
             .evaluate(
+                PEER,
                 None,
                 &DirectoryOperation::Manage {
                     action,
@@ -256,6 +263,7 @@ mod table {
     }
 
     struct Ask {
+        subject: DirectorySubjectKind,
         grant: Grant,
         rules: &'static [(DirectoryRuleEffect, &'static [&'static str])],
         operation: fn() -> DirectoryOperation,
@@ -299,7 +307,16 @@ mod table {
     }
 
     fn ask(grant: Grant, operation: fn() -> DirectoryOperation) -> Ask {
+        ask_as(PEER, grant, operation)
+    }
+
+    fn ask_as(
+        subject: DirectorySubjectKind,
+        grant: Grant,
+        operation: fn() -> DirectoryOperation,
+    ) -> Ask {
         Ask {
+            subject,
             grant,
             rules: &[],
             operation,
@@ -384,6 +401,7 @@ mod table {
             Row::new(
                 "exec-without-boundary-refused",
                 Ask {
+                    subject: PEER,
                     grant: live(ALL),
                     rules: ALLOW_FIXTURE,
                     operation: || exec(true, false, &["build"]),
@@ -393,6 +411,7 @@ mod table {
             Row::new(
                 "exec-with-boundary-follows-rules",
                 Ask {
+                    subject: PEER,
                     grant: live(ALL),
                     rules: ALLOW_FIXTURE,
                     operation: || exec(true, true, &["build"]),
@@ -407,6 +426,7 @@ mod table {
             Row::new(
                 "exec-with-boundary-follows-rules",
                 Ask {
+                    subject: PEER,
                     grant: live(ALL),
                     rules: DENY_AFTER_ALLOW,
                     operation: || exec(true, true, &["build"]),
@@ -416,6 +436,7 @@ mod table {
             Row::new(
                 "exec-with-boundary-follows-rules",
                 Ask {
+                    subject: PEER,
                     grant: live(ALL),
                     rules: ALLOW_FIXTURE,
                     operation: || DirectoryOperation::Exec {
@@ -430,6 +451,7 @@ mod table {
             Row::new(
                 "exec-with-boundary-follows-rules",
                 Ask {
+                    subject: PEER,
                     grant: live(ALL),
                     rules: ALLOW_FIXTURE,
                     operation: || exec(false, true, &["build"]),
@@ -439,6 +461,7 @@ mod table {
             Row::new(
                 "exec-with-boundary-follows-rules",
                 Ask {
+                    subject: PEER,
                     grant: live(ALL),
                     rules: ALLOW_FIXTURE,
                     operation: || run("other", &["build"], allowed_by(true)),
@@ -448,6 +471,7 @@ mod table {
             Row::new(
                 "exec-with-boundary-follows-rules",
                 Ask {
+                    subject: PEER,
                     grant: live(ALL),
                     rules: ALLOW_FIXTURE,
                     operation: || exec(true, true, &["test"]),
@@ -457,6 +481,7 @@ mod table {
             Row::new(
                 "exec-with-boundary-follows-rules",
                 Ask {
+                    subject: PEER,
                     grant: live(ALL),
                     rules: ALLOW_FIXTURE,
                     operation: || exec(true, true, &["build", "again"]),
@@ -466,6 +491,7 @@ mod table {
             Row::new(
                 "exec-with-boundary-follows-rules",
                 Ask {
+                    subject: PEER,
                     grant: live(ALL),
                     rules: ALLOW_FIXTURE,
                     operation: || {
@@ -484,6 +510,7 @@ mod table {
             Row::new(
                 "exec-with-boundary-follows-rules",
                 Ask {
+                    subject: PEER,
                     grant: live(READ),
                     rules: ALLOW_FIXTURE,
                     operation: || exec(true, true, &["build"]),
@@ -531,6 +558,60 @@ mod table {
                 Decision::Deny,
             ),
             Row::new(
+                "a-project-writes-in-its-linked-folder",
+                ask_as(PROJECT, live(WRITE), || write(true, false)),
+                Decision::Allow,
+            ),
+            Row::new(
+                "a-project-writes-in-its-linked-folder",
+                ask_as(PROJECT, live(READ), || DirectoryOperation::Read {
+                    within: true,
+                }),
+                Decision::Allow,
+            ),
+            Row::new(
+                "a-project-writes-nowhere-else",
+                ask_as(PROJECT, live(WRITE), || write(false, false)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "a-project-writes-nowhere-else",
+                ask_as(PROJECT, live(WRITE), || DirectoryOperation::Read {
+                    within: true,
+                }),
+                Decision::Deny,
+            ),
+            Row::new(
+                "a-project-writes-nowhere-else",
+                ask_as(PROJECT, live(READ), || write(true, false)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "a-project-writes-nowhere-else",
+                ask_as(PROJECT, Grant::Revoked, || write(true, false)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "a-project-writes-nowhere-else",
+                ask_as(PROJECT, live(ALL), || exec(true, false, &["build"])),
+                Decision::Deny,
+            ),
+            Row::new(
+                "a-project-asks-for-a-folder",
+                ask_as(PROJECT, Grant::None, || manage("ask", true, false, false)),
+                Decision::Allow,
+            ),
+            Row::new(
+                "only-a-project-asks",
+                ask_as(PEER, Grant::None, || manage("ask", true, false, false)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "only-a-project-asks",
+                ask_as(PROJECT, Grant::None, || manage("share", true, true, true)),
+                Decision::Deny,
+            ),
+            Row::new(
                 "unbounded-tool-refused",
                 ask(live(ALL), || DirectoryOperation::Tool),
                 Decision::Deny,
@@ -550,7 +631,7 @@ mod table {
             Grant::Revoked => Some(DirectoryConstraint::Revoked { revision: 2 }),
             Grant::Live(values) => Some(live(values, rules)),
         };
-        match bundle.evaluate(constraint.as_ref(), &(ask.operation)()) {
+        match bundle.evaluate(ask.subject, constraint.as_ref(), &(ask.operation)()) {
             Ok(DirectoryPolicyAnswer::Permit { .. }) => Decision::Allow,
             Ok(DirectoryPolicyAnswer::Deny(_)) => Decision::Deny,
             Err(error) => panic!("{} was not evaluated: {error:?}", row.name),
@@ -620,6 +701,26 @@ mod table {
     #[test]
     fn spec_dirgrant_005_unbounded_tool_refused() {
         holds("unbounded-tool-refused");
+    }
+
+    #[test]
+    fn spec_folderlink_003_a_project_writes_in_its_linked_folder() {
+        holds("a-project-writes-in-its-linked-folder");
+    }
+
+    #[test]
+    fn spec_folderlink_003_a_project_writes_nowhere_else() {
+        holds("a-project-writes-nowhere-else");
+    }
+
+    #[test]
+    fn spec_folderlink_003_a_project_asks_for_a_folder() {
+        holds("a-project-asks-for-a-folder");
+    }
+
+    #[test]
+    fn spec_folderlink_003_only_a_project_asks() {
+        holds("only-a-project-asks");
     }
 
     #[test]

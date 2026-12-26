@@ -51,6 +51,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "changes.readFile": 60_000 + travelMs,
     "changes.getGuide": 60_000 + travelMs,
     "changes.setGuide": 60_000 + travelMs,
+    "folderCalls.take": 60_000 + travelMs,
     "sessionCopies.add": 125_000,
     "sessionCopies.close": 125_000,
     "sessionCopies.delete": 125_000,

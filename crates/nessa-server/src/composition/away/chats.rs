@@ -209,6 +209,11 @@ impl ChatsHere for GatewayChats {
             .map_err(unread)
     }
 
+    async fn is_at_work(&self, chat: &str) -> Result<bool, AwayError> {
+        let at_work = self.service.is_at_work(&chat_id(chat)?).await;
+        at_work.map_err(unread)
+    }
+
     async fn may_leave(&self, chat: &str) -> Result<(), AwayError> {
         self.works_on_no_task(chat).await?;
         self.service.may_leave(&chat_id(chat)?).await.map_err(stays)

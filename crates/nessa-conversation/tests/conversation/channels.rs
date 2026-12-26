@@ -3940,3 +3940,239 @@ async fn spec_chatmove_002_a_restored_chat_fetches_its_history_before_it_leaves(
     assert_eq!(*fetches.0.lock().unwrap(), [chat.to_string()]);
     real.service.shutdown().await.unwrap();
 }
+
+#[cfg(unix)]
+mod linked_folders {
+    use super::*;
+    use crate::{
+        application::{
+            DirectoryAccess, DirectoryChange, FolderAsk, FolderGrantError, FolderRequest,
+            FolderUser, LinkedFolder,
+        },
+        infrastructure::{
+            CedarDirectoryPolicyEvaluator, LocalDirectoryFiles, SqliteDirectoryGrants,
+        },
+    };
+    use std::os::unix::fs::PermissionsExt;
+
+    struct Now;
+
+    impl nessa_auth::application::ports::Clock for Now {
+        fn unix_milliseconds(&self) -> u64 {
+            1
+        }
+    }
+
+    struct Project {
+        real: Fixture,
+        chat: ConversationId,
+        project: crate::domain::ChannelId,
+        folder: String,
+        dir: tempfile::TempDir,
+    }
+
+    type Asking = tokio::task::JoinHandle<Result<String, String>>;
+
+    fn change(request: &str) -> DirectoryChange {
+        DirectoryChange {
+            initiator: "person".into(),
+            surface: "desktop".into(),
+            request: request.into(),
+        }
+    }
+
+    impl Project {
+        async fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let base = std::fs::canonicalize(dir.path()).unwrap();
+            let store = base.join("store");
+            let folder = base.join("notes");
+            for path in [&store, &folder] {
+                std::fs::create_dir(path).unwrap();
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
+            }
+            let clock = Arc::new(Now);
+            let grants = SqliteDirectoryGrants::open(&store.join("grants.sqlite3"), clock);
+            let access = DirectoryAccess::new(
+                Arc::new(grants.unwrap()),
+                Arc::new(CedarDirectoryPolicyEvaluator),
+            );
+            let real = Fixture::new();
+            real.service
+                .bind_directory_access(Arc::new(access), Arc::new(LocalDirectoryFiles));
+            let project = real.channel("folders", None).await;
+            let chat = new_id();
+            real.service
+                .arrives(
+                    chat.clone(),
+                    caller("person", "arrives"),
+                    arriving(&project),
+                )
+                .await
+                .unwrap();
+            Self {
+                real,
+                chat,
+                project: project.id().clone(),
+                folder: folder.to_str().unwrap().to_owned(),
+                dir,
+            }
+        }
+
+        fn asks(&self, path: &str) -> Asking {
+            let service = self.real.service.clone();
+            let by = FolderUser {
+                conversation: self.chat.clone(),
+                machine: "box".into(),
+                person: "person".into(),
+                call: "call".into(),
+            };
+            let (path, why) = (path.to_owned(), "to read them".to_owned());
+            tokio::spawn(async move {
+                let ask = FolderRequest::Ask { path, why };
+                service.use_linked_folder(by, ask).await
+            })
+        }
+
+        async fn waits(&self) -> (Asking, FolderAsk) {
+            let asking = self.asks(&self.folder);
+            loop {
+                if let Some(ask) = self.real.service.folder_ask(&self.chat.to_string()) {
+                    return (asking, ask);
+                }
+                assert!(!asking.is_finished());
+                tokio::task::yield_now().await;
+            }
+        }
+
+        async fn links(&self, paired: bool) -> Result<Vec<LinkedFolder>, FolderGrantError> {
+            let who = caller("person", "list");
+            let service = &self.real.service;
+            service
+                .linked_folders(&who, &self.project, change("list"), paired)
+                .await
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_folderlink_003_a_question_nobody_answered_is_noted() {
+        let at = Project::new().await;
+        let (asking, _) = at.waits().await;
+        asking.abort();
+        assert!(asking.await.unwrap_err().is_cancelled());
+        let (asking, _) = at.waits().await;
+        tokio::time::pause();
+        let silent = asking.await.unwrap().unwrap_err();
+        assert!(silent.starts_with("no_answer"));
+        let notes = nessa_data::local::rusqlite::Connection::open(
+            at.dir.path().join("store/grants.sqlite3"),
+        );
+        let notes = notes.unwrap();
+        let mut notes = notes
+            .prepare("SELECT target, allowed, reason FROM directory_decisions ORDER BY sequence")
+            .unwrap();
+        let notes = notes
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<Result<Vec<(String, bool, Option<String>)>, _>>()
+            .unwrap();
+        let note = |allowed, why: Option<&str>| (at.folder.clone(), allowed, why.map(Into::into));
+        let back = Some("taken back before the person answered");
+        let silent = Some("the person didn't answer");
+        let kept = [
+            note(true, None),
+            note(false, back),
+            note(true, None),
+            note(false, silent),
+        ];
+        assert_eq!(notes, kept);
+        tokio::time::resume();
+        at.real.service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn folders_linked_at_once_still_fit_one_list() {
+        let at = Project::new().await;
+        let deep = format!("{}/{}", at.folder, vec!["x".repeat(200); 17].join("/"));
+        let links = (0..24).map(|number| {
+            let path = format!("{deep}/{number}");
+            std::fs::create_dir_all(&path).unwrap();
+            let (service, project) = (at.real.service.clone(), at.project.clone());
+            tokio::spawn(async move {
+                let who = caller("person", "link");
+                let change = change(&format!("link-{number}"));
+                service
+                    .link_folder(&who, &project, path, change, false)
+                    .await
+            })
+        });
+        let links = futures_util::future::join_all(links).await;
+        let is_full = |one: &Result<_, _>| *one == Err(FolderGrantError::TooMany);
+        let links: Vec<_> = links.into_iter().map(Result::unwrap).collect();
+        assert!(links.iter().any(is_full));
+        assert!(links.iter().all(|one| one.is_ok() || is_full(one)));
+        let listed = at.links(false).await.unwrap();
+        assert!(crate::application::fit_one_list(
+            listed.iter().map(|one| &one.path)
+        ));
+        at.real.service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn spec_folderlink_009_only_the_projects_owner_here_answers_and_links() {
+        let at = Project::new().await;
+        let service = &at.real.service;
+        let (asking, ask) = at.waits().await;
+        for (who, paired) in [("person", true), ("other", false)] {
+            for allow in [true, false] {
+                let who = caller(who, "answer");
+                let answered = service
+                    .answer_folder_ask(&who, &ask.id, allow, change("no"), paired)
+                    .await;
+                assert_eq!(answered, Err(FolderGrantError::NotAllowed));
+            }
+            let who = caller(who, "link");
+            let linked = service
+                .link_folder(&who, &at.project, at.folder.clone(), change("no"), paired)
+                .await;
+            assert_eq!(linked, Err(FolderGrantError::NotAllowed));
+        }
+        assert_eq!(at.links(false).await, Ok(Vec::new()));
+        assert_eq!(at.links(true).await, Err(FolderGrantError::NotAllowed));
+        assert!(!asking.is_finished());
+
+        let owner = caller("person", "answer");
+        let no = service.answer_folder_ask(&owner, &ask.id, false, change("deny"), false);
+        no.await.unwrap();
+        assert!(asking.await.unwrap().unwrap_err().starts_with("denied"));
+        at.real.service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn spec_folderlink_004_yes_links_the_folder_until_it_is_taken_back() {
+        let at = Project::new().await;
+        let service = &at.real.service;
+        let gone = at.asks("/nowhere/at/all").await.unwrap().unwrap_err();
+        assert!(gone.starts_with("cannot_link"));
+        let (asking, ask) = at.waits().await;
+        assert_eq!(ask.path, at.folder);
+        let more = at.asks(&at.folder).await.unwrap().unwrap_err();
+        assert!(more.starts_with("ask_waiting"));
+
+        let owner = caller("person", "answer");
+        let yes = service.answer_folder_ask(&owner, &ask.id, true, change("yes"), false);
+        yes.await.unwrap();
+        assert!(asking.await.unwrap().is_ok());
+        let path = at.folder.clone();
+        assert_eq!(at.links(false).await, Ok(vec![LinkedFolder { path }]));
+        assert!(at.asks(&at.folder).await.unwrap().is_ok());
+
+        let spelled = format!("{}/", at.folder);
+        let back = service.unlink_folder(&owner, &at.project, &spelled, change("back"), true);
+        assert_eq!(back.await, Err(FolderGrantError::NotAllowed));
+        let back = service.unlink_folder(&owner, &at.project, &spelled, change("back"), false);
+        assert_eq!(back.await, Ok(true));
+        assert_eq!(at.links(false).await, Ok(Vec::new()));
+        at.real.service.shutdown().await.unwrap();
+    }
+}

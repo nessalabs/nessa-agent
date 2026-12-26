@@ -141,6 +141,10 @@ impl ConversationService {
         Ok(())
     }
 
+    pub async fn is_at_work(&self, id: &ConversationId) -> Result<bool, ConversationError> {
+        Ok(self.has_threads_at_work(id).await || self.holds_work(id).await?)
+    }
+
     async fn leads_its_project(&self, id: &ConversationId) -> Result<bool, ConversationError> {
         let (Some(store), Some(channel)) = (self.channel_store(), self.channel_id_of(id).await?)
         else {

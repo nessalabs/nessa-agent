@@ -33,6 +33,10 @@ pub mod names {
     pub const GRANTS_SET: &str = "grants.set";
     pub const GRANTS_REVOKE: &str = "grants.revoke";
     pub const GRANTS_LIST: &str = "grants.list";
+    pub const LINKED_FOLDERS_ADD: &str = "linkedFolders.add";
+    pub const LINKED_FOLDERS_REMOVE: &str = "linkedFolders.remove";
+    pub const LINKED_FOLDERS_LIST: &str = "linkedFolders.list";
+    pub const FOLDER_ASKS_ANSWER: &str = "folderAsks.answer";
     pub const FOLDER_GRANTS_SET: &str = "folderGrants.set";
     pub const FOLDER_GRANTS_REVOKE: &str = "folderGrants.revoke";
     pub const FOLDER_GRANTS_LIST: &str = "folderGrants.list";
@@ -120,6 +124,10 @@ pub mod names {
         GRANTS_SET,
         GRANTS_REVOKE,
         GRANTS_LIST,
+        LINKED_FOLDERS_ADD,
+        LINKED_FOLDERS_REMOVE,
+        LINKED_FOLDERS_LIST,
+        FOLDER_ASKS_ANSWER,
         FOLDER_GRANTS_SET,
         FOLDER_GRANTS_REVOKE,
         FOLDER_GRANTS_LIST,
@@ -597,6 +605,60 @@ impl ErrorCode for GrantsListError {
         match *self {
             Self::SessionDeleted => "session_deleted",
             Self::SessionNotFound => "session_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkedFoldersAddError {
+    TooManyFolders,
+    NotAFolder,
+    PathNotFound,
+    FolderNotSupported,
+}
+impl ErrorCode for LinkedFoldersAddError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TooManyFolders => "too_many_folders",
+            Self::NotAFolder => "not_a_folder",
+            Self::PathNotFound => "path_not_found",
+            Self::FolderNotSupported => "folder_not_supported",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkedFoldersRemoveError {}
+impl ErrorCode for LinkedFoldersRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkedFoldersListError {}
+impl ErrorCode for LinkedFoldersListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderAsksAnswerError {
+    TooManyFolders,
+    FolderAskGone,
+    NotAFolder,
+    PathNotFound,
+    FolderNotSupported,
+}
+impl ErrorCode for FolderAsksAnswerError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TooManyFolders => "too_many_folders",
+            Self::FolderAskGone => "folder_ask_gone",
+            Self::NotAFolder => "not_a_folder",
+            Self::PathNotFound => "path_not_found",
+            Self::FolderNotSupported => "folder_not_supported",
         }
     }
 }
@@ -1821,6 +1883,50 @@ impl Method for GrantsList {
     type Params = shapes::GrantsListParams;
     type Answer = shapes::GrantsListResult;
     type Error = GrantsListError;
+}
+pub struct LinkedFoldersAdd;
+impl Method for LinkedFoldersAdd {
+    const NAME: &'static str = names::LINKED_FOLDERS_ADD;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sharing.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::LinkedFoldersAddParams;
+    type Answer = shapes::LinkedFolder;
+    type Error = LinkedFoldersAddError;
+}
+pub struct LinkedFoldersRemove;
+impl Method for LinkedFoldersRemove {
+    const NAME: &'static str = names::LINKED_FOLDERS_REMOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sharing.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::LinkedFoldersRemoveParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = LinkedFoldersRemoveError;
+}
+pub struct LinkedFoldersList;
+impl Method for LinkedFoldersList {
+    const NAME: &'static str = names::LINKED_FOLDERS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sharing.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::LinkedFoldersListParams;
+    type Answer = shapes::LinkedFolderList;
+    type Error = LinkedFoldersListError;
+}
+pub struct FolderAsksAnswer;
+impl Method for FolderAsksAnswer {
+    const NAME: &'static str = names::FOLDER_ASKS_ANSWER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sharing.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::FolderAsksAnswerParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = FolderAsksAnswerError;
 }
 pub struct FolderGrantsSet;
 impl Method for FolderGrantsSet {

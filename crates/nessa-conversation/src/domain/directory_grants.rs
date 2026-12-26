@@ -18,6 +18,7 @@ pub const MAX_DIRECTORY_SELECTOR_BYTES: usize = 256;
 pub enum DirectorySubjectKind {
     Principal,
     Receiver,
+    Project,
 }
 
 /// Validated, compact immutable selector for one kind of subject.

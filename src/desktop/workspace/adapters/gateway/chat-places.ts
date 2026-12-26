@@ -97,6 +97,13 @@ export function chatPlaces({
   }
 }
 
-function placeFrom({ sessionId, work, boxId, trouble, told }: SessionPlace): ChatPlace {
-  return { sessionId, work, boxId, trouble, told }
+function placeFrom({
+  sessionId,
+  work,
+  boxId,
+  trouble,
+  told,
+  folderAsk,
+}: SessionPlace): ChatPlace {
+  return { sessionId, work, boxId, trouble, told, folderAsk }
 }

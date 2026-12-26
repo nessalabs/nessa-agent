@@ -1,4 +1,4 @@
-use crate::support::*;
+use crate::{folders::folder_runs, support::*};
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::{
     ExecutionSessionId, ProviderContext, SessionId,
@@ -8,11 +8,11 @@ use nessa_agent_ports::agent_execution::sessions::{
     CommittedEventData, EventRead, EventReadLimits, EventStart, SessionChange, SessionSaveUnit,
     SessionStorage,
 };
-use nessa_away::presentation::{ChatCopiesArea, ChatPlacesArea};
+use nessa_away::presentation::{ChatCopiesArea, ChatPlacesArea, FolderCallsArea};
 use nessa_away::{
     application::{
         chats::SaveLeaving, Ask, Asker, AwayRecords, ChatCopies, ChatMoves, ChatRecords,
-        ChatStands, ChatsHere, Handed, Histories, MoveSettings, Place,
+        ChatStands, ChatsHere, FolderCalls, FolderRuns, Handed, Histories, MoveSettings, Place,
     },
     domain::{AwayError, ChatCard, ChatRecord, ChatRoot, ChatRuns},
     infrastructure::{AwayThreads, FileChatRecords, MovedChats},
@@ -20,8 +20,9 @@ use nessa_away::{
 use nessa_away_core::{ChatPlace, Stands, Work};
 use nessa_contract_machines::{
     methods::{
-        SessionCopiesAdd, SessionCopiesClose, SessionCopiesDelete, SessionCopiesGet,
-        SessionCopiesOpen, SessionCopiesPack, SessionPlacesList, SessionPlacesMove,
+        FolderCallsAnswer, FolderCallsTake, SessionCopiesAdd, SessionCopiesClose,
+        SessionCopiesDelete, SessionCopiesGet, SessionCopiesOpen, SessionCopiesPack,
+        SessionPlacesList, SessionPlacesMove,
     },
     shapes,
 };
@@ -163,6 +164,9 @@ impl ChatsHere for Side {
     ) -> Result<bool, AwayError> {
         Ok(who.principal == sender && who.organization == "org")
     }
+    async fn is_at_work(&self, _: &str) -> Result<bool, AwayError> {
+        Ok(*self.at_work.lock().unwrap())
+    }
     async fn may_leave(&self, _: &str) -> Result<(), AwayError> {
         self.quiet()?;
         if self.starts_work.load(Ordering::SeqCst) {
@@ -205,7 +209,8 @@ fn card(model: &str) -> ChatCard {
 }
 
 pub struct TheirBox {
-    area: ChatCopiesArea,
+    pub area: ChatCopiesArea,
+    pub folders: FolderCallsArea,
     records: Arc<FileChatRecords>,
     pub side: Arc<Side>,
     pub storage: Arc<RecordStorage>,
@@ -231,6 +236,10 @@ impl TheirBox {
             world.notes.clone(),
         ));
         let there = Arc::new(Self {
+            folders: FolderCallsArea {
+                calls: Arc::new(FolderCalls::new(records.clone())),
+                copies: copies.clone(),
+            },
             area: ChatCopiesArea { copies },
             records,
             side,
@@ -241,6 +250,10 @@ impl TheirBox {
         let mut boxes = world.cloud.boxes.lock().unwrap();
         boxes.insert(machine.into(), Stands::MayRun);
         there
+    }
+
+    pub fn loses_its_record(&self) {
+        ChatRecords::remove(self.records.as_ref(), THREAD).unwrap();
     }
 
     async fn stands(&self) -> shapes::SessionCopyStands {
@@ -256,6 +269,8 @@ impl TheirBox {
             "sessionCopies.close" => ask::<SessionCopiesClose>(area, caller, params).await,
             "sessionCopies.pack" => ask::<SessionCopiesPack>(area, caller, params).await,
             "sessionCopies.delete" => ask::<SessionCopiesDelete>(area, caller, params).await,
+            "folderCalls.take" => ask::<FolderCallsTake>(&self.folders, caller, params).await,
+            "folderCalls.answer" => ask::<FolderCallsAnswer>(&self.folders, caller, params).await,
             other => panic!("{other} isn't a method of a box"),
         }
     }
@@ -271,17 +286,21 @@ impl FarChats for TheirBox {
     }
 }
 
-struct Both {
-    world: World,
+pub struct Both {
+    pub world: World,
     mac: Arc<Side>,
     storage: Arc<RecordStorage>,
-    there: Arc<TheirBox>,
-    moves: Arc<ChatMoves>,
-    records: Arc<FileChatRecords>,
+    pub there: Arc<TheirBox>,
+    pub moves: Arc<ChatMoves>,
+    pub records: Arc<FileChatRecords>,
 }
 
 impl Both {
-    async fn new() -> Self {
+    fn no_folders(&self) -> Arc<FolderRuns> {
+        folder_runs(self, Arc::default())
+    }
+
+    pub async fn new() -> Self {
         let world = World::new();
         let at = world.dir.path().canonicalize().unwrap();
         let mac = Side::new(Some(card("a-model")), Some(world.project.clone()));
@@ -363,13 +382,25 @@ impl Both {
         tokio::time::sleep(Duration::from_millis(1100)).await;
     }
 
-    async fn goes(&self) {
+    pub async fn goes(&self) {
         self.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
         self.moves.go_on(THREAD).await.unwrap();
         assert_eq!(self.runs().await, (false, true));
     }
 
-    async fn comes_back(&self) {
+    pub fn sends_more(&self, how_many: usize) {
+        let record = self.record();
+        for number in 0..how_many {
+            let chat = format!("00000000-0000-4000-8000-{number:012}");
+            let record = ChatRecord {
+                chat,
+                ..record.clone()
+            };
+            ChatRecords::save(self.records.as_ref(), &record).unwrap();
+        }
+    }
+
+    pub async fn comes_back(&self) {
         self.moves.come_home(THREAD, "owner").await.unwrap();
         self.moves.go_on(THREAD).await.unwrap();
         assert_eq!(self.runs().await, (true, false));
@@ -566,6 +597,7 @@ async fn spec_chatmove_012_a_deleted_chat_is_deleted_there_too() {
     assert!(both.kept().unwrap().trouble.is_some());
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     let list = ask::<SessionPlacesList>(&area, &signed_in("owner"), json!({})).await;
     assert_eq!(list, Ok(json!({ "items": [], "complete": true })));
@@ -881,6 +913,7 @@ async fn one_chat_that_can_not_be_read_leaves_the_list_incomplete() {
     both.mac.unseen.store(true, Ordering::SeqCst);
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     let list = ask::<SessionPlacesList>(&area, &signed_in("owner"), json!({})).await;
     assert_eq!(list, Ok(json!({ "items": [], "complete": false })));
@@ -891,6 +924,7 @@ async fn spec_chatmove_003_a_chat_the_box_was_not_told_to_open_opens_later() {
     let both = Both::new().await;
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     let far = &both.world.cloud.far;
     let lost = AwayError::Lost("no answer".into());
@@ -1079,6 +1113,7 @@ async fn a_person_asks_for_a_move_and_sees_where_the_chat_runs() {
     let both = Both::new().await;
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     let me = signed_in("owner");
     let nowhere = ask::<SessionPlacesList>(&area, &me, json!({})).await;
@@ -1090,6 +1125,7 @@ async fn a_person_asks_for_a_move_and_sees_where_the_chat_runs() {
         "boxId": THEIRS,
         "trouble": null,
         "told": null,
+        "folderAsk": null,
     });
     assert_eq!(gone, Ok(json!({ "place": going, "stays": null })));
     let again = ask::<SessionPlacesMove>(&area, &me, asks(Some(THEIRS))).await;
@@ -1116,6 +1152,7 @@ async fn a_chat_that_stays_says_why_and_nothing_was_changed() {
     let both = Both::new().await;
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     *both.mac.at_work.lock().unwrap() = true;
     let stays = ask::<SessionPlacesMove>(&area, &signed_in("owner"), asks(Some(THEIRS))).await;
@@ -1129,6 +1166,7 @@ async fn spec_chatmove_010_only_the_owner_moves_a_chat() {
     let both = Both::new().await;
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     let other = signed_in("somebody-else");
     let asked = ask::<SessionPlacesMove>(&area, &other, asks(Some(THEIRS))).await;

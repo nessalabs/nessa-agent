@@ -24,6 +24,8 @@ pub mod names {
     pub const SESSION_COPIES_CLOSE: &str = "sessionCopies.close";
     pub const SESSION_COPIES_PACK: &str = "sessionCopies.pack";
     pub const SESSION_COPIES_DELETE: &str = "sessionCopies.delete";
+    pub const FOLDER_CALLS_TAKE: &str = "folderCalls.take";
+    pub const FOLDER_CALLS_ANSWER: &str = "folderCalls.answer";
     pub const SESSION_PLACES_LIST: &str = "sessionPlaces.list";
     pub const SESSION_PLACES_MOVE: &str = "sessionPlaces.move";
     pub const AGENTS_LIST: &str = "agents.list";
@@ -144,6 +146,8 @@ pub mod names {
         SESSION_COPIES_CLOSE,
         SESSION_COPIES_PACK,
         SESSION_COPIES_DELETE,
+        FOLDER_CALLS_TAKE,
+        FOLDER_CALLS_ANSWER,
         SESSION_PLACES_LIST,
         SESSION_PLACES_MOVE,
         AGENTS_LIST,
@@ -487,6 +491,22 @@ impl ErrorCode for SessionCopiesDeleteError {
             Self::AuditUnavailable => "audit_unavailable",
             Self::CopyNotNow => "copy_not_now",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderCallsTakeError {}
+impl ErrorCode for FolderCallsTakeError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderCallsAnswerError {}
+impl ErrorCode for FolderCallsAnswerError {
+    fn code(&self) -> &'static str {
+        match *self {}
     }
 }
 
@@ -2742,6 +2762,28 @@ impl Method for SessionCopiesDelete {
     type Params = shapes::SessionCopiesDeleteParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = SessionCopiesDeleteError;
+}
+pub struct FolderCallsTake;
+impl Method for FolderCallsTake {
+    const NAME: &'static str = names::FOLDER_CALLS_TAKE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
+    type Params = shapes::FolderCallsTakeParams;
+    type Answer = shapes::FolderCallsTakeResult;
+    type Error = FolderCallsTakeError;
+}
+pub struct FolderCallsAnswer;
+impl Method for FolderCallsAnswer {
+    const NAME: &'static str = names::FOLDER_CALLS_ANSWER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::FolderCallsAnswerParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = FolderCallsAnswerError;
 }
 pub struct SessionPlacesList;
 impl Method for SessionPlacesList {

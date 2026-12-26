@@ -261,6 +261,10 @@ answered_by_areas! {
     SharesListReceived
     SharesListSessions
     SharesGetCandidates
+    LinkedFoldersAdd
+    LinkedFoldersRemove
+    LinkedFoldersList
+    FolderAsksAnswer
     FolderGrantsSet
     FolderGrantsRevoke
     FolderGrantsList
@@ -529,6 +533,8 @@ answered_by_areas! {
     SessionCopiesClose
     SessionCopiesPack
     SessionCopiesDelete
+    FolderCallsTake
+    FolderCallsAnswer
     SessionPlacesList
     SessionPlacesMove
 }

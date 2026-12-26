@@ -3,12 +3,19 @@ import type { SessionSummary } from "./workspace-index"
 
 export type ChatWork = "here" | "going" | "there" | "returning"
 
+export interface FolderAsk {
+  readonly askId: string
+  readonly path: string
+  readonly why: string
+}
+
 export interface ChatPlace {
   readonly sessionId: string
   readonly work: ChatWork
   readonly boxId: string | null
   readonly trouble: string | null
   readonly told: string | null
+  readonly folderAsk?: FolderAsk | null
 }
 
 export function isMoving({ work }: Pick<ChatPlace, "work">): boolean {

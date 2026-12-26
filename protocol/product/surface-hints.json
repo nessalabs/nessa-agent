@@ -551,6 +551,14 @@
     "readOnly": false,
     "destructive": true
   },
+  "folderCalls.take": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folderCalls.answer": {
+    "readOnly": false,
+    "destructive": false
+  },
   "sessionPlaces.list": {
     "readOnly": true,
     "destructive": false
@@ -837,6 +845,22 @@
   },
   "grants.list": {
     "readOnly": true,
+    "destructive": false
+  },
+  "linkedFolders.add": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "linkedFolders.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "linkedFolders.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "folderAsks.answer": {
+    "readOnly": false,
     "destructive": false
   },
   "folderGrants.set": {

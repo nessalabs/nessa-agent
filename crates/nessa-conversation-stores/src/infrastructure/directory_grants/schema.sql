@@ -12,7 +12,7 @@ CREATE TABLE directory_resources (
 -- `capabilities` is the read (1), write (2) and exec (4) bits.
 -- `command_rules` is the ordered matcher list, as JSON data.
 CREATE TABLE directory_grants (
-    subject_kind TEXT NOT NULL CHECK (subject_kind IN ('principal', 'receiver')),
+    subject_kind TEXT NOT NULL CHECK (subject_kind IN ('principal', 'receiver', 'project')),
     subject_id TEXT NOT NULL,
     resource_id INTEGER REFERENCES directory_resources (id),
     capabilities INTEGER CHECK (capabilities BETWEEN 1 AND 7),
@@ -58,4 +58,4 @@ CREATE TABLE directory_decisions (
     surface TEXT NOT NULL,
     decided_at_ms INTEGER NOT NULL
 ) STRICT;
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;

@@ -5722,6 +5722,80 @@ export const SessionWork = {
   Returning: "returning",
 } as const
 export type SessionWork = (typeof SessionWork)[keyof typeof SessionWork]
+/** What a chat wants of a folder. ask: that the person links it. list: what is in it. read: a file's text. write: a new file, or new text for one it read. edit: one passage of a file it read. */
+export const FolderCallAction = {
+  Ask: "ask",
+  List: "list",
+  Read: "read",
+  Write: "write",
+  Edit: "edit",
+} as const
+export type FolderCallAction = (typeof FolderCallAction)[keyof typeof FolderCallAction]
+/** One thing a chat that runs on this machine wants from a folder on the computer it came from. That computer decides whether it may. */
+export interface FolderCall {
+  /** The call, for folderCalls.answer. */
+  callId: string
+  /** The chat that asks. */
+  sessionId: string
+  /** What it wants. */
+  action: FolderCallAction
+  /** The file or folder on that computer. */
+  path: string
+  /** What the chat needs the folder for. Only with ask. */
+  why?: string
+  /** The last name of the part listed before. Only with list. */
+  after?: string
+  /** The byte to read from. Only with read. */
+  offset?: number
+  /** What the chat read, so that a file changed since then is left alone. With edit, and with write onto a file that is there. */
+  version?: string
+  /** The file's new text. Only with write. */
+  content?: string
+  /** The passage to replace. Only with edit. */
+  oldText?: string
+  /** What takes its place. Only with edit. */
+  newText?: string
+}
+/** Fetch the next thing that chats on this machine want from folders on the caller's computer (folderCalls.take). It waits for one as long as waitSeconds says. Each call is handed over once: when the answer is lost, its chat is told that the outcome isn't known. */
+export interface FolderCallsTakeParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chats that came from the caller's computer. Others are left out. */
+  sessionIds: string[]
+  /** The calls fetched before that the caller still works on. One that isn't named for a minute counts as lost. */
+  workingCallIds: string[]
+  /** How long to wait for one, in seconds. 0 answers at once. */
+  waitSeconds: number
+}
+/** The next call, when there is one. */
+export interface FolderCallsTakeResult {
+  /** The call. Null when none came. */
+  call: FolderCall | null
+  /** The calls named in workingCallIds that no chat waits for any more, because its turn was stopped or it gave up. */
+  endedCallIds: string[]
+  /** Whether any of the chats is at work, so that more may come. */
+  atWork: boolean
+}
+/** Say what came of a call (folderCalls.answer). A call nobody waits for any more is passed over. */
+export interface FolderCallsAnswerParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The call, as folderCalls.take gave it. */
+  callId: string
+  /** Whether it was done. */
+  done: boolean
+  /** What the chat's agent reads: the answer, or why there is none. */
+  said: string
+}
+/** A folder on this computer that a chat elsewhere waits for. */
+export interface SessionFolderAsk {
+  /** The question, for folderAsks.answer. */
+  askId: string
+  /** The folder. */
+  path: string
+  /** What the chat needs it for, in its agent's words. */
+  why: string
+}
 /** Where one chat runs that was moved to a box at least once (sessionPlaces.list). */
 export interface SessionPlace {
   /** The chat. It keeps its id wherever it runs. */
@@ -5734,6 +5808,8 @@ export interface SessionPlace {
   trouble: string | null
   /** What the person should know of its last move, for example that its files couldn't be joined. Null when there is nothing to tell. */
   told: string | null
+  /** The folder on this computer that the chat waits for. Null when it waits for none. */
+  folderAsk: SessionFolderAsk | null
 }
 /** Every chat of this gateway that was moved to a box at least once. A chat that isn't listed runs here. */
 export interface SessionPlaceList {
@@ -11613,6 +11689,59 @@ export const DeviceGrantErrorCode = {
 } as const
 export type DeviceGrantErrorCode =
   (typeof DeviceGrantErrorCode)[keyof typeof DeviceGrantErrorCode]
+/** A folder on this computer that every chat of a project may read and change, also from another machine. */
+export interface LinkedFolder {
+  /** The folder's canonical path. */
+  path: string
+}
+/** The folders linked to one project. */
+export interface LinkedFolderList {
+  /** The folders, in the order of their paths. */
+  items: LinkedFolder[]
+}
+/** List the folders linked to a project (linkedFolders.list). */
+export interface LinkedFoldersListParams {
+  /** The project. */
+  projectId: string
+}
+/** Let every chat of a project read and change a folder on this computer, also from another machine (linkedFolders.add). Every use is decided by Cedar and recorded. Only who may change the project's settings links, and not from a paired device. */
+export interface LinkedFoldersAddParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The project. */
+  projectId: string
+  /** The folder, as a whole path. */
+  path: string
+}
+/** Take a linked folder back from a project (linkedFolders.remove). A folder that isn't linked is passed over. */
+export interface LinkedFoldersRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The project. */
+  projectId: string
+  /** The folder, as a whole path. */
+  path: string
+}
+/** Say yes or no to a chat that waits for a folder (folderAsks.answer). Yes links the folder to the chat's project. */
+export interface FolderAsksAnswerParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The question, as sessionPlaces.list shows it. */
+  askId: string
+  /** Whether the project's chats may use the folder. */
+  allow: boolean
+}
+/** Why a project's linked folders could not be read or changed. folder_ask_gone: the chat no longer waits for an answer. too_many_folders: the project's linked folders no longer fit in one list. path_not_found: there is no such folder. not_a_folder: the path is not a folder. folder_not_supported: the folder's path is not text. unavailable: they could not be read or saved, or the decision could not be recorded. */
+export const LinkedFolderErrorCode = {
+  FolderAskGone: "folder_ask_gone",
+  TooManyFolders: "too_many_folders",
+  NotAFolder: "not_a_folder",
+  PathNotFound: "path_not_found",
+  FolderNotSupported: "folder_not_supported",
+  Unavailable: "unavailable",
+} as const
+export type LinkedFolderErrorCode =
+  (typeof LinkedFolderErrorCode)[keyof typeof LinkedFolderErrorCode]
 /** Why the gateway refused folderGrants.set, folderGrants.revoke or folderGrants.list. unavailable: the grants or the pairing could not be read or saved, or the decision could not be recorded; when the answer says so, a change may have been saved. path_not_found: there is no such folder. not_a_folder: the path is not a folder. folder_not_supported: the folder's path is not text. request_reused: the request id was used for something else. device_not_paired: no device is paired with that credential. */
 export const FolderGrantErrorCode = {
   Unavailable: "unavailable",
@@ -14295,6 +14424,8 @@ export const ProductMethod = {
   SessionCopiesClose: "sessionCopies.close",
   SessionCopiesPack: "sessionCopies.pack",
   SessionCopiesDelete: "sessionCopies.delete",
+  FolderCallsTake: "folderCalls.take",
+  FolderCallsAnswer: "folderCalls.answer",
   SessionPlacesList: "sessionPlaces.list",
   SessionPlacesMove: "sessionPlaces.move",
   AgentsList: "agents.list",
@@ -14388,6 +14519,10 @@ export const ProductMethod = {
   GrantsSet: "grants.set",
   GrantsRevoke: "grants.revoke",
   GrantsList: "grants.list",
+  LinkedFoldersAdd: "linkedFolders.add",
+  LinkedFoldersRemove: "linkedFolders.remove",
+  LinkedFoldersList: "linkedFolders.list",
+  FolderAsksAnswer: "folderAsks.answer",
   FolderGrantsSet: "folderGrants.set",
   FolderGrantsRevoke: "folderGrants.revoke",
   FolderGrantsList: "folderGrants.list",
@@ -15042,6 +15177,8 @@ export const productReadyMethods = [
   "sessionCopies.close",
   "sessionCopies.pack",
   "sessionCopies.delete",
+  "folderCalls.take",
+  "folderCalls.answer",
   "sessionPlaces.list",
   "sessionPlaces.move",
   "agents.list",
@@ -15135,6 +15272,10 @@ export const productReadyMethods = [
   "grants.set",
   "grants.revoke",
   "grants.list",
+  "linkedFolders.add",
+  "linkedFolders.remove",
+  "linkedFolders.list",
+  "folderAsks.answer",
   "folderGrants.set",
   "folderGrants.revoke",
   "folderGrants.list",
@@ -15547,6 +15688,8 @@ export const productMethodGrants = {
   "sessionCopies.close": "machines.manage",
   "sessionCopies.pack": "machines.manage",
   "sessionCopies.delete": "machines.manage",
+  "folderCalls.take": "machines.manage",
+  "folderCalls.answer": "machines.manage",
   "sessionPlaces.list": "machines.manage",
   "sessionPlaces.move": "machines.manage",
   "agents.list": "agents.read",
@@ -15640,6 +15783,10 @@ export const productMethodGrants = {
   "grants.set": "sharing.manage",
   "grants.revoke": "sharing.manage",
   "grants.list": "sharing.manage",
+  "linkedFolders.add": "sharing.manage",
+  "linkedFolders.remove": "sharing.manage",
+  "linkedFolders.list": "sharing.manage",
+  "folderAsks.answer": "sharing.manage",
   "folderGrants.set": "sharing.manage",
   "folderGrants.revoke": "sharing.manage",
   "folderGrants.list": "sharing.manage",

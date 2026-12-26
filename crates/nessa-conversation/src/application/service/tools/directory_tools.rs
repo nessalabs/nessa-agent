@@ -57,7 +57,7 @@ pub enum DirectoryToolAnswer {
 }
 
 /// The environment a folder on this computer is named in.
-const LOCAL_ENVIRONMENT: &str = "local";
+pub(super) const LOCAL_ENVIRONMENT: &str = "local";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FolderGrantError {
@@ -67,6 +67,8 @@ pub enum FolderGrantError {
     Unusable(WalkRefusal),
     Conflict,
     Unavailable,
+    Gone,
+    TooMany,
 }
 
 fn receiver_subject(receiver: &str) -> Result<DirectorySubject, FolderGrantError> {
@@ -76,10 +78,11 @@ fn receiver_subject(receiver: &str) -> Result<DirectorySubject, FolderGrantError
 
 /// Ask the folder policy whether `change`'s caller may `action` the grant
 /// of `subject`, and record the answer.
-fn manage(
+pub(super) fn manage(
     directory: &DirectoryAccess,
     subject: &DirectorySubject,
     action: &'static str,
+    named: &str,
     paired: bool,
     target: DirectoryTarget,
     change: &DirectoryChange,
@@ -96,7 +99,7 @@ fn manage(
         initiator: change.initiator.clone(),
         surface: change.surface.clone(),
     };
-    let decided = directory.decide_and_audit(subject, &operation, action, &call, None);
+    let decided = directory.decide_and_audit(subject, &operation, named, &call, None);
     match (decided.allowed, decided.recorded) {
         (true, _) => Ok(()),
         (false, false) => Err(FolderGrantError::NotRecorded),
@@ -145,10 +148,12 @@ fn shown_write(review: &str, app: &McpAppRef, path: &str, content: &str) -> Opti
     fitting_ends.checked_sub(1).map(|last| shown(ends[last]))
 }
 
-fn code(refusal: WalkRefusal) -> String {
+pub(super) fn code(refusal: WalkRefusal) -> String {
     match refusal {
         WalkRefusal::Leaves => "outside_folder",
         WalkRefusal::Missing => "not_found",
+        WalkRefusal::Exists => "file_exists",
+        WalkRefusal::Changed => "file_changed",
         WalkRefusal::NotFolder => "not_a_folder",
         WalkRefusal::Special => "not_a_file",
         WalkRefusal::TooLarge => "too_large",
@@ -176,7 +181,9 @@ impl ConversationService {
         let _ = self.inner.tools.directory_files.set(files);
     }
 
-    fn directory(&self) -> Result<(Arc<DirectoryAccess>, Arc<dyn DirectoryFiles>), String> {
+    pub(super) fn directory(
+        &self,
+    ) -> Result<(Arc<DirectoryAccess>, Arc<dyn DirectoryFiles>), String> {
         match (
             self.inner.directory.get().cloned(),
             self.inner.tools.directory_files.get().cloned(),
@@ -211,7 +218,9 @@ impl ConversationService {
         let actor = ActionContext::new(&change.initiator, &change.surface, &change.request)
             .map_err(|_| FolderGrantError::Invalid)?;
         let revision = nessa_telemetry::blocking(move || {
-            manage(&directory, &subject, "share", paired, target, &change)?;
+            manage(
+                &directory, &subject, "share", "share", paired, target, &change,
+            )?;
             let folder = files.folder(&path).map_err(FolderGrantError::Unusable)?;
             let resource = DirectoryResource::from_canonical(LOCAL_ENVIRONMENT.into(), folder)
                 .map_err(|_| FolderGrantError::Invalid)?;
@@ -274,7 +283,9 @@ impl ConversationService {
             .map_err(|_| FolderGrantError::NotRecorded)?;
         let subject = receiver_subject(receiver)?;
         nessa_telemetry::blocking(move || {
-            manage(&directory, &subject, "revoke", paired, target, &change)?;
+            manage(
+                &directory, &subject, "revoke", "revoke", paired, target, &change,
+            )?;
             directory
                 .revoke(&subject, &change)
                 .map_err(FolderGrantError::from)
@@ -301,8 +312,10 @@ impl ConversationService {
             active: false,
         };
         nessa_telemetry::blocking(move || {
-            manage(&directory, &caller, "list", paired, anyone, &change)?;
-            directory.list().map_err(FolderGrantError::from)
+            manage(&directory, &caller, "list", "list", paired, anyone, &change)?;
+            let mut held = directory.list().map_err(FolderGrantError::from)?;
+            held.retain(|(subject, _)| subject.kind() != DirectorySubjectKind::Project);
+            Ok(held)
         })
         .await
         .map_err(|_| FolderGrantError::Unavailable)?
@@ -468,48 +481,61 @@ impl Walk {
         approval: DirectoryApproval,
         call: &DirectoryCall,
     ) -> Result<DirectoryToolAnswer, String> {
-        let within = self.within();
-        let operation = match request {
-            DirectoryToolRequest::Write { .. } => DirectoryOperation::Write { within, approval },
-            _ => DirectoryOperation::Read { within },
+        let approval = matches!(request, DirectoryToolRequest::Write { .. }).then_some(approval);
+        self.carry_out(
+            directory,
+            subject,
+            approval,
+            request.path(),
+            call,
+            |walked| match &request {
+                DirectoryToolRequest::List { .. } => walked
+                    .list(MAX_DIRECTORY_LIST_ENTRIES)
+                    .map(DirectoryToolAnswer::Listed),
+                DirectoryToolRequest::Read { .. } => walked
+                    .read(MAX_DIRECTORY_READ_BYTES)
+                    .map(DirectoryToolAnswer::Read),
+                DirectoryToolRequest::Write { content, .. } => walked
+                    .write(content.as_bytes())
+                    .map(|()| DirectoryToolAnswer::Written),
+            },
+        )
+    }
+
+    pub(crate) fn carry_out<T>(
+        self,
+        directory: &DirectoryAccess,
+        subject: &DirectorySubject,
+        approval: Option<DirectoryApproval>,
+        target: &str,
+        call: &DirectoryCall,
+        effect: impl FnOnce(&dyn WalkedPath) -> Result<T, WalkRefusal>,
+    ) -> Result<T, String> {
+        let operation = |within| match approval.clone() {
+            Some(approval) => DirectoryOperation::Write { within, approval },
+            None => DirectoryOperation::Read { within },
         };
+        let _change = approval.is_some().then(|| directory.one_change_at_a_time());
         let decided = directory.decide_and_audit(
             subject,
-            &operation,
-            request.path(),
+            &operation(self.within()),
+            target,
             call,
             Some(self.revision),
         );
         if let Some(refusal) = decided.refusal() {
             return Err(refusal);
         }
-        let ran = self.walked.and_then(|walked| match &request {
-            DirectoryToolRequest::List { .. } => walked
-                .list(MAX_DIRECTORY_LIST_ENTRIES)
-                .map(DirectoryToolAnswer::Listed),
-            DirectoryToolRequest::Read { .. } => walked
-                .read(MAX_DIRECTORY_READ_BYTES)
-                .map(DirectoryToolAnswer::Read),
-            DirectoryToolRequest::Write { content, .. } => walked
-                .write(content.as_bytes())
-                .map(|()| DirectoryToolAnswer::Written),
-        });
+        let ran = self.walked.and_then(|walked| effect(walked.as_ref()));
         drop(decided);
         match ran {
             // The final name led outside only when it was opened: that is
             // decided and recorded as the outside path it was.
             Err(WalkRefusal::Leaves) => {
-                let outside = match operation {
-                    DirectoryOperation::Write { approval, .. } => DirectoryOperation::Write {
-                        within: false,
-                        approval,
-                    },
-                    _ => DirectoryOperation::Read { within: false },
-                };
                 let decided = directory.decide_and_audit(
                     subject,
-                    &outside,
-                    request.path(),
+                    &operation(false),
+                    target,
                     call,
                     Some(self.revision),
                 );
@@ -524,4 +550,4 @@ impl Walk {
 
 #[cfg(all(test, unix))]
 #[path = "../../../../tests/conversation/directory_tools.rs"]
-mod tests;
+pub(super) mod tests;

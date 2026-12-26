@@ -465,8 +465,8 @@ pub use service::{
 };
 pub use service::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 pub use service::{
-    DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
-    MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
+    DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, FolderUser,
+    MAX_DIRECTORY_LIST_ENTRIES, MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
 pub use service::{
@@ -537,6 +537,14 @@ pub use input_files::{InputFileAudit, InputFileStage};
 pub use input_files::{LocalInputFile, LocalInputFilePlacement};
 pub mod background_tasks;
 
+pub mod answer_pages;
+mod linked_folders;
+pub(crate) use linked_folders::{carry_out, fit_one_list};
+pub use linked_folders::{
+    inside, is_link_of, link_of, FarFolders, FolderAsk, FolderAskEnd, FolderAsks, FolderRequest,
+    LinkedFolder, FOLDER_ASK_WAIT, LINKED_FOLDER_TOOL, MAX_FOLDER_ANSWER_BYTES,
+    MAX_FOLDER_REQUEST_BYTES, MAX_FOLDER_WHY_CHARS, NOT_AWAY,
+};
 mod directory_grants;
 pub use directory_grants::{
     Decided, DirectoryAccess, DirectoryAnswerer, DirectoryApproval, DirectoryCall, DirectoryChange,
