@@ -171,6 +171,10 @@ started over is recorded as not followed.
 
 ## The file and the progress
 
+A setup also gives the stack the address and sha256 of its release's signed
+sandbox archive, from which the stack builds the sandbox image
+([rules](../../../../design/features/gateway/aws-sandbox-image.md)).
+
 A first setup sends the released CloudFormation file with the sizes the admin
 picked written in as defaults. One function makes that text for the window and
 for the upload, so the page describes the file AWS gets

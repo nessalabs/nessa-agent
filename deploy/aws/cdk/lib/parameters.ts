@@ -57,7 +57,18 @@ export function declareParameters(stack: Stack) {
     default: "",
     allowedPattern: "^[A-Za-z0-9._/:@-]*$",
     description:
-      "The sandbox image reference the AMI build printed (repository@sha256:id). Empty until an AMI is built.",
+      "What sandboxes start from when this stack builds no image (repository@sha256:id): the Boat snapshot, or on ec2 an AMI tagged with it.",
+  })
+  const sandboxArchiveUrl = text("SandboxArchiveUrl", {
+    default: "",
+    allowedPattern: "^(https://[A-Za-z0-9%+./:=_~-]+)?$",
+    description:
+      "Where that release's sandbox image is downloaded from. Empty builds none, and the gateway runs no sandboxes on ec2.",
+  })
+  const sandboxArchiveSha256 = text("SandboxArchiveSha256", {
+    default: "",
+    allowedPattern: "^([0-9a-f]{64})?$",
+    description: "Its sha256, from the release's signed sandbox manifest.",
   })
   const sandboxProvider = text("SandboxProvider", {
     default: "ec2",
@@ -95,6 +106,12 @@ export function declareParameters(stack: Stack) {
   const hasBudget = new CfnCondition(stack, "HasBudget", {
     expression: Fn.conditionNot(Fn.conditionEquals(monthlyBudgetUsd.valueAsString, "0")),
   })
+  const buildsSandboxImage = new CfnCondition(stack, "BuildsSandboxImage", {
+    expression: Fn.conditionAnd(
+      Fn.conditionEquals(sandboxProvider.valueAsString, "ec2"),
+      Fn.conditionNot(Fn.conditionEquals(sandboxArchiveUrl.valueAsString, "")),
+    ),
+  })
   const isMultiAz = new CfnCondition(stack, "IsMultiAz", {
     expression: Fn.conditionEquals(databaseMultiAz.valueAsString, "true"),
   })
@@ -108,7 +125,14 @@ export function declareParameters(stack: Stack) {
         },
         {
           Label: { default: "Release" },
-          Parameters: ["NessaVersion", "BundleUrl", "BundleSha256", "HostImageId"],
+          Parameters: [
+            "NessaVersion",
+            "BundleUrl",
+            "BundleSha256",
+            "SandboxArchiveUrl",
+            "SandboxArchiveSha256",
+            "HostImageId",
+          ],
         },
         {
           Label: { default: "Sandboxes" },
@@ -139,7 +163,9 @@ export function declareParameters(stack: Stack) {
     bundleSha256: bundleSha256.valueAsString,
     hostImageId: hostImageId.valueAsString,
     gatewayInstanceType: gatewayInstanceType.valueAsString,
-    sandboxImage: sandboxImage.valueAsString,
+    givenImage: sandboxImage.valueAsString,
+    sandboxArchiveUrl: sandboxArchiveUrl.valueAsString,
+    sandboxArchiveSha256: sandboxArchiveSha256.valueAsString,
     sandboxProvider: sandboxProvider.valueAsString,
     sandboxInstanceTypes: sandboxInstanceTypes.valueAsList,
     databaseInstanceClass: databaseInstanceClass.valueAsString,
@@ -147,5 +173,6 @@ export function declareParameters(stack: Stack) {
     hasHostedZone,
     hasBudget,
     isMultiAz,
+    buildsSandboxImage,
   }
 }

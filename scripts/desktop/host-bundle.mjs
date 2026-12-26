@@ -233,7 +233,7 @@ export async function unpackArchive(archive, into) {
   }
 }
 
-async function sha256File(path) {
+export async function sha256File(path) {
   const hash = createHash("sha256")
   await pipeline(createReadStream(path), hash)
   return hash.digest("hex")
@@ -295,19 +295,19 @@ export async function writeHostManifest({
   return manifest
 }
 
-function readSignedManifest(directory, publicKeyText) {
-  const path = join(directory, HOST_MANIFEST)
+export function readSignedManifest(directory, name, publicKeyText) {
+  const path = join(directory, name)
   const data = readFileSync(path)
   let signatureText
   try {
     signatureText = readFileSync(`${path}.sig`, "utf8")
   } catch {
-    throw new Error(`${HOST_MANIFEST}.sig is missing: nothing signed the host manifest`)
+    throw new Error(`${name}.sig is missing: nothing signed the manifest`)
   }
   try {
     verifyMinisign({ data, signatureText, publicKeyText })
   } catch (failure) {
-    throw new Error(`${HOST_MANIFEST}.sig: ${failure.message}`, { cause: failure })
+    throw new Error(`${name}.sig: ${failure.message}`, { cause: failure })
   }
   return JSON.parse(data.toString("utf8"))
 }
@@ -355,7 +355,7 @@ export async function verifyHostRelease({
   publicKeyText,
   targets = HOST_BUNDLE_TARGETS,
 }) {
-  const manifest = readSignedManifest(directory, publicKeyText)
+  const manifest = readSignedManifest(directory, HOST_MANIFEST, publicKeyText)
   for (const bundle of checkManifestShape(manifest, version, targets)) {
     const archive = join(directory, bundle.file)
     const size = lstatSync(archive, { throwIfNoEntry: false })?.size

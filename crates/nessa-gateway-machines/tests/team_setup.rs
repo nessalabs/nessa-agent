@@ -100,6 +100,7 @@ impl ReleaseSource for World {
             version: "1.1.0".to_owned(),
             bundle_url: "https://example.invalid/bundle".to_owned(),
             bundle_sha256: "1".repeat(64),
+            sandbox: None,
         })
     }
 }

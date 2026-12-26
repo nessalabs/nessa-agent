@@ -135,6 +135,8 @@ export async function startFakeAwsAccount(abort: AbortSignal): Promise<FakeAwsAc
         version: AWS_RELEASE,
         bundleUrl: "https://example.invalid/nessa-host.tar.zst",
         bundleSha256: "ab".repeat(32),
+        sandboxArchiveUrl: "https://example.invalid/nessa-sandbox.tar.gz",
+        sandboxArchiveSha256: "cd".repeat(32),
       }),
       "utf8",
     )

@@ -822,6 +822,7 @@ impl ReleaseSource for Shipped {
             version: "1.1.0".to_owned(),
             bundle_url: "https://example.invalid/bundle.tar.zst".to_owned(),
             bundle_sha256: "1".repeat(64),
+            sandbox: None,
         })
     }
 }

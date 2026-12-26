@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
-import { databases, rows, servers } from "./aws-prices.mjs"
+import { databases, rows, servers, smallestSandbox } from "./aws-prices.mjs"
 
 const names = [
   "SKU",
@@ -91,4 +92,10 @@ test("keeps a database with a standby apart from one without", () => {
   assert.deepEqual(databases(found, ["db.t4g.micro"], "Multi-AZ"), {
     "db.t4g.micro": 0.04,
   })
+})
+
+test("[AWSIMG-008|test|the-size-a-chat-starts-on] the sandbox price is that of the provider's smallest size", () => {
+  const source = readFileSync("crates/nessa-sandbox/src/infrastructure/ec2.rs", "utf8")
+  assert.equal(smallestSandbox(source), "c7g.medium")
+  assert.throws(() => smallestSandbox(""), /no sandbox sizes/)
 })

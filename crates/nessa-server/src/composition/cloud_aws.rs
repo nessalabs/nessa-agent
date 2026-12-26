@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_aws_setup::application::{
-    Desk, Release, ReleaseSource, SignIn, StackError, SIGN_IN_DEADLINE,
+    Desk, Release, ReleaseSource, SandboxArchive, SignIn, StackError, SIGN_IN_DEADLINE,
 };
 use nessa_aws_setup::infrastructure::{
     lifetime, AwsCli, AwsDoors, AwsFiles, FileSetupAudit, ProfileAccounts, Reach, Template, Timing,
@@ -21,10 +21,20 @@ impl ReleaseSource for PublishedRelease {
             .release()
             .await
             .map_err(|error| StackError::Unavailable(error.to_string()))?;
+        let sandbox = self
+            .0
+            .sandbox_archive(&release.version)
+            .await
+            .map_err(|error| StackError::Unavailable(error.to_string()))?
+            .map(|archive| SandboxArchive {
+                url: archive.url,
+                sha256: archive.sha256,
+            });
         Ok(Release {
             version: release.version,
             bundle_url: release.bundle_url,
             bundle_sha256: release.bundle_sha256,
+            sandbox,
         })
     }
 }
@@ -59,6 +69,10 @@ fn stand_in() -> Option<StandIn> {
                 version: text("version")?,
                 bundle_url: text("bundleUrl")?,
                 bundle_sha256: text("bundleSha256")?,
+                sandbox: Some(SandboxArchive {
+                    url: text("sandboxArchiveUrl")?,
+                    sha256: text("sandboxArchiveSha256")?,
+                }),
             },
         })
     })();

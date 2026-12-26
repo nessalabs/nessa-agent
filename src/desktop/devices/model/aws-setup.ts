@@ -260,7 +260,7 @@ export function workWords(
     says:
       offer === "update"
         ? "You can leave this page, and it keeps going."
-        : "This takes about 15 minutes. You can leave this page, and it keeps going.",
+        : "This takes about half an hour. You can leave this page, and it keeps going.",
   }
 }
 

@@ -88,16 +88,13 @@ function Cost({ estimated }: { estimated: AwsEstimate }) {
             An estimate from AWS’s public price list, read {read}. Your bill can differ.
           </p>
           <p>
-            It counts {HOURS_A_MONTH} hours a month at list prices, with no discounts or
-            free trial.
+            What always runs counts {HOURS_A_MONTH} hours a month. Everything is at list
+            prices, with no discounts or free trial.
           </p>
           <p>
-            Left out, usually small: tax, requests to S3 and the keys, logs, and backups
-            larger than the database.
-          </p>
-          <p>
-            It also leaves out servers for single chats. This setup starts none, but if
-            you turn them on later, each one costs extra.
+            Left out, usually small: tax, requests to S3 and the keys, logs, backups
+            larger than the database, the disks of chats’ servers, and the few minutes of
+            the server that makes their image.
           </p>
         </div>
       )}
@@ -287,6 +284,15 @@ export function AwsOffer({
               <h2>
                 Use <small>Only for the estimate</small>
               </h2>
+              <Setting label="Sandbox chats">
+                <AwsCount
+                  label="Sandbox chats"
+                  unit="h"
+                  field="sandbox-hours"
+                  value={use.sandboxHours}
+                  onChange={(sandboxHours) => onUse({ ...use, sandboxHours })}
+                />
+              </Setting>
               <Setting label="Files stored">
                 <AwsCount
                   label="Files stored"
@@ -306,7 +312,8 @@ export function AwsOffer({
                 />
               </Setting>
               <p className="devices-muted aws-note">
-                The first {FREE_TRAFFIC_GB} GB of traffic a month are free.
+                Each chat that runs in a sandbox has a server of its own, paid for while
+                it runs. The first {FREE_TRAFFIC_GB} GB of traffic a month are free.
               </p>
             </section>
           )}

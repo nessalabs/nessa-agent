@@ -283,6 +283,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.aws-count > .devices-muted {
+  width: 2ch;
+}
+
 .aws-resources > header {
   display: flex;
   align-items: center;
