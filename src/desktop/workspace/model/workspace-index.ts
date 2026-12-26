@@ -257,7 +257,6 @@ export interface WorkspaceIndex {
   readonly channels: readonly Channel[]
   readonly sessions: readonly SessionSummary[]
   readonly chatPlaces?: readonly ChatPlace[]
-  readonly listedAs?: Readonly<Record<string, string>>
 }
 
 /** What an index said that contradicts the rest of it, by id: left out. */
@@ -304,7 +303,6 @@ export function consistentIndex(index: WorkspaceIndex): {
       channels: [...channels.kept.values()],
       sessions: [...sessions.kept.values()],
       chatPlaces: index.chatPlaces,
-      listedAs: index.listedAs,
     },
     contradictions: {
       sections: sections.left,

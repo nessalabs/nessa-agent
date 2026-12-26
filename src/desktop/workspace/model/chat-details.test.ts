@@ -276,6 +276,7 @@ describe("chat details (card and focus view, one per window)", () => {
       view: {
         kind: "artifact",
         sessionId: "s1",
+        gatewayId: "local",
         artifactId: "a1",
         choices: { mode: "editing" },
       },

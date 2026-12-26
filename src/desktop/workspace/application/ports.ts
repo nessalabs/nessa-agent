@@ -194,7 +194,6 @@ export type WorkspaceUpdate =
   | {
       readonly kind: "chat-places"
       readonly places: readonly ChatPlace[]
-      readonly listedAs: Readonly<Record<string, string>>
     }
   | {
       readonly kind: "catalog"

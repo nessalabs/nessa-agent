@@ -1,5 +1,4 @@
 import { placeOfChat, type ChatPlace } from "../../model/chat-place"
-import { parseQualifiedId } from "../../model/gateway-id"
 import {
   chatRoute,
   placeTransition,
@@ -16,14 +15,13 @@ import { workspaceActions } from "./slice"
 
 const { chatMoveChanged } = workspaceActions
 
-const chatOf = (sessionId: string) => parseQualifiedId(sessionId).rawId
-
 export function chatMoveOf(
   state: Pick<WorkspaceState, "chatMoves">,
   sessionId: string,
 ): PlaceSwitch {
-  const chat = chatOf(sessionId)
-  return Object.hasOwn(state.chatMoves, chat) ? state.chatMoves[chat] : settledPlace
+  return Object.hasOwn(state.chatMoves, sessionId)
+    ? state.chatMoves[sessionId]
+    : settledPlace
 }
 
 export function chatHeadsFor(
@@ -56,14 +54,12 @@ export function moveChat({
   return (dispatch, getState) => {
     const state = getState().workspace
     const home = chatHeadsFor(state, sessionId)
-    dispatch(
-      moveEvent(chatOf(sessionId), { kind: "pick", target: to, home, working: [] }),
-    )
+    dispatch(moveEvent(sessionId, { kind: "pick", target: to, home, working: [] }))
   }
 }
 
 export function retryChatMove(sessionId: string): WorkspaceCommand {
-  return (dispatch) => dispatch(moveEvent(chatOf(sessionId), { kind: "retry" }))
+  return (dispatch) => dispatch(moveEvent(sessionId, { kind: "retry" }))
 }
 
 function runStep(chat: string, effect: PlaceEffect): WorkspaceCommand<Promise<void>> {

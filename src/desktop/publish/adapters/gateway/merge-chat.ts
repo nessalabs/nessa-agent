@@ -1,6 +1,6 @@
 import { CloudRefused } from "../../../cloud/model/refusal"
 import type { WorkspaceSource } from "../../../workspace/application/ports"
-import { qualifyEntityId } from "../../../workspace/model/gateway-id"
+import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import type { SessionSummary } from "../../../workspace/model/workspace-index"
 import type { ArtifactHere } from "./artifact-here"
 
@@ -17,11 +17,13 @@ export async function chatOf(
   { conversationId }: ArtifactHere,
 ): Promise<SessionSummary | undefined> {
   if (conversationId === undefined) return undefined
-  const sessionId = qualifyEntityId(gatewayId, conversationId)
   const { sessions } = await chats.index().catch(() => {
     throw new CloudRefused({ kind: "offline" })
   })
-  return sessions.find(({ id }) => id === sessionId)
+  return sessions.find(({ id, gatewayId: now }) => {
+    const at = parseQualifiedId(id)
+    return at.rawId === conversationId && (now ?? at.gatewayId) === gatewayId
+  })
 }
 
 export function isAtWork(chat: SessionSummary | undefined): boolean {

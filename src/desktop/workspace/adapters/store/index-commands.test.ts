@@ -68,6 +68,34 @@ describe("loading", () => {
   })
 })
 
+describe("CHATMOVE-009: a chat that moved while it was open", () => {
+  it("is read where it runs now when it is shown again", async () => {
+    const source = fakeSource()
+    const { store } = await ready(source)
+    store.dispatch(followWorkspace())
+    const heldAt = () => store.getState().workspace.transcripts.a?.gatewayId
+    const words = (gatewayId: string, revision: number) => ({
+      ...emptyTranscript("a"),
+      gatewayId,
+      revision,
+    })
+    source.emit({ kind: "transcript", transcript: words(LOCAL_GATEWAY_ID, 5) })
+    source.hold("transcript")
+    source.transcripts.set("a", words("gw-box", 6))
+    source.emit({
+      kind: "session",
+      session: { ...summary("a", "gateway", 900), gatewayId: "gw-box", revision: 9 },
+    })
+    store.dispatch(openSession({ sessionId: "c" }))
+    expect(heldAt()).toBe(LOCAL_GATEWAY_ID)
+    await source.release("transcript")
+    await settle()
+    store.dispatch(openSession({ sessionId: "a" }))
+    await settle()
+    expect(heldAt()).toBe("gw-box")
+  })
+})
+
 describe("reads that fail or are overtaken", () => {
   it("keeps the newer conversation when a read begun earlier answers after its pane closed and reopened", async () => {
     const source = fakeSource()

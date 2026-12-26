@@ -68,7 +68,7 @@ import {
   LibraryHost,
   loadLibraryPage,
   loadProjectArtifacts,
-  sessionOf,
+  useChatOfRow,
   type LibraryArtifact,
 } from "../../library"
 import { LibraryPlace } from "../../publish"
@@ -177,9 +177,10 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     [],
   )
+  const chatOf = useChatOfRow()
   const openArtifact = useCallback(
     (row: LibraryArtifact) => {
-      const sessionId = sessionOf(row)
+      const sessionId = chatOf(row)
       dispatch(
         openArtifactTab(project, {
           gatewayId: row.gatewayId,
@@ -188,7 +189,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         }) as never,
       )
     },
-    [dispatch, project],
+    [chatOf, dispatch, project],
   )
   const page = useRef<HTMLDivElement>(null)
   const [tabSurface, setTabSurface] = useState<TabSurface>("window")

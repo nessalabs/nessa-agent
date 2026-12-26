@@ -1,3 +1,4 @@
+import { chatsStay } from "../../model/chat-place"
 import {
   CallFailed,
   FileMismatch,
@@ -5,7 +6,8 @@ import {
   type HeldFileParams,
 } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
-import { artifactHolder, artifactIn } from "../../model/artifacts"
+import { artifactIn } from "../../testing"
+import { artifactHolder } from "../../model/artifacts"
 import { qualifyEntityId } from "../../model/gateway-id"
 import { heldFilesGateway } from "./held-files-gateway"
 
@@ -28,7 +30,7 @@ function reading(inChat: Error, alone?: Error) {
         return new Blob(["plan"])
       },
     }
-  })
+  }, chatsStay)
   return { read, asked }
 }
 

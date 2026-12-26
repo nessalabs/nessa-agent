@@ -5,7 +5,7 @@ import {
 } from "@nessa/client/internal"
 import type { DecisionSource } from "../../application/ports"
 import type { Decision, DecisionOutcome } from "../../model/decisions"
-import { parseQualifiedId } from "../../model/gateway-id"
+import type { ChatIds } from "../../model/chat-place"
 import { askFrom } from "./gateway-views"
 
 export type DecisionsCalls = {
@@ -17,11 +17,13 @@ export type DecisionsCalls = {
 
 export function decisionsGateway({
   connected,
+  chats: { runsOn },
 }: {
   connected: (gatewayId: string) => Promise<DecisionsCalls>
+  chats: Pick<ChatIds, "runsOn">
 }): DecisionSource {
   const reach = async (sessionId: string) => {
-    const { gatewayId, rawId } = parseQualifiedId(sessionId)
+    const { gatewayId, rawId } = runsOn(sessionId)
     return { sessions: (await connected(gatewayId)).sessions, sessionId: rawId }
   }
   return {

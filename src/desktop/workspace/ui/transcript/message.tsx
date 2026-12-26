@@ -26,12 +26,12 @@ import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
 import { AgentMark } from "../../../../onboarding/ui/agent-mark"
 import { agentName } from "../../model/workspace-index"
-import { viewSelection } from "../../application/workspace-state"
+import { viewSelection, chatGateway } from "../../application/workspace-state"
 import { sameSelection, type ModelSelection } from "../../model/model-choice"
 import { handoffLine, modelLabel } from "../../model/handoff"
 import { type Handoff, refusedOpening } from "../../model/transcript"
 import { useSessionModels } from "../../adapters/store/remembered-session"
-import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
   visibleGroups,
@@ -438,8 +438,10 @@ function TurnTerminalMark({
   terminal: TurnTerminal
 }) {
   const usage = useUsageAccess()
-  const changes =
-    usage === "open" && parseQualifiedId(sessionId).gatewayId === LOCAL_GATEWAY_ID
+  const isHere = useWorkspaceSelector(
+    (state) => chatGateway(state.workspace, sessionId) === LOCAL_GATEWAY_ID,
+  )
+  const changes = usage === "open" && isHere
   if (terminal.costLimit)
     return (
       <div

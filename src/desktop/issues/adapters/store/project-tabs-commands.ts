@@ -7,10 +7,10 @@ import {
 import {
   sessionOf,
   type WorkspaceState,
+  chatGateway,
 } from "../../../workspace/application/workspace-state"
 import {
   LOCAL_GATEWAY_ID,
-  parseQualifiedId,
   qualifyEntityId,
   readsFrom,
 } from "../../../workspace/model/gateway-id"
@@ -72,7 +72,7 @@ export function holdsChat(state: WorkspaceState, sessionId: string | null): bool
 }
 
 export function readsChats(state: WorkspaceState, sessionId: string): boolean {
-  const { gatewayId } = parseQualifiedId(sessionId)
+  const gatewayId = chatGateway(state, sessionId)
   const gateway = Object.hasOwn(state.gateways, gatewayId)
     ? state.gateways[gatewayId]
     : undefined

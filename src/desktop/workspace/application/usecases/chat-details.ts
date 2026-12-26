@@ -9,7 +9,7 @@ import {
 } from "../../model/chat-details"
 import { removedAt } from "../../model/retention"
 import { panesOf } from "../../../split-panes/model/pane-layout"
-import { isHeldSomewhere, sessionOf, type WorkspaceState } from "../workspace-state"
+import { sessionOf, type WorkspaceState } from "../workspace-state"
 import { namedImageUrls } from "./draft-images"
 
 function step(state: WorkspaceState, event: ChatDetailsEvent): WorkspaceState {
@@ -81,7 +81,7 @@ function hasLeft(
   state: WorkspaceState,
   { kind, sessionId }: ChatView,
 ): boolean {
-  if (isHeldSomewhere(state, sessionId)) return false
+  if (sessionOf(state, sessionId)) return false
   if (kind !== "artifact") return state.status === "ready"
   if (!before) return false
   const removed = removedAt(state.removed, sessionId)

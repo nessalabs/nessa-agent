@@ -1,6 +1,6 @@
 import { answeringClient, refusing } from "@nessa/client/testing"
 import { describe, expect, it } from "vitest"
-import { artifactIn } from "../../model/artifacts"
+import { artifactIn } from "../../testing"
 import { outputsGateway } from "./outputs-gateway"
 
 const chat = "00000000-0000-4000-8000-000000000001"

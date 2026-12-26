@@ -15,7 +15,7 @@ import type { QuotedSelection } from "../../model/quoted-selections"
 import { canChange, formHeld, waitingOn } from "../../application/usecases/sharing"
 import { createSelector } from "@reduxjs/toolkit"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
-import { LOCAL_GATEWAY_ID, parseQualifiedId, readsFrom } from "../../model/gateway-id"
+import { LOCAL_GATEWAY_ID, readsFrom } from "../../model/gateway-id"
 import { placeOfChat, type ChatPlace } from "../../model/chat-place"
 import type { CloudKind } from "../../model/cloud-box"
 import {
@@ -82,6 +82,8 @@ import {
   type ComposerDraft,
   type SessionListing,
   type WorkspaceState,
+  chatNamed,
+  chatGateway,
 } from "../../application/workspace-state"
 import { canClosePane } from "../../application/usecases/panes"
 import { paneItemKey, paneItemOf, terminalItem, widgetItem } from "../../model/pane-item"
@@ -121,9 +123,13 @@ const selectKnownGatewayIds = createSelector(
   },
 )
 export const selectChrome = (state: Root): Chrome => state.workspace.chrome
+export const selectChatNamed = createSelector(
+  [selectGatewaysById, (state: Root) => state.workspace.chatPlaces],
+  (gateways, chatPlaces) => (id: string) => chatNamed({ gateways, chatPlaces }, id),
+)
 export const selectOpensChat = (state: Root, gatewayId: string, sessionId: string) =>
   !selectAwayGateways(state).includes(gatewayId) ||
-  selectSession(state, sessionId) !== undefined
+  selectSession(state, chatNamed(state.workspace, sessionId)) !== undefined
 /** Whether the sidebar is drawn: the person's choice, unless the window folded it for room. */
 export const selectSidebarOpen = (state: Root) =>
   drawnColumns(state.workspace.chrome).sidebar
@@ -235,7 +241,7 @@ export const selectMovesAway = (state: Root, sessionId: string): boolean => {
   if (!state.workspace.chatsMove || !session || session.access !== undefined) return false
   return (
     selectChatPlace(state, sessionId) !== undefined ||
-    parseQualifiedId(sessionId).gatewayId === LOCAL_GATEWAY_ID
+    chatGateway(state.workspace, sessionId) === LOCAL_GATEWAY_ID
   )
 }
 
@@ -244,7 +250,8 @@ export const selectChatMoving = (state: Root, sessionId: string): boolean => {
 }
 
 const cloudItIsListedOn = (state: Root, sessionId: string): CloudKind | undefined =>
-  entry(state.workspace.gateways, parseQualifiedId(sessionId).gatewayId)?.cloudBox?.cloud
+  entry(state.workspace.gateways, chatGateway(state.workspace, sessionId))?.cloudBox
+    ?.cloud
 
 export const selectCloudOf = (state: Root, sessionId: string): CloudKind | undefined => {
   const boxId = selectChatPlace(state, sessionId)?.boxId

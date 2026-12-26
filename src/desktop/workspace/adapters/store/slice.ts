@@ -58,6 +58,7 @@ import {
   type ComposerSelection,
   type ContentView,
   type WorkspaceState,
+  outputsAt,
 } from "../../application/workspace-state"
 import * as navigation from "../../application/usecases/navigation"
 import * as overview from "../../application/usecases/overview"
@@ -123,7 +124,12 @@ const workspaceSlice = createSlice({
       { payload }: Payload<{ sessionId: string; file: FilePart }>,
     ) => ({
       ...state,
-      outputPins: pinOutput(state.outputPins, payload.sessionId, payload.file),
+      outputPins: pinOutput(
+        state.outputPins,
+        payload.sessionId,
+        outputsAt(state, payload.sessionId),
+        payload.file,
+      ),
     }),
     outputUnpinned: (
       state,
@@ -136,7 +142,10 @@ const workspaceSlice = createSlice({
       const outputPins = keptPins(
         state.outputPins,
         (sessionId) => state.removed.some((removal) => removal.sessionId === sessionId),
-        (sessionId) => entry(state.transcripts, sessionId),
+        (sessionId) => {
+          const listing = entry(state.transcripts, sessionId)
+          return listing && { ...listing, gatewayId: outputsAt(state, sessionId) }
+        },
       )
       return outputPins === state.outputPins ? state : { ...state, outputPins }
     },
@@ -165,7 +174,6 @@ const workspaceSlice = createSlice({
         payload,
       }: Payload<{
         places: readonly ChatPlace[]
-        listedAs: Readonly<Record<string, string>>
       }>,
     ) => updates.chatPlacesHeard(state, payload),
     chatMoveChanged: (

@@ -20,6 +20,7 @@ import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
+import { chatIds, chatsStay } from "./workspace/model/chat-place"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
 import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
@@ -242,6 +243,7 @@ import {
   type DesktopGatewayRegistry,
   LOCAL_GATEWAY_ID,
   multiGatewaySource,
+  routesOf,
   multiTerminalGateway,
   multiChannelGateway,
   remoteGatewayStore,
@@ -635,6 +637,10 @@ export function createDesktopDependencies(
           },
         })
       : undefined
+  const chats =
+    gatewayRegistry && moves
+      ? chatIds(routesOf(gatewayRegistry, moves), moves.subscribe)
+      : chatsStay
   const workspace =
     options.workspace ??
     (gatewayRegistry
@@ -704,7 +710,7 @@ export function createDesktopDependencies(
         if (guest) return (await guest).files
         if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
         return gatewayRegistry.remoteFiles(gatewayId)
-      })
+      }, chats)
     : async (_holder, file) => {
         const text = sampleArtifacts?.bytes(file.digest)
         if (text === undefined) throw new HeldFileReadError("not-held")
@@ -788,6 +794,7 @@ export function createDesktopDependencies(
       ? (listener) => activeWorkspace.subscribe(() => listener())
       : undefined,
     subscribeChanges: (listener) => workspace.subscribe(listener),
+    chats,
   })
   const settingsGateways = (
     connected: () => Promise<WindowGatewayClient>,
@@ -940,7 +947,7 @@ export function createDesktopDependencies(
       : (samples?.channels ?? options.channels),
     paths: options.paths,
     terminals: gatewayRegistry
-      ? multiTerminalGateway(gatewayRegistry)
+      ? multiTerminalGateway(gatewayRegistry, chats)
       : samples?.terminals,
     // What the window shows, for the person's agents, and the changes they
     // ask of it: only a gateway has any.
@@ -982,6 +989,7 @@ export function createDesktopDependencies(
     decisions: source
       ? decisionsGateway({
           connected: callsAt,
+          chats,
         })
       : samples?.decisions,
     decisionInsights: source ? gatewayInsights : samples?.decisionInsights,
@@ -1022,7 +1030,7 @@ export function createDesktopDependencies(
             newId,
           })
         : undefined),
-    changes: source ? changesGateway(callsAt) : samples?.changes,
+    changes: source ? changesGateway(callsAt, chats) : samples?.changes,
     heldFiles,
   }
 }

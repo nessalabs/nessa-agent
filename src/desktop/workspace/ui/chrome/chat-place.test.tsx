@@ -76,7 +76,6 @@ async function shown({ canMove = true }: { canMove?: boolean } = {}) {
     act(async () => {
       store.dispatch(
         workspaceActions.chatPlacesHeard({
-          listedAs: {},
           places: [
             {
               sessionId,

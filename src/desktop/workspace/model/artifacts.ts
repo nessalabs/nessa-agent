@@ -1,13 +1,7 @@
-import { parseQualifiedId } from "./gateway-id"
-
 export interface ArtifactKey {
   readonly gatewayId: string
   readonly artifactId: string
   readonly sessionId?: string
-}
-
-export function artifactIn(sessionId: string, artifactId: string): ArtifactKey {
-  return { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId, sessionId }
 }
 
 export function artifactIdentity({ gatewayId, artifactId }: ArtifactKey): string {

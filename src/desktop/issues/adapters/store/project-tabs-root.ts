@@ -31,13 +31,7 @@ import {
   type HeldPages,
   type PaneHomes,
 } from "../../model/page-panes"
-import {
-  chatSessions,
-  hasNewChat,
-  leadTab,
-  sessionsNamed,
-  terminalTabs,
-} from "../../model/project-tabs"
+import { chatSessions, hasNewChat, leadTab, terminalTabs } from "../../model/project-tabs"
 import type { ArtifactAsk } from "../../../workspace/model/artifacts"
 import {
   paneCount,
@@ -53,7 +47,6 @@ import {
   qualifyEntityId,
 } from "../../../workspace/model/gateway-id"
 import { draftShown } from "../../../workspace/application/usecases/panes"
-import { listedNow } from "../../../workspace/model/chat-place"
 import type { IssuesState } from "./issues-store"
 import {
   chatPlace,
@@ -354,11 +347,6 @@ function movedDrafts(before: WorkspaceState, after: WorkspaceState): Map<string,
   return moved
 }
 
-const chatsIn = (places: PlacesState) => [
-  ...Object.values(places.projects).flatMap(chatSessions),
-  ...parkedSessions(places),
-]
-
 function forgetGone(before: Root, after: Root): Root {
   let places = after.issues.places
   const workspace = after.workspace
@@ -368,18 +356,12 @@ function forgetGone(before: Root, after: Root): Root {
     const renamed = movedDrafts(before.workspace, workspace)
     if (renamed.size > 0) places = sessionsRenamed(places, renamed)
   }
-  if (workspace.listedAs !== before.workspace.listedAs) {
-    const moved = [
-      ...Object.values(places.projects).flatMap(sessionsNamed),
-      ...parkedSessions(places),
-    ]
-      .map((id) => [id, listedNow(workspace.listedAs, id)] as const)
-      .filter(([from, to]) => from !== to)
-    if (moved.length > 0) places = sessionsRenamed(places, new Map(moved))
-  }
   if (workspace.sessions !== before.workspace.sessions) {
     const gone = new Set(
-      chatsIn(places).filter(
+      [
+        ...Object.values(places.projects).flatMap(chatSessions),
+        ...parkedSessions(places),
+      ].filter(
         (id) =>
           Object.hasOwn(before.workspace.sessions, id) &&
           !Object.hasOwn(workspace.sessions, id) &&

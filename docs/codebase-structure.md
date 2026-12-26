@@ -3694,8 +3694,9 @@ paired peer's folder has. The agent's tool is `mcp_servers/linked_folder_tool.rs
 person links folders through `nessa-gateway-people`'s `folders/links.rs`. Its rules are
 [linked folders](../design/features/agents/linked-folders.md).
 
-In the window, `src/desktop/workspace/model/chat-place.ts` joins a chat and its copy into one
-row, `adapters/gateway/chat-places.ts` reads where chats are, `adapters/store/chat-move-commands.ts`
+In the window, `src/desktop/workspace/model/chat-place.ts` says which gateway runs a chat,
+`model/chat-rows.ts` makes one row and one conversation from what this computer and the box
+say of it, `adapters/gateway/chat-places.ts` reads where chats are, `adapters/store/chat-move-commands.ts`
 moves one with the steps in `cloud-steps.ts`, which a project's switch uses too, and
 `ui/chrome/chat-place.tsx` and `cloud-sign.tsx` show it.
 

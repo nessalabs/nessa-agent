@@ -589,6 +589,7 @@ export interface Transcript {
   readonly plan?: AgentPlan
   readonly plans?: readonly AgentPlan[]
   readonly sessionId: string
+  readonly gatewayId?: string
   readonly messages: readonly Message[]
   readonly activity: Activity | null
   /**

@@ -1,3 +1,4 @@
+import { chatNamed, outputsAt } from "../../application/workspace-state"
 import type {
   ArtifactChanges,
   ArtifactDrafts,
@@ -34,19 +35,25 @@ export function artifactPorts(): WorkspaceCommand<ArtifactPorts> {
 }
 
 export function openArtifact({
-  sessionId,
+  sessionId: givenId,
+  gatewayId: heldAt,
   artifactId,
   choices,
 }: {
   sessionId: string
+  gatewayId?: string
   artifactId: string
   choices?: Partial<ArtifactChoices>
 }): WorkspaceCommand {
   return (dispatch, getState) => {
-    const view = getState().workspace.chatDetails.view
+    const state = getState().workspace
+    const sessionId = chatNamed(state, givenId)
+    const gatewayId = heldAt ?? outputsAt(state, sessionId)
+    const { view } = state.chatDetails
     if (
       view?.kind === "artifact" &&
       view.sessionId === sessionId &&
+      view.gatewayId === gatewayId &&
       view.artifactId === artifactId
     ) {
       if (choices) dispatch(workspaceActions.artifactChoicesSet(choices))
@@ -56,6 +63,7 @@ export function openArtifact({
       workspaceActions.openView({
         kind: "artifact",
         sessionId,
+        gatewayId,
         artifactId,
         ...(choices ? { choices } : {}),
       }),

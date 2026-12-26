@@ -8,10 +8,9 @@ import { openSettings, useOffersTeams } from "../../../settings"
 import { useRetryMessage } from "../decisions/decision-answers"
 import { discardUnsent } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { entry } from "../../application/workspace-state"
+import { entry, chatGateway } from "../../application/workspace-state"
 import { setupFailedFor } from "../../model/machine-setup"
 import { type TurnMessage } from "../../model/transcript"
-import { parseQualifiedId } from "../../model/gateway-id"
 import {
   answerUnconfirmed,
   commentOnlyShareSentence,
@@ -40,6 +39,9 @@ export function UnsentRow({
   const models = useSessionModels(sessionId)
   const team = useWorkspaceSelector((state) => teamChat(state.workspace, sessionId))
   const write = useClipboardWrite()
+  const gatewayId = useWorkspaceSelector((state) =>
+    chatGateway(state.workspace, sessionId),
+  )
   const setups = useWorkspaceSelector(
     (state) => entry(state.workspace.transcripts, sessionId)?.setups,
   )
@@ -87,7 +89,7 @@ export function UnsentRow({
   return (
     <div className="workspace-unsent" role="status" data-unsent="">
       <span className="workspace-unsent-why">{label}</span>
-      {offersModelKeys(diagnostic?.code, parseQualifiedId(sessionId).gatewayId, teams) ? (
+      {offersModelKeys(diagnostic?.code, gatewayId, teams) ? (
         <button
           type="button"
           className="workspace-unsent-action"

@@ -27,7 +27,8 @@ import {
 import { useArtifactPorts } from "../../workspace/ui/artifacts/use-artifact"
 import type { PageLink } from "../../publish/model/page"
 import { everything, type LibraryQuestion } from "../model/library-ask"
-import { sessionOf, type LibraryRow } from "../model/library-row"
+import type { LibraryRow } from "../model/library-row"
+import { useChatOfRow } from "./use-chat-of-row"
 import {
   browsingProjects,
   type LibraryPlace,
@@ -112,19 +113,27 @@ export function useRowActions(
     [place, question],
   )
   const { openTab } = useContext(LibraryHost)
+  const chatOf = useChatOfRow()
   return useMemo(
     () => ({
       opens: (row: LibraryRow) =>
-        openTab !== null || openAlone !== undefined || sessionOf(row) !== undefined,
+        openTab !== null || openAlone !== undefined || chatOf(row) !== undefined,
       open: (row: LibraryRow) => {
-        const sessionId = sessionOf(row)
+        const sessionId = chatOf(row)
         if (openTab) openTab(row)
         else if (sessionId === undefined) openAlone?.(row)
-        else dispatch(openArtifact({ sessionId, artifactId: row.artifactId }))
+        else
+          dispatch(
+            openArtifact({
+              sessionId,
+              gatewayId: row.gatewayId,
+              artifactId: row.artifactId,
+            }),
+          )
         leave()
       },
       goToChat: (row: LibraryRow) => {
-        const sessionId = sessionOf(row)
+        const sessionId = chatOf(row)
         if (sessionId === undefined) return
         dispatch(openSession({ sessionId }))
         leave()
@@ -140,7 +149,7 @@ export function useRowActions(
           }
         : {}),
     }),
-    [dispatch, openTab, openAlone, refresh, leave, show, from],
+    [chatOf, dispatch, openTab, openAlone, refresh, leave, show, from],
   )
 }
 
