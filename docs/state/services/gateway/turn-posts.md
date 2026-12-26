@@ -119,6 +119,12 @@ A post and a message that went in at the same place have no order between
 them, so the post is not taken as an answer. The worst case is a reply shown
 beside a post that already said it.
 
+Each post also keeps the last message sent into its turn before it. That tells
+a call made again from the same words said after another message, and keeps a
+message after the posts it followed when they share a place. A post that lands
+before the chat list has the message that asked for it is written to the list
+again after that message, so the list ends on the post.
+
 One gap is left. A message goes in when the gateway takes it, a moment before
 the agent reads it. A post the agent was already writing then counts as made
 after it, so if the agent answers in its reply alone, that reply does not

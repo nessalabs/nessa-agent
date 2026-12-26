@@ -67,6 +67,7 @@ export default story(
     assert.deepEqual(first.view.tools, [])
     assert.equal(replyText(first.turn), "Three things are open.")
     await shows("Three things are open.")
+    assert.ok((await preview())?.includes("Three things are open."))
 
     const dock = await openChat(page, leadId)
     const handOut = async (work: string, onReport: readonly unknown[]) => {

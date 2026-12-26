@@ -61,6 +61,7 @@ fn chat(turns: Vec<InvocationRecord>, posts: &[(&str, usize, &str)]) -> SessionS
             .map(|(turn, after_events, text)| PostRecord {
                 turn: id(turn),
                 after_events: *after_events,
+                after_message: None,
                 text: PostText::new(*text).unwrap(),
             })
             .collect(),
@@ -232,6 +233,52 @@ fn a_message_the_person_wrote_in_shows_what_came_of_it() {
             shown.iter().filter(|text| text.is_empty()).count()
         );
     }
+}
+
+#[test]
+fn a_message_stays_after_the_posts_made_before_it() {
+    let sent = |name: &str, at: usize| {
+        let mut steered = scheduled(name, InvocationStage::Injected, Some("a"));
+        steered.scheduling.truncate(2);
+        steered.target_event_offset = Some(at);
+        steered
+    };
+    let mut snapshot = chat(
+        vec![
+            turn("a", MessageSender::Person),
+            sent("one", 1),
+            sent("two", 2),
+        ],
+        &[
+            ("a", 1, "first"),
+            ("a", 1, "second"),
+            ("a", 1, "third"),
+            ("a", 3, "last"),
+        ],
+    );
+    let posts = snapshot.posts.as_mut().unwrap();
+    posts[2].after_message = Some(id("one"));
+    posts[3].after_message = Some(id("two"));
+    let view = view_of(&snapshot, &[]);
+    let offsets: Vec<_> = view.messages[0]
+        .parts
+        .iter()
+        .map(|part| part.offset)
+        .collect();
+    assert_eq!(offsets, [1, 2, 3, 4]);
+    assert_eq!(view.messages[1].steering_offset, Some(3));
+    assert_eq!(view.messages[2].steering_offset, Some(4));
+}
+
+#[test]
+fn a_post_alone_makes_another_revision() {
+    let revision = |posts| {
+        let snapshot = chat(vec![turn("a", MessageSender::Person)], posts);
+        let view = view_of(&snapshot, &[]);
+        view.revision.split_once(':').unwrap().1.to_owned()
+    };
+    assert_eq!(revision(&[]), revision(&[]));
+    assert_ne!(revision(&[]), revision(&[("a", 1, "posted")]));
 }
 
 #[test]

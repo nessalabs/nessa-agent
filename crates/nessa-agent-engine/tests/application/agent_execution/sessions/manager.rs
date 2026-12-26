@@ -2682,6 +2682,9 @@ mod post_records {
         );
         assert_eq!(posts.len(), 1);
         assert_eq!(posts[0].turn, active);
+        assert_eq!(manager.last_post_since(&active).await, Some(text("Done.")));
+        let other = ExecutionId::new("another").unwrap();
+        assert_eq!(manager.last_post_since(&other).await, None);
         let saved = lease.changes.lock().unwrap();
         assert_eq!(saved.len(), saves + 1);
         assert_eq!(

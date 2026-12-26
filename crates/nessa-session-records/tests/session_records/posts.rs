@@ -20,6 +20,7 @@ fn post(turn: usize, value: &str) -> PostRecord {
     PostRecord {
         turn: ExecutionId::new(format!("input-{turn}")).unwrap(),
         after_events: 0,
+        after_message: None,
         text: text(value),
     }
 }
@@ -52,6 +53,10 @@ fn a_post_and_the_setting_round_trip_through_the_semantic_stream() {
     let changes = vec![
         SessionChange::PostsOnly,
         SessionChange::Post(post(0, "Done.")),
+        SessionChange::Post(PostRecord {
+            after_message: Some(post(1, "a").turn),
+            ..post(0, "Again.")
+        }),
     ];
     let encoded = encode_batch(&changes).unwrap();
     assert_eq!(
@@ -79,9 +84,14 @@ fn saved_posts_that_break_the_rules_are_corrupt() {
         after_events: 1,
         ..post(0, "a")
     };
+    let stray = PostRecord {
+        after_message: Some(post(9, "a").turn),
+        ..post(0, "a")
+    };
     for posts in [
         vec![post(9, "a")],
         vec![late],
+        vec![stray],
         (0..=PostRecord::MAX_PER_TURN)
             .map(|at| post(0, &at.to_string()))
             .collect(),
@@ -100,6 +110,7 @@ fn saved_posts_that_break_the_rules_are_corrupt() {
             serde_json::json!("x".repeat(PostText::MAX_BYTES + 1)),
         ),
         ("after_events", serde_json::json!(-1)),
+        ("after_message", serde_json::json!("")),
         ("extra", serde_json::json!(1)),
     ] {
         let mut changed = wire.clone();
@@ -150,11 +161,9 @@ fn the_same_words_after_a_message_sent_into_the_turn_are_another_post() {
     let mut snapshot = posts_only(2, vec![post(0, "Done.")]);
     let into = snapshot.invocations[0].request.execution_id.clone();
     let again = |snapshot: &SessionSnapshot| {
-        next(snapshot, snapshot.invocations.first(), text("Done."))
-            .unwrap()
-            .is_some()
+        next(snapshot, snapshot.invocations.first(), text("Done.")).unwrap()
     };
-    assert!(!again(&snapshot));
+    assert_eq!(again(&snapshot), None);
     let steered = &mut snapshot.invocations[1];
     steered.target_event_offset = Some(0);
     steered.scheduling.push(InvocationSchedulingEvent {
@@ -167,7 +176,11 @@ fn the_same_words_after_a_message_sent_into_the_turn_are_another_post() {
         steering_failure: None,
         at_ms: None,
     });
-    assert!(again(&snapshot));
+    let made = again(&snapshot).unwrap();
+    admit_saved(&snapshot, snapshot.invocations.first(), &made).unwrap();
+    assert_eq!(made.after_message, Some(post(1, "a").turn));
+    snapshot.posts.as_mut().unwrap().push(made);
+    assert_eq!(again(&snapshot), None);
 }
 
 #[test]
