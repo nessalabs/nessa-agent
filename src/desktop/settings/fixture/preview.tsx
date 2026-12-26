@@ -147,7 +147,9 @@ const nessaCloudFixture: NessaCloudGateway = {
     return { state: "disconnected" }
   },
   disconnect: async () => ({ state: "disconnected" }),
-  open: () => {},
+  open: (url) => {
+    document.documentElement.dataset.openedInBrowser = url
+  },
 }
 const sendersWithTheirOwnSecret = new Set(["linear", "stripe", "sentry"])
 const webhooksFixture: NessaCloudWebhooksGateway = {
@@ -243,9 +245,19 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
   }),
   dismissDeadLetter: async () => ({ items: [] }),
 }
+let connectedHooks: Awaited<ReturnType<NessaCloudWebhooksGateway["list"]>>["items"] = []
 const webhooksEmptyFixture: NessaCloudWebhooksGateway = {
   ...webhooksFixture,
-  list: async () => ({ state: "connected", streamState: "idle", items: [] }),
+  list: async () => ({
+    state: "connected",
+    streamState: "idle",
+    items: connectedHooks,
+  }),
+  create: async (input) => {
+    const created = await webhooksFixture.create(input)
+    connectedHooks = [created.hook]
+    return created
+  },
   deadLetters: async () => ({ items: [] }),
 }
 const webhooksDisconnectedFixture: NessaCloudWebhooksGateway = {
