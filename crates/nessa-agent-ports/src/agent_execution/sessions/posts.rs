@@ -143,14 +143,34 @@ fn last_message_into<'a>(
     snapshot: &'a SessionSnapshot,
     turn: &ExecutionId,
 ) -> Option<&'a ExecutionId> {
-    let sent = |record: &&InvocationRecord| {
-        record
-            .scheduling
-            .iter()
-            .any(|event| event.target.as_ref() == Some(turn))
-    };
+    let sent = |record: &&InvocationRecord| sent_into(record, turn);
     let record = snapshot.invocations.iter().rev().find(sent)?;
     Some(&record.request.execution_id)
+}
+
+fn sent_into(message: &InvocationRecord, turn: &ExecutionId) -> bool {
+    let mut scheduling = message.scheduling.iter();
+    scheduling.any(|event| event.target.as_ref() == Some(turn))
+}
+
+/// The newest post made since `message` was taken, in the turn it started or
+/// was sent into. A later message into that turn does not hide a post.
+#[doc(hidden)]
+pub fn last_since<'a>(
+    snapshot: &'a SessionSnapshot,
+    message: &ExecutionId,
+) -> Option<&'a PostRecord> {
+    let place = |id: &ExecutionId| {
+        let mut held = snapshot.invocations.iter();
+        held.position(|record| record.request.execution_id == *id)
+    };
+    let from = place(message)?;
+    let since = |post: &&PostRecord| {
+        post.turn == *message
+            || (sent_into(&snapshot.invocations[from], &post.turn)
+                && post.after_message.as_ref().and_then(place) >= Some(from))
+    };
+    snapshot.posts.as_ref()?.iter().rev().find(since)
 }
 
 /// Whether `snapshot` may still be set to show only posts: it has no turn.

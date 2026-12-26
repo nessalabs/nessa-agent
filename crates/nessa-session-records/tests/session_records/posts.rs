@@ -8,7 +8,7 @@ use nessa_agent_domain::agent_execution::executions::{
     InvocationKind, InvocationStage, SchedulingCause,
 };
 use nessa_agent_ports::agent_execution::sessions::{
-    posts::{admit_saved, may_show_only_posts, next},
+    posts::{admit_saved, last_since, may_show_only_posts, next},
     InvocationSchedulingEvent, PostRecordError, ProviderContext, SessionChange, SessionSnapshot,
 };
 
@@ -46,6 +46,21 @@ fn decode(text: &str) -> Result<SessionSnapshot, StorageError> {
     serde_json::from_str::<Snapshot>(text)
         .map_err(corrupt)?
         .decode()
+}
+
+fn send_into(snapshot: &mut SessionSnapshot, message: usize, turn: ExecutionId) {
+    let steered = &mut snapshot.invocations[message];
+    steered.target_event_offset = Some(0);
+    steered.scheduling.push(InvocationSchedulingEvent {
+        kind: InvocationKind::Steering,
+        target: Some(turn),
+        before: None,
+        stage: InvocationStage::Queued,
+        cause: SchedulingCause::Submitted,
+        actor: None,
+        steering_failure: None,
+        at_ms: None,
+    });
 }
 
 #[test]
@@ -164,23 +179,40 @@ fn the_same_words_after_a_message_sent_into_the_turn_are_another_post() {
         next(snapshot, snapshot.invocations.first(), text("Done.")).unwrap()
     };
     assert_eq!(again(&snapshot), None);
-    let steered = &mut snapshot.invocations[1];
-    steered.target_event_offset = Some(0);
-    steered.scheduling.push(InvocationSchedulingEvent {
-        kind: InvocationKind::Steering,
-        target: Some(into),
-        before: None,
-        stage: InvocationStage::Queued,
-        cause: SchedulingCause::Submitted,
-        actor: None,
-        steering_failure: None,
-        at_ms: None,
-    });
+    send_into(&mut snapshot, 1, into);
     let made = again(&snapshot).unwrap();
     admit_saved(&snapshot, snapshot.invocations.first(), &made).unwrap();
     assert_eq!(made.after_message, Some(post(1, "a").turn));
     snapshot.posts.as_mut().unwrap().push(made);
     assert_eq!(again(&snapshot), None);
+}
+
+#[test]
+fn a_message_finds_the_newest_post_made_since_in_its_turn() {
+    let id = |turn: usize| post(turn, "a").turn;
+    let after = |turn: usize, message: usize, value: &str| PostRecord {
+        after_message: Some(id(message)),
+        ..post(turn, value)
+    };
+    let mut snapshot = posts_only(5, vec![post(0, "first")]);
+    send_into(&mut snapshot, 1, id(0));
+    send_into(&mut snapshot, 2, id(0));
+    send_into(&mut snapshot, 4, id(3));
+    let since = |snapshot: &SessionSnapshot, message: usize| {
+        last_since(snapshot, &id(message)).map(|post| post.text.as_str().to_owned())
+    };
+    assert_eq!(since(&snapshot, 0).as_deref(), Some("first"));
+    assert_eq!(since(&snapshot, 1), None);
+    let posts = snapshot.posts.as_mut().unwrap();
+    posts.extend([after(0, 1, "second"), after(3, 4, "other turn")]);
+    assert_eq!(since(&snapshot, 1).as_deref(), Some("second"));
+    assert_eq!(since(&snapshot, 2), None);
+    snapshot.posts.as_mut().unwrap().push(after(0, 2, "third"));
+    for message in 0..=2 {
+        assert_eq!(since(&snapshot, message).as_deref(), Some("third"));
+    }
+    assert_eq!(since(&snapshot, 4).as_deref(), Some("other turn"));
+    assert_eq!(since(&snapshot, 9), None);
 }
 
 #[test]

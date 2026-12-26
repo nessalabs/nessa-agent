@@ -1985,12 +1985,8 @@ impl SessionManager {
     /// The newest saved post made since `message` was taken, in the turn it started
     /// or was sent into.
     pub async fn last_post_since(&self, message: &ExecutionId) -> Option<super::PostText> {
-        let since = |post: &&super::PostRecord| {
-            post.turn == *message || post.after_message.as_ref() == Some(message)
-        };
         self.read_snapshot(|snapshot| {
-            let posts = snapshot.posts.as_ref()?;
-            posts.iter().rev().find(since).map(|post| post.text.clone())
+            super::posts::last_since(snapshot, message).map(|post| post.text.clone())
         })
         .await
         .flatten()
