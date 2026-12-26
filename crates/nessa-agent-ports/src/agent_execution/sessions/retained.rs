@@ -98,6 +98,12 @@ pub(super) fn post(record: &super::PostRecord) -> usize {
         .as_str()
         .len()
         .saturating_add(record.text.as_str().len())
+        .saturating_add(
+            record
+                .after_message
+                .as_ref()
+                .map_or(0, |id| id.as_str().len()),
+        )
 }
 
 /// One plan's payload beyond its slot in the snapshot.

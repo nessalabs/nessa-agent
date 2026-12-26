@@ -193,3 +193,12 @@ fn only_a_conversation_with_no_turn_can_be_set_to_show_only_posts() {
         Err(PostRecordError::ShowsEverything)
     ));
 }
+
+#[test]
+fn a_posts_message_counts_toward_what_a_snapshot_holds() {
+    let mut snapshot = posts_only(2, vec![post(0, "Done.")]);
+    let before = snapshot.retained_bytes();
+    let message = post(1, "a").turn;
+    snapshot.posts.as_mut().unwrap()[0].after_message = Some(message.clone());
+    assert_eq!(snapshot.retained_bytes() - before, message.as_str().len());
+}
