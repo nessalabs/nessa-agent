@@ -8,7 +8,7 @@ pub mod tool_uis;
 pub mod transcript;
 mod view_of;
 
-pub use posts::{message_shows, reply_shows};
+pub use posts::{message_shows, reply_from};
 pub use projection::*;
 pub use tool_uis::{McpToolUis, NoMcpToolUis};
 pub use view_of::{IntoView, ViewOf};

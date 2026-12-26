@@ -8,7 +8,7 @@ parent: gateway
 summary: A project's lead chat shows only what its agent posts with
   post_message, and works unseen the rest of the time. A turn the person wrote
   to that posts nothing after their message shows its last reply instead, so the
-  person is never left without an answer.
+  person is not left without an answer, but for the one gap below.
 sources:
   - docs/state/tla/services/gateway/TurnPosts.tla
   - crates/nessa-projection-core/src/posts.rs
@@ -101,14 +101,16 @@ Nessa's notice of why it stopped one. Only another agent's message starts a
 turn the person need not hear of: a thread's report, or what another chat's
 agent sent. Every other turn answers for itself, also one an app, a plugin, an
 event or a finished background task started. A turn sent again answers for the
-one it goes on with. A turn that ended well without a word or a post shows
-what it did.
+one it goes on with. What the agent said before the person last wrote does not
+answer them, so the reply is taken from there on. A turn that ended well with
+no words since shows what it did since.
 
 | What happened | What the person sees |
 | --- | --- |
 | They write, the agent posts | the post |
 | They write, the agent only replies | the reply |
 | The agent posts, they write into the same turn, it only replies | the post, then the reply |
+| The agent posts, they write into the same turn, it only calls tools | the post, then the calls |
 | A report wakes the agent, it posts | the post |
 | A report wakes the agent, it posts nothing | nothing |
 | A turn fails | that it failed, and why |

@@ -38,6 +38,9 @@ needs to read, and nothing else.
   copies whole turns, so it holds what the first chat did not show.
 - A background task still running, or a call waiting on a review, has no row in
   the chat; the review itself shows.
+- Nessa does not ask the agent to show a file it named
+  ([named files](../desktop/named-file-nudge.md)): the person may not have seen
+  the name.
 - Reviews, questions, published files, notes and the plan above the composer
   show as in any chat. The plan's card inside the chat does not.
 
@@ -48,7 +51,7 @@ needs to read, and nothing else.
 - **POST-002** [provable]: A turn at work shows that it works. An ended turn shows its last reply when no post came after the last message of the person's in it, unless another agent's message started it and the person wrote nothing into it; otherwise nothing beside its posts. The same holds for a turn that goes on with another.
   Model rules: gateway-turn-posts#ThePersonIsAnswered, gateway-turn-posts#BackgroundIsSilent, gateway-turn-posts#EndedIsNotWorking
   Proof: `proof_post_002`
-- **POST-003**: A chat that shows only posts shows none of a turn's other words, its tool calls, or a message another agent sent, in the chat, its earlier turns and its line in the list. Why a turn failed or was stopped shows, and what a turn did when it ended well without a word.
+- **POST-003**: A chat that shows only posts shows none of a turn's other words, its tool calls, or a message another agent sent, in the chat, its earlier turns and its line in the list. Why a turn failed or was stopped shows, and what a turn did when it ended well with no words since the person last wrote.
   Required scenarios: lead-chat-shows-only-posts
   Tier: pr
 - **POST-004**: Any turn of the owner's agent may post in its own chat, a turn a report started too. A chat that shows everything refuses it with `chat_shows_everything`. A turn makes at most 16 posts, each at most 32 KiB.

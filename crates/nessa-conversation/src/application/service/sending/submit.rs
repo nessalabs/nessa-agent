@@ -73,18 +73,17 @@ async fn mode_holds(live: &LiveConversation) -> bool {
 /// finished, not what it said it was about to do. Only text is read, never a
 /// thought, and no more of it than a preview could use.
 fn completed_reply(snapshot: Option<&SessionSnapshot>, execution: &str) -> Option<String> {
+    let start = nessa_projection::reply_from(snapshot?, execution)?;
     let record = snapshot?
         .invocations
         .iter()
         .find(|record| record.request.execution_id.as_str() == execution)?;
-    if !matches!(record.result, Some(Ok(ExecutionOutcome::Completed)))
-        || !nessa_projection::reply_shows(snapshot?, execution)
-    {
+    if !matches!(record.result, Some(Ok(ExecutionOutcome::Completed))) {
         return None;
     }
     let mut reply = String::new();
     let mut after_tool = false;
-    for event in &record.events {
+    for event in record.events.iter().skip(start) {
         match event.update() {
             ExecutionUpdate::Message(chunk) if chunk.kind() == MessageKind::Text => {
                 if after_tool {

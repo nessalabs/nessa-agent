@@ -164,15 +164,17 @@ impl PostedTurns {
             push_after(&mut parts, vec![part]);
         }
         if facts.shows(ended) == TurnShows::Reply {
-            let reply = last_words(&message.parts);
-            if reply.is_empty()
-                && parts.is_empty()
-                && message.status == ConversationMessageStatus::Completed
-            {
+            // What it said before the person wrote does not answer them.
+            let from = facts.wrote_at.unwrap_or(0);
+            let since = message.parts.partition_point(|part| part.offset < from);
+            let since = &message.parts[since..];
+            let reply = last_words(since);
+            if reply.is_empty() && message.status == ConversationMessageStatus::Completed {
                 // Done without a word: what it did is the only answer.
-                return;
+                push_after(&mut parts, since.to_vec());
+            } else {
+                push_after(&mut parts, reply);
             }
-            push_after(&mut parts, reply);
         }
         if ended && message.status != ConversationMessageStatus::Completed {
             // Why Nessa stopped a turn is a notice in it.
@@ -228,14 +230,14 @@ fn last_words(parts: &[ConversationPart]) -> Vec<ConversationPart> {
         .collect()
 }
 
-/// Whether the reply `execution` ended with shows: always in a conversation
-/// that shows everything, and in one that shows only posts when the person
-/// wrote and no post came after.
-pub fn reply_shows(snapshot: &SessionSnapshot, execution: &str) -> bool {
-    PostedTurns::of(snapshot).is_none_or(|turns| {
-        turns
-            .0
-            .get(execution)
-            .is_some_and(|turn| turn.shows(true) == TurnShows::Reply)
-    })
+/// How many events of `execution` came before the reply it shows can begin,
+/// or `None` when it shows no reply: from its start in a conversation that
+/// shows everything, and in one that shows only posts from where the person
+/// last wrote, when no post came after.
+pub fn reply_from(snapshot: &SessionSnapshot, execution: &str) -> Option<usize> {
+    let Some(turns) = PostedTurns::of(snapshot) else {
+        return Some(0);
+    };
+    let turn = turns.0.get(execution)?;
+    (turn.shows(true) == TurnShows::Reply).then(|| turn.wrote_at.unwrap_or(0))
 }
