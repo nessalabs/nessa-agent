@@ -94,7 +94,9 @@ impl Calls {
             .post(target, CONTENT_TYPE, Some(target), body)
             .await
             .map_err(|error| match error {
-                SendError::Credentials(why) => Failed::Final(WrapError::Unavailable(why)),
+                SendError::SignedOut(why) | SendError::Credentials(why) => {
+                    Failed::Final(WrapError::Unavailable(why))
+                }
                 SendError::Clock => Failed::Final(WrapError::Unavailable("no wall clock".into())),
                 SendError::NotConnected(kind) | SendError::Lost(kind) => {
                     Failed::Retry(WrapError::Unavailable(kind))

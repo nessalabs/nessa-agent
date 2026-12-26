@@ -1,9 +1,12 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+mod account_sign_in;
 mod agent_accounts;
 pub mod agent_programs;
 pub mod agent_warm_up;
 pub mod agents;
 pub mod away_keys;
+#[cfg(unix)]
+mod browser_returns;
 mod budgets;
 #[cfg(unix)]
 mod cloud_accounts;
@@ -27,9 +30,12 @@ mod usage_summary;
 #[cfg(unix)]
 pub mod workspaces;
 
+pub use account_sign_in::AwsSignInArea;
 pub use agent_accounts::AgentAccountsArea;
 pub use agent_programs::{AgentProgramsArea, AgentProgramsParts};
 pub use away_keys::AwayKeysArea;
+#[cfg(unix)]
+pub use browser_returns::AwsBrowserReturns;
 pub use budgets::{BudgetsArea, Ledger};
 #[cfg(unix)]
 pub use cloud_accounts::CloudAccountsArea;

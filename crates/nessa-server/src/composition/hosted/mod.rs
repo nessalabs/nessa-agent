@@ -300,7 +300,7 @@ fn credentials_with(
     }
     InstanceRoleKeys::new(METADATA_SERVICE, AWS_CALL)
         .map(|keys| Arc::new(keys) as Arc<dyn AwsCredentials>)
-        .map_err(|error| error.0)
+        .map_err(|error| error.reason().to_owned())
 }
 
 fn reached(address: &str, default_port: u16) -> Result<EgressRule, String> {

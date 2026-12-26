@@ -125,7 +125,7 @@ impl S3Bucket {
             .credentials
             .keys()
             .await
-            .map_err(|error| S3Error::Send(SendError::Credentials(error.0)))?;
+            .map_err(|error| S3Error::Send(error.into()))?;
         let amz_date = sigv4::amz_date(i64::try_from(wall_ms() / 1000).unwrap_or(i64::MAX))
             .ok_or(S3Error::Send(SendError::Clock))?;
         Ok((keys, amz_date))

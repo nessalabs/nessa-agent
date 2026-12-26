@@ -4,7 +4,6 @@
 mod agent37;
 mod agent37_settings;
 mod boat;
-mod boat_callback;
 mod boat_oauth;
 mod box_audit;
 mod box_release;
@@ -12,11 +11,11 @@ mod box_setup;
 mod box_store;
 mod cloud_choice;
 mod local_box_host;
+mod loopback_callback;
 mod settings;
 pub use agent37::{Agent37Provider, SdkAgent37Enrollment};
 pub use agent37_settings::Agent37VaultSettings;
 pub use boat::BoatProvider;
-pub use boat_callback::LoopbackCallbacks;
 pub use boat_oauth::{BoatApp, BoatAppProblem, BoatOAuthHttps};
 pub use box_audit::FileCloudBoxAudit;
 pub use box_release::{BoxRelease, BoxReleases, GitHubBoxReleases, TestBoxes};
@@ -24,6 +23,7 @@ pub use box_setup::{HelperBoxSetup, HELPER_IN_HOME};
 pub use box_store::FileCloudBoxStore;
 pub use cloud_choice::FileCloudChoice;
 pub use local_box_host::{LocalBoxCloud, LocalBoxHost, LocalBoxSettings};
+pub use loopback_callback::{LoopbackCallbacks, SignInSite, AWS, BOAT};
 pub use settings::VaultSettings;
 
 mod release;

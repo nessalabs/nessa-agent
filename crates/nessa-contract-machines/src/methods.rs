@@ -78,6 +78,11 @@ pub mod names {
     pub const AWS_SETUP_RETRY: &str = "awsSetup.retry";
     pub const AWS_SETUP_CLOSE: &str = "awsSetup.close";
     pub const AWS_SETUP_GET_GATEWAY: &str = "awsSetup.getGateway";
+    pub const AWS_SIGN_IN_BEGIN: &str = "awsSignIn.begin";
+    pub const AWS_SIGN_IN_RENEW: &str = "awsSignIn.renew";
+    pub const AWS_SIGN_IN_GET: &str = "awsSignIn.get";
+    pub const AWS_SIGN_IN_ANSWER: &str = "awsSignIn.answer";
+    pub const AWS_SIGN_IN_CANCEL: &str = "awsSignIn.cancel";
     pub const BOXES_LIST: &str = "boxes.list";
     pub const BOXES_CREATE: &str = "boxes.create";
     pub const BOXES_ENSURE: &str = "boxes.ensure";
@@ -180,6 +185,11 @@ pub mod names {
         AWS_SETUP_RETRY,
         AWS_SETUP_CLOSE,
         AWS_SETUP_GET_GATEWAY,
+        AWS_SIGN_IN_BEGIN,
+        AWS_SIGN_IN_RENEW,
+        AWS_SIGN_IN_GET,
+        AWS_SIGN_IN_ANSWER,
+        AWS_SIGN_IN_CANCEL,
         BOXES_LIST,
         BOXES_CREATE,
         BOXES_ENSURE,
@@ -1180,6 +1190,7 @@ impl ErrorCode for AwsSetupListProfilesError {
 pub enum AwsSetupBeginError {
     AwsProfileUnknown,
     AwsRegionNeeded,
+    AwsSignedOut,
     AwsDenied,
     AwsUnavailable,
     AwsStackStuck,
@@ -1190,6 +1201,7 @@ impl ErrorCode for AwsSetupBeginError {
         match *self {
             Self::AwsProfileUnknown => "aws_profile_unknown",
             Self::AwsRegionNeeded => "aws_region_needed",
+            Self::AwsSignedOut => "aws_signed_out",
             Self::AwsDenied => "aws_denied",
             Self::AwsUnavailable => "aws_unavailable",
             Self::AwsStackStuck => "aws_stack_stuck",
@@ -1304,6 +1316,76 @@ impl ErrorCode for AwsSetupGetGatewayError {
             Self::AwsDenied => "aws_denied",
             Self::AwsUnavailable => "aws_unavailable",
             Self::AwsStackStuck => "aws_stack_stuck",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwsSignInBeginError {
+    AwsRegionUnknown,
+    AuditUnavailable,
+}
+impl ErrorCode for AwsSignInBeginError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsRegionUnknown => "aws_region_unknown",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwsSignInRenewError {
+    AwsProfileUnknown,
+    AwsNoBrowserSignIn,
+    AuditUnavailable,
+}
+impl ErrorCode for AwsSignInRenewError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsProfileUnknown => "aws_profile_unknown",
+            Self::AwsNoBrowserSignIn => "aws_no_browser_sign_in",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwsSignInGetError {}
+impl ErrorCode for AwsSignInGetError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwsSignInAnswerError {
+    AwsSignInNotOpen,
+    AwsSignInMovedOn,
+    AuditUnavailable,
+}
+impl ErrorCode for AwsSignInAnswerError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSignInNotOpen => "aws_sign_in_not_open",
+            Self::AwsSignInMovedOn => "aws_sign_in_moved_on",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwsSignInCancelError {
+    AwsSignInNotOpen,
+    AwsSignInMovedOn,
+    AuditUnavailable,
+}
+impl ErrorCode for AwsSignInCancelError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSignInNotOpen => "aws_sign_in_not_open",
+            Self::AwsSignInMovedOn => "aws_sign_in_moved_on",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
@@ -3058,6 +3140,61 @@ impl Method for AwsSetupGetGateway {
     type Params = shapes::AwsSetupGetGatewayParams;
     type Answer = shapes::AwsSetupGetGatewayResult;
     type Error = AwsSetupGetGatewayError;
+}
+pub struct AwsSignInBegin;
+impl Method for AwsSignInBegin {
+    const NAME: &'static str = names::AWS_SIGN_IN_BEGIN;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AwsSignInBeginParams;
+    type Answer = shapes::AwsSignInResult;
+    type Error = AwsSignInBeginError;
+}
+pub struct AwsSignInRenew;
+impl Method for AwsSignInRenew {
+    const NAME: &'static str = names::AWS_SIGN_IN_RENEW;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AwsSignInRenewParams;
+    type Answer = shapes::AwsSignInResult;
+    type Error = AwsSignInRenewError;
+}
+pub struct AwsSignInGet;
+impl Method for AwsSignInGet {
+    const NAME: &'static str = names::AWS_SIGN_IN_GET;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::AwsSignInGetResult;
+    type Error = AwsSignInGetError;
+}
+pub struct AwsSignInAnswer;
+impl Method for AwsSignInAnswer {
+    const NAME: &'static str = names::AWS_SIGN_IN_ANSWER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AwsSignInAnswerParams;
+    type Answer = shapes::AwsSignInResult;
+    type Error = AwsSignInAnswerError;
+}
+pub struct AwsSignInCancel;
+impl Method for AwsSignInCancel {
+    const NAME: &'static str = names::AWS_SIGN_IN_CANCEL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AwsSignInCancelParams;
+    type Answer = shapes::AwsSignInResult;
+    type Error = AwsSignInCancelError;
 }
 pub struct BoxesList;
 impl Method for BoxesList {

@@ -13,14 +13,18 @@ import { PageHeader } from "@nessa-ui/react/page-header"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import {
   AwsSetupErrorCode,
-  type AwsProfile,
+  AwsSignInCause,
   type AwsSetupView,
 } from "@nessa/client/internal"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useVisibilityPoll } from "../../../clock"
-import { RadioList } from "../../teams/ui/radio-list"
+import { CloudFigure } from "../../clouds/ui/cloud-figure"
 import { DesktopIcon } from "../../ui/icons"
-import type { AwsAnswer, AwsSetupGateway } from "../adapters/aws-setup-gateway"
+import type {
+  AwsAnswer,
+  AwsProfiles,
+  AwsSetupGateway,
+} from "../adapters/aws-setup-gateway"
 import {
   awsMoving,
   awsNamed,
@@ -33,9 +37,7 @@ import {
   laterAnswer,
   partChangeWords,
   pointWords,
-  profileDetail,
   profileToBegin,
-  type AwsProfileList,
   reviewWords,
   unread,
   untouchedParts,
@@ -45,6 +47,17 @@ import {
   type AwsServedView,
   type Read,
 } from "../model/aws-setup"
+import { awsProfileDetail, awsRegionHere } from "../model/aws-sign-in"
+import { AwsField } from "./aws-field"
+import { awsProfileMark } from "./aws-marks"
+import { AwsRows } from "./aws-row"
+import {
+  AwsRegionMenu,
+  AwsSignInPanel,
+  AwsSignInStart,
+  awsSignInTitle,
+  useAwsSignIn,
+} from "./aws-sign-in"
 import { BackButton } from "./back-button"
 import "./aws-setup.css"
 
@@ -53,11 +66,13 @@ function refusalWords(refusal: AwsSetupErrorCode | undefined): string {
     case AwsSetupErrorCode.NotSupported:
       return "This gateway does not set up AWS. Use Nessa on your own computer."
     case AwsSetupErrorCode.AwsDenied:
-      return "AWS refused this profile. Sign in to it again, then try again."
+      return "AWS refused this account. It may not be allowed to create resources."
+    case AwsSetupErrorCode.AwsSignedOut:
+      return "This sign-in has ended. Sign in again to go on."
     case AwsSetupErrorCode.AwsUnavailable:
       return "Nessa could not reach AWS. Check the connection and try again."
     case AwsSetupErrorCode.AwsRegionNeeded:
-      return "This profile names no region. Enter one, such as us-west-2."
+      return "This account names no region. Pick one."
     case AwsSetupErrorCode.AwsProfileUnknown:
       return "No profile of that name is in the AWS files."
     case AwsSetupErrorCode.AuditUnavailable:
@@ -88,12 +103,16 @@ export function AwsSetup({
 }) {
   const [setup, setSetup] = useState<Read<AwsSetupView | undefined>>(unread)
   const view = setup.state === "known" ? setup.value : undefined
-  const [profiles, setProfiles] = useState<Read<AwsProfileList<AwsProfile>>>(unread)
+  const [profiles, setProfiles] = useState<Read<AwsProfiles>>(unread)
   const [typed, setTyped] = useState("")
   const [tries, setTries] = useState({ profiles: 0, origin: 0 })
   const [lost, setLost] = useState(false)
-  const [chosen, setChosen] = useState<string | undefined>()
-  const [region, setRegion] = useState("")
+  const [region, setRegion] = useState<string | undefined>()
+  const [adding, setAdding] = useState(false)
+  const [company, setCompany] = useState<string | undefined>()
+  const [begun, setBegun] = useState<string | undefined>()
+  const [placeless, setPlaceless] = useState<string | undefined>()
+  const [ended, setEnded] = useState<string | undefined>()
   const [fields, setFields] = useState<AwsFormFields>({
     gatewayAddress: "",
     adminEmail: "",
@@ -114,6 +133,7 @@ export function AwsSetup({
     async (
       run: () => Promise<AwsAnswer<AwsSetupView | undefined>>,
       quiet: boolean,
+      onRefused?: (refusal: AwsSetupErrorCode | undefined) => void,
     ): Promise<void> => {
       const asked = ++order.current.asked
       const answer = await run()
@@ -132,6 +152,7 @@ export function AwsSetup({
         )
         return
       }
+      onRefused?.(answer.refusal)
       if (!overtaken.has(answer.refusal)) setMessage(refusalWords(answer.refusal))
       if (answer.refusal === AwsSetupErrorCode.AwsProfileUnknown)
         setTries((was) => ({ ...was, profiles: was.profiles + 1 }))
@@ -168,16 +189,7 @@ export function AwsSetup({
         setProfiles({ state: "failed", refusal: answer.refusal })
         return
       }
-      const list = answer.value.items
-      setProfiles({
-        state: "known",
-        value: { profiles: list, whole: !answer.value.truncated },
-      })
-      setChosen((last) =>
-        last !== undefined && list.some((profile) => profile.name === last)
-          ? last
-          : (list.find((profile) => profile.name === "default")?.name ?? list[0]?.name),
-      )
+      setProfiles({ state: "known", value: answer.value })
     })
     return () => {
       wanted = false
@@ -210,10 +222,11 @@ export function AwsSetup({
   async function press(
     name: Press,
     run: () => Promise<AwsAnswer<AwsSetupView | undefined>>,
+    onRefused?: (refusal: AwsSetupErrorCode | undefined) => void,
   ) {
     if (pressed) return
     setPressed(name)
-    await ask(run, false)
+    await ask(run, false, onRefused)
     if (live.current) setPressed(undefined)
   }
 
@@ -225,14 +238,57 @@ export function AwsSetup({
   }
 
   const listed = profiles.state === "known" ? profiles.value : undefined
-  const beginsWith =
-    listed &&
-    profileToBegin(listed, page === "looking" && view ? view.profile : chosen, typed)
-  const picked = page === "looking" && view ? view.profile : beginsWith?.name
-  const unlisted = beginsWith !== undefined && beginsWith.listed === undefined
-  const needsRegion =
-    beginsWith !== undefined &&
-    (beginsWith.listed === undefined || beginsWith.listed.region === undefined)
+  const regions = listed?.regions ?? []
+  const here = region ?? awsRegionHere(gateway.signIn.timeZone, regions)
+  const typedProfile = listed && profileToBegin(listed, undefined, typed)
+
+  function begin(name: string) {
+    const known = listed?.items.find((profile) => profile.name === name)
+    const needs = known === undefined ? placeless === name : known.region === undefined
+    const where = needs ? here : undefined
+    setEnded(undefined)
+    setBegun(name)
+    void press(
+      "begin",
+      () => gateway.begin(name, where),
+      (refusal) => {
+        if (refusal === AwsSetupErrorCode.AwsSignedOut) setEnded(name)
+        if (refusal === AwsSetupErrorCode.AwsRegionNeeded) setPlaceless(name)
+      },
+    )
+  }
+
+  const signing = useAwsSignIn(gateway.signIn, (profile) => {
+    setAdding(false)
+    setMessage("")
+    setTries((was) => ({ ...was, profiles: was.profiles + 1 }))
+    if (view === undefined) begin(profile)
+    else if (signedOut && profile === view.profile)
+      void press("again", () => gateway.again(view))
+    else if (signedOut)
+      setMessage(
+        `You signed in as someone else, saved as ${profile}. This setup belongs to ${view.profile}.`,
+      )
+  })
+  const unrecorded =
+    signing.view?.cause === AwsSignInCause.NotRecorded ? signing.view.attempt : undefined
+  useEffect(() => {
+    if (unrecorded === undefined) return
+    setTries((was) => ({ ...was, profiles: was.profiles + 1 }))
+  }, [unrecorded])
+  const signedOut = view?.trouble?.code === AwsSetupErrorCode.AwsSignedOut
+  const renews = signedOut ? view?.profile : ended
+  const signInAgain = renews !== undefined && (
+    <Button
+      variant="inverse"
+      size="30"
+      disabled={signing.busy || pressed !== undefined}
+      onClick={() => signing.renew(renews)}
+      data-aws-action="sign-in-again"
+    >
+      Sign in again
+    </Button>
+  )
   const form = formToSend(fields)
   const busy = pressed !== undefined
   const address =
@@ -263,7 +319,7 @@ export function AwsSetup({
 
   const lookAgain = view && (
     <Button
-      variant="inverse"
+      variant={signedOut ? "tinted" : "inverse"}
       size="30"
       disabled={busy}
       onClick={() => void press("again", () => gateway.again(view))}
@@ -300,74 +356,98 @@ export function AwsSetup({
         )}
       </>
     )
+  } else if (signing.open && signing.view) {
+    const { title, says } = awsSignInTitle(signing.view)
+    body = (
+      <>
+        <Heading title={title} marked>
+          {says}
+        </Heading>
+        <AwsSignInPanel signing={signing} />
+      </>
+    )
   } else if (page === "profiles" || page === "looking") {
     const looking = (page === "looking" && !stopped) || pressed === "begin"
     const held = looking || stopped
+    const picked = page === "looking" && view ? view.profile : begun
+    const items = listed?.items ?? []
+    const none = listed !== undefined && items.length === 0 && !listed.truncated
+    const unplaced =
+      placeless !== undefined || items.some((profile) => profile.region === undefined)
+    const starts = (none || adding) && !held
     body = (
       <>
-        <Heading title="Set up Nessa on AWS">
-          Pick the AWS profile to set it up with. It’s only used to create the stack.
+        <Heading title="Nessa on your AWS" marked>
+          {none
+            ? "Sign in, and Nessa sets itself up in your account. Nothing to install."
+            : "Pick the account to set Nessa up in."}
         </Heading>
         {profiles.state === "unread" ? (
-          <LoadingText className="aws-loading">Reading your AWS profiles</LoadingText>
+          <LoadingText className="aws-loading">Looking for your AWS accounts</LoadingText>
         ) : profiles.state === "failed" ? (
           <p role="alert" data-aws-profiles-unread>
-            Nessa could not read your AWS profiles.
-            {profiles.refusal !== undefined &&
-              ` ${refusalWords(profiles.refusal as AwsSetupErrorCode)}`}
-          </p>
-        ) : profiles.value.profiles.length === 0 && profiles.value.whole ? (
-          <p className="devices-muted" data-aws-empty>
-            No AWS profiles yet. Run aws configure sso, then come back.
+            {profiles.refusal === undefined
+              ? "Nessa could not read your AWS accounts."
+              : refusalWords(profiles.refusal as AwsSetupErrorCode)}
           </p>
         ) : (
-          <>
-            <ProfileList
-              profiles={profiles.value.profiles}
-              chosen={picked}
-              disabled={held}
-              onChoose={(name) => {
-                setTyped("")
-                setChosen(name)
-              }}
+          !none && (
+            <AwsRows
+              label="AWS accounts on this computer"
+              kind="profile"
+              disabled={held || busy}
+              items={items.map((profile) => ({
+                id: profile.name,
+                name: profile.name,
+                detail: awsProfileDetail(profile, regions),
+                mark: awsProfileMark(profile.kind),
+                after:
+                  looking && profile.name === picked ? (
+                    <LoadingText className="aws-loading">Looking for Nessa</LoadingText>
+                  ) : undefined,
+              }))}
+              onPick={begin}
             />
-            {!profiles.value.whole && (
-              <Field
-                label="Another profile"
-                note="More profiles than fit here. Type the name of one."
-              >
-                <Input
-                  value={typed}
-                  placeholder="profile name"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={held}
-                  onChange={(event) => setTyped(event.target.value)}
-                  data-aws-field="profile"
-                />
-              </Field>
-            )}
-          </>
+          )
         )}
-        {needsRegion && (
-          <Field
-            label="Region"
-            note={
-              unlisted
-                ? "Leave it empty to use the region the profile names."
-                : "This profile names none."
-            }
+        {listed?.truncated && (
+          <AwsField
+            label="Another account"
+            note="More are in your AWS files than fit here. Type the name of one."
           >
-            <Input
-              value={page === "looking" && view ? view.region : region}
-              placeholder="us-west-2"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={held}
-              onChange={(event) => setRegion(event.target.value)}
-              data-aws-field="region"
-            />
-          </Field>
+            <span className="aws-typed">
+              <Input
+                value={typed}
+                placeholder="profile name"
+                autoComplete="off"
+                spellCheck={false}
+                disabled={held}
+                onChange={(event) => setTyped(event.target.value)}
+                data-aws-field="profile"
+              />
+              <Button
+                variant="tinted"
+                size="30"
+                disabled={held || busy || typedProfile === undefined}
+                onClick={() => typedProfile && begin(typedProfile.name)}
+                data-aws-action="continue"
+              >
+                Continue
+              </Button>
+            </span>
+          </AwsField>
+        )}
+        {starts && (
+          <AwsSignInStart
+            signing={signing}
+            regions={regions}
+            region={here}
+            onRegion={setRegion}
+            disabled={busy}
+            takesFocus={adding}
+            company={company}
+            onCompany={setCompany}
+          />
         )}
         <div className="devices-actions">
           {profiles.state === "failed" && (
@@ -380,31 +460,26 @@ export function AwsSetup({
               Try again
             </Button>
           )}
+          {signInAgain}
           {stopped && lookAgain}
-          {!stopped && (
+          {listed !== undefined && !none && !adding && !held && (
             <Button
-              variant={profiles.state === "failed" ? "tinted" : "inverse"}
+              variant="tinted"
               size="30"
-              disabled={
-                looking ||
-                !beginsWith ||
-                (needsRegion && !unlisted && region.trim() === "")
-              }
-              onClick={() => {
-                if (!beginsWith) return
-                const where =
-                  needsRegion && region.trim() !== "" ? region.trim() : undefined
-                void press("begin", () => gateway.begin(beginsWith.name, where))
-              }}
-              data-aws-action="continue"
+              disabled={busy}
+              onClick={() => setAdding(true)}
+              data-aws-action="add-account"
             >
-              {looking ? "Checking…" : "Continue"}
+              Add another account
             </Button>
           )}
-          {looking && (
-            <LoadingText className="aws-loading">
-              Looking for Nessa in this account
-            </LoadingText>
+          {unplaced && !starts && !held && (
+            <AwsRegionMenu
+              regions={regions}
+              region={here}
+              onRegion={setRegion}
+              disabled={busy}
+            />
           )}
           {page === "looking" && view && !stopped && (
             <Button
@@ -451,7 +526,7 @@ export function AwsSetup({
             if (form && !stopped) void press("plan", () => gateway.plan(view, form))
           }}
         >
-          <Field
+          <AwsField
             label="Gateway address"
             note="The address people reach the gateway at. You must own it."
           >
@@ -466,8 +541,8 @@ export function AwsSetup({
               }
               data-aws-field="gateway-address"
             />
-          </Field>
-          <Field
+          </AwsField>
+          <AwsField
             label="Your email"
             note="You become the first admin and sign in with this."
           >
@@ -482,7 +557,7 @@ export function AwsSetup({
               }
               data-aws-field="admin-email"
             />
-          </Field>
+          </AwsField>
           <p className="devices-muted aws-note" data-aws-dns-note>
             Nessa adds the record if Route 53 holds the name, or tells you where to point
             it.
@@ -493,7 +568,10 @@ export function AwsSetup({
           </p>
           <div className="devices-actions">
             {stopped ? (
-              lookAgain
+              <>
+                {signInAgain}
+                {lookAgain}
+              </>
             ) : (
               <Button
                 type="submit"
@@ -550,6 +628,7 @@ export function AwsSetup({
           >
             Connect
           </Button>
+          {stopped && signInAgain}
           {stopped ? (
             <Button
               variant="tinted"
@@ -683,6 +762,7 @@ export function AwsSetup({
         </SettingsGroup>
         {stopped && (
           <div className="devices-actions">
+            {signInAgain}
             {lookAgain}
             <AnotherProfile disabled={busy} onPress={() => leave(view)} />
           </div>
@@ -757,7 +837,10 @@ export function AwsSetup({
         </Heading>
         <div className="devices-actions">
           {stopped ? (
-            lookAgain
+            <>
+              {signInAgain}
+              {lookAgain}
+            </>
           ) : (
             <Button
               variant="inverse"
@@ -808,10 +891,14 @@ export function AwsSetup({
 
   const trouble = view?.trouble
   const troubleWords =
-    trouble?.code === AwsSetupErrorCode.AuditUnavailable
-      ? refusalWords(AwsSetupErrorCode.AuditUnavailable)
+    trouble?.code === AwsSetupErrorCode.AuditUnavailable ||
+    trouble?.code === AwsSetupErrorCode.AwsSignedOut
+      ? refusalWords(trouble.code)
       : trouble?.message
-  const shown = setup.state === "known" ? page : setup.state
+  const shown = setup.state === "known" ? (signing.open ? "sign-in" : page) : setup.state
+  const asks = signing.open && signing.view ? awsSignInTitle(signing.view).title : ""
+  const drawn = `${shown} ${asks}`
+  const scroller = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const opened = useRef(false)
   useEffect(() => {
@@ -819,24 +906,29 @@ export function AwsSetup({
       opened.current = true
       return
     }
+    if (scroller.current) scroller.current.scrollTop = 0
     const at = document.activeElement
-    if (!at || at === document.body) sheet.current?.focus()
-  }, [shown])
+    if (!at || at === document.body) sheet.current?.focus({ preventScroll: true })
+  }, [drawn])
   return (
     <div
+      ref={scroller}
       className="devices-page devices-add-page aws-setup"
       data-devices-page="add-aws"
       data-aws-page={shown === "unread" ? "reading" : shown}
       data-aws-step={view?.step}
     >
       <BackButton onBack={onBack} />
-      <div className="aws-page" key={shown} ref={sheet} tabIndex={-1}>
+      <div className="aws-page" key={drawn} ref={sheet} tabIndex={-1}>
         {body}
       </div>
       <div className="aws-said" role="status">
         {troubleWords && <p data-aws-trouble>{troubleWords}</p>}
         {message && <p data-aws-message>{message}</p>}
-        {lost && known && (
+        {signing.problem && !signing.open && (
+          <p data-aws-sign-in-problem>{signing.problem}</p>
+        )}
+        {(lost || signing.lost) && known && (
           <p className="devices-muted" data-aws-lost>
             Nessa cannot reach its gateway. It keeps trying.
           </p>
@@ -848,12 +940,21 @@ export function AwsSetup({
 }
 
 function where(view: AwsSetupView): string {
-  return `Profile ${view.profile} · ${view.region}`
+  return `${view.profile} · ${view.region}`
 }
 
-function Heading({ title, children }: { title: string; children: ReactNode }) {
+function Heading({
+  title,
+  marked = false,
+  children,
+}: {
+  title: string
+  marked?: boolean
+  children: ReactNode
+}) {
   return (
     <div className="devices-heading">
+      {marked && <CloudFigure cloud="aws" className="aws-heading-mark" />}
       <PageHeader title={title} />
       <p className="devices-muted">{children}</p>
     </div>
@@ -878,63 +979,7 @@ function AnotherProfile({
       onClick={onPress}
       data-aws-action="another-profile"
     >
-      Use another profile
+      Use another account
     </Button>
-  )
-}
-
-function Field({
-  label,
-  note,
-  children,
-}: {
-  label: string
-  note: string
-  children: ReactNode
-}) {
-  return (
-    <label className="aws-field">
-      <span className="aws-field-label">{label}</span>
-      {children}
-      <span className="devices-muted aws-field-note">{note}</span>
-    </label>
-  )
-}
-
-function ProfileList({
-  profiles,
-  chosen,
-  disabled,
-  onChoose,
-}: {
-  profiles: readonly AwsProfile[]
-  chosen: string | undefined
-  disabled: boolean
-  onChoose: (name: string) => void
-}) {
-  return (
-    <div className="aws-profiles">
-      <RadioList
-        flat
-        label="Profiles on this computer"
-        disabled={disabled}
-        items={profiles.map((profile) => ({
-          key: profile.name,
-          checked: profile.name === chosen,
-          onPick: () => onChoose(profile.name),
-          content: (
-            <span className="aws-profile-words" data-aws-profile={profile.name}>
-              <span className="devices-mono aws-profile-name">{profile.name}</span>
-              <span className="devices-muted aws-profile-detail">
-                {profileDetail(profile)}
-              </span>
-            </span>
-          ),
-        }))}
-      />
-      <p className="devices-muted aws-note">
-        Read from your AWS config. Nessa never stores AWS keys.
-      </p>
-    </div>
   )
 }

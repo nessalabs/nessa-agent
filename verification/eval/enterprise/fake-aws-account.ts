@@ -157,6 +157,7 @@ export async function startFakeAwsAccount(abort: AbortSignal): Promise<FakeAwsAc
         NESSA_AWS_STAND_IN: standIn,
         AWS_CONFIG_FILE: config,
         AWS_SHARED_CREDENTIALS_FILE: credentials,
+        AWS_LOGIN_CACHE_DIRECTORY: join(home, "login", "cache"),
       }),
       state: async () => JSON.parse(await control("state")) as FakeAwsState,
       settle: async (outcome) => (await control("settle", outcome)) === "true",

@@ -1240,7 +1240,7 @@ async fn spec_awsdep_014_without_the_aws_cli_a_profile_with_keys_in_the_file_sti
     assert_eq!(team.secret_key.expose(), "two");
     assert!(team.session_token.is_none());
     let refused = keys("sso").keys().await.expect_err("no keys in the file");
-    assert!(refused.0.contains("needs the AWS CLI"), "{}", refused.0);
+    assert!(refused.reason().contains("needs the AWS CLI"), "{refused}");
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -1256,7 +1256,7 @@ async fn spec_awsdep_014_what_the_aws_cli_refuses_is_said_and_nothing_is_kept() 
         .keys()
         .await
         .expect_err("refused")
-        .0
+        .reason()
         .contains("SSO Token"));
     assert!(keys.keys().await.is_err());
     assert_eq!(keys.keys().await.expect("keys").access_key, "AKIATHIRD");

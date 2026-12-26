@@ -1,20 +1,14 @@
 use super::{
-    reaches_route53, CloudFormationStacks, GatewayRelease, KeyExport, NoZones, ProfileKeys,
-    Route53Zones, SsmHostImages, Template, ROUTE53_ENDPOINT, ROUTE53_REGION,
+    reaches_route53, AwsDoors, AwsFiles, CloudFormationStacks, GatewayRelease, KeyExport, NoZones,
+    ProfileKeys, Reach, Route53Zones, SignedInKeys, SsmHostImages, Template, ROUTE53_ENDPOINT,
+    ROUTE53_REGION,
 };
 use crate::application::{Accounts, GatewayOrigin, Opened, Served, StackError, Zones};
-use crate::domain::{profiles, Profile};
+use crate::domain::Profile;
 use async_trait::async_trait;
 use nessa_aws::AwsCredentials;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Reach {
-    Aws,
-    StandIn(String),
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Timing {
@@ -36,8 +30,8 @@ impl Default for Timing {
 }
 
 pub struct ProfileAccounts {
-    pub config_file: PathBuf,
-    pub credentials_file: PathBuf,
+    pub files: Arc<AwsFiles>,
+    pub doors: AwsDoors,
     pub export: Arc<dyn KeyExport>,
     pub template: Template,
     pub reach: Reach,
@@ -59,28 +53,36 @@ impl GatewayOrigin for StandInOrigin {
     }
 }
 
-async fn text(path: &PathBuf) -> String {
-    tokio::fs::read_to_string(path).await.unwrap_or_default()
+impl ProfileAccounts {
+    async fn keys(&self, profile: &Profile) -> Result<Arc<dyn AwsCredentials>, StackError> {
+        if let Some(signed_in) = &profile.signed_in {
+            let keys = SignedInKeys::new(
+                signed_in.clone(),
+                profile.region.clone(),
+                Arc::clone(&self.files),
+                self.doors.clone(),
+            );
+            keys.check().await?;
+            return Ok(Arc::new(keys));
+        }
+        let keys = ProfileKeys::new(
+            &profile.name,
+            Arc::clone(&self.export),
+            self.files.credentials().to_owned(),
+        )
+        .map_err(|error| StackError::Denied(error.to_string()))?;
+        Ok(Arc::new(keys))
+    }
 }
 
 #[async_trait]
 impl Accounts for ProfileAccounts {
     async fn profiles(&self) -> Vec<Profile> {
-        profiles(
-            &text(&self.config_file).await,
-            &text(&self.credentials_file).await,
-        )
+        self.files.listed().await
     }
 
     async fn open(&self, profile: &Profile, region: &str) -> Result<Opened, StackError> {
-        let keys: Arc<dyn AwsCredentials> = Arc::new(
-            ProfileKeys::new(
-                &profile.name,
-                Arc::clone(&self.export),
-                self.credentials_file.clone(),
-            )
-            .map_err(|error| StackError::Denied(error.to_string()))?,
-        );
+        let keys = self.keys(profile).await?;
         let (stacks_at, images_at, zones_at, zones_region) = match &self.reach {
             Reach::Aws => (
                 CloudFormationStacks::endpoint(region),

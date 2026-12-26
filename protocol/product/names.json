@@ -140,6 +140,12 @@
       "area": "machines",
       "client": "machines"
     },
+    "awsSignIn": {
+      "one": "awsSignIn",
+      "many": "awsSignIn",
+      "area": "machines",
+      "client": "machines"
+    },
     "pairings": {
       "one": "pairing",
       "many": "pairings",
@@ -1266,6 +1272,36 @@
     "awsSetup.retry": {
       "area": "machines",
       "client": "machines.retryAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSignIn.begin": {
+      "area": "machines",
+      "client": "machines.beginAwsSignIn",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSignIn.cancel": {
+      "area": "machines",
+      "client": "machines.cancelAwsSignIn",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSignIn.answer": {
+      "area": "machines",
+      "client": "machines.answerAwsSignIn",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSignIn.get": {
+      "area": "machines",
+      "client": "machines.getAwsSignIn",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSignIn.renew": {
+      "area": "machines",
+      "client": "machines.renewAwsSignIn",
       "permission": "machines.manage",
       "right": null
     },

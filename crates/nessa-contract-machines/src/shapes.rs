@@ -1586,12 +1586,22 @@ pub enum AwsSetupErrorCode {
     AwsProfileUnknown,
     #[serde(rename = "aws_region_needed")]
     AwsRegionNeeded,
+    #[serde(rename = "aws_signed_out")]
+    AwsSignedOut,
     #[serde(rename = "aws_denied")]
     AwsDenied,
     #[serde(rename = "aws_unavailable")]
     AwsUnavailable,
     #[serde(rename = "aws_stack_stuck")]
     AwsStackStuck,
+    #[serde(rename = "aws_region_unknown")]
+    AwsRegionUnknown,
+    #[serde(rename = "aws_no_browser_sign_in")]
+    AwsNoBrowserSignIn,
+    #[serde(rename = "aws_sign_in_not_open")]
+    AwsSignInNotOpen,
+    #[serde(rename = "aws_sign_in_moved_on")]
+    AwsSignInMovedOn,
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
@@ -1604,9 +1614,14 @@ impl AwsSetupErrorCode {
             Self::AwsSetupMovedOn => "aws_setup_moved_on",
             Self::AwsProfileUnknown => "aws_profile_unknown",
             Self::AwsRegionNeeded => "aws_region_needed",
+            Self::AwsSignedOut => "aws_signed_out",
             Self::AwsDenied => "aws_denied",
             Self::AwsUnavailable => "aws_unavailable",
             Self::AwsStackStuck => "aws_stack_stuck",
+            Self::AwsRegionUnknown => "aws_region_unknown",
+            Self::AwsNoBrowserSignIn => "aws_no_browser_sign_in",
+            Self::AwsSignInNotOpen => "aws_sign_in_not_open",
+            Self::AwsSignInMovedOn => "aws_sign_in_moved_on",
             Self::AuditUnavailable => "audit_unavailable",
         }
     }
@@ -1618,6 +1633,8 @@ impl nessa_product_values::ErrorCode for AwsSetupErrorCode {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsProfileKind {
+    #[serde(rename = "console")]
+    Console,
     #[serde(rename = "keys")]
     Keys,
     #[serde(rename = "singleSignOn")]
@@ -1632,6 +1649,7 @@ pub enum AwsProfileKind {
 impl AwsProfileKind {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Console => "console",
             Self::Keys => "keys",
             Self::SingleSignOn => "singleSignOn",
             Self::AssumedRole => "assumedRole",
@@ -1647,12 +1665,23 @@ pub struct AwsProfile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub region: Option<String>,
     pub kind: AwsProfileKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsRegion {
+    pub id: String,
+    pub name: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AwsSetupListProfilesResult {
     pub items: Vec<AwsProfile>,
     pub truncated: bool,
+    pub regions: Vec<AwsRegion>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsSetupStep {
@@ -1824,6 +1853,138 @@ pub struct AwsSetupGetGatewayResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point_at: Option<String>,
     pub recorded: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwsSignInStep {
+    #[serde(rename = "opening")]
+    Opening,
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "finishing")]
+    Finishing,
+    #[serde(rename = "account")]
+    Account,
+    #[serde(rename = "role")]
+    Role,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl AwsSignInStep {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Opening => "opening",
+            Self::Waiting => "waiting",
+            Self::Finishing => "finishing",
+            Self::Account => "account",
+            Self::Role => "role",
+            Self::Done => "done",
+            Self::Failed => "failed",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwsSignInCause {
+    #[serde(rename = "cancelled")]
+    Cancelled,
+    #[serde(rename = "expired")]
+    Expired,
+    #[serde(rename = "notAllowed")]
+    NotAllowed,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "unreachable")]
+    Unreachable,
+    #[serde(rename = "unknownAddress")]
+    UnknownAddress,
+    #[serde(rename = "noAccess")]
+    NoAccess,
+    #[serde(rename = "notSaved")]
+    NotSaved,
+    #[serde(rename = "notRecorded")]
+    NotRecorded,
+}
+impl AwsSignInCause {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cancelled => "cancelled",
+            Self::Expired => "expired",
+            Self::NotAllowed => "notAllowed",
+            Self::Refused => "refused",
+            Self::Unreachable => "unreachable",
+            Self::UnknownAddress => "unknownAddress",
+            Self::NoAccess => "noAccess",
+            Self::NotSaved => "notSaved",
+            Self::NotRecorded => "notRecorded",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSignInAccount {
+    pub id: String,
+    pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSignInView {
+    pub attempt: u64,
+    pub step: AwsSignInStep,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accounts: Option<Vec<AwsSignInAccount>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub truncated: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<AwsSignInAccount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roles: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<AwsSignInCause>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSignInResult {
+    pub sign_in: AwsSignInView,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSignInGetResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<AwsSignInView>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSignInBeginParams {
+    pub request_id: String,
+    pub region: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_url: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSignInRenewParams {
+    pub request_id: String,
+    pub profile: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSignInAnswerParams {
+    pub request_id: String,
+    pub attempt: u64,
+    pub account: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSignInCancelParams {
+    pub request_id: String,
+    pub attempt: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudBoxState {
