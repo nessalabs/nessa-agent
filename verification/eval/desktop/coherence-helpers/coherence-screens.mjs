@@ -4560,6 +4560,7 @@ export const screens = [
       await page.getByRole("button", { name: "Actions for Drafter" }).click()
       await page.getByRole("menuitem", { name: "Edit" }).click()
       await page.getByRole("dialog", { name: "Edit profile" }).waitFor()
+      await page.waitForTimeout(400)
     },
   },
   {
