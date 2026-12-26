@@ -107,3 +107,10 @@ it("[NAMEDSECRET-013|test|never-sends] in any order", () => {
   expect(result.truncated).toBe(false)
   expect(result.visited).toBeGreaterThan(30)
 })
+
+it("[NAMEDSECRET-013|test|opens-when-typed] stays text when the message is sent", () => {
+  expect(after(open, { type: "send", text, found: [] })).toEqual({
+    step: { at: "closed", attempt: 1 },
+    effect: { type: "send", was: text, text, names: [] },
+  })
+})

@@ -1,6 +1,15 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { closedStep, stepOn } from "./secret-step"
 import { describe, expect, it } from "vitest"
 import { findSecrets, isSecretName, nextName, secretName } from "./find-secrets"
 import { namesWrittenIn, withKeysNamed } from "./named-text"
+
+interface Limits {
+  readonly minLength?: number
+  readonly maxLength: number
+  readonly pattern?: string
+}
 
 const mixed = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0u1V2w3X4y5Z6a7B8c9D0e1F2g3H4"
 const hex = "0f3a9c11d27be84650aa92cd71ef3b6c".repeat(3)
@@ -42,6 +51,10 @@ describe("[NAMEDSECRET-001|test|named-by-what-stands-before-it] keys without a m
     [`mistral api key: ${value}`, "Mistral", "MISTRAL_API_KEY"],
     [`export ACME_TOKEN=${value}`, undefined, "ACME_TOKEN"],
     [`{ "acmeApiKey": "${value}" }`, undefined, "ACME_API_KEY"],
+    [`my higgsfield key:\n${value}`, "Higgsfield", "HF_API_KEY"],
+    [`HF_KEY=\n${value}`, "Higgsfield", "HF_KEY"],
+    [`Here is the key for higgsfield: ${value}`, "Higgsfield", "HF_API_KEY"],
+    [`my higgsfield api key - ${value}`, "Higgsfield", "HF_API_KEY"],
     [`the key ${value} works`, undefined, "API_KEY"],
     [`MY_AI_KEY=sk-proj-${mixed}`, "OpenAI", "MY_AI_KEY"],
     [`api_key=sk-proj-${mixed}`, "OpenAI", "OPENAI_API_KEY"],
@@ -68,6 +81,13 @@ it.each([
   "monkey: a1B2c3D4e5F6g7H8i9J0k1L2",
   "sk-short",
   "task-ant-api03-is-a-branch-name-with-many-words",
+  "the idempotency key is 550e8400-e29b-41d4-a716-446655440000",
+  "SSH_KEY=/Users/me123/.ssh/id_ed25519",
+  "cache key: build-2026-12-26-linux-x64",
+  "s3 key: logs.2024.12.26.host-01.json.gz",
+  "key: arn:aws:iam::123456789012:role/x",
+  "ssh key SHA256:3n9kQ1mPzR7tVx2LbY5cWd8FgH4jKs6",
+  "the key 2026-12-26T10:15:30.123Z.log",
 ])("[NAMEDSECRET-001|test|what-is-not-a-key] %s", (text) => {
   expect(findSecrets(text)).toEqual([])
 })
@@ -121,4 +141,28 @@ it("keeps names to letters, digits and underscores", () => {
   expect(nextName("KEY", new Set())).toBe("KEY_2")
   expect(nextName("KEY_2", new Set(["KEY_3"]))).toBe("KEY_4")
   expect(isSecretName(nextName("K".repeat(64), new Set()))).toBe(true)
+})
+
+it("keeps to the limits the gateway has for a name and a key", () => {
+  const schema = JSON.parse(
+    readFileSync(resolve("protocol/product/v1.json"), "utf8"),
+  ) as { $defs: Record<string, { properties: Record<string, Limits> }> }
+  const { name, value } = schema.$defs.SecretSetParams.properties
+  expect(name.maxLength).toBe(64)
+  const longest = "A".repeat(name.maxLength)
+  expect(new RegExp(name.pattern ?? "").test(longest)).toBe(true)
+  expect([isSecretName(longest), isSecretName(`${longest}A`)]).toEqual([true, false])
+  const asked = (key: string) => {
+    const open = stepOn(closedStep, { type: "vault", text: "@vault" }).step
+    const row = stepOn(open, { type: "new-key" }).step
+    const typed = stepOn(row, { type: "pasted", row: 0, value: key }).step
+    return stepOn(typed, { type: "keep", keepIn: "memory" }).step.at
+  }
+  for (const [length, at] of [
+    [(value.minLength ?? 0) - 1, "asking"],
+    [value.minLength ?? 0, "keeping"],
+    [value.maxLength, "keeping"],
+    [value.maxLength + 1, "asking"],
+  ] as const)
+    expect(asked("k".repeat(length)), String(length)).toBe(at)
 })

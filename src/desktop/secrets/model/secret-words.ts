@@ -25,4 +25,6 @@ export function stepTitle(rows: readonly StepRow[]): string {
   return `This looks like ${/^[aeioux]/i.test(service) ? "an" : "a"} ${service} key`
 }
 
+export const chooseFirst = "Choose what to do with the key first"
+
 export const maskedKey = (value: string) => `${value.slice(0, 7)}…${value.slice(-4)}`

@@ -271,12 +271,12 @@ impl NamedSecrets {
             .collect::<Vec<_>>()
         };
         let mut items = show(&rings.held, KeptIn::Memory);
-        items.extend(
-            rings
-                .vault
-                .iter()
-                .flat_map(|ring| show(ring, KeptIn::Vault)),
-        );
+        let saved = rings
+            .vault
+            .iter()
+            .flat_map(|ring| show(ring, KeptIn::Vault));
+        let behind = |one: &Shown| rings.held.find(owner, &one.name).is_some();
+        items.extend(saved.filter(|one| !behind(one)));
         Ok(Listing {
             items,
             vault_locked: rings.vault.is_none(),
@@ -377,17 +377,12 @@ impl NamedSecrets {
             ..by_person(asked, name)
         };
         self.change(asked, event, |rings| {
-            let held = rings.held.give(asked.by, name, chat);
-            let saved = rings
-                .vault
-                .as_mut()
-                .map(|ring| ring.give(asked.by, name, chat));
-            match saved {
-                Some(true) => Ok(()),
-                _ if held => Ok(()),
-                Some(false) => Err(SecretError::NotFound),
-                None => Err(SecretError::VaultLocked),
+            if rings.held.give(asked.by, name, chat) {
+                return Ok(());
             }
+            let vault = rings.vault.as_mut().ok_or(SecretError::VaultLocked)?;
+            let given = vault.give(asked.by, name, chat);
+            given.then_some(()).ok_or(SecretError::NotFound)
         })
         .await
     }
@@ -398,17 +393,12 @@ impl NamedSecrets {
             ..by_person(asked, name)
         };
         self.change(asked, event, |rings| {
-            let held = rings.held.remove(asked.by, name).is_some();
-            let saved = rings
-                .vault
-                .as_mut()
-                .map(|ring| ring.remove(asked.by, name).is_some());
-            match saved {
-                Some(true) => Ok(()),
-                _ if held => Ok(()),
-                Some(false) => Err(SecretError::NotFound),
-                None => Err(SecretError::VaultLocked),
+            if rings.held.remove(asked.by, name).is_some() {
+                return Ok(());
             }
+            let vault = rings.vault.as_mut().ok_or(SecretError::VaultLocked)?;
+            let removed = vault.remove(asked.by, name);
+            removed.map(|_| ()).ok_or(SecretError::NotFound)
         })
         .await
     }

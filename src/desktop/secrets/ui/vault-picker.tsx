@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react"
+import { composerFieldSelector } from "../../model/composer-field"
 import { savedSecretDetail } from "../model/named-secrets"
 import type { Picking, StepEvent } from "../model/secret-step"
 import { problemWords } from "../model/secret-words"
@@ -52,6 +53,11 @@ export function VaultPicker({
   const latest = useRef<(event: KeyboardEvent) => void>(undefined)
   useEffect(() => {
     latest.current = (event) => {
+      if (
+        !(event.target instanceof Element) ||
+        !event.target.closest(composerFieldSelector)
+      )
+        return
       if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
       const move = { ArrowDown: 1, ArrowUp: -1 }[event.key]
       if (move === undefined && !["Enter", "Tab", "Escape"].includes(event.key)) return

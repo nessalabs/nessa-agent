@@ -257,11 +257,27 @@ async fn spec_namedsecret_006_a_locked_vault_keeps_its_keys_to_itself() {
     assert_eq!(desk.give("ada", OTHER).await, nothing("vault_locked"));
     assert_eq!(desk.delete("ada").await, nothing("vault_locked"));
     assert_eq!(desk.takes("ada", CHAT).await, Err(SecretError::VaultLocked));
+}
+
+#[tokio::test]
+async fn spec_namedsecret_007_the_one_shown_is_the_one_used() {
+    let desk = desk();
+    desk.set(KEY, CHAT, "vault").await.unwrap();
+    desk.entry.turn(Some(SecretUnavailable::Locked));
     desk.set(NEXT, CHAT, "memory").await.unwrap();
-    assert_eq!(desk.takes("ada", CHAT).await.unwrap(), NEXT);
-    desk.delete("ada").await.unwrap();
     desk.entry.turn(None);
+    let shown = |listed: Value| {
+        let items = listed["items"].as_array().unwrap().clone();
+        assert_eq!(items.len(), 1);
+        items[0]["lastFour"].as_str().unwrap().to_owned()
+    };
+    assert!(NEXT.ends_with(&shown(desk.list("ada").await.unwrap())));
+    desk.give("ada", OTHER).await.unwrap();
+    assert_eq!(desk.takes("ada", OTHER).await.unwrap(), NEXT);
+    desk.delete("ada").await.unwrap();
+    assert!(KEY.ends_with(&shown(desk.list("ada").await.unwrap())));
     assert_eq!(desk.takes("ada", CHAT).await.unwrap(), KEY);
+    assert_eq!(desk.takes("ada", OTHER).await, Err(SecretError::NotAllowed));
 }
 
 #[tokio::test]

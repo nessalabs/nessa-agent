@@ -1,5 +1,6 @@
 {
   "secrets.set": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call.",
+  "secrets.lend": "The person decides in Nessa's own window which chat gets a key. An agent with a command line could otherwise lend itself one.",
   "vault.createRecoveryCode": "A recovery code is shown once, to the person, in Nessa's own window. No agent, CLI or MCP call is answered one.",
   "vault.confirmRecoveryCode": "Types back the code made on the same connection, which only Nessa's own window can hold. One call has no code to confirm.",
   "vault.unlockWithRecoveryCode": "A recovery code is typed by the person into Nessa's own window, never into an agent, a command line or an MCP call.",

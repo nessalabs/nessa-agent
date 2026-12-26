@@ -112,9 +112,9 @@ const known = formats.map((format) => ({
 }))
 const plainOpenAi = new RegExp(boundary("sk-[A-Za-z0-9]{32,64}"), "g")
 const assigned =
-  /(?<![\w$-])([A-Za-z][\w-]{0,63})["']?[ \t]{0,3}(?:=|:)[ \t]{0,3}["'`]?([\w.:+/=~-]{20,2048})/g
+  /(?<![\w$-])([A-Za-z][\w-]{0,63})["']?[ \t]{0,3}[=:][ \t]{0,3}(?:\r?\n[ \t]{0,3}){0,2}["'`]?([\w.:+/=~-]{20,2048})/g
 const said =
-  /\b(?:api[ _-]?key|secret|token|key)s?\b[ \t]{0,3}(?:(?:is|here)\b[ \t]{0,3})?[:=]?[ \t]{0,3}["'`]?([\w.:+=~-]{20,2048})/gi
+  /\b(?:api[ _-]?key|secret|token|key)s?\b[ \t]{0,3}(?:for (?:[A-Za-z]+[ \t]?){1,3})?(?:(?:is|here)\b[ \t]{0,3})?(?:[:=]|-(?=[ \t]))?[ \t]{0,3}(?:\r?\n[ \t]{0,3}){0,2}["'`]?([\w.:+=~-]{20,2048})/gi
 const assignedBefore =
   /(?<![\w$-])([A-Za-z][\w-]{0,63})["']?[ \t]{0,3}[=:][ \t]{0,3}["'`]?$/
 
@@ -145,7 +145,11 @@ function namesASecret(name: string): boolean {
   return !words.includes("PUBLIC") && secretWords.has(words[words.length - 1] ?? "")
 }
 
+const notAKey =
+  /^(?:\/|\.{1,2}\/|~\/|arn:|sha\d{1,3}[:-]|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$)|\d{4}[.-]\d{2}[.-]\d{2}|\.[a-z]{2,4}$/i
+
 function looksRandom(value: string): boolean {
+  if (notAKey.test(value)) return false
   if (placeholder.test(value) || new Set(value).size < 10) return false
   if ((value.match(/\d/g)?.length ?? 0) < 3 || !/[A-Za-z]/.test(value)) return false
   const words = value.match(/[a-z]{5,}|[A-Z]{5,}/g)?.join("").length ?? 0
@@ -156,6 +160,7 @@ function serviceNear(text: string, start: number) {
   const line =
     text
       .slice(Math.max(0, start - 80), start)
+      .trimEnd()
       .split("\n")
       .at(-1) ?? ""
   return services.find(([, , words]) => words.test(line))

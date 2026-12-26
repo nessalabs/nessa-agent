@@ -16,6 +16,7 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import { selectComposerDraft, selectSending } from "../../adapters/store/selectors"
 import { said } from "../../../ui/composer"
 import { ComposerSpoken } from "../../../ui/composer-spoken"
+import { useSecretStep } from "../../../secrets"
 import { useUnsendable } from "../panes/composer-unsendable"
 import { composing } from "../../../ui/composing"
 
@@ -98,18 +99,29 @@ export function ReplyPill({
 
   const unsendable = useUnsendable(selection)
 
+  const secrets = useSecretStep({
+    sessionId,
+    draft: selection,
+    onSend: held
+      ? undefined
+      : (draft) =>
+          void dispatch(
+            sendMessage({ sessionId, initiator: "person", selection: { draft } }),
+          ),
+  })
+  const waits = secrets.note ?? unsendable
+
   // Sent, the text goes by the workspace's own rule (`sendMessage`), as from the pane.
   const send = () => {
-    if (held || draft.trim() === "" || unsendable) return
-    void dispatch(
-      sendMessage({ sessionId, initiator: "person", selection: { draft: selection } }),
-    )
+    if (draft.trim() === "" || waits) return
+    secrets.onSend?.()
   }
 
   return (
     <div className="agents-reply" data-reply-for={sessionId}>
       <WorkspaceSendFailure sessionId={sessionId} />
-      <ComposerSpoken notes={[unsendable]} />
+      <ComposerSpoken notes={[waits]} />
+      {secrets.panel}
       <form
         className="desktop-composer agents-reply-pill"
         data-size="compact"
@@ -150,10 +162,10 @@ export function ReplyPill({
           type="submit"
           className="desktop-send agents-reply-send"
           aria-label="Send"
-          disabled={held || draft.trim() === "" || unsendable !== undefined}
-          {...said(unsendable)}
-          {...tooltip(held ? "Chat isn’t connected yet" : (unsendable?.text ?? "Send"), {
-            shortcut: held || unsendable ? undefined : "↩",
+          disabled={held || draft.trim() === "" || waits !== undefined}
+          {...said(waits)}
+          {...tooltip(held ? "Chat isn’t connected yet" : (waits?.text ?? "Send"), {
+            shortcut: held || waits ? undefined : "↩",
           })}
         >
           <DesktopIcon name="send" />

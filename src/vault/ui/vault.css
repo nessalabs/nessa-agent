@@ -1,6 +1,8 @@
 /* The dialog sets the width; its content fills it, so the field and the
    buttons end where the close button does. */
 .vault-dialog {
+  --input: transparent;
+  --ring: color-mix(in oklab, var(--foreground) 10%, transparent);
   width: 100%;
   color: var(--foreground);
 }
@@ -39,6 +41,14 @@
 }
 .vault-dialog input:not([type="checkbox"]) {
   width: 100%;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  box-shadow: none;
+}
+.vault-dialog input:not([type="checkbox"]):focus-visible {
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+.vault-dialog input + label {
+  margin-top: 6px;
 }
 .vault-hint,
 .vault-details {
@@ -57,7 +67,7 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
   font-size: 13px;
   margin-right: auto;
   color: var(--muted-foreground);
@@ -89,8 +99,8 @@
   align-items: center;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--border);
   border-radius: 8px;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 .vault-code code {
   flex: 1;

@@ -30,11 +30,13 @@ export function SecretStepPanel({
     field?.select()
   }, [busy, focused, fresh, problem, rows.length])
   useEffect(() => {
-    const dock = form.current?.parentElement
+    const shown = form.current
+    const dock = shown?.parentElement
     return () =>
-      queueMicrotask(() =>
-        dock?.querySelector<HTMLElement>(composerFieldSelector)?.focus(),
-      )
+      queueMicrotask(() => {
+        if (shown?.isConnected) return
+        dock?.querySelector<HTMLElement>(composerFieldSelector)?.focus()
+      })
   }, [])
 
   return (
@@ -49,9 +51,10 @@ export function SecretStepPanel({
         tell({ type: "keep", keepIn: "vault" })
       }}
       onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === "Enter" && event.repeat) event.preventDefault()
         if (event.key !== "Escape" || event.nativeEvent.isComposing) return
         event.preventDefault()
-        event.stopPropagation()
         tell({ type: "back" })
       }}
     >
@@ -61,9 +64,14 @@ export function SecretStepPanel({
       </div>
       {rows.map(({ value, name, service }, row) => {
         const wrong = problem?.row === row ? problem.why : undefined
+        const keyless = wrong === "key_missing"
         const said = `${ids}-${row}`
         return (
-          <div key={fresh ? row : value} className="secret-step-row">
+          <div
+            key={fresh ? row : value}
+            className="secret-step-row"
+            data-fresh={fresh || undefined}
+          >
             {fresh ? (
               <Input
                 className="secret-step-paste"
@@ -73,6 +81,8 @@ export function SecretStepPanel({
                 autoComplete="off"
                 spellCheck={false}
                 data-secret-key=""
+                aria-invalid={keyless || undefined}
+                aria-describedby={keyless ? said : undefined}
                 disabled={busy}
                 value={value}
                 onChange={(event) =>
@@ -84,8 +94,8 @@ export function SecretStepPanel({
               className="secret-step-name"
               placeholder="NAME"
               aria-label={service ? `Name for the ${service} key` : "Name for the key"}
-              aria-invalid={wrong ? true : undefined}
-              aria-describedby={wrong ? said : undefined}
+              aria-invalid={(wrong && !keyless) || undefined}
+              aria-describedby={wrong && !keyless ? said : undefined}
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
@@ -100,7 +110,8 @@ export function SecretStepPanel({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="30"
+                  className="secret-step-quiet"
                   disabled={busy}
                   onClick={() => tell({ type: "not-a-key", row })}
                 >
@@ -117,6 +128,18 @@ export function SecretStepPanel({
         )
       })}
       <div className="secret-step-foot">
+        {fresh ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="30"
+            className="secret-step-quiet"
+            disabled={busy}
+            onClick={() => tell({ type: "back" })}
+          >
+            Cancel
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="tinted"

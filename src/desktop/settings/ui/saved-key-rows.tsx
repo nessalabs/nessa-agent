@@ -10,6 +10,7 @@ import type { SecretRefusal } from "../../secrets/model/secret-step"
 import { problemWords } from "../../secrets/model/secret-words"
 import { SecretsContext } from "../../secrets/ui/secrets-context"
 import { setting } from "../model/settings-catalogue"
+import { Question } from "./question"
 import { FoundSetting, Group, ItemRow, RowAction } from "./settings-controls"
 
 const SETTING = "saved-keys"
@@ -64,42 +65,40 @@ function SavedKeys({ gateway }: { gateway: SecretsGateway }) {
     <Group title={label}>
       {items.map((secret, at) => {
         const { name } = secret
-        const sure = asking === name
         return (
           <ItemRow
             key={name}
             setting={SETTING}
             found={found && at === 0}
             label={name}
-            detail={sure ? "Delete this key?" : savedSecretDetail(secret)}
+            detail={savedSecretDetail(secret)}
             data-saved-key={name}
             control={
-              sure ? (
-                <>
-                  <RowAction onClick={() => setAsking(undefined)}>Cancel</RowAction>
-                  <RowAction
-                    disabled={keys.busy}
-                    aria-label={`Delete ${name} for good`}
-                    onClick={() =>
-                      void keys.forget(name).then(() => setAsking(undefined))
-                    }
-                  >
-                    Delete
-                  </RowAction>
-                </>
-              ) : (
-                <RowAction
-                  disabled={keys.busy}
-                  aria-label={`Delete ${name}`}
-                  onClick={() => setAsking(name)}
-                >
-                  Delete
-                </RowAction>
-              )
+              <RowAction
+                disabled={keys.busy}
+                aria-label={`Delete ${name}`}
+                onClick={() => setAsking(name)}
+              >
+                Delete
+              </RowAction>
             }
           />
         )
       })}
+      {asking === undefined ? null : (
+        <Question
+          name="saved-key"
+          title={`Delete ${asking}?`}
+          says="Agents can’t use it any more, and Nessa can’t bring it back."
+          keep="Cancel"
+          confirm="Delete"
+          onKeep={() => setAsking(undefined)}
+          onConfirm={() => {
+            setAsking(undefined)
+            void keys.forget(asking)
+          }}
+        />
+      )}
       {keys.refusal || locked || items.length === 0 ? (
         <ItemRow
           setting={SETTING}

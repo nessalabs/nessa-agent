@@ -164,9 +164,7 @@ export default story(
     await row(NAME)
       .getByRole("button", { name: `Delete ${NAME}`, exact: true })
       .click()
-    await row(NAME)
-      .getByRole("button", { name: `Delete ${NAME} for good` })
-      .click()
+    await page.locator('[data-saved-key-action="confirm"]').click()
     await gone(row(NAME), "the deleted key's row")
     assert.deepEqual(
       (await client.account.listSecrets()).items.map((one) => one.name),

@@ -94,6 +94,44 @@ const libraryActions = (name, act) => ({
   sources: librarySources,
 })
 
+const MADE_UP_KEY = `sk-proj-${"M4deUp0nly7Key".repeat(3)}`
+const secretScreens = [
+  {
+    name: "found",
+    text: `Check ${MADE_UP_KEY}`,
+    then: async (page) => page.keyboard.press("Enter"),
+  },
+  {
+    name: "found-narrow",
+    width: 640,
+    text: `Check ${MADE_UP_KEY} and gsk_${"M4deUp0nly7KeyTw0".repeat(3)}x`,
+    then: async (page) => page.keyboard.press("Enter"),
+  },
+  { name: "vault", text: "Use @vault", then: async () => {} },
+  {
+    name: "new",
+    text: "Use @vault",
+    then: async (page) => page.locator('[data-secret-pick="new"]').click(),
+  },
+].map(({ name, text, then, width = 1280 }) => ({
+  name: `secret-step-${name}`,
+  page: "/desktop.html",
+  ready: ".desktop-composer [data-composer-field][contenteditable=true]",
+  size: { width, height: 800 },
+  open: async (page) => {
+    await page
+      .locator(".desktop-composer [data-composer-field][contenteditable=true]")
+      .first()
+      .click()
+    await page.keyboard.type("Hello ")
+    await page.keyboard.insertText(text)
+    await then(page)
+    await page.locator("[data-secret-step]").waitFor()
+    await page.waitForTimeout(300)
+  },
+  sources: ["src/desktop/secrets/ui/"],
+}))
+
 const githubIssues = (name, open) => ({
   name: `github-issues-${name}`,
   page: githubIssuesPreview.page,
@@ -1179,6 +1217,7 @@ export const screens = [
       "src/desktop/workspace/adapters/in-memory/",
     ],
   },
+  ...secretScreens,
   {
     name: "composer-pills",
     page: "/desktop.html",
@@ -2275,7 +2314,10 @@ export const screens = [
         .click()
       await page.locator(ready).waitFor()
     },
-    sources: [`src/desktop/settings/ui/${label.toLowerCase()}-tab.tsx`],
+    sources: [
+      `src/desktop/settings/ui/${label.toLowerCase()}-tab.tsx`,
+      ...(name === "security" ? ["src/desktop/settings/ui/saved-key-rows.tsx"] : []),
+    ],
   })),
   {
     name: "settings-accounts",

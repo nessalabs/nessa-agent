@@ -140,6 +140,7 @@ it("[NAMEDSECRET-003|test|every-order] sends once at most, and never a key nobod
     "edit",
     "answer:yes",
     "answer:no",
+    "answer:half",
   ] as const
   const result = checkReachable<World, (typeof actions)[number]>({
     initial: start,
@@ -192,12 +193,14 @@ it("[NAMEDSECRET-003|test|every-order] sends once at most, and never a key nobod
           const { attempt } = first
           if (first.type === "unlock")
             return turned({ ...world, asked }, { type: "unlocked", attempt, open: yes })
-          const kept = yes ? first.rows.map(({ value }) => value) : []
+          const kept = (
+            yes ? first.rows : action === "answer:half" ? first.rows.slice(0, 1) : []
+          ).map(({ value }) => value)
           return turned(
             { ...world, asked, kept: [...new Set([...world.kept, ...kept])] },
             yes
               ? { type: "kept", attempt }
-              : { type: "refused", attempt, row: 0, why: "unavailable" },
+              : { type: "refused", attempt, row: kept.length, why: "unavailable" },
           )
         }
       }

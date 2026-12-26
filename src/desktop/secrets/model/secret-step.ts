@@ -186,6 +186,7 @@ function keep(step: Open, keepIn: KeepIn): StepTurn {
 
 export function stepOn(step: SecretStep, event: StepEvent): StepTurn {
   if (event.type === "send") {
+    if (step.at === "picking") return stepOn(close(step).step, event)
     if (step.at !== "closed") return stay(step)
     if (event.found.length === 0)
       return {

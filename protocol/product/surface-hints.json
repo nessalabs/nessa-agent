@@ -935,10 +935,6 @@
     "readOnly": true,
     "destructive": false
   },
-  "secrets.lend": {
-    "readOnly": false,
-    "destructive": false
-  },
   "secrets.delete": {
     "readOnly": false,
     "destructive": true
