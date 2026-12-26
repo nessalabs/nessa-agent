@@ -206,7 +206,6 @@ impl Environments {
         })
     }
 
-    /// Whether `conversation`'s agent works on another machine now.
     ///
     /// # Errors
     /// The placement store's own failures, as [`PlacementError`] says.
@@ -221,11 +220,6 @@ impl Environments {
         }
     }
 
-    /// Whether an earlier build placed `conversation` on another machine,
-    /// where its agent's provider session is kept.
-    ///
-    /// # Errors
-    /// The placement store's own failures, as [`PlacementError`] says.
     pub async fn began_elsewhere(
         &self,
         conversation: &ConversationId,

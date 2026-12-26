@@ -26,8 +26,6 @@ when {
     !resource.deleted
 };
 
-// The owner moves it to another machine of theirs and back. Its files go along,
-// so an agent and an app never decide it, and a chat of an app never moves.
 @id("owner.move")
 permit (
     principal is NessaConversation::Person,
