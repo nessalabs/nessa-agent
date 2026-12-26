@@ -84,6 +84,7 @@ impl Drop for Asked<'_> {
     }
 }
 
+const OPENED: &str = "the box runs the chat now";
 const DELETED: &str = "the chat was deleted, and its copy on the box is gone";
 
 struct Journey {
@@ -270,6 +271,7 @@ impl ChatMoves {
             Work::Home | Work::Returning => {}
             Work::Going => self.stays(&mut journey, "called off", None).await?,
             Work::There => {
+                journey.record.who = who.to_owned();
                 let back = ChatEvent::TurnsBack;
                 self.happens(&mut journey, back, "chat_turns_back", "asked")?;
                 self.wakes.notify_one();
@@ -298,6 +300,7 @@ impl ChatMoves {
             place,
             machine: journey.machine.clone(),
         };
+        record.opened = false;
         record.trouble = None;
         record.failures = 0;
         record.waits_until_ms = 0;
@@ -447,6 +450,7 @@ impl ChatMoves {
             };
             let step = journey.place.next(there);
             if step == ChatStep::Rest {
+                self.opened(&mut journey)?;
                 break;
             }
             let is_going = journey.place.work() == Work::Going;
@@ -469,6 +473,35 @@ impl ChatMoves {
             return Err(error);
         }
         Ok(journey.record)
+    }
+
+    fn opened(&self, journey: &mut Journey) -> Result<(), AwayError> {
+        if journey.place.work() != Work::There || journey.record.opened {
+            return Ok(());
+        }
+        let mut record = journey.record.clone();
+        record.opened = true;
+        record.trouble = None;
+        record.failures = 0;
+        record.waits_until_ms = 0;
+        self.saved(journey, &record, "chat_runs_there", OPENED, None)?;
+        journey.record = record;
+        Ok(())
+    }
+
+    async fn goes_on(&self, record: &ChatRecord) -> Result<bool, AwayError> {
+        let ChatRuns::Ours { place, machine } = &record.runs else {
+            return Ok(false);
+        };
+        Ok(match place.work() {
+            Work::Home => false,
+            Work::Going | Work::Returning => true,
+            Work::There if !record.opened => true,
+            Work::There => matches!(
+                self.aways.machines.stands(machine).await?,
+                None | Some(Stands::Gone)
+            ),
+        })
     }
 
     async fn perform(
@@ -594,7 +627,7 @@ impl ChatMoves {
         carried.await.map_err(not_carried)?;
         self.histories.unpack(&chat, &folder).await?;
         self.here
-            .settle(&chat, &packed.card.into(), None, &journey.who)
+            .settle(&chat, &packed.card.into(), None, &journey.record.who)
             .await?;
         if !self.aways.files_home(&chat).await? {
             let told = self.aways.take_notices(&chat)?.join("\n");
@@ -632,12 +665,16 @@ impl ChatMoves {
             tracing::error!(file, "where a chat runs can't be read, so it runs nowhere");
         }
         for record in records {
-            let ChatRuns::Ours { place, .. } = &record.runs else {
+            if now_ms() < record.waits_until_ms {
                 continue;
-            };
-            let moves = matches!(place.work(), Work::Going | Work::Returning);
-            if !moves || now_ms() < record.waits_until_ms {
-                continue;
+            }
+            match self.goes_on(&record).await {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(error) => {
+                    tracing::warn!(%error, chat = record.chat, "a chat's box can't be asked after");
+                    continue;
+                }
             }
             if let Err(error) = self.go_on(&record.chat, NESSA).await {
                 tracing::warn!(%error, chat = record.chat, "a chat's move goes on later");

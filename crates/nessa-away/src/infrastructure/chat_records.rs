@@ -34,6 +34,7 @@ enum StoredRuns {
 struct Stored {
     chat: String,
     runs: StoredRuns,
+    opened: bool,
     who: String,
     trouble: Option<String>,
     failures: u32,
@@ -57,6 +58,7 @@ impl From<&ChatRecord> for Stored {
                     CopyStands::Open => StoredCopy::Open { trip: copy.trip() },
                 }),
             },
+            opened: kept.opened,
             who: kept.who.clone(),
             trouble: kept.trouble.clone(),
             failures: kept.failures,
@@ -95,6 +97,7 @@ impl TryFrom<Stored> for ChatRecord {
                     ChatRuns::Visits(copy(CopyStands::Open, trip)?)
                 }
             },
+            opened: stored.opened,
             who: stored.who,
             trouble: stored.trouble,
             failures: stored.failures,

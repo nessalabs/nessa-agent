@@ -26,6 +26,7 @@ fn shown(record: ChatRecord) -> Option<ChatPlace> {
     let work = match place.work() {
         Work::Home => ChatWork::Here,
         Work::Going => ChatWork::Going,
+        Work::There if !record.opened => ChatWork::Going,
         Work::There => ChatWork::There,
         Work::Returning => ChatWork::Returning,
     };

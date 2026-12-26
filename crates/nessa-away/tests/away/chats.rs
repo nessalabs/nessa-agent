@@ -99,8 +99,11 @@ impl ChatsHere for Side {
         _: &str,
         card: &ChatCard,
         _: Option<&str>,
-        _: &str,
+        who: &str,
     ) -> Result<(), AwayError> {
+        if who != "owner" {
+            return Err(AwayError::NoSession);
+        }
         *self.cards.lock().unwrap() = Some(card.clone());
         Ok(())
     }
@@ -464,6 +467,52 @@ async fn spec_chatmove_012_a_deleted_chat_waits_for_no_box_that_is_gone() {
 }
 
 #[tokio::test]
+async fn spec_chatmove_003_a_chat_the_box_was_not_told_to_open_opens_later() {
+    let both = Both::new().await;
+    let area = ChatPlacesArea {
+        moves: both.moves.clone(),
+    };
+    let far = &both.world.cloud.far;
+    let lost = AwayError::Lost("no answer".into());
+    far.refuses.lock().unwrap().insert("chatCopies.open", lost);
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    assert!(both.moves.go_on(THREAD, "owner").await.is_err());
+    assert_eq!(both.work().0, Work::There);
+    let list = || async {
+        let list = ask::<ChatPlacesList>(&area, &signed_in("owner"), json!({})).await;
+        list.unwrap()["items"][0]["work"].clone()
+    };
+    assert_eq!(list().await, "going");
+    assert_eq!(both.runs().await, (false, false));
+
+    far.refuses.lock().unwrap().clear();
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    both.moves.look().await;
+    assert_eq!(list().await, "there");
+    assert_eq!(both.runs().await, (false, true));
+}
+
+#[tokio::test]
+async fn a_chat_that_comes_home_by_itself_is_still_the_persons() {
+    let both = Both::new().await;
+    both.goes().await;
+    both.moves.come_home(THREAD, "owner").await.unwrap();
+    both.moves.look().await;
+    assert_eq!(both.work().0, Work::Home);
+}
+
+#[tokio::test]
+async fn spec_chatmove_002_a_look_finds_that_the_box_is_gone() {
+    let both = Both::new().await;
+    both.goes().await;
+    both.moves.look().await;
+    assert_eq!(both.work().0, Work::There);
+    both.world.cloud.boxes.lock().unwrap().clear();
+    both.moves.look().await;
+    assert_eq!(both.work().0, Work::Home);
+}
+
+#[tokio::test]
 async fn spec_chatmove_005_a_chat_at_work_stays() {
     let both = Both::new().await;
     *both.mac.at_work.lock().unwrap() = true;
@@ -584,6 +633,7 @@ async fn spec_chatmove_011_each_step_is_recorded_also_when_it_fails() {
             ("copy_held", None),
             ("chat_arrived", None),
             ("copy_opened", None),
+            ("chat_runs_there", None),
             ("chat_turns_back", None),
             ("copy_closed", None),
             ("chat_came_home", None),

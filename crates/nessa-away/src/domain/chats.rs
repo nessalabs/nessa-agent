@@ -11,6 +11,7 @@ pub enum ChatRuns {
 pub struct ChatRecord {
     pub chat: String,
     pub runs: ChatRuns,
+    pub opened: bool,
     pub who: String,
     pub trouble: Option<String>,
     pub failures: u32,
@@ -23,6 +24,7 @@ impl ChatRecord {
         Self {
             chat: chat.to_owned(),
             runs,
+            opened: false,
             who: who.to_owned(),
             trouble: None,
             failures: 0,
