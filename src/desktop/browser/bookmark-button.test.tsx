@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+import { StrictMode, act, useRef } from "react"
+import { createRoot } from "react-dom/client"
+import { afterEach, beforeEach, expect, it } from "vitest"
+import { BookmarkButton, type BookmarkControls } from "./bookmark-button"
+import { bookmarkLimits, firstFolder, serializeBookmarks } from "./model/bookmarks"
+
+const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+const url = "https://docs.test/start"
+let previous: boolean | undefined
+let host: HTMLElement
+let root: ReturnType<typeof createRoot>
+
+beforeEach(() => {
+  previous = env.IS_REACT_ACT_ENVIRONMENT
+  env.IS_REACT_ACT_ENVIRONMENT = true
+  localStorage.clear()
+  host = document.createElement("main")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  localStorage.clear()
+  env.IS_REACT_ACT_ENVIRONMENT = previous
+})
+
+const kept = () =>
+  JSON.parse(localStorage.getItem("nessa.browser-bookmarks") ?? "[]") as {
+    id: string
+    name: string
+    folder: string
+    url: string
+  }[]
+
+function Page({ at = url, active = true }: { at?: string; active?: boolean }) {
+  const controls = useRef<BookmarkControls>(null)
+  return (
+    <>
+      <BookmarkButton url={at} title="Start here" active={active} controlRef={controls} />
+      <button id="other" onClick={() => controls.current?.open()} />
+    </>
+  )
+}
+
+const show = (props: Parameters<typeof Page>[0] = {}) =>
+  act(async () =>
+    root.render(
+      <StrictMode>
+        <Page {...props} />
+      </StrictMode>,
+    ),
+  )
+function must<T>(found: T | null | undefined): T {
+  if (found === null || found === undefined) throw new Error("not there")
+  return found
+}
+const button = () => must(host.querySelector<HTMLButtonElement>(".browser-bookmark"))
+const card = () => document.querySelector<HTMLElement>(".bookmark-card")
+const inCard = <E extends Element>(at: string) => must(card()?.querySelector<E>(at))
+const name = () => inCard<HTMLInputElement>("input")
+const press = (target: Element, detail = 1) =>
+  act(async () => {
+    target.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+    target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }))
+  })
+const type = (input: HTMLInputElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      value,
+    )
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+const key = (named: string) =>
+  act(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: named, cancelable: true }))
+  })
+const named = (text: string) =>
+  must(
+    [...must(card()).querySelectorAll("button")].find(
+      (each) => each.textContent === text,
+    ),
+  )
+
+it("[BROWSERMARK-004] saves on the first press, renames with Done, and stays pressed", async () => {
+  await show()
+  expect(button().getAttribute("aria-pressed")).toBe("false")
+  await press(button())
+  expect(card()?.getAttribute("aria-label")).toBe("Bookmark added")
+  expect(document.activeElement).toBe(name())
+  expect(kept()).toMatchObject([{ url, name: "Start here", folder: firstFolder }])
+  const { id } = kept()[0]
+  await type(name(), "Read later")
+  await act(async () => inCard<HTMLFormElement>("form").requestSubmit())
+  expect(card()).toBeNull()
+  expect(kept()).toEqual([{ id, url, name: "Read later", folder: firstFolder }])
+  expect(button().getAttribute("aria-pressed")).toBe("true")
+})
+
+it("[BROWSERMARK-004] keeps the name on Escape, takes it on a press elsewhere, and never blanks it", async () => {
+  await show()
+  await press(button())
+  await type(name(), "Not this")
+  await key("Escape")
+  expect(card()).toBeNull()
+  expect(kept()[0].name).toBe("Start here")
+
+  await press(must(host.querySelector("#other")))
+  expect(card()?.getAttribute("aria-label")).toBe("Edit bookmark")
+  await type(name(), "This")
+  await press(document.body)
+  expect(card()).toBeNull()
+  expect(kept()[0].name).toBe("This")
+
+  await press(button())
+  await type(name(), "   ")
+  await press(button())
+  expect(card()).toBeNull()
+  expect(kept()[0].name).toBe("This")
+})
+
+it("[BROWSERMARK-004] removes the bookmark, and closes the card with its page", async () => {
+  await show()
+  await press(button())
+  await type(name(), "Gone")
+  await show({ active: false })
+  expect(card()).toBeNull()
+  expect(kept()[0].name).toBe("Gone")
+  await show()
+  expect(card()).toBeNull()
+  await press(button())
+  await press(named("Remove"))
+  expect(card()).toBeNull()
+  expect(kept()).toEqual([])
+  expect(button().getAttribute("aria-pressed")).toBe("false")
+})
+
+it("[BROWSERMARK-001] says so when no more fit, and offers nothing for a page that cannot be saved", async () => {
+  localStorage.setItem(
+    "nessa.browser-bookmarks",
+    serializeBookmarks(
+      Array.from({ length: bookmarkLimits.count }, (_, at) => ({
+        id: `${at}`,
+        url: `https://site.test/${at}`,
+        name: "Site",
+        folder: firstFolder,
+      })),
+    ),
+  )
+  await show()
+  await press(button())
+  expect(card()?.getAttribute("aria-label")).toBe("Bookmark not added")
+  expect(kept()).toHaveLength(bookmarkLimits.count)
+  await show({ at: "about:blank" })
+  expect(button().disabled).toBe(true)
+})

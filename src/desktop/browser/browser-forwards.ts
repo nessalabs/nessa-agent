@@ -1,3 +1,5 @@
+import { isLoopback } from "./browser-address"
+
 /** A tab holds each visited cloud port until it closes, including while parked.
  * Keeping earlier leases lets browser history and external windows revisit them. */
 export interface BrowserForwardSource {
@@ -20,7 +22,7 @@ export class BrowserForwards {
   async resolve(address: string): Promise<string> {
     if (this.closed) throw Error("Browser tab closed")
     const url = new URL(address)
-    if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return address
+    if (!isLoopback(address)) return address
     if (url.protocol !== "http:") throw Error("Cloud port previews require HTTP")
     const entered = Number(url.port || 80)
     const port =

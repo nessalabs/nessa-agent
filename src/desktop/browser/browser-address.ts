@@ -87,6 +87,13 @@ export function parseBrowserInput(
   return asSearch(input, template)
 }
 
+export function isLoopback(url: string): boolean {
+  return (
+    URL.canParse(url) &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname)
+  )
+}
+
 export function siteOf(text: string): string | null {
   const parsed = parseBrowserInput(text)
   return parsed.kind === "site" ? parsed.url : null

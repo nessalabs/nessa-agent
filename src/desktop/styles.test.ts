@@ -899,6 +899,7 @@ const covers: Record<string, string> = {
   "artifact-rail": "artifact-rail",
   "address-rows": "browser-address-rows",
   "park-menu": "project-park-menu",
+  "pointed-card": "pointed-card",
 }
 
 it("names every cover the window draws, so each is held to the rule below", () => {

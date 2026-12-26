@@ -18,6 +18,7 @@ import type { WithIssues } from "./issues-selector"
 import { PaneFace } from "./tab-faces"
 import { hostOf } from "./tab-ids"
 import { withoutPath } from "./tab-label"
+import "../../ui/pointed-card.css"
 
 export function caretAt(at: DOMRect, left: number): React.CSSProperties {
   return {
@@ -122,7 +123,7 @@ export function TabPanesMenu({
   )
   return createPortal(
     <PopoverSurface
-      className="project-park-menu project-tab-panes"
+      className="project-park-menu pointed-caret project-tab-panes"
       data-cover="park-menu"
       role="dialog"
       aria-label={title}

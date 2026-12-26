@@ -549,6 +549,9 @@ export const nessaIcons: DesktopIconFamily = {
   ),
   pin: drawn(pin),
   unpin: UnpinIcon,
+  bookmark: drawn(
+    <path d="M6.25 3.5h7.5a1 1 0 0 1 1 1v12L10 13.25 5.25 16.5v-12a1 1 0 0 1 1-1z" />,
+  ),
   fork: drawn(
     <>
       <circle cx="6" cy="5" r="1.75" />

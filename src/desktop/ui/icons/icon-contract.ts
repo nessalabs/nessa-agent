@@ -148,6 +148,7 @@ const desktopRoles = [
   "rename",
   "pin",
   "unpin",
+  "bookmark",
   "fork",
   "share",
   "ongoing",

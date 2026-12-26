@@ -4,7 +4,7 @@ import { noTabs, type NewTabChoice, type ProjectTabs } from "../../model/project
 import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type ParkedTab, type Parking } from "../../model/parked-tabs"
-import { isGeneral } from "../../model/general-tabs"
+import { isGeneral, spacesOf } from "../../model/general-tabs"
 import { isDefaultChannel } from "../../../workspace/model/gateway-id"
 import type { LibraryOpening } from "../../../library"
 import type { ArtifactChoices } from "../../../workspace/model/chat-details"
@@ -24,6 +24,7 @@ import {
 } from "../../model/space"
 import type { HeldPlace } from "../../model/app-places"
 import { projectOfKey, tabIdOf, type HeldPages } from "../../model/page-panes"
+import { noPinnedSpaces, pinSpace, type PinnedSpaces } from "../../model/pinned-spaces"
 
 export type IssuesShown =
   | { readonly kind: "all" }
@@ -41,6 +42,7 @@ export interface PlacesState {
   readonly parking: Parking
   readonly apps: AppOpenings
   readonly libraryOpening: LibraryOpening | null
+  readonly pinned: PinnedSpaces
 }
 
 const initialState: PlacesState = {
@@ -52,6 +54,7 @@ const initialState: PlacesState = {
   parking: noParking,
   apps: noAppOpenings,
   libraryOpening: null,
+  pinned: noPinnedSpaces,
 }
 
 export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
@@ -474,6 +477,14 @@ const placesSlice = createSlice({
       state,
       { payload }: PayloadAction<{ space: string; before: string | null }>,
     ) => projectMovedBefore(state, payload.space, payload.before),
+    spacePinned: (
+      state,
+      { payload }: PayloadAction<{ space: string; pinned: boolean }>,
+    ) => {
+      const open = spacesOf(state.projects, state.parking)
+      const pinned = pinSpace(state.pinned, open, payload.space, payload.pinned)
+      return pinned === state.pinned ? state : { ...state, pinned }
+    },
     tabParked: (state, { payload }: PayloadAction<Project & { tab: string }>) => {
       const tabs = tabsOf(state, payload.project)
       const tab = tabs.tabs.find((each) => each.id === payload.tab)

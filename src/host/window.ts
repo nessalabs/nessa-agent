@@ -2241,10 +2241,11 @@ export async function stopBrowserForward(key: string): Promise<void> {
 export interface MenuShortcut {
   readonly code: string
   readonly key: string
+  readonly shift?: boolean
 }
 
 /**
- * Bridges native macOS app-menu shortcuts (`⌘T`, `⌘L`, `⌘W`) into this
+ * Bridges native macOS app-menu shortcuts (`⌘T`, `⌘L`, `⌘W`, `⇧⌘B`) into this
  * window's existing `keydown` handlers so there is one shortcut owner even
  * when an embedded browser's native child webview held keyboard focus.
  */
@@ -2259,12 +2260,13 @@ export async function installMenuShortcuts(): Promise<() => void> {
       typeof (payload as { key?: unknown }).key !== "string"
     )
       return
-    const { code, key } = payload as MenuShortcut
+    const { code, key, shift } = payload as MenuShortcut
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
         code,
         key,
         metaKey: true,
+        shiftKey: shift === true,
         cancelable: true,
         bubbles: true,
       }),

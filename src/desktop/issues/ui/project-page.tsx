@@ -238,7 +238,9 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       } else {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
         const at = shown?.project === project ? (frontPage ?? shown.tab?.id) : null
-        if (at) addresses.current.get(at)?.focusAddress()
+        const controls = at ? addresses.current.get(at) : undefined
+        if (command === "bookmarkPage") controls?.bookmark?.()
+        else controls?.focusAddress()
       }
     },
     { over: true },

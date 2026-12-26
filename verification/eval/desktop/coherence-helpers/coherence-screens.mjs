@@ -3580,6 +3580,60 @@ export const screens = [
     sources: ["src/desktop/issues/ui/browser-tab-card.tsx"],
   },
   {
+    name: "browser-bookmark-card",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: /^Bookmark this page/ }).click()
+      await page.getByRole("dialog", { name: "Bookmark added" }).waitFor()
+    },
+    sources: [
+      "src/desktop/browser/bookmark",
+      "src/desktop/browser/browser-view.css",
+      "src/desktop/ui/pointed-card",
+    ],
+  },
+  {
+    name: "browser-bookmarks-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: /^Bookmark this page/ }).click()
+      await page.getByRole("dialog", { name: "Bookmark added" }).waitFor()
+      await page.keyboard.press("Enter")
+      const bar = page.locator(".project-browser .workspace-browser-toolbar")
+      await bar.getByRole("button", { name: "More", exact: true }).click()
+      await page.getByRole("menuitem", { name: "Bookmarks", exact: true }).hover()
+      await page.locator(".workspace-browser-bookmarks").waitFor()
+    },
+    sources: [
+      "src/desktop/browser/bookmark-menu.tsx",
+      "src/desktop/browser/browser-menu.tsx",
+    ],
+  },
+  {
+    name: "browser-page-row-card",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.locator(".issues-side .issues-side-new").click()
+      await page.locator(".project-new-tab-field input").fill("example.com")
+      await page.keyboard.press("Enter")
+      await page.locator(".issues-side [data-space]").first().hover()
+      await page.locator(".page-row-card").waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/page-row-card.tsx",
+      "src/desktop/issues/ui/general-tabs.tsx",
+    ],
+  },
+  {
     name: "project-browser-split-narrow",
     page: "/desktop.html",
     ready: css.workspace,

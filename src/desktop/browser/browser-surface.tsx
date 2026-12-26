@@ -20,7 +20,7 @@ import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes, ReactNode } from "react"
 import type { ChordEvent } from "../model/keyboard"
-import { browserAddress } from "./browser-address"
+import { browserAddress, isLoopback } from "./browser-address"
 import {
   answerPermission,
   clearDownload,
@@ -44,6 +44,7 @@ import {
   type PermissionRow,
 } from "./browser-everyday"
 import { DownloadList } from "./browser-downloads"
+import { BookmarkButton, type BookmarkControls } from "./bookmark-button"
 import { BrowserMenu } from "./browser-menu"
 import { ClearBrowsingDialog } from "./clear-browsing"
 import { openSettings } from "../settings"
@@ -81,6 +82,7 @@ import "./browser-view.css"
 export interface BrowserControls {
   /** Puts the caret in the address bar with the address selected, as ⌘L does in a browser. */
   focusAddress(): void
+  bookmark?(): void
   takePicture?(): void
   prepareCover?(): void
 }
@@ -196,6 +198,7 @@ export function BrowserSurface({
   const privateRef = useRef(privateTab)
   const slot = useRef<HTMLDivElement>(null)
   const address = useRef<AddressControls>(null)
+  const bookmark = useRef<BookmarkControls>(null)
   const owner = useRef<string | null>(null)
   const native = useRef(false)
   const navigation = useRef(0)
@@ -286,6 +289,9 @@ export function BrowserSurface({
     () => ({
       focusAddress() {
         address.current?.edit()
+      },
+      bookmark() {
+        bookmark.current?.open()
       },
       takePicture() {
         void takePicture()
@@ -828,6 +834,7 @@ export function BrowserSurface({
     setRemembered(await loadPermissions(key))
   }
   const openPopup = popups.at(-1)
+  const lasting = cloud && isLoopback(draft) ? "" : draft
   return (
     <section
       className={["workspace-browser", className].filter(Boolean).join(" ")}
@@ -892,6 +899,14 @@ export function BrowserSurface({
           <span className="workspace-browser-actions">
             {peek ? null : (
               <>
+                <BookmarkButton
+                  controlRef={bookmark}
+                  url={lasting}
+                  title={label.title}
+                  active={active}
+                  standIn=".workspace-browser-more"
+                  onPrepare={prepareCover}
+                />
                 <IconButton
                   icon="downloads"
                   label="Downloads"
@@ -912,6 +927,11 @@ export function BrowserSurface({
         </AddressBar>
         {peek ? null : (
           <BrowserMenu
+            url={draft}
+            bookmarkUrl={lasting}
+            title={label.title}
+            onBookmark={() => bookmark.current?.open()}
+            onOpenUrl={(url) => void visit(url)}
             ready={ready}
             zoom={zoom}
             onPrepare={prepareCover}
