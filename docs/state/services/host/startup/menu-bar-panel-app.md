@@ -3,6 +3,7 @@ id: "host-startup-menu-bar-panel-app"
 title: "run the menu-bar panel as its own app"
 kind: "statechart"
 status: "implemented"
+sourceRevision: "7191627447e062613858c518696f762cb9f1a070"
 summary: "Nessa is a regular app with a Dock icon; the floating panel is a
   separate menu-bar-only app inside Nessa.app that Nessa starts and keeps
   current."
