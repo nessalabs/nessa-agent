@@ -23,7 +23,7 @@ use nessa_agent_ports::agent_execution::{
     executions::{ExecutionRequest, SubmissionMode},
     permissions::ActionContext,
     providers::ProviderIdentity,
-    sessions::{ProviderContext, SubmissionAcknowledgement},
+    sessions::{queued_turn, ProviderContext, SubmissionAcknowledgement},
 };
 use serde::{ser::SerializeSeq, Deserialize, Serialize, Serializer};
 
@@ -237,34 +237,35 @@ impl Snapshot {
 #[cfg(any(test, feature = "test-support"))]
 pub fn history_fixture(count: usize) -> SessionSnapshot {
     let invocations = (0..count)
-        .map(|index| InvocationRecord {
-            decline: None,
-            cancellation_delivery: None,
-            resumed_from: None,
-            target_event_offset: None,
-            submission: SubmissionMode::Immediate,
-            request: ExecutionRequest {
-                execution_id: ExecutionId::new(format!("input-{index}")).unwrap(),
-                user_message: UserMessage::text_only(
-                    PromptText::new("x".repeat(ExecutionRequest::MAX_MESSAGE_BYTES)).unwrap(),
-                ),
-                estimated_input_tokens: 1,
-                reserved_output_tokens: 1,
-            },
-            actor: ActionContext::new("user", "fixture", "send").unwrap(),
-            initiation: Initiation::owner(),
-            host_facts: None,
-            notes: Vec::new(),
-            handoff: None,
-            acknowledgement: SubmissionAcknowledgement::Pending,
-            events: Vec::new(),
-            scheduling: Vec::new(),
-            cancellation: None,
-            provider_report: None,
-            local_cancellation: None,
-            stop_asked: None,
-            local_outcome: None,
-            result: None,
+        .map(|index| {
+            queued_turn::waiting(InvocationRecord {
+                decline: None,
+                cancellation_delivery: None,
+                resumed_from: None,
+                target_event_offset: None,
+                submission: SubmissionMode::Queued,
+                request: ExecutionRequest {
+                    execution_id: ExecutionId::new(format!("input-{index}")).unwrap(),
+                    user_message: UserMessage::text_only(
+                        PromptText::new("x".repeat(ExecutionRequest::MAX_MESSAGE_BYTES)).unwrap(),
+                    ),
+                    estimated_input_tokens: 1,
+                    reserved_output_tokens: 1,
+                },
+                actor: ActionContext::new("user", "fixture", "send").unwrap(),
+                initiation: Initiation::owner(),
+                host_facts: None,
+                notes: Vec::new(),
+                handoff: None,
+                acknowledgement: SubmissionAcknowledgement::Pending,
+                events: Vec::new(),
+                scheduling: Vec::new(),
+                provider_report: None,
+                local_cancellation: None,
+                stop_asked: None,
+                local_outcome: None,
+                result: None,
+            })
         })
         .collect();
     SessionSnapshot {

@@ -1312,9 +1312,7 @@ impl Projection {
                     SubmissionMode::Steering | SubmissionMode::BoundarySteering => {
                         ConversationPendingMode::Steering
                     }
-                    SubmissionMode::Immediate | SubmissionMode::Queued => {
-                        ConversationPendingMode::Queued
-                    }
+                    SubmissionMode::Queued => ConversationPendingMode::Queued,
                 };
                 if next.view.pending.len() < 64 {
                     next.view.pending.push(ConversationPending {

@@ -6,7 +6,7 @@ use super::super::test_support::{record_log, snapshot, tool_call, turn};
 use super::*;
 use crate::agent_execution::{
     executions::ExecutionEvent,
-    sessions::{records::continuation::Continuation, retained, SessionChange},
+    sessions::{queued_turn, records::continuation::Continuation, retained, SessionChange},
 };
 use nessa_agent_domain::agent_execution::{
     executions::MessageChunk,
@@ -361,6 +361,7 @@ fn the_fold_records_a_switch_and_a_failed_unit_takes_it_back() {
     next.result = None;
     next.local_outcome = None;
     next.handoff = Some(folded.handoffs[0].id.clone());
+    let mut next = queued_turn::waiting(next);
     continuation
         .apply_unit(&[SessionChange::InputAccepted(Box::new(next.clone()))])
         .unwrap();
@@ -403,7 +404,7 @@ fn waiting(id: &str) -> InvocationRecord {
     record.events.clear();
     record.result = None;
     record.local_outcome = None;
-    record
+    queued_turn::waiting(record)
 }
 
 /// FRESH-005: a restart is taken by the first turn its new session runs, as

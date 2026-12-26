@@ -10,6 +10,7 @@ use crate::agent_execution::{
     tools::ToolReviewInput,
 };
 use nessa_agent_domain::agent_execution::{
+    executions::InvocationKind,
     permissions::{
         CustomPermissionCancellationReason, PermissionCancellationReason, PermissionDecision,
         PermissionEffect, PermissionId, PermissionOfferPolicy, PermissionOption,
@@ -18,6 +19,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::SessionId,
     tools::{ToolCallId, ToolObservation},
 };
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use std::{
     future::{poll_fn, Future},
     task::Poll,
@@ -88,13 +90,23 @@ async fn received_permission_receipt_finishes_validation_after_close() {
                 .unwrap();
             let request = input();
             let execution = request.execution_id.clone();
-            agent
-                .inner
-                .manager
+            let manager = &agent.inner.manager;
+            let index = manager
                 .begin(request, Submitter::owner(actor()))
                 .await
                 .unwrap();
-            agent.inner.manager.begin_dispatch(&execution);
+            manager
+                .record_queue_admission(execution.clone(), InvocationKind::Queued, actor())
+                .await
+                .unwrap();
+            manager
+                .record_queue_selection(execution.clone())
+                .await
+                .unwrap();
+            let accepted = manager.submission(&execution).await.unwrap();
+            let dispatch = queued_turn::dispatched(accepted).scheduling.pop().unwrap();
+            manager.record_scheduling(index, dispatch).await.unwrap();
+            manager.begin_dispatch(&execution);
             let decision =
                 PermissionDecision::new(PermissionEffect::Allow, PermissionScope::request());
             let option = PermissionOptionId::new("allow").unwrap();

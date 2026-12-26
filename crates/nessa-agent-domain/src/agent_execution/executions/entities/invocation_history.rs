@@ -39,8 +39,6 @@ impl Error for InvocationHistoryError {}
 /// queued fallback retains the target of its earlier injection attempt.
 /// This entity checks target stability and rejects self-targeting. Its caller
 /// checks that the target belongs to the surrounding session history.
-/// Immediate cancellation retains local cause separately from scheduling and
-/// excludes provider evidence because the input never reached its provider.
 /// After dispatch, a recorded local cancellation and its `Cancelled` local outcome
 /// describe the local decision, independently of the eventual provider outcome.
 #[derive(Clone, Debug)]
@@ -50,10 +48,7 @@ pub struct InvocationHistory {
     first: Option<SchedulingTransition>,
     last: Option<SchedulingTransition>,
     dispatched: bool,
-    observed: bool,
     output_observed: bool,
-    provider_reported: bool,
-    cancellation: Option<InvocationCancellation>,
     local_cancellation: Option<InvocationCancellation>,
     terminal_event: Option<ExecutionOutcome>,
     provider_result: Option<Result<ExecutionOutcome, ()>>,
@@ -89,10 +84,7 @@ impl InvocationHistory {
             first: None,
             last: None,
             dispatched: false,
-            observed: false,
             output_observed: false,
-            provider_reported: false,
-            cancellation: None,
             local_cancellation: None,
             terminal_event: None,
             provider_result: None,
@@ -111,13 +103,10 @@ impl InvocationHistory {
         transition: SchedulingTransition,
     ) -> Result<(), InvocationHistoryError> {
         let kind = match self.submission {
-            SubmissionMode::Immediate => None,
-            SubmissionMode::Queued => Some(InvocationKind::Queued),
-            SubmissionMode::BoundarySteering | SubmissionMode::Steering => {
-                Some(InvocationKind::Steering)
-            }
+            SubmissionMode::Queued => InvocationKind::Queued,
+            SubmissionMode::BoundarySteering | SubmissionMode::Steering => InvocationKind::Steering,
         };
-        if Some(transition.kind()) != kind
+        if transition.kind() != kind
             || (transition.stage() == InvocationStage::Injected
                 && self.submission != SubmissionMode::Steering)
         {
@@ -183,35 +172,6 @@ impl InvocationHistory {
         Ok(())
     }
 
-    /// Record a local cancellation before an immediate input reaches its provider.
-    /// Rejects scheduled inputs, provider observations/results, changed cancellation
-    /// evidence, or a known non-cancelled local outcome without changing history.
-    /// Repeating identical evidence is allowed. The application supplies caller identity.
-    pub fn record_cancellation(
-        &mut self,
-        cancellation: InvocationCancellation,
-    ) -> Result<(), InvocationHistoryError> {
-        if self.submission != SubmissionMode::Immediate
-            || self.observed
-            || self.provider_reported
-            || self
-                .local_outcome
-                .is_some_and(|outcome| outcome != ExecutionOutcome::Cancelled)
-            || self.cancellation.is_some_and(|prior| prior != cancellation)
-        {
-            return Err(InvocationHistoryError(
-                "cancellation contradicts invocation history",
-            ));
-        }
-        self.cancellation = Some(cancellation);
-        Ok(())
-    }
-
-    /// Local cancellation evidence, if this immediate input was never dispatched.
-    pub fn cancellation(&self) -> Option<&InvocationCancellation> {
-        self.cancellation.as_ref()
-    }
-
     /// Accept observation ordering and identity before retaining its payload.
     /// The application separately checks dispatch ownership and payload budgets.
     /// Ordinary provider output contradicts failed dispatch; cleanup observations
@@ -221,17 +181,12 @@ impl InvocationHistory {
         id: &ExecutionId,
         observation: InvocationObservation,
     ) -> Result<(), InvocationHistoryError> {
-        if self.cancellation.is_some() {
-            return Err(InvocationHistoryError(
-                "cancelled input cannot receive provider observations",
-            ));
-        }
         if id != &self.id {
             return Err(InvocationHistoryError(
                 "event belongs to a different invocation",
             ));
         }
-        if self.submission != SubmissionMode::Immediate && !self.dispatched {
+        if !self.dispatched {
             return Err(InvocationHistoryError(
                 "provider observation targets an undispatched invocation",
             ));
@@ -263,7 +218,6 @@ impl InvocationHistory {
             }
             _ => {}
         }
-        self.observed = true;
         self.output_observed = output_observed;
         Ok(())
     }
@@ -281,12 +235,7 @@ impl InvocationHistory {
                 "local cancellation cannot become a provider result",
             ));
         }
-        if self.cancellation.is_some() {
-            return Err(InvocationHistoryError(
-                "cancelled input cannot have a provider result",
-            ));
-        }
-        if self.submission != SubmissionMode::Immediate && !self.dispatched {
+        if !self.dispatched {
             return Err(InvocationHistoryError(
                 "provider settlement targets an undispatched invocation",
             ));
@@ -304,7 +253,6 @@ impl InvocationHistory {
             self.terminal_event,
             self.output_observed,
         )?;
-        self.provider_reported = true;
         self.provider_result = result;
         Ok(())
     }
@@ -335,21 +283,11 @@ impl InvocationHistory {
         Ok(())
     }
 
-    /// Whether terminal notification and actual provider result disagree.
-    /// Both observations are retained. An ordinary local success must agree with
-    /// both; a causally recorded local cancellation makes no provider outcome claim.
-    pub fn has_provider_conflict(&self) -> bool {
-        self.terminal_event.is_some_and(|terminal_event| {
-            self.provider_result
-                .is_some_and(|result| result != Ok(terminal_event))
-        })
-    }
-
     /// The outcome the agent itself gave: its reply, or else its terminal event.
     /// `None` when neither is recorded, or when a recorded local stop ended the
     /// work: that stop makes no provider outcome claim.
     pub fn agent_outcome(&self) -> Option<ExecutionOutcome> {
-        if self.cancellation.is_some() || self.local_cancellation.is_some() {
+        if self.local_cancellation.is_some() {
             return None;
         }
         self.provider_result
@@ -445,14 +383,12 @@ impl InvocationHistory {
     }
 
     /// Reject evidence proving this input could never have been an injection target.
-    /// Scheduled inputs require a recorded dispatch; immediate inputs must not have
-    /// a local pre-dispatch cancellation. Success does not establish current activity
-    /// or when another input targeted this one. The caller checks session membership.
+    /// The input requires a recorded dispatch. Success does not establish current
+    /// activity or when another input targeted this one. The caller checks session
+    /// membership.
     /// This examines retained facts only and grants no provider authority.
     pub fn validate_steering_target(&self) -> Result<(), InvocationHistoryError> {
-        if self.cancellation.is_some()
-            || (self.submission != SubmissionMode::Immediate && !self.dispatched)
-        {
+        if !self.dispatched {
             return Err(InvocationHistoryError(
                 "steering target was never dispatched",
             ));
@@ -472,7 +408,7 @@ impl InvocationHistory {
                 "known local outcome has no current local result",
             ));
         }
-        if (self.submission == SubmissionMode::Immediate) != self.first.is_none() {
+        if self.first.is_none() {
             return Err(InvocationHistoryError(
                 "submission operation disagrees with scheduling evidence",
             ));
@@ -544,7 +480,7 @@ impl InvocationHistory {
                 "failed dispatch cannot retain provider output",
             ));
         }
-        if (self.cancellation.is_some() || self.local_cancellation.is_some())
+        if self.local_cancellation.is_some()
             && local.is_some_and(|outcome| outcome != ExecutionOutcome::Cancelled)
         {
             return Err(InvocationHistoryError(
@@ -554,8 +490,7 @@ impl InvocationHistory {
         if let Some(local) = local {
             let pending_cancellation = local == ExecutionOutcome::Cancelled
                 && last.is_some_and(|last| last.stage() == InvocationStage::Cancelled);
-            if self.submission != SubmissionMode::Immediate && !dispatched && !pending_cancellation
-            {
+            if !dispatched && !pending_cancellation {
                 return Err(InvocationHistoryError(
                     "successful local result requires dispatch or pending cancellation",
                 ));

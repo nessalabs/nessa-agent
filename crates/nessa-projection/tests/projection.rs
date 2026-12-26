@@ -47,6 +47,7 @@ use nessa_agent_ports::agent_execution::permissions::{
 use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, OperationCapabilities, ProviderIdentity, ProviderSessionState,
 };
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_agent_ports::agent_execution::sessions::{
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, InvocationRecord,
     InvocationSchedulingEvent, QueueHistoryRecord, SessionSnapshot, StorageError,
@@ -117,7 +118,12 @@ pub(super) fn committed(
         applied,
         downloaded,
         head,
-        snapshot.cloned(),
+        snapshot.cloned().map(|mut snapshot| {
+            if snapshot.queue_history.is_empty() {
+                snapshot.queue_history = queued_turn::queue_history(&snapshot.invocations);
+            }
+            snapshot
+        }),
         CommittedStatus::new(completeness, freshness),
     )
     .unwrap()
@@ -392,12 +398,12 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             0,
         ),
         queue_history: vec![],
-        invocations: vec![InvocationRecord {
+        invocations: vec![queued_turn::dispatched(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
             target_event_offset: None,
-            submission: InvocationSubmissionMode::Immediate,
+            submission: InvocationSubmissionMode::Queued,
             request: ExecutionRequest {
                 execution_id: ExecutionId::new("execution").unwrap(),
                 user_message: said("message"),
@@ -412,13 +418,12 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             acknowledgement: SubmissionAcknowledgement::Acknowledged,
             events,
             scheduling: vec![],
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
             result: None,
-        }],
+        })],
         lease: None,
         handoffs: Vec::new(),
         plan: None,
@@ -2100,6 +2105,7 @@ fn the_running_turn_stays_listed_past_the_recent_message_window() {
     let mut snapshot = review_snapshot(vec![sibling_ask, requested.clone()]);
     snapshot.invocations[0].request.user_message =
         said(&"x".repeat(ExecutionRequest::MAX_MESSAGE_BYTES));
+    snapshot.queue_history = queued_turn::queue_history(&snapshot.invocations);
     let mut order = Vec::new();
     for index in 0..25 {
         let id = ExecutionId::new(format!("queued-{index}")).unwrap();
@@ -3066,7 +3072,8 @@ fn a_hook_stop_stays_beside_a_declined_review_with_the_same_id() {
 
 #[test]
 fn a_repeated_permission_id_is_still_one_review() {
-    let snapshot = review_snapshot(vec![review("{}".into()), review("{}".into())]);
+    let mut snapshot = review_snapshot(vec![review("{}".into()), review("{}".into())]);
+    snapshot.queue_history = queued_turn::queue_history(&snapshot.invocations);
     let error = CommittedSession::new(
         SessionId::new("conversation").unwrap(),
         "incarnation".into(),

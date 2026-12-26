@@ -141,7 +141,6 @@ invocations: [
                 ),
             },
         ],
-        cancellation: None,
         provider_report: Some(
             ExecutionReport {
                 state: Independent {

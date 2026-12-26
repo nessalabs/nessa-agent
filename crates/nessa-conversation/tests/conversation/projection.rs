@@ -30,6 +30,7 @@ use nessa_agent_ports::agent_execution::providers::{
     CleanupReport, ExecutionReport, ObservationFailure, ObservationFailureCause,
     OperationCapabilities, ProviderExecutionReply, ProviderIdentity, ProviderSessionState,
 };
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_ports::agent_execution::sessions::{
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, InvocationRecord,
@@ -282,7 +283,12 @@ fn committed(
         applied,
         downloaded,
         head,
-        snapshot.cloned(),
+        snapshot.cloned().map(|mut snapshot| {
+            if snapshot.queue_history.is_empty() {
+                snapshot.queue_history = queued_turn::queue_history(&snapshot.invocations);
+            }
+            snapshot
+        }),
         CommittedStatus::new(completeness, freshness),
     )
     .unwrap()
@@ -313,12 +319,12 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             0,
         ),
         queue_history: vec![],
-        invocations: vec![InvocationRecord {
+        invocations: vec![queued_turn::dispatched(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
             target_event_offset: None,
-            submission: InvocationSubmissionMode::Immediate,
+            submission: InvocationSubmissionMode::Queued,
             request: ExecutionRequest {
                 execution_id: ExecutionId::new("execution").unwrap(),
                 user_message: said("message"),
@@ -333,13 +339,12 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             acknowledgement: SubmissionAcknowledgement::Acknowledged,
             events,
             scheduling: vec![],
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
             result: None,
-        }],
+        })],
         lease: None,
         handoffs: Vec::new(),
         plan: None,

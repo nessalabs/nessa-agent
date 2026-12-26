@@ -308,7 +308,6 @@ pub(super) struct Metadata {
     pub(super) provider_report: Option<Settlement>,
     pub(super) local_cancellation: Option<InvocationCancellation>,
     pub(super) local_outcome: Option<Outcome>,
-    pub(super) cancellation: Option<InvocationCancellation>,
     /// The stop of this turn alone that was accepted; absent when none was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) stop_asked: Option<InvocationCancellation>,
@@ -642,7 +641,6 @@ impl From<&InvocationRecord> for Metadata {
             provider_report: value.provider_report.clone().map(Into::into),
             local_cancellation: value.local_cancellation.as_ref().map(Into::into),
             local_outcome: value.local_outcome.map(Into::into),
-            cancellation: value.cancellation.as_ref().map(Into::into),
             stop_asked: value.stop_asked.as_ref().map(Into::into),
             result: value
                 .result
@@ -920,10 +918,6 @@ impl Metadata {
                 .map(InvocationCancellation::decode)
                 .transpose()?,
             local_outcome: self.local_outcome.map(Into::into),
-            cancellation: self
-                .cancellation
-                .map(InvocationCancellation::decode)
-                .transpose()?,
             stop_asked: self
                 .stop_asked
                 .map(InvocationCancellation::decode)
@@ -1149,7 +1143,6 @@ impl Event {
 
 #[derive(Serialize, Deserialize)]
 pub(super) enum Submission {
-    Immediate,
     Queued,
     BoundarySteering,
     Steering,
@@ -1157,7 +1150,6 @@ pub(super) enum Submission {
 impl From<SubmissionMode> for Submission {
     fn from(value: SubmissionMode) -> Self {
         match value {
-            SubmissionMode::Immediate => Self::Immediate,
             SubmissionMode::Queued => Self::Queued,
             SubmissionMode::BoundarySteering => Self::BoundarySteering,
             SubmissionMode::Steering => Self::Steering,
@@ -1167,7 +1159,6 @@ impl From<SubmissionMode> for Submission {
 impl From<Submission> for SubmissionMode {
     fn from(value: Submission) -> Self {
         match value {
-            Submission::Immediate => Self::Immediate,
             Submission::Queued => Self::Queued,
             Submission::BoundarySteering => Self::BoundarySteering,
             Submission::Steering => Self::Steering,

@@ -30,7 +30,7 @@ pub use recorder::{
     FinishReason, ModelChannel, PermissionFact, ToolFact, ToolProgress, TraceRecorder, TurnIdentity,
 };
 pub use span::{AttributeValue, GenAiSpan, ReportedUsage, SpanStatus};
-pub use store::{ContentCapture, ExporterList, LocalTraceStore, SpanExporter};
+pub use store::{ContentCapture, LocalTraceStore, SpanExporter};
 
 #[cfg(test)]
 #[path = "../../../tests/application/agent_execution/traces.rs"]

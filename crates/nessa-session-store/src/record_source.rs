@@ -1172,6 +1172,7 @@ mod tests {
         prompts::{PromptText, UserMessage},
         sessions::ExecutionSessionId,
     };
+    use nessa_agent_ports::agent_execution::sessions::queued_turn;
     use nessa_agent_ports::agent_execution::{
         executions::{ExecutionRequest, SubmissionMode},
         permissions::ActionContext,
@@ -1326,12 +1327,12 @@ mod tests {
             context: ProviderContext::Absent,
         }];
         for index in 0..8 {
-            let record = InvocationRecord {
+            let record = queued_turn::waiting(InvocationRecord {
                 decline: None,
                 cancellation_delivery: None,
                 resumed_from: None,
                 target_event_offset: None,
-                submission: SubmissionMode::Immediate,
+                submission: SubmissionMode::Queued,
                 request: ExecutionRequest {
                     execution_id: ExecutionId::new(format!("e{index}")).unwrap(),
                     user_message: UserMessage::text_only(
@@ -1348,13 +1349,12 @@ mod tests {
                 acknowledgement: SubmissionAcknowledgement::Pending,
                 events: Vec::new(),
                 scheduling: Vec::new(),
-                cancellation: None,
                 provider_report: None,
                 local_cancellation: None,
                 stop_asked: None,
                 local_outcome: None,
                 result: None,
-            };
+            });
             snapshot.invocations.push(record.clone());
             changes.push(SessionChange::InputAccepted(Box::new(record)));
         }
@@ -3684,33 +3684,33 @@ mod tests {
                 .unwrap()
                 .clone();
             let initial_charge = entry.retained_bytes.load(Ordering::Acquire);
-            let input = SessionChange::InputAccepted(Box::new(InvocationRecord {
-                decline: None,
-                cancellation_delivery: None,
-                resumed_from: None,
-                target_event_offset: None,
-                submission: SubmissionMode::Immediate,
-                request: ExecutionRequest {
-                    execution_id: ExecutionId::new("new").unwrap(),
-                    user_message: UserMessage::text_only(PromptText::new("message").unwrap()),
-                    estimated_input_tokens: 1,
-                    reserved_output_tokens: 1,
-                },
-                actor: ActionContext::new("user", "surface", "request").unwrap(),
-                initiation: Initiation::owner(),
-                host_facts: None,
-                notes: Vec::new(),
-                handoff: None,
-                acknowledgement: SubmissionAcknowledgement::Pending,
-                events: Vec::new(),
-                scheduling: Vec::new(),
-                cancellation: None,
-                provider_report: None,
-                local_cancellation: None,
-                stop_asked: None,
-                local_outcome: None,
-                result: None,
-            }));
+            let input =
+                SessionChange::InputAccepted(Box::new(queued_turn::waiting(InvocationRecord {
+                    decline: None,
+                    cancellation_delivery: None,
+                    resumed_from: None,
+                    target_event_offset: None,
+                    submission: SubmissionMode::Queued,
+                    request: ExecutionRequest {
+                        execution_id: ExecutionId::new("new").unwrap(),
+                        user_message: UserMessage::text_only(PromptText::new("message").unwrap()),
+                        estimated_input_tokens: 1,
+                        reserved_output_tokens: 1,
+                    },
+                    actor: ActionContext::new("user", "surface", "request").unwrap(),
+                    initiation: Initiation::owner(),
+                    host_facts: None,
+                    notes: Vec::new(),
+                    handoff: None,
+                    acknowledgement: SubmissionAcknowledgement::Pending,
+                    events: Vec::new(),
+                    scheduling: Vec::new(),
+                    provider_report: None,
+                    local_cancellation: None,
+                    stop_asked: None,
+                    local_outcome: None,
+                    result: None,
+                })));
             let mut changes = vec![input];
             // A second open is skipped as its own unit. The input unit stays.
             if reject {

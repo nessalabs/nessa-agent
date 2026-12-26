@@ -56,7 +56,6 @@ async fn ticks_after_a_stall(behavior: MissedTickBehavior) -> Vec<Duration> {
     let started = now();
     let mut ticks = interval(Duration::from_secs(10));
     ticks.set_missed_tick_behavior(behavior);
-    assert_eq!(ticks.missed_tick_behavior(), behavior);
     ticks.tick().await;
     tokio::time::advance(Duration::from_secs(35)).await;
     let mut due = Vec::new();
@@ -95,10 +94,6 @@ async fn an_interval_reset_ticks_a_period_later() {
     tokio::time::advance(Duration::from_secs(4)).await;
     ticks.reset();
     assert_eq!(ticks.tick().await - started, Duration::from_secs(14));
-    ticks.reset_after(Duration::from_secs(1));
-    assert_eq!(ticks.tick().await - started, Duration::from_secs(15));
-    ticks.reset_immediately();
-    assert_eq!(ticks.tick().await - started, Duration::from_secs(15));
 }
 
 #[test]

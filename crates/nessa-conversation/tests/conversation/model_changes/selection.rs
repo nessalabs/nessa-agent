@@ -1186,16 +1186,7 @@ impl OwnedLifetime for SealOnInstall {
         self.sealed.store(true, Ordering::Release);
     }
 
-    async fn seal_for_host(&self, _: &ActionContext) -> Result<(), AgentError> {
-        self.seal_for_disposal();
-        Ok(())
-    }
-
     async fn note_attachment(&self, _: bool, _: bool) {}
-
-    async fn join_descendants(&self) -> Result<(), AgentError> {
-        Ok(())
-    }
 }
 
 #[tokio::test]

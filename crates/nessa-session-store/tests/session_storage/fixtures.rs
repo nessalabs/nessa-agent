@@ -6,6 +6,7 @@ use nessa_agent_domain::agent_execution::{
     prompts::{PromptText, UserMessage},
     sessions::SessionId,
 };
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_agent_ports::agent_execution::{
     executions::{ExecutionRequest, SubmissionMode},
     permissions::ActionContext,
@@ -24,12 +25,12 @@ use rusqlite::Connection;
 use std::path::Path;
 
 pub(super) fn input_record(name: &str, bytes: usize) -> InvocationRecord {
-    InvocationRecord {
+    queued_turn::waiting(InvocationRecord {
         decline: None,
         cancellation_delivery: None,
         resumed_from: None,
         target_event_offset: None,
-        submission: SubmissionMode::Immediate,
+        submission: SubmissionMode::Queued,
         request: ExecutionRequest {
             execution_id: ExecutionId::new(name).unwrap(),
             user_message: UserMessage::text_only(PromptText::new("x".repeat(bytes)).unwrap()),
@@ -44,13 +45,12 @@ pub(super) fn input_record(name: &str, bytes: usize) -> InvocationRecord {
         acknowledgement: SubmissionAcknowledgement::Pending,
         events: Vec::new(),
         scheduling: Vec::new(),
-        cancellation: None,
         provider_report: None,
         local_cancellation: None,
         stop_asked: None,
         local_outcome: None,
         result: None,
-    }
+    })
 }
 pub(super) fn partial_input(bytes: usize) -> SessionChange {
     SessionChange::InputAccepted(Box::new(input_record("partial", bytes)))

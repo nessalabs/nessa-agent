@@ -216,10 +216,6 @@ enum WireChange<E = Event> {
         before: Acknowledgement,
         after: Acknowledgement,
     },
-    StopDecision {
-        execution_id: String,
-        event: Cancellation,
-    },
     StopAsked {
         execution_id: String,
         event: Cancellation,
@@ -348,13 +344,6 @@ impl<'a> From<&'a SessionChange> for WireChange<Event<&'a str>> {
                 before: before.into(),
                 after: after.into(),
             },
-            SessionChange::StopDecision {
-                execution_id,
-                event,
-            } => Self::StopDecision {
-                execution_id: execution_id.as_str().into(),
-                event: event.into(),
-            },
             SessionChange::StopAsked {
                 execution_id,
                 event,
@@ -482,13 +471,6 @@ impl TryFrom<WireChange> for SessionChange {
                 execution_id: ExecutionId::new(execution_id).map_err(corrupt)?,
                 before: before.try_into()?,
                 after: after.try_into()?,
-            },
-            WireChange::StopDecision {
-                execution_id,
-                event,
-            } => Self::StopDecision {
-                execution_id: ExecutionId::new(execution_id).map_err(corrupt)?,
-                event: event.decode()?,
             },
             WireChange::StopAsked {
                 execution_id,
@@ -813,7 +795,7 @@ impl<'de> Visitor<'de> for UniqueJsonVisitor<'_> {
 mod tests {
     use super::*;
     use nessa_agent_domain::agent_execution::{
-        executions::{ExecutionOutcome, GrantInitiator, Initiation, MessageChunk, MessageId},
+        executions::{GrantInitiator, Initiation, MessageChunk, MessageId},
         permissions::{
             RefusalOutcome, ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
         },
@@ -823,6 +805,7 @@ mod tests {
         tools::{McpTool, ToolCallId},
     };
     use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
+    use nessa_agent_ports::agent_execution::sessions::queued_turn;
     use nessa_agent_ports::agent_execution::{
         executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate, SubmissionMode},
         permissions::{ActionContext, ApprovalRuleReference, DeclinedReview},
@@ -846,12 +829,12 @@ mod tests {
     #[test]
     fn admission_round_trip_reuses_the_existing_metadata_mapping() {
         let id = ExecutionId::new("one").unwrap();
-        let record = InvocationRecord {
+        let record = queued_turn::waiting(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
             target_event_offset: None,
-            submission: SubmissionMode::Immediate,
+            submission: SubmissionMode::Queued,
             request: ExecutionRequest {
                 execution_id: id,
                 user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
@@ -866,13 +849,12 @@ mod tests {
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: Vec::new(),
             scheduling: Vec::new(),
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
             result: None,
-        };
+        });
         let change = SessionChange::InputAccepted(Box::new(record.clone()));
         let bytes = encode_one(&change).unwrap();
         let decoded = decode_one(&bytes, &ProviderContext::Absent).unwrap();
@@ -1048,12 +1030,12 @@ mod tests {
         let id = ExecutionId::new("one").unwrap();
         let image =
             ImageReference::new(Sha256Digest::from_bytes([1; 32]), ImageMediaType::Png, 1).unwrap();
-        let record = InvocationRecord {
+        let record = queued_turn::waiting(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
             target_event_offset: None,
-            submission: SubmissionMode::Immediate,
+            submission: SubmissionMode::Queued,
             request: ExecutionRequest {
                 execution_id: id,
                 user_message: UserMessage::new(None, vec![image], Vec::new(), Vec::new()).unwrap(),
@@ -1068,13 +1050,12 @@ mod tests {
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: Vec::new(),
             scheduling: Vec::new(),
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
             result: None,
-        };
+        });
         let bytes = encode_one(&SessionChange::InputAccepted(Box::new(record.clone()))).unwrap();
         assert!(matches!(
             decode_one(&bytes, &ProviderContext::Absent).unwrap(),
@@ -1137,7 +1118,6 @@ mod tests {
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: vec![],
             scheduling: vec![],
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
@@ -1149,20 +1129,16 @@ mod tests {
             matches!(decode_one(&bytes, &ProviderContext::Absent).unwrap(), SessionChange::InputAccepted(next) if *next == record)
         );
         let mut stopped = record.clone();
-        stopped.submission = SubmissionMode::Immediate;
-        stopped.cancellation = Some(
+        stopped.stop_asked = Some(
             nessa_agent_ports::agent_execution::sessions::InvocationCancellationEvent {
                 cause:
                     nessa_agent_domain::agent_execution::executions::SchedulingCause::TurnStopped,
                 actor: None,
             },
         );
-        stopped.local_outcome = Some(ExecutionOutcome::Cancelled);
-        stopped.result = Some(Ok(ExecutionOutcome::Cancelled));
-        let cancelled =
-            encode_one(&SessionChange::InputAccepted(Box::new(stopped.clone()))).unwrap();
+        let asked = encode_one(&SessionChange::InputAccepted(Box::new(stopped.clone()))).unwrap();
         assert!(
-            matches!(decode_one(&cancelled, &ProviderContext::Absent).unwrap(), SessionChange::InputAccepted(next) if *next == stopped)
+            matches!(decode_one(&asked, &ProviderContext::Absent).unwrap(), SessionChange::InputAccepted(next) if *next == stopped)
         );
         let original: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         let upload = &original["changes"][0]["InputAccepted"]["metadata"]["user_uploads"][0];
@@ -1211,7 +1187,6 @@ mod tests {
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: Vec::new(),
             scheduling: Vec::new(),
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
@@ -1352,12 +1327,12 @@ mod tests {
                 .unwrap(),
             ])
             .unwrap();
-        let record = InvocationRecord {
+        let record = queued_turn::waiting(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
             target_event_offset: None,
-            submission: SubmissionMode::Immediate,
+            submission: SubmissionMode::Queued,
             request: ExecutionRequest {
                 execution_id: ExecutionId::new("one").unwrap(),
                 user_message: message,
@@ -1372,13 +1347,12 @@ mod tests {
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: Vec::new(),
             scheduling: Vec::new(),
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
             result: None,
-        };
+        });
         let bytes = encode_one(&SessionChange::InputAccepted(Box::new(record.clone()))).unwrap();
         assert!(matches!(
             decode_one(&bytes, &ProviderContext::Absent).unwrap(),

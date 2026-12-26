@@ -92,7 +92,6 @@ fn invocation(
             steering_failure: None,
             at_ms: None,
         }],
-        cancellation: None,
         provider_report: None,
         local_cancellation: None,
         stop_asked: None,

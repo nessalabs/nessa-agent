@@ -557,13 +557,6 @@ pub enum SessionChange {
         /// New acknowledgement.
         after: SubmissionAcknowledgement,
     },
-    /// Undispatched local stop with its cause and caller.
-    StopDecision {
-        /// Invocation identity.
-        execution_id: ExecutionId,
-        /// Stop evidence.
-        event: InvocationCancellationEvent,
-    },
     /// A stop of one turn that has not ended, accepted for its cause and caller.
     StopAsked {
         /// Invocation identity.
@@ -885,9 +878,6 @@ pub struct InvocationRecord {
     pub events: Vec<ExecutionEvent>,
     /// Local scheduling transitions in causal order, independent of provider output.
     pub scheduling: Vec<InvocationSchedulingEvent>,
-    /// Cancellation before this immediate input reached the provider. The request
-    /// identifies its target; this local decision does not confirm provider cleanup.
-    pub cancellation: Option<InvocationCancellationEvent>,
     /// Provider settlement facts, separate from later local hook/storage failures.
     /// Absence means no settlement report was observed, not that dispatch failed.
     pub provider_report: Option<ExecutionReport>,
@@ -942,9 +932,9 @@ pub enum SubmissionAcknowledgement {
 }
 
 /// Cause and caller of a stop captured by an admitted invocation owner.
-/// The enclosing request supplies the target. `InvocationRecord::cancellation`
-/// records undispatched immediate cancellation; `local_cancellation` records
-/// the stop underlying a dispatched local settlement without a provider reply.
+/// The enclosing request supplies the target. `InvocationRecord::local_cancellation`
+/// records the stop underlying a dispatched local settlement without a provider
+/// reply; `stop_asked` records an accepted stop of a turn that had not ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InvocationCancellationEvent {
     /// Why the owner stopped this invocation; validated by the domain cancellation value.
@@ -1294,7 +1284,7 @@ impl StorageError {
     #[doc(hidden)]
     pub const DIAGNOSTIC_BYTES: usize = 4096;
     /// `schemaVersion` written on every session-record batch and transcript checkpoint.
-    pub const SCHEMA_VERSION: u64 = 5;
+    pub const SCHEMA_VERSION: u64 = 6;
     fn measure(
         mut pending: Vec<(&StorageError, usize)>,
         mut usage: StorageErrorUsage,
@@ -1496,7 +1486,7 @@ mod committed_tests {
             id: SessionId::new("session").unwrap(),
             provider: ProviderIdentity::new("provider", "model", "workspace").unwrap(),
             provider_context: ProviderContext::Absent,
-            invocations: vec![InvocationRecord {
+            invocations: vec![super::super::queued_turn::waiting(InvocationRecord {
                 decline: None,
                 cancellation_delivery: None,
                 resumed_from: None,
@@ -1506,7 +1496,7 @@ mod committed_tests {
                     estimated_input_tokens: 1,
                     reserved_output_tokens: 1,
                 },
-                submission: SubmissionMode::Immediate,
+                submission: SubmissionMode::Queued,
                 target_event_offset: None,
                 actor: ActionContext::new("user", "surface", "request").unwrap(),
                 initiation: Initiation::owner(),
@@ -1516,13 +1506,12 @@ mod committed_tests {
                 acknowledgement: SubmissionAcknowledgement::Pending,
                 events: Vec::new(),
                 scheduling: Vec::new(),
-                cancellation: None,
                 local_cancellation: None,
                 stop_asked: None,
                 provider_report: None,
                 result: None,
                 local_outcome: None,
-            }],
+            })],
             queue_history: Vec::new(),
             lease: None,
             handoffs: Vec::new(),

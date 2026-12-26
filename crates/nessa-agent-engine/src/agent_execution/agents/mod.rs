@@ -67,11 +67,11 @@ pub(crate) use nessa_agent_ports::agent_execution::agents::saved_turns::MessageR
 #[doc(hidden)]
 pub use nessa_agent_ports::agent_execution::agents::DiagnosticTreeLimits;
 pub use nessa_agent_ports::agent_execution::agents::{
-    ended_turns, finished_turn_ids, lifetime_disposition, owed_turn_ids, resumed_request,
-    resumed_turn_id, AccountPlan, AgentError, AgentExit, AgentFuture, AgentStartupContext,
-    AgentStartupPhase, AgentStartupStep, AttachmentFailure, AttachmentFailureCode, AttachmentPhase,
-    AttachmentStatus, EndedTurns, LifetimeDisposition, OwnedCleanupScope, OwnedLifetime,
-    ProviderDiagnostic, UsageLimit, UsageLimitKind, UsageLimitProvider, UsageLimitRecovery,
+    ended_turns, finished_turn_ids, owed_turn_ids, resumed_request, resumed_turn_id, AccountPlan,
+    AgentError, AgentExit, AgentFuture, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
+    AttachmentFailure, AttachmentFailureCode, AttachmentPhase, AttachmentStatus, EndedTurns,
+    OwnedCleanupScope, OwnedLifetime, ProviderDiagnostic, UsageLimit, UsageLimitKind,
+    UsageLimitProvider, UsageLimitRecovery,
 };
 use nessa_agent_ports::agent_execution::agents::{saved_resumption, saved_turns};
 pub use reading::{Phase, Stage};

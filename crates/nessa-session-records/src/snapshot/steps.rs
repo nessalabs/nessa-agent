@@ -11,7 +11,10 @@ pub(super) struct RecordStep {
 pub(super) struct StepRefused;
 
 const FIRST_KEPT: u64 = 5;
-pub(super) const RECORD_STEPS: &[RecordStep] = &[];
+pub(super) const RECORD_STEPS: &[RecordStep] = &[RecordStep {
+    from: 5,
+    change: queued_only,
+}];
 
 const _: () = {
     let mut reached = FIRST_KEPT;
@@ -23,6 +26,22 @@ const _: () = {
     }
     assert!(reached == StorageError::SCHEMA_VERSION);
 };
+
+fn queued_only(change: &mut Value) -> Result<(), StepRefused> {
+    if change.get("StopDecision").is_some() {
+        return Err(StepRefused);
+    }
+    let Some(metadata) = change.pointer_mut("/InputAccepted/metadata") else {
+        return Ok(());
+    };
+    if metadata["submission"] == "Immediate" {
+        return Err(StepRefused);
+    }
+    match (metadata.as_object_mut()).and_then(|metadata| metadata.remove("cancellation")) {
+        None | Some(Value::Null) => Ok(()),
+        Some(_) => Err(StepRefused),
+    }
+}
 
 pub(super) struct Unread {
     pub(super) error: StorageError,
@@ -223,6 +242,32 @@ mod tests {
         let read = |budget| json_without_duplicate_keys(br#"{"ab":["c",0]}"#, budget);
         assert!(read(43).is_ok());
         assert_eq!(read(42), Err(false));
+    }
+
+    #[test]
+    fn spec_saved_005_only_a_message_sent_past_the_queue_is_refused() {
+        let input = |submission: &str, cancellation: Value| {
+            json!({"InputAccepted": {
+                "metadata": {"submission": submission, "cancellation": cancellation},
+                "scheduling": [],
+            }})
+        };
+        let mut queued = input("Queued", Value::Null);
+        assert!(queued_only(&mut queued).is_ok());
+        assert_eq!(
+            queued["InputAccepted"]["metadata"],
+            json!({"submission": "Queued"})
+        );
+        let mut other = json!({"StopAsked": {"cancellation": null}});
+        assert!(queued_only(&mut other).is_ok());
+        assert_eq!(other, json!({"StopAsked": {"cancellation": null}}));
+        for mut past in [
+            input("Immediate", Value::Null),
+            input("Queued", json!({"cause": "Requested"})),
+            json!({"StopDecision": {"execution_id": "turn"}}),
+        ] {
+            assert!(queued_only(&mut past).is_err());
+        }
     }
 
     #[test]

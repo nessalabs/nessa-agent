@@ -70,7 +70,6 @@ fn every_event() -> Vec<Vec<Event>> {
         Event::LaterFailure("-unaudited", unaudited),
         Event::DeclinePrepared,
         Event::Edge(Cancelled, NotResumed),
-        Event::StoppedBeforeItRan,
         Event::Reported,
         Event::ProcessEnded,
         Event::Resumed,
@@ -403,7 +402,7 @@ fn compare_sessions(section: &str, turns: &[Vec<Event>], bounds: &Bounds) {
 
 fn between_two(resumes: usize) -> Bounds {
     Bounds {
-        modes: vec![Mode::Immediate, Mode::Queued, Mode::SteeredIntoATurn],
+        modes: vec![Mode::Queued, Mode::SteeredIntoATurn],
         messages: 2,
         resumes,
         losing: false,

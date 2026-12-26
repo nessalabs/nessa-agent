@@ -1,5 +1,6 @@
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_stores::infrastructure::NessaRecordReadSource;
+use nessa_sdk::session_storage::queued_turn;
 use nessa_sdk::{
     executions::{
         ExecutionEvent, ExecutionId, ExecutionOutcome, ExecutionRequest, ExecutionUpdate,
@@ -293,12 +294,12 @@ fn turn_record(
     let user = filler(turn, 80 + (turn * 37) % 320, "Question");
     let length = assistant_bytes.unwrap_or(400 + (turn * 211) % 2000);
     let assistant = filler(turn, length, "Answer");
-    Ok(InvocationRecord {
+    Ok(queued_turn::dispatched(InvocationRecord {
         decline: None,
         cancellation_delivery: None,
         resumed_from: None,
         target_event_offset: None,
-        submission: SubmissionMode::Immediate,
+        submission: SubmissionMode::Queued,
         request: ExecutionRequest {
             execution_id: id.clone(),
             user_message: UserMessage::text_only(PromptText::new(user)?),
@@ -323,18 +324,19 @@ fn turn_record(
         local_cancellation: None,
         stop_asked: None,
         local_outcome: Some(ExecutionOutcome::Completed),
-        cancellation: None,
         result: Some(Ok(ExecutionOutcome::Completed)),
-    })
+    }))
 }
 
 /// The decisions that saved `record`, in the order the SDK writes them.
 fn turn_unit(record: &InvocationRecord) -> Result<SessionSaveUnit, Box<dyn Error>> {
-    let mut input = record.clone();
+    let mut input = queued_turn::waiting(record.clone());
     input.events.clear();
     input.result = None;
     input.local_outcome = None;
+    let dispatch = queued_turn::dispatch(&input);
     let mut changes = vec![SessionChange::InputAccepted(Box::new(input))];
+    changes.extend(dispatch);
     changes.extend(
         record
             .events

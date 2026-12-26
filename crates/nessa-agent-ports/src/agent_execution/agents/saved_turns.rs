@@ -61,7 +61,6 @@ fn sent(record: &InvocationRecord) -> Sent {
         .first()
         .is_some_and(|edge| edge.target.is_some());
     match record.submission {
-        SubmissionMode::Immediate => Sent::Immediate,
         SubmissionMode::Steering if steered_into => Sent::IntoRunningTurn,
         SubmissionMode::Queued | SubmissionMode::Steering | SubmissionMode::BoundarySteering => {
             Sent::Queued
@@ -155,7 +154,7 @@ fn steps(
 ) -> impl Iterator<Item = Step> + '_ {
     let ran = dispatched(record);
     let steered = sent == Sent::IntoRunningTurn;
-    let not_taken = record.cancellation.is_some() || (steered && (ran || queued));
+    let not_taken = steered && (ran || queued);
     let joined = record
         .scheduling
         .iter()
@@ -520,7 +519,6 @@ mod tests {
                 edge(None, queued, SchedulingCause::Submitted),
                 edge(Some(queued), InvocationStage::Cancelled, cause),
             ],
-            cancellation: None,
             local_cancellation: None,
             stop_asked: None,
             provider_report: None,

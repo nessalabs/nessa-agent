@@ -559,11 +559,6 @@ Already-waiting controls stop too; only successful preparation enables controls
 for the new provider generation. A retained audit failure prevents restoration
 and remains visible instead of being replaced by a later physical confirmation.
 
-If explicit close overtakes a saved direct invocation before provider dispatch,
-`InvocationRecord::cancellation` retains the close cause and verified actor. Its
-target is the enclosing request identity. It does not invent provider execution
-or scheduling events; local failure and cancellation evidence remain distinct.
-
 ## Control delivery and stopping
 
 Steering and permission controls use the same lifecycle owner. These facts have
@@ -641,7 +636,7 @@ and remains independent of the later `TurnResumed` audit, including
 The same decision checks forward queued admission, a recorded owed stop,
 identity, actor, initiation and request. That one SDK relationship also decides whether
 the original's work moved to a successor. A caller-created matching ID before
-the source, behind an unstopped source, or submitted as immediate input cannot
+the source or behind an unstopped source cannot
 carry that work. If such an unrelated ID occupies a resumption's next identity,
 a resume returns `SubmissionConflict` before changing the source; the host
 can still decline it. Actual public-admission and restoration regressions live

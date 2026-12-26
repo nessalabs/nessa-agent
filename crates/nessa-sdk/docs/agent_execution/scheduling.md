@@ -517,7 +517,6 @@ its execution ID. A `RunnerStopped` edge means the local runner stopped; the
 triggering invocation retains the detailed error in its result. It is distinct
 from provider-context closure, whose audit record carries the deadline, provider,
 or cleanup cause. Explicit `SessionClosed` queue cancellation requires the caller.
-Immediate inputs stopped before provider dispatch also retain cancellation evidence.
 An explicit close records its caller; an automatic lifecycle stop records
 `RunnerStopped` without inventing a caller. The stop must occur after that input's
 admission: old cleanup cannot become the cause of a new input's hook failure.

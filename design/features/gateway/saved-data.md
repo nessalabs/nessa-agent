@@ -22,6 +22,8 @@ build's and no step started there, so forgetting a step deleted chats.
   Required scenarios: a-converted-record-is-checked-like-a-current-one
 - **SAVED-004**: A store that starts again on old data does so only below one version stated beside its schema. That version does not move when the schema's does. A schema that no unbroken steps reach from there does not open anything, fresh or old.
   Required scenarios: only-a-version-before-the-first-kept-one-starts-again, a-new-version-without-its-step-is-refused
+- **SAVED-005**: A chat saved at record version 5 opens, shows its history and goes on, with a save that was cut off finished first. Version 6 drops the message sent past the queue. A record that holds one, or the stop of one, is another version: no chat in the app ever saved one, and what version 6 asks of a queued turn can't be made up for it.
+  Required scenarios: a-chat-saved-at-version-5-opens-shows-and-goes-on, only-a-message-sent-past-the-queue-is-refused
 
 ## The two shapes
 
@@ -34,7 +36,11 @@ Records are converted on reading because they are not rewritten. Each one's hash
 its link to the one before it, its event ids and the positions phones follow are
 made from the stored bytes. Those are checked first, on the bytes as stored, and
 the conversion comes after. So there is no half-converted chat after a crash, and
-SQLite, Postgres and a phone's copy behave alike.
+SQLite and Postgres behave alike.
+
+A phone or a read-only copy also keeps a checkpoint of the chat it has read. That is
+a cache, so it has no step: after an update that changes the record version the
+copy is dropped and read again from the gateway the next time it is reachable.
 
 | Record found | Result |
 | --- | --- |
@@ -64,7 +70,7 @@ its age.
 
 - [x] `records` Steps for chat records, on both ways in.
 - [x] `floors` A fixed first version for each store that starts again.
-- [ ] `first-step` The first record step, 5 to 6, with the removal of the immediate message mode ([#2558](https://github.com/nessalabs/nessa-agent/issues/2558)). It is tested on a chat saved by an earlier build, continued and shown with records of both versions in it.
+- [x] `first-step` The first record step, 5 to 6, with the removal of the immediate message mode ([#2558](https://github.com/nessalabs/nessa-agent/issues/2558)).
 - [ ] `launch` At launch: remove the four resets, and keep one saved sample of every store so a changed table without a new version fails a test.
 
 Not built, each with what would call for it:
@@ -74,6 +80,7 @@ Not built, each with what would call for it:
 
 ## Verification
 
-- `spec_saved_001_*` to `spec_saved_003_*` in `crates/nessa-session-records/src/snapshot/steps.rs`.
+- `spec_saved_001_*` to `spec_saved_003_*`, and the refusals of SAVED-005, in `crates/nessa-session-records/src/snapshot/steps.rs`.
+- `spec_saved_005_a_chat_saved_at_version_5_*` in `crates/nessa-session-store/tests/session_storage/saved_earlier.rs`, on a database an earlier build wrote.
 - `spec_saved_004_*` in `crates/nessa-data/tests/open.rs`, and the reset tests of each store.
 - [Conversation store reset](../../../docs/state/services/storage/conversation-store-reset.md) models the reset of the chats folder.

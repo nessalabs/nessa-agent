@@ -60,9 +60,7 @@ impl<Id: PartialEq> Messages<Id> {
             return Err(Contradiction);
         }
         let position = self.next_turn();
-        if sent != Sent::Immediate {
-            self.newest_message = Some(position);
-        }
+        self.newest_message = Some(position);
         self.kept.push(Entry {
             id,
             first: position,

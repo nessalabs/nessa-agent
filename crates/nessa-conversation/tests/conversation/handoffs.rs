@@ -25,6 +25,7 @@ use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
     ProviderSessionState,
 };
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_agent_ports::agent_execution::sessions::HandoffKind;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
@@ -2321,12 +2322,12 @@ async fn write_deferred_turn(storage: &RecordStorage, id: &str) -> Result<(), St
         .binding()
         .clone();
     let execution = ExecutionId::new("deferred-turn").map_err(|error| error.to_string())?;
-    let record = InvocationRecord {
+    let record = queued_turn::waiting(InvocationRecord {
         decline: None,
         cancellation_delivery: None,
         resumed_from: None,
         target_event_offset: None,
-        submission: SubmissionMode::Immediate,
+        submission: SubmissionMode::Queued,
         request: ExecutionRequest {
             execution_id: execution.clone(),
             user_message: UserMessage::text_only(
@@ -2344,13 +2345,12 @@ async fn write_deferred_turn(storage: &RecordStorage, id: &str) -> Result<(), St
         acknowledgement: SubmissionAcknowledgement::Acknowledged,
         events: Vec::new(),
         scheduling: Vec::new(),
-        cancellation: None,
         provider_report: None,
         local_cancellation: None,
         stop_asked: None,
         local_outcome: None,
         result: None,
-    };
+    });
     let unit = SessionSaveUnit::new(vec![SessionChange::InputAccepted(Box::new(record))])
         .map_err(|error| error.to_string())?;
     lease
