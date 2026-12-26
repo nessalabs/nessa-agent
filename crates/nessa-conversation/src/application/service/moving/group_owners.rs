@@ -377,6 +377,7 @@ impl ConversationService {
                         app_namespace: record.app_namespace(),
                         deleted: record.deletion().is_some(),
                         created_by: None,
+                        project_lead: None,
                         asked_of: None,
                         agent: None,
                         made_for: record.made_for(),

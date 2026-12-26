@@ -1060,6 +1060,7 @@ impl ConversationService {
                 app_namespace: target.app_namespace(),
                 agent: target.agent(),
                 created_by: None,
+                project_lead: None,
                 asked_of,
                 made_for: target.made_for(),
                 full_access: target.approval_mode() == ConversationApprovalMode::Full,

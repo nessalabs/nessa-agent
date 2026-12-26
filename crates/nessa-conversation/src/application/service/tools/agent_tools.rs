@@ -127,6 +127,8 @@ pub const UPDATE_PLAN_TOOL: &str = nessa_session_view::plan::PLAN_TOOL;
 
 pub const POST_MESSAGE_TOOL: &str = "post_message";
 
+pub const LIST_THREADS_TOOL: &str = "list_threads";
+
 pub(in crate::application::service) enum AnswerState {
     Waiting,
     Unconfirmed,
@@ -702,6 +704,18 @@ impl ConversationService {
         } else {
             None
         };
+        let project_chat = match (tool.as_str(), &target) {
+            (LIST_THREADS_TOOL, _) => Some(&source),
+            (
+                super::super::reading::transcript::READ | super::super::reading::transcript::SEARCH,
+                Some(target),
+            ) => Some(target),
+            _ => None,
+        };
+        let project_facts = match project_chat {
+            Some(chat) => Some(self.project_facts(chat).await?),
+            None => None,
+        };
         // The snapshot fixes provenance; current metadata fixes resource
         // authority. In particular, a fence may have landed during live()
         // or snapshot(). Read it last, directly before synchronous Cedar.
@@ -730,6 +744,9 @@ impl ConversationService {
             conversation: &conversation,
             is_helper: record.is_decision_helper(),
         };
+        let project_read = project_facts
+            .as_ref()
+            .map(|facts| self.decide_project_read(subject, facts));
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
             action: match tool.as_str() {
@@ -740,7 +757,8 @@ impl ConversationService {
                 | super::super::reading::transcript::WHOAMI
                 | super::super::reading::transcript::READ
                 | super::super::reading::transcript::SEARCH
-                | super::super::reading::transcript::ATTACHMENT => AccessAction::ReadTurns,
+                | super::super::reading::transcript::ATTACHMENT
+                | LIST_THREADS_TOOL => AccessAction::ReadTurns,
                 ASK_OWNER_TOOL => AccessAction::AskOwner,
                 super::super::PROJECT_RULES_TOOL => AccessAction::ProjectRulesRead,
                 super::super::DECISION_SCREEN_TOOL => AccessAction::DecisionScreen,
@@ -796,6 +814,16 @@ impl ConversationService {
                     refused => refused,
                 }
             }
+            (decision, _) => decision,
+        };
+        let decision = match (decision, project_read) {
+            (AccessDecision::Allow { mut policies }, Some(read)) => match read {
+                AccessDecision::Allow { policies: reading } => {
+                    policies.extend(reading);
+                    AccessDecision::Allow { policies }
+                }
+                refused => refused,
+            },
             (decision, _) => decision,
         };
         let fresh_start = (start.access.is_some() || start.elsewhere)
@@ -913,6 +941,7 @@ impl ConversationService {
                 OwnerRef::Person(person) => Some(person.clone()),
                 OwnerRef::Group(_) => None,
             },
+            owner_initiated,
         })
     }
 }

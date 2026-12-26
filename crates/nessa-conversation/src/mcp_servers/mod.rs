@@ -21,6 +21,8 @@ mod plan_tool;
 #[cfg(unix)]
 mod post_tool;
 #[cfg(unix)]
+mod project_tools;
+#[cfg(unix)]
 mod transcript_tools;
 
 #[cfg(all(test, unix))]
