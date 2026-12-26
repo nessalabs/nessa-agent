@@ -287,6 +287,10 @@
             "type": "Boolean",
             "required": false
           },
+          "personWords": {
+            "type": "Boolean",
+            "required": false
+          },
           "profile": {
             "type": "Record",
             "required": false,
@@ -1316,6 +1320,15 @@
         }
       },
       "conversation.read_project": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.message_project": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
           "resourceTypes": ["Conversation"],

@@ -1329,6 +1329,12 @@ impl ConversationService {
             {
                 return Err(MutationFailure::Target(ConversationError::Unavailable));
             }
+            if !source.owner_initiated() {
+                service
+                    .check_project_message(&source, &target)
+                    .await
+                    .map_err(MutationFailure::Target)?;
+            }
             let started = target.clone();
             let submitted = service
                 .submit_command_origin(

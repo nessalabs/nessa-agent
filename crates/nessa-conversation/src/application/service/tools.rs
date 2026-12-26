@@ -5,6 +5,7 @@ pub(super) mod browser_card;
 pub(super) mod browser_reads;
 pub(super) mod directory_tools;
 pub(super) mod linked_folders;
+pub(super) mod project_messages;
 pub(super) mod terminals;
 pub(super) mod workspace_windows;
 

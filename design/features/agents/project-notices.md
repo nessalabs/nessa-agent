@@ -19,8 +19,9 @@ another chat, a change of mind, or the same work asked for twice
   told.
 - A notice is told as a thread's report is: a turn from another chat, which
   links back to what the person wrote. So it is not the person's request or
-  approval, the lead can't start or message chats in it, and it stays out of
-  sight unless the lead posts ([posts](posts.md)).
+  approval, the lead can't start chats in it, and it stays out of sight unless
+  the lead posts ([posts](posts.md)). It can pass on what another chat needs
+  ([project messages](project-messages.md)).
 - The notice itself says what it is for. A lead's job is fixed when its chat is
   made, and a lead made before this can use a notice too.
 - The chat the person wrote to answers as always. It never waits for the lead,

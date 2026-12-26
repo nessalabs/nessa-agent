@@ -364,6 +364,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::DecisionScreen
             | AccessAction::HelperContextRead
             | AccessAction::ReadProject
+            | AccessAction::MessageProject
             | AccessAction::HelperNotesWrite => AccessSubject::AgentTurn {
                 organization: &org,
                 principal: &owner,
@@ -2675,30 +2676,39 @@ fn a_turn_closes_only_a_thread_its_own_thread_created() {
 }
 
 #[test]
-fn only_the_lead_reads_its_projects_chats() {
+fn only_the_lead_reads_and_messages_its_projects_chats() {
     let policy = policy();
     let (org, elsewhere) = (organization("org"), organization("elsewhere"));
     let (owner, someone) = (principal("owner"), principal("someone"));
     let live = conversation("org", "owner", false);
-    let ask = |chat: &Conversation, lead, organization, principal, owner_initiated, is_helper| {
-        policy.evaluate(&AccessAsk {
-            subject: AccessSubject::AgentTurn {
-                organization,
-                principal,
-                owner_initiated,
-                conversation: "lead",
-                is_helper,
-            },
-            action: AccessAction::ReadProject,
-            resource: AccessResource::in_project_of(chat, lead),
-            held: None,
-            request: RequestShape::default(),
-            target: None,
-        })
-    };
-    for owner_initiated in [true, false] {
+    let ask =
+        |action, chat: &Conversation, lead, organization, principal, owner_initiated, is_helper| {
+            policy.evaluate(&AccessAsk {
+                subject: AccessSubject::AgentTurn {
+                    organization,
+                    principal,
+                    owner_initiated,
+                    conversation: "lead",
+                    is_helper,
+                },
+                action,
+                resource: AccessResource::in_project_of(chat, lead),
+                held: None,
+                request: RequestShape::default(),
+                target: None,
+            })
+        };
+    let cases = [
+        (AccessAction::ReadProject, "owner.read_project"),
+        (AccessAction::MessageProject, "owner.message_project"),
+    ];
+    for (owner_initiated, (action, permit)) in [true, false]
+        .into_iter()
+        .flat_map(|initiated| cases.map(|case| (initiated, case)))
+    {
         assert_eq!(
             allowed_by(&ask(
+                action,
                 &live,
                 Some("lead"),
                 &org,
@@ -2706,7 +2716,7 @@ fn only_the_lead_reads_its_projects_chats() {
                 owner_initiated,
                 false
             )),
-            Some(&["owner.read_project".to_owned()][..])
+            Some(&[permit.to_owned()][..])
         );
         for (chat, lead, organization, principal, is_helper) in [
             (&live, Some("another"), &org, &owner, false),
@@ -2738,6 +2748,7 @@ fn only_the_lead_reads_its_projects_chats() {
             ),
         ] {
             assert!(!allowed(&ask(
+                action,
                 chat,
                 lead,
                 organization,
@@ -2747,13 +2758,41 @@ fn only_the_lead_reads_its_projects_chats() {
             )));
         }
     }
-    assert!(!allowed(&person(
-        &policy,
-        AccessAction::ReadProject,
-        &live,
-        "org",
-        "owner"
-    )));
+    let own_words = |lead, person_words| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization: &org,
+                principal: &owner,
+                owner_initiated: false,
+                conversation: "lead",
+                is_helper: false,
+            },
+            action: AccessAction::MessageProject,
+            resource: AccessResource::in_project_of(&live, lead),
+            held: None,
+            request: RequestShape {
+                person_words,
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
+    assert!(allowed(&own_words(Some("lead"), false)));
+    assert_eq!(
+        own_words(Some("lead"), true),
+        AccessDecision::Deny(AccessDenial::Forbidden {
+            policies: vec!["agent.message_project_own_words".to_owned()]
+        })
+    );
+    for lead in [Some("another"), None] {
+        assert_eq!(
+            own_words(lead, true),
+            AccessDecision::Deny(AccessDenial::NotPermitted)
+        );
+    }
+    for (action, _) in cases {
+        assert!(!allowed(&person(&policy, action, &live, "org", "owner")));
+    }
 }
 
 #[test]

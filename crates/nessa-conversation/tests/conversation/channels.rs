@@ -3985,6 +3985,9 @@ async fn spec_chatmove_002_a_restored_chat_fetches_its_history_before_it_leaves(
     assert_eq!(*fetches.0.lock().unwrap(), [chat.to_string()]);
     real.service.shutdown().await.unwrap();
 }
+#[cfg(unix)]
+#[path = "project_messages.rs"]
+mod project_messages;
 #[path = "project_notices.rs"]
 mod project_notices;
 

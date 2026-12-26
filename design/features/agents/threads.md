@@ -61,7 +61,9 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 
 - Only a turn the person started may use the thread tools; a turn a report
   starts cannot hand out more work (`owner.agent_tools`; SWARM rules cover the
-  multi-thread behaviour under faults).
+  multi-thread behaviour under faults). One exception: a project's lead may
+  message the project's other chats in it
+  ([project messages](project-messages.md)).
 
 ## Requirements
 

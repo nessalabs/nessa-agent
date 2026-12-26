@@ -927,6 +927,12 @@ fn context(
             ])?,
         ));
     }
+    if ask.request.person_words {
+        pairs.push((
+            "personWords".to_owned(),
+            RestrictedExpression::new_bool(true),
+        ));
+    }
     if let Some(settle) = ask.request.settle {
         let mut fields = vec![
             ("actor", string(settle.actor.as_str())),

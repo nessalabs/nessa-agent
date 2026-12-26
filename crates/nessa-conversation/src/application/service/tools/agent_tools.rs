@@ -3,6 +3,7 @@ use super::super::creating::owned_threads::CREATE_STEP;
 use super::super::reviewing::decision_helper::validate_project_id_opt;
 use super::super::sending::running::running_turn;
 use super::super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
+use super::project_messages::{messages_its_project, OWN_WORDS_ONLY, WAITS_FOR_PERSON};
 use crate::application::source_permits::SourcePermit;
 use crate::application::{
     is_app_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
@@ -62,6 +63,7 @@ pub const CREATE_THREAD_TOOL: &str = "create_thread";
 
 const START_THREAD_ABOVE: &str = "owner.start_thread_above";
 const START_THREAD_ELSEWHERE: &str = "thread.start_elsewhere";
+const MESSAGE_PROJECT_OWN_WORDS: &str = "agent.message_project_own_words";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ThreadStart {
@@ -69,19 +71,29 @@ pub struct ThreadStart {
     pub elsewhere: bool,
 }
 
-#[derive(Clone, Copy)]
-enum StartRefused {
-    Above,
-    Elsewhere,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::application::service) struct ToolAsks {
+    pub(super) start: ThreadStart,
+    pub(super) person_words: bool,
 }
 
-impl StartRefused {
+#[derive(Clone, Copy)]
+enum ToolRefused {
+    Above,
+    Elsewhere,
+    OwnWords,
+    WaitsForPerson,
+}
+
+impl ToolRefused {
     fn by(policies: &[String]) -> Option<Self> {
         let named = |name| policies.iter().any(|policy| policy == name);
         if named(START_THREAD_ABOVE) {
             Some(Self::Above)
         } else if named(START_THREAD_ELSEWHERE) {
             Some(Self::Elsewhere)
+        } else if named(MESSAGE_PROJECT_OWN_WORDS) {
+            Some(Self::OwnWords)
         } else {
             None
         }
@@ -91,12 +103,16 @@ impl StartRefused {
         match self {
             Self::Above => ACCESS_ABOVE_CALLER,
             Self::Elsewhere => PLACE_REFUSED,
+            Self::OwnWords => OWN_WORDS_ONLY,
+            Self::WaitsForPerson => WAITS_FOR_PERSON,
         }
     }
 
     fn error(self) -> ConversationError {
         match self {
             Self::Above => ConversationError::AccessAboveCaller,
+            Self::OwnWords => ConversationError::OwnWordsOnly,
+            Self::WaitsForPerson => ConversationError::WaitsForPerson,
             Self::Elsewhere => ConversationError::PlaceRefused(PlaceRefused(
                 "a thread on another machine needs access auto or full, since nobody can answer \
                  a review there, and an app's own chat can't start one"
@@ -129,6 +145,8 @@ pub const POST_MESSAGE_TOOL: &str = "post_message";
 
 pub const LIST_THREADS_TOOL: &str = "list_threads";
 
+pub const SEND_MESSAGE_TOOL: &str = "send_message";
+
 pub(in crate::application::service) enum AnswerState {
     Waiting,
     Unconfirmed,
@@ -137,7 +155,7 @@ pub(in crate::application::service) enum AnswerState {
 
 fn app_needs(tool: &str) -> Option<PluginRight> {
     match tool {
-        CREATE_THREAD_TOOL | "send_message" | "stop_thread" | CLOSE_THREAD_TOOL => {
+        CREATE_THREAD_TOOL | SEND_MESSAGE_TOOL | "stop_thread" | CLOSE_THREAD_TOOL => {
             Some(PluginRight::SessionsChange)
         }
         "subscribe" => Some(PluginRight::SessionsRead),
@@ -563,7 +581,31 @@ impl ConversationService {
             tool,
             target,
             request,
-            ThreadStart::default(),
+            ToolAsks::default(),
+            stop,
+        )
+        .await
+    }
+
+    pub async fn admit_agent_message(
+        &self,
+        source: ConversationId,
+        call: String,
+        target: ConversationId,
+        request: AgentToolRequest,
+        person_words: bool,
+        stop: watch::Receiver<bool>,
+    ) -> Result<AgentToolSource, ConversationError> {
+        self.admit_agent_tool_asking(
+            source,
+            call,
+            SEND_MESSAGE_TOOL.to_owned(),
+            Some(target),
+            request,
+            ToolAsks {
+                person_words,
+                ..ToolAsks::default()
+            },
             stop,
         )
         .await
@@ -584,7 +626,10 @@ impl ConversationService {
             CREATE_THREAD_TOOL.to_owned(),
             Some(target),
             request,
-            start,
+            ToolAsks {
+                start,
+                ..ToolAsks::default()
+            },
             stop,
         )
         .await
@@ -598,7 +643,7 @@ impl ConversationService {
         tool: String,
         target: Option<ConversationId>,
         request: AgentToolRequest,
-        start: ThreadStart,
+        asks: ToolAsks,
         stop: watch::Receiver<bool>,
     ) -> Result<AgentToolSource, ConversationError> {
         if *stop.borrow() {
@@ -621,7 +666,7 @@ impl ConversationService {
                     tool,
                     target,
                     request,
-                    start,
+                    asks,
                     stop,
                     _physical,
                     &_admission,
@@ -642,7 +687,10 @@ impl ConversationService {
         tool: String,
         target: Option<ConversationId>,
         request: AgentToolRequest,
-        start: ThreadStart,
+        ToolAsks {
+            start,
+            person_words,
+        }: ToolAsks,
         stop: watch::Receiver<bool>,
         _physical: crate::application::SourcePermit,
         _admission: &tokio::sync::RwLockReadGuard<'_, ()>,
@@ -704,7 +752,10 @@ impl ConversationService {
         } else {
             None
         };
+        let to_project = tool == SEND_MESSAGE_TOOL
+            && messages_its_project(&source, target.as_ref(), initiation.initiator());
         let project_chat = match (tool.as_str(), &target) {
+            (SEND_MESSAGE_TOOL, Some(target)) if to_project => Some(target),
             (LIST_THREADS_TOOL, _) => Some(&source),
             (
                 super::super::reading::transcript::READ | super::super::reading::transcript::SEARCH,
@@ -744,9 +795,13 @@ impl ConversationService {
             conversation: &conversation,
             is_helper: record.is_decision_helper(),
         };
-        let project_read = project_facts
-            .as_ref()
-            .map(|facts| self.decide_project_read(subject, facts));
+        let in_project = project_facts.as_ref().map(|facts| {
+            if to_project {
+                self.decide_project_message(subject, facts, person_words)
+            } else {
+                self.decide_project_read(subject, facts)
+            }
+        });
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
             action: match tool.as_str() {
@@ -759,6 +814,7 @@ impl ConversationService {
                 | super::super::reading::transcript::SEARCH
                 | super::super::reading::transcript::ATTACHMENT
                 | LIST_THREADS_TOOL => AccessAction::ReadTurns,
+                SEND_MESSAGE_TOOL if to_project => AccessAction::ReadTurns,
                 ASK_OWNER_TOOL => AccessAction::AskOwner,
                 super::super::PROJECT_RULES_TOOL => AccessAction::ProjectRulesRead,
                 super::super::DECISION_SCREEN_TOOL => AccessAction::DecisionScreen,
@@ -816,13 +872,19 @@ impl ConversationService {
             }
             (decision, _) => decision,
         };
-        let decision = match (decision, project_read) {
-            (AccessDecision::Allow { mut policies }, Some(read)) => match read {
-                AccessDecision::Allow { policies: reading } => {
-                    policies.extend(reading);
+        let mut refused_by = None;
+        let decision = match (decision, in_project) {
+            (AccessDecision::Allow { mut policies }, Some(in_project)) => match in_project {
+                AccessDecision::Allow { policies: also } => {
+                    policies.extend(also);
                     AccessDecision::Allow { policies }
                 }
-                refused => refused,
+                refused => {
+                    if let AccessDecision::Deny(AccessDenial::Forbidden { policies }) = &refused {
+                        refused_by = ToolRefused::by(policies);
+                    }
+                    refused
+                }
             },
             (decision, _) => decision,
         };
@@ -841,7 +903,6 @@ impl ConversationService {
             current: record.approval_mode().as_str(),
             elsewhere: start.elsewhere,
         });
-        let mut start_refused = None;
         let decision = match (decision, starting) {
             (AccessDecision::Allow { mut policies }, Some(thread_access)) => {
                 match self.inner.access_policy.evaluate(&AccessAsk {
@@ -865,7 +926,7 @@ impl ConversationService {
                     refused => {
                         if let AccessDecision::Deny(AccessDenial::Forbidden { policies }) = &refused
                         {
-                            start_refused = StartRefused::by(policies);
+                            refused_by = ToolRefused::by(policies);
                         }
                         refused
                     }
@@ -873,13 +934,25 @@ impl ConversationService {
             }
             (decision, _) => decision,
         };
+        if to_project
+            && matches!(decision, AccessDecision::Allow { .. })
+            && self
+                .waits_for_person(&source, &snapshot.invocations)
+                .await?
+        {
+            refused_by = Some(ToolRefused::WaitsForPerson);
+        }
         let (allowed, policies, reason) = match decision {
             AccessDecision::Allow { .. } if !share_holds => {
                 (false, Vec::new(), Some("share_ended".into()))
             }
-            AccessDecision::Allow { policies } => (true, policies, None),
+            AccessDecision::Allow { policies } => (
+                refused_by.is_none(),
+                policies,
+                refused_by.map(|refused| refused.reason().to_owned()),
+            ),
             AccessDecision::Deny(AccessDenial::Forbidden { policies }) => {
-                let reason = start_refused.map_or("forbidden", StartRefused::reason);
+                let reason = refused_by.map_or("forbidden", ToolRefused::reason);
                 (false, policies, Some(reason.into()))
             }
             AccessDecision::Deny(AccessDenial::NotPermitted) => {
@@ -914,7 +987,7 @@ impl ConversationService {
             })
             .await?;
         if !allowed {
-            return Err(start_refused.map_or(ConversationError::NotFound, StartRefused::error));
+            return Err(refused_by.map_or(ConversationError::NotFound, ToolRefused::error));
         }
         if *stop.borrow() {
             return Err(ConversationError::Unavailable);

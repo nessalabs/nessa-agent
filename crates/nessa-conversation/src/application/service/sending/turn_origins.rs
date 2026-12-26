@@ -178,7 +178,10 @@ pub enum ChainEnd {
     Unreadable,
 }
 
-pub(super) fn owner_wrote(initiator: &Initiator, origin: &TurnOrigin) -> bool {
+pub(in crate::application::service) fn owner_wrote(
+    initiator: &Initiator,
+    origin: &TurnOrigin,
+) -> bool {
     matches!(initiator, Initiator::Owner) && matches!(origin, TurnOrigin::Person { .. })
 }
 
