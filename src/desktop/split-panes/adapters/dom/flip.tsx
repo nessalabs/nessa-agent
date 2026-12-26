@@ -30,6 +30,9 @@ type Snapshot = {
 const durationOf = (root: HTMLElement, motion: Motion) =>
   durationToken(root, motion === "drawer" ? "--desktop-drawer" : "--desktop-flight")
 
+const slideDurationOf = (root: HTMLElement, motion: Motion) =>
+  durationToken(root, motion === "drawer" ? "--desktop-drawer" : "--desktop-slow")
+
 function measure(root: HTMLElement): Rects {
   const rects: Rects = { panes: new Map(), slides: new Map(), regions: new Map() }
   root.querySelectorAll<HTMLElement>("[data-flip][data-flip-id]").forEach((element) => {
@@ -272,12 +275,7 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
   if (slides.length === 0 && panes.length === 0 && entering.length === 0)
     return { flying, moving }
   const ease = motionToken(root, "--desktop-ease") ?? "linear"
-  // A drawer moves everything on its one duration; a layout change slides
-  // the columns on the slow one and flies the panes on the flight's.
-  const duration =
-    motion === "drawer"
-      ? durationOf(root, "drawer")
-      : durationToken(root, "--desktop-slow")
+  const duration = slideDurationOf(root, motion)
   const flight = durationOf(root, motion)
   // Every pane keeps the columns' curve, frame for frame.
   const curve = curveOf(ease)
@@ -326,7 +324,7 @@ function columnTransitions(root: HTMLElement, motion: Motion): CSSTransition[] {
     columns.add(slide)
     if (slide.parentElement) columns.add(slide.parentElement)
   })
-  const duration = durationOf(root, motion)
+  const duration = slideDurationOf(root, motion)
   return [...columns].flatMap((column) => {
     const transitions = (column.getAnimations?.() ?? []).filter(
       (animation): animation is CSSTransition => "transitionProperty" in animation,

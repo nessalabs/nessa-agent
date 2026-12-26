@@ -579,7 +579,10 @@ it.each(["same", "changed"])(
     const other = { animationName: "pulse", playbackRate: 1 }
     const style = globalThis.getComputedStyle
     globalThis.getComputedStyle = () =>
-      ({ getPropertyValue: () => "300ms" }) as unknown as CSSStyleDeclaration
+      ({
+        getPropertyValue: (name: string) =>
+          ({ "--desktop-drawer": "200ms", "--desktop-slow": "240ms" })[name] ?? "300ms",
+      }) as unknown as CSSStyleDeclaration
     function Page({ open }: { open: boolean }) {
       const scope = useRef<HTMLDivElement>(null)
       return (
@@ -608,7 +611,9 @@ it.each(["same", "changed"])(
       const moving = [...flights, slide]
       expect(flights).toHaveLength(shape === "same" ? 2 : 1)
       expect(moving.every((each) => each.playbackRate === 0)).toBe(true)
-      expect(updateTiming).toHaveBeenCalledWith({ duration: 300 })
+      expect(updateTiming).toHaveBeenCalledWith({
+        duration: shape === "same" ? 200 : 240,
+      })
       expect(setKeyframes.mock.calls).toEqual(
         shape === "same"
           ? [[[{ transform: "translateX(-248px)" }, { transform: "translateX(-248px)" }]]]

@@ -60,10 +60,8 @@ it.each([{ transitionProperty: "transform" }, { id: "desktop-dock" }])(
     expect(parked()).toBe(false)
     running = [away.animation]
     await act(async () => root.render(<Column away slides={() => running} />))
-    // The fold's own commit leaves it reachable and painted.
     expect(parked()).toBe(false)
     await act(async () => frames.runFrame())
-    // Still sliding: its content paints all the way out.
     expect(parked()).toBe(false)
     await act(async () => away.finish())
     expect(parked()).toBe(true)
