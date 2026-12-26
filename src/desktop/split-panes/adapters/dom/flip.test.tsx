@@ -561,6 +561,7 @@ describe("a region", () => {
   }
 
   it("lands at once when it changes before its first frame, with no place to leave", async () => {
+    const slide = { transitionProperty: "transform", finish: vi.fn() }
     function Page() {
       const scope = useRef<HTMLDivElement>(null)
       const [open, setOpen] = useState(true)
@@ -568,6 +569,12 @@ describe("a region", () => {
       return (
         <FlipScope shape="one" columns={String(open)} root={scope}>
           <div ref={scope}>
+            <aside
+              ref={(aside) => {
+                if (aside) aside.getAnimations = () => [slide as unknown as Animation]
+              }}
+              data-flip="slide"
+            />
             <div data-flip="region" data-flip-id="page" data-left={open ? 240 : 0} />
           </div>
         </FlipScope>
@@ -576,6 +583,7 @@ describe("a region", () => {
     const root = createRoot(host)
     await act(async () => root.render(<Page />))
     expect(played.size).toBe(0)
+    expect(slide.finish).toHaveBeenCalledOnce()
     await act(async () => root.unmount())
   })
 

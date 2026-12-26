@@ -464,6 +464,8 @@ export class FlipScope extends Component<{
     previousMoving.forEach((pane) => pane.removeAttribute(marks.flying))
     if (!from) {
       reflectMark(root, marks.flipping, false)
+      if (!this.shown)
+        columnTransitions(root, "drawer").forEach((transition) => transition.finish())
       return
     }
     // Measure the new layout with content visible; the flight changes transforms only.

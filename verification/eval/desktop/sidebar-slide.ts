@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type { Locator, Page } from "playwright"
-import { type CheckContext } from "../src/index.ts"
+import { type CheckContext, waitFor } from "../src/index.ts"
 import { motionSettled } from "./pages/motion.ts"
 import { makeChannel } from "./stores.ts"
 
@@ -197,6 +197,40 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
   )
 }
 
+interface OpeningWindow extends Window {
+  sidebarWhileOpening?: { right: number; moving: boolean }[]
+}
+
+async function opensFolded(page: Page, abort: AbortSignal) {
+  await page.addInitScript(() => {
+    const frames: { right: number; moving: boolean }[] = []
+    ;(window as OpeningWindow).sidebarWhileOpening = frames
+    const look = () => {
+      const sidebar = document.querySelector("#workspace-sidebar")
+      if (sidebar)
+        frames.push({
+          right: sidebar.getBoundingClientRect().right,
+          moving: document.documentElement.hasAttribute("data-split-flipping"),
+        })
+      if (frames.length < 90) requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  const frames = await waitFor(
+    () => page.evaluate(() => (window as OpeningWindow).sidebarWhileOpening ?? []),
+    ({ length }) => length >= 90,
+    abort,
+    "a narrow window to open",
+  )
+  assert.deepEqual(
+    frames.filter(({ right, moving }) => right > 0 || moving),
+    [],
+    "a narrow window opens with its sidebar folded and still",
+  )
+}
+
 export async function slidesAsOne(page: Page, project: Locator, abort: AbortSignal) {
   await page.setViewportSize({ width: 1440, height: 900 })
   const show = async (layout: keyof typeof SURFACES) => {
@@ -243,6 +277,7 @@ export async function slidesAsOne(page: Page, project: Locator, abort: AbortSign
   await page.setViewportSize({ width: 1440, height: 900 })
   await show("sidebar")
   await everyWay("the sidebar layout", "sidebar")
+  await opensFolded(page, abort)
 }
 
 export async function sidebarAndPageSlideAsOne(
