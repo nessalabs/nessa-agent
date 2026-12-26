@@ -7,12 +7,26 @@ import {
   DropdownMenuTrigger,
   MenuItem,
   MenuSeparator,
+  MenuShortcut,
   useAfterMenuCloses,
 } from "../ui/menu"
+import { chordLabel } from "../model/keyboard"
+import { isMac } from "../adapters/platform"
+import { useClipboardWrite } from "../../conversation"
+import { useRaiseFailure, useResolveFailure } from "../toasts"
+import { BookmarksSubmenu } from "./bookmark-menu"
+import { bookmarkChord, useBookmarks } from "./bookmarks"
+import { bookmarkFor, canBookmark } from "./model/bookmarks"
+import { validHttpUrl } from "./browser-address"
 import { useBrowserOverlay } from "./overlay-hold"
 import { pageZoom, zoomLabel } from "./page-zoom"
 
 export type BrowserMenuActions = {
+  url: string
+  bookmarkUrl: string
+  title: string | null
+  onBookmark: () => void
+  onOpenUrl: (url: string) => void
   zoom: number
   onZoom: (factor: number) => void
   onPrint: () => void
@@ -34,7 +48,26 @@ export function BrowserMenu(actions: BrowserMenuActions) {
   const [open, setOpen] = useState(false)
   const menu = useAfterMenuCloses()
   useBrowserOverlay(open)
-  const { zoom, ready } = actions
+  const { zoom, ready, url, title } = actions
+  const saved = bookmarkFor(useBookmarks(), actions.bookmarkUrl) !== null
+  const write = useClipboardWrite()
+  const raise = useRaiseFailure()
+  const resolve = useResolveFailure()
+  const linked = validHttpUrl(url) !== null
+  const send = async (
+    key: string,
+    title: string,
+    work: () => Promise<void> | undefined,
+  ) => {
+    try {
+      await work()
+      resolve(key)
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") return
+      raise({ key, title, body: "Try again in a moment." })
+    }
+  }
+  const shares = typeof navigator !== "undefined" && "share" in navigator
   return (
     <DropdownMenu
       open={open}
@@ -65,6 +98,36 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         <MenuItem disabled={!actions.canGoForward} onSelect={actions.onForward}>
           Forward
         </MenuItem>
+        <MenuSeparator />
+        <MenuItem
+          disabled={!canBookmark(actions.bookmarkUrl)}
+          onSelect={menu.choose(actions.onBookmark)}
+        >
+          {saved ? "Edit bookmark…" : "Bookmark this page"}
+          <MenuShortcut>{chordLabel(bookmarkChord, isMac)}</MenuShortcut>
+        </MenuItem>
+        {write ? (
+          <MenuItem
+            disabled={!linked}
+            onSelect={() =>
+              void send("browser:copy-link", "Couldn’t copy the link", () => write(url))
+            }
+          >
+            Copy link
+          </MenuItem>
+        ) : null}
+        {shares ? (
+          <MenuItem
+            disabled={!linked}
+            onSelect={() =>
+              void send("browser:share-link", "Couldn’t share the link", () =>
+                navigator.share({ url, ...(title ? { title } : {}) }),
+              )
+            }
+          >
+            Share…
+          </MenuItem>
+        ) : null}
         <MenuSeparator />
         <div className="workspace-browser-menu-zoom" role="group" aria-label="Zoom">
           <span>Zoom</span>
@@ -102,6 +165,7 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         <MenuItem onSelect={menu.choose(actions.onPrivate)}>
           {actions.private ? "Leave private browsing" : "Private browsing"}
         </MenuItem>
+        <BookmarksSubmenu onOpen={actions.onOpenUrl} />
         {actions.onHistory ? (
           <MenuItem onSelect={menu.choose(actions.onHistory)}>History</MenuItem>
         ) : null}
