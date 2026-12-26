@@ -2245,7 +2245,7 @@ export interface MenuShortcut {
 }
 
 /**
- * Bridges native macOS app-menu shortcuts (`⌘T`, `⌘L`, `⌘W`, `⇧⌘B`) into this
+ * Bridges native macOS app-menu shortcuts (`⌘T`, `⌘L`, `⌘W`) into this
  * window's existing `keydown` handlers so there is one shortcut owner even
  * when an embedded browser's native child webview held keyboard focus.
  */

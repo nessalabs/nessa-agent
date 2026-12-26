@@ -3581,6 +3581,7 @@ export const screens = [
   },
   {
     name: "project-tab-panes-menu",
+    scope: ".project-tab-panes",
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1440, height: 900 },
