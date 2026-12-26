@@ -56,7 +56,8 @@ pub(super) fn project(params: &ProjectsCreateParams) -> Option<ChannelRequest> {
 }
 
 fn chat(id: Option<&str>) -> Option<Option<ConversationId>> {
-    id.map(|id| ConversationId::new(id).ok()).map_or(Some(None), |id| id.map(Some))
+    id.map(|id| ConversationId::new(id).ok())
+        .map_or(Some(None), |id| id.map(Some))
 }
 
 pub(super) fn twin(home: &WireTwin) -> Option<ChannelTwin> {
