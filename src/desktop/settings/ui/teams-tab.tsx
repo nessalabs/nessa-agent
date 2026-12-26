@@ -37,6 +37,7 @@ import { DesktopIcon } from "../../ui/icons"
 import { CostLimitSection, useLimitEditor, type LimitScope } from "../../usage"
 import { LimitsContext, TeamsContext } from "./teams-context"
 import type { TeamsGateway } from "../adapters/teams-gateway"
+import { scopeName } from "../model/scope-name"
 
 const keyRefusalCode = (error: unknown): string | undefined =>
   modelAccountRefusal(error) ??
@@ -197,12 +198,17 @@ function Teams({
   const limits = useContext(LimitsContext)
   const limitNameOf = useCallback(
     (scope: LimitScope): string => {
-      if (scope.kind === "organization") return tree?.root.name ?? ""
-      if (scope.kind === "team") return tree?.byId.get(scope.id)?.name ?? scope.id
-      const listed = [people, everyone].flatMap((read) =>
-        read.kind === "read" ? read.value : [],
+      const here =
+        scope.kind === "person" && people.kind === "read"
+          ? people.value.find((each) => each.principalId === scope.id)
+          : undefined
+      return (
+        here?.name ??
+        scopeName(scope, {
+          tree,
+          people: everyone.kind === "read" ? everyone.value : undefined,
+        })
       )
-      return listed.find((each) => each.principalId === scope.id)?.name ?? scope.id
     },
     [tree, people, everyone],
   )

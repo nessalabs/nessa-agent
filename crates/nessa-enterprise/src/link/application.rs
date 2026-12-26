@@ -575,16 +575,11 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
                 .email
                 .as_ref()
                 .and_then(|email| VerifiedEmail::parse(email.as_str()).ok());
-            let display_name = identity
+            let given_name = identity
                 .profile
                 .display_name
                 .as_deref()
-                .and_then(|name| nessa_auth::domain::PersonName::new(name).ok())
-                .or_else(|| nessa_auth::domain::PersonName::new(identity.subject.as_str()).ok())
-                .unwrap_or_else(|| {
-                    nessa_auth::domain::PersonName::new(super::publication::UNNAMED_MEMBER)
-                        .expect("static fallback name is valid")
-                });
+                .and_then(|name| nessa_auth::domain::PersonName::new(name).ok());
             let organization = self.link.organization();
             let held = self.link.cache().held();
             let bound = held.as_ref().and_then(|view| {
@@ -596,7 +591,9 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
                     let email_changed = email
                         .as_ref()
                         .is_some_and(|next| person.email() != Some(next));
-                    let name_changed = person.display_name() != &display_name
+                    let name_changed = given_name
+                        .as_ref()
+                        .is_some_and(|given| person.display_name() != given)
                         && (email.is_some() || person.email().is_none());
                     email_changed || name_changed
                 } else {
@@ -604,6 +601,7 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
                 };
                 Some((person.id().clone(), needs_profile_sync))
             });
+            let display_name = given_name.unwrap_or_else(nessa_auth::domain::PersonName::unnamed);
             if let Some((person_id, false)) = bound.as_ref() {
                 match self.link.refresh().await {
                     Refreshed::Applied
@@ -782,8 +780,11 @@ impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames
                                 })
                             })
                         });
-                    if let Some(person) = person {
-                        found.insert(principal.clone(), person.display_name().clone());
+                    let name = person
+                        .map(|person| person.display_name())
+                        .filter(|name| **name != nessa_auth::domain::PersonName::unnamed());
+                    if let Some(name) = name {
+                        found.insert(principal.clone(), name.clone());
                     } else {
                         missing.push(principal.clone());
                     }
@@ -1888,22 +1889,18 @@ fn bounded_text(text: &str, max_bytes: usize) -> String {
 }
 
 fn display_name(settings: &OfOneSettings<'_>) -> String {
-    [
-        settings.organization_name,
-        Some(settings.organization.as_str()),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|name| {
-        name.chars()
-            .filter(|character| !character.is_control())
-            .take(MAX_NAME_CHARS)
-            .collect::<String>()
-            .trim()
-            .to_owned()
-    })
-    .find(|name| OrgName::new(name.clone()).is_ok())
-    .unwrap_or_else(|| OF_ONE_FALLBACK_NAME.to_owned())
+    settings
+        .organization_name
+        .map(|name| {
+            name.chars()
+                .filter(|character| !character.is_control())
+                .take(MAX_NAME_CHARS)
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        })
+        .filter(|name| OrgName::new(name.clone()).is_ok())
+        .unwrap_or_else(|| OF_ONE_FALLBACK_NAME.to_owned())
 }
 
 pub fn of_one_start(settings: &OfOneSettings<'_>) -> Result<EnterpriseOfOne, DomainError> {

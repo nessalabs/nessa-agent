@@ -1907,6 +1907,97 @@ async fn spec_entid_005_first_sign_in_binds_and_second_org_same_person() {
 }
 
 #[tokio::test]
+async fn spec_entid_012_a_sign_in_without_a_name_is_never_named_by_its_id() {
+    use super::application::EnterpriseLinkSignIn;
+    use nessa_auth::application::identity_verifier::{
+        EnterpriseSignIn, EnterpriseSignInOutcome, ExternalIdentity, ExternalProfile, ExternalRole,
+    };
+
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    let link = Arc::new(setup.link);
+    assert_eq!(link.refresh().await, super::application::Refreshed::Applied);
+    let sign_in = EnterpriseLinkSignIn::new(link.clone());
+    let presented = |name: Option<&str>, email: &str| ExternalIdentity {
+        issuer: ISSUER.to_owned(),
+        subject: "user_2xK9".to_owned(),
+        organization: "o1".to_owned(),
+        role: ExternalRole::Member,
+        issued_at: 100,
+        expires_at: 1_000,
+        profile: ExternalProfile {
+            display_name: name.map(str::to_owned),
+            email: Some(email.to_owned()),
+        },
+    };
+    for (name, email, shown) in [
+        (None, "dana@acme.example", "Unnamed person"),
+        (Some("Dana"), "dana@acme.example", "Dana"),
+        (None, "dana.new@acme.example", "Dana"),
+    ] {
+        let person = match sign_in
+            .sign_in(&presented(name, email), "nessa")
+            .await
+            .unwrap()
+        {
+            EnterpriseSignInOutcome::Admitted(person) => person,
+            other => panic!("expected Admitted, got {other:?}"),
+        };
+        assert_eq!(person.display_name.as_str(), shown);
+    }
+}
+
+#[tokio::test]
+async fn spec_entid_012_a_listing_without_a_name_keeps_the_held_one() {
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    let feed = IdentitySource {
+        membership: MembershipSource::Feed,
+        ..identity()
+    };
+    committed(
+        setup
+            .authority
+            .apply_current(
+                &enterprise("ent-e"),
+                &founder(),
+                &Change::SetIdentity { identity: feed },
+            )
+            .await,
+    );
+    for (listed, given, shown) in [
+        (true, PersonName::unnamed(), "Unnamed person"),
+        (true, PersonName::new("Carol").unwrap(), "Carol"),
+        (false, PersonName::unnamed(), "Carol"),
+    ] {
+        let fact = Change::SyncPerson {
+            binding: binding("carol-sub"),
+            listed,
+            provider_role: None,
+            email: None,
+            display_name: given,
+            cursor: None,
+            minted: PersonId::from_random([9; 17]),
+        };
+        committed(
+            setup
+                .authority
+                .apply_current(&enterprise("ent-e"), &Actor::Authority, &fact)
+                .await,
+        );
+        let record = setup
+            .store
+            .read(&enterprise("ent-e"))
+            .await
+            .unwrap()
+            .unwrap();
+        let carol = record
+            .people()
+            .find(|person| person.bindings().any(|each| each == &binding("carol-sub")))
+            .unwrap();
+        assert_eq!(carol.display_name().as_str(), shown);
+    }
+}
+
+#[tokio::test]
 async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted_or_suspended_person(
 ) {
     use super::application::EnterpriseLinkSignIn;

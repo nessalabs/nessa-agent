@@ -522,17 +522,7 @@ impl HostedSignIn {
                                     .display_name
                                     .as_deref()
                                     .and_then(|name| nessa_auth::domain::PersonName::new(name).ok())
-                                    .or_else(|| {
-                                        existing.as_ref().map(|person| person.display_name().clone())
-                                    })
-                                    .or_else(|| {
-                                        nessa_auth::domain::PersonName::new(fact.subject.as_str())
-                                            .ok()
-                                    })
-                                    .unwrap_or_else(|| {
-                                        nessa_auth::domain::PersonName::new("Member")
-                                            .expect("static fallback name is valid")
-                                    });
+                                    .unwrap_or_else(nessa_auth::domain::PersonName::unnamed);
                                 let next_cursor = EnterpriseCursor::new(fact.cursor.as_str()).ok();
                                 match sync
                                     .sync_person(
@@ -633,21 +623,7 @@ impl HostedSignIn {
                                             .and_then(|name| {
                                                 nessa_auth::domain::PersonName::new(name).ok()
                                             })
-                                            .or_else(|| {
-                                                existing
-                                                    .as_ref()
-                                                    .map(|person| person.display_name().clone())
-                                            })
-                                            .or_else(|| {
-                                                nessa_auth::domain::PersonName::new(
-                                                    member.subject.as_str(),
-                                                )
-                                                .ok()
-                                            })
-                                            .unwrap_or_else(|| {
-                                                nessa_auth::domain::PersonName::new("Member")
-                                                    .expect("static fallback name is valid")
-                                            });
+                                            .unwrap_or_else(nessa_auth::domain::PersonName::unnamed);
                                         listed.push(DirectoryResyncPerson {
                                             binding: Binding {
                                                 issuer,

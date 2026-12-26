@@ -23,6 +23,10 @@ impl PersonName {
         Ok(Self(value.into_boxed_str()))
     }
 
+    pub fn unnamed() -> Self {
+        Self("Unnamed person".into())
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -39,5 +43,7 @@ mod tests {
         for bad in ["", " Ada", "Ada ", "A\nda", &"x".repeat(65)] {
             assert!(PersonName::new(bad).is_err(), "{bad:?}");
         }
+        let unnamed = PersonName::unnamed();
+        assert_eq!(PersonName::new(unnamed.as_str()), Ok(unnamed));
     }
 }
