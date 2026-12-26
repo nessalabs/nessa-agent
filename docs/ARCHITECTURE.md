@@ -1078,6 +1078,17 @@ and session deadlines. Use the
 [local SDK/CLI guide](guides/local-auth.md) for gateway access and the
 [adversarial review](reviews/local-auth-gateway.md) for validation and limits.
 
+## Secrets an agent uses by name
+
+A key in a message is sent as its name. The window finds it (`src/desktop/secrets`),
+the gateway keeps it under that name (`named_secrets` in `nessa-gateway-machines`,
+in memory or in the vault) and remembers which chats it was given to. The gateway's
+`nessa-secrets` built-in offers `list_secrets`, which tells names only, and
+`run_with_secrets`, which runs one command in the chat's folder with the key in its
+environment and hides the key in what comes back. Cedar decides each use, and each
+use is recorded before it happens. The rules are
+[named secrets](../design/features/gateway/named-secrets.md).
+
 ## Agent thread tools
 
 The gateway's `nessa-agents` built-in offers source-bound `create_thread`,
@@ -1086,7 +1097,9 @@ relay. Conversation application admission derives the actor from the live source
 turn, Cedar decides owner delegation, and target commands retain their existing
 durable receipts and permission handling. Observation polls an independent
 committed reader and never opens an Agent. The ownership and ordering table is
-[agent thread tools](design/agent-thread-tools.md). `ask_owner` asks the
+[agent thread tools](design/agent-thread-tools.md). `list_threads` shows the
+chat that leads a project that project's other chats, and lets it read them.
+`ask_owner` asks the
 person one decision (a short question, two to four choices with what each
 does, a recommendation and why): it is kept on the conversation's summary
 until the owner's next message there, whose summary write takes it down, and

@@ -34,6 +34,7 @@ import { useAway, useOwnerName, useViewer } from "./use-viewer"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { Home } from "../../../ui/home"
 import { Transcript } from "../transcript/transcript"
+import { useSecretStep } from "../../../secrets"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerAccess } from "./composer-access"
 import { useComposerImages } from "./composer-images"
@@ -133,12 +134,18 @@ export const PaneHome = memo(function PaneHome({
   const quotes = useComposerQuotes(sessionId)
   const sendHeld = useSendWaits(sessionId)
   const unsendable = useUnsendable(draft, quotes.quotes)
-  const sendHome = () =>
-    onSend(sessionId, {
-      draft,
-      imageIds: images.images.map((image) => image.id),
-      quoteIds: quotes.quotes.map((quote) => quote.id),
-    })
+  const secrets = useSecretStep({
+    sessionId,
+    draft,
+    onSend: sendHeld
+      ? undefined
+      : (going) =>
+          onSend(sessionId, {
+            draft: going,
+            imageIds: images.images.map((image) => image.id),
+            quoteIds: quotes.quotes.map((quote) => quote.id),
+          }),
+  })
   const profile = useComposerProfile(sessionId)
 
   return (
@@ -147,8 +154,8 @@ export const PaneHome = memo(function PaneHome({
       model={model}
       models={models}
       profile={profile}
-      onSend={sendHeld ? undefined : sendHome}
-      unsendable={unsendable}
+      onSend={secrets.onSend}
+      unsendable={secrets.note ?? unsendable}
       onModelChange={changeModel}
       access={access}
       images={images}
@@ -158,7 +165,12 @@ export const PaneHome = memo(function PaneHome({
       // Talk starts the chat by voice: the call's first send starts it, and
       // the call goes on in the conversation that then takes this home's place.
       voice={voice}
-      voiceDock={<ConversationVoice sessionId={sessionId} />}
+      voiceDock={
+        <>
+          <ConversationVoice sessionId={sessionId} />
+          {secrets.panel}
+        </>
+      }
       // Docked as a conversation's composer is, where the pane is small (`conversation.css`).
       composerClassName="workspace-dock"
     />
@@ -276,16 +288,23 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy, models)
   const sendHeld = useSendWaits(sessionId)
   const unsendable = useUnsendable(draft, quotes.quotes)
-  const sendDraft = () =>
-    send({
-      draft,
-      imageIds: images.images.map((image) => image.id),
-      quoteIds: quotes.quotes.map((quote) => quote.id),
-    })
+  const secrets = useSecretStep({
+    sessionId,
+    draft,
+    onSend: sendHeld
+      ? undefined
+      : (going) =>
+          send({
+            draft: going,
+            imageIds: images.images.map((image) => image.id),
+            quoteIds: quotes.quotes.map((quote) => quote.id),
+          }),
+  })
   const profile = useComposerProfile(sessionId)
   return (
     <>
       <WorkspaceSendRecovery sessionId={sessionId} />
+      {secrets.panel}
       <Composer
         text={draft?.text ?? ""}
         onTextChange={onTextChange}
@@ -295,8 +314,8 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         onModelChange={changeModel}
         modelDisabled={modelRequest}
         modelNote={modelNote}
-        onSend={sendHeld ? undefined : sendDraft}
-        unsendable={unsendable}
+        onSend={secrets.onSend}
+        unsendable={secrets.note ?? unsendable}
         profile={profile}
         onStop={stop}
         voice={voice}

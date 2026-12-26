@@ -248,6 +248,8 @@ export {
   ComputeMachineState,
   type ComputeAccount,
   type AwayKeys,
+  type Secret,
+  type Secrets,
   type ComputeAccounts,
   type ComputeAddress,
   type ComputeAddresses,

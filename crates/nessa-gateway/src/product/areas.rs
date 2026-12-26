@@ -424,6 +424,10 @@ answered_by_areas! {
     VaultConfirmRecoveryCode
     VaultUnlockWithRecoveryCode
     VaultLock
+    SecretsList
+    SecretsSet
+    SecretsLend
+    SecretsDelete
     BudgetsList
     BudgetsSet
     BudgetsDelete

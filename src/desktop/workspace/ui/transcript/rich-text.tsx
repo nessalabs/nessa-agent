@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useMessageStreamText } from "@nessa-ui/react/message"
 import type { ReplyFence } from "@nessa-ui/react/reply-markdown"
@@ -6,6 +6,12 @@ import { AgentMarkdown } from "../../../../conversation"
 import { chatIdsIn } from "../../model/chat-id"
 import { inlineRuns } from "../../model/transcript"
 import { runnableFence, runRequestBase } from "../../model/run-block"
+import {
+  useKeyNames,
+  withNamesOutOfMaths,
+  WithKeys,
+  WithKnownKeys,
+} from "../../../secrets"
 import { ChatPill, useKnownChat } from "./chat-pill"
 import { RunBlock } from "./run-block"
 import { useTerminalSource } from "../terminals/terminal-source"
@@ -19,7 +25,13 @@ function ProseCode({ children, ...rest }: React.ComponentProps<"code">) {
   const text = typeof children === "string" ? children.trim() : ""
   const known = useKnownChat(text)
   if (known) return <ChatPill sessionId={text} />
+  if (/^\$\{?[A-Z][A-Z0-9_]*\}?$/.test(text)) return <CodeKey rest={rest} text={text} />
   return <code {...rest}>{children}</code>
+}
+
+function CodeKey({ text, rest }: { text: string; rest: React.ComponentProps<"code"> }) {
+  const known = useKeyNames().has(text.replace(/[${}]/g, ""))
+  return known ? <WithKnownKeys text={text} /> : <code {...rest}>{text}</code>
 }
 
 /** A chat id written as plain text: that chat's pill when the window has it, else the id. */
@@ -34,7 +46,7 @@ const proseComponents = { code: ProseCode }
  * over text inside code or a link — set apart as `ProseChatId`, which draws
  * that chat's pill when the window has it, and the same text when not.
  */
-function chatIds(text: string): React.ReactNode {
+function chatIds(text: string): React.ReactNode[] {
   const out: React.ReactNode[] = []
   let at = 0
   for (const match of text.matchAll(chatIdsIn)) {
@@ -43,9 +55,19 @@ function chatIds(text: string): React.ReactNode {
     out.push(<ProseChatId key={index} id={match[0]} />)
     at = index + match[0].length
   }
-  if (out.length === 0) return text
   if (at < text.length) out.push(text.slice(at))
   return out
+}
+
+function prose(text: string): React.ReactNode {
+  const parts = chatIds(text).map((part, index) =>
+    typeof part === "string" && part.includes("$") ? (
+      <WithKnownKeys key={`keys-${index}`} text={part} />
+    ) : (
+      part
+    ),
+  )
+  return parts.length === 1 && typeof parts[0] === "string" ? parts[0] : parts
 }
 
 /**
@@ -53,7 +75,15 @@ function chatIds(text: string): React.ReactNode {
  * item of a sample list — with its `code` and **strong** runs drawn as such.
  * Not for what an agent wrote: that is Markdown (`AgentProse`).
  */
-export function RichText({ text }: { text: string }) {
+const noKeys: ReadonlySet<string> = new Set()
+
+export function RichText({
+  text,
+  keys = noKeys,
+}: {
+  text: string
+  keys?: ReadonlySet<string>
+}) {
   return (
     <>
       {inlineRuns(text).map((run, index) =>
@@ -62,7 +92,7 @@ export function RichText({ text }: { text: string }) {
         ) : run.kind === "strong" ? (
           <strong key={index}>{run.text}</strong>
         ) : (
-          <Fragment key={index}>{run.text}</Fragment>
+          <WithKeys key={index} text={run.text} names={keys} />
         ),
       )}
     </>
@@ -122,6 +152,7 @@ export function AgentProse({
     !reducedMotion() &&
     (streaming || (streamed.current && paced.staticLength < text.length))
   const source = useTerminalSource()
+  const keys = useKeyNames()
   const conversationId = runs?.conversationId
   const messageId = runs?.messageId
   const part = runs?.part
@@ -144,10 +175,10 @@ export function AgentProse({
       className="workspace-prose text-inherit text-[length:inherit] leading-[inherit] tracking-[inherit]"
       streaming={revealing}
       components={proseComponents}
-      renderText={chatIds}
+      renderText={prose}
       renderFence={source && runs ? renderFence : undefined}
     >
-      {revealing ? paced.text : text}
+      {withNamesOutOfMaths(revealing ? paced.text : text, keys)}
     </AgentMarkdown>
   )
 }

@@ -401,6 +401,10 @@ export const productGroups = {
     hangUpGuest: "guests.hangUp",
   },
   account: {
+    listSecrets: "secrets.list",
+    setSecret: "secrets.set",
+    lendSecret: "secrets.lend",
+    deleteSecret: "secrets.delete",
     getVaultStatus: "vault.getStatus",
     createVault: "vault.create",
     unlockVault: "vault.unlock",

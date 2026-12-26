@@ -632,6 +632,8 @@ export type ProductShapeName =
   | "ReplyStyles"
   | "ReviewsReadResult"
   | "RuleChanged"
+  | "Secret"
+  | "Secrets"
   | "Sequence"
   | "SequenceActor"
   | "SequenceStep"
@@ -1110,6 +1112,10 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "sessions.setAgent": ["SessionsSetAgentResult"],
   "sessions.startFresh": ["SessionMutationResult"],
   "sessions.fork": ["SessionCreateResult"],
+  "secrets.list": ["Secrets"],
+  "secrets.set": ["Secrets"],
+  "secrets.lend": ["Secrets"],
+  "secrets.delete": ["Secrets"],
   "vault.getStatus": ["VaultStatus"],
   "vault.create": ["VaultStatus"],
   "vault.unlock": ["VaultStatus"],
@@ -2604,6 +2610,10 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"offset":{"type":["integer"],"minimum":0},"totalBytes":{"type":["integer"],"minimum":0,"maximum":268435456},"data":{"type":["string"],"maxLength":43692}},"required":["offset","totalBytes","data"]}',
   RuleChanged:
     '{"type":["object"],"additionalProperties":false,"properties":{"projectId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"ruleId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["projectId","revision"]}',
+  Secret:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Z][A-Z0-9_]*$"},"service":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"lastFour":{"type":["string"],"minLength":4,"maxLength":4},"keptIn":{"type":["string"],"enum":["memory","vault"]},"endsAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["name","lastFour","keptIn"]}',
+  Secrets:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":128,"items":{"$ref":"Secret"}},"vaultLocked":{"type":["boolean"]}},"required":["items","vaultLocked"]}',
   Sequence:
     '{"type":["object"],"additionalProperties":false,"properties":{"actors":{"type":["array"],"items":{"$ref":"SequenceActor"},"maxItems":8,"minItems":1},"steps":{"type":["array"],"items":{"$ref":"SequenceStep"},"maxItems":14,"minItems":1}},"required":["actors","steps"]}',
   SequenceActor:

@@ -226,6 +226,7 @@ fn chat_resource(owner: &Owner, deleted: bool) -> AccessResource<'_> {
         app_namespace: &AppNamespace::DEFAULT,
         deleted,
         created_by: None,
+        project_lead: None,
         asked_of: None,
         agent: None,
         made_for: None,

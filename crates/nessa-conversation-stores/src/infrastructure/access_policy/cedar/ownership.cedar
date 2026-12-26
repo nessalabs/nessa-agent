@@ -513,6 +513,22 @@ when {
     !resource.deleted
 };
 
+@id("owner.read_project")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.read_project",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    resource has projectLead &&
+    resource.projectLead == principal.conversation &&
+    resource has decisionHelper &&
+    !resource.decisionHelper &&
+    !resource.deleted
+};
+
 // Any turn of the owner's agents may ask the owner a question (`ask_owner`),
 // one another agent started included: a coordinator woken by a thread's
 // report is who most needs to. It only asks; the owner's own next message is

@@ -7987,6 +7987,67 @@ export interface VaultRecoveryCodeParams {
   /** Transient secret input, never logged or saved. */
   code: string
 }
+/** One key a person gave Nessa a name for. The key itself is never returned. */
+export interface Secret {
+  /** The name it is used by. */
+  name: string
+  /** Whose key it is, to show, such as OpenAI. */
+  service?: string
+  /** The last four letters of the key, to tell it from another one. */
+  lastFour: string
+  /** memory: until the gateway stops, or a day. vault: until it is deleted. */
+  keptIn: "memory" | "vault"
+  /** When a key kept in memory is forgotten, in Unix milliseconds. Left out for one in the vault. */
+  endsAtMs?: number
+}
+/** The calling person's named keys (secrets.list, secrets.set, secrets.lend, secrets.delete). */
+export interface Secrets {
+  /** Each key, those in memory first. */
+  items: Secret[]
+  /** The vault is locked or not set up, so the keys in it are missing here. */
+  vaultLocked: boolean
+}
+/** Keep a key under a name and give it to one session (secrets.set). The same name with the same key again only gives it to the session, or moves it to the vault. The same name with another key is refused. */
+export interface SecretSetParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The name to use it by. */
+  name: string
+  /** The key. It is kept as asked, and never returned, recorded or logged. */
+  value: string
+  /** The session that may use it. */
+  sessionId: string
+  /** memory: until the gateway stops, or a day. vault: until it is deleted. */
+  keptIn: "memory" | "vault"
+  /** Whose key it is, to show, such as OpenAI. */
+  service?: string
+}
+/** Let one more session use a key that is kept (secrets.lend). */
+export interface SecretLendParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The key. */
+  name: string
+  /** The session that may use it from now on. */
+  sessionId: string
+}
+/** Forget a key (secrets.delete). A command that is running with it goes on. */
+export interface SecretDeleteParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The key. */
+  name: string
+}
+/** Why a named key was refused. secret_name_taken: the name holds another key, and nothing was replaced. secret_not_found: no saved key has this name. secret_limit_reached: there is no room for one more. vault_locked: unlock the vault or set it up first. audit_unavailable: it could not be recorded. unavailable: it could not be read or kept. Nothing was done, unless the answer says that the outcome is unknown: then list the keys. */
+export const SecretErrorCode = {
+  SecretNameTaken: "secret_name_taken",
+  SecretNotFound: "secret_not_found",
+  SecretLimitReached: "secret_limit_reached",
+  VaultLocked: "vault_locked",
+  AuditUnavailable: "audit_unavailable",
+  Unavailable: "unavailable",
+} as const
+export type SecretErrorCode = (typeof SecretErrorCode)[keyof typeof SecretErrorCode]
 /** Redacted local-vault failures. vault_device_key_missing: this computer's key store has no key for this vault, so only the recovery code opens it. vault_device_key_unavailable: this computer has no key store, or it would not answer. vault_recovery_code_needed: a short password needs a recovery code made and typed back first. vault_recovery_code_invalid: the code was mistyped. vault_wrong_recovery_code: a well-formed code for something else. vault_recovery_code_not_confirmed: the new code may or may not open the vault, which is locked now. vault_password_change_needed: this vault was opened with a recovery code or has an older password, so set a password first. Wrong passphrase can also mean damaged authenticated ciphertext; no failure resets the vault. */
 export const VaultErrorCode = {
   Unavailable: "unavailable",
@@ -14188,6 +14249,10 @@ export const ProductMethod = {
   SessionsSetAgent: "sessions.setAgent",
   SessionsStartFresh: "sessions.startFresh",
   SessionsFork: "sessions.fork",
+  SecretsList: "secrets.list",
+  SecretsSet: "secrets.set",
+  SecretsLend: "secrets.lend",
+  SecretsDelete: "secrets.delete",
   VaultGetStatus: "vault.getStatus",
   VaultCreate: "vault.create",
   VaultUnlock: "vault.unlock",
@@ -14923,6 +14988,10 @@ export const productReadyMethods = [
   "sessions.setAgent",
   "sessions.startFresh",
   "sessions.fork",
+  "secrets.list",
+  "secrets.set",
+  "secrets.lend",
+  "secrets.delete",
   "vault.getStatus",
   "vault.create",
   "vault.unlock",
@@ -15416,6 +15485,10 @@ export const productMethodGrants = {
   "sessions.setAgent": "sessions.change",
   "sessions.startFresh": "sessions.change",
   "sessions.fork": "sessions.change",
+  "secrets.list": "account.manage",
+  "secrets.set": "account.manage",
+  "secrets.lend": "account.manage",
+  "secrets.delete": "account.manage",
   "vault.getStatus": "account.manage",
   "vault.create": "account.manage",
   "vault.unlock": "account.manage",

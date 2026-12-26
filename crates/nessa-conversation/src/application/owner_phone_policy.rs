@@ -89,6 +89,7 @@ impl OwnerPhoneReader {
                 app_namespace,
                 deleted,
                 created_by: None,
+                project_lead: None,
                 asked_of: None,
                 agent: None,
                 made_for: None,

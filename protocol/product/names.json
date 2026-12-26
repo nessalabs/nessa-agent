@@ -243,6 +243,12 @@
       "area": "machines",
       "client": "account"
     },
+    "secrets": {
+      "one": "secret",
+      "many": "secrets",
+      "area": "machines",
+      "client": "account"
+    },
     "vault": {
       "one": "vault",
       "many": "vault",
@@ -1614,6 +1620,30 @@
     "modelKeys.set": {
       "area": "machines",
       "client": "account.setModelKey",
+      "permission": "account.manage",
+      "right": null
+    },
+    "secrets.list": {
+      "area": "machines",
+      "client": "account.listSecrets",
+      "permission": "account.manage",
+      "right": null
+    },
+    "secrets.set": {
+      "area": "machines",
+      "client": "account.setSecret",
+      "permission": "account.manage",
+      "right": null
+    },
+    "secrets.lend": {
+      "area": "machines",
+      "client": "account.lendSecret",
+      "permission": "account.manage",
+      "right": null
+    },
+    "secrets.delete": {
+      "area": "machines",
+      "client": "account.deleteSecret",
       "permission": "account.manage",
       "right": null
     },

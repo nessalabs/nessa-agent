@@ -657,3 +657,20 @@
   outline: var(--desktop-focus-outline);
   outline-offset: 2px;
 }
+
+.workspace-conversation [data-slot="code-block"] {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.workspace-conversation [data-slot="code-block"] diffs-container {
+  --diffs-bg: transparent;
+}
+
+.workspace-conversation .workspace-run-block [data-slot="code-block"] {
+  background: transparent;
+}
+
+.workspace-conversation .workspace-code {
+  box-shadow: none;
+}

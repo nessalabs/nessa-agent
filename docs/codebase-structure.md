@@ -3167,7 +3167,10 @@ at exit; the gateway socket passes its handshake client id to each send
 
 `crates/nessa-conversation/src/mcp_servers/conversation_tools.rs` adapts the built-in MCP tools to the
 conversation application. Its sibling `transcript_tools.rs` binds transcript
-and attachment reads to the calling chat. `application/service/reading/transcript.rs`
+and attachment reads to the calling chat, or to another chat of the project it
+leads; `project_tools.rs` lists those chats, from
+`application/service/reading/project_view.rs`, with the state that
+`crates/nessa-projection-core/src/chat_state.rs` derives. `application/service/reading/transcript.rs`
 serves these reads and the product methods from committed history, the
 public turn projection and conversation-scoped attachment holds.
 `crates/nessa-projection/src/transcript.rs` owns the page cursor, text
@@ -3430,6 +3433,13 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   the verified legacy import and its OS source adapter, and the key-store entry holding
   this computer's vault key. `composition/vault.rs` constructs it independently of providers;
   `composition/vault_session.rs` owns the bounded anonymous-pipe command bridge.
+- `crates/nessa-gateway-machines/src/named_secrets`: keys kept under a name for agents
+  (`secrets.*`), those in memory and the vault entry `named-secrets`, with their policy
+  and record. `composition/secret_tools.rs` in `nessa-server` is the `nessa-secrets`
+  built-in that runs a command with them.
+- `src/desktop/secrets`: finds keys in a message (`model/find-secrets.ts`), the step above
+  the composer (`model/secret-step.ts`, `application/secret-step-run.ts`, `ui`) and the
+  gateway adapter. `settings/ui/saved-key-rows.tsx` lists them under Settings › Security.
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src-tauri/src/doc_keys`: the keychain entry with the key for what this
