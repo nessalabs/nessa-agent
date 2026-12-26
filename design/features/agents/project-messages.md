@@ -41,7 +41,7 @@ on without waiting for the person
   Required scenarios: woken-lead-messages-its-project
   Tier: pr
 - **STEER-002**: Nothing else opens in such a turn. A chat of another project or of none, the lead's own chat, a sender that does not lead the project, and a project whose lead is off are refused, also when that changed since the call was allowed and before the message is sent, and so are `create_thread`, `subscribe`, `stop_thread` and `close_thread`. In a turn the person started, nothing changes.
-- **STEER-003**: In such a turn the lead can't pass on the person's words with `attach`: that is refused with `own_words_only`, nothing is sent, and the refusal is in the audit record. Its message never joins a turn that someone else started; it waits for its own.
+- **STEER-003**: In such a turn the lead can't pass on the person's words with `attach`: for a chat it may message, that is refused with `own_words_only`, nothing is sent, and the refusal is in the audit record. Its message never joins a turn that someone else started; it waits for its own.
 - **STEER-004**: A lead that has run more than ten turns in a row without the person is refused with `waits_for_person`, and told to post or ask and then end its turn. A turn the person wrote, or a notice of what they wrote in another chat, starts the count again. The refusal is in the audit record.
 
 ## Plan

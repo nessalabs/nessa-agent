@@ -564,11 +564,13 @@ when {
 
 @id("agent.message_project_own_words")
 forbid (
-    principal,
+    principal is NessaConversation::AgentTurn,
     action == NessaConversation::Action::"conversation.message_project",
-    resource
+    resource is NessaConversation::Conversation
 )
 when {
+    resource has projectLead &&
+    resource.projectLead == principal.conversation &&
     context has personWords &&
     context.personWords
 };

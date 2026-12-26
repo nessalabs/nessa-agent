@@ -103,6 +103,11 @@ async fn spec_steer_002_only_the_lead_and_only_to_other_chats_of_its_project() {
         assert_eq!(error(&refused), "session_not_found", "{refused}");
         assert_eq!(project.received(target).await.len(), before);
     }
+    let words = json!({"attach": ["how do things stand"]});
+    for target in [&elsewhere, &new_id()] {
+        let refused = project.sends(&lead, target, words.clone()).await;
+        assert_eq!(error(&refused), "session_not_found", "{refused}");
+    }
     for (tool, arguments, code) in [
         (
             "create_thread",
