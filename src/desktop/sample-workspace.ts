@@ -28,12 +28,14 @@ import {
   sampleDecisions,
   sampleDecisionInsights,
   sampleDecisionsCall,
+  sampleStepAgents,
   sampleTrips,
   sampleWidgetSession,
   sampleWorkspaceIndex,
   type InMemoryArtifacts,
   type InMemorySource,
 } from "./workspace/sample"
+import { sampleOwners } from "./workspace/adapters/in-memory/sample-owners"
 import type { CloudSources } from "./cloud"
 import type { LiveDocs } from "./live-docs"
 import { sampleDocs, sampleDocScene } from "./live-docs/adapters/in-memory/sample-docs"
@@ -130,6 +132,8 @@ function sampleParts(
     channels: inMemoryChannels({
       add: (channel) => source.addChannel(channel),
       icons: { "desktop-app": nessaMark },
+      suggested: sampleStepAgents,
+      owners: sampleOwners,
     }),
     issues: sampleIssues(now),
     decisions: sampleDecisions({ now, live: source.ownerDecisions }),

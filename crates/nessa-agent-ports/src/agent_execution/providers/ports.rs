@@ -333,6 +333,12 @@ pub trait AgentProvider: Send + Sync {
     fn native_hooks_allowed(&self) -> bool {
         false
     }
+    /// Whether every session this factory opens is given the host's
+    /// instructions. The default, for a provider that runs under its own, is
+    /// no: what the host wanted said has to go with a message.
+    fn instructed(&self) -> bool {
+        false
+    }
     /// Whether the place this factory opens sessions in holds `saved`, the
     /// provider context this session saved, so attaching restores it. The
     /// default does. A factory whose harness starts somewhere that never

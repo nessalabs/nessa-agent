@@ -958,6 +958,7 @@ impl ConversationService {
                                 environment: None,
                                 channel,
                                 fork: true,
+                                effort: None,
                             },
                         )
                         .await?;
@@ -1068,6 +1069,7 @@ impl ConversationService {
                     environment: None,
                     channel,
                     fork: true,
+                    effort: None,
                 },
             )
             .await;

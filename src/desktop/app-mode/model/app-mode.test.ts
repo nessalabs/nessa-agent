@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
   appFeatures,
+  appPresets,
   applyFeatureChange,
   defaultFeatureSettings,
   featureOn,
   parseFeatureSettings,
+  presetShown,
   serializeFeatureSettings,
   type FeatureSettings,
 } from "./app-mode"
@@ -54,6 +56,23 @@ describe("app modes", () => {
       on: true,
     })
     expect(on.picks).toEqual({})
+  })
+
+  it("[APPMODE-002|unit|presets] a preset sets every switch, and is the one shown while they match", () => {
+    expect(presetShown(advanced)).toBe("everything")
+    for (const preset of appPresets) {
+      const set = applyFeatureChange(advanced, { kind: "preset", id: preset.id })
+      const on = appFeatures.filter(({ id }) => featureOn(set, id)).map(({ id }) => id)
+      expect([...on].sort()).toEqual([...preset.features].sort())
+      expect(presetShown(set)).toBe(preset.id)
+      expect(parseFeatureSettings(serializeFeatureSettings(set))).toEqual(set)
+      const own = applyFeatureChange(set, {
+        kind: "feature",
+        id: "simplified-composer",
+        on: true,
+      })
+      expect(presetShown(own)).toBeUndefined()
+    }
   })
 
   it("reads back what it stored", () => {

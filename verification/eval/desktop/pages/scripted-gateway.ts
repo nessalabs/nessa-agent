@@ -55,6 +55,7 @@ const AGENTS_LIST = {
           reasoning: true,
           imageInput: true,
           effortLevels: [],
+          startLevels: [],
           fastMode: false,
           approvalModes: [
             {

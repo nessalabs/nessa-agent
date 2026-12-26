@@ -1255,6 +1255,8 @@ impl ConversationAgentSource for CurrentAgentResolver {
             };
             accounted.config.role_job.clone_from(&brief.job);
             accounted.config.reply_style.clone_from(&brief.style);
+            accounted.config.who_does_what.clone_from(&brief.steps);
+            accounted.config.effort.clone_from(&brief.effort);
             accounted.config.account = Some(launch);
             if brief.is_decision_helper {
                 accounted.provider.permission_rules = Arc::new(HelperPermissionRules::new());
@@ -1266,7 +1268,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
                 Requester::of(brief),
             ));
         }
-        if brief.style.is_none() && brief.job.is_none() && !brief.is_decision_helper {
+        if brief.tells_nothing() && !brief.is_decision_helper {
             return match &brief.place {
                 None => self.resolve_for_by(agent, model, mode, Requester::of(brief)),
                 Some(place) => Box::pin(self.placed(place).resolve_placed(
@@ -1283,6 +1285,8 @@ impl ConversationAgentSource for CurrentAgentResolver {
         };
         briefed.config.role_job.clone_from(&brief.job);
         briefed.config.reply_style.clone_from(&brief.style);
+        briefed.config.who_does_what.clone_from(&brief.steps);
+        briefed.config.effort.clone_from(&brief.effort);
         if brief.is_decision_helper {
             briefed.provider.permission_rules = Arc::new(HelperPermissionRules::new());
         }

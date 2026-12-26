@@ -18,6 +18,7 @@ import {
 } from "../../application/ports"
 import { canCreate, type ChannelDraft, type OwnerOption } from "../../model/channel-draft"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import type { StepAgent, StepChange } from "../../model/step-agents"
 import type { ChannelOwner, ModelRef } from "../../model/workspace-index"
 import { gatewayStartsOn } from "../../application/workspace-state"
 import { loadWorkspace, type WorkspaceCommand } from "./commands"
@@ -236,27 +237,6 @@ export function watchChannelDrops({
   }
 }
 
-/**
- * Turns a made channel's coordinator on or off, from its settings. The index
- * takes the answer at once and is read again so every list agrees. Answers
- * whether it was changed; a refusal throws its `ChannelCreationError`.
- */
-export function setChannelCoordinator({
-  channelId,
-  on,
-}: {
-  channelId: string
-  on: boolean
-}): WorkspaceCommand<Promise<boolean>> {
-  return async (dispatch, _getState, { channels, newId }) => {
-    if (!channels?.setCoordinator) return false
-    const channel = await channels.setCoordinator(channelId, on, newId())
-    dispatch(channelPlaced({ channel }))
-    void dispatch(loadWorkspace())
-    return true
-  }
-}
-
 export function setChannelDefaults({
   channelId,
   model,
@@ -270,6 +250,25 @@ export function setChannelDefaults({
     dispatch(channelPlaced({ channel }))
     void dispatch(loadWorkspace())
     return true
+  }
+}
+
+export function readStepAgents(
+  channelId: string,
+): WorkspaceCommand<Promise<readonly StepAgent[]>> {
+  return async (_dispatch, _getState, { channels }) => {
+    if (!channels?.stepAgents) throw new ChannelCreationError("unavailable")
+    return channels.stepAgents(channelId)
+  }
+}
+
+export function setStepAgents(
+  channelId: string,
+  change: StepChange,
+): WorkspaceCommand<Promise<readonly StepAgent[]>> {
+  return async (_dispatch, _getState, { channels, newId }) => {
+    if (!channels?.setStepAgents) throw new ChannelCreationError("unavailable")
+    return channels.setStepAgents(channelId, change, newId())
   }
 }
 

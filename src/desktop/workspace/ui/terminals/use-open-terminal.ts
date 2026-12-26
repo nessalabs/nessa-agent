@@ -35,7 +35,8 @@ function nextStepAction(
       const targetChannelId = context.channelId
       return {
         label: "Project settings",
-        run: () => context.frame.openChannelSettings(targetChannelId, { page: "where" }),
+        run: () =>
+          context.frame.openChannelSettings(targetChannelId, { page: "general" }),
       }
     }
     case "terminal-list":

@@ -4,7 +4,7 @@
 use super::*;
 use crate::application::PinnedStart;
 use crate::conversation_test_support::absolute;
-use crate::domain::{ReplyStyle, RoleStyles, StyleRole};
+use crate::domain::{ReplyStyle, RoleStyles, StepPick, StepPicks, StyleRole};
 
 fn store(directory: &Path) -> LocalChannelStore {
     let private = directory.join("conversations");
@@ -472,6 +472,8 @@ async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
         role: StyleRole::Coordinator,
         style: custom.clone(),
         job: Some("Run the work.".to_owned()),
+        steps: Some("Who does what.".to_owned()),
+        effort: Some(EffortLevel::new("high".to_owned()).unwrap()),
     };
     reopened.pin(&started, first.clone()).await.unwrap();
     reopened
@@ -481,6 +483,8 @@ async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
                 role: StyleRole::Thread,
                 style: ReplyStyle::Off,
                 job: None,
+                steps: None,
+                effort: None,
             },
         )
         .await
@@ -488,6 +492,56 @@ async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
     assert_eq!(reopened.pinned(&started).await.unwrap(), Some(first));
     reopened.forget(&started).await.unwrap();
     assert_eq!(reopened.pinned(&started).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn spec_whodoes_003_kept_and_taken_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let first = made("steps", "design", 1);
+    let second = made("others", "design", 1);
+    let pick = |effort: Option<&str>| StepPick {
+        agent: AgentId::CODEX,
+        model: ConversationModelId::new("gpt-6.1-sol").unwrap(),
+        effort: effort.map(|level| EffortLevel::new(level.to_owned()).unwrap()),
+    };
+    let every = StepPicks::default().with(&Step::ALL, Some(&pick(None)));
+    let changed = every.with(&[Step::Work, Step::Docs], Some(&pick(Some("high"))));
+    {
+        let store = store(directory.path());
+        for channel in [&first, &second] {
+            store.create(channel.clone()).await.unwrap();
+            store
+                .set_picks(channel.id(), &Step::ALL, Some(&pick(None)))
+                .await
+                .unwrap();
+            assert_eq!(store.picks(channel.id()).await.unwrap(), every);
+        }
+        store
+            .set_picks(
+                first.id(),
+                &[Step::Work, Step::Docs],
+                Some(&pick(Some("high"))),
+            )
+            .await
+            .unwrap();
+    }
+    let store = LocalChannelStore::open(
+        &directory
+            .path()
+            .join("conversations")
+            .join("channels.sqlite3"),
+    )
+    .unwrap();
+    assert_eq!(store.picks(first.id()).await.unwrap(), changed);
+    assert_eq!(store.picks(second.id()).await.unwrap(), every);
+    store
+        .set_picks(first.id(), &[Step::Docs], None)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.picks(first.id()).await.unwrap(),
+        changed.with(&[Step::Docs], None)
+    );
 }
 
 #[tokio::test]

@@ -109,6 +109,8 @@ pub(super) fn configure(
             channel_instructions: None,
             reply_style: None,
             role_job: None,
+            who_does_what: None,
+            effort: None,
             account: None,
             review_deadlines: super::agent::review_deadlines(),
         });

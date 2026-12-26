@@ -31,8 +31,9 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - Stop in a parent chat stops the threads it owns, and theirs, at once, and
   restarts no report (#329, [parent stop](../../../docs/state/services/gateway/parent-stop.md),
   [parent stop children](../../../docs/state/services/gateway/parent-stop-children.md)).
-- A channel made from the sidebar's + has a coordinator unless the person
-  turns it off; switched off, the channel keeps the chat but opens at an
+- A channel made from the sidebar's + always has a coordinator, and the window
+  offers no way to turn it off. The gateway still keeps the setting for a client
+  that asks (`projects.setCoordinator`): switched off, the channel keeps the chat but opens at an
   ordinary thread; on again, it is the same coordinator chat (channels, "Its
   coordinator", #1509).
 - A request names a channel, never a folder; a folder the agents may not work

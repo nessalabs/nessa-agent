@@ -47,9 +47,12 @@ use crate::refusals::NotRun;
 use crate::reply_styles::{ReplyStyleChoices, StylesFailed};
 use crate::running::{HowItRuns, WaitingTurns};
 use crate::sending::{Fork, LeftNote, NewChats, Notes, Progress, SentTurn, Turns};
+use crate::step_agents::{StepAgentChoices, StepsFailed};
 use crate::upkeep::ChatUpkeep;
 use crate::voice::application::AutoPickPause;
 use crate::voice::{DecisionsUnread, WaitingDecisions};
+use nessa_conversation::domain::{StepAgents, StepPick};
+use nessa_conversation_core::step_agents::Step;
 
 pub struct NoConversations;
 
@@ -91,6 +94,23 @@ impl ReplyStyleChoices for NoConversations {
         _: Option<ReplyStyle>,
     ) -> Result<ReplyStyleSettings, StylesFailed> {
         Err(StylesFailed::NotConfigured)
+    }
+}
+
+#[async_trait]
+impl StepAgentChoices for NoConversations {
+    async fn read(&self, _: ConversationCaller, _: ChannelId) -> Result<StepAgents, StepsFailed> {
+        Err(StepsFailed::NotConfigured)
+    }
+
+    async fn choose(
+        &self,
+        _: ConversationCaller,
+        _: ChannelId,
+        _: Vec<Step>,
+        _: Option<StepPick>,
+    ) -> Result<StepAgents, StepsFailed> {
+        Err(StepsFailed::NotConfigured)
     }
 }
 

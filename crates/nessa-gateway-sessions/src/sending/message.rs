@@ -139,6 +139,7 @@ pub(super) fn wanted(params: SessionsCreateParams) -> Result<RequestedConversati
         environment: params.environment,
         channel: project(params.project_id)?,
         fork: false,
+        effort: None,
     })
 }
 
@@ -155,5 +156,6 @@ pub(super) fn wanted_before(
         environment: params.environment,
         channel: project(params.project_id)?,
         fork: false,
+        effort: None,
     })
 }
