@@ -1,8 +1,12 @@
 mod box_machines;
 mod chats;
+mod histories;
 mod key_sign_ins;
 
-use self::{box_machines::BoxMachines, chats::GatewayChats, key_sign_ins::KeySignIns};
+use self::{
+    box_machines::BoxMachines, chats::GatewayChats, histories::StoredHistories,
+    key_sign_ins::KeySignIns,
+};
 use crate::{
     conversation::application::{ConversationRepository, ConversationService, OtherMachines},
     core::RunError,
@@ -18,7 +22,7 @@ use nessa_away::{
     domain::{AwayError, ChatRuns},
     infrastructure::{
         AwayThreads, Carrier, FileAwayAudit, FileAwayRecords, FileChatRecords, GitWorktrees,
-        MovedChats, StoredHistories,
+        MovedChats,
     },
     presentation::{ChatCopiesArea, ChatPlacesArea},
 };
@@ -107,7 +111,7 @@ impl Away {
             saved: served.saved,
             organization: served.organization,
         });
-        let histories = Arc::new(StoredHistories::new(served.histories));
+        let histories = Arc::new(StoredHistories(served.histories));
         let moves = Arc::new(ChatMoves::new(
             self.threads.clone(),
             here.clone(),

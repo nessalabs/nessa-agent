@@ -35,7 +35,7 @@ computer.
   Required scenarios: a-restart-at-every-step-carries-on, a-late-order-changes-nothing
 - **CHATMOVE-004** [provable]: From every state of a chat's record, the next step is one that the rules above allow, and only a person's move, the box's answer or the box's end changes where the chat runs.
   Proof: `proof_chatmove_004`
-- **CHATMOVE-005**: A chat moves only between turns. While one runs or waits, the move is refused and says so. So is the move of a chat that belongs to its project (its coordinator, an issue's lead), a side chat, an installed app's chat, a chat with a thread that is still at work, and a thread that already has a place of its own. Nothing was made then.
+- **CHATMOVE-005**: A chat moves only between turns. While one runs or waits, the move is refused and says so. So is the move of its project's coordinator, a side chat, an installed app's chat, a chat with a thread that is still at work, and a thread that already has a place of its own. Nothing was made then.
   Required scenarios: a-chat-at-work-stays, a-chat-of-the-project-stays
 - **CHATMOVE-006**: A box is ready before the chat leaves: it exists, it is awake, it runs a Nessa that can take the chat, and it has the chat's agent. Otherwise the chat stays and the refusal says what is missing.
   Required scenarios: an-older-nessa-there-is-named, a-missing-agent-there-is-named
@@ -49,7 +49,7 @@ computer.
   Required scenarios: only-the-owner-moves-a-chat
 - **CHATMOVE-011**: Every step is recorded with where the chat was, where it is, why, and who began it, also when it fails.
   Required scenarios: each-step-is-recorded, a-failed-step-is-recorded
-- **CHATMOVE-012**: Deleting a chat that runs on a box deletes both. The copy there goes first. While the box can't answer, the chat stays in the list and says that it is waiting to be deleted.
+- **CHATMOVE-012**: Deleting a chat that moved deletes both. It is gone here at once. The delete is finished only when the copy on the box is gone too, and it is tried again until the box answers or is deleted.
   Required scenarios: both-copies-go
 - **CHATMOVE-013**: Environment in Chat details says where the chat runs and moves it. The default cloud comes first. A move shows its step and can be called off until the chat is there.
   Required scenarios: a-person-moves-a-chat-there-and-back
@@ -65,15 +65,33 @@ The state page has the table: [move one chat to a box and back](../../../docs/st
 - [x] `model` The chat, its copy and the orders between them as states, checked with controls.
 - [x] `core` The next step from every state, in `nessa-away-core`, proven with Kani.
 - [x] `history` A storage takes a chat's history from another one, unit by unit.
-- [ ] `hold` A gateway holds a copy and lets it run only when it is told.
-- [ ] `move` The steps there and back, with the folder move that exists.
+- [x] `hold` A gateway holds a copy and lets it run only when it is told.
+- [x] `move` The steps there and back, with the folder move that exists.
+- [x] `calls` `chatPlaces.list` and `chatPlaces.move` for a person, and `chatCopies.*` for the computer the chat began on.
 - [ ] `window` The row, Environment in Chat details, and the composer during a move.
-- [ ] `story` The evaluation story with the stand-in cloud.
+- [ ] `story` The evaluation story with the stand-in cloud. It runs through the calls today, and through the window once that is built.
 
 A step for one chat is O(1). Carrying a history reads all of it on both
 sides and sends what is new since the last trip. The files are sent the same way.
 
+## What travels
+
+The history goes as one file in a folder of its own, `nessa-chats/<chat>-<trip>` in the
+box's home, since one call to a gateway holds 64 KB at most. The chat's agent,
+model and permissions go with the call. The title stays with the gateway where the
+chat began, so it is named once.
+
+An agent can't open a session that another machine keeps. It starts a new one there
+and is given the earlier turns, as when a session was lost.
+
+A chat is shown as on its way until the box has answered that it runs it. When this
+computer stops between saving that the chat is there and telling the box, it tells
+the box when it is back.
+
 ## Left out
+
+- Pictures and artifacts of the chat. They stay on the computer where they were made,
+  and what was said about them travels.
 
 - Folders on this computer for a chat that runs on a box. They come next.
 - Moving a chat that began on a box to a computer that never had its project. That

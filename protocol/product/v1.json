@@ -14870,6 +14870,7 @@
             "x-utf8MaxBytes": 32
           },
           "maxItems": 64,
+          "x-whole": "crates/nessa-types/src/agents/registry.rs#MAX_AGENTS",
           "description": "The agents set up on this gateway."
         }
       },

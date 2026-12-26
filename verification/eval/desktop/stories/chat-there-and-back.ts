@@ -115,6 +115,14 @@ export default story(
       )
       assert.match(replyText(turn), /It holds: made there/)
       assert.equal(readFileSync(join(project, "kept.txt"), "utf8"), "not committed\n")
+
+      await move(boxId)
+      await is("there")
+      const again = JSON.stringify(there.call("sessions.get", { sessionId }))
+      assert.ok(again.includes(HOME_AGAIN), again)
+      await client.sessions.delete({ sessionId })
+      assert.deepEqual((await machines.listChatPlaces()).items, [])
+      assert.throws(() => there.call("sessions.get", { sessionId }), /session_deleted/)
     } finally {
       await cloud.close()
     }

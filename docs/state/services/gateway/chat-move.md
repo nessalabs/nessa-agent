@@ -2,7 +2,7 @@
 id: gateway-chat-move
 title: Move one chat to a box and back
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: One saved decision says where a chat runs. A copy of the chat can't run
   until that decision names its place, and an order that arrives late changes
@@ -10,7 +10,9 @@ summary: One saved decision says where a chat runs. A copy of the chat can't run
 sources:
   - crates/nessa-away-core/src/chat.rs
   - crates/nessa-session-store/src/history_copy.rs
-  - crates/nessa-away/src/application/aways.rs
+  - crates/nessa-away/src/application/chats/moves.rs
+  - crates/nessa-away/src/application/chats/copies.rs
+  - crates/nessa-away/src/infrastructure/moved_chats.rs
 sourceRevision: "a7c799ee1cef820991453d58d0f6eade8c89b901"
 diagramLinks: {}
 model:
@@ -35,8 +37,7 @@ modelCheck:
 # Move one chat to a box and back
 
 A chat begins on this computer. It can move to a box of the person, go on there
-while this computer sleeps, and come back. This page is the plan. The next step
-from every state and the carrying of a history are built. The moves are not.
+while this computer sleeps, and come back.
 
 This computer keeps one record per moved chat: where it runs, and a number that
 goes up with every trip. That record is the decision, and nothing else decides.
@@ -86,6 +87,11 @@ than the one it knows, so an old one that comes late can't replace what was said
 there since. It opens for the trip it knows or a later one: a return that was
 called off has already raised the number, and the box may not have heard of it.
 That last case was found by the model.
+
+The record also says whether the box has answered that it runs the chat. Until
+then the chat is shown as on its way, and the order to open is sent again, also
+after a restart. While it is there, this computer looks now and then whether its
+box still exists.
 
 ## Carrying what was said
 
@@ -139,6 +145,7 @@ is saved.
 ## Left out of the model
 
 How the files travel, which the folder move's own model checks. That a box answers
-in the end: one that sleeps is waited for. A chat that is deleted while it is away.
+in the end: one that sleeps is waited for. A chat that is deleted: its record stays
+until the copy on the box is gone, or the box is, and its delete is tried again.
 A copy of this computer's data that is put back from a backup and has an older
 number.

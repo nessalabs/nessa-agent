@@ -44,13 +44,12 @@ impl ConversationPlaces for MovedChats {
 
 async fn fixture() -> (Fixture, Arc<MovedChats>) {
     let moved = Arc::new(MovedChats::default());
-    let here: Environments = crate::infrastructure::in_process_environment().into();
     let fixture = Fixture::build_in(
         None,
         false,
         ConversationLimits::default().max_conversations,
         None,
-        here.with_moved_chats(moved.clone()),
+        in_this_process().with_moved_chats(moved.clone()),
     )
     .await;
     (fixture, moved)

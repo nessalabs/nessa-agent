@@ -34,6 +34,10 @@ use uuid::Uuid;
 
 mod leaving;
 
+fn in_this_process() -> Environments {
+    crate::infrastructure::in_process_environment().into()
+}
+
 /// Long enough for anything here that is not waiting on purpose.
 const BOUND: Duration = Duration::from_secs(5);
 
@@ -200,14 +204,7 @@ impl Fixture {
         live: usize,
         save_gate: Option<Arc<CompletionSaveGate>>,
     ) -> Self {
-        Self::build_in(
-            park_after,
-            images,
-            live,
-            save_gate,
-            crate::infrastructure::in_process_environment().into(),
-        )
-        .await
+        Self::build_in(park_after, images, live, save_gate, in_this_process()).await
     }
 
     async fn build_in(

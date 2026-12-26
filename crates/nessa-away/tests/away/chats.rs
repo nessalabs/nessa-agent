@@ -12,10 +12,10 @@ use nessa_away::presentation::{ChatCopiesArea, ChatPlacesArea};
 use nessa_away::{
     application::{
         chats::SaveLeaving, Asker, AwayRecords, ChatCopies, ChatMoves, ChatRecords, ChatsHere,
-        Handed, MoveSettings,
+        Handed, Histories, MoveSettings,
     },
     domain::{AwayError, ChatCard, ChatRecord, ChatRuns},
-    infrastructure::{FileChatRecords, MovedChats, StoredHistories},
+    infrastructure::{FileChatRecords, MovedChats},
 };
 use nessa_away_core::Work;
 use nessa_contract_machines::{
@@ -31,16 +31,42 @@ use nessa_gateway_frame::{
     testing::{ask, owner, person, Happened, Said},
     Caller,
 };
-use nessa_session_store::RecordStorage;
+use nessa_session_store::{pack_history, unpack_history, HistoryFileError, RecordStorage};
 use serde_json::{json, Value};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
     time::Duration,
 };
+
+pub struct StoredHistories(pub Arc<RecordStorage>);
+
+fn session(chat: &str) -> Result<SessionId, AwayError> {
+    SessionId::new(chat).map_err(|_| AwayError::NoSession)
+}
+
+fn not_carried(error: HistoryFileError) -> AwayError {
+    match error {
+        HistoryFileError::Disk(error) => AwayError::Record(error.to_string()),
+        error => AwayError::History(error.to_string()),
+    }
+}
+
+#[async_trait]
+impl Histories for StoredHistories {
+    async fn pack(&self, chat: &str, folder: &Path) -> Result<(), AwayError> {
+        let packed = pack_history(self.0.as_ref(), session(chat)?, folder).await;
+        packed.map_err(not_carried)
+    }
+
+    async fn unpack(&self, chat: &str, folder: &Path) -> Result<(), AwayError> {
+        let unpacked = unpack_history(self.0.as_ref(), session(chat)?, folder).await;
+        unpacked.map_err(not_carried)
+    }
+}
 
 pub struct Side {
     pub cards: Mutex<Option<ChatCard>>,
@@ -181,7 +207,7 @@ impl Both {
                 area: ChatCopiesArea {
                     copies: Arc::new(ChatCopies::new(
                         side.clone(),
-                        Arc::new(StoredHistories::new(storage.clone())),
+                        Arc::new(StoredHistories(storage.clone())),
                         Handed::on_a_box(&world.cloud.root.join(THEIRS)),
                         Arc::new(FileChatRecords::new(at.join("cloud/chats"))),
                         world.notes.clone(),
@@ -317,7 +343,7 @@ fn moves(
     Arc::new(ChatMoves::new(
         world.aways.clone(),
         mac.clone(),
-        Arc::new(StoredHistories::new(storage.clone())),
+        Arc::new(StoredHistories(storage.clone())),
         Handed::new(world.dir.path().join("nessa/chat-histories")),
         records.clone(),
         world.notes.clone(),
