@@ -3,7 +3,7 @@ id: desktop-workspace-project-place
 title: Switch where a project runs without moving running work
 kind: statechart
 status: implemented
-sourceRevision: "c4fb135ce0cc2a57e737def0f74198852965c2b6"
+sourceRevision: "0ff83396c4944059637a5e480693fbc69dc21ecb"
 parent: desktop-workspace
 summary: A project's root channel owns where its new sessions start. Picking the
   cloud finds or makes the person's box, makes the project's twin channel on it
@@ -126,7 +126,9 @@ gateway talks to the other.
    copy's `.git/info/exclude` names each of them, so Git ignores them there too:
    also one that only the Mac's own Git settings ignore, and in a copy without
    history when someone starts one. One that a `.gitignore` in the copy takes
-   back in stays: an agent there could commit it. When a secret
+   back in stays: an agent there could commit it. The pack marks its secrets, and the
+   twin writes everything else first, then only those that Git ignores in that very
+   folder. When a secret
    cannot be read, nothing is packed. Links are left behind, and so is any file
    reached through one: a file is packed only when every folder on its way
    down from the project's folder is a real folder. When the folder is in a
