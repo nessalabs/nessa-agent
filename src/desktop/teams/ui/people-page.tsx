@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { SearchField } from "@nessa-ui/react/search-field"
 import {
@@ -30,11 +30,13 @@ export function PeoplePage({
   people,
   invites,
   onChange,
+  placeAction,
   onPersonLimit,
 }: {
   people: Shown<readonly TeamPerson[]>
   invites: InvitesController
   onChange: (change: TeamChange) => Promise<void>
+  placeAction: (action: ReactNode) => ReactNode
   onPersonLimit?: (person: TeamPerson, anchor: HTMLElement) => void
 }) {
   const [filter, setFilter] = useState<PeopleFilter>("all")
@@ -71,6 +73,21 @@ export function PeoplePage({
 
   return (
     <div className="teams-page" data-people-page="">
+      {managed
+        ? placeAction(
+            <Button
+              ref={invites.inviteActionRef}
+              variant="inverse"
+              size="30"
+              disabled={invites.sending}
+              onClick={() =>
+                invites.openInvite(trimmed.includes("@") ? trimmed : undefined)
+              }
+            >
+              Invite…
+            </Button>,
+          )
+        : null}
       <div className="teams-list-head">
         <SearchField
           size="sm"
@@ -83,21 +100,7 @@ export function PeoplePage({
             setLimit(peoplePageSize)
           }}
         />
-        {managed ? (
-          <Button
-            ref={invites.inviteActionRef}
-            variant="inverse"
-            size="30"
-            disabled={invites.sending}
-            onClick={() =>
-              invites.openInvite(trimmed.includes("@") ? trimmed : undefined)
-            }
-          >
-            Invite…
-          </Button>
-        ) : unmanagedLabel ? (
-          <span className="teams-quiet">{unmanagedLabel}</span>
-        ) : null}
+        {unmanagedLabel ? <span className="teams-quiet">{unmanagedLabel}</span> : null}
       </div>
 
       {invites.status === "failed" && invites.retry ? (

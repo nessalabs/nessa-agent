@@ -33,14 +33,6 @@
   margin-bottom: 8px;
 }
 
-.teams-find {
-  width: 220px;
-}
-
-.teams-list-head > :only-child {
-  margin-inline-start: auto;
-}
-
 .teams-section {
   margin-top: 22px;
 }

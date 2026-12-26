@@ -39,7 +39,7 @@ export default story(
       )
       await advancedMode(page, abort)
       await openTeams(page, abort)
-      await page.locator(teamsUi.list).getByRole("button", { name: "New team…" }).click()
+      await page.getByRole("button", { name: "New team…" }).click()
 
       const rename = page.getByRole("textbox", { name: "Team name" })
       await rename.waitFor({ timeout: 10_000 })

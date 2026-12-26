@@ -65,6 +65,7 @@ function Harness({
       people={{ kind: "read", value: people }}
       invites={invites}
       onChange={onChange}
+      placeAction={(action) => action}
       {...(onPersonLimit ? { onPersonLimit } : {})}
     />
   )

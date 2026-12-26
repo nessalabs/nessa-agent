@@ -49,7 +49,7 @@ export default story(
         0,
         "the organization itself is not listed as a team",
       )
-      await page.locator(teamsUi.list).getByRole("button", { name: "New team…" }).click()
+      await page.getByRole("button", { name: "New team…" }).click()
 
       const rename = page.getByRole("textbox", { name: "Team name" })
       await rename.waitFor({ timeout: 10_000 })

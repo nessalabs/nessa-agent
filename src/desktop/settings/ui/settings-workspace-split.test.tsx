@@ -25,6 +25,7 @@ import { useAgentRuntimesSource } from "./agent-runtimes-provider"
 import { PeopleTab } from "./people-tab"
 import { SettingsHost } from "./settings-view"
 import { TeamsProvider } from "./teams-context"
+import { SettingsHeaderPlace } from "./settings-controls"
 import { TeamsTab } from "./teams-tab"
 import { useLimits } from "./use-limits"
 
@@ -405,6 +406,7 @@ describe("Settings This device vs Workspace split", () => {
       initialChosen: true,
     })
     const teamsGateway = makeTeamsGateway("Acme")
+    const header = document.createElement("div")
 
     await act(async () =>
       root.render(
@@ -412,7 +414,9 @@ describe("Settings This device vs Workspace split", () => {
           <ClockProvider now={() => 1000} elapsed={() => 1000}>
             <ActiveWorkspaceProvider controller={controller}>
               <TeamsProvider gateway={teamsGateway}>
-                <PeopleTab />
+                <SettingsHeaderPlace.Provider value={header}>
+                  <PeopleTab />
+                </SettingsHeaderPlace.Provider>
               </TeamsProvider>
             </ActiveWorkspaceProvider>
           </ClockProvider>
@@ -423,10 +427,8 @@ describe("Settings This device vs Workspace split", () => {
 
     expect(document.body.textContent).toContain("Alice")
     expect(document.body.textContent).toContain("Bob")
-    const inviteBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-      (btn) => btn.textContent?.trim() === "Invite…",
-    )
-    expect(inviteBtn).toBeDefined()
+    expect(header.textContent).toBe("Invite…")
+    expect(host.textContent).not.toContain("Invite…")
 
     await act(async () =>
       root.render(
@@ -434,7 +436,9 @@ describe("Settings This device vs Workspace split", () => {
           <ClockProvider now={() => 1000} elapsed={() => 1000}>
             <ActiveWorkspaceProvider controller={controller}>
               <TeamsProvider gateway={teamsGateway}>
-                <TeamsTab />
+                <SettingsHeaderPlace.Provider value={header}>
+                  <TeamsTab />
+                </SettingsHeaderPlace.Provider>
               </TeamsProvider>
             </ActiveWorkspaceProvider>
           </ClockProvider>
@@ -445,10 +449,15 @@ describe("Settings This device vs Workspace split", () => {
 
     expect(document.body.textContent).not.toContain("Acme")
     expect(document.body.textContent).toContain("Engineering")
-    const newTeamBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-      (btn) => btn.textContent?.trim() === "New team…",
+    expect(header.textContent).toBe("New team…")
+    expect(host.textContent).not.toContain("New team…")
+
+    const team = [...host.querySelectorAll<HTMLButtonElement>(".teams-row-main")].find(
+      (row) => row.textContent?.includes("Engineering"),
     )
-    expect(newTeamBtn).toBeDefined()
+    await act(async () => team?.click())
+    await flush()
+    expect(header.textContent).toBe("")
   })
 
   it("ignores stale useLimits change() completion after switching workspaces", async () => {

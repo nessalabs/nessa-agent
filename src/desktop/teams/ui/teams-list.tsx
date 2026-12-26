@@ -10,13 +10,11 @@ export function TeamsList({
   tree,
   ownedCounts,
   onOpen,
-  onNewTeam,
   refusal,
 }: {
   tree: TeamTree
   ownedCounts?: ReadonlyMap<string, number>
   onOpen: (teamId: string) => void
-  onNewTeam?: () => void
   refusal?: string | undefined
 }) {
   const [query, setQuery] = useState("")
@@ -45,23 +43,18 @@ export function TeamsList({
   }
   return (
     <div className="teams-list">
-      <div className="teams-list-head">
-        {tree.byId.size > 1 ? (
+      {tree.byId.size > 1 ? (
+        <div className="teams-list-head">
           <SearchField
             size="sm"
-            className="teams-find"
+            className="teams-people-search"
             placeholder="Find a team"
             aria-label="Find a team"
             value={query}
             onValueChange={setQuery}
           />
-        ) : null}
-        {onNewTeam ? (
-          <button type="button" className="teams-text-button" onClick={onNewTeam}>
-            New team…
-          </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       <p className="teams-refusal" role="status">
         {refusal ?? null}
       </p>
