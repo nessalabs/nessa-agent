@@ -39,10 +39,17 @@ export function useSwitching() {
   return { switching, open, close }
 }
 
-export function NewCodeRow({ children }: { children: ReactNode }) {
+export function NewCodeRow({
+  leading,
+  children,
+}: {
+  leading?: ReactNode
+  children: ReactNode
+}) {
   return (
     <ItemRow
       data-setting="new-recovery-code"
+      leading={leading}
       label="Your new recovery code"
       detail="Nessa Cloud still uses your old one. Keep both until you switch."
       control={children}

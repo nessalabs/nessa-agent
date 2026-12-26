@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { Dialog } from "@nessa-ui/react/dialog"
 import { ErrorCode, type KeyRequest } from "../../cloud"
 import { Choice, ItemRow, RowAction } from "../../settings/ui/settings-controls"
+import { ServiceDialog } from "../../settings/ui/connect-dialog"
+import { GlyphMark } from "../../settings/ui/service-mark"
 import { whoCanUnlock, type Unlocker, type WhoCanUnlock } from "../model/who-can-unlock"
 import { useAccountKey } from "./account-key"
 import { ReviewedApproval } from "./waiting-approvals"
@@ -41,6 +42,7 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
       {view.kind === "unread" ? (
         <ItemRow
           data-setting="who-can-unlock"
+          leading={<GlyphMark icon="access" />}
           label={name}
           detail={
             <>
@@ -53,6 +55,7 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
       ) : view.kind === "replaced" ? (
         <ItemRow
           data-setting="who-can-unlock"
+          leading={<GlyphMark icon="access" />}
           label="Synced artifacts"
           detail={<span role="status">{view.text}</span>}
           control={<RowAction onClick={() => setChecking(true)}>Check…</RowAction>}
@@ -60,6 +63,7 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
       ) : view.kind === "closed" ? (
         <ItemRow
           data-setting="who-can-unlock"
+          leading={<GlyphMark icon="access" />}
           label="Synced artifacts"
           detail={<span role="status">{view.text}</span>}
           control={
@@ -82,14 +86,14 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
       {listed ? (
         <ItemRow
           data-setting="account-key-computers"
+          leading={<GlyphMark icon="device" />}
           label="Devices on your account"
-          detail="What’s signed in, or can open your synced artifacts."
           control={<RowAction onClick={() => setListing(true)}>See all…</RowAction>}
         />
       ) : null}
       {listing ? <ComputersDialog account={account} onClose={endListing} /> : null}
       {view.kind === "choice" && view.codeWaits ? (
-        <NewCodeRow>
+        <NewCodeRow leading={<GlyphMark icon="needsYou" />}>
           <RowAction onClick={code.open}>Switch…</RowAction>
         </NewCodeRow>
       ) : null}
@@ -135,6 +139,7 @@ function ChoiceRow({
       <ItemRow
         data-setting="who-can-unlock"
         data-can-unlock={value}
+        leading={<GlyphMark icon="access" />}
         label={name}
         detail={
           <>
@@ -162,6 +167,7 @@ function ChoiceRow({
         <ItemRow
           key={request.requestId}
           data-setting="account-key-request"
+          leading={<GlyphMark icon="needsYou" />}
           label={`${request.name} wants to open your things`}
           detail="Compare the number before you approve it."
           control={<RowAction onClick={() => onReview(request)}>Review…</RowAction>}
@@ -179,23 +185,31 @@ function LetServersDialog({
   onClose: () => void
 }) {
   return (
-    <Dialog
-      open
-      size="sm"
+    <ServiceDialog
+      service="nessa-cloud"
       title="Let Nessa’s servers unlock your things?"
-      description="Agents in Nessa Cloud can then work on them, even while your computers are off. Your things stay encrypted when stored, but they are no longer end-to-end encrypted. You can turn this off again."
+      description="You can turn this off again."
+      facts={[
+        {
+          icon: "cloudDevice",
+          says: "Agents in Nessa Cloud can work while your computers are off.",
+        },
+        {
+          icon: "privacy",
+          says: "Your things stay encrypted when stored, but are no longer end-to-end encrypted.",
+        },
+      ]}
       data-let-servers-unlock=""
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={onAllow}>Allow</Button>
-        </>
-      }
-    />
+      onClose={onClose}
+    >
+      <div className="service-dialog-actions">
+        <Button size="lg" onClick={onAllow}>
+          Allow
+        </Button>
+        <Button size="lg" variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+    </ServiceDialog>
   )
 }

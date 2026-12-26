@@ -4,8 +4,6 @@ import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const GITHUB_ROW = '[data-setting="github"]'
 const GITHUB_AVATAR = '[data-setting="github"] [data-slot="contact-avatar"] img'
-const GITHUB_STATUS = ".settings-github-status"
-const GITHUB_ACTIONS = ".settings-github-actions"
 
 const FAKE_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=",
@@ -15,7 +13,7 @@ const FAKE_PNG = Buffer.from(
 export default story(
   {
     rule: "GHACCT-001",
-    scenario: "github-account-connect-hover-and-disconnect",
+    scenario: "github-account-connect-and-disconnect",
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -138,7 +136,6 @@ export default story(
         "GitHub row to transition to connected",
       )
       assert.ok(((await row.textContent()) ?? "").includes("@nessa-eval-user"))
-      assert.equal(await row.locator(GITHUB_STATUS).textContent(), "Connected")
 
       await waitFor(
         async () => {
@@ -159,31 +156,20 @@ export default story(
         `expected avatar request for account id 424242, saw ${JSON.stringify(avatarRequests)}`,
       )
 
-      await page.mouse.move(1, 1)
-      await waitFor(
-        async () => {
-          const actions = row.locator(GITHUB_ACTIONS)
-          if ((await actions.count()) === 0) return null
-          return actions.evaluate((el) => getComputedStyle(el).opacity)
-        },
-        (opacity) => opacity === "0",
-        abort,
-        "GitHub actions to hide at rest",
-      )
-
-      await row.hover()
-      await waitFor(
-        async () => {
-          const actions = row.locator(GITHUB_ACTIONS)
-          if ((await actions.count()) === 0) return null
-          return actions.evaluate((el) => getComputedStyle(el).opacity)
-        },
-        (opacity) => opacity === "1",
-        abort,
-        "GitHub actions to reveal on hover",
-      )
+      const edges = await page
+        .locator(
+          ".settings-group-even [data-slot='settings-row-control'] :is(.settings-button, .choice-menu)",
+        )
+        .evaluateAll((controls) =>
+          controls.map((each) => {
+            const { left, right } = each.getBoundingClientRect()
+            return `${Math.round(left)}-${Math.round(right)}`
+          }),
+        )
+      assert.ok(edges.length > 1, "several rows have a button")
+      assert.equal(new Set(edges).size, 1, `buttons share their edges: ${edges.join()}`)
       assert.equal(
-        await row.locator("[data-github-repositories]").getAttribute("href"),
+        await page.locator("[data-github-repositories]").getAttribute("href"),
         installUrl,
       )
 

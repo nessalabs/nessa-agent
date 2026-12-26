@@ -20,12 +20,14 @@ export function AccountsTab() {
   return (
     <>
       {gateway ? null : <ConnectNote />}
-      <Group>
+      <Group even>
         <NessaCloudRow />
+      </Group>
+      <Group even>
         <GithubRow />
         {isLocal ? <VoiceKeyRow /> : null}
       </Group>
-      <Group title="Cloud workspaces">
+      <Group title="Cloud workspaces" even>
         <BoatRow onChange={changed} />
         <Agent37Row onChange={changed} />
         <DefaultCloudRow seen={clouds} />

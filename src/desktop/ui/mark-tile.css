@@ -23,6 +23,13 @@
   font-size: 24px;
 }
 
+.mark-tile[data-size="xl"] {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--desktop-radius-lg, 16px);
+  font-size: 36px;
+}
+
 .mark-tile[data-size="sm"] {
   width: 24px;
   height: 24px;

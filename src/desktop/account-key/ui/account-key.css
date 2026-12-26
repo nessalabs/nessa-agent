@@ -43,10 +43,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 48px;
+  gap: 16px;
+  min-height: 76px;
   box-sizing: border-box;
-  padding-block: 6px;
+  padding-block: 12px;
 }
 .account-key-computers li + li {
   border-top: 1px solid var(--desktop-rim);
@@ -54,7 +54,22 @@
 :is([data-account-key-computers], [data-account-key-approve]) [data-slot="dialog-title"] {
   overflow-wrap: anywhere;
 }
+.account-key-computer-figure {
+  display: grid;
+  width: 60px;
+  height: 52px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--desktop-radius-md, 12px);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.account-key-computer-figure [data-slot="device-figure"] {
+  width: 52px;
+}
 .account-key-computer-name {
+  flex: 1;
+  gap: 2px;
+  font-size: var(--desktop-text-callout, 14px);
   display: grid;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -62,4 +77,26 @@
 .account-key-layer {
   position: fixed;
   z-index: 1001;
+}
+.account-key-devices {
+  max-width: 34rem;
+}
+.account-key-devices [data-slot="dialog-header"] {
+  padding: 32px 40px 16px;
+}
+.account-key-devices [data-slot="dialog-body"] {
+  padding-inline: 40px;
+}
+.account-key-devices [data-slot="dialog-footer"] {
+  padding: 20px 40px 32px;
+}
+@media (max-width: 480px) {
+  .account-key-devices
+    :is(
+      [data-slot="dialog-header"],
+      [data-slot="dialog-body"],
+      [data-slot="dialog-footer"]
+    ) {
+    padding-inline: 20px;
+  }
 }

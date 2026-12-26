@@ -15,7 +15,7 @@ export const accountsPage = {
         {
           id: "nessa-cloud",
           label: "Nessa Cloud",
-          detail: "Webhooks and device relay.",
+          detail: "Artifact sync, webhooks and device relay.",
           keywords:
             "nessa cloud account sign in google apple github email passkey webhooks relay plan usage limits published live time storage sync my artifacts copies backup library",
         },
@@ -53,7 +53,7 @@ export const accountsPage = {
         {
           id: "away-keys",
           label: "Agents on new machines",
-          detail: "The key an agent signs in with on a machine Nessa makes for a thread.",
+          detail: "The key used on machines Nessa makes for your threads.",
           keywords:
             "api key anthropic thread subagent cloud vm new machine sign in vault",
           localOnly: true,

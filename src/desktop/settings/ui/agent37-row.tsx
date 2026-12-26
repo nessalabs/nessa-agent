@@ -1,9 +1,10 @@
-import { useContext, useEffect, useId, useRef, useState } from "react"
+import { useContext, useEffect, useRef, useState } from "react"
 import type { Agent37Status } from "@nessa/client/internal"
-import { Dialog } from "@nessa-ui/react/dialog"
 import { agent37Failure, type Agent37Gateway } from "../adapters/agent37-gateway"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
+import { ConnectDialog } from "./connect-dialog"
+import { ServiceMark } from "./service-mark"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
 import { useAgent37Gateway } from "./settings-wiring"
 
@@ -109,7 +110,6 @@ export function Agent37Row({
   } = useAgent37Connection()
   const found = useContext(FoundSetting) === "agent37"
   const entry = setting("agent37")
-  const keyId = useId()
   const [key, setKey] = useState("")
   const [asking, setAsking] = useState(false)
   useEffect(() => {
@@ -121,6 +121,7 @@ export function Agent37Row({
         unavailable={!gateway}
         setting="agent37"
         found={found}
+        leading={<ServiceMark service="agent37" />}
         label={entry.label}
         data-agent37-state={state ?? (unread ? "unread" : "reading")}
         detail={
@@ -134,7 +135,7 @@ export function Agent37Row({
                   ? "Locked"
                   : state === undefined
                     ? "Loading…"
-                    : "Not connected"
+                    : entry.detail
         }
         control={
           state === "connected" ? (
@@ -163,61 +164,38 @@ export function Agent37Row({
         }
       />
       {asking ? (
-        <Dialog
-          open
-          size="sm"
+        <ConnectDialog
+          service="agent37"
           title="Connect Agent37"
+          description={entry.detail}
+          facts={[
+            { icon: "privacy", says: "Your key is kept in your vault." },
+            { icon: "tag", says: "Agent37 bills you for the workspaces." },
+          ]}
           data-agent37-dialog=""
-          onOpenChange={(open) => {
-            if (!open) setAsking(false)
-          }}
-        >
-          <form
-            className="settings-surface settings-boat"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void save(key).then((saved) => {
-                if (!saved) return
-                setKey("")
-                setAsking(false)
-              })
-            }}
-          >
-            <label htmlFor={keyId}>API key</label>
-            <div className="settings-boat-fields">
-              <input
-                id={keyId}
-                className="settings-input"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="Paste your sk_live_ key"
-                value={key}
-                onChange={(event) => setKey(event.target.value)}
-                disabled={busy || !gateway}
-              />
-              <button
-                className="settings-button"
-                type="submit"
-                disabled={!key.trim() || busy || !gateway}
-              >
-                {busy ? "Connecting…" : "Connect Agent37"}
-              </button>
-            </div>
-            <p className="settings-boat-note">
-              Make one in{" "}
-              <a
-                href="https://www.agent37.com/dashboard/cloud/api-keys"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Agent37
-              </a>
-              .
-            </p>
-            {error && <p role="alert">{error}</p>}
-          </form>
-        </Dialog>
+          keysPage="https://www.agent37.com/dashboard/cloud/api-keys"
+          keysFrom="Agent37"
+          fields={[
+            {
+              label: "API key",
+              hint: "sk_live_…",
+              value: key,
+              onChange: setKey,
+            },
+          ]}
+          confirm="Connect Agent37"
+          busy={busy}
+          resting={!gateway}
+          problem={error || undefined}
+          onConnect={() =>
+            void save(key).then((saved) => {
+              if (!saved) return
+              setKey("")
+              setAsking(false)
+            })
+          }
+          onClose={() => setAsking(false)}
+        />
       ) : null}
     </>
   )

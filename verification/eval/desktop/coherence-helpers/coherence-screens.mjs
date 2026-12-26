@@ -2354,6 +2354,52 @@ export const screens = [
     ],
   },
   {
+    name: "settings-accounts-open",
+    page: "/settings-preview.html?view=accounts-open",
+    ready: '[data-github-state="connected"]',
+    size: { width: 1440, height: 1200 },
+    sources: [
+      "src/desktop/settings/ui/accounts-tab.tsx",
+      "src/desktop/settings/ui/github-row.tsx",
+      "src/desktop/settings/ui/item-row.css",
+      "src/desktop/settings/ui/service-mark.",
+      "src/desktop/ui/mark-tile.",
+    ],
+  },
+  {
+    name: "settings-accounts-connect-agent37",
+    page: "/settings-preview.html?view=accounts-open",
+    ready: '[data-agent37-state="disconnected"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent37-action="connect"]').click()
+      await page.locator("[data-agent37-dialog]").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/agent37-row.tsx",
+      "src/desktop/settings/ui/connect-dialog.",
+      "src/desktop/settings/ui/service-mark.",
+    ],
+  },
+  {
+    name: "settings-accounts-connect-voice-refused",
+    page: "/settings-preview.html?view=accounts-open",
+    ready: '[data-setting="voice"] button:enabled',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-setting="voice"] button').click()
+      await page.locator('[data-voice-key="input"]').fill("sk-refused")
+      await page.locator('[data-voice-key="save"]').click()
+      await page.locator('[data-voice-key="dialog"]').getByRole("alert").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/voice-key-dialog.tsx",
+      "src/desktop/settings/ui/voice-key-row.tsx",
+      "src/desktop/settings/ui/connect-dialog.",
+      "src/desktop/settings/ui/service-mark.",
+    ],
+  },
+  {
     name: "settings-accounts-clouds",
     page: "/settings-preview.html?view=accounts-clouds",
     ready: '[data-setting="cloud-choice"]',

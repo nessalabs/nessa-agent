@@ -125,18 +125,26 @@ export function Group({
   title,
   note,
   leading,
+  even,
   children,
 }: {
   title?: string
   note?: ReactNode
   leading?: boolean
+  even?: boolean
   children: ReactNode
 }) {
   const surface = useContext(SettingsGroupSurface)
   return (
     <SettingsGroup
       surface={surface}
-      className={leading ? "settings-group settings-group-leading" : "settings-group"}
+      className={[
+        "settings-group",
+        leading && "settings-group-leading",
+        even && "settings-group-even",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       title={title}
       footnote={note}
     >

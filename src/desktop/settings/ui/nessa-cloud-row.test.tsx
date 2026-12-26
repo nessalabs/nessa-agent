@@ -105,7 +105,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
     })
 
     expect(calls).toEqual(["read", "signIn", `open:${signInUrl}`])
-    expect(document.querySelector('[data-nessa-cloud="waiting"]')?.textContent).toContain(
+    expect(document.querySelector('[data-nessa-cloud="dialog"]')?.textContent).toContain(
       "Finish in your browser",
     )
     expect(rowText()).toContain("Finish in your browser.")
