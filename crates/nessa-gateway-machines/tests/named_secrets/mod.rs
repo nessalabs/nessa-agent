@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc, Mutex,
@@ -8,6 +9,7 @@ use nessa_contract_machines::methods::{SecretsDelete, SecretsLend, SecretsList, 
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_vault::application::{SecretStore, SecretUnavailable};
 use serde_json::{json, Value};
+use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
 use super::application::{
@@ -75,11 +77,18 @@ impl SecretStore for Entry {
 struct Record {
     events: Mutex<Vec<SecretEvent>>,
     room: Mutex<Option<usize>>,
+    gate: Mutex<Option<Arc<Semaphore>>>,
 }
 
 impl Record {
     fn keeps_only(&self, more: usize) {
         *self.room.lock().unwrap() = Some(more);
+    }
+
+    fn ends(&self) -> usize {
+        let events = self.events.lock().unwrap();
+        let ends = events.iter().filter(|event| event.act == SecretAct::End);
+        ends.count()
     }
 
     fn took(&self) -> Vec<(SecretAct, Progress)> {
@@ -98,7 +107,12 @@ impl SecretAudit for Record {
             }
             *room -= 1;
         }
+        let asked = event.progress == Progress::Asked;
         self.events.lock().unwrap().push(event);
+        let gate = self.gate.lock().unwrap().take_if(|_| asked);
+        if let Some(gate) = gate {
+            gate.acquire().await.unwrap().forget();
+        }
         Ok(())
     }
 }
@@ -256,6 +270,70 @@ async fn spec_namedsecret_010_a_key_whose_day_is_over_is_on_record_once() {
     assert_eq!(ended.before, Some(vec![KeptIn::Memory]));
     desk.set(NEXT, CHAT, "memory").await.unwrap();
     assert_eq!(desk.takes("ada", CHAT).await.unwrap(), NEXT);
+}
+
+async fn day_ends_during<T>(desk: &Desk, listed: bool, change: impl Future<Output = T>) -> T {
+    let gate = Arc::new(Semaphore::new(0));
+    *desk.record.gate.lock().unwrap() = Some(gate.clone());
+    let day_ends = async {
+        while desk.record.gate.lock().unwrap().is_some() {
+            tokio::task::yield_now().await;
+        }
+        desk.time.0.store(HELD_FOR_MS, Ordering::SeqCst);
+        if listed {
+            desk.list("ada").await.unwrap();
+        }
+        gate.add_permits(1);
+    };
+    tokio::join!(change, day_ends).0
+}
+
+#[tokio::test]
+async fn spec_namedsecret_010_a_day_over_during_a_change_is_on_record_once() {
+    for listed in [false, true] {
+        let desk = desk();
+        desk.set(KEY, CHAT, "memory").await.unwrap();
+        let given = day_ends_during(&desk, listed, desk.give("ada", OTHER));
+        given.await.unwrap();
+        for _ in 0..2 {
+            assert_eq!(desk.list("ada").await.unwrap(), nothing_listed());
+        }
+        assert_eq!(desk.record.ends(), 1, "the changed key, listed: {listed}");
+    }
+    for listed in [false, true] {
+        let desk = desk();
+        desk.set(KEY, CHAT, "memory").await.unwrap();
+        let other = desk.set_as("ada", new_key("OTHER", NEXT, CHAT, "vault"));
+        day_ends_during(&desk, listed, other).await.unwrap();
+        for _ in 0..2 {
+            let items = &desk.list("ada").await.unwrap()["items"];
+            assert_eq!(items.as_array().unwrap().len(), 1);
+            assert_eq!(items[0]["name"], "OTHER");
+        }
+        assert_eq!(desk.record.ends(), 1, "another key, listed: {listed}");
+    }
+}
+
+#[tokio::test]
+async fn spec_namedsecret_010_a_key_deleted_or_kept_again_as_its_day_ends() {
+    for listed in [false, true] {
+        let desk = desk();
+        desk.set(KEY, CHAT, "memory").await.unwrap();
+        day_ends_during(&desk, listed, desk.delete("ada"))
+            .await
+            .unwrap();
+        assert_eq!(desk.list("ada").await.unwrap(), nothing_listed());
+        assert_eq!(desk.record.ends(), usize::from(listed));
+    }
+    for listed in [false, true] {
+        let desk = desk();
+        desk.set(KEY, CHAT, "memory").await.unwrap();
+        desk.time.0.store(1, Ordering::SeqCst);
+        let again = desk.set(KEY, CHAT, "memory");
+        day_ends_during(&desk, listed, again).await.unwrap();
+        assert_eq!(desk.takes("ada", CHAT).await.unwrap(), KEY);
+        assert_eq!(desk.record.ends(), usize::from(listed));
+    }
 }
 
 #[tokio::test]

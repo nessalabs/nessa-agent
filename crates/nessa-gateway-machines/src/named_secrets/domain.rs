@@ -168,8 +168,20 @@ impl Ring {
         ended
     }
 
-    pub fn put_back(&mut self, ended: Vec<NamedSecret>) {
-        self.0.extend(ended);
+    pub fn settle(&mut self, owner: &str, name: &SecretName, planned: &Ring, now_ms: u64) {
+        let mut planned = planned.0.iter();
+        let planned = planned.find(|one| one.owner == owner && one.name == *name);
+        if planned.is_some_and(|one| one.has_ended(now_ms)) {
+            return;
+        }
+        let mut kept = self.0.iter();
+        let at = kept.position(|one| one.owner == owner && one.name == *name);
+        match (at, planned.cloned()) {
+            (Some(at), Some(planned)) => self.0[at] = planned,
+            (None, Some(planned)) => self.0.push(planned),
+            (Some(at), None) => drop(self.0.remove(at)),
+            (None, None) => {}
+        }
     }
 
     pub fn remove_ended(&mut self, owner: &str, name: &SecretName, now_ms: u64) {

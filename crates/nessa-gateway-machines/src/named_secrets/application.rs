@@ -321,9 +321,8 @@ impl NamedSecrets {
         };
         if saved.is_ok() {
             let mut held = self.held();
-            let ended = held.split_ended(self.clock.unix_milliseconds());
-            *held = rings.held;
-            held.put_back(ended);
+            let now_ms = self.clock.unix_milliseconds();
+            held.settle(asked.by, &event.name, &rings.held, now_ms);
         }
         let ended = saved.map_or_else(|error| Progress::Failed(error.word()), |()| Progress::Done);
         let noted = self.note(at(ended, before), true).await;
