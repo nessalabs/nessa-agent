@@ -100,6 +100,18 @@ impl Question {
             _ => FolderAskEnd::NoAnswer,
         }
     }
+
+    fn answered_already(&mut self) -> Option<FolderAskEnd> {
+        let Stage::Shown(asked) = &mut self.stage else {
+            return None;
+        };
+        let end = asked.end();
+        let is_answered = !matches!(
+            end,
+            FolderAskEnd::TakenBack | FolderAskEnd::TakenBackDuringAnswer
+        );
+        is_answered.then_some(end)
+    }
 }
 
 impl Drop for Question {
@@ -287,16 +299,22 @@ impl ConversationService {
             let (directory, folder) = (directory.clone(), folder.clone());
             nessa_telemetry::blocking(move || link_with(&directory, &project, &folder)).await
         };
-        let Ok(Ok(link)) = link else {
-            question.stage = Stage::LinksUnread;
-            return Err(UNAVAILABLE.into());
-        };
         let linked = || format!("{folder} is linked: every chat of this project may use it");
-        if link.is_some() {
-            question.stage = Stage::AlreadyLinked;
-            return Ok(linked());
-        }
-        let end = question.answered().await;
+        let unasked = match link {
+            Ok(Ok(None)) => None,
+            Ok(Ok(Some(_))) => Some((Stage::AlreadyLinked, Ok(linked()))),
+            Ok(Err(_)) | Err(_) => Some((Stage::LinksUnread, Err(UNAVAILABLE.into()))),
+        };
+        let end = match unasked {
+            None => question.answered().await,
+            Some((stage, told)) => match question.answered_already() {
+                Some(end) => end,
+                None => {
+                    question.stage = stage;
+                    return told;
+                }
+            },
+        };
         drop(question);
         match end {
             FolderAskEnd::Allowed => Ok(linked()),

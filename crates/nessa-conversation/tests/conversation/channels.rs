@@ -4226,6 +4226,22 @@ mod linked_folders {
     }
 
     #[tokio::test]
+    async fn spec_folderlink_003_a_chat_that_left_the_project_is_not_told_the_person_said_no() {
+        let at = Project::new().await;
+        let (asking, ask) = at.waits().await;
+        let store = at.real.service.channel_store().unwrap();
+        store.forget(&at.chat).await.unwrap();
+        assert_eq!(
+            at.answers(&ask, true).await.unwrap(),
+            Err(FolderGrantError::Gone)
+        );
+        let told = asking.await.unwrap().unwrap_err();
+        assert!(told.starts_with("left_project"));
+        assert_eq!(at.last_note(), Some("the chat left the project".into()));
+        at.real.service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn spec_folderlink_004_a_yes_that_takes_long_still_counts_and_only_once() {
         let at = Project::new().await;
         let (asking, ask) = at.waits().await;

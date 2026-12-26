@@ -501,6 +501,21 @@ async fn spec_folderlink_004_a_question_does_not_end_while_it_is_being_answered(
     }
 }
 
+#[tokio::test]
+async fn spec_folderlink_003_a_question_ends_as_it_was_answered() {
+    let asks = Arc::new(FolderAsks::default());
+    let open = || asks.open(ask("1", "chat", "/design")).unwrap();
+    assert_eq!(open().end(), FolderAskEnd::TakenBack);
+    let mut asked = open();
+    let answering = asks.answering("1").await.unwrap();
+    assert_eq!(asked.end(), FolderAskEnd::TakenBackDuringAnswer);
+    drop(answering);
+    assert_eq!(asked.end(), FolderAskEnd::TakenBackDuringAnswer);
+    let mut asked = open();
+    assert!(asks.answer("1", FolderAskEnd::Denied));
+    assert_eq!(asked.end(), FolderAskEnd::Denied);
+}
+
 #[tokio::test(start_paused = true)]
 async fn spec_folderlink_004_one_yes_answers_every_chat_that_waits_for_the_folder() {
     let asks = Arc::new(FolderAsks::default());

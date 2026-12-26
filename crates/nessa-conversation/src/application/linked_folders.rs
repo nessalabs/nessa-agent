@@ -278,14 +278,11 @@ impl Asked {
         if let Some(ended) = self.ended {
             return ended;
         }
+        let turn = self.turn.try_lock();
         self.asks.forget(&self.id);
-        let ended = self.answer.try_recv().unwrap_or_else(|_| {
-            let is_being_answered = self.turn.try_lock().is_err();
-            if is_being_answered {
-                FolderAskEnd::TakenBackDuringAnswer
-            } else {
-                FolderAskEnd::TakenBack
-            }
+        let ended = self.answer.try_recv().unwrap_or(match turn {
+            Ok(_) => FolderAskEnd::TakenBack,
+            Err(_) => FolderAskEnd::TakenBackDuringAnswer,
         });
         *self.ended.insert(ended)
     }
