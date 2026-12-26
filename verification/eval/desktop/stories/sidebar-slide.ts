@@ -156,6 +156,49 @@ function movesAsOne(frames: readonly Frame[], where: string, fills = true) {
   staysBesideTheSidebar(frames, where, fills)
 }
 
+async function sidebarBackMidSplit(page: Page, surface: string) {
+  const watched = page.evaluate(async (surfaceSelector) => {
+    const find = (selector: string) => {
+      const found = document.querySelector<HTMLElement>(selector)
+      if (!found) throw new Error(`${selector} is not on the page`)
+      return found
+    }
+    const read = () => {
+      const sidebarRight = find("#workspace-sidebar").getBoundingClientRect().right
+      return {
+        sidebarRight,
+        gap: find(surfaceSelector).getBoundingClientRect().left - sidebarRight,
+      }
+    }
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const rest = read()
+    document.documentElement.setAttribute("data-watching-split", "")
+    while (Math.abs(read().sidebarRight - rest.sidebarRight) < 4) await nextFrame()
+    find('[aria-controls="workspace-sidebar"]').click()
+    const frames = [read()]
+    do {
+      await nextFrame()
+      frames.push(read())
+    } while (document.documentElement.hasAttribute("data-split-flipping"))
+    document.documentElement.removeAttribute("data-watching-split")
+    return { rest, frames }
+  }, surface)
+  await page.locator("html[data-watching-split]").waitFor({ state: "attached" })
+  await page.keyboard.press("Control+d")
+  const { rest, frames } = await watched
+  const end = frames[frames.length - 1]
+  assert.ok(
+    Math.abs(end.sidebarRight - rest.sidebarRight) <= 1,
+    `the sidebar is back (${end.sidebarRight}, was ${rest.sidebarRight})`,
+  )
+  frames.forEach(({ gap }, at) =>
+    assert.ok(
+      Math.abs(gap - rest.gap) <= 2,
+      `mid-split: frame ${at} keeps the page beside the sidebar (gap ${gap}, at rest ${rest.gap})`,
+    ),
+  )
+}
+
 export default story(
   {
     rule: "COLUMNS-002",
@@ -208,6 +251,12 @@ export default story(
     await everyWay("a project", "issues")
     await show("columns")
     await everyWay("the columns layout", "columns")
+    await motionSettled(page, abort, "the columns layout: the window to settle")
+    await page.setViewportSize({ width: 1000, height: 900 })
+    await motionSettled(page, abort, "a narrower window: the window to settle")
+    await sidebarBackMidSplit(page, ".workspace-list-inner")
+    await motionSettled(page, abort, "the split: the window to settle")
+    await page.setViewportSize({ width: 1440, height: 900 })
     await show("sidebar")
     await everyWay("the sidebar layout", "sidebar")
   },

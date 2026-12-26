@@ -567,8 +567,8 @@ describe("a region", () => {
       { shape: "one", columns: "closed", left: 100 },
       { shape: "two", columns: "closed", left: 0 },
     )
-    expect(played.get("sidebar")?.[0].transform).toBe("translateX(100px)")
-    expect(played.get("sidebar")?.at(-1)?.transform).toBe("translateX(0px)")
+    expect(played.get("sidebar")?.[0]).toEqual({ translate: "100px" })
+    expect(played.get("sidebar")?.at(-1)).toEqual({ translate: "0px" })
   })
 
   it("carries panes in flight on when a sidebar folds under them", async () => {
@@ -610,7 +610,7 @@ it.each(["same", "changed"])(
     globalThis.getComputedStyle = () =>
       ({
         getPropertyValue: (name: string) =>
-          ({ "--desktop-drawer": "200ms", "--desktop-slow": "240ms" })[name] ?? "300ms",
+          ({ "--desktop-drawer": "200ms", "--desktop-flight": "300ms" })[name] ?? "240ms",
       }) as unknown as CSSStyleDeclaration
     function Page({ open }: { open: boolean }) {
       const scope = useRef<HTMLDivElement>(null)
@@ -641,7 +641,7 @@ it.each(["same", "changed"])(
       expect(flights).toHaveLength(2)
       expect(moving.every((each) => each.playbackRate === 0)).toBe(true)
       expect(updateTiming).toHaveBeenCalledWith({
-        duration: shape === "same" ? 200 : 240,
+        duration: shape === "same" ? 200 : 300,
       })
       expect(setKeyframes.mock.calls).toEqual([
         [[{ transform: "translateX(-248px)" }, { transform: "translateX(-248px)" }]],

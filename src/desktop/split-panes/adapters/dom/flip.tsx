@@ -30,9 +30,6 @@ type Snapshot = {
 const durationOf = (root: HTMLElement, motion: Motion) =>
   durationToken(root, motion === "drawer" ? "--desktop-drawer" : "--desktop-flight")
 
-const slideDurationOf = (root: HTMLElement, motion: Motion) =>
-  durationToken(root, motion === "drawer" ? "--desktop-drawer" : "--desktop-slow")
-
 function measure(root: HTMLElement): Rects {
   const rects: Rects = { panes: new Map(), slides: new Map(), regions: new Map() }
   root.querySelectorAll<HTMLElement>("[data-flip][data-flip-id]").forEach((element) => {
@@ -275,8 +272,7 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
   if (slides.length === 0 && panes.length === 0 && entering.length === 0)
     return { flying, moving }
   const ease = motionToken(root, "--desktop-ease") ?? "linear"
-  const duration = slideDurationOf(root, motion)
-  const flight = durationOf(root, motion)
+  const duration = durationOf(root, motion)
   // Every pane keeps the columns' curve, frame for frame.
   const curve = curveOf(ease)
   slides.forEach(({ element, own, inPane }) => {
@@ -288,7 +284,7 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
           // `holdStill` answers columns' slides, and undoing this one alone
           // would leave what is in it riding the pane.
           element.animate(sampled(own, curve), {
-            duration: flight,
+            duration,
             easing: "linear",
             composite: "add",
           })
@@ -304,13 +300,13 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
     )
   })
   panes.forEach(({ landed, before }) => {
-    flying.push(...flyPane(landed, before, flight, curve))
+    flying.push(...flyPane(landed, before, duration, curve))
   })
   entering.forEach(({ pane, dx, dy }) => {
     flying.push(
       pane.animate(
         [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-        { duration: flight, easing: ease },
+        { duration, easing: ease },
       ),
     )
   })
@@ -324,7 +320,7 @@ function columnTransitions(root: HTMLElement, motion: Motion): CSSTransition[] {
     columns.add(slide)
     if (slide.parentElement) columns.add(slide.parentElement)
   })
-  const duration = slideDurationOf(root, motion)
+  const duration = durationOf(root, motion)
   return [...columns].flatMap((column) => {
     const transitions = (column.getAnimations?.() ?? []).filter(
       (animation): animation is CSSTransition => "transitionProperty" in animation,
@@ -358,7 +354,6 @@ function moveDockedColumns(root: HTMLElement, from: Rects, motion: Motion): Anim
       const curve = curveOf(motionToken(root, "--desktop-ease") ?? "linear")
       const style = getComputedStyle(column)
       const rest = Number.parseFloat(style[side]) || 0
-      const landed = style.transform === "none" ? "" : style.transform
       const shift = before.left - after.left
       return [
         column.animate(
@@ -366,11 +361,11 @@ function moveDockedColumns(root: HTMLElement, from: Rects, motion: Motion): Anim
             ? Array.from({ length: flightSteps + 1 }, (_, step) => ({
                 [side]: `${rest + room * (1 - curve(step / flightSteps))}px`,
               }))
-            : sampled(shift, curve).map(({ transform }) => ({
-                transform: `${transform} ${landed}`.trim(),
+            : Array.from({ length: flightSteps + 1 }, (_, step) => ({
+                translate: `${shift * (1 - curve(step / flightSteps))}px`,
               })),
           {
-            duration: slideDurationOf(root, motion),
+            duration: durationOf(root, motion),
             easing: "linear",
             id: dockAnimation,
           },
