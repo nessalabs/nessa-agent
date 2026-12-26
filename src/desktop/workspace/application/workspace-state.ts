@@ -49,7 +49,7 @@ import {
 import { paneItemKey, paneItemOf, sessionItem, type PaneItem } from "../model/pane-item"
 import type { TerminalEntry } from "../model/terminal"
 import { sameWidget, type WidgetRef } from "../../widgets/model/widget-ref"
-import { keptConversations, retention, type Removal } from "../model/retention"
+import { keptConversations, removedAt, retention, type Removal } from "../model/retention"
 import type { OutputPin } from "../model/output-pins"
 import { defaultFilter, listsWaiting, type AgentsFilter } from "../model/overview/filter"
 import { inGroup, type AgentsGroup } from "../model/overview/agents-glance"
@@ -59,7 +59,7 @@ import type { SessionView } from "../model/session-groups"
 import { isMoving, listedNow, placeOfChat, type ChatPlace } from "../model/chat-place"
 import { keepShownDrafts, type Draft } from "../model/session-lifecycle"
 import type { ChatPanel } from "../model/chat-panel"
-import { noChatDetails, type ChatDetails } from "../model/chat-details"
+import { noChatDetails, showsFiles, type ChatDetails } from "../model/chat-details"
 import { unconfirmed, type Transcript, type TurnMessage } from "../model/transcript"
 import type { DraftImage } from "../model/draft-images"
 import type { QuotedSelection } from "../model/quoted-selections"
@@ -1226,7 +1226,10 @@ export function rehomeDraft(
 }
 
 export function isHeldSomewhere(state: WorkspaceState, sessionId: string): boolean {
-  return !!sessionOf(state, sessionId) || Object.hasOwn(state.listedAs, sessionId)
+  if (sessionOf(state, sessionId)) return true
+  if (!Object.hasOwn(state.listedAs, parseQualifiedId(sessionId).rawId)) return false
+  const now = listedNow(state.listedAs, sessionId)
+  return !!sessionOf(state, now) || removedAt(state.removed, now) === undefined
 }
 
 export function isReadable(state: WorkspaceState, sessionId: string): boolean {
@@ -1254,6 +1257,11 @@ export function rehomeSession(
     transcriptFailures: without(state.transcriptFailures, from),
     outbox: rekeyed(state.outbox, from, to),
     answers: without(state.answers, from),
+    reading: state.reading.map((asked) =>
+      asked.heard.includes(from)
+        ? { ...asked, heard: asked.heard.map((id) => (id === from ? to : id)) }
+        : asked,
+    ),
     heldSession: state.heldSession === from ? to : state.heldSession,
     renaming:
       state.renaming?.sessionId === from
@@ -1286,7 +1294,7 @@ function renamed(state: WorkspaceState, from: string, to: string): WorkspaceStat
   return {
     ...state,
     chatDetails:
-      view?.sessionId === from
+      view?.sessionId === from && !showsFiles(view)
         ? { ...state.chatDetails, view: { ...view, sessionId: to } }
         : state.chatDetails,
     panes: layout(state.panes),

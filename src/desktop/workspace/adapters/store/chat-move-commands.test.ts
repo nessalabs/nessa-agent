@@ -20,6 +20,7 @@ import {
   sendMessage,
   sendWaits,
 } from "./commands"
+import { retryModelRefresh } from "./model-commands"
 import { workspaceActions } from "./slice"
 
 const BOX = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40"
@@ -227,6 +228,47 @@ describe("CHATMOVE-013: moving one chat from the window", () => {
       error.mockRestore()
     },
   )
+
+  it("reads a chat's words where it is now when it moves during the read", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const { store, sessionId, source } = await setUp()
+    const there = qualifyEntityId("gw-box", sessionId)
+    const model = { provider: opus.provider, modelId: "claude-sonnet-5" }
+    source.setModel = async (_, { modelId }, { requestId }) => ({
+      requestId,
+      model: modelId,
+      approvalMode: "ask",
+      effect: "nextTurn",
+    })
+    source.transcript = () => Promise.reject(new WorkspaceSourceError("unavailable"))
+    store.dispatch(changeModel({ sessionId, model }))
+    void store.dispatch(sendMessage({ sessionId, text: "hello", initiator: "person" }))
+    await settle()
+    expect(store.getState().workspace.modelChoices[sessionId]?.state).toBe(
+      "refresh-required",
+    )
+    const asked: string[] = []
+    let answer = () => {}
+    source.transcript = (id) => {
+      asked.push(id)
+      const words = { ...emptyTranscript(id), revision: 9, agent: "claude", model }
+      if (id === there) return Promise.resolve(words)
+      return new Promise((resolve) => (answer = () => resolve(words)))
+    }
+    const retried = store.dispatch(retryModelRefresh(sessionId))
+    await settle()
+    store.dispatch(
+      workspaceActions.chatPlacesHeard({
+        places: [{ sessionId, work: "there", boxId: BOX, trouble: null, told: null }],
+        listedAs: { [sessionId]: there },
+      }),
+    )
+    answer()
+    expect(await retried).toBe(true)
+    expect(asked.filter((id) => id === there)).not.toEqual([])
+    expect(store.getState().workspace.modelChoices[there]).toBeUndefined()
+    error.mockRestore()
+  })
 
   it("an access change asked for as the chat is listed anew settles under its new id", async () => {
     const { store, sessionId, source } = await setUp()

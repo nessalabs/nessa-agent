@@ -5,6 +5,7 @@ import {
   WorkspaceModelError,
   failureReason,
   type Initiator,
+  type WorkspaceSource,
 } from "../../application/ports"
 import {
   canChooseModel,
@@ -134,6 +135,21 @@ export function acceptSelection(
   }
 }
 
+async function transcriptNow(
+  workspace: Pick<WorkspaceSource, "transcript">,
+  now: () => string,
+): Promise<Transcript> {
+  for (;;) {
+    const asked = now()
+    try {
+      const transcript = await workspace.transcript(asked, "fresh")
+      if (asked === now()) return transcript
+    } catch (error) {
+      if (asked === now()) throw error
+    }
+  }
+}
+
 export function retryModelRefresh(
   givenId: string,
   message?: TurnMessage,
@@ -151,7 +167,7 @@ export function retryModelRefresh(
       choice() === active &&
       (!message || holdsOutboxEntry(getState().workspace, givenId, message))
     try {
-      const transcript = await workspace.transcript(now(), "fresh")
+      const transcript = await transcriptNow(workspace, now)
       if (!held()) return false
       dispatch(acceptSelection(now(), transcript))
       if (!held()) return false
@@ -308,7 +324,7 @@ export function applyStagedModel(
     }
     if (!stillHeld()) return retire()
     try {
-      const transcript = await workspace.transcript(now(), "fresh")
+      const transcript = await transcriptNow(workspace, now)
       if (!stillHeld()) return retire()
       dispatch(acceptSelection(now(), transcript))
     } catch (error) {

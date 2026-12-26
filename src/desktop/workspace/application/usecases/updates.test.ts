@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { firstArtifactChoices } from "../../model/chat-details"
 import { qualifyEntityId } from "../../model/gateway-id"
 import { retention } from "../../model/retention"
 import { emptyTranscript, type Transcript } from "../../model/transcript"
@@ -14,6 +15,7 @@ import {
   modelForNextTurn,
   paneShowingSession,
   type WorkspaceState,
+  isReadable,
 } from "../workspace-state"
 import { closePane, createDraft, openBeside, openSession } from "./panes"
 import { chooseModel, messageSent } from "./sessions"
@@ -1167,6 +1169,45 @@ describe("CHATMOVE-009: a chat listed under a new id", () => {
     const state = chatPlacesHeard(held, { places, listedAs })
     expect(state.chatDetails.view?.sessionId).toBe(there)
     expect(state.outputPins).toEqual([pin])
+  })
+
+  it("leaves an open file with the computer that holds it, and opens it after the chat is back", () => {
+    const artifact = {
+      kind: "artifact",
+      sessionId: "a",
+      artifactId: "f",
+      artifact: firstArtifactChoices,
+      sideChat: false,
+      sidebarHidden: false,
+    } as const
+    const open = loaded()
+    const held = { ...open, chatDetails: { ...open.chatDetails, view: artifact } }
+    const { chatPlaces: places, listedAs } = moved()
+    const away = chatPlacesHeard(held, { places, listedAs })
+    expect(away.chatDetails.view?.sessionId).toBe("a")
+    expect(isReadable(away, "a")).toBe(true)
+    const home = chatPlacesHeard(away, { places: [], listedAs: { a: "a" } })
+    expect(isReadable(home, there)).toBe(true)
+    const gone = sessionRemoved(home, { sessionId: "a", revision: 90, draftId: "x" })
+    expect(isReadable(gone, "a")).toBe(false)
+    expect(isReadable(gone, there)).toBe(false)
+  })
+
+  it("keeps a new chat that moves while an older list is still being read", () => {
+    const asked = indexRequested(loaded(), { read: "old" })
+    const brought = updateReceived(asked, {
+      update: { kind: "session", session: summary("z", "gateway", 900) },
+    })
+    const { chatPlaces: places } = moved()
+    const now = "box-1:z"
+    const listedAs = { z: now }
+    const away = chatPlacesHeard(brought, {
+      places: places.map((place) => ({ ...place, sessionId: "z" })),
+      listedAs,
+    })
+    const index = { ...testIndex(), listedAs }
+    const read = indexLoaded(away, { index, draftId: "x", read: "old" })
+    expect(read.sessions[now]).toBeDefined()
   })
 
   it("keeps them when the place is heard and the box speaks before the list is read", () => {
