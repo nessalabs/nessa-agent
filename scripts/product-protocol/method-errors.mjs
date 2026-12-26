@@ -70,7 +70,7 @@ export const methodErrorEnums = {
     "plugins.readTransfer",
     "records.",
   ],
-  AwsSetupErrorCode: ["awsSetup."],
+  AwsSetupErrorCode: ["awsSetup.", "awsSignIn."],
   BoatErrorCode: ["boat."],
   BudgetErrorCode: ["budgets.", "usage.listModelRequests", "usage.getSummary"],
   CatalogueReadErrorCode: [

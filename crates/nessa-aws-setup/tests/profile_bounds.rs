@@ -1,5 +1,6 @@
 use nessa_aws_setup::domain::{
-    is_profile_name, PROFILE_NAME_MAX_BYTES, REGION_MAX_BYTES, REGION_MIN_BYTES,
+    is_profile_name, ACCOUNT_DIGITS, IDENTITY_MAX_BYTES, PROFILE_NAME_MAX_BYTES, REGION_MAX_BYTES,
+    REGION_MIN_BYTES,
 };
 
 #[test]
@@ -31,4 +32,20 @@ fn spec_awsdep_012_a_listed_profile_can_be_opened_from_every_surface() {
     let longest = "p".repeat(PROFILE_NAME_MAX_BYTES);
     assert!(is_profile_name(&longest));
     assert!(!is_profile_name(&format!("{longest}p")));
+    let known = &defs["AwsProfile"]["properties"];
+    for (field, shortest, longest) in [
+        ("account", ACCOUNT_DIGITS, ACCOUNT_DIGITS),
+        ("identity", 1, IDENTITY_MAX_BYTES),
+    ] {
+        assert_eq!(
+            known[field]["minLength"].as_u64(),
+            Some(shortest as u64),
+            "{field}"
+        );
+        assert_eq!(
+            known[field]["maxLength"].as_u64(),
+            Some(longest as u64),
+            "{field}"
+        );
+    }
 }

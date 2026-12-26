@@ -1960,6 +1960,41 @@
       "destructive": false
     },
     {
+      "name": "awsSignIn.begin",
+      "params": "AwsSignInBeginParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "awsSignIn.renew",
+      "params": "AwsSignInRenewParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "awsSignIn.get",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "awsSignIn.answer",
+      "params": "AwsSignInAnswerParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "awsSignIn.cancel",
+      "params": "AwsSignInCancelParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "boxes.list",
       "params": null,
       "grant": "machines.manage",

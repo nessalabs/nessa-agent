@@ -20937,16 +20937,21 @@
         "aws_setup_moved_on",
         "aws_profile_unknown",
         "aws_region_needed",
+        "aws_signed_out",
         "aws_denied",
         "aws_unavailable",
         "aws_stack_stuck",
+        "aws_region_unknown",
+        "aws_no_browser_sign_in",
+        "aws_sign_in_not_open",
+        "aws_sign_in_moved_on",
         "audit_unavailable"
       ],
-      "description": "Typed refusals of the AWS setup methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Audit unavailable: the record of who asked for a change in AWS could not be kept, so the change was not asked for or its record is missing."
+      "description": "Typed refusals of the AWS setup and sign-in methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Signed out: the profile signs in with the browser and has to be signed in again. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Region unknown: Nessa cannot sign in through that region. No browser sign-in: the profile gets its keys another way. Sign-in not open and moved on: no sign-in was started, or the press named one that is over or something that was not shown. Audit unavailable: the record of who asked could not be kept, so nothing was asked for or its record is missing."
     },
     "AwsProfileKind": {
       "type": "string",
-      "enum": ["keys", "singleSignOn", "assumedRole", "process", "other"],
+      "enum": ["console", "keys", "singleSignOn", "assumedRole", "process", "other"],
       "description": "How an AWS profile gets its keys."
     },
     "AwsProfile": {
@@ -20968,10 +20973,42 @@
         "kind": {
           "$ref": "#/$defs/AwsProfileKind",
           "description": "How the profile gets its keys."
+        },
+        "account": {
+          "type": "string",
+          "description": "The AWS account the profile signs in to, for a profile that signs in with the browser.",
+          "minLength": 12,
+          "maxLength": 12
+        },
+        "identity": {
+          "type": "string",
+          "description": "Who the profile signs in as: the user or role name, for a profile that signs in with the browser.",
+          "minLength": 1,
+          "maxLength": 512
         }
       },
       "required": ["name", "kind"],
       "description": "One AWS profile found on this computer."
+    },
+    "AwsRegion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The region's id.",
+          "minLength": 5,
+          "maxLength": 32
+        },
+        "name": {
+          "type": "string",
+          "description": "Where the region is, in words.",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "name"],
+      "description": "One AWS region."
     },
     "AwsSetupListProfilesResult": {
       "type": "object",
@@ -20985,10 +21022,18 @@
         },
         "truncated": {
           "type": "boolean",
+          "x-continues": "items",
           "description": "True when the files hold more profiles than are listed."
+        },
+        "regions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AwsRegion" },
+          "maxItems": 64,
+          "x-whole": "crates/nessa-aws-setup/src/domain/region.rs#MAX_REGIONS",
+          "description": "The AWS regions a person can pick."
         }
       },
-      "required": ["items", "truncated"],
+      "required": ["items", "truncated", "regions"],
       "description": "The AWS profiles this computer has."
     },
     "AwsSetupStep": {
@@ -21262,6 +21307,221 @@
       },
       "required": ["recorded"],
       "description": "Where the team gateway answers."
+    },
+    "AwsSignInStep": {
+      "type": "string",
+      "enum": ["opening", "waiting", "finishing", "account", "role", "done", "failed"],
+      "description": "Where signing in to AWS stands."
+    },
+    "AwsSignInCause": {
+      "type": "string",
+      "enum": [
+        "cancelled",
+        "expired",
+        "notAllowed",
+        "refused",
+        "unreachable",
+        "unknownAddress",
+        "noAccess",
+        "notSaved",
+        "notRecorded"
+      ],
+      "description": "Why signing in to AWS failed. Not recorded: the profile was saved, but the record of it was not."
+    },
+    "AwsSignInAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The account's number.",
+          "minLength": 12,
+          "maxLength": 12
+        },
+        "name": {
+          "type": "string",
+          "description": "The account's name.",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": ["id", "name"],
+      "description": "One AWS account a company sign-in reaches."
+    },
+    "AwsSignInView": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Names this sign-in; every later press must carry it."
+        },
+        "step": {
+          "$ref": "#/$defs/AwsSignInStep",
+          "description": "Where the sign-in stands."
+        },
+        "url": {
+          "type": "string",
+          "description": "The AWS page to open in the browser, while waiting for the person.",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "accounts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AwsSignInAccount" },
+          "maxItems": 256,
+          "description": "The accounts to choose from."
+        },
+        "truncated": {
+          "x-continues": "accounts roles",
+          "type": "boolean",
+          "description": "True when there are more accounts, or more roles, than are listed."
+        },
+        "account": {
+          "$ref": "#/$defs/AwsSignInAccount",
+          "description": "The chosen account, while its role is chosen."
+        },
+        "roles": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "maxItems": 256,
+          "description": "The roles to choose from."
+        },
+        "profile": {
+          "type": "string",
+          "description": "The AWS profile that is signed in, once done.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "cause": { "$ref": "#/$defs/AwsSignInCause", "description": "Why it failed." }
+      },
+      "required": ["attempt", "step"],
+      "description": "Signing in to AWS with the browser."
+    },
+    "AwsSignInResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "signIn": {
+          "$ref": "#/$defs/AwsSignInView",
+          "description": "The sign-in as it now stands."
+        }
+      },
+      "required": ["signIn"],
+      "description": "The sign-in after a request."
+    },
+    "AwsSignInGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "signIn": {
+          "$ref": "#/$defs/AwsSignInView",
+          "description": "The latest sign-in, absent when none was started."
+        }
+      },
+      "required": [],
+      "description": "The latest AWS sign-in, when there was one."
+    },
+    "AwsSignInBeginParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "region": {
+          "type": "string",
+          "description": "The region to sign in through and work in.",
+          "minLength": 5,
+          "maxLength": 32
+        },
+        "startUrl": {
+          "type": "string",
+          "description": "The company's AWS access portal address. Absent for an AWS account's own sign-in.",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "required": ["requestId", "region"],
+      "description": "Sign in to AWS with the browser, leaving any earlier sign-in."
+    },
+    "AwsSignInRenewParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "profile": {
+          "type": "string",
+          "description": "The AWS profile to sign in again.",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": ["requestId", "profile"],
+      "description": "Sign a profile in again."
+    },
+    "AwsSignInAnswerParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Names this sign-in; every later press must carry it."
+        },
+        "account": {
+          "type": "string",
+          "description": "The account's number.",
+          "minLength": 12,
+          "maxLength": 12
+        },
+        "role": {
+          "type": "string",
+          "description": "The role, when roles are shown.",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": ["requestId", "attempt", "account"],
+      "description": "Choose an account, or a role in the chosen account."
+    },
+    "AwsSignInCancelParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Names this sign-in; every later press must carry it."
+        }
+      },
+      "required": ["requestId", "attempt"],
+      "description": "Stop signing in."
     },
     "CloudBoxState": {
       "type": "string",

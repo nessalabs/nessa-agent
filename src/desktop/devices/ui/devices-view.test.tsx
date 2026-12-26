@@ -384,6 +384,17 @@ function awsAt(step: AwsSetupView["step"] | undefined, answers = true) {
   const never = () => new Promise<never>(() => {})
   const aws: AwsSetupGateway = {
     pollMs: 5,
+    signIn: {
+      timeZone: "America/Vancouver",
+      pollMs: 5,
+      openingPollMs: 5,
+      read: async () => ({ ok: true, value: undefined }),
+      begin: never,
+      renew: never,
+      choose: never,
+      cancel: never,
+      open: () => {},
+    },
     profiles: never,
     read: async () => {
       state.reads += 1

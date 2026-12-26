@@ -22,6 +22,7 @@ impl Accounts for Clouds {
                 name: (*name).to_owned(),
                 region: region.map(str::to_owned),
                 kind: ProfileKind::Keys,
+                signed_in: None,
             })
             .collect()
     }
@@ -48,6 +49,7 @@ impl Accounts for Asked {
             name: "team".to_owned(),
             region: Some("eu-west-1".to_owned()),
             kind: ProfileKind::Keys,
+            signed_in: None,
         }]
     }
 
@@ -791,6 +793,7 @@ impl Accounts for TroubledAccount {
             name: "team".to_owned(),
             region: Some("eu-west-1".to_owned()),
             kind: ProfileKind::Keys,
+            signed_in: None,
         }]
     }
 
@@ -954,6 +957,7 @@ impl Accounts for WaitingAccount {
             name: "team".to_owned(),
             region: Some("eu-west-1".to_owned()),
             kind: ProfileKind::Keys,
+            signed_in: None,
         }]
     }
 
@@ -1371,6 +1375,7 @@ impl Accounts for Unnamed {
             name: "team".to_owned(),
             region: Some("eu-west-1".to_owned()),
             kind: ProfileKind::Keys,
+            signed_in: None,
         }]
     }
 
