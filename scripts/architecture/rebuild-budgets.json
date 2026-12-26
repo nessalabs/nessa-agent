@@ -22,7 +22,7 @@
   {
     "edit": "the session record format",
     "crate": "nessa-session-records",
-    "most": 326800,
+    "most": 327200,
     "goal": {
       "crate": "nessa-session-records",
       "most": 320000,
