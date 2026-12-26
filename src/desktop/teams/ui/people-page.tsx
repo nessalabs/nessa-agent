@@ -130,6 +130,12 @@ export function PeoplePage({
         </div>
       ) : null}
 
+      {state.kind === "idle" && state.refusal ? (
+        <p className="teams-refusal" role="status">
+          {refusalText(state.refusal)}
+        </p>
+      ) : null}
+
       {activeFilter === "invited" ? (
         <div className="teams-section teams-people-list" data-team-invites="">
           {invites.refusal ? (
@@ -141,12 +147,13 @@ export function PeoplePage({
         </div>
       ) : (
         <div className="teams-section teams-people-list">
-          {state.kind === "idle" && state.refusal ? (
-            <p className="teams-refusal" role="status">
-              {refusalText(state.refusal)}
-            </p>
-          ) : null}
           <div className="teams-card">
+            {people.kind === "read" && people.stale ? (
+              <ReadFailure
+                text="People couldn’t be read again."
+                retry={people.stale.retry}
+              />
+            ) : null}
             {people.kind === "failed" ? (
               <ReadFailure text="People couldn’t be read." retry={people.retry} />
             ) : people.kind === "reading" ? (

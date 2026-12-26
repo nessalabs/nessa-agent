@@ -27,7 +27,21 @@ afterEach(async () => {
 })
 
 const store = configureStore({
-  reducer: () => ({ workspace: { channels: [], sessions: {}, catalogs: {} } }),
+  reducer: () => ({
+    workspace: {
+      channels: [
+        { id: "atlas", name: "Atlas", owner: { kind: "group", id: "org" }, sessions: [] },
+        {
+          id: "motion",
+          name: "Motion",
+          owner: { kind: "group", id: "design" },
+          sessions: [],
+        },
+      ],
+      sessions: {},
+      catalogs: {},
+    },
+  }),
 })
 
 const gatewayWith = (overrides: Partial<TeamsGateway> = {}) =>
@@ -64,8 +78,12 @@ async function open(gateway: TeamsGateway) {
 
 it("[GROUP-011|test|organization-page-holds-what-everyone-shares] shows the keys and profiles of the group that holds everyone, without calling it a team", async () => {
   const modelKeys = vi.fn(gatewayWith().modelKeys)
-  await open(gatewayWith({ modelKeys }))
+  const profiles = vi.fn(gatewayWith().profiles)
+  await open(gatewayWith({ modelKeys, profiles }))
   expect(modelKeys.mock.calls.map((call) => call[0])).toEqual(["org"])
+  expect(profiles.mock.calls.map((call) => call[0])).toEqual(["org"])
+  expect(host.textContent).toContain("Atlas")
+  expect(host.textContent).not.toContain("Motion")
   const headings = [...host.querySelectorAll("h3")].map((each) => each.textContent)
   expect(headings).toEqual(["Model keys", "Profiles", "Owns"])
   expect(host.textContent).not.toContain("Everyone")

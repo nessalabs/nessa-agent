@@ -92,10 +92,10 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 - **GROUP-009**: Deleting an empty team from Settings › Teams while the gateway's issue store did not open is refused ("Try again") and keeps the team; once the store opens again, the same Delete removes the team.
   Required scenarios: offline-issue-store-keeps-team
   Tier: full
-- **GROUP-010**: Settings › Teams in Advanced creates teams (offered by New project only after the person is added), adds and removes people, renames a person against the registry from People, shows team ownership in project Access, refuses deleting a team that owns work with a Move… flow to return it, and deletes the empty team; a non-owner hosted admin manages teams in Settings › Teams the same way.
+- **GROUP-010**: Settings › Teams in Advanced creates teams (offered by New project only after the person is added), adds and removes people, renames a person against the registry from the team's page and from People, shows team ownership in project Access, refuses deleting a team that owns work with a Move… flow to return it, and deletes the empty team; a non-owner hosted admin manages teams in Settings › Teams the same way.
   Required scenarios: teams-settings-manages-team-and-work, hosted-admin-manages-teams-in-window, teams-preview-layout-focus-and-delete
   Tier: full
-- **GROUP-011**: `groups.listMembers` answers each person's role in the organization, the same in every group they are in. Settings › People marks the admins and renames a person at the revision the list was read at. The root group holds everyone and is not a team: Settings › Teams never lists it, finds it or opens it, a team moves out of its parent to **Top level**, and the model keys, profiles and work the root holds are on Settings › Organization.
+- **GROUP-011**: `groups.listMembers` answers each person's role in the organization, the same in every group they are in. Settings › People marks the admins and renames a person at the revision the list was read at. The root group holds everyone and is not a team: Settings › Teams never lists it, finds it or opens it, a team moves out of its parent to **Top level**, the window does not rename the root, and the model keys, profiles and work the root holds are on Settings › Organization.
   Required scenarios: people-shows-admins, people-renames, the-list-leaves-out-everyone, organization-page-holds-what-everyone-shares
   Tier: pr
 

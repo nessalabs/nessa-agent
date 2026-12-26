@@ -96,6 +96,6 @@ export function useComposerProfile(sessionId: string): ComposerProfile | undefin
     onOpenChange,
     onAsk,
     onPick,
-    ...(manage ? { onManage: () => openSettings("teams") } : {}),
+    ...(manage ? { onManage: () => openSettings("organization") } : {}),
   }
 }

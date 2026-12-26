@@ -42,7 +42,7 @@ modelCheck:
 # Add people to a team, and remove them
 
 A team's page lists its people. **Add people…** opens a sheet of the
-organization's people who are not in the team (the top team's people, which
+organization's people who are not in the team (the root group's people, which
 are everyone, less the ones shown), where several can be picked. **Remove**
 on a row takes that person out. The root group has no such page: everyone in the
 organization is in it, People lists them, and the gateway refuses
@@ -54,7 +54,7 @@ organization is in it, People lists them, and the gateway refuses
 | --- | --- | --- |
 | Who is in a team | the group registry (`groups.listMembers`). A team holds people: a change naming a person's window means the person, and the window reaches what its person reaches | reads it again after every change |
 | Which row is you | the gateway, among who reaches the team (`owners.listPeople`) | names that row You |
-| Who is in the organization | the registry: the top team lists every person | shows the top team's people less the team's |
+| Who is in the organization | the registry: the root group lists every person | shows the root group's people less the team's |
 | The revision a change names | the newest the page learned: the list it read, or its own last change's answer | keeps the larger of the two |
 | Whether a change is saved | the gateway (`groups.addMember`, `groups.removeMember`) | shows the refusal's reason |
 

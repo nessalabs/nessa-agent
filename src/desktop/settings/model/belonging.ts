@@ -23,11 +23,16 @@ export function belongingOf({
 
 export function organizationName(
   belonging: Belonging,
-  workspace: { readonly isLocal: boolean; readonly activeLabel: string } | undefined,
+  workspace:
+    | {
+        readonly isLocal: boolean
+        readonly activeGateway: { readonly label: string } | undefined
+      }
+    | undefined,
 ): string | undefined {
   return belonging === "alone" || !workspace || workspace.isLocal
     ? undefined
-    : workspace.activeLabel
+    : workspace.activeGateway?.label
 }
 
 export function placeOf(

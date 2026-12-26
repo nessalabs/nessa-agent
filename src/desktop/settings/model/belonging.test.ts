@@ -48,12 +48,18 @@ describe("what a person belongs to", () => {
       const known = belonging !== "alone"
       expect(organizationName(belonging, undefined)).toBeUndefined()
       expect(
-        organizationName(belonging, { isLocal: true, activeLabel: "This Mac" }),
+        organizationName(belonging, {
+          isLocal: true,
+          activeGateway: { label: "This Mac" },
+        }),
       ).toBeUndefined()
-      expect(organizationName(belonging, { isLocal: false, activeLabel: "Acme" })).toBe(
-        known ? "Acme" : undefined,
-      )
+      expect(
+        organizationName(belonging, { isLocal: false, activeGateway: { label: "Acme" } }),
+      ).toBe(known ? "Acme" : undefined)
     }
+    expect(
+      organizationName("organization", { isLocal: false, activeGateway: undefined }),
+    ).toBeUndefined()
     expect(scopeLabel("teams", "Acme")).toBe("Acme")
     expect(scopeLabel("teams", undefined)).toBe("Organization")
     expect(scopeLabel("general", "Acme")).toBe("General")
