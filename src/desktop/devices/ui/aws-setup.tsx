@@ -109,6 +109,7 @@ export function AwsSetup({
   const [lost, setLost] = useState(false)
   const [region, setRegion] = useState<string | undefined>()
   const [adding, setAdding] = useState(false)
+  const [company, setCompany] = useState<string | undefined>()
   const [begun, setBegun] = useState<string | undefined>()
   const [placeless, setPlaceless] = useState<string | undefined>()
   const [ended, setEnded] = useState<string | undefined>()
@@ -385,9 +386,9 @@ export function AwsSetup({
           <LoadingText className="aws-loading">Looking for your AWS accounts</LoadingText>
         ) : profiles.state === "failed" ? (
           <p role="alert" data-aws-profiles-unread>
-            Nessa could not read your AWS accounts.
-            {profiles.refusal !== undefined &&
-              ` ${refusalWords(profiles.refusal as AwsSetupErrorCode)}`}
+            {profiles.refusal === undefined
+              ? "Nessa could not read your AWS accounts."
+              : refusalWords(profiles.refusal as AwsSetupErrorCode)}
           </p>
         ) : (
           !none && (
@@ -444,6 +445,8 @@ export function AwsSetup({
             onRegion={setRegion}
             disabled={busy}
             takesFocus={adding}
+            company={company}
+            onCompany={setCompany}
           />
         )}
         <div className="devices-actions">
@@ -895,6 +898,7 @@ export function AwsSetup({
   const shown = setup.state === "known" ? (signing.open ? "sign-in" : page) : setup.state
   const asks = signing.open && signing.view ? awsSignInTitle(signing.view).title : ""
   const drawn = `${shown} ${asks}`
+  const scroller = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const opened = useRef(false)
   useEffect(() => {
@@ -902,11 +906,13 @@ export function AwsSetup({
       opened.current = true
       return
     }
+    if (scroller.current) scroller.current.scrollTop = 0
     const at = document.activeElement
-    if (!at || at === document.body) sheet.current?.focus()
+    if (!at || at === document.body) sheet.current?.focus({ preventScroll: true })
   }, [drawn])
   return (
     <div
+      ref={scroller}
       className="devices-page devices-add-page aws-setup"
       data-devices-page="add-aws"
       data-aws-page={shown === "unread" ? "reading" : shown}

@@ -380,6 +380,27 @@ it("spec_awssign_007_lists the saved account when its sign-in was not recorded",
   expect(page()).toBe("profiles")
 })
 
+it("spec_awssign_005_keeps the company's address when AWS does not know it", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  await press("add-account")
+  await press("company")
+  await type("start-url", "compnay.awsapps.com/start")
+  await press("sign-in")
+  const scroller = container.querySelector<HTMLElement>("[data-aws-page]")
+  if (scroller) scroller.scrollTop = 90
+  state.signIn = { attempt: 1, step: "waiting", url: "https://signin.example.com" }
+  await settle()
+  expect(scroller?.scrollTop).toBe(0)
+  state.signIn = { attempt: 1, step: "failed", cause: "unknownAddress" }
+  await settle()
+  const address = container.querySelector<HTMLInputElement>(
+    '[data-aws-field="start-url"]',
+  )
+  expect(address?.value).toBe("compnay.awsapps.com/start")
+  expect(document.activeElement).toBe(address)
+})
+
 it("does not go on with a sign-in that ended before this page opened", async () => {
   const { gateway, state, asked } = gatewayAt(undefined)
   state.signIn = { attempt: 1, step: "done", profile: "default" }

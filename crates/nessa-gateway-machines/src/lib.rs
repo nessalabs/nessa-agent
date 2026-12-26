@@ -6,7 +6,7 @@ pub mod agent_warm_up;
 pub mod agents;
 pub mod away_keys;
 #[cfg(unix)]
-mod aws_browser_returns;
+mod browser_returns;
 mod budgets;
 #[cfg(unix)]
 mod cloud_accounts;
@@ -35,7 +35,7 @@ pub use agent_accounts::AgentAccountsArea;
 pub use agent_programs::{AgentProgramsArea, AgentProgramsParts};
 pub use away_keys::AwayKeysArea;
 #[cfg(unix)]
-pub use aws_browser_returns::AwsBrowserReturns;
+pub use browser_returns::AwsBrowserReturns;
 pub use budgets::{BudgetsArea, Ledger};
 #[cfg(unix)]
 pub use cloud_accounts::CloudAccountsArea;

@@ -180,6 +180,8 @@ export function AwsSignInStart({
   onRegion,
   disabled,
   takesFocus,
+  company,
+  onCompany,
 }: {
   signing: AwsSigningIn
   regions: readonly AwsRegion[]
@@ -187,33 +189,33 @@ export function AwsSignInStart({
   onRegion: (region: string) => void
   disabled: boolean
   takesFocus: boolean
+  company: string | undefined
+  onCompany: (address: string | undefined) => void
 }) {
-  const [company, setCompany] = useState(false)
-  const [address, setAddress] = useState("")
+  const address = company?.trim()
   const off = disabled || signing.busy || region === undefined
   return (
     <form
       className="aws-start"
-      data-aws-start={company ? "company" : "account"}
+      data-aws-start={company === undefined ? "account" : "company"}
       onSubmit={(event) => {
         event.preventDefault()
         if (off || region === undefined) return
-        if (!company) signing.begin(region)
-        else if (address.trim() !== "") signing.begin(region, address.trim())
+        if (address !== "") signing.begin(region, address)
       }}
     >
-      {company && (
+      {company !== undefined && (
         <AwsField
           label="Company sign-in address"
           note="Where your team opens AWS. Ask whoever runs AWS for it."
         >
           <Input
-            value={address}
+            value={company}
             placeholder="company.awsapps.com/start"
             autoComplete="off"
             spellCheck={false}
             autoFocus
-            onChange={(event) => setAddress(event.target.value)}
+            onChange={(event) => onCompany(event.target.value)}
             data-aws-field="start-url"
           />
         </AwsField>
@@ -223,21 +225,25 @@ export function AwsSignInStart({
           type="submit"
           variant="inverse"
           size="30"
-          autoFocus={takesFocus}
-          disabled={off || (company && address.trim() === "")}
+          autoFocus={takesFocus && company === undefined}
+          disabled={off || address === ""}
           data-aws-action="sign-in"
         >
-          {signing.busy ? "Opening AWS…" : company ? "Continue" : "Sign in with AWS"}
+          {signing.busy
+            ? "Opening AWS…"
+            : company === undefined
+              ? "Sign in with AWS"
+              : "Continue"}
         </Button>
         <Button
           type="button"
           variant="tinted"
           size="30"
           disabled={signing.busy}
-          onClick={() => setCompany(!company)}
+          onClick={() => onCompany(company === undefined ? "" : undefined)}
           data-aws-action="company"
         >
-          {company ? "Use an AWS account" : "Use a company sign-in"}
+          {company === undefined ? "Use a company sign-in" : "Use an AWS account"}
         </Button>
         <AwsRegionMenu
           regions={regions}
@@ -266,6 +272,7 @@ export function AwsRegionMenu({
       <span className="devices-muted">Region</span>
       <ChoiceMenu
         label="Region"
+        tone="quiet"
         value={region}
         options={regions.map(({ id, name }) => ({ id, label: name }))}
         onChange={onRegion}
@@ -308,19 +315,22 @@ export function AwsSignInPanel({ signing }: { signing: AwsSigningIn }) {
             data-aws-field="find-account"
           />
         )}
-        <AwsRows
-          label="AWS accounts"
-          kind="account"
-          disabled={busy}
-          items={named.map(({ id, name }) => ({
-            id,
-            name,
-            detail: id,
-            mark: "account",
-          }))}
-          onPick={(account) => signing.choose(account)}
-        />
-        {named.length === 0 && <p className="devices-muted">No account by that name.</p>}
+        {named.length === 0 ? (
+          <p className="devices-muted">No account by that name.</p>
+        ) : (
+          <AwsRows
+            label="AWS accounts"
+            kind="account"
+            disabled={busy}
+            items={named.map(({ id, name }) => ({
+              id,
+              name,
+              detail: id,
+              mark: "account",
+            }))}
+            onPick={(account) => signing.choose(account)}
+          />
+        )}
         {view.truncated === true && (
           <p className="devices-muted aws-note">
             AWS lists more accounts than fit here. For another one, add it with the AWS
@@ -358,7 +368,7 @@ export function AwsSignInPanel({ signing }: { signing: AwsSigningIn }) {
     )
   }
   if (view.step === "finishing")
-    return <LoadingText className="aws-loading">Signing you in</LoadingText>
+    return <LoadingText className="aws-loading">Reading your account</LoadingText>
   return (
     <div className="devices-actions" data-aws-waiting>
       <Button
@@ -384,8 +394,8 @@ export function awsSignInTitle(view: AwsSignInView): { title: string; says: stri
       }
     case "role":
       return {
-        title: `Which role in ${view.account?.name ?? "this account"}?`,
-        says: "Pick one that can create resources.",
+        title: "Which role?",
+        says: `Pick one that can create resources in ${view.account?.name ?? "this account"}.`,
       }
     case "finishing":
       return { title: "Signing in to AWS", says: "This takes a few seconds." }
