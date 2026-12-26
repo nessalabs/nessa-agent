@@ -37,7 +37,6 @@ export type PlaceFailure =
   | "refused"
   | "lost"
 
-/** What a failed switch says, naming the cloud it had read by then. */
 export function placeFailureWords(cause: PlaceFailure, cloud = "your cloud"): string {
   const words: Record<PlaceFailure, string> = {
     signIn: `Sign-in to ${cloud} didn’t finish.`,
@@ -143,12 +142,6 @@ export interface PlaceTransition {
   readonly effect?: PlaceEffect
 }
 
-/**
- * The Mac needs only the commit. The cloud starts at the sign-in step, which
- * answers with the person's default cloud, at once when it is connected:
- * nothing is asked before a pick is recorded, so no answer can arrive after a
- * newer pick. The later steps keep to that cloud.
- */
 const firstStep = (target: Place): PlaceStep => (target === "here" ? "commit" : "signIn")
 
 const nextStep: Record<Exclude<PlaceStep, "commit">, PlaceStep> = {

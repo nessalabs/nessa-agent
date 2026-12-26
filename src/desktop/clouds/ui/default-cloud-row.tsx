@@ -1,10 +1,3 @@
-/**
- * Settings › Accounts › Default cloud: where a thread's VM is made when its
- * channel names no cloud (a chat in the default channel, a pool's overflow),
- * and where a project moves to. Shown while two clouds are connected, and while
- * the chosen one is not connected and another is. With only the chosen one
- * there is nothing to choose.
- */
 import { useContext, useEffect, useState } from "react"
 import { setting } from "../../settings/model/settings-catalogue"
 import { useAgent37Gateway } from "../../settings/ui/settings-wiring"
@@ -22,11 +15,12 @@ export function DefaultCloudRow({ seen }: { seen?: unknown }) {
   const [cloud, setCloud] = useState<Cloud>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [offeredBefore, setOfferedBefore] = useState(false)
   const connected = (id: Cloud) => states[id] === "connected"
   const offered = cloudChoices(connected)
   const ready = offered.filter((each) => !each.disabled).length
-  const choosing =
-    ready >= 2 || (ready === 1 && cloud !== undefined && states[cloud] === "disconnected")
+  const lost = cloud !== undefined && states[cloud] === "disconnected"
+  const choosing = ready >= 2 || (ready === 1 && (lost || offeredBefore))
   useEffect(() => {
     if (!gateway || ready === 0) return
     let live = true
@@ -54,6 +48,7 @@ export function DefaultCloudRow({ seen }: { seen?: unknown }) {
           options={offered.map(({ id, label, disabled }) => ({ id, label, disabled }))}
           onChange={(next: Cloud) => {
             setBusy(true)
+            setOfferedBefore(true)
             setError("")
             gateway
               .chooseCloud(next)

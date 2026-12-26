@@ -164,13 +164,6 @@ describe("project place", () => {
   })
 })
 
-/**
- * The model's rules replayed against the reducer in random orders: answers
- * come late, out of order or never, and a pick can come at any time. The
- * checks are the model's OneCommit and LastPickWins, that an answer from an
- * older pick never moves the switch, and that a switch keeps the cloud its
- * first step answered with.
- */
 describe("[PROJPLACE-002|test|one-cloud-per-switch-in-any-order] project place, in random orders", () => {
   /** mulberry32: a small seeded generator whose low bits are usable. */
   function random(seed: number) {

@@ -1,5 +1,3 @@
-//! The cloud someone chose for new thread VMs, in one private file. Missing
-//! means that nobody chose.
 use crate::workspaces::{
     application::CloudChoice,
     domain::{Cloud, Failure},

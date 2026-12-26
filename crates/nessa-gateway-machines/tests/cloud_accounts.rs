@@ -124,10 +124,11 @@ impl CloudChoice for Chosen {
 }
 
 #[derive(Default)]
-struct Recorded(Mutex<Vec<RecoveryEvent>>);
+struct Recorded(Mutex<Vec<RecoveryEvent>>, Mutex<Option<Failure>>);
 
 impl RecoveryAudit for Recorded {
     fn record(&self, event: &RecoveryEvent) -> Result<(), Failure> {
+        refusal(&self.1)?;
         self.0.lock().unwrap().push(event.clone());
         Ok(())
     }
@@ -519,8 +520,6 @@ async fn an_agent37_key_that_is_not_saved_says_why_and_whether_it_may_be() {
     assert_eq!(refused, unknown("unavailable"));
 }
 
-/// A cloud that could not be left is still the chosen one. One that was left is
-/// left, whatever happens to the choice, and asking again finishes that.
 #[tokio::test]
 async fn spec_projplace_003_the_choice_goes_only_once_the_connection_is_gone() {
     let world = world(Some(boat_token()), Some(agent37_key().await), ALL);
@@ -549,7 +548,6 @@ async fn spec_projplace_003_the_choice_goes_only_once_the_connection_is_gone() {
         .all(|RecoveryEvent::CloudChosen { by, .. }| by == "ada"));
 }
 
-/// PROJPLACE-003: nobody has to choose the only cloud they have.
 #[tokio::test]
 async fn spec_projplace_003_the_only_connected_cloud_is_the_default_until_someone_chooses() {
     let world = world(None, Some(agent37_key().await), ALL);
@@ -570,8 +568,16 @@ async fn spec_projplace_003_the_only_connected_cloud_is_the_default_until_someon
     assert_eq!(default().await.unwrap(), boat);
 }
 
-/// PROJPLACE-003: a choice goes with the connection someone removes, and the
-/// record says where new boxes go from then on.
+#[tokio::test]
+async fn spec_projplace_003_a_record_that_fails_keeps_no_connection() {
+    let world = world(None, Some(agent37_key().await), ALL);
+    let by = caller();
+    fails(&world.recorded.1, Failure::Storage);
+    let left = ask::<Agent37Disconnect>(&world.area, &by, json!({})).await;
+    assert_eq!(left, unknown("unavailable"));
+    assert!(world.agent37.saved.lock().unwrap().is_none());
+}
+
 #[tokio::test]
 async fn spec_projplace_003_leaving_a_cloud_forgets_the_choice_of_it() {
     let world = world(Some(boat_token()), Some(agent37_key().await), ALL);

@@ -70,6 +70,18 @@ it("is not offered while only one cloud is connected", async () => {
 it("[PROJPLACE-003|test|a-lost-default-can-be-changed] offers another cloud when the chosen one lost its connection", async () => {
   await render("disconnected", "connected")
   expect(choice()?.dataset.cloudChoice).toBe("boat")
+  const trigger = host.querySelector<HTMLElement>("[data-cloud-choice] button")
+  await act(async () => {
+    trigger?.focus()
+    trigger?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  const option = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+  ].find((each) => each.textContent?.includes("Agent37"))
+  await act(async () => option?.click())
+  expect(choice()?.dataset.cloudChoice).toBe("agent37")
 })
 
 it("offers the default cloud once two are connected", async () => {

@@ -593,24 +593,12 @@ export interface FolderPiece extends FolderPack {
   readonly data: Uint8Array
 }
 
-/**
- * What switching a project to the cloud needs besides its channels
- * (project-place.md): the person's default cloud, its box
- * and its gateway, and the Mac gateway's own identity for a twin's root.
- */
 export interface CloudPlaces {
-  /** The person's default cloud, as the Mac's gateway keeps it. */
   chosen(): Promise<CloudKind>
-  /**
-   * Connects `cloud` on the Mac's gateway: at once when it is, else through
-   * its sign-in in the browser, which opens only while `wanted` says yes.
-   * `not-connected` is a cloud without one.
-   */
   connect(
     cloud: CloudKind,
     wanted: () => boolean,
   ): Promise<"connected" | "failed" | "locked" | "not-connected">
-  /** The person's box of `cloud`, enrolled: never enrolled again while it works. */
   box(cloud: CloudKind): Promise<{ readonly gatewayId: string; readonly boxId: string }>
   /** Resolves once the box's gateway answers, waking it when it sleeps. */
   reach(gatewayId: string): Promise<void>

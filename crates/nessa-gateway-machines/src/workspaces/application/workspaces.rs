@@ -48,9 +48,6 @@ impl ChoiceCause {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecoveryEvent {
-    /// New boxes are about to go to `after`, for `cause`, at `by`'s request;
-    /// until then they went to `before`, which is the same when someone chooses
-    /// the cloud they already went to. Recorded before the choice is saved.
     CloudChosen {
         before: Cloud,
         after: Cloud,
@@ -62,7 +59,6 @@ pub trait RecoveryAudit: Send + Sync {
     fn record(&self, event: &RecoveryEvent) -> Result<(), Failure>;
 }
 
-/// The cloud that someone chose for new boxes, if anyone did.
 #[async_trait]
 pub trait CloudChoice: Send + Sync {
     async fn read(&self) -> Result<Option<Cloud>, Failure>;
@@ -180,8 +176,6 @@ impl Workspaces {
         let chosen = self.choice.read().await?;
         self.destination(chosen, None).await
     }
-    /// Where new boxes go: `chosen`, or while nobody chose, the only cloud
-    /// with a connection, else Boat. `leaving` counts as not connected.
     async fn destination(
         &self,
         chosen: Option<Cloud>,
@@ -192,7 +186,6 @@ impl Workspaces {
         }
         let mut connected = Vec::new();
         for parts in self.clouds.iter() {
-            // One that cannot be read may be connected.
             if Some(parts.cloud) != leaving
                 && read_connection(parts).await.err() != Some(Failure::NotConfigured)
             {
@@ -276,10 +269,6 @@ impl Workspaces {
         )?))
         .await
     }
-    /// Forget `cloud`'s connection, and then a choice of `cloud`, as if nobody
-    /// chose. A connection that stays keeps its choice, and neither the choice
-    /// nor the record can keep a connection from being forgotten. Boxes already made there keep running, and are managed in that
-    /// cloud's own console until it is connected again.
     pub async fn disconnect(&self, cloud: Cloud, by: &str) -> Result<(), Failure> {
         let _choosing = self.choosing.lock().await;
         let parts = self.parts(cloud)?.clone();

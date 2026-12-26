@@ -162,7 +162,6 @@ describe("switching where a project runs", () => {
     expect(channels.setHome).not.toHaveBeenCalled()
     store.dispatch(confirmPlace("desktop"))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
-    // Each step asks for the box again.
     expect(asked).toEqual([
       "connect boat",
       "box boat",
