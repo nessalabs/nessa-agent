@@ -4,13 +4,14 @@ EXTENDS Naturals, Sequences
 VARIABLES nessa, onboarded, offered, installed, nessaVersion, panels, panelVersion,
           connected, pipe, above, gatewayBy, replays, nessaRev, gwChanges,
           replica, panelRev, pageGw, pageRev, installing, grace, shown,
-          recordedUnseen, launches, dropped
+          recordedUnseen, launches, dropped, starting
 vars == <<nessa, onboarded, offered, installed, nessaVersion, panels, panelVersion,
           connected, pipe, above, gatewayBy, replays, nessaRev, gwChanges,
           replica, panelRev, pageGw, pageRev, installing, grace, shown,
-          recordedUnseen, launches, dropped>>
+          recordedUnseen, launches, dropped, starting>>
 
 SingleInstance == TRUE
+OneLaunchAtATime == TRUE
 StaleLeaves == TRUE
 OrderedPipe == TRUE
 ClearOnClose == TRUE
@@ -36,7 +37,7 @@ FreshPanel ==
   /\ installing' = 0
   /\ grace' = FALSE
 PanelSide == <<replica, panelRev, pageGw, pageRev, installing, grace>>
-Setup == <<shown, recordedUnseen, launches, dropped>>
+Setup == <<shown, recordedUnseen, launches, dropped, starting>>
 
 Init ==
   /\ nessa = "off"
@@ -63,11 +64,13 @@ Init ==
   /\ recordedUnseen = FALSE
   /\ launches = 0
   /\ dropped = FALSE
+  /\ starting = 0
 
 LaunchNessa ==
   /\ nessa = "off"
   /\ ~connected
   /\ launches < 2
+  /\ starting = 0
   /\ launches' = launches + 1
   /\ nessa' = IF onboarded THEN "ready" ELSE "setup"
   /\ nessaVersion' = installed
@@ -75,7 +78,7 @@ LaunchNessa ==
   /\ nessaRev' = 1
   /\ offered' = TRUE
   /\ UNCHANGED <<onboarded, installed, panels, panelVersion, connected, pipe, above, replays,
-                 gwChanges, PanelSide, shown, recordedUnseen, dropped>>
+                 gwChanges, PanelSide, shown, recordedUnseen, dropped, starting>>
 
 PanelShows ==
   /\ connected
@@ -84,7 +87,7 @@ PanelShows ==
   /\ shown' = TRUE
   /\ UNCHANGED <<nessa, onboarded, offered, installed, nessaVersion, panels, panelVersion,
                  connected, pipe, above, gatewayBy, replays, nessaRev, gwChanges, PanelSide,
-                 recordedUnseen, launches, dropped>>
+                 recordedUnseen, launches, dropped, starting>>
 
 FinishSetup ==
   /\ nessa = "setup"
@@ -95,7 +98,7 @@ FinishSetup ==
   /\ shown' = FALSE
   /\ pipe' = Tell(FALSE, NessaGw(gatewayBy), nessaRev)
   /\ UNCHANGED <<offered, installed, nessaVersion, panels, panelVersion, connected, above,
-                 gatewayBy, replays, nessaRev, gwChanges, PanelSide, launches, dropped>>
+                 gatewayBy, replays, nessaRev, gwChanges, PanelSide, launches, dropped, starting>>
 
 ReplaySetup ==
   /\ nessa = "ready"
@@ -107,16 +110,28 @@ ReplaySetup ==
   /\ UNCHANGED <<onboarded, offered, installed, nessaVersion, panels, panelVersion, connected,
                  above, gatewayBy, nessaRev, gwChanges, PanelSide, Setup>>
 
-StartPanel ==
+LaunchPanel ==
   /\ nessa # "off"
   /\ panels = 0 \/ ~SingleInstance
-  /\ panels < 2
-  /\ panels' = panels + 1
-  /\ panelVersion' = installed
-  /\ gatewayBy' = IF ~PanelNeverStartsGateway /\ gatewayBy = "none" THEN "panel" ELSE gatewayBy
-  /\ IF panels = 0 THEN FreshPanel ELSE UNCHANGED PanelSide
+  /\ starting = 0 \/ ~OneLaunchAtATime
+  /\ panels + starting < 2
+  /\ starting' = starting + 1
+  /\ UNCHANGED <<nessa, onboarded, offered, installed, nessaVersion, panels, panelVersion,
+                 connected, pipe, above, gatewayBy, replays, nessaRev, gwChanges, PanelSide,
+                 shown, recordedUnseen, launches, dropped>>
+
+PanelStarts ==
+  /\ starting > 0
+  /\ starting' = 0
+  /\ IF panels > 0 /\ SingleInstance
+       THEN UNCHANGED <<panels, panelVersion, gatewayBy, PanelSide>>
+       ELSE /\ panels' = panels + starting
+            /\ panelVersion' = installed
+            /\ gatewayBy' = IF ~PanelNeverStartsGateway /\ gatewayBy = "none"
+                              THEN "panel" ELSE gatewayBy
+            /\ IF panels = 0 THEN FreshPanel ELSE UNCHANGED PanelSide
   /\ UNCHANGED <<nessa, onboarded, offered, installed, nessaVersion, connected, pipe, above,
-                 replays, nessaRev, gwChanges, Setup>>
+                 replays, nessaRev, gwChanges, shown, recordedUnseen, launches, dropped>>
 
 PanelLaunchedAlone ==
   /\ nessa = "off"
@@ -192,7 +207,7 @@ QuitNessa ==
   /\ shown' = FALSE
   /\ UNCHANGED <<onboarded, offered, installed, panels, panelVersion, connected, pipe, above,
                  gatewayBy, replays, nessaRev, gwChanges, PanelSide, recordedUnseen,
-                 launches, dropped>>
+                 launches, dropped, starting>>
 
 InstallUpdate ==
   /\ nessa = "ready"
@@ -208,6 +223,7 @@ ReplacedOnDisk ==
   /\ nessa = "ready"
   /\ launches = 1
   /\ panels = 0
+  /\ starting = 0
   /\ installed < 2
   /\ installing = 0
   /\ installed' = installed + 1
@@ -229,7 +245,7 @@ PanelSeesClose ==
   /\ dropped' = (dropped \/ nessa # "off")
   /\ UNCHANGED <<nessa, onboarded, offered, installed, nessaVersion, panels, panelVersion,
                  gatewayBy, replays, nessaRev, gwChanges, installing, shown, recordedUnseen,
-                 launches>>
+                 launches, starting>>
 
 GraceEnds ==
   /\ grace
@@ -284,7 +300,7 @@ PanelReconnects ==
 
 Next ==
   \/ LaunchNessa \/ PanelShows \/ FinishSetup \/ ReplaySetup
-  \/ StartPanel \/ PanelLaunchedAlone
+  \/ LaunchPanel \/ PanelStarts \/ PanelLaunchedAlone
   \/ Connect \/ \E i \in 1..Len(pipe) : PanelReads(i)
   \/ PanelAsksInstall \/ QuitNessa \/ InstallUpdate \/ ReplacedOnDisk \/ PanelSeesClose \/ GraceEnds
   \/ QuitPanel \/ GatewayStops \/ PanelReconnects
@@ -294,6 +310,7 @@ Spec == Init /\ [][Next]_vars
 TypeOK ==
   /\ nessa \in {"off", "setup", "ready"}
   /\ panels \in 0..2
+  /\ starting \in 0..2
   /\ connected \in BOOLEAN
   /\ above \in BOOLEAN
   /\ Len(pipe) <= 6

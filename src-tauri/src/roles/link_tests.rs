@@ -11,7 +11,7 @@ use super::nessa_side::{NessaHost, NessaLink, Reach};
 use super::panel_side::{PanelHost, PanelLink};
 use crate::app_link::infrastructure::socket::{read_line, write_line};
 use crate::app_link::{
-    proof, proven, AppLauncher, Applied, Build, Challenge, Hello, LinkFile, LinkFiles,
+    proof, proven, AppLauncher, Applied, Build, Challenge, Hello, LaunchedApp, LinkFile, LinkFiles,
     LinkListener, LinkNetwork, LinkPorts, LinkStream, NessaState, PanelAnswer, PanelAsk, Peer,
     Proof, Role, ToNessa, ToPanel, TrayRect, Welcome,
 };
@@ -132,7 +132,16 @@ type LaunchHook = Box<dyn Fn() + Send + Sync>;
 #[derive(Default)]
 struct Launcher {
     launches: AtomicU32,
+    ended: Arc<AtomicBool>,
     on_launch: Mutex<Option<LaunchHook>>,
+}
+
+struct LaunchedPanel(Arc<AtomicBool>);
+
+impl LaunchedApp for LaunchedPanel {
+    fn running(&self) -> bool {
+        !self.0.load(Ordering::SeqCst)
+    }
 }
 
 impl AppLauncher for Launcher {
@@ -140,12 +149,12 @@ impl AppLauncher for Launcher {
         Some(PathBuf::from("/Nessa Panel"))
     }
 
-    fn launch(&self, _to: Role) -> io::Result<()> {
+    fn launch(&self, _to: Role) -> io::Result<Box<dyn LaunchedApp>> {
         self.launches.fetch_add(1, Ordering::SeqCst);
         if let Some(hook) = self.on_launch.lock().unwrap().as_ref() {
             hook();
         }
-        Ok(())
+        Ok(Box::new(LaunchedPanel(self.ended.clone())))
     }
 }
 
@@ -359,6 +368,31 @@ async fn start_launches_the_panel_and_retries_until_it_listens() {
 
     assert!(answer.is_ok(), "{answer:?}");
     assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_panel_that_is_slow_to_start_is_launched_once() {
+    let world = Arc::new(World::new());
+    let (nessa, _) = world.nessa("1.0.0", 0);
+
+    let first = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
+    let second = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
+
+    assert_eq!(first, Err("Nessa Panel did not start".to_owned()));
+    assert_eq!(second, first);
+    assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_launched_panel_that_ended_is_launched_again() {
+    let world = Arc::new(World::new());
+    world.launcher.ended.store(true, Ordering::SeqCst);
+    let (nessa, _) = world.nessa("1.0.0", 0);
+
+    let outcome = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
+
+    assert!(outcome.is_err());
+    assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 6);
 }
 
 #[tokio::test]
