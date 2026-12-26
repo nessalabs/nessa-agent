@@ -59,7 +59,7 @@ async fn c15_attachment_close_does_not_seal_or_block_reopen() {
 }
 
 #[tokio::test]
-async fn c16_owned_close_seals_and_refuses_a_later_attachment() {
+async fn c16_a_sealed_owner_refuses_a_later_attachment() {
     let agent = agent().await;
     let gate = RecordingGate::new();
     agent.install_owned_lifetime(gate.clone()).unwrap();

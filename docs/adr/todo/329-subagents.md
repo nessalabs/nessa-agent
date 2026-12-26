@@ -476,8 +476,8 @@ ownership lifetime; preserving children across this explicit retirement is outsi
 this first design. A successful idle mode change that needs no retirement does
 not end the lifetime and follows the snapshot-inheritance recommendation below.
 
-For an Agent carrying ownership, `maybe_reopen`, immediate invocation, queued
-admission and attachment authorization consult this typed lifetime disposition.
+For an Agent carrying ownership, `maybe_reopen`, queued admission and attachment
+authorization ask its participation gate whether the lifetime is sealed.
 After `EndOwnedLifetime`, an existing clone cannot admit work against the sealed
 identity just because physical cleanup finished. A root may acquire a new lifetime
 through an explicit host-authorized reopen at the ownership coordinator; a closed

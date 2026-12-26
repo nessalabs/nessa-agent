@@ -36,7 +36,11 @@ Records are converted on reading because they are not rewritten. Each one's hash
 its link to the one before it, its event ids and the positions phones follow are
 made from the stored bytes. Those are checked first, on the bytes as stored, and
 the conversion comes after. So there is no half-converted chat after a crash, and
-SQLite, Postgres and a phone's copy behave alike.
+SQLite and Postgres behave alike.
+
+A phone or a read-only copy also keeps a checkpoint of the chat it has read. That is
+a cache, so it has no step: after an update that changes the record version the
+copy is dropped and read again from the gateway the next time it is reachable.
 
 | Record found | Result |
 | --- | --- |
