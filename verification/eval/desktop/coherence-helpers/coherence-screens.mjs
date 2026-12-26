@@ -3741,6 +3741,21 @@ export const screens = [
     ],
   },
   {
+    name: "project-browser-address",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.locator('.project-browser button[aria-label="Web address"]').click()
+      await page.locator('.browser-address-surface [role="option"]').first().waitFor()
+      await page
+        .locator(".browser-address-rows[data-browser-held]")
+        .waitFor({ state: "detached" })
+    },
+    sources: ["src/desktop/browser/address-bar."],
+  },
+  {
     name: "link-preview-project",
     page: "/__lightbox/?state=window-link-pop-up--project-view",
     ready: "[data-link-preview]",
