@@ -100,6 +100,12 @@ import type {
   AwsSetupPlanParams,
   AwsSetupPressParams,
   AwsSetupResult,
+  AwsSignInAnswerParams,
+  AwsSignInBeginParams,
+  AwsSignInCancelParams,
+  AwsSignInGetResult,
+  AwsSignInRenewParams,
+  AwsSignInResult,
   BoatConnectParams,
   BoatStatus,
   BoxesCreateParams,
@@ -3256,6 +3262,7 @@ export interface ProductMethods {
     errors:
       | "aws_profile_unknown"
       | "aws_region_needed"
+      | "aws_signed_out"
       | "aws_denied"
       | "aws_unavailable"
       | "aws_stack_stuck"
@@ -3305,6 +3312,35 @@ export interface ProductMethods {
       | "aws_denied"
       | "aws_unavailable"
       | "aws_stack_stuck"
+  }
+  "awsSignIn.begin": {
+    params: Omit<AwsSignInBeginParams, "requestId">
+    result: AwsSignInResult
+    requestId: true
+    errors: "aws_region_unknown" | "audit_unavailable"
+  }
+  "awsSignIn.renew": {
+    params: Omit<AwsSignInRenewParams, "requestId">
+    result: AwsSignInResult
+    requestId: true
+    errors: "aws_profile_unknown" | "aws_no_browser_sign_in" | "audit_unavailable"
+  }
+  "awsSignIn.get": {
+    params: Record<string, never>
+    result: AwsSignInGetResult
+    errors: never
+  }
+  "awsSignIn.answer": {
+    params: Omit<AwsSignInAnswerParams, "requestId">
+    result: AwsSignInResult
+    requestId: true
+    errors: "aws_sign_in_not_open" | "aws_sign_in_moved_on" | "audit_unavailable"
+  }
+  "awsSignIn.cancel": {
+    params: Omit<AwsSignInCancelParams, "requestId">
+    result: AwsSignInResult
+    requestId: true
+    errors: "aws_sign_in_not_open" | "aws_sign_in_moved_on" | "audit_unavailable"
   }
   "boxes.list": { params: Record<string, never>; result: BoxesListResult; errors: never }
   "boxes.create": {

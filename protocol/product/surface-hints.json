@@ -1039,6 +1039,26 @@
     "readOnly": true,
     "destructive": false
   },
+  "awsSignIn.begin": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSignIn.renew": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSignIn.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "awsSignIn.answer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "awsSignIn.cancel": {
+    "readOnly": false,
+    "destructive": false
+  },
   "boxes.list": {
     "readOnly": true,
     "destructive": false

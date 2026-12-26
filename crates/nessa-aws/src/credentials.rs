@@ -85,6 +85,20 @@ pub fn expiration_ms(text: &str) -> Option<u64> {
     u64::try_from(at.unix_timestamp()).ok()?.checked_mul(1000)
 }
 
+pub fn expiration_text(at_ms: u64) -> Option<String> {
+    let seconds = i64::try_from(at_ms / 1000).ok()?;
+    let at = time::OffsetDateTime::from_unix_timestamp(seconds).ok()?;
+    Some(format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        at.year(),
+        u8::from(at.month()),
+        at.day(),
+        at.hour(),
+        at.minute(),
+        at.second()
+    ))
+}
+
 pub fn wall_ms() -> u64 {
     nessa_timer::clock::wall_now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -111,7 +125,7 @@ impl InstanceRoleKeys {
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .build()
-            .map_err(|error| CredentialsError(format!("http client: {error}")))?;
+            .map_err(|error| CredentialsError::Unavailable(format!("http client: {error}")))?;
         Ok(Self {
             client,
             base: base.trim_end_matches('/').to_owned(),
@@ -120,15 +134,16 @@ impl InstanceRoleKeys {
     }
 
     async fn text(&self, request: reqwest::RequestBuilder) -> Result<String, CredentialsError> {
-        let unreachable =
-            |_| CredentialsError("the instance metadata service did not answer".to_owned());
+        let unreachable = |_| {
+            CredentialsError::Unavailable("the instance metadata service did not answer".to_owned())
+        };
         let answer = request.send().await.map_err(unreachable)?;
         let status = answer.status();
         let text = answer.text().await.map_err(unreachable)?;
         if status.is_success() {
             Ok(text)
         } else {
-            Err(CredentialsError(format!(
+            Err(CredentialsError::Unavailable(format!(
                 "the instance metadata service answered {}",
                 status.as_u16()
             )))
@@ -152,7 +167,9 @@ impl InstanceRoleKeys {
             )
             .await?;
         let role = role_name(&listed).ok_or_else(|| {
-            CredentialsError("this instance has no instance role to sign with".to_owned())
+            CredentialsError::Unavailable(
+                "this instance has no instance role to sign with".to_owned(),
+            )
         })?;
         let answer = self
             .text(
@@ -161,8 +178,11 @@ impl InstanceRoleKeys {
                     .header("x-aws-ec2-metadata-token", session.trim()),
             )
             .await?;
-        let unreadable =
-            || CredentialsError("the instance role's credentials are unreadable".to_owned());
+        let unreadable = || {
+            CredentialsError::Unavailable(
+                "the instance role's credentials are unreadable".to_owned(),
+            )
+        };
         let answer: RoleAnswer = serde_json::from_str(&answer).map_err(|_| unreadable())?;
         Ok(AwsKeys {
             access_key: answer.access_key_id,
@@ -220,6 +240,15 @@ mod tests {
         ] {
             assert_eq!(expiration_ms(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn unix_milliseconds_read_as_an_expiration_and_back() {
+        for text in ["2015-08-30T12:36:00Z", "1970-01-01T00:00:00Z"] {
+            let at = expiration_ms(text).expect("a time");
+            assert_eq!(expiration_text(at + 999).as_deref(), Some(text));
+        }
+        assert_eq!(expiration_text(u64::MAX), None);
     }
 
     #[test]

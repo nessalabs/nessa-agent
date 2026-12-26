@@ -8160,7 +8160,7 @@ export interface CloudChoice {
   /** The cloud chosen for new thread VMs. */
   cloud: Cloud
 }
-/** Typed refusals of the AWS setup methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Audit unavailable: the record of who asked for a change in AWS could not be kept, so the change was not asked for or its record is missing. */
+/** Typed refusals of the AWS setup and sign-in methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Signed out: the profile signs in with the browser and has to be signed in again. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Region unknown: Nessa cannot sign in through that region. No browser sign-in: the profile gets its keys another way. Sign-in not open and moved on: no sign-in was started, or the press named one that is over or something that was not shown. Audit unavailable: the record of who asked could not be kept, so nothing was asked for or its record is missing. */
 export const AwsSetupErrorCode = {
   InvalidRequest: "invalid_request",
   NotSupported: "not_supported",
@@ -8168,14 +8168,20 @@ export const AwsSetupErrorCode = {
   AwsSetupMovedOn: "aws_setup_moved_on",
   AwsProfileUnknown: "aws_profile_unknown",
   AwsRegionNeeded: "aws_region_needed",
+  AwsSignedOut: "aws_signed_out",
   AwsDenied: "aws_denied",
   AwsUnavailable: "aws_unavailable",
   AwsStackStuck: "aws_stack_stuck",
+  AwsRegionUnknown: "aws_region_unknown",
+  AwsNoBrowserSignIn: "aws_no_browser_sign_in",
+  AwsSignInNotOpen: "aws_sign_in_not_open",
+  AwsSignInMovedOn: "aws_sign_in_moved_on",
   AuditUnavailable: "audit_unavailable",
 } as const
 export type AwsSetupErrorCode = (typeof AwsSetupErrorCode)[keyof typeof AwsSetupErrorCode]
 /** How an AWS profile gets its keys. */
 export const AwsProfileKind = {
+  Console: "console",
   Keys: "keys",
   SingleSignOn: "singleSignOn",
   AssumedRole: "assumedRole",
@@ -8191,6 +8197,17 @@ export interface AwsProfile {
   region?: string
   /** How the profile gets its keys. */
   kind: AwsProfileKind
+  /** The AWS account the profile signs in to, for a profile that signs in with the browser. */
+  account?: string
+  /** Who the profile signs in as: the user or role name, for a profile that signs in with the browser. */
+  identity?: string
+}
+/** One AWS region. */
+export interface AwsRegion {
+  /** The region's id. */
+  id: string
+  /** Where the region is, in words. */
+  name: string
 }
 /** The AWS profiles this computer has. */
 export interface AwsSetupListProfilesResult {
@@ -8198,6 +8215,8 @@ export interface AwsSetupListProfilesResult {
   items: AwsProfile[]
   /** True when the files hold more profiles than are listed. */
   truncated: boolean
+  /** The AWS regions a person can pick. */
+  regions: AwsRegion[]
 }
 /** Where the AWS team gateway setup stands. */
 export const AwsSetupStep = {
@@ -8322,6 +8341,102 @@ export interface AwsSetupGetGatewayResult {
   pointAt?: string
   /** Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand. */
   recorded: boolean
+}
+/** Where signing in to AWS stands. */
+export const AwsSignInStep = {
+  Opening: "opening",
+  Waiting: "waiting",
+  Finishing: "finishing",
+  Account: "account",
+  Role: "role",
+  Done: "done",
+  Failed: "failed",
+} as const
+export type AwsSignInStep = (typeof AwsSignInStep)[keyof typeof AwsSignInStep]
+/** Why signing in to AWS failed. Not recorded: the profile was saved, but the record of it was not. */
+export const AwsSignInCause = {
+  Cancelled: "cancelled",
+  Expired: "expired",
+  NotAllowed: "notAllowed",
+  Refused: "refused",
+  Unreachable: "unreachable",
+  UnknownAddress: "unknownAddress",
+  NoAccess: "noAccess",
+  NotSaved: "notSaved",
+  NotRecorded: "notRecorded",
+} as const
+export type AwsSignInCause = (typeof AwsSignInCause)[keyof typeof AwsSignInCause]
+/** One AWS account a company sign-in reaches. */
+export interface AwsSignInAccount {
+  /** The account's number. */
+  id: string
+  /** The account's name. */
+  name: string
+}
+/** Signing in to AWS with the browser. */
+export interface AwsSignInView {
+  /** Names this sign-in; every later press must carry it. */
+  attempt: number
+  /** Where the sign-in stands. */
+  step: AwsSignInStep
+  /** The AWS page to open in the browser, while waiting for the person. */
+  url?: string
+  /** The accounts to choose from. */
+  accounts?: AwsSignInAccount[]
+  /** True when there are more accounts, or more roles, than are listed. */
+  truncated?: boolean
+  /** The chosen account, while its role is chosen. */
+  account?: AwsSignInAccount
+  /** The roles to choose from. */
+  roles?: string[]
+  /** The AWS profile that is signed in, once done. */
+  profile?: string
+  /** Why it failed. */
+  cause?: AwsSignInCause
+}
+/** The sign-in after a request. */
+export interface AwsSignInResult {
+  /** The sign-in as it now stands. */
+  signIn: AwsSignInView
+}
+/** The latest AWS sign-in, when there was one. */
+export interface AwsSignInGetResult {
+  /** The latest sign-in, absent when none was started. */
+  signIn?: AwsSignInView
+}
+/** Sign in to AWS with the browser, leaving any earlier sign-in. */
+export interface AwsSignInBeginParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The region to sign in through and work in. */
+  region: string
+  /** The company's AWS access portal address. Absent for an AWS account's own sign-in. */
+  startUrl?: string
+}
+/** Sign a profile in again. */
+export interface AwsSignInRenewParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The AWS profile to sign in again. */
+  profile: string
+}
+/** Choose an account, or a role in the chosen account. */
+export interface AwsSignInAnswerParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Names this sign-in; every later press must carry it. */
+  attempt: number
+  /** The account's number. */
+  account: string
+  /** The role, when roles are shown. */
+  role?: string
+}
+/** Stop signing in. */
+export interface AwsSignInCancelParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Names this sign-in; every later press must carry it. */
+  attempt: number
 }
 /** Where a Cloud Box stands. asking: its cloud was asked for a machine and has not given a clear answer. setting_up: its machine is there and Nessa is installed on it. stopping: its cloud was asked to stop it and has not said that it did. refused: its machine is gone or is not what Nessa asked for (refusedFor says which). removing: it is being removed, and is asked for again until its cloud has nothing left of it. failed: it has no machine, and asking for the box again gets it one. */
 export const CloudBoxState = {
@@ -14095,6 +14210,11 @@ export const ProductMethod = {
   AwsSetupRetry: "awsSetup.retry",
   AwsSetupClose: "awsSetup.close",
   AwsSetupGetGateway: "awsSetup.getGateway",
+  AwsSignInBegin: "awsSignIn.begin",
+  AwsSignInRenew: "awsSignIn.renew",
+  AwsSignInGet: "awsSignIn.get",
+  AwsSignInAnswer: "awsSignIn.answer",
+  AwsSignInCancel: "awsSignIn.cancel",
   BoxesList: "boxes.list",
   BoxesCreate: "boxes.create",
   BoxesEnsure: "boxes.ensure",
@@ -14828,6 +14948,11 @@ export const productReadyMethods = [
   "awsSetup.retry",
   "awsSetup.close",
   "awsSetup.getGateway",
+  "awsSignIn.begin",
+  "awsSignIn.renew",
+  "awsSignIn.get",
+  "awsSignIn.answer",
+  "awsSignIn.cancel",
   "boxes.list",
   "boxes.create",
   "boxes.ensure",
@@ -15319,6 +15444,11 @@ export const productMethodGrants = {
   "awsSetup.retry": "machines.manage",
   "awsSetup.close": "machines.manage",
   "awsSetup.getGateway": "machines.manage",
+  "awsSignIn.begin": "machines.manage",
+  "awsSignIn.renew": "machines.manage",
+  "awsSignIn.get": "machines.manage",
+  "awsSignIn.answer": "machines.manage",
+  "awsSignIn.cancel": "machines.manage",
   "boxes.list": "machines.manage",
   "boxes.create": "machines.manage",
   "boxes.ensure": "machines.manage",

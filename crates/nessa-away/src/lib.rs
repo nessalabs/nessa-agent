@@ -1,7 +1,11 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
-#![cfg(unix)]
 
+#[cfg(unix)]
 pub mod application;
+#[cfg(unix)]
 pub mod domain;
+#[cfg(unix)]
 pub mod infrastructure;
 mod lent_key;
+
+pub use lent_key::LentKey;

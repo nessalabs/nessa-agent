@@ -3,6 +3,7 @@ import {
   AwsSetupErrorCode,
   type AwsProfile,
   type AwsSetupView,
+  type AwsSignInView,
 } from "@nessa/client/internal"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -29,6 +30,11 @@ const profiles: AwsProfile[] = [
   { name: "bare", kind: "keys" },
 ]
 
+const regions = [
+  { id: "us-east-1", name: "N. Virginia" },
+  { id: "us-west-2", name: "Oregon" },
+]
+
 function view(
   step: AwsSetupView["step"],
   more: Partial<AwsSetupView> = {},
@@ -50,7 +56,10 @@ const ok = <T,>(value: T): AwsAnswer<T> => ({ ok: true, value })
 
 /** A gateway whose open setup the test moves by hand. */
 function gatewayAt(open: AwsSetupView | undefined) {
-  const state = { open }
+  const state: { open: AwsSetupView | undefined; signIn: AwsSignInView | undefined } = {
+    open,
+    signIn: undefined,
+  }
   const asked: string[] = []
   const answer = (name: string, next: () => AwsSetupView) => async () => {
     asked.push(name)
@@ -59,7 +68,34 @@ function gatewayAt(open: AwsSetupView | undefined) {
   }
   const gateway: AwsSetupGateway = {
     pollMs: 5,
-    profiles: async () => ok({ items: profiles, truncated: false }),
+    signIn: {
+      timeZone: "America/Vancouver",
+      pollMs: 5,
+      openingPollMs: 5,
+      read: async () => ok(state.signIn),
+      begin: async (region, startUrl) => {
+        asked.push(`sign in ${region} ${startUrl ?? ""}`.trim())
+        state.signIn = { attempt: (state.signIn?.attempt ?? 0) + 1, step: "opening" }
+        return ok(state.signIn)
+      },
+      renew: async (profile) => {
+        asked.push(`renew ${profile}`)
+        state.signIn = { attempt: (state.signIn?.attempt ?? 0) + 1, step: "opening" }
+        return ok(state.signIn)
+      },
+      choose: async (seen, account, role) => {
+        asked.push(`choose ${account} ${role ?? ""}`.trim())
+        state.signIn = { attempt: seen.attempt, step: "finishing" }
+        return ok(state.signIn)
+      },
+      cancel: async (seen) => {
+        asked.push("cancel")
+        state.signIn = { attempt: seen.attempt, step: "failed", cause: "cancelled" }
+        return ok(state.signIn)
+      },
+      open: (url) => asked.push(`open ${url}`),
+    },
+    profiles: async () => ok({ items: profiles, truncated: false, regions }),
     read: async () => ok(state.open),
     begin: async (profile, region) => {
       asked.push(`begin ${profile} ${region ?? ""}`.trim())
@@ -112,6 +148,13 @@ async function press(action: string) {
   await settle()
 }
 
+async function pick(kind: "profile" | "account" | "role", id: string) {
+  const row = container.querySelector<HTMLButtonElement>(`[data-aws-${kind}="${id}"]`)
+  if (!row) throw new Error(`no ${kind} ${id}`)
+  await act(async () => row.click())
+  await settle()
+}
+
 async function type(field: string, text: string) {
   const input = container.querySelector<HTMLInputElement>(`[data-aws-field="${field}"]`)
   if (!input) throw new Error(`no ${field}`)
@@ -127,10 +170,10 @@ it("walks a first setup from the profile to a ready gateway", async () => {
   const onConnect = await show(gateway)
   expect(page()).toBe("profiles")
   expect(container.querySelector('[data-aws-profile="default"]')?.textContent).toContain(
-    "us-west-2 · signs in with SSO",
+    "Company sign-in · Oregon",
   )
 
-  await press("continue")
+  await pick("profile", "default")
   expect(asked).toEqual(["begin default"])
   expect(page()).toBe("looking")
 
@@ -197,27 +240,300 @@ it("comes back to a setup that was left going", async () => {
   expect(page()).toBe("working")
 })
 
-it("asks for a region when the profile names none", async () => {
+it("sends the region near this computer for an account that names none", async () => {
   const { gateway, asked } = gatewayAt(undefined)
   await show(gateway)
-  const bare = container.querySelector<HTMLElement>('[data-aws-profile="bare"]')
-  await act(async () => bare?.click())
   expect(
-    container.querySelector<HTMLButtonElement>('[data-aws-action="continue"]')?.disabled,
-  ).toBe(true)
-  await type("region", "eu-west-1")
+    container.querySelector('[data-aws-field="region"]')?.getAttribute("aria-label"),
+  ).toBe("Region: Oregon")
+  await pick("profile", "bare")
+  expect(asked).toEqual(["begin bare us-west-2"])
+})
+
+it("asks for a region when a typed name turns out to have none", async () => {
+  const { gateway, asked } = gatewayAt(undefined)
+  gateway.profiles = async () =>
+    ok({ items: profiles.slice(0, 1), truncated: true, regions })
+  const begin = gateway.begin
+  gateway.begin = async (profile, region) =>
+    region === undefined
+      ? { ok: false, refusal: AwsSetupErrorCode.AwsRegionNeeded }
+      : begin(profile, region)
+  await show(gateway)
+  expect(has('[data-aws-field="region"]')).toBe(false)
+  await type("profile", "zebra")
   await press("continue")
-  expect(asked).toEqual(["begin bare eu-west-1"])
+  expect(has('[data-aws-field="region"]')).toBe(true)
+  await press("continue")
+  expect(asked).toEqual(["begin zebra us-west-2"])
+})
+
+it("spec_awssign_001_signs in with the browser and goes on with that account", async () => {
+  const { gateway, state, asked } = gatewayAt(undefined)
+  const items: AwsProfile[] = []
+  gateway.profiles = async () => ok({ items: [...items], truncated: false, regions })
+  await show(gateway)
+  await press("sign-in")
+  expect(page()).toBe("sign-in")
+  expect(asked).toEqual(["sign in us-west-2"])
+  state.signIn = { attempt: 1, step: "waiting", url: "https://signin.example.com" }
+  await settle()
+  await settle()
+  expect(asked.slice(1)).toEqual(["open https://signin.example.com"])
+  await press("reopen")
+  expect(asked.slice(2)).toEqual(["open https://signin.example.com"])
+  items.push({ name: "nessa-1", region: "us-west-2", kind: "console" })
+  state.signIn = { attempt: 1, step: "done", profile: "nessa-1" }
+  await settle()
+  expect(asked.slice(3)).toEqual(["begin nessa-1"])
+  expect(page()).toBe("looking")
+})
+
+it("spec_awssign_005_asks a company sign-in for its address, an account and a role", async () => {
+  const { gateway, state, asked } = gatewayAt(undefined)
+  await show(gateway)
+  await press("add-account")
+  await press("company")
+  expect(disabled("sign-in")).toBe(true)
+  await type("start-url", " example.awsapps.com/start ")
+  await press("sign-in")
+  expect(asked).toEqual(["sign in us-west-2 example.awsapps.com/start"])
+  const production = { id: "000000000000", name: "Production" }
+  state.signIn = {
+    attempt: 1,
+    step: "account",
+    accounts: [production, { id: "000000000001", name: "Sandbox" }],
+    truncated: false,
+  }
+  await settle()
+  expect(has('[data-aws-field="find-account"]')).toBe(false)
+  await pick("account", "000000000000")
+  state.signIn = { attempt: 1, step: "role", account: production, roles: ["Admin"] }
+  await settle()
+  await pick("role", "Admin")
+  expect(asked.slice(1)).toEqual(["choose 000000000000", "choose 000000000000 Admin"])
+})
+
+it("finds one account among many by name", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  const accounts = Array.from({ length: 9 }, (_, at) => ({
+    id: `00000000000${at}`,
+    name: `Team ${at}`,
+  }))
+  state.signIn = { attempt: 1, step: "account", accounts, truncated: true }
+  await show(gateway)
+  await type("find-account", "team 7")
+  expect(container.querySelectorAll("[data-aws-account]")).toHaveLength(1)
+})
+
+it("spec_awssign_002_leaves a sign-in without calling it a failure, and says a real one", async () => {
+  const { gateway, state, asked } = gatewayAt(undefined)
+  await show(gateway)
+  await press("add-account")
+  await press("sign-in")
+  await press("cancel-sign-in")
+  expect(asked.at(-1)).toBe("cancel")
+  expect(page()).toBe("profiles")
+  expect(has("[data-aws-sign-in-problem]")).toBe(false)
+  await press("sign-in")
+  state.signIn = { attempt: 2, step: "failed", cause: "notAllowed" }
+  await settle()
+  expect(container.querySelector("[data-aws-sign-in-problem]")?.textContent).toContain(
+    "SignInLocalDevelopmentAccess",
+  )
+})
+
+it("spec_awssign_002_a question goes away when its sign-in ends", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  await press("add-account")
+  await press("sign-in")
+  state.signIn = {
+    attempt: 1,
+    step: "account",
+    accounts: [{ id: "000000000001", name: "Sandbox" }],
+  }
+  await settle()
+  expect(has("[data-aws-account]")).toBe(true)
+  state.signIn = { attempt: 1, step: "failed", cause: "expired" }
+  await settle()
+  expect(has("[data-aws-account]")).toBe(false)
+  expect(container.querySelector("[data-aws-sign-in-problem]")?.textContent).toContain(
+    "ran out of time",
+  )
+})
+
+it("spec_awssign_007_lists the saved account when its sign-in was not recorded", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  await press("add-account")
+  await press("sign-in")
+  gateway.profiles = async () =>
+    ok({
+      items: [...profiles, { name: "ada", region: "us-west-2", kind: "console" }],
+      truncated: false,
+      regions,
+    })
+  state.signIn = { attempt: 1, step: "failed", cause: "notRecorded" }
+  await settle()
+  expect(has('[data-aws-profile="ada"]')).toBe(true)
+  expect(page()).toBe("profiles")
+})
+
+it("spec_awssign_005_keeps the company's address when AWS does not know it", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  await press("add-account")
+  await press("company")
+  await type("start-url", "compnay.awsapps.com/start")
+  await press("sign-in")
+  const scroller = container.querySelector<HTMLElement>("[data-aws-page]")
+  if (scroller) scroller.scrollTop = 90
+  state.signIn = { attempt: 1, step: "waiting", url: "https://signin.example.com" }
+  await settle()
+  expect(scroller?.scrollTop).toBe(0)
+  state.signIn = { attempt: 1, step: "failed", cause: "unknownAddress" }
+  await settle()
+  const address = container.querySelector<HTMLInputElement>(
+    '[data-aws-field="start-url"]',
+  )
+  expect(address?.value).toBe("compnay.awsapps.com/start")
+  expect(document.activeElement).toBe(address)
+})
+
+it("does not go on with a sign-in that ended before this page opened", async () => {
+  const { gateway, state, asked } = gatewayAt(undefined)
+  state.signIn = { attempt: 1, step: "done", profile: "default" }
+  await show(gateway)
+  expect(page()).toBe("profiles")
+  expect(asked).toEqual([])
+})
+
+it("spec_awssign_008_signs in again when the account's sign-in has ended, then goes on", async () => {
+  const { gateway, state, asked } = gatewayAt(undefined)
+  const begin = gateway.begin
+  gateway.begin = async () => ({ ok: false, refusal: AwsSetupErrorCode.AwsSignedOut })
+  await show(gateway)
+  expect(has('[data-aws-action="sign-in-again"]')).toBe(false)
+  await pick("profile", "default")
+  expect(container.querySelector("[data-aws-message]")?.textContent).toContain(
+    "Sign in again",
+  )
+  gateway.begin = begin
+  await press("sign-in-again")
+  state.signIn = { attempt: 1, step: "done", profile: "default" }
+  await settle()
+  expect(asked).toEqual(["renew default", "begin default"])
+  expect(has("[data-aws-message]")).toBe(false)
+})
+
+it("spec_awssign_008_signs in again in the middle of a setup, then looks again", async () => {
+  const { gateway, state, asked } = gatewayAt(
+    view("following", {
+      trouble: { code: AwsSetupErrorCode.AwsSignedOut, message: "ada" },
+    }),
+  )
+  await show(gateway)
+  expect(container.querySelector("[data-aws-trouble]")?.textContent).toBe(
+    "This sign-in has ended. Sign in again to go on.",
+  )
+  await press("sign-in-again")
+  expect(page()).toBe("sign-in")
+  state.signIn = { attempt: 1, step: "done", profile: "default" }
+  await settle()
+  expect(asked).toEqual(["renew default", "again"])
+})
+
+it("spec_awssign_008_does not go on with a setup when someone else signed in", async () => {
+  const { gateway, state, asked } = gatewayAt(
+    view("following", {
+      trouble: { code: AwsSetupErrorCode.AwsSignedOut, message: "ada" },
+    }),
+  )
+  await show(gateway)
+  await press("sign-in-again")
+  state.signIn = { attempt: 1, step: "done", profile: "default-2" }
+  await settle()
+  expect(asked).toEqual(["renew default"])
+  expect(container.querySelector("[data-aws-message]")?.textContent).toBe(
+    "You signed in as someone else, saved as default-2. This setup belongs to default.",
+  )
+})
+
+it("says when the gateway stops answering during a sign-in, and when it lost it", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  await press("add-account")
+  await press("sign-in")
+  const read = gateway.signIn.read
+  gateway.signIn.read = async () => ({ ok: false, refusal: undefined })
+  await settle()
+  expect(container.querySelector("[data-aws-lost]")).not.toBeNull()
+  state.signIn = undefined
+  gateway.signIn.read = read
+  await settle()
+  expect(container.querySelector("[data-aws-lost]")).toBeNull()
+  expect(container.querySelector("[data-aws-sign-in-problem]")?.textContent).toBe(
+    "Nessa restarted, which ended the sign-in. Sign in again.",
+  )
+})
+
+it("asks again after a sign-in could not be read, until the gateway answers", async () => {
+  const { gateway } = gatewayAt(undefined)
+  const read = gateway.signIn.read
+  gateway.signIn.read = async () => ({ ok: false, refusal: undefined })
+  await show(gateway)
+  expect(container.querySelector("[data-aws-lost]")).not.toBeNull()
+  gateway.signIn.read = read
+  await settle()
+  expect(container.querySelector("[data-aws-lost]")).toBeNull()
+})
+
+it("moves focus with each question of a sign-in, and to the button it opened", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  const add = container.querySelector<HTMLButtonElement>(
+    '[data-aws-action="add-account"]',
+  )
+  add?.focus()
+  await press("add-account")
+  expect(document.activeElement?.getAttribute("data-aws-action")).toBe("sign-in")
+  await press("sign-in")
+  const sheet = () => container.querySelector(".aws-page")
+  state.signIn = { attempt: 1, step: "waiting", url: "https://signin.example.com" }
+  await settle()
+  expect(document.activeElement).toBe(sheet())
+  state.signIn = {
+    attempt: 1,
+    step: "account",
+    accounts: [{ id: "000000000001", name: "Sandbox" }],
+  }
+  await settle()
+  expect(document.activeElement).toBe(sheet())
+  expect(sheet()?.textContent).toContain("Which account?")
+})
+
+it("says when there are more roles than it lists", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  state.signIn = {
+    attempt: 1,
+    step: "role",
+    account: { id: "000000000001", name: "Sandbox" },
+    roles: ["Admin"],
+    truncated: true,
+  }
+  await show(gateway)
+  expect(container.querySelector(".aws-note")?.textContent).toContain("more roles")
 })
 
 it("says why AWS refused and stays on the profiles", async () => {
   const { gateway } = gatewayAt(undefined)
   gateway.begin = async () => ({ ok: false, refusal: AwsSetupErrorCode.AwsDenied })
   await show(gateway)
-  await press("continue")
+  await pick("profile", "default")
   expect(page()).toBe("profiles")
   expect(container.querySelector("[data-aws-message]")?.textContent).toContain(
-    "AWS refused this profile",
+    "AWS refused this account",
   )
 })
 
@@ -289,7 +605,7 @@ it("does not read no answer as no setup: it offers no profile until it has read"
   gateway.read = async () => refused
   await show(gateway)
   expect(page()).toBe("failed")
-  expect(has('[data-aws-action="continue"]')).toBe(false)
+  expect(has("[data-aws-profile]")).toBe(false)
   gateway.read = read
   await press("read")
   expect(page()).toBe("working")
@@ -301,7 +617,7 @@ it("does not read unread profiles as none, and asks again", async () => {
   gateway.profiles = async () => refused
   await show(gateway)
   expect(has("[data-aws-profiles-unread]")).toBe(true)
-  expect(has("[data-aws-empty]")).toBe(false)
+  expect(has("[data-aws-start]")).toBe(false)
   gateway.profiles = list
   await press("read-profiles")
   expect(has('[data-aws-profile="default"]')).toBe(true)
@@ -327,10 +643,9 @@ it("says when the address could not be read, and reads it again", async () => {
 it("shows the profile the gateway is looking at, not the one last picked here", async () => {
   const { gateway } = gatewayAt(view("looking", { profile: "bare" }))
   await show(gateway)
-  const checked = container.querySelector('[role="radio"][aria-checked="true"]')
-  expect(
-    checked?.querySelector("[data-aws-profile]")?.getAttribute("data-aws-profile"),
-  ).toBe("bare")
+  const rows = [...container.querySelectorAll("[data-aws-profile]")]
+  const looking = rows.filter((row) => row.textContent?.includes("Looking for Nessa"))
+  expect(looking.map((row) => row.getAttribute("data-aws-profile"))).toEqual(["bare"])
 })
 
 it("keeps the setup it knows and says so while the gateway does not answer", async () => {
@@ -393,7 +708,7 @@ it("does not let a read asked during a slow press outrank the press's answer", a
   gateway.begin = async () => refused
   const read = gateway.read
   gateway.read = async () => refused
-  await press("continue")
+  await pick("profile", "default")
   expect(has("[data-aws-lost]")).toBe(true)
   gateway.read = read
   let reads = 0
@@ -407,8 +722,9 @@ it("does not let a read asked during a slow press outrank the press's answer", a
   }
   const before = reads
   const button = container.querySelector<HTMLButtonElement>(
-    '[data-aws-action="continue"]',
+    '[data-aws-profile="default"]',
   )
+  expect(button).not.toBeNull()
   await act(async () => button?.click())
   await settle(25)
   expect(reads).toBe(before)
@@ -434,9 +750,9 @@ it("keeps one status region and fills it, instead of adding one already filled",
   await show(gateway)
   const region = container.querySelector('[role="status"]')
   expect(region?.textContent).toBe("")
-  await press("continue")
+  await pick("profile", "default")
   expect(container.querySelector('[role="status"]')).toBe(region)
-  expect(region?.textContent).toContain("AWS refused this profile")
+  expect(region?.textContent).toContain("AWS refused this account")
 })
 
 it("says when the stack names no address", async () => {

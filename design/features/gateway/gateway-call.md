@@ -290,8 +290,7 @@ no area sets up fails the test that composes a real server.
 - `boat.*`, `agent37.*`, `boxes.getProvider`, `boxes.setProvider` and `awsSetup.*`: a change whose
   save failed, or whose new state couldn't be read back, says that it may have happened. So does
   a key or token that a cloud refused after it had begun to set up the workspace for it,
-  choosing Boat when its sign-in has run out, because that sign-in is then forgotten, and
-  leaving Agent37 with a locked vault, because new boxes may already go to Boat again. A
+  and choosing Boat when its sign-in has run out, because that sign-in is then forgotten. A
   gateway on Windows refuses the first four as `not_supported`, and an installed app is no longer offered a method its gateway doesn't answer. When the vault or a cloud
   fails in a way that only making a box can, the answer is `busy`.
 - `compute.*`: a refusal whose cause is the provider's own words now holds them as

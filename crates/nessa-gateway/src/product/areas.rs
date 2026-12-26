@@ -284,6 +284,11 @@ answered_by_areas! {
     AwsSetupRetry
     AwsSetupClose
     AwsSetupGetGateway
+    AwsSignInBegin
+    AwsSignInRenew
+    AwsSignInGet
+    AwsSignInAnswer
+    AwsSignInCancel
     ComputeAccountsList
     ComputeAccountsConnect
     ComputeAccountsDisconnect

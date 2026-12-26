@@ -4,15 +4,15 @@
   box-sizing: border-box;
   display: flex;
   width: 100%;
-  max-width: calc(var(--desktop-page-width) + 2 * clamp(16px, 4vw, 48px));
   height: 100%;
   flex-direction: column;
   gap: 32px;
   align-self: stretch;
-  margin: 0 auto;
   padding: calc(var(--desktop-titlebar-height) + var(--desktop-page-top))
-    clamp(16px, 4vw, 48px) 64px;
+    max(clamp(16px, 4vw, 48px), (100% - var(--desktop-page-width)) / 2) 64px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent) transparent;
   color: var(--foreground);
   font-size: var(--desktop-text-body);
 }
@@ -329,7 +329,7 @@ button.devices-tile:focus-visible,
 /* ——— Adding a computer ——— */
 
 .devices-add-page {
-  max-width: 720px;
+  --desktop-page-width: 624px;
 }
 
 .devices-card {

@@ -60,6 +60,7 @@ impl HostImages for SsmHostImages {
                 CallError::Api { code, message, .. } => {
                     StackError::Unavailable(format!("{code}: {message}"))
                 }
+                CallError::SignedOut(reason) => StackError::SignedOut(reason),
                 CallError::NotSent(reason) | CallError::Lost(reason) => {
                     StackError::Unavailable(reason)
                 }

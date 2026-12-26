@@ -4,7 +4,7 @@ use crate::conversation::domain::{
     BackgroundCommand, TaskCause, TaskInitiator, TaskOutcome, TaskStop,
 };
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
-use nessa_away::domain::LentKey;
+use nessa_away::LentKey;
 use nessa_gateway_machines::named_secrets::{
     application::{NamedSecrets, SecretError, Turn},
     domain::{SecretName, SecretValue},

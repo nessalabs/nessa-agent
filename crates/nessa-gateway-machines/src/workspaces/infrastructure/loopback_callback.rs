@@ -1,11 +1,11 @@
-//! Where the browser comes back to after Sign in with Boat: a listener on
-//! this machine's loopback, on a port the system picks, for one sign-in.
+//! Where the browser comes back to after a sign-in on another site: a
+//! listener on this machine's loopback, on a port the system picks, for one
+//! sign-in.
 //!
-//! Boat admits `http://localhost` redirect URIs on any port for an app
-//! without a secret, matching the rest exactly, so the app is registered
-//! with `http://localhost/boat/callback` and each sign-in names its port.
-//! The listener answers only `GET /boat/callback`; anything else is a 404.
-//! It closes when the sign-in drops it.
+//! Both Boat and AWS admit loopback redirect URIs on any port, matching the
+//! rest exactly, so each sign-in names its port and the [`SignInSite`] names
+//! the rest. The listener answers only a `GET` of the site's path; anything
+//! else is a 404. It closes when the sign-in drops it.
 use crate::workspaces::application::{
     CallbackPage, CallbackQuery, PendingCallback, SignInCallbacks,
 };
@@ -17,8 +17,29 @@ use tokio::{
     sync::{mpsc, oneshot},
 };
 
-/// The path Boat sends the browser back to.
-pub const CALLBACK_PATH: &str = "/boat/callback";
+/// The site a sign-in goes to, as its redirect and its pages name it.
+#[derive(Clone, Copy, Debug)]
+pub struct SignInSite {
+    host: &'static str,
+    path: &'static str,
+    signed_in: &'static str,
+    failed: &'static str,
+}
+
+pub const BOAT: SignInSite = SignInSite {
+    host: "localhost",
+    path: "/boat/callback",
+    signed_in: "Nessa is connected to Boat",
+    failed: "Nessa could not connect to Boat",
+};
+
+pub const AWS: SignInSite = SignInSite {
+    host: "127.0.0.1",
+    path: "/oauth/callback",
+    signed_in: "You're signed in to AWS",
+    failed: "Nessa could not sign in to AWS",
+};
+
 /// A request head larger than this is not a browser coming back.
 const HEAD_LIMIT: usize = 16 * 1024;
 /// How long one connection may take to send its head.
@@ -27,7 +48,7 @@ const HEAD_DEADLINE: Duration = Duration::from_secs(10);
 /// and the connection saved.
 const PAGE_DEADLINE: Duration = Duration::from_secs(90);
 
-pub struct LoopbackCallbacks;
+pub struct LoopbackCallbacks(pub SignInSite);
 
 #[async_trait]
 impl SignInCallbacks for LoopbackCallbacks {
@@ -36,13 +57,17 @@ impl SignInCallbacks for LoopbackCallbacks {
         let port = v4.local_addr()?.port();
         // `localhost` may resolve to ::1 first; listen there too when the
         // machine has it, on the same port.
-        let v6 = TcpListener::bind(("::1", port)).await.ok();
+        let v6 = match self.0.host {
+            "localhost" => TcpListener::bind(("::1", port)).await.ok(),
+            _ => None,
+        };
         let (sender, arrivals) = mpsc::channel(4);
-        let mut tasks = vec![tokio::spawn(serve(v4, sender.clone()))];
+        let mut tasks = vec![tokio::spawn(serve(self.0, v4, sender.clone()))];
         if let Some(v6) = v6 {
-            tasks.push(tokio::spawn(serve(v6, sender)));
+            tasks.push(tokio::spawn(serve(self.0, v6, sender)));
         }
         Ok(Box::new(Loopback {
+            site: self.0,
             port,
             arrivals,
             tasks,
@@ -51,6 +76,7 @@ impl SignInCallbacks for LoopbackCallbacks {
 }
 
 struct Loopback {
+    site: SignInSite,
     port: u16,
     arrivals: mpsc::Receiver<(CallbackQuery, oneshot::Sender<CallbackPage>)>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
@@ -66,7 +92,7 @@ impl Drop for Loopback {
 #[async_trait]
 impl PendingCallback for Loopback {
     fn redirect_uri(&self) -> String {
-        format!("http://localhost:{}{CALLBACK_PATH}", self.port)
+        format!("http://{}:{}{}", self.site.host, self.port, self.site.path)
     }
     async fn arrived(&mut self) -> Option<(CallbackQuery, oneshot::Sender<CallbackPage>)> {
         self.arrivals.recv().await
@@ -74,18 +100,20 @@ impl PendingCallback for Loopback {
 }
 
 async fn serve(
+    site: SignInSite,
     listener: TcpListener,
     arrivals: mpsc::Sender<(CallbackQuery, oneshot::Sender<CallbackPage>)>,
 ) {
     while let Ok((stream, _)) = listener.accept().await {
         let arrivals = arrivals.clone();
         tokio::spawn(async move {
-            let _ = answer(stream, arrivals).await;
+            let _ = answer(site, stream, arrivals).await;
         });
     }
 }
 
 async fn answer(
+    site: SignInSite,
     mut stream: TcpStream,
     arrivals: mpsc::Sender<(CallbackQuery, oneshot::Sender<CallbackPage>)>,
 ) -> std::io::Result<()> {
@@ -93,19 +121,19 @@ async fn answer(
         Ok(Ok(Some(target))) => target,
         _ => return write(&mut stream, "400 Bad Request", "").await,
     };
-    let Some(query) = callback_query(&target) else {
+    let Some(query) = callback_query(site, &target) else {
         return write(&mut stream, "404 Not Found", "").await;
     };
     let (reply, page) = oneshot::channel();
     if arrivals.send((query, reply)).await.is_err() {
-        return write(&mut stream, "410 Gone", &html(CallbackPage::Failed)).await;
+        return write(&mut stream, "410 Gone", &html(site, CallbackPage::Failed)).await;
     }
     let page = nessa_timer::clock::timeout(PAGE_DEADLINE, page)
         .await
         .ok()
         .and_then(Result::ok)
         .unwrap_or(CallbackPage::Failed);
-    write(&mut stream, "200 OK", &html(page)).await
+    write(&mut stream, "200 OK", &html(site, page)).await
 }
 
 /// The request target of a `GET`, once its whole head has arrived.
@@ -135,9 +163,9 @@ pub fn target(head: &[u8]) -> Option<String> {
 }
 
 /// What a visit to the callback path carries; `None` for any other path.
-pub fn callback_query(target: &str) -> Option<CallbackQuery> {
+pub fn callback_query(site: SignInSite, target: &str) -> Option<CallbackQuery> {
     let url = url::Url::parse(&format!("http://localhost{target}")).ok()?;
-    if url.path() != CALLBACK_PATH {
+    if url.path() != site.path {
         return None;
     }
     let mut query = CallbackQuery::default();
@@ -149,7 +177,7 @@ pub fn callback_query(target: &str) -> Option<CallbackQuery> {
             "error" => &mut query.error,
             _ => continue,
         };
-        // A parameter named twice is not Boat's redirect.
+        // A parameter named twice is not the site's redirect.
         if slot.replace(value.into_owned()).is_some() {
             return Some(CallbackQuery {
                 error: Some("invalid_request".into()),
@@ -169,11 +197,11 @@ async fn write(stream: &mut TcpStream, status: &str, body: &str) -> std::io::Res
     stream.shutdown().await
 }
 
-fn html(page: CallbackPage) -> String {
+fn html(site: SignInSite, page: CallbackPage) -> String {
     let (title, line) = match page {
-        CallbackPage::Connected => ("Nessa is connected to Boat", "You can close this tab."),
+        CallbackPage::Connected => (site.signed_in, "You can close this tab."),
         CallbackPage::Failed => (
-            "Nessa could not connect to Boat",
+            site.failed,
             "Nessa says why, and you can try again from there.",
         ),
     };
@@ -194,7 +222,9 @@ mod tests {
     #[test]
     fn both_pages_offer_to_open_nessa() {
         for page in [CallbackPage::Connected, CallbackPage::Failed] {
-            assert!(html(page).contains(r#"<a href="nessa://open">Open Nessa</a>"#));
+            for site in [BOAT, AWS] {
+                assert!(html(site, page).contains(r#"<a href="nessa://open">Open Nessa</a>"#));
+            }
         }
     }
 
@@ -210,14 +240,19 @@ mod tests {
 
     #[test]
     fn the_callback_reads_boats_redirect() {
-        let query =
-            callback_query("/boat/callback?code=c1&state=s1&iss=https%3A%2F%2Fboat.dev").unwrap();
+        let query = callback_query(
+            BOAT,
+            "/boat/callback?code=c1&state=s1&iss=https%3A%2F%2Fboat.dev",
+        )
+        .unwrap();
         assert_eq!(query.code.as_deref(), Some("c1"));
         assert_eq!(query.state.as_deref(), Some("s1"));
         assert_eq!(query.iss.as_deref(), Some("https://boat.dev"));
-        assert_eq!(callback_query("/favicon.ico"), None);
+        assert_eq!(callback_query(BOAT, "/favicon.ico"), None);
+        assert_eq!(callback_query(AWS, "/boat/callback?code=a"), None);
+        assert!(callback_query(AWS, "/oauth/callback?code=a").is_some());
         assert_eq!(
-            callback_query("/boat/callback?code=a&code=b")
+            callback_query(BOAT, "/boat/callback?code=a&code=b")
                 .unwrap()
                 .error
                 .as_deref(),
@@ -227,7 +262,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_browser_visit_arrives_and_gets_its_page() {
-        let mut pending = LoopbackCallbacks.open().await.unwrap();
+        let mut pending = LoopbackCallbacks(BOAT).open().await.unwrap();
         let redirect = pending.redirect_uri();
         let port: u16 = redirect
             .trim_start_matches("http://localhost:")
@@ -262,5 +297,13 @@ mod tests {
         let answer = browser.await.unwrap();
         assert!(answer.starts_with("HTTP/1.1 200"));
         assert!(answer.contains("Nessa is connected to Boat"));
+    }
+
+    #[tokio::test]
+    async fn spec_awssign_002_aws_sends_the_browser_back_to_this_machine_by_number() {
+        let pending = LoopbackCallbacks(AWS).open().await.unwrap();
+        let redirect = pending.redirect_uri();
+        assert!(redirect.starts_with("http://127.0.0.1:"), "{redirect}");
+        assert!(redirect.ends_with("/oauth/callback"), "{redirect}");
     }
 }

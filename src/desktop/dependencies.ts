@@ -670,7 +670,11 @@ export function createDesktopDependencies(
             newId,
             after,
           }),
-          awsSetup: awsSetupGateway({ connected: () => source.connected() }),
+          awsSetup: awsSetupGateway({
+            connected: () => source.connected(),
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            openInBrowser: options.openInBrowser ?? openInBrowser(false),
+          }),
         })
       : undefined
   if (devices && !options.reviewNotices)

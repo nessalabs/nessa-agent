@@ -2712,6 +2712,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     errors: [
       "aws_profile_unknown",
       "aws_region_needed",
+      "aws_signed_out",
       "aws_denied",
       "aws_unavailable",
       "aws_stack_stuck",
@@ -2768,6 +2769,31 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "aws_stack_stuck",
     ],
     answeredWithin: { ms: 60000 },
+  },
+  "awsSignIn.begin": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["aws_region_unknown", "audit_unavailable"],
+  },
+  "awsSignIn.renew": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["aws_profile_unknown", "aws_no_browser_sign_in", "audit_unavailable"],
+  },
+  "awsSignIn.get": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "awsSignIn.answer": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["aws_sign_in_not_open", "aws_sign_in_moved_on", "audit_unavailable"],
+  },
+  "awsSignIn.cancel": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["aws_sign_in_not_open", "aws_sign_in_moved_on", "audit_unavailable"],
   },
   "boxes.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "boxes.create": {
