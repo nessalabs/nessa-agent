@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { motionSettled } from "../pages/motion.ts"
 import { createChatInWindow, openFilePicker } from "../pages/workspace.ts"
 
 const FOCUSED_DOCK = "[data-pane-key][data-pane-focused] .workspace-dock"
@@ -98,6 +99,7 @@ export default story(
 
     for (const width of [600, 1280]) {
       await page.setViewportSize({ width, height: 800 })
+      await motionSettled(page, abort, `width ${width}: the window to settle`)
       const measured = await page.evaluate((listSel) => {
         const list = document.querySelector(listSel)
         if (!list) return null

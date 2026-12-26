@@ -390,6 +390,14 @@ export class FlipScope extends Component<{
   private flights: Animation[] = []
   private moving: HTMLElement[] = []
   private playing: Motion | null = null
+  private shown = false
+  private showing = 0
+
+  componentDidMount() {
+    this.showing = requestAnimationFrame(() => {
+      this.shown = true
+    })
+  }
   private scope: HTMLElement | null = null
 
   private release() {
@@ -412,7 +420,7 @@ export class FlipScope extends Component<{
     const root = this.props.root.current
     const panesChanged = previous.shape !== this.props.shape
     const columnsChanged = previous.columns !== this.props.columns
-    if ((!panesChanged && !columnsChanged) || !root) return null
+    if ((!panesChanged && !columnsChanged) || !root || !this.shown) return null
     // A side column folded for a split's room, while the grid holds it in
     // the row until the new boxes paint (`data-spare-held`): one change,
     // flown once with the boxes, from where everything stood — never a
@@ -456,6 +464,8 @@ export class FlipScope extends Component<{
     previousMoving.forEach((pane) => pane.removeAttribute(marks.flying))
     if (!from) {
       reflectMark(root, marks.flipping, false)
+      if (!this.shown)
+        columnTransitions(root, "drawer").forEach((transition) => transition.finish())
       return
     }
     // Measure the new layout with content visible; the flight changes transforms only.
@@ -489,6 +499,7 @@ export class FlipScope extends Component<{
   }
 
   componentWillUnmount() {
+    cancelAnimationFrame(this.showing)
     this.release()
   }
 
