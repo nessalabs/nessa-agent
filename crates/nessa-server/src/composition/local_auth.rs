@@ -467,6 +467,7 @@ pub(super) async fn product_state(
         (workspaces, cloud_boxes, cloud_aws, boat_account)
     };
     let away_keys = super::away_keys::compose(namespace, &vault.vault)?;
+    let named_secrets = super::named_secrets::compose(namespace, &vault.vault)?;
     #[cfg(unix)]
     let aways = match config.hosted_identity() {
         None => Some(super::away::compose(
@@ -688,6 +689,7 @@ pub(super) async fn product_state(
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
+    let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
     // A leftover plaintext sign-in is removed before agents start, whether or
     // not the vault is unlocked. A failed delete stops startup; the file is
@@ -807,6 +809,7 @@ pub(super) async fn product_state(
                         issues: issues.clone(),
                         record_tools: record_tools.clone(),
                         machine_tools: machine_tools.clone(),
+                        secret_tools: secret_tools.clone(),
                         thread_machine: config.thread_machine(),
                         workflow_tools: workflow_tools.clone(),
                         sandboxes: sandboxes.clone(),
@@ -1130,7 +1133,12 @@ pub(super) async fn product_state(
         agents.readiness.clone(),
         config.thread_machine(),
     );
-    product = product.with_areas(away_key_routes);
+    product = product.with_areas(away_key_routes).with_areas(
+        nessa_gateway_machines::NamedSecretsArea {
+            secrets: named_secrets,
+        }
+        .routes(),
+    );
     let publishing = nessa_cloud
         .as_ref()
         .map(|cloud| (cloud.accounts.clone(), cloud.pages_url.clone()));
@@ -1942,6 +1950,7 @@ struct ConversationSettings {
     issues: Option<super::issues::ComposedIssues>,
     record_tools: Arc<super::record_tools::RecordTools>,
     machine_tools: Arc<super::machine_tools::MachineTools>,
+    secret_tools: Arc<super::secret_tools::SecretTools>,
     thread_machine: bool,
     workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
@@ -2308,6 +2317,7 @@ async fn conversations(
         issues,
         record_tools,
         machine_tools,
+        secret_tools,
         thread_machine,
         workflow_tools,
         record_origin,
@@ -2341,6 +2351,7 @@ async fn conversations(
     );
     built_in.push(record_tools);
     built_in.push(machine_tools);
+    built_in.push(secret_tools.clone());
     built_in.push(workflow_tools);
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
@@ -2958,14 +2969,29 @@ async fn conversations(
     let background_store =
         nessa_conversation_stores::infrastructure::LocalBackgroundTasks::open(&background_path)
             .map_err(|error| RunError::Agent(format!("background task store: {error}")))?;
-    let background_environment =
+    let background_environment: Vec<(std::ffi::OsString, std::ffi::OsString)> =
         super::mcp_servers::server_environment(&startup_capture, |key| std::env::var_os(key))
             .into_iter()
             .collect();
+    let supervisor = shepherd::SupervisorBuilder::new().build();
+    let (around, processes) = (background_environment.clone(), supervisor.clone());
+    secret_tools.attach(
+        service.clone(),
+        Box::new(move |secrets| {
+            let mut environment = around.clone();
+            environment.retain(|(name, _)| secrets.iter().all(|(secret, _)| secret != name));
+            environment.extend(secrets);
+            Arc::new(ShepherdBackgroundTasks::new(
+                processes.clone(),
+                environment,
+                Arc::new(shepherd::SystemClock),
+            ))
+        }),
+    );
     let background_runner: Arc<
         dyn crate::conversation::application::background_tasks::BackgroundRunner,
     > = Arc::new(ShepherdBackgroundTasks::new(
-        shepherd::SupervisorBuilder::new().build(),
+        supervisor,
         background_environment,
         Arc::new(shepherd::SystemClock),
     ));

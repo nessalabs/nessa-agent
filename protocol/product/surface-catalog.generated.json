@@ -1,6 +1,10 @@
 {
   "excluded": [
     {
+      "method": "secrets.set",
+      "reason": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call."
+    },
+    {
       "method": "vault.createRecoveryCode",
       "reason": "A recovery code is shown once, to the person, in Nessa's own window. No agent, CLI or MCP call is answered one."
     },
@@ -1769,6 +1773,27 @@
       "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
+    },
+    {
+      "name": "secrets.list",
+      "params": null,
+      "grant": "account.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "secrets.lend",
+      "params": "SecretLendParams",
+      "grant": "account.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "secrets.delete",
+      "params": "SecretDeleteParams",
+      "grant": "account.manage",
+      "readOnly": false,
+      "destructive": true
     },
     {
       "name": "vault.getStatus",

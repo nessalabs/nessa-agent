@@ -128,6 +128,7 @@ import {
   voiceDecisionsCallAdapter,
   VoiceProvider,
 } from "./voice"
+import { SecretsProvider } from "./secrets"
 import {
   bindConversationTitles,
   bindNoticeAccess,
@@ -789,20 +790,26 @@ function startWindow(
                                                                                                           dependencies.libraryFolders
                                                                                                         }
                                                                                                       >
-                                                                                                        <DesktopWindow
-                                                                                                          hostKind={
-                                                                                                            host.kind
+                                                                                                        <SecretsProvider
+                                                                                                          value={
+                                                                                                            dependencies.secrets
                                                                                                           }
-                                                                                                          browserSurface={
-                                                                                                            host.kind ===
-                                                                                                            "browser"
-                                                                                                          }
-                                                                                                          inspectable={
-                                                                                                            import.meta
-                                                                                                              .env
-                                                                                                              .DEV
-                                                                                                          }
-                                                                                                        />
+                                                                                                        >
+                                                                                                          <DesktopWindow
+                                                                                                            hostKind={
+                                                                                                              host.kind
+                                                                                                            }
+                                                                                                            browserSurface={
+                                                                                                              host.kind ===
+                                                                                                              "browser"
+                                                                                                            }
+                                                                                                            inspectable={
+                                                                                                              import.meta
+                                                                                                                .env
+                                                                                                                .DEV
+                                                                                                            }
+                                                                                                          />
+                                                                                                        </SecretsProvider>
                                                                                                       </LibraryProvider>
                                                                                                     </RentedMachinesProvider>
                                                                                                   </AccountKeyApprovals>

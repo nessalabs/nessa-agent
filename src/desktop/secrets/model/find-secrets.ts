@@ -1,0 +1,268 @@
+export interface FoundSecret {
+  readonly value: string
+  readonly service: string | undefined
+  readonly name: string
+  readonly at: readonly (readonly [start: number, end: number])[]
+}
+
+interface Format {
+  readonly service: string
+  readonly name: string
+  readonly shape: string
+}
+
+const formats: readonly Format[] = [
+  {
+    service: "Anthropic",
+    name: "ANTHROPIC_API_KEY",
+    shape: "sk-ant-[a-z]+\\d{2}-[\\w-]{24,}",
+  },
+  {
+    service: "OpenRouter",
+    name: "OPENROUTER_API_KEY",
+    shape: "sk-or-v1-[0-9a-f]{48,64}",
+  },
+  {
+    service: "OpenAI",
+    name: "OPENAI_API_KEY",
+    shape: "sk-(?:proj|svcacct|admin|None)-[\\w-]{24,}",
+  },
+  {
+    service: "OpenAI",
+    name: "OPENAI_API_KEY",
+    shape: "sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}",
+  },
+  { service: "ElevenLabs", name: "ELEVENLABS_API_KEY", shape: "sk_[0-9a-f]{48}" },
+  {
+    service: "Google",
+    name: "GEMINI_API_KEY",
+    shape: "(?:AIza[\\w-]{35}|AQ\\.Ab[\\w-]{30,})",
+  },
+  { service: "Groq", name: "GROQ_API_KEY", shape: "gsk_[A-Za-z0-9]{40,}" },
+  { service: "xAI", name: "XAI_API_KEY", shape: "xai-[A-Za-z0-9]{60,}" },
+  { service: "Hugging Face", name: "HF_TOKEN", shape: "hf_[A-Za-z0-9]{30,}" },
+  { service: "Replicate", name: "REPLICATE_API_TOKEN", shape: "r8_[A-Za-z0-9]{30,}" },
+  { service: "Perplexity", name: "PERPLEXITY_API_KEY", shape: "pplx-[A-Za-z0-9]{40,}" },
+  {
+    service: "fal",
+    name: "FAL_KEY",
+    shape: "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}:[0-9a-f]{32}",
+  },
+  {
+    service: "GitHub",
+    name: "GITHUB_TOKEN",
+    shape: "(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\\w{70,})",
+  },
+  { service: "GitLab", name: "GITLAB_TOKEN", shape: "glpat-[\\w.-]{20,}" },
+  {
+    service: "Stripe",
+    name: "STRIPE_SECRET_KEY",
+    shape: "(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}",
+  },
+  { service: "Slack", name: "SLACK_TOKEN", shape: "xox[abeoprs]-[A-Za-z0-9-]{20,}" },
+  {
+    service: "Notion",
+    name: "NOTION_TOKEN",
+    shape: "(?:ntn_|secret_)[A-Za-z0-9]{40,}",
+  },
+  { service: "Linear", name: "LINEAR_API_KEY", shape: "lin_api_[A-Za-z0-9]{32,}" },
+  {
+    service: "SendGrid",
+    name: "SENDGRID_API_KEY",
+    shape: "SG\\.[\\w-]{16,}\\.[\\w-]{32,}",
+  },
+  {
+    service: "Resend",
+    name: "RESEND_API_KEY",
+    shape: "re_[A-Za-z0-9]{6,}_[A-Za-z0-9]{16,}",
+  },
+  { service: "npm", name: "NPM_TOKEN", shape: "npm_[A-Za-z0-9]{36}" },
+  {
+    service: "Supabase",
+    name: "SUPABASE_ACCESS_TOKEN",
+    shape: "sbp_[0-9a-f]{40}",
+  },
+]
+
+const services: readonly (readonly [service: string, prefix: string, words: RegExp])[] = [
+  ["Higgsfield", "HF", /\bhiggs\s?field\b/i],
+  ["ElevenLabs", "ELEVENLABS", /\b(?:eleven\s?labs|xi)\b/i],
+  ["OpenAI", "OPENAI", /\bopen\s?ai\b/i],
+  ["Anthropic", "ANTHROPIC", /\b(?:anthropic|claude)\b/i],
+  ["Mistral", "MISTRAL", /\bmistral\b/i],
+  ["Cohere", "COHERE", /\bcohere\b/i],
+  ["Deepgram", "DEEPGRAM", /\bdeepgram\b/i],
+  ["AssemblyAI", "ASSEMBLYAI", /\bassembly\s?ai\b/i],
+  ["Together", "TOGETHER", /\btogether(?:\s?ai|\.ai)?\b/i],
+  ["Fireworks", "FIREWORKS", /\bfireworks\b/i],
+  ["DeepSeek", "DEEPSEEK", /\bdeep\s?seek\b/i],
+  ["Stability AI", "STABILITY", /\bstability(?:\s?ai)?\b/i],
+  ["Runway", "RUNWAY", /\brunway(?:\s?ml)?\b/i],
+  ["Luma", "LUMA", /\bluma\b/i],
+  ["HeyGen", "HEYGEN", /\bhey\s?gen\b/i],
+  ["Tavily", "TAVILY", /\btavily\b/i],
+  ["Cloudflare", "CLOUDFLARE", /\bcloudflare\b/i],
+  ["Vercel", "VERCEL", /\bvercel\b/i],
+]
+
+const boundary = (shape: string) => `(?<![\\w-])(?:${shape})(?![\\w-])`
+const known = formats.map((format) => ({
+  ...format,
+  pattern: new RegExp(boundary(format.shape), "g"),
+}))
+const plainOpenAi = new RegExp(boundary("sk-[A-Za-z0-9]{32,64}"), "g")
+const assigned =
+  /(?<![\w$-])([A-Za-z][\w-]{0,63})["']?[ \t]{0,3}(?:=|:)[ \t]{0,3}["'`]?([\w.:+/=~-]{20,2048})/g
+const said =
+  /\b(?:api[ _-]?key|secret|token|key)s?\b[ \t]{0,3}(?:(?:is|here)\b[ \t]{0,3})?[:=]?[ \t]{0,3}["'`]?([\w.:+=~-]{20,2048})/gi
+const assignedBefore =
+  /(?<![\w$-])([A-Za-z][\w-]{0,63})["']?[ \t]{0,3}[=:][ \t]{0,3}["'`]?$/
+
+const secretWords = new Set(["KEY", "TOKEN", "SECRET", "PASSWORD", "APIKEY"])
+const plainNames = new Set([
+  "KEY",
+  "TOKEN",
+  "SECRET",
+  "PASSWORD",
+  "APIKEY",
+  "API_KEY",
+  "ACCESS_TOKEN",
+  "API_TOKEN",
+  "SECRET_KEY",
+])
+const placeholder =
+  /your|example|placeholder|redacted|changeme|xxxx|\.\.\.|:\/\/|^process\.env|^import\.meta/i
+
+function asName(written: string): string {
+  return written
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/-/g, "_")
+    .toUpperCase()
+}
+
+function namesASecret(name: string): boolean {
+  const words = name.split("_")
+  return !words.includes("PUBLIC") && secretWords.has(words[words.length - 1] ?? "")
+}
+
+function looksRandom(value: string): boolean {
+  if (placeholder.test(value) || new Set(value).size < 10) return false
+  if ((value.match(/\d/g)?.length ?? 0) < 3 || !/[A-Za-z]/.test(value)) return false
+  const words = value.match(/[a-z]{5,}|[A-Z]{5,}/g)?.join("").length ?? 0
+  return words / value.length < 0.4
+}
+
+function serviceNear(text: string, start: number) {
+  const line =
+    text
+      .slice(Math.max(0, start - 80), start)
+      .split("\n")
+      .at(-1) ?? ""
+  return services.find(([, , words]) => words.test(line))
+}
+
+function serviceOfName(name: string): string | undefined {
+  if (name === "HF_TOKEN") return "Hugging Face"
+  const found = services.find(([, prefix]) => name.startsWith(`${prefix}_`))
+  return found?.[0] ?? formats.find((format) => format.name === name)?.service
+}
+
+export function secretName(typed: string): string {
+  return typed
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]/g, "_")
+    .slice(0, 64)
+}
+
+export const isSecretName = (name: string) => /^[A-Z][A-Z0-9_]{0,63}$/.test(name)
+
+export function nextName(name: string, taken: ReadonlySet<string>): string {
+  const [, stem = name, count] = /^(.*?)(?:_(\d{1,4}))?$/.exec(name) ?? []
+  for (let next = Number(count ?? 1) + 1; ; next += 1) {
+    const candidate = `${stem.slice(0, 58)}_${next}`
+    if (!taken.has(candidate)) return candidate
+  }
+}
+
+interface Hit {
+  readonly start: number
+  readonly value: string
+  readonly service: string | undefined
+  readonly name: string
+}
+
+export function findSecrets(text: string): readonly FoundSecret[] {
+  const hits: Hit[] = []
+  const add = (hit: Hit) => {
+    const end = hit.start + hit.value.length
+    const free = hits.every(
+      (other) => end <= other.start || other.start + other.value.length <= hit.start,
+    )
+    if (free && hit.value.length <= 2048) hits.push(hit)
+  }
+  const named = (start: number, otherwise: string) => {
+    const before = assignedBefore.exec(text.slice(Math.max(0, start - 80), start))?.[1]
+    const name = before && asName(before)
+    return name && namesASecret(name) && !plainNames.has(name) ? name : otherwise
+  }
+  for (const { service, name, pattern } of known)
+    for (const match of text.matchAll(pattern))
+      if (!placeholder.test(match[0]) && new Set(match[0]).size >= 8)
+        add({
+          start: match.index,
+          value: match[0],
+          service,
+          name: named(match.index, name),
+        })
+  for (const match of text.matchAll(plainOpenAi))
+    if (looksRandom(match[0])) {
+      const near = serviceNear(text, match.index)
+      const name = near ? `${near[1]}_API_KEY` : "API_KEY"
+      add({
+        start: match.index,
+        value: match[0],
+        service: near?.[0],
+        name: named(match.index, name),
+      })
+    }
+  const trimmed = (value: string) => value.replace(/[.:]+$/, "")
+  for (const match of text.matchAll(assigned)) {
+    const name = asName(match[1] ?? "")
+    const value = trimmed(match[2] ?? "")
+    if (!namesASecret(name) || value.length < 20 || !looksRandom(value)) continue
+    const start = match.index + match[0].length - (match[2] ?? "").length
+    const near = plainNames.has(name) ? serviceNear(text, start) : undefined
+    add({
+      start,
+      value,
+      service: near?.[0] ?? serviceOfName(name),
+      name: near ? `${near[1]}_API_KEY` : name === "KEY" ? "API_KEY" : name,
+    })
+  }
+  for (const match of text.matchAll(said)) {
+    const value = trimmed(match[1] ?? "")
+    if (value.length < 20 || !looksRandom(value)) continue
+    const start = match.index + match[0].length - (match[1] ?? "").length
+    const near = serviceNear(text, start)
+    add({
+      start,
+      value,
+      service: near?.[0],
+      name: near ? `${near[1]}_API_KEY` : "API_KEY",
+    })
+  }
+  const found = new Map<string, FoundSecret>()
+  const names = new Set<string>()
+  for (const { start, value, service, name } of hits.sort((a, b) => a.start - b.start)) {
+    const at = [start, start + value.length] as const
+    const same = found.get(value)
+    if (same) {
+      found.set(value, { ...same, at: [...same.at, at] })
+      continue
+    }
+    const own = names.has(name) ? nextName(name, names) : name
+    names.add(own)
+    found.set(value, { value, service, name: own, at: [at] })
+  }
+  return [...found.values()]
+}

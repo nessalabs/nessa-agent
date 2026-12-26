@@ -3430,6 +3430,13 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   the verified legacy import and its OS source adapter, and the key-store entry holding
   this computer's vault key. `composition/vault.rs` constructs it independently of providers;
   `composition/vault_session.rs` owns the bounded anonymous-pipe command bridge.
+- `crates/nessa-gateway-machines/src/named_secrets`: keys kept under a name for agents
+  (`secrets.*`), those in memory and the vault entry `named-secrets`, with their policy
+  and record. `composition/secret_tools.rs` in `nessa-server` is the `nessa-secrets`
+  built-in that runs a command with them.
+- `src/desktop/secrets`: finds keys in a message (`model/find-secrets.ts`), the step above
+  the composer (`model/secret-step.ts`, `application/secret-step-run.ts`, `ui`) and the
+  gateway adapter. `settings/ui/saved-key-rows.tsx` lists them under Settings › Security.
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src-tauri/src/doc_keys`: the keychain entry with the key for what this

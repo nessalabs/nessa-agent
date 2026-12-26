@@ -2480,6 +2480,30 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     ],
     answeredWithin: { ms: 363000 },
   },
+  "secrets.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "secrets.set": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "audit_unavailable",
+      "secret_limit_reached",
+      "secret_name_taken",
+      "vault_locked",
+    ],
+  },
+  "secrets.lend": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["audit_unavailable", "secret_not_found", "vault_locked"],
+  },
+  "secrets.delete": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["audit_unavailable", "secret_not_found", "vault_locked"],
+  },
   "vault.getStatus": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "vault.create": {
     changes: true,

@@ -152,6 +152,7 @@ import {
   type HeldFileReader,
 } from "../conversation"
 import { monotonicElapsed } from "../clock"
+import { secretsGateway, type SecretsGateway } from "./secrets"
 import {
   voiceGateway,
   voiceKeyGateway,
@@ -321,6 +322,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly github: GithubGateway | undefined
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
+  readonly secrets: SecretsGateway | undefined
   readonly githubFeed: GithubFeedGateway | undefined
   /**
    * The saved voice key: Settings manages it, and Talk asks for it before a
@@ -906,6 +908,7 @@ export function createDesktopDependencies(
       ? githubFeedGateway({ connected: () => source.connected() })
       : undefined,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
+    secrets: source ? secretsGateway(() => source.connected()) : undefined,
     voiceKey: source
       ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
       : undefined,

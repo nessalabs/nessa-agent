@@ -1324,6 +1324,79 @@ pub struct VaultRecoveryCode {
 pub struct VaultRecoveryCodeParams {
     pub code: String,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Secret {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<String>,
+    pub last_four: String,
+    pub kept_in: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Secrets {
+    pub items: Vec<Secret>,
+    pub vault_locked: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SecretSetParams {
+    pub request_id: String,
+    pub name: String,
+    pub value: String,
+    pub session_id: String,
+    pub kept_in: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SecretLendParams {
+    pub request_id: String,
+    pub name: String,
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SecretDeleteParams {
+    pub request_id: String,
+    pub name: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SecretErrorCode {
+    #[serde(rename = "secret_name_taken")]
+    SecretNameTaken,
+    #[serde(rename = "secret_not_found")]
+    SecretNotFound,
+    #[serde(rename = "secret_limit_reached")]
+    SecretLimitReached,
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+}
+impl SecretErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SecretNameTaken => "secret_name_taken",
+            Self::SecretNotFound => "secret_not_found",
+            Self::SecretLimitReached => "secret_limit_reached",
+            Self::VaultLocked => "vault_locked",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for SecretErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VaultErrorCode {
     #[serde(rename = "unavailable")]

@@ -1,0 +1,544 @@
+use std::sync::{Arc, Mutex, PoisonError};
+
+use async_trait::async_trait;
+use nessa_auth::application::ports::Clock;
+use nessa_vault::application::{SecretStore, SecretUnavailable};
+use tokio::sync::Mutex as AsyncMutex;
+use zeroize::Zeroizing;
+
+use super::domain::{NamedSecret, NotPut, Ring, SecretName, SecretValue, ServiceName, MOST_KEPT};
+
+pub const MOST_LISTED: usize = 2 * MOST_KEPT;
+pub const HELD_FOR_MS: u64 = 24 * 60 * 60 * 1000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretError {
+    NameTaken,
+    NotFound,
+    LimitReached,
+    NotAllowed,
+    PolicyUnavailable,
+    Unreadable,
+    VaultLocked,
+    StorageUnavailable,
+    Unrecorded { done: bool },
+}
+
+impl SecretError {
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::NameTaken => "name_taken",
+            Self::NotFound => "not_found",
+            Self::LimitReached => "limit_reached",
+            Self::NotAllowed => "not_allowed",
+            Self::PolicyUnavailable => "policy_unavailable",
+            Self::Unreadable => "unreadable",
+            Self::VaultLocked => "vault_locked",
+            Self::StorageUnavailable => "storage_unavailable",
+            Self::Unrecorded { .. } => "unrecorded",
+        }
+    }
+}
+
+impl From<SecretUnavailable> for SecretError {
+    fn from(problem: SecretUnavailable) -> Self {
+        match problem {
+            SecretUnavailable::Locked => Self::VaultLocked,
+            SecretUnavailable::Unavailable => Self::StorageUnavailable,
+        }
+    }
+}
+
+impl From<NotPut> for SecretError {
+    fn from(problem: NotPut) -> Self {
+        match problem {
+            NotPut::NameTaken => Self::NameTaken,
+            NotPut::Full => Self::LimitReached,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeptIn {
+    Memory,
+    Vault,
+}
+
+impl KeptIn {
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Memory => "memory",
+            Self::Vault => "vault",
+        }
+    }
+
+    pub fn parse(word: &str) -> Option<Self> {
+        [Self::Memory, Self::Vault]
+            .into_iter()
+            .find(|one| one.word() == word)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretAct {
+    Keep,
+    Give,
+    Delete,
+    Use,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    Asked,
+    Done,
+    Failed(&'static str),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretCause {
+    PersonAsked,
+    AgentCalledTool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecretEvent {
+    pub act: SecretAct,
+    pub progress: Progress,
+    pub cause: SecretCause,
+    pub request: String,
+    pub name: SecretName,
+    pub before: Option<Vec<KeptIn>>,
+    pub keep_in: Option<KeptIn>,
+    pub chat: Option<String>,
+    pub by: String,
+    pub policies: Option<Vec<String>>,
+}
+
+#[async_trait]
+pub trait SecretAudit: Send + Sync {
+    async fn record(&self, event: SecretEvent) -> Result<(), String>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WantedUse {
+    pub owner: String,
+    pub given_to: Vec<String>,
+    pub name: SecretName,
+    pub who: String,
+    pub chat: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UseDecision {
+    pub allowed: bool,
+    pub policies: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretPolicyUnavailable;
+
+pub trait SecretUsePolicyEvaluator: Send + Sync {
+    fn may_use(&self, wanted: &WantedUse) -> Result<UseDecision, SecretPolicyUnavailable>;
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Asked<'a> {
+    pub request: &'a str,
+    pub by: &'a str,
+}
+
+#[derive(Clone, Debug)]
+pub struct NewSecret {
+    pub name: SecretName,
+    pub value: SecretValue,
+    pub service: Option<ServiceName>,
+    pub chat: String,
+    pub keep_in: KeptIn,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shown {
+    pub name: SecretName,
+    pub service: Option<ServiceName>,
+    pub last_four: String,
+    pub kept_in: KeptIn,
+    pub ends_at_ms: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listing {
+    pub items: Vec<Shown>,
+    pub vault_locked: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Turn<'a> {
+    pub request: &'a str,
+    pub who: &'a str,
+    pub chat: &'a str,
+}
+
+pub struct NamedSecrets {
+    entry: Arc<dyn SecretStore>,
+    held: Mutex<Ring>,
+    policy: Arc<dyn SecretUsePolicyEvaluator>,
+    audit: Arc<dyn SecretAudit>,
+    clock: Arc<dyn Clock>,
+    changing: AsyncMutex<()>,
+}
+
+struct Rings {
+    held: Ring,
+    vault: Option<Ring>,
+}
+
+impl Rings {
+    fn places(&self, owner: &str, name: &SecretName) -> Vec<KeptIn> {
+        let vault = self.vault.as_ref();
+        let mut places = Vec::new();
+        if self.held.find(owner, name).is_some() {
+            places.push(KeptIn::Memory);
+        }
+        if vault.is_some_and(|ring| ring.find(owner, name).is_some()) {
+            places.push(KeptIn::Vault);
+        }
+        places
+    }
+}
+
+impl NamedSecrets {
+    pub fn new(
+        entry: Arc<dyn SecretStore>,
+        policy: Arc<dyn SecretUsePolicyEvaluator>,
+        audit: Arc<dyn SecretAudit>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            entry,
+            held: Mutex::default(),
+            policy,
+            audit,
+            clock,
+            changing: AsyncMutex::new(()),
+        }
+    }
+
+    async fn rings(&self) -> Result<Rings, SecretError> {
+        let entry = self.entry.clone();
+        let read = nessa_telemetry::blocking(move || entry.read()).await;
+        let vault = match read.unwrap_or(Err(SecretUnavailable::Unavailable)) {
+            Ok(None) => Some(Ring::default()),
+            Ok(Some(bytes)) => {
+                Some(serde_json::from_slice(&bytes).map_err(|_| SecretError::Unreadable)?)
+            }
+            Err(SecretUnavailable::Locked) => None,
+            Err(problem) => return Err(problem.into()),
+        };
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.drop_ended(self.clock.unix_milliseconds());
+        Ok(Rings {
+            held: held.clone(),
+            vault,
+        })
+    }
+
+    fn hold(&self, ring: Ring) {
+        *self.held.lock().unwrap_or_else(PoisonError::into_inner) = ring;
+    }
+
+    async fn save(&self, ring: &Ring) -> Result<(), SecretError> {
+        let bytes = serde_json::to_vec(ring).map(Zeroizing::new);
+        let bytes = bytes.map_err(|_| SecretError::StorageUnavailable)?;
+        if bytes.len() > nessa_vault::contract::MAXIMUM_ENTRY_BYTES {
+            return Err(SecretError::LimitReached);
+        }
+        let entry = self.entry.clone();
+        let written = nessa_telemetry::blocking(move || entry.write(&bytes)).await;
+        Ok(written.unwrap_or(Err(SecretUnavailable::Unavailable))?)
+    }
+
+    pub async fn list(&self, owner: &str) -> Result<Listing, SecretError> {
+        let rings = self.rings().await?;
+        let show = |ring: &Ring, kept_in| {
+            let mine = ring.iter().filter(|one| one.owner == owner);
+            mine.map(|one| Shown {
+                name: one.name.clone(),
+                service: one.service.clone(),
+                last_four: one.value.last_four().to_owned(),
+                kept_in,
+                ends_at_ms: one.ends_at_ms,
+            })
+            .collect::<Vec<_>>()
+        };
+        let mut items = show(&rings.held, KeptIn::Memory);
+        items.extend(
+            rings
+                .vault
+                .iter()
+                .flat_map(|ring| show(ring, KeptIn::Vault)),
+        );
+        Ok(Listing {
+            items,
+            vault_locked: rings.vault.is_none(),
+        })
+    }
+
+    async fn change(
+        &self,
+        asked: Asked<'_>,
+        event: SecretEvent,
+        plan: impl FnOnce(&mut Rings) -> Result<(), SecretError>,
+    ) -> Result<(), SecretError> {
+        let _changing = self.changing.lock().await;
+        let at = |progress, before: Option<Vec<KeptIn>>| SecretEvent {
+            progress,
+            before,
+            ..event.clone()
+        };
+        let mut before = None;
+        let planned = match self.rings().await {
+            Err(error) => Err(error),
+            Ok(mut rings) => {
+                before = Some(rings.places(asked.by, &event.name));
+                let vault = rings.vault.clone();
+                plan(&mut rings).map(|()| (rings, vault))
+            }
+        };
+        let (rings, vault) = match planned {
+            Ok(planned) => planned,
+            Err(error) => {
+                self.note(at(Progress::Failed(error.word()), before), false)
+                    .await?;
+                return Err(error);
+            }
+        };
+        self.note(at(Progress::Asked, before.clone()), false)
+            .await?;
+        let saved = match &rings.vault {
+            Some(ring) if rings.vault != vault => self.save(ring).await,
+            _ => Ok(()),
+        };
+        if saved.is_ok() {
+            self.hold(rings.held);
+        }
+        let ended = saved.map_or_else(|error| Progress::Failed(error.word()), |()| Progress::Done);
+        let noted = self.note(at(ended, before), true).await;
+        saved.and(noted)
+    }
+
+    pub async fn keep(&self, new: NewSecret, asked: Asked<'_>) -> Result<(), SecretError> {
+        let event = SecretEvent {
+            act: SecretAct::Keep,
+            keep_in: Some(new.keep_in),
+            chat: Some(new.chat.clone()),
+            ..by_person(asked, &new.name)
+        };
+        let ends_at_ms = self.clock.unix_milliseconds().saturating_add(HELD_FOR_MS);
+        self.change(asked, event, |rings| {
+            let mut kept = NamedSecret {
+                owner: asked.by.to_owned(),
+                name: new.name,
+                service: new.service,
+                value: new.value,
+                chats: vec![new.chat],
+                ends_at_ms: None,
+            };
+            let held = rings.held.find(asked.by, &kept.name);
+            if held.is_some_and(|held| held.value != kept.value) {
+                return Err(SecretError::NameTaken);
+            }
+            let saved = rings.vault.as_ref();
+            let saved = saved.is_some_and(|ring| ring.find(asked.by, &kept.name).is_some());
+            if new.keep_in == KeptIn::Memory && !saved {
+                kept.ends_at_ms = Some(ends_at_ms);
+                return Ok(rings.held.put(kept)?);
+            }
+            let vault = rings.vault.as_mut().ok_or(SecretError::VaultLocked)?;
+            if let Some(held) = held {
+                kept.chats.splice(0..0, held.chats.iter().cloned());
+            }
+            let name = kept.name.clone();
+            vault.put(kept)?;
+            rings.held.remove(asked.by, &name);
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn give(
+        &self,
+        name: &SecretName,
+        chat: &str,
+        asked: Asked<'_>,
+    ) -> Result<(), SecretError> {
+        let event = SecretEvent {
+            act: SecretAct::Give,
+            chat: Some(chat.to_owned()),
+            ..by_person(asked, name)
+        };
+        self.change(asked, event, |rings| {
+            let held = rings.held.give(asked.by, name, chat);
+            let saved = rings
+                .vault
+                .as_mut()
+                .map(|ring| ring.give(asked.by, name, chat));
+            match saved {
+                Some(true) => Ok(()),
+                _ if held => Ok(()),
+                Some(false) => Err(SecretError::NotFound),
+                None => Err(SecretError::VaultLocked),
+            }
+        })
+        .await
+    }
+
+    pub async fn delete(&self, name: &SecretName, asked: Asked<'_>) -> Result<(), SecretError> {
+        let event = SecretEvent {
+            act: SecretAct::Delete,
+            ..by_person(asked, name)
+        };
+        self.change(asked, event, |rings| {
+            let held = rings.held.remove(asked.by, name).is_some();
+            let saved = rings
+                .vault
+                .as_mut()
+                .map(|ring| ring.remove(asked.by, name).is_some());
+            match saved {
+                Some(true) => Ok(()),
+                _ if held => Ok(()),
+                Some(false) => Err(SecretError::NotFound),
+                None => Err(SecretError::VaultLocked),
+            }
+        })
+        .await
+    }
+
+    fn decide(&self, kept: &NamedSecret, turn: Turn<'_>) -> Result<UseDecision, SecretError> {
+        let wanted = WantedUse {
+            owner: kept.owner.clone(),
+            given_to: kept.chats.clone(),
+            name: kept.name.clone(),
+            who: turn.who.to_owned(),
+            chat: turn.chat.to_owned(),
+        };
+        self.policy
+            .may_use(&wanted)
+            .map_err(|SecretPolicyUnavailable| SecretError::PolicyUnavailable)
+    }
+
+    pub async fn usable(&self, turn: Turn<'_>) -> Result<(Vec<Shown>, bool), SecretError> {
+        let rings = self.rings().await?;
+        let mut usable: Vec<Shown> = Vec::new();
+        let held = rings.held.iter().map(|one| (one, KeptIn::Memory));
+        let saved = rings.vault.iter().flat_map(Ring::iter);
+        for (kept, kept_in) in held.chain(saved.map(|one| (one, KeptIn::Vault))) {
+            let listed = usable.iter().any(|one| one.name == kept.name);
+            if !listed && self.decide(kept, turn)?.allowed {
+                usable.push(Shown {
+                    name: kept.name.clone(),
+                    service: kept.service.clone(),
+                    last_four: kept.value.last_four().to_owned(),
+                    kept_in,
+                    ends_at_ms: kept.ends_at_ms,
+                });
+            }
+        }
+        Ok((usable, rings.vault.is_none()))
+    }
+
+    async fn looked_up(
+        &self,
+        name: &SecretName,
+        turn: Turn<'_>,
+        policies: &mut Option<Vec<String>>,
+    ) -> Result<SecretValue, SecretError> {
+        let rings = self.rings().await?;
+        let of = |ring: &Ring| {
+            let own = ring.find(turn.who, name);
+            own.or_else(|| ring.iter().find(|one| one.name == *name))
+                .cloned()
+        };
+        let candidates = [of(&rings.held), rings.vault.as_ref().and_then(of)];
+        let mut refused = match rings.vault {
+            Some(_) => SecretError::NotFound,
+            None => SecretError::VaultLocked,
+        };
+        for kept in candidates.into_iter().flatten() {
+            let decision = self.decide(&kept, turn)?;
+            *policies = Some(decision.policies);
+            if decision.allowed {
+                return Ok(kept.value);
+            }
+            refused = SecretError::NotAllowed;
+        }
+        Err(refused)
+    }
+
+    pub async fn take(
+        &self,
+        name: &SecretName,
+        turn: Turn<'_>,
+    ) -> Result<SecretValue, SecretError> {
+        let mut policies = None;
+        let found = self.looked_up(name, turn, &mut policies).await;
+        let progress = match &found {
+            Ok(_) => Progress::Asked,
+            Err(error) => Progress::Failed(error.word()),
+        };
+        self.note(by_agent(turn, name, progress, policies), false)
+            .await?;
+        found
+    }
+
+    pub async fn used(
+        &self,
+        name: &SecretName,
+        turn: Turn<'_>,
+        ended: Result<(), &'static str>,
+    ) -> Result<(), SecretError> {
+        let progress = ended.map_or_else(Progress::Failed, |()| Progress::Done);
+        self.note(by_agent(turn, name, progress, None), true).await
+    }
+
+    async fn note(&self, event: SecretEvent, done: bool) -> Result<(), SecretError> {
+        self.audit.record(event).await.map_err(|error| {
+            tracing::error!(%error, "what happened to a named key is not on record");
+            SecretError::Unrecorded { done }
+        })
+    }
+}
+
+fn by_person(asked: Asked<'_>, name: &SecretName) -> SecretEvent {
+    SecretEvent {
+        act: SecretAct::Keep,
+        progress: Progress::Asked,
+        cause: SecretCause::PersonAsked,
+        request: asked.request.to_owned(),
+        name: name.clone(),
+        before: None,
+        keep_in: None,
+        chat: None,
+        by: asked.by.to_owned(),
+        policies: None,
+    }
+}
+
+fn by_agent(
+    turn: Turn<'_>,
+    name: &SecretName,
+    progress: Progress,
+    policies: Option<Vec<String>>,
+) -> SecretEvent {
+    SecretEvent {
+        act: SecretAct::Use,
+        progress,
+        cause: SecretCause::AgentCalledTool,
+        request: turn.request.to_owned(),
+        name: name.clone(),
+        before: None,
+        keep_in: None,
+        chat: Some(turn.chat.to_owned()),
+        by: turn.who.to_owned(),
+        policies,
+    }
+}

@@ -931,6 +931,18 @@
     "readOnly": false,
     "destructive": false
   },
+  "secrets.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "secrets.lend": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "secrets.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
   "vault.getStatus": {
     "readOnly": true,
     "destructive": false
