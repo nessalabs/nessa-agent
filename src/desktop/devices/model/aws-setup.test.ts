@@ -13,7 +13,6 @@ import {
   partChangeWords,
   partOf,
   pointWords,
-  profileDetail,
   reviewWords,
   takesAway,
   workRows,
@@ -163,9 +162,6 @@ it("files a resource kind it does not know, or one named like a built-in, under 
   ])
     expect(partOf(kind)).toBe("other")
   expect(changesByPart([change("constructor")]).map((part) => part.id)).toEqual(["other"])
-  expect(
-    profileDetail({ name: "a", kind: "constructor" as never, region: "us-west-2" }),
-  ).toBe("us-west-2 · another way of signing in")
 })
 
 it("shows the step being worked on, the ones done and the ones waiting", () => {
@@ -176,13 +172,6 @@ it("shows the step being worked on, the ones done and the ones waiting", () => {
   expect(states("protecting")).toEqual(["done", "working", "waiting"])
   expect(states("verifying")).toEqual(["done", "done", "working"])
   expect(workRows(view("verifying"))[2]?.detail).toContain("1.2.0")
-})
-
-it("says a profile's region and how it signs in", () => {
-  expect(profileDetail({ name: "a", region: "us-west-2", kind: "singleSignOn" })).toBe(
-    "us-west-2 · signs in with SSO",
-  )
-  expect(profileDetail({ name: "a", kind: "keys" })).toBe("No region set · access keys")
 })
 
 it("sends a form only once its needed fields are filled, trimmed", () => {
@@ -244,8 +233,8 @@ it("begins with a typed profile only when the list was cut short", () => {
     { name: "default", region: "us-east-1", kind: "keys" as const },
     { name: "sandbox", kind: "assumedRole" as const },
   ]
-  const whole = { profiles, whole: true }
-  const start = { profiles, whole: false }
+  const whole = { items: profiles, truncated: false }
+  const start = { items: profiles, truncated: true }
   expect(profileToBegin(whole, "default", "zebra")).toEqual({
     name: "default",
     listed: profiles[0],
@@ -261,7 +250,7 @@ it("begins with a typed profile only when the list was cut short", () => {
     name: "default",
     listed: profiles[0],
   })
-  expect(profileToBegin({ profiles: [], whole: false }, undefined, "zebra")).toEqual({
+  expect(profileToBegin({ items: [], truncated: true }, undefined, "zebra")).toEqual({
     name: "zebra",
   })
 })

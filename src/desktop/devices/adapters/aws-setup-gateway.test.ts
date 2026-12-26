@@ -1,4 +1,4 @@
-import type { AwsSetupView } from "@nessa/client/internal"
+import type { AwsSetupView, AwsSignInView } from "@nessa/client/internal"
 import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { expect, it } from "vitest"
 import { awsSetupGateway } from "./aws-setup-gateway"
@@ -16,8 +16,56 @@ const setup: AwsSetupView = {
 
 function aws(answers: Answers) {
   const { calls, asked } = answeringClient(answers)
-  return { gateway: awsSetupGateway({ connected: async () => calls }), asked }
+  const opened: string[] = []
+  const gateway = awsSetupGateway({
+    connected: async () => calls,
+    timeZone: "America/Vancouver",
+    openInBrowser: (url) => opened.push(url),
+  })
+  return { gateway, asked, opened }
 }
+
+it("spec_awssign_002_names the sign-in a press was made on, and each press", async () => {
+  const signIn: AwsSignInView = { attempt: 4, step: "waiting" }
+  const answered = () => ({ signIn })
+  const { gateway, asked, opened } = aws({
+    "awsSignIn.begin": answered,
+    "awsSignIn.renew": answered,
+    "awsSignIn.answer": answered,
+    "awsSignIn.cancel": answered,
+    "awsSignIn.get": () => ({}),
+  })
+  const { signIn: browser } = gateway
+  for (const press of [
+    () => browser.begin("us-west-2"),
+    () => browser.begin("us-west-2", "example.awsapps.com/start"),
+    () => browser.renew("work"),
+    () => browser.choose(signIn, "000000000000"),
+    () => browser.choose(signIn, "000000000000", "Admin"),
+    () => browser.cancel(signIn),
+  ])
+    expect(await press()).toEqual({ ok: true, value: signIn })
+  expect(await browser.read()).toEqual({ ok: true, value: undefined })
+  browser.open("https://signin.example.com")
+  expect(opened).toEqual(["https://signin.example.com"])
+  const requestId = expect.any(String)
+  const region = "us-west-2"
+  const account = "000000000000"
+  expect(asked.slice(0, -1)).toEqual([
+    { method: "awsSignIn.begin", params: { requestId, region } },
+    {
+      method: "awsSignIn.begin",
+      params: { requestId, region, startUrl: "example.awsapps.com/start" },
+    },
+    { method: "awsSignIn.renew", params: { requestId, profile: "work" } },
+    { method: "awsSignIn.answer", params: { requestId, attempt: 4, account } },
+    {
+      method: "awsSignIn.answer",
+      params: { requestId, attempt: 4, account, role: "Admin" },
+    },
+    { method: "awsSignIn.cancel", params: { requestId, attempt: 4 } },
+  ])
+})
 
 it("names the setup and the attempt a press was made on", async () => {
   const answered = () => ({ setup })
@@ -61,6 +109,7 @@ it("reads the profiles on the gateway's computer", async () => {
   const read = {
     items: [{ name: "work", kind: "singleSignOn" as const }],
     truncated: false,
+    regions: [{ id: "us-west-2", name: "Oregon" }],
   }
   const { gateway } = aws({ "awsSetup.listProfiles": () => read })
   expect(await gateway.profiles()).toEqual({ ok: true, value: read })

@@ -1,5 +1,8 @@
-use crate::application::{Answer, Evidence, SetupAudit, StackError, Stage, Write};
-use crate::domain::{ChangeSetId, ExecuteAnswer, Lifetime, Offer, Settled};
+use crate::application::{
+    Answer, Evidence, SetupAudit, SignInAudit, SignInEnd, SignInEvidence, SignInWay, StackError,
+    Stage, Write,
+};
+use crate::domain::{ChangeSetId, ExecuteAnswer, Lifetime, Offer, Settled, SignInCause};
 use nessa_local_storage::{create_directory, OpenMode, PrivateDirectory};
 use nessa_telemetry::{Fact, Run};
 use std::ffi::OsStr;
@@ -9,6 +12,7 @@ use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 const EVENTS: &str = "events.jsonl";
+const SIGN_INS: &str = "sign-ins.jsonl";
 
 pub struct FileSetupAudit {
     root: PathBuf,
@@ -52,8 +56,10 @@ fn stage_words(stage: &Stage) -> (&'static str, serde_json::Value) {
             }),
         ),
         Stage::Answered(Err(error)) => {
-            let (StackError::Denied(why) | StackError::Unavailable(why) | StackError::Stuck(why)) =
-                error;
+            let (StackError::SignedOut(why)
+            | StackError::Denied(why)
+            | StackError::Unavailable(why)
+            | StackError::Stuck(why)) = error;
             (
                 "failed",
                 serde_json::json!({ "code": error.code(), "message": why }),
@@ -90,6 +96,7 @@ const fn step(write: &Write) -> &'static str {
 
 const fn failure_word(error: &StackError) -> &'static str {
     match error {
+        StackError::SignedOut(_) => "signed_out",
         StackError::Denied(_) => "denied",
         StackError::Unavailable(_) => "unavailable",
         StackError::Stuck(_) => "stuck",
@@ -138,29 +145,17 @@ fn record_id() -> Result<String, String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-impl SetupAudit for FileSetupAudit {
-    fn record(&self, evidence: &Evidence) -> Result<(), String> {
-        let at_ms = nessa_timer::clock::wall_now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .and_then(|since| u64::try_from(since.as_millis()).ok())
-            .unwrap_or(0);
-        let (action, change_set) = write_words(&evidence.write);
-        let (stage, detail) = stage_words(&evidence.stage);
-        let mut line = serde_json::to_vec(&serde_json::json!({
-            "id": record_id()?,
-            "at_ms": at_ms,
-            "setup": evidence.subject.setup,
-            "run": evidence.run,
-            "profile": evidence.subject.profile,
-            "region": evidence.subject.region,
-            "action": action,
-            "change_set": change_set,
-            "stage": stage,
-            "detail": detail,
-            "initiator": evidence.by,
-        }))
-        .map_err(|error| error.to_string())?;
+fn at_ms() -> u64 {
+    nessa_timer::clock::wall_now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+impl FileSetupAudit {
+    fn keep(&self, file: &str, line: &serde_json::Value) -> Result<(), String> {
+        let mut line = serde_json::to_vec(line).map_err(|error| error.to_string())?;
         line.push(b'\n');
         let _writing = self
             .writing
@@ -169,14 +164,86 @@ impl SetupAudit for FileSetupAudit {
         create_directory(&self.root).map_err(|error| error.to_string())?;
         let folder = PrivateDirectory::open_root(&self.root).map_err(|error| error.to_string())?;
         let mut file = folder
-            .open_file(OsStr::new(EVENTS), OpenMode::OpenOrCreate)
+            .open_file(OsStr::new(file), OpenMode::OpenOrCreate)
             .map_err(|error| error.to_string())?;
         file.seek(SeekFrom::End(0))
             .map_err(|error| error.to_string())?;
         file.write_all(&line).map_err(|error| error.to_string())?;
-        file.sync_all().map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())
+    }
+}
+
+impl SetupAudit for FileSetupAudit {
+    fn record(&self, evidence: &Evidence) -> Result<(), String> {
+        let (action, change_set) = write_words(&evidence.write);
+        let (stage, detail) = stage_words(&evidence.stage);
+        self.keep(
+            EVENTS,
+            &serde_json::json!({
+                "id": record_id()?,
+                "at_ms": at_ms(),
+                "setup": evidence.subject.setup,
+                "run": evidence.run,
+                "profile": evidence.subject.profile,
+                "region": evidence.subject.region,
+                "action": action,
+                "change_set": change_set,
+                "stage": stage,
+                "detail": detail,
+                "initiator": evidence.by,
+            }),
+        )?;
         Run::here().raise(fact(evidence));
         Ok(())
+    }
+}
+
+const fn cause_word(cause: SignInCause) -> &'static str {
+    match cause {
+        SignInCause::Cancelled => "cancelled",
+        SignInCause::Expired => "expired",
+        SignInCause::NotAllowed => "not_allowed",
+        SignInCause::Refused => "refused",
+        SignInCause::Unreachable => "unreachable",
+        SignInCause::UnknownAddress => "unknown_address",
+        SignInCause::NoAccess => "no_access",
+        SignInCause::NotSaved => "not_saved",
+    }
+}
+
+impl SignInAudit for FileSetupAudit {
+    fn record_sign_in(&self, evidence: &SignInEvidence) -> Result<(), String> {
+        let (stage, profile, cause) = match &evidence.end {
+            SignInEnd::Asked => ("asked", None, None),
+            SignInEnd::Chose { .. } => ("chose", None, None),
+            SignInEnd::Saving => ("saving", None, None),
+            SignInEnd::Saved { profile } => ("saved", Some(profile), None),
+            SignInEnd::Failed(cause) => ("failed", None, Some(cause_word(*cause))),
+        };
+        let (account, role) = match &evidence.end {
+            SignInEnd::Chose { account, role } => (Some(account), role.as_ref()),
+            _ => (None, None),
+        };
+        self.keep(
+            SIGN_INS,
+            &serde_json::json!({
+                "id": record_id()?,
+                "at_ms": at_ms(),
+                "attempt": evidence.attempt,
+                "way": match evidence.way {
+                    SignInWay::Console => "console",
+                    SignInWay::IdentityCenter => "identity_center",
+                },
+                "renews": evidence.renews,
+                "stage": stage,
+                "profile": profile,
+                "account": account,
+                "role": role,
+                "cause": cause,
+                "initiator": evidence.asker.person,
+                "request": evidence.asker.request,
+            }),
+        )
     }
 }
 

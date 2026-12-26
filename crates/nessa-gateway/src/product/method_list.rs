@@ -254,6 +254,11 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "awsSetup.retry",
     "awsSetup.close",
     "awsSetup.getGateway",
+    "awsSignIn.begin",
+    "awsSignIn.renew",
+    "awsSignIn.get",
+    "awsSignIn.answer",
+    "awsSignIn.cancel",
     "boxes.list",
     "boxes.create",
     "boxes.ensure",
@@ -743,6 +748,11 @@ pub enum ProductMethod {
     AwsSetupRetry,
     AwsSetupClose,
     AwsSetupGetGateway,
+    AwsSignInBegin,
+    AwsSignInRenew,
+    AwsSignInGet,
+    AwsSignInAnswer,
+    AwsSignInCancel,
     BoxesList,
     BoxesCreate,
     BoxesEnsure,
@@ -1229,6 +1239,11 @@ impl ProductMethod {
         ProductMethod::AwsSetupRetry,
         ProductMethod::AwsSetupClose,
         ProductMethod::AwsSetupGetGateway,
+        ProductMethod::AwsSignInBegin,
+        ProductMethod::AwsSignInRenew,
+        ProductMethod::AwsSignInGet,
+        ProductMethod::AwsSignInAnswer,
+        ProductMethod::AwsSignInCancel,
         ProductMethod::BoxesList,
         ProductMethod::BoxesCreate,
         ProductMethod::BoxesEnsure,
@@ -1717,6 +1732,11 @@ impl ProductMethod {
             "awsSetup.retry" => Some(ProductMethod::AwsSetupRetry),
             "awsSetup.close" => Some(ProductMethod::AwsSetupClose),
             "awsSetup.getGateway" => Some(ProductMethod::AwsSetupGetGateway),
+            "awsSignIn.begin" => Some(ProductMethod::AwsSignInBegin),
+            "awsSignIn.renew" => Some(ProductMethod::AwsSignInRenew),
+            "awsSignIn.get" => Some(ProductMethod::AwsSignInGet),
+            "awsSignIn.answer" => Some(ProductMethod::AwsSignInAnswer),
+            "awsSignIn.cancel" => Some(ProductMethod::AwsSignInCancel),
             "boxes.list" => Some(ProductMethod::BoxesList),
             "boxes.create" => Some(ProductMethod::BoxesCreate),
             "boxes.ensure" => Some(ProductMethod::BoxesEnsure),
@@ -2205,6 +2225,11 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => "awsSetup.retry",
             ProductMethod::AwsSetupClose => "awsSetup.close",
             ProductMethod::AwsSetupGetGateway => "awsSetup.getGateway",
+            ProductMethod::AwsSignInBegin => "awsSignIn.begin",
+            ProductMethod::AwsSignInRenew => "awsSignIn.renew",
+            ProductMethod::AwsSignInGet => "awsSignIn.get",
+            ProductMethod::AwsSignInAnswer => "awsSignIn.answer",
+            ProductMethod::AwsSignInCancel => "awsSignIn.cancel",
             ProductMethod::BoxesList => "boxes.list",
             ProductMethod::BoxesCreate => "boxes.create",
             ProductMethod::BoxesEnsure => "boxes.ensure",
@@ -2692,6 +2717,11 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => Some("machines.manage"),
             ProductMethod::AwsSetupClose => Some("machines.manage"),
             ProductMethod::AwsSetupGetGateway => Some("machines.manage"),
+            ProductMethod::AwsSignInBegin => Some("machines.manage"),
+            ProductMethod::AwsSignInRenew => Some("machines.manage"),
+            ProductMethod::AwsSignInGet => Some("machines.manage"),
+            ProductMethod::AwsSignInAnswer => Some("machines.manage"),
+            ProductMethod::AwsSignInCancel => Some("machines.manage"),
             ProductMethod::BoxesList => Some("machines.manage"),
             ProductMethod::BoxesCreate => Some("machines.manage"),
             ProductMethod::BoxesEnsure => Some("machines.manage"),
@@ -3487,6 +3517,11 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => None,
             ProductMethod::AwsSetupClose => None,
             ProductMethod::AwsSetupGetGateway => None,
+            ProductMethod::AwsSignInBegin => None,
+            ProductMethod::AwsSignInRenew => None,
+            ProductMethod::AwsSignInGet => None,
+            ProductMethod::AwsSignInAnswer => None,
+            ProductMethod::AwsSignInCancel => None,
             ProductMethod::BoxesList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Machines,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4260,6 +4295,11 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => false,
             ProductMethod::AwsSetupClose => false,
             ProductMethod::AwsSetupGetGateway => false,
+            ProductMethod::AwsSignInBegin => false,
+            ProductMethod::AwsSignInRenew => false,
+            ProductMethod::AwsSignInGet => false,
+            ProductMethod::AwsSignInAnswer => false,
+            ProductMethod::AwsSignInCancel => false,
             ProductMethod::BoxesList => false,
             ProductMethod::BoxesCreate => false,
             ProductMethod::BoxesEnsure => false,
@@ -4747,6 +4787,11 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => false,
             ProductMethod::AwsSetupClose => false,
             ProductMethod::AwsSetupGetGateway => false,
+            ProductMethod::AwsSignInBegin => false,
+            ProductMethod::AwsSignInRenew => false,
+            ProductMethod::AwsSignInGet => false,
+            ProductMethod::AwsSignInAnswer => false,
+            ProductMethod::AwsSignInCancel => false,
             ProductMethod::BoxesList => false,
             ProductMethod::BoxesCreate => false,
             ProductMethod::BoxesEnsure => false,
@@ -5234,6 +5279,11 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => true,
             ProductMethod::AwsSetupClose => true,
             ProductMethod::AwsSetupGetGateway => false,
+            ProductMethod::AwsSignInBegin => true,
+            ProductMethod::AwsSignInRenew => true,
+            ProductMethod::AwsSignInGet => false,
+            ProductMethod::AwsSignInAnswer => true,
+            ProductMethod::AwsSignInCancel => true,
             ProductMethod::BoxesList => false,
             ProductMethod::BoxesCreate => true,
             ProductMethod::BoxesEnsure => true,
@@ -5721,6 +5771,11 @@ impl ProductMethod {
             ProductMethod::AwsSetupRetry => ProductLane::Requests,
             ProductMethod::AwsSetupClose => ProductLane::Requests,
             ProductMethod::AwsSetupGetGateway => ProductLane::Requests,
+            ProductMethod::AwsSignInBegin => ProductLane::Requests,
+            ProductMethod::AwsSignInRenew => ProductLane::Requests,
+            ProductMethod::AwsSignInGet => ProductLane::Requests,
+            ProductMethod::AwsSignInAnswer => ProductLane::Requests,
+            ProductMethod::AwsSignInCancel => ProductLane::Requests,
             ProductMethod::BoxesList => ProductLane::Requests,
             ProductMethod::BoxesCreate => ProductLane::Requests,
             ProductMethod::BoxesEnsure => ProductLane::Requests,
@@ -7037,6 +7092,21 @@ impl ProductMethod {
             }
             ProductMethod::AwsSetupGetGateway => {
                 decodes::<nessa_contract_machines::methods::AwsSetupGetGateway>(params)
+            }
+            ProductMethod::AwsSignInBegin => {
+                decodes::<nessa_contract_machines::methods::AwsSignInBegin>(params)
+            }
+            ProductMethod::AwsSignInRenew => {
+                decodes::<nessa_contract_machines::methods::AwsSignInRenew>(params)
+            }
+            ProductMethod::AwsSignInGet => {
+                decodes::<nessa_contract_machines::methods::AwsSignInGet>(params)
+            }
+            ProductMethod::AwsSignInAnswer => {
+                decodes::<nessa_contract_machines::methods::AwsSignInAnswer>(params)
+            }
+            ProductMethod::AwsSignInCancel => {
+                decodes::<nessa_contract_machines::methods::AwsSignInCancel>(params)
             }
             ProductMethod::BoxesList => {
                 decodes::<nessa_contract_machines::methods::BoxesList>(params)

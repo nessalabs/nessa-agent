@@ -37,6 +37,7 @@ pub struct Plan {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
+    SignedOut(String),
     Denied(String),
     Unavailable(String),
     Stuck(String),
@@ -45,6 +46,7 @@ pub enum StackError {
 impl StackError {
     pub fn code(&self) -> &'static str {
         match self {
+            Self::SignedOut(_) => "aws_signed_out",
             Self::Denied(_) => "aws_denied",
             Self::Unavailable(_) => "aws_unavailable",
             Self::Stuck(_) => "aws_stack_stuck",

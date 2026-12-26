@@ -612,13 +612,16 @@ export {
   type VaultPassphraseChangeStatus,
   type VaultRecoveryCode,
 } from "./generated/product.js"
-export { AwsSetupErrorCode } from "./generated/product.js"
+export { AwsSetupErrorCode, AwsSignInCause, AwsSignInStep } from "./generated/product.js"
 export type {
   AwsChange,
   AwsProfile,
+  AwsRegion,
   AwsSetupForm,
   AwsSetupTrouble,
   AwsSetupView,
+  AwsSignInAccount,
+  AwsSignInView,
 } from "./generated/product.js"
 export { BudgetErrorCode } from "./generated/product.js"
 export {

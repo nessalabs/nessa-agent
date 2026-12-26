@@ -65,6 +65,7 @@ impl Accounts for World {
                 name: format!("team-{at}"),
                 region: (at == 0).then(|| "eu-west-1".to_owned()),
                 kind: ProfileKind::SingleSignOn,
+                signed_in: None,
             })
             .collect()
     }
@@ -197,16 +198,17 @@ async fn a_gateway_without_the_setup_says_that_and_that_nothing_happened() {
 async fn at_most_64_profiles_are_listed_and_the_rest_is_said() {
     let few = World::new().area();
     let few = ask::<AwsSetupListProfiles>(&few, &caller(), json!({})).await;
+    let few = few.unwrap();
     assert_eq!(
-        few.unwrap(),
-        json!({
-            "items": [
-                { "name": "team-0", "region": "eu-west-1", "kind": "singleSignOn" },
-                { "name": "team-1", "kind": "singleSignOn" },
-            ],
-            "truncated": false,
-        })
+        few["items"],
+        json!([
+            { "name": "team-0", "region": "eu-west-1", "kind": "singleSignOn" },
+            { "name": "team-1", "kind": "singleSignOn" },
+        ])
     );
+    assert_eq!(few["truncated"], json!(false));
+    let regions = few["regions"].as_array().unwrap();
+    assert!(regions.contains(&json!({ "id": "us-west-2", "name": "Oregon" })));
     let many = World {
         names: 65,
         ..World::new()
@@ -305,6 +307,9 @@ async fn a_setup_that_cannot_begin_says_why() {
         *world.refusing.lock().unwrap() = Some(error);
         assert_eq!(begin(json!({ "profile": "team-0" })).await, nothing(code));
     }
+    *world.refusing.lock().unwrap() = Some(StackError::SignedOut("ada".to_owned()));
+    let signed_out = begin(json!({ "profile": "team-0" })).await;
+    assert_eq!(signed_out, nothing("aws_signed_out"));
     let read = ask::<AwsSetupGet>(&area, &caller(), json!({})).await;
     assert_eq!(read.unwrap()["setup"], Value::Null);
 }

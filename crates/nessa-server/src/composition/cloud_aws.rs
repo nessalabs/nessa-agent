@@ -1,9 +1,12 @@
 use async_trait::async_trait;
-use nessa_aws_setup::application::{Desk, Release, ReleaseSource, StackError};
+use nessa_aws_setup::application::{
+    Desk, Release, ReleaseSource, SignIn, StackError, SIGN_IN_DEADLINE,
+};
 use nessa_aws_setup::infrastructure::{
-    lifetime, AwsCli, FileSetupAudit, ProfileAccounts, Reach, Template, Timing,
+    lifetime, AwsCli, AwsDoors, AwsFiles, FileSetupAudit, ProfileAccounts, Reach, Template, Timing,
 };
 use nessa_gateway_machines::workspaces::infrastructure::BoxReleases;
+use nessa_gateway_machines::AwsBrowserReturns;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -75,7 +78,21 @@ fn aws_file(named_by: &str, name: &str) -> Option<PathBuf> {
     })
 }
 
-pub(super) fn compose(releases: Arc<dyn BoxReleases>, audit_folder: PathBuf) -> Option<Arc<Desk>> {
+pub(super) struct CloudAws {
+    pub desk: Arc<Desk>,
+    pub sign_in: Arc<SignIn>,
+}
+
+fn files() -> Option<AwsFiles> {
+    Some(AwsFiles::new(
+        aws_file("AWS_CONFIG_FILE", "config")?,
+        aws_file("AWS_SHARED_CREDENTIALS_FILE", "credentials")?,
+        crate::env::home_folder_from_system()?.join(".aws/sso/cache"),
+        aws_file("AWS_LOGIN_CACHE_DIRECTORY", "login/cache")?,
+    ))
+}
+
+pub(super) fn compose(releases: Arc<dyn BoxReleases>, audit_folder: PathBuf) -> Option<CloudAws> {
     let template = match Template::shipped() {
         Ok(template) => template,
         Err(problem) => {
@@ -101,19 +118,30 @@ pub(super) fn compose(releases: Arc<dyn BoxReleases>, audit_folder: PathBuf) -> 
         ),
     };
     let poll = timing.poll;
+    let files = Arc::new(files()?);
+    let doors = AwsDoors::new(reach.clone(), timing.call)
+        .inspect_err(|problem| tracing::error!(problem, "AWS sign-in can't start"))
+        .ok()?;
+    let audit = Arc::new(FileSetupAudit::new(audit_folder));
+    let sign_in = SignIn::new(
+        Arc::new(doors.clone()),
+        Arc::new(AwsBrowserReturns),
+        files.clone(),
+        audit.clone(),
+        SIGN_IN_DEADLINE,
+        lifetime().ok()?,
+    );
     let accounts = ProfileAccounts {
-        config_file: aws_file("AWS_CONFIG_FILE", "config")?,
-        credentials_file: aws_file("AWS_SHARED_CREDENTIALS_FILE", "credentials")?,
+        files,
+        doors,
         export: Arc::new(AwsCli::new("aws")),
         template,
         reach,
         timing,
     };
-    Some(Arc::new(Desk::new(
-        Arc::new(accounts),
-        source,
-        Arc::new(FileSetupAudit::new(audit_folder)),
-        poll,
-        lifetime().ok()?,
-    )))
+    let desk = Desk::new(Arc::new(accounts), source, audit, poll, lifetime().ok()?);
+    Some(CloudAws {
+        desk: Arc::new(desk),
+        sign_in: Arc::new(sign_in),
+    })
 }

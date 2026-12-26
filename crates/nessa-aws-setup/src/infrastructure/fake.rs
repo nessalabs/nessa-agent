@@ -1,5 +1,10 @@
+mod sign_in;
+
+pub use sign_in::{FakeCompany, FakeSignIn};
+
 use super::gateway_release::RELEASE_HEADER;
 use super::host_image::HOST_IMAGE_PARAMETER;
+use crate::domain::known_region;
 use axum::{
     body::Bytes,
     extract::State,
@@ -102,6 +107,7 @@ pub struct Cloud {
     pub denied: Vec<String>,
     pub serving: Option<String>,
     pub host_image: Option<String>,
+    pub sign_in: FakeSignIn,
     made: u64,
 }
 
@@ -231,11 +237,16 @@ fn signed(headers: &HeaderMap, body: &[u8], asked: &Asked<'_>) -> bool {
     let Some(amz_date) = header("x-amz-date") else {
         return false;
     };
+    let region = authorization
+        .split('/')
+        .nth(2)
+        .filter(|region| known_region(region).is_some())
+        .unwrap_or(REGION);
     let expected = sigv4::authorization(
         &Signing {
             access_key: ACCESS_KEY,
             secret_key: SECRET_KEY,
-            region: REGION,
+            region,
             service: asked.service,
             amz_date,
         },
@@ -1141,6 +1152,7 @@ impl FakeCloudFormation {
             .route("/__fake/state", axum::routing::get(state))
             .route("/__fake/reset", axum::routing::post(reset))
             .route("/__fake/point", axum::routing::post(point))
+            .merge(sign_in::routes())
             .fallback(handle)
             .with_state(shared.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;

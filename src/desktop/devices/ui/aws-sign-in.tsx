@@ -1,0 +1,382 @@
+import { Button } from "@nessa-ui/react/button"
+import { Input } from "@nessa-ui/react/input"
+import { LoadingText } from "@nessa-ui/react/loading-text"
+import {
+  AwsSetupErrorCode,
+  type AwsRegion,
+  type AwsSignInView,
+} from "@nessa/client/internal"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useVisibilityPoll } from "../../../clock"
+import { ChoiceMenu } from "../../ui/choice-menu"
+import type { AwsAnswer, AwsSignInGateway } from "../adapters/aws-setup-gateway"
+import { laterAnswer } from "../model/aws-setup"
+import {
+  awsAccountsNamed,
+  awsSignInFailure,
+  awsSignInMoving,
+  awsSignInOpen,
+} from "../model/aws-sign-in"
+import { AwsField } from "./aws-field"
+import { AwsRows } from "./aws-row"
+
+const FILTERED_FROM = 8
+
+const overtaken = new Set<string | undefined>([
+  AwsSetupErrorCode.AwsSignInMovedOn,
+  AwsSetupErrorCode.AwsSignInNotOpen,
+])
+
+function refusalWords(refusal: AwsSetupErrorCode | undefined): string {
+  switch (refusal) {
+    case AwsSetupErrorCode.NotSupported:
+      return "This gateway does not sign in to AWS. Use Nessa on your own computer."
+    case AwsSetupErrorCode.AuditUnavailable:
+      return "Nessa could not keep its record of this sign-in, so it did not start. Check the disk."
+    case AwsSetupErrorCode.AwsProfileUnknown:
+      return "That account is no longer in the AWS files."
+    case AwsSetupErrorCode.AwsNoBrowserSignIn:
+      return "That account gets its keys another way. Sign in to it where you set it up."
+    default:
+      return "Nessa could not reach its gateway. Try again."
+  }
+}
+
+export interface AwsSigningIn {
+  readonly view: AwsSignInView | undefined
+  readonly open: boolean
+  readonly busy: boolean
+  readonly problem: string | undefined
+  begin(region: string, startUrl?: string): void
+  renew(profile: string): void
+  choose(account: string, role?: string): void
+  cancel(): void
+  reopen(): void
+}
+
+export function useAwsSignIn(
+  gateway: AwsSignInGateway,
+  onSignedIn: (profile: string) => void,
+): AwsSigningIn {
+  const [view, setView] = useState<AwsSignInView | undefined>()
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<string | undefined>()
+  const order = useRef({ asked: 0, shown: 0 })
+  const live = useRef(true)
+  const followed = useRef<number | undefined>(undefined)
+  const toOpen = useRef<number | undefined>(undefined)
+  const signedIn = useRef(onSignedIn)
+  signedIn.current = onSignedIn
+
+  const heard = useCallback(
+    (next: AwsSignInView | undefined) => {
+      setView(next)
+      if (next === undefined) return
+      if (awsSignInOpen(next)) followed.current = next.attempt
+      if (next.url !== undefined && toOpen.current === next.attempt) {
+        toOpen.current = undefined
+        gateway.open(next.url)
+      }
+      if (
+        next.step === "done" &&
+        next.profile !== undefined &&
+        followed.current === next.attempt
+      ) {
+        followed.current = undefined
+        signedIn.current(next.profile)
+      }
+    },
+    [gateway],
+  )
+
+  const ask = useCallback(
+    async (
+      run: () => Promise<AwsAnswer<AwsSignInView | undefined>>,
+      name: "read" | "start" | "press",
+    ): Promise<void> => {
+      const asked = ++order.current.asked
+      const answer = await run()
+      if (!live.current || !laterAnswer(order.current.shown, asked)) return
+      if (!answer.ok) {
+        if (name === "read") return
+        if (!overtaken.has(answer.refusal)) setRefused(refusalWords(answer.refusal))
+        await ask(() => gateway.read(), "read")
+        return
+      }
+      order.current.shown = asked
+      if (name === "start" && answer.value !== undefined) {
+        toOpen.current = answer.value.attempt
+        followed.current = answer.value.attempt
+      }
+      heard(answer.value)
+    },
+    [gateway, heard],
+  )
+
+  useEffect(() => {
+    live.current = true
+    void ask(() => gateway.read(), "read")
+    return () => {
+      live.current = false
+    }
+  }, [ask, gateway])
+
+  useVisibilityPoll({
+    enabled: awsSignInMoving(view) && !busy,
+    intervalMs: view?.step === "opening" ? gateway.openingPollMs : gateway.pollMs,
+    onPoll: () => ask(() => gateway.read(), "read"),
+    mode: "after-settle",
+    refreshOnFocus: true,
+    refreshOnVisible: true,
+  })
+
+  async function press(
+    run: () => Promise<AwsAnswer<AwsSignInView | undefined>>,
+    name: "start" | "press",
+  ) {
+    if (busy) return
+    setBusy(true)
+    setRefused(undefined)
+    await ask(run, name)
+    if (live.current) setBusy(false)
+  }
+
+  return {
+    view,
+    open: awsSignInOpen(view),
+    busy,
+    problem:
+      refused ??
+      (view !== undefined && order.current.asked > 1
+        ? awsSignInFailure(view)
+        : undefined),
+    begin: (region, startUrl) =>
+      void press(() => gateway.begin(region, startUrl), "start"),
+    renew: (profile) => void press(() => gateway.renew(profile), "start"),
+    choose: (account, role) => {
+      if (view) void press(() => gateway.choose(view, account, role), "press")
+    },
+    cancel: () => {
+      if (view) void press(() => gateway.cancel(view), "press")
+    },
+    reopen: () => {
+      if (view?.url !== undefined) gateway.open(view.url)
+    },
+  }
+}
+
+export function AwsSignInStart({
+  signing,
+  regions,
+  region,
+  onRegion,
+  disabled,
+}: {
+  signing: AwsSigningIn
+  regions: readonly AwsRegion[]
+  region: string | undefined
+  onRegion: (region: string) => void
+  disabled: boolean
+}) {
+  const [company, setCompany] = useState(false)
+  const [address, setAddress] = useState("")
+  const off = disabled || signing.busy || region === undefined
+  return (
+    <form
+      className="aws-start"
+      data-aws-start={company ? "company" : "account"}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (off || region === undefined) return
+        if (!company) signing.begin(region)
+        else if (address.trim() !== "") signing.begin(region, address.trim())
+      }}
+    >
+      {company && (
+        <AwsField
+          label="Company sign-in address"
+          note="Where your team opens AWS. Ask whoever runs AWS for it."
+        >
+          <Input
+            value={address}
+            placeholder="company.awsapps.com/start"
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+            onChange={(event) => setAddress(event.target.value)}
+            data-aws-field="start-url"
+          />
+        </AwsField>
+      )}
+      <div className="aws-start-row">
+        <Button
+          type="submit"
+          variant="inverse"
+          size="30"
+          disabled={off || (company && address.trim() === "")}
+          data-aws-action="sign-in"
+        >
+          {signing.busy ? "Opening AWS…" : company ? "Continue" : "Sign in with AWS"}
+        </Button>
+        <Button
+          type="button"
+          variant="tinted"
+          size="30"
+          disabled={signing.busy}
+          onClick={() => setCompany(!company)}
+          data-aws-action="company"
+        >
+          {company ? "Use an AWS account" : "Use a company sign-in"}
+        </Button>
+        <AwsRegionMenu
+          regions={regions}
+          region={region}
+          onRegion={onRegion}
+          disabled={disabled}
+        />
+      </div>
+    </form>
+  )
+}
+
+export function AwsRegionMenu({
+  regions,
+  region,
+  onRegion,
+  disabled,
+}: {
+  regions: readonly AwsRegion[]
+  region: string | undefined
+  onRegion: (region: string) => void
+  disabled: boolean
+}) {
+  return (
+    <span className="aws-region">
+      <span className="devices-muted">Region</span>
+      <ChoiceMenu
+        label="Region"
+        value={region}
+        options={regions.map(({ id, name }) => ({ id, label: name }))}
+        onChange={onRegion}
+        disabled={disabled}
+        data-aws-field="region"
+      />
+    </span>
+  )
+}
+
+export function AwsSignInPanel({ signing }: { signing: AwsSigningIn }) {
+  const { view, busy } = signing
+  const [typed, setTyped] = useState("")
+  if (view === undefined) return null
+  const cancel = (
+    <Button
+      variant="tinted"
+      size="30"
+      disabled={busy}
+      onClick={signing.cancel}
+      data-aws-action="cancel-sign-in"
+    >
+      Cancel
+    </Button>
+  )
+  if (view.step === "account") {
+    const accounts = view.accounts ?? []
+    const filtered = accounts.length >= FILTERED_FROM
+    const named = awsAccountsNamed(accounts, filtered ? typed : "")
+    return (
+      <>
+        {filtered && (
+          <Input
+            value={typed}
+            placeholder="Find an account"
+            aria-label="Find an account"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setTyped(event.target.value)}
+            data-aws-field="find-account"
+          />
+        )}
+        <AwsRows
+          label="AWS accounts"
+          kind="account"
+          disabled={busy}
+          items={named.map(({ id, name }) => ({
+            id,
+            name,
+            detail: id,
+            mark: "account",
+          }))}
+          onPick={(account) => signing.choose(account)}
+        />
+        {named.length === 0 && <p className="devices-muted">No account by that name.</p>}
+        {view.truncated === true && (
+          <p className="devices-muted aws-note">
+            AWS lists more accounts than fit here. For another one, add it with the AWS
+            CLI.
+          </p>
+        )}
+        <div className="devices-actions">{cancel}</div>
+      </>
+    )
+  }
+  if (view.step === "role") {
+    const account = view.account
+    return (
+      <>
+        <AwsRows
+          label="Roles"
+          kind="role"
+          disabled={busy}
+          items={(view.roles ?? []).map((role) => ({
+            id: role,
+            name: role,
+            mark: "role",
+          }))}
+          onPick={(role) => {
+            if (account) signing.choose(account.id, role)
+          }}
+        />
+        <div className="devices-actions">{cancel}</div>
+      </>
+    )
+  }
+  if (view.step === "finishing")
+    return <LoadingText className="aws-loading">Signing you in</LoadingText>
+  return (
+    <div className="devices-actions" data-aws-waiting>
+      <Button
+        variant="inverse"
+        size="30"
+        disabled={view.url === undefined}
+        onClick={signing.reopen}
+        data-aws-action="reopen"
+      >
+        Open AWS again
+      </Button>
+      {cancel}
+    </div>
+  )
+}
+
+export function awsSignInTitle(view: AwsSignInView): { title: string; says: string } {
+  switch (view.step) {
+    case "account":
+      return {
+        title: "Which account?",
+        says: "Nessa sets itself up in the one you pick.",
+      }
+    case "role":
+      return {
+        title: `Which role in ${view.account?.name ?? "this account"}?`,
+        says: "Pick one that can create resources.",
+      }
+    case "finishing":
+      return { title: "Signing in to AWS", says: "AWS said yes." }
+    default:
+      return {
+        title: "Finish in your browser",
+        says: "AWS is open there. Allow Nessa, then come back.",
+      }
+  }
+}

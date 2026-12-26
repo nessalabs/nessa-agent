@@ -2,8 +2,10 @@ import {
   AwsSetupErrorCode,
   refusalAmong,
   type AwsProfile,
+  type AwsRegion,
   type AwsSetupForm,
   type AwsSetupView,
+  type AwsSignInView,
   type ClientGroups,
 } from "@nessa/client/internal"
 
@@ -20,11 +22,29 @@ export interface AwsServed {
 export interface AwsProfiles {
   readonly items: readonly AwsProfile[]
   readonly truncated: boolean
+  readonly regions: readonly AwsRegion[]
+}
+
+export interface AwsSignInGateway {
+  readonly timeZone: string
+  readonly pollMs: number
+  readonly openingPollMs: number
+  read(): Promise<AwsAnswer<AwsSignInView | undefined>>
+  begin(region: string, startUrl?: string): Promise<AwsAnswer<AwsSignInView>>
+  renew(profile: string): Promise<AwsAnswer<AwsSignInView>>
+  choose(
+    seen: AwsSignInView,
+    account: string,
+    role?: string,
+  ): Promise<AwsAnswer<AwsSignInView>>
+  cancel(seen: AwsSignInView): Promise<AwsAnswer<AwsSignInView>>
+  open(url: string): void
 }
 
 export interface AwsSetupGateway {
   /** How often an open page reads a setup the gateway is still working on. */
   readonly pollMs: number
+  readonly signIn: AwsSignInGateway
   profiles(): Promise<AwsAnswer<AwsProfiles>>
   read(): Promise<AwsAnswer<AwsSetupView | undefined>>
   begin(profile: string, region?: string): Promise<AwsAnswer<AwsSetupView>>
@@ -46,6 +66,8 @@ const at = ({ setup, run }: AwsSetupView) => ({ setup, run })
 export function awsSetupGateway(options: {
   readonly connected: () => Promise<AwsSetupCalls>
   readonly pollMs?: number
+  readonly timeZone: string
+  readonly openInBrowser: (url: string) => void
 }): AwsSetupGateway {
   async function answer<T>(
     run: (machines: AwsSetupCalls["machines"]) => Promise<T>,
@@ -62,8 +84,37 @@ export function awsSetupGateway(options: {
       machines: AwsSetupCalls["machines"],
     ) => Promise<{ readonly setup: AwsSetupView }>,
   ) => answer(async (machines) => (await run(machines)).setup)
+  const sign = (
+    run: (
+      machines: AwsSetupCalls["machines"],
+    ) => Promise<{ readonly signIn: AwsSignInView }>,
+  ) => answer(async (machines) => (await run(machines)).signIn)
   return {
     pollMs: options.pollMs ?? 2_000,
+    signIn: {
+      timeZone: options.timeZone,
+      pollMs: 1_000,
+      openingPollMs: 250,
+      read: () => answer(async (machines) => (await machines.getAwsSignIn()).signIn),
+      begin: (region, startUrl) =>
+        sign((machines) =>
+          machines.beginAwsSignIn({
+            region,
+            ...(startUrl === undefined ? {} : { startUrl }),
+          }),
+        ),
+      renew: (profile) => sign((machines) => machines.renewAwsSignIn({ profile })),
+      choose: ({ attempt }, account, role) =>
+        sign((machines) =>
+          machines.answerAwsSignIn({
+            attempt,
+            account,
+            ...(role === undefined ? {} : { role }),
+          }),
+        ),
+      cancel: ({ attempt }) => sign((machines) => machines.cancelAwsSignIn({ attempt })),
+      open: options.openInBrowser,
+    },
     profiles: () => answer((machines) => machines.listAwsSetupProfiles()),
     read: () => answer(async (machines) => (await machines.getAwsSetup()).setup),
     begin: (profile, region) =>

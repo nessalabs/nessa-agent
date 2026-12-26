@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use nessa_aws_setup::application::{
     Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, StackError,
 };
-use nessa_aws_setup::domain::{Failure, Offer, Profile, ProfileKind, Step};
+use nessa_aws_setup::domain::{Failure, Offer, Profile, ProfileKind, SignedIn, Step, REGIONS};
 use nessa_contract_machines::methods::{
     AwsSetupApprove, AwsSetupBegin, AwsSetupClose, AwsSetupDelete, AwsSetupGet, AwsSetupGetGateway,
     AwsSetupGoBack, AwsSetupListProfiles, AwsSetupPlan, AwsSetupRetry,
@@ -15,7 +15,7 @@ use nessa_contract_machines::methods::{
     AwsSetupPlanError, AwsSetupRetryError,
 };
 use nessa_contract_machines::shapes::{
-    AwsChange, AwsChangeAction, AwsProfile, AwsProfileKind, AwsSetupBeginParams,
+    AwsChange, AwsChangeAction, AwsProfile, AwsProfileKind, AwsRegion, AwsSetupBeginParams,
     AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupGetGatewayParams, AwsSetupGetGatewayResult,
     AwsSetupGetResult, AwsSetupListProfilesResult, AwsSetupOffer, AwsSetupPlanParams,
     AwsSetupPressParams, AwsSetupResult, AwsSetupStep, AwsSetupTrouble, AwsSetupView,
@@ -78,6 +78,9 @@ fn not_begun(error: DeskError) -> Refused<AwsSetupBeginError> {
     match error {
         DeskError::UnknownProfile => Refused::Because(AwsSetupBeginError::AwsProfileUnknown),
         DeskError::NoRegion => Refused::Because(AwsSetupBeginError::AwsRegionNeeded),
+        DeskError::Trouble(StackError::SignedOut(_)) => {
+            Refused::Because(AwsSetupBeginError::AwsSignedOut)
+        }
         DeskError::Trouble(StackError::Denied(_)) => {
             Refused::Because(AwsSetupBeginError::AwsDenied)
         }
@@ -110,7 +113,7 @@ fn not_told(error: DeskError) -> Refused<AwsSetupGetGatewayError> {
         DeskError::Trouble(StackError::Denied(_)) => {
             Refused::Because(AwsSetupGetGatewayError::AwsDenied)
         }
-        DeskError::Trouble(StackError::Unavailable(_)) => {
+        DeskError::Trouble(StackError::SignedOut(_) | StackError::Unavailable(_)) => {
             Refused::Because(AwsSetupGetGatewayError::AwsUnavailable)
         }
         DeskError::Trouble(StackError::Stuck(_)) => {
@@ -216,6 +219,13 @@ impl Handle<AwsSetupListProfiles> for TeamSetupArea {
                 .take(LISTED_PROFILES)
                 .map(profile)
                 .collect(),
+            regions: REGIONS
+                .iter()
+                .map(|region| AwsRegion {
+                    id: region.id.to_owned(),
+                    name: region.name.to_owned(),
+                })
+                .collect(),
         })
     }
 }
@@ -294,7 +304,8 @@ fn result(desk: DeskView) -> AwsSetupResult {
 }
 
 fn trouble(error: &StackError) -> AwsSetupTrouble {
-    let (StackError::Denied(message)
+    let (StackError::SignedOut(message)
+    | StackError::Denied(message)
     | StackError::Unavailable(message)
     | StackError::Stuck(message)) = error;
     AwsSetupTrouble {
@@ -372,10 +383,14 @@ fn view(desk: DeskView) -> AwsSetupView {
 }
 
 fn profile(profile: Profile) -> AwsProfile {
+    let signed_in = profile.signed_in.as_ref();
     AwsProfile {
+        account: signed_in.and_then(SignedIn::account).map(str::to_owned),
+        identity: signed_in.and_then(SignedIn::identity).map(str::to_owned),
         name: profile.name,
         region: profile.region,
         kind: match profile.kind {
+            ProfileKind::Console => AwsProfileKind::Console,
             ProfileKind::Keys => AwsProfileKind::Keys,
             ProfileKind::SingleSignOn => AwsProfileKind::SingleSignOn,
             ProfileKind::AssumedRole => AwsProfileKind::AssumedRole,

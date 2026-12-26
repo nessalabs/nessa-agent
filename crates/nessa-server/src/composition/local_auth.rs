@@ -15,6 +15,7 @@ use crate::{
             BoatOAuthHttps, BoatProvider, BoxReleases, FileCloudBoxAudit, FileCloudBoxStore,
             FileCloudChoice, GitHubBoxReleases, HelperBoxSetup, LocalBoxCloud, LocalBoxHost,
             LocalBoxSettings, LoopbackCallbacks, SdkAgent37Enrollment, TestBoxes, VaultSettings,
+            BOAT,
         },
     },
 };
@@ -422,7 +423,7 @@ pub(super) async fn product_state(
             Some(oauth) => {
                 let sign_in = Arc::new(BoatSignIn::new(
                     oauth,
-                    Arc::new(LoopbackCallbacks),
+                    Arc::new(LoopbackCallbacks(BOAT)),
                     (*workspaces).clone(),
                 ));
                 Arc::new((*workspaces).clone().with_boat_sign_in(sign_in))

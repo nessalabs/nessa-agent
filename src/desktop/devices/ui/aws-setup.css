@@ -20,20 +20,65 @@
   outline: none;
 }
 
-.aws-profiles {
-  display: grid;
-  gap: 10px;
+.aws-heading-mark {
+  width: 44px;
+  margin-bottom: 6px;
 }
 
-.aws-profile-words {
+.aws-rows {
+  display: grid;
+  gap: 2px;
+  margin: 0 -10px;
+  padding: 0;
+  list-style: none;
+}
+
+.aws-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--desktop-radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.aws-row:hover:not(:disabled) {
+  background: var(--desktop-hover);
+}
+
+.aws-row:focus-visible {
+  outline: var(--desktop-focus-outline);
+}
+
+.aws-tile-mark {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+.aws-tile-mark svg {
+  width: 20px;
+  height: 20px;
+}
+
+.aws-row-words {
   display: flex;
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
-.aws-profile-name {
+.aws-row-name {
   overflow: hidden;
   font-size: var(--desktop-text-body);
   font-weight: 500;
@@ -41,8 +86,47 @@
   white-space: nowrap;
 }
 
-.aws-profile-detail {
+.aws-row-detail {
+  overflow: hidden;
   font-size: var(--desktop-text-footnote);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aws-row-go {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+.aws-start {
+  display: grid;
+  gap: 16px;
+}
+
+.aws-start-row,
+.aws-typed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.aws-typed > :first-child {
+  flex: 1;
+}
+
+.aws-region {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: var(--desktop-text-body);
+}
+
+.aws-setup .devices-actions:empty {
+  display: none;
 }
 
 .aws-form {

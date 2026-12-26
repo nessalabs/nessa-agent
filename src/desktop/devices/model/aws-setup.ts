@@ -1,15 +1,10 @@
+import type { AwsProfile } from "@nessa/client/internal"
+
 /** One resource a change set touches, as far as the page reads it. */
 export interface AwsChange {
   readonly kind: string
   readonly action: "add" | "modify" | "remove"
   readonly replaces: boolean
-}
-
-/** An AWS profile on the gateway's computer, as far as the page reads it. */
-export interface AwsProfile {
-  readonly name: string
-  readonly region?: string
-  readonly kind: "keys" | "singleSignOn" | "assumedRole" | "process" | "other"
 }
 
 /** Where the gateway says the open setup stands. */
@@ -333,18 +328,10 @@ export function workRows(view: AwsSetupView): readonly WorkRow[] {
   }))
 }
 
-const kindWords: Readonly<Record<AwsProfile["kind"], string>> = {
-  keys: "access keys",
-  singleSignOn: "signs in with SSO",
-  assumedRole: "assumes a role",
-  process: "keys from a command",
-  other: "another way of signing in",
-}
-
 /** The profiles the gateway read, and whether that is all of them. */
 export interface AwsProfileList<P extends AwsProfile = AwsProfile> {
-  readonly profiles: readonly P[]
-  readonly whole: boolean
+  readonly items: readonly P[]
+  readonly truncated: boolean
 }
 
 /**
@@ -357,20 +344,12 @@ export function profileToBegin<P extends AwsProfile>(
   chosen: string | undefined,
   typed: string,
 ): { readonly name: string; readonly listed?: P } | undefined {
-  const named = list.whole ? "" : typed.trim()
+  const named = list.truncated ? typed.trim() : ""
   const name = named === "" ? chosen : named
   if (name === undefined) return undefined
-  const listed = list.profiles.find((profile) => profile.name === name)
+  const listed = list.items.find((profile) => profile.name === name)
   if (listed) return { name, listed }
   return named === "" ? undefined : { name }
-}
-
-/** "us-west-2 · signs in with SSO": a profile's line under its name. */
-export function profileDetail(profile: AwsProfile): string {
-  const kind = Object.hasOwn(kindWords, profile.kind)
-    ? kindWords[profile.kind]
-    : kindWords.other
-  return `${profile.region ?? "No region set"} · ${kind}`
 }
 
 /**

@@ -110,6 +110,7 @@ fn spec_appright_015_what_takes_or_answers_a_credential_has_no_right() {
         "plugins.",
         "boat.",
         "awsSetup.",
+        "awsSignIn.",
         "boxes.create",
         "boxes.ensure",
         "computeAccounts.connect",

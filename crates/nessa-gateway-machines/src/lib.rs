@@ -4,6 +4,7 @@ pub mod agent_programs;
 pub mod agent_warm_up;
 pub mod agents;
 pub mod away_keys;
+mod aws_sign_in;
 mod budgets;
 #[cfg(unix)]
 mod cloud_accounts;
@@ -30,6 +31,7 @@ pub mod workspaces;
 pub use agent_accounts::AgentAccountsArea;
 pub use agent_programs::{AgentProgramsArea, AgentProgramsParts};
 pub use away_keys::AwayKeysArea;
+pub use aws_sign_in::{AwsBrowserReturns, AwsSignInArea};
 pub use budgets::{BudgetsArea, Ledger};
 #[cfg(unix)]
 pub use cloud_accounts::CloudAccountsArea;

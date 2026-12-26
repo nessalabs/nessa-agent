@@ -2,6 +2,7 @@ mod desk;
 mod ledger;
 mod ports;
 mod session;
+mod sign_in;
 
 pub use desk::{Accounts, Desk, DeskError, DeskView, Opened, ReleaseSource};
 pub use ledger::Audited;
@@ -10,3 +11,8 @@ pub use ports::{
     Releases, Served, SetupAudit, StackError, Stacks, Stage, Subject, Write, Zones,
 };
 pub use session::{Press, SetupSession, View, Work};
+pub use sign_in::{
+    Asker, AwsDoor, BrowserReturn, BrowserReturns, CenterClient, CenterGrant, ConsoleGrant, Listed,
+    Picked, ProfileStore, Proof, SignIn, SignInAudit, SignInEnd, SignInError, SignInEvidence,
+    SignInView, SignInWay, Visit, SIGN_IN_DEADLINE,
+};

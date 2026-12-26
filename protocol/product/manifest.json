@@ -1720,6 +1720,36 @@
       "lane": "requests",
       "result": "AwsSetupGetGatewayResult"
     },
+    "awsSignIn.begin": {
+      "params": "AwsSignInBeginParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSignInResult"
+    },
+    "awsSignIn.renew": {
+      "params": "AwsSignInRenewParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSignInResult"
+    },
+    "awsSignIn.get": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSignInGetResult"
+    },
+    "awsSignIn.answer": {
+      "params": "AwsSignInAnswerParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSignInResult"
+    },
+    "awsSignIn.cancel": {
+      "params": "AwsSignInCancelParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSignInResult"
+    },
     "boxes.list": {
       "params": null,
       "grant": "machines.manage",

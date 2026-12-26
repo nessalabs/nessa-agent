@@ -2505,6 +2505,7 @@
       "errors": [
         "aws_profile_unknown",
         "aws_region_needed",
+        "aws_signed_out",
         "aws_denied",
         "aws_unavailable",
         "aws_stack_stuck",
@@ -2557,6 +2558,31 @@
         "aws_unavailable",
         "aws_stack_stuck"
       ]
+    },
+    "awsSignIn.begin": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_region_unknown", "audit_unavailable"]
+    },
+    "awsSignIn.renew": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_profile_unknown", "aws_no_browser_sign_in", "audit_unavailable"]
+    },
+    "awsSignIn.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "awsSignIn.answer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_sign_in_not_open", "aws_sign_in_moved_on", "audit_unavailable"]
+    },
+    "awsSignIn.cancel": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_sign_in_not_open", "aws_sign_in_moved_on", "audit_unavailable"]
     },
     "boxes.list": {
       "changes": false,
