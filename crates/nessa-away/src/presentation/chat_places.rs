@@ -39,6 +39,12 @@ fn shown(record: ChatRecord) -> Option<ChatPlace> {
 }
 
 impl ChatPlacesArea {
+    pub fn not_set_up() -> Routes {
+        Routes::new()
+            .not_set_up::<ChatPlacesList>()
+            .not_set_up::<ChatPlacesMove>()
+    }
+
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()

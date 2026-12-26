@@ -1,7 +1,7 @@
 mod chats;
 
 pub use crate::LentKey;
-pub use chats::{ChatCard, ChatRecord, ChatRuns};
+pub use chats::{ApprovalMode, ChatCard, ChatRecord, ChatRuns};
 use nessa_away_core::{Away, Machine, Site};
 use std::{fmt, path::PathBuf};
 

@@ -389,7 +389,9 @@ impl FarMachine for Reached {
             let _ = release.await;
         }
         let chats = far.chats.lock().unwrap().clone();
-        let answer = match chats.filter(|_| method.starts_with("chatCopies.")) {
+        let answer = match chats
+            .filter(|_| method.starts_with("chatCopies.") || method == "sessions.delete")
+        {
             Some(chats) => chats.answer(method, &params).await?,
             None => far.answer(method, &params),
         };
@@ -423,6 +425,7 @@ fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
         "reviews.read" => is::<shapes::ReviewsReadParams>(params),
         "reviews.answer" => is::<shapes::ReviewsAnswerParams>(params),
         "awayKeys.lend" => is::<machines::AwayKeyLendParams>(params),
+        "sessions.delete" => is::<shapes::SessionsDeleteParams>(params),
         "chatCopies.get" => is::<machines::ChatCopiesGetParams>(params),
         "chatCopies.add" => is::<machines::ChatCopiesAddParams>(params),
         "chatCopies.open" => is::<machines::ChatCopiesOpenParams>(params),

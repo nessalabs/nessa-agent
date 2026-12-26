@@ -7,8 +7,6 @@ use crate::{
     domain::{AwayError, ChatRecord, ChatRuns},
 };
 use nessa_away_core::{ChatCopy, ChatPlace, CopyStands};
-use nessa_conversation::application::{ConversationPlaces, EnvironmentFuture, PlacementError};
-use nessa_conversation_core::ConversationId;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -139,34 +137,5 @@ impl ChatRecords for FileChatRecords {
 
     fn remove(&self, chat: &str) -> Result<(), AwayError> {
         self.files.remove(chat)
-    }
-}
-
-impl ConversationPlaces for FileChatRecords {
-    fn read<'a>(
-        &'a self,
-        conversation: &'a ConversationId,
-    ) -> EnvironmentFuture<'a, Result<(), PlacementError>> {
-        Box::pin(async move {
-            match ChatRecords::read(self, &conversation.to_string()) {
-                Ok(None) => Ok(()),
-                Ok(Some(kept)) if kept.may_run_here() => Ok(()),
-                Ok(Some(_)) => Err(PlacementError::Moved),
-                Err(error) => {
-                    tracing::warn!(%error, %conversation, "where a chat runs can't be read");
-                    Err(PlacementError::Unreadable)
-                }
-            }
-        })
-    }
-
-    fn erase<'a>(
-        &'a self,
-        conversation: &'a ConversationId,
-    ) -> EnvironmentFuture<'a, Result<(), PlacementError>> {
-        Box::pin(async move {
-            self.remove(&conversation.to_string())
-                .map_err(|_| PlacementError::Unavailable)
-        })
     }
 }

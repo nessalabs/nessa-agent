@@ -176,6 +176,25 @@ impl ChatCopies {
         Ok(())
     }
 
+    pub async fn forget(&self, chat: &str) -> Result<(), AwayError> {
+        let _held = self.locks.of(chat).lock_owned().await;
+        let Some((record, _)) = self.record(chat)? else {
+            return Ok(());
+        };
+        self.handed.clear(chat, None);
+        self.audit.record(&AwayEvent {
+            thread: chat.to_owned(),
+            machine: "here".into(),
+            action: "copy_forgotten",
+            before: format!("{:?}", record.runs),
+            after: "deleted".into(),
+            cause: "the chat was deleted".into(),
+            failure: None,
+            initiator: record.who,
+        })?;
+        self.records.remove(chat)
+    }
+
     pub async fn close(&self, chat: &str, trip: u32, who: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
         let (record, copy) = self.kept(chat)?;

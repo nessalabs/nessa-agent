@@ -1,0 +1,174 @@
+use crate::conversation::{
+    application::{
+        ConversationCaller, ConversationError, ConversationFolder, ConversationRepository,
+        ConversationService, NotLeft, SettledChoice,
+    },
+    domain::ChannelId,
+};
+use async_trait::async_trait;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_away::{
+    application::{chats::SaveLeaving, Asker, ChatsHere},
+    domain::{ApprovalMode, AwayError, ChatCard},
+};
+use nessa_conversation::application::Arrival;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_types::agents::AgentId;
+use std::{path::PathBuf, sync::Arc};
+
+const SURFACE: &str = "chat-move";
+const ARRIVES: &str = "chat.arrives";
+const MOVES: &str = "chat.moves";
+
+pub(super) struct GatewayChats {
+    pub(super) service: ConversationService,
+    pub(super) saved: Arc<dyn ConversationRepository>,
+    pub(super) organization: OrganizationId,
+}
+
+fn chat_id(chat: &str) -> Result<ConversationId, AwayError> {
+    ConversationId::new(chat).map_err(|_| AwayError::NoSession)
+}
+
+fn unread(error: impl std::fmt::Display) -> AwayError {
+    AwayError::Record(error.to_string())
+}
+
+fn unknown(what: &str) -> AwayError {
+    AwayError::Refused(format!("{what} isn't one this computer knows"))
+}
+
+fn stays(why: NotLeft) -> AwayError {
+    match why {
+        NotLeft::AtWork => AwayError::AtWork,
+        NotLeft::Failed(ConversationError::NotFound) => AwayError::NoSession,
+        NotLeft::Failed(error) => unread(error),
+        why => AwayError::Stays(why.to_string()),
+    }
+}
+
+fn carried(mode: ConversationApprovalMode) -> ApprovalMode {
+    match mode {
+        ConversationApprovalMode::Ask => ApprovalMode::Ask,
+        ConversationApprovalMode::Auto => ApprovalMode::Auto,
+        ConversationApprovalMode::Full => ApprovalMode::Full,
+    }
+}
+
+fn kept(mode: ApprovalMode) -> ConversationApprovalMode {
+    match mode {
+        ApprovalMode::Ask => ConversationApprovalMode::Ask,
+        ApprovalMode::Auto => ConversationApprovalMode::Auto,
+        ApprovalMode::Full => ConversationApprovalMode::Full,
+    }
+}
+
+fn caller(
+    organization: OrganizationId,
+    who: &str,
+    action: &str,
+) -> Result<ConversationCaller, AwayError> {
+    Ok(ConversationCaller {
+        organization_id: organization,
+        principal_id: PrincipalId::new(who).map_err(|_| unknown("the person who moves it"))?,
+        surface_id: SURFACE.into(),
+        action_id: action.into(),
+        person: None,
+    })
+}
+
+#[async_trait]
+impl ChatsHere for GatewayChats {
+    async fn agents(&self) -> Result<Vec<String>, AwayError> {
+        let startable = self.service.startable_agents().await.map_err(unread)?;
+        let agents = startable
+            .ok_or_else(|| AwayError::Machine("it can't tell which agents are signed in".into()))?;
+        Ok(agents
+            .iter()
+            .map(|one| one.agent.name().to_owned())
+            .collect())
+    }
+
+    async fn card(&self, chat: &str) -> Result<ChatCard, AwayError> {
+        let saved = self.saved.load(&chat_id(chat)?).await.map_err(unread)?;
+        let saved = saved.ok_or(AwayError::NoSession)?;
+        Ok(ChatCard {
+            agent: saved
+                .agent()
+                .ok_or_else(|| unknown("the agent of this chat"))?
+                .name()
+                .to_owned(),
+            model: saved.model().as_str().to_owned(),
+            approval_mode: carried(saved.approval_mode()),
+        })
+    }
+
+    async fn folder(&self, chat: &str) -> Result<Option<PathBuf>, AwayError> {
+        let id = chat_id(chat)?;
+        match self
+            .service
+            .conversation_folder(&id)
+            .await
+            .map_err(unread)?
+        {
+            ConversationFolder::Folder(folder) => Ok(Some(folder)),
+            ConversationFolder::Missing => Ok(None),
+            ConversationFolder::Elsewhere => Err(AwayError::Stays(
+                "this chat already runs on another machine".into(),
+            )),
+        }
+    }
+
+    async fn is_known(&self, chat: &str) -> Result<bool, AwayError> {
+        let saved = self.saved.load(&chat_id(chat)?).await.map_err(unread)?;
+        Ok(saved.is_some())
+    }
+
+    async fn may_move(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
+        let organization =
+            OrganizationId::new(who.organization).map_err(|_| unknown("the organization"))?;
+        let who = caller(organization, who.principal, MOVES)?;
+        match self.service.may_move(&chat_id(chat)?, &who).await {
+            Ok(()) => Ok(true),
+            Err(NotLeft::Failed(ConversationError::NotFound)) => Ok(false),
+            Err(why) => Err(stays(why)),
+        }
+    }
+
+    async fn may_leave(&self, chat: &str) -> Result<(), AwayError> {
+        self.service.may_leave(&chat_id(chat)?).await.map_err(stays)
+    }
+
+    async fn leave(&self, chat: &str, saved: SaveLeaving<'_>) -> Result<(), AwayError> {
+        let kept = async { Ok(saved()) };
+        self.service
+            .leave(&chat_id(chat)?, kept)
+            .await
+            .map_err(stays)?
+    }
+
+    async fn settle(
+        &self,
+        chat: &str,
+        card: &ChatCard,
+        project: Option<&str>,
+        who: &str,
+    ) -> Result<(), AwayError> {
+        let arrival = Arrival {
+            choice: SettledChoice {
+                agent: AgentId::parse(&card.agent).ok_or_else(|| unknown("this agent"))?,
+                model: ConversationModelId::new(&card.model).map_err(|_| unknown("this model"))?,
+                approval_mode: kept(card.approval_mode),
+            },
+            channel: project
+                .map(|project| ChannelId::new(project).map_err(|_| unknown("this project")))
+                .transpose()?,
+        };
+        let who = caller(self.organization.clone(), who, ARRIVES)?;
+        let arrives = self.service.arrives(chat_id(chat)?, who, arrival).await;
+        arrives.map_err(|error| match error {
+            ConversationError::TurnRunning => AwayError::AtWork,
+            error => unread(error),
+        })
+    }
+}

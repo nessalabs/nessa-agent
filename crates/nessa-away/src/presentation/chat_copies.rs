@@ -72,6 +72,15 @@ fn number<E>(trip: u64) -> Result<u32, Refused<E>> {
 }
 
 impl ChatCopiesArea {
+    pub fn not_set_up() -> Routes {
+        Routes::new()
+            .not_set_up::<ChatCopiesGet>()
+            .not_set_up::<ChatCopiesAdd>()
+            .not_set_up::<ChatCopiesOpen>()
+            .not_set_up::<ChatCopiesClose>()
+            .not_set_up::<ChatCopiesPack>()
+    }
+
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()

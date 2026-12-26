@@ -1,5 +1,5 @@
 use nessa_away_core::{ChatCopy, ChatPlace};
-use nessa_conversation_core::approval_mode::ApprovalMode;
+pub use nessa_conversation_core::approval_mode::ApprovalMode;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChatRuns {

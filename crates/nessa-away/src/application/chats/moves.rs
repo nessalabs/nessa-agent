@@ -10,6 +10,7 @@ use crate::{
 };
 use nessa_away_core::{ChatEvent, ChatPlace, ChatStep, OnTheBox, Stands, Work};
 use nessa_contract_machines::shapes;
+use nessa_contract_sessions::shapes::SessionsDeleteParams;
 use nessa_timer::clock;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
@@ -82,6 +83,8 @@ impl Drop for Asked<'_> {
         }
     }
 }
+
+const DELETED: &str = "the chat was deleted, and its copy on the box is gone";
 
 struct Journey {
     record: ChatRecord,
@@ -393,6 +396,39 @@ impl ChatMoves {
             Some(copy) => OnTheBox::Copy(copy),
         };
         Ok((copy, Some(far)))
+    }
+
+    pub async fn forget(&self, chat: &str) -> Result<(), AwayError> {
+        let _asked = self.called_off.ask(chat);
+        let _held = self.locks.of(chat).lock_owned().await;
+        let Some(record) = self.records.read(chat)? else {
+            return Ok(());
+        };
+        let who = record.who.clone();
+        let journey = Journey::of(record, &who)?;
+        if let (OnTheBox::Copy(_), Some(far)) = self.there(&journey).await? {
+            let params = SessionsDeleteParams {
+                session_id: chat.to_owned(),
+                request_id: request(),
+                delete_artifacts: None,
+            };
+            match call::<Value>(far.as_ref(), "sessions.delete", params).await {
+                Ok(_) | Err(AwayError::NoSession) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        self.handed.clear(chat, None);
+        self.audit.record(&AwayEvent {
+            thread: chat.to_owned(),
+            machine: journey.machine.clone(),
+            action: "chat_forgotten",
+            before: format!("{:?}", journey.place),
+            after: "deleted".into(),
+            cause: DELETED.into(),
+            failure: None,
+            initiator: who,
+        })?;
+        self.records.remove(chat)
     }
 
     pub async fn go_on(&self, chat: &str, who: &str) -> Result<ChatRecord, AwayError> {

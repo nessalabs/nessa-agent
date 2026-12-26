@@ -15,7 +15,7 @@ use nessa_away::{
         Handed, MoveSettings,
     },
     domain::{AwayError, ChatCard, ChatRecord, ChatRuns},
-    infrastructure::{FileChatRecords, StoredHistories},
+    infrastructure::{FileChatRecords, MovedChats, StoredHistories},
 };
 use nessa_away_core::Work;
 use nessa_contract_machines::{
@@ -25,7 +25,8 @@ use nessa_contract_machines::{
     },
     shapes,
 };
-use nessa_conversation_core::approval_mode::ApprovalMode;
+use nessa_conversation::application::{ConversationPlaces, PlacementError};
+use nessa_conversation_core::{approval_mode::ApprovalMode, ConversationId};
 use nessa_gateway_frame::{
     testing::{ask, owner, person, Happened, Said},
     Caller,
@@ -134,6 +135,11 @@ impl TheirBox {
             "chatCopies.open" => ask::<ChatCopiesOpen>(area, caller, params).await,
             "chatCopies.close" => ask::<ChatCopiesClose>(area, caller, params).await,
             "chatCopies.pack" => ask::<ChatCopiesPack>(area, caller, params).await,
+            "sessions.delete" => {
+                *self.side.cards.lock().unwrap() = None;
+                area.copies.forget(THREAD).await.unwrap();
+                Ok(json!({}))
+            }
             other => panic!("{other} isn't a method of a box"),
         }
     }
@@ -416,6 +422,45 @@ async fn spec_chatmove_002_a_deleted_box_gives_the_chat_back_and_says_so() {
     assert_eq!(both.said(true).await, ["first"]);
     let kept = both.world.home().join("app/a.txt");
     assert_eq!(std::fs::read_to_string(kept).unwrap(), "one\n");
+}
+
+#[tokio::test]
+async fn spec_chatmove_012_a_deleted_chat_is_deleted_there_too() {
+    let both = Both::new().await;
+    let moved = MovedChats::new(both.records.clone());
+    moved.bind(&both.moves, &both.there.area.copies);
+    let id = ConversationId::new(THREAD).unwrap();
+    assert_eq!(moved.erase(&id).await, Ok(()));
+    both.goes().await;
+    assert_eq!(moved.read(&id).await, Err(PlacementError::Moved));
+
+    let lost = AwayError::Lost("no answer".into());
+    let far = &both.world.cloud.far;
+    far.refuses.lock().unwrap().insert("sessions.delete", lost);
+    assert_eq!(moved.erase(&id).await, Err(PlacementError::Unavailable));
+    assert_eq!(moved.read(&id).await, Err(PlacementError::Moved));
+    assert!(both.there.side.cards.lock().unwrap().is_some());
+
+    far.refuses.lock().unwrap().clear();
+    assert_eq!(moved.erase(&id).await, Ok(()));
+    assert_eq!(*both.there.side.cards.lock().unwrap(), None);
+    let there = both.there.area.copies.state(THREAD).await.unwrap();
+    assert_eq!(there.stands, shapes::ChatCopyStands::None);
+    assert_eq!(ChatRecords::read(both.records.as_ref(), THREAD), Ok(None));
+    let notes = both.world.notes.0.lock().unwrap();
+    assert_eq!(notes.last().unwrap().action, "chat_forgotten");
+}
+
+#[tokio::test]
+async fn spec_chatmove_012_a_deleted_chat_waits_for_no_box_that_is_gone() {
+    let both = Both::new().await;
+    let moved = MovedChats::new(both.records.clone());
+    moved.bind(&both.moves, &both.there.area.copies);
+    both.goes().await;
+    both.world.cloud.boxes.lock().unwrap().clear();
+    let id = ConversationId::new(THREAD).unwrap();
+    assert_eq!(moved.erase(&id).await, Ok(()));
+    assert_eq!(ChatRecords::read(both.records.as_ref(), THREAD), Ok(None));
 }
 
 #[tokio::test]
