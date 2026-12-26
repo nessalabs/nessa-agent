@@ -275,6 +275,7 @@ permit (
         NessaConversation::Action::"changes.read",
         NessaConversation::Action::"changes.guide_write",
         NessaConversation::Action::"plan.write",
+        NessaConversation::Action::"conversation.post",
         NessaConversation::Action::"project.rules"
     ],
     resource is NessaConversation::Conversation

@@ -136,6 +136,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Keeping your plan\n\
 - Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
 ## Showing the person your work\n\
+- In a chat that shows only what its agent posts, `post_message` is what the person reads; anywhere else just reply.\n\
 - Use `whoami` to inspect your current chat, model and subagents. Read earlier messages with `read_transcript`, search words and tool activity with `search_transcript`, and fetch a referenced upload with `read_attachment`. Follow next or nextOffset until absent. Forks carry earlier text only.\n\
 - Call `publish_file` with a file's path to show the person a file you made; its description says which files. It appears in the chat as a card and in Outputs. Change a markdown or HTML document with `edit_artifact` and its artifactId, never by publishing a new file over it: that is refused unless you mean to replace all of it. Read one with `read_artifact`; `list_artifacts` finds the chat's artifacts in a later turn. When the person asks about an artifact, the message names it, its version and any passage they selected or comment they asked from: read it, change it with `edit_artifact`, and answer a comment with `reply_to_artifact_comment` (`list_artifact_comments` shows the threads); pass the thread's commentId to `edit_artifact` for a change made for it.\n\n\
 - When the person asks to publish or share an HTML page or a markdown document on the web, or to update its published page, call `publish_page` with its artifactId. They see a card and answer it; never say it is published before the tool answers, and give them the url it answers.\n\n\
@@ -145,7 +146,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Pass `where: \"new\"` with `access` auto or full when work is heavy, long or should not touch this computer. Its files go there and come back with every turn, to the branch and folder the answer names under `where`. Files that look like secrets, such as `.env`, stay here, and the thread says so.\n\
 - Commit or review its work in that folder, then merge the branch. Close the thread when it is done: that deletes its machine. The number of such machines is limited; past it the answer is `place_refused`.\n\n\
 ## Concurrency limits\n\
-- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment` and `update_plan`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
+- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan` and `post_message`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])
@@ -545,7 +546,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
         ]
         .into_iter()
-        .chain([super::plan_tool::definition()])
+        .chain([super::plan_tool::definition(), super::post_tool::definition()])
         .chain(super::change_tools::definitions())
         .chain(super::artifact_tools::definitions())
         .chain(super::page_tools::definitions())
@@ -582,6 +583,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             let mut delivered = None;
             let result = if super::plan_tool::is_plan_tool(&tool) {
                 match super::plan_tool::run(service, source, call, arguments, stop).await {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
+            } else if super::post_tool::is_post_tool(&tool) {
+                match super::post_tool::run(service, source, call, arguments, stop).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
@@ -3225,6 +3231,7 @@ mod tests {
                 "directory_read" => parse::<DirectoryFile>(arguments).map(|_| ()),
                 "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
                 "update_plan" => super::super::plan_tool::checked(arguments).map(|_| ()),
+                "post_message" => super::super::post_tool::checked(arguments).map(|_| ()),
                 _ => panic!("uncovered published tool: {tool}"),
             }
         }
@@ -3667,6 +3674,7 @@ mod tests {
                 "directory_write",
                 "close_thread",
                 "update_plan",
+                "post_message",
                 "read_changes",
                 "set_change_guide",
                 "list_artifacts",
