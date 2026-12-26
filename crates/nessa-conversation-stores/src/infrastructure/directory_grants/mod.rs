@@ -13,7 +13,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior,
 };
-use nessa_data::local::{OpenError, Schema};
+use nessa_data::local::{OpenError, Schema, Upgrade};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -25,6 +25,8 @@ pub fn directory_grants_path(namespace: &Path) -> PathBuf {
         .join("directory-grants.sqlite3")
 }
 
+const UPGRADES: [Upgrade; 1] = [Upgrade::new(1, include_str!("schema_from_1.sql"))];
+
 pub struct SqliteDirectoryGrants {
     connection: Mutex<Connection>,
     clock: Arc<dyn Clock>,
@@ -34,7 +36,8 @@ impl SqliteDirectoryGrants {
     /// Open or create the store. A file at another version is refused and
     /// left as it was.
     pub fn open(path: &Path, clock: Arc<dyn Clock>) -> Result<Self, OpenError> {
-        let connection = nessa_data::local::open(path, &Schema::new(include_str!("schema.sql"))?)?;
+        let schema = Schema::new(include_str!("schema.sql"))?.with_upgrades(&UPGRADES)?;
+        let connection = nessa_data::local::open(path, &schema)?;
         Ok(Self {
             connection: Mutex::new(connection),
             clock,
@@ -211,10 +214,10 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
         let rows = statement
             .query_map([], |row| {
                 let subject = DirectorySubject::new(
-                    if row.get::<_, String>(0)? == "receiver" {
-                        DirectorySubjectKind::Receiver
-                    } else {
-                        DirectorySubjectKind::Principal
+                    match row.get::<_, String>(0)?.as_str() {
+                        "receiver" => DirectorySubjectKind::Receiver,
+                        "project" => DirectorySubjectKind::Project,
+                        _ => DirectorySubjectKind::Principal,
                     },
                     row.get(1)?,
                 );
@@ -340,6 +343,7 @@ fn kind(subject: &DirectorySubject) -> &'static str {
     match subject.kind() {
         DirectorySubjectKind::Principal => "principal",
         DirectorySubjectKind::Receiver => "receiver",
+        DirectorySubjectKind::Project => "project",
     }
 }
 

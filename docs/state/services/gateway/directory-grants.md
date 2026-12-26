@@ -68,6 +68,8 @@ A paired peer that drives a chat on this computer can be given one folder here: 
 
 A subject is one of three things: it never held a directory grant, it holds a live one, or it held one that was revoked. A revoked subject keeps its row, so it never goes back to being unconstrained.
 
+A project can hold folders too: [linked folders](linked-folder.md), which its chats use from a box. Those are subjects of the kind `project`, one for each folder, with `read` and `write`. A write there needs no review of its own (`directory.write.linked`), since the person allowed the folder for the project. The rest of this page is about paired peers.
+
 ## Current behavior
 
 ~~~mermaid card=lifecycle

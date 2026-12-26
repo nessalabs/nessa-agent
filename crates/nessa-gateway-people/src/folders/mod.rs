@@ -1,10 +1,14 @@
 mod conversations;
+mod links;
 mod refusals;
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::domain::CredentialId;
+use nessa_contract_people::methods::{
+    FolderAsksAnswer, LinkedFoldersAdd, LinkedFoldersList, LinkedFoldersRemove,
+};
 use nessa_contract_people::methods::{FolderGrantsList, FolderGrantsRevoke, FolderGrantsSet};
 use nessa_contract_people::methods::{
     FolderGrantsListError, FolderGrantsRevokeError, FolderGrantsSetError,
@@ -26,6 +30,7 @@ use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use crate::pairing::binding;
+pub use links::LinkedFolders;
 use refusals::{FromFolders, NamesADevice};
 
 pub struct FolderAsk<'a> {
@@ -60,6 +65,7 @@ pub trait FolderGrants: Send + Sync {
 
 pub struct FoldersArea {
     pub grants: Option<Arc<dyn FolderGrants>>,
+    pub links: Option<Arc<dyn LinkedFolders>>,
     pub devices: Option<Arc<dyn ReceiverAuthority>>,
 }
 
@@ -70,6 +76,10 @@ impl FoldersArea {
             .on::<FolderGrantsSet, _>(&area)
             .on::<FolderGrantsRevoke, _>(&area)
             .on::<FolderGrantsList, _>(&area)
+            .on::<LinkedFoldersAdd, _>(&area)
+            .on::<LinkedFoldersRemove, _>(&area)
+            .on::<LinkedFoldersList, _>(&area)
+            .on::<FolderAsksAnswer, _>(&area)
     }
 
     fn grants<E: FromFolders>(&self) -> Result<&dyn FolderGrants, Refused<E>> {
@@ -187,6 +197,7 @@ fn key(subject: &DirectorySubject) -> String {
     let kind = match subject.kind() {
         DirectorySubjectKind::Principal => "p",
         DirectorySubjectKind::Receiver => "r",
+        DirectorySubjectKind::Project => "j",
     };
     format!("{kind}:{}", subject.id())
 }

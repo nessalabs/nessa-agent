@@ -5,6 +5,7 @@
 //! it. Special files are refused without blocking. This adapter returns
 //! facts and I/O errors; every allow and deny is the application's.
 use crate::application::{DirectoryFiles, WalkRefusal, WalkedPath};
+use std::path::{Component, PathBuf};
 
 pub struct LocalDirectoryFiles;
 
@@ -18,6 +19,28 @@ impl DirectoryFiles for LocalDirectoryFiles {
             .into_os_string()
             .into_string()
             .map_err(|_| WalkRefusal::Unsupported)
+    }
+
+    fn place(&self, path: &str) -> Option<String> {
+        let path = match path.strip_prefix('~') {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+                std::env::home_dir()?.join(rest.trim_start_matches('/'))
+            }
+            _ => PathBuf::from(path),
+        };
+        let steps_back = |part| matches!(part, Component::ParentDir);
+        if !path.is_absolute() || path.components().any(steps_back) {
+            return None;
+        }
+        let there = path.ancestors().find_map(|at| {
+            let found = std::fs::canonicalize(at).ok()?;
+            let rest = path.strip_prefix(at).ok()?;
+            Some(match rest.as_os_str().is_empty() {
+                true => found,
+                false => found.join(rest),
+            })
+        })?;
+        there.into_os_string().into_string().ok()
     }
 
     fn walk(&self, root: &str, path: &str) -> Result<Box<dyn WalkedPath>, WalkRefusal> {
@@ -51,6 +74,7 @@ mod imp {
             Some(libc::ELOOP | libc::EMLINK) => WalkRefusal::Leaves,
             Some(libc::ENOTDIR) => WalkRefusal::NotFolder,
             Some(libc::ENOENT) => WalkRefusal::Missing,
+            Some(libc::EEXIST) => WalkRefusal::Exists,
             Some(libc::ENXIO | libc::EOPNOTSUPP | libc::ENODEV | libc::EISDIR) => {
                 WalkRefusal::Special
             }
@@ -249,6 +273,16 @@ mod imp {
         }
 
         fn write(&self, bytes: &[u8]) -> Result<(), WalkRefusal> {
+            self.put(bytes, 0)
+        }
+
+        fn create(&self, bytes: &[u8]) -> Result<(), WalkRefusal> {
+            self.put(bytes, libc::O_EXCL)
+        }
+    }
+
+    impl Walked {
+        fn put(&self, bytes: &[u8], only: libc::c_int) -> Result<(), WalkRefusal> {
             let name = self.name.as_ref().ok_or(WalkRefusal::Special)?;
             self.still_inside()?;
             // Not truncated at open: a special file is refused before
@@ -260,7 +294,8 @@ mod imp {
                     | libc::O_CREAT
                     | libc::O_NOFOLLOW
                     | libc::O_NONBLOCK
-                    | libc::O_CLOEXEC,
+                    | libc::O_CLOEXEC
+                    | only,
             )?;
             regular(&fd)?;
             self.still_inside()?;

@@ -392,7 +392,9 @@ impl FarMachine for Reached {
             let _ = release.await;
         }
         let chats = far.chats.lock().unwrap().get(&self.1).cloned();
-        let answer = match chats.filter(|_| method.starts_with("sessionCopies.")) {
+        let answer = match chats
+            .filter(|_| method.starts_with("sessionCopies.") || method.starts_with("folderCalls."))
+        {
             Some(chats) => chats.answer(method, &params).await?,
             None => far.answer(method, &params),
         };
@@ -433,6 +435,8 @@ fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
         "sessionCopies.close" => is::<machines::SessionCopiesCloseParams>(params),
         "sessionCopies.pack" => is::<machines::SessionCopiesPackParams>(params),
         "sessionCopies.delete" => is::<machines::SessionCopiesDeleteParams>(params),
+        "folderCalls.take" => is::<machines::FolderCallsTakeParams>(params),
+        "folderCalls.answer" => is::<machines::FolderCallsAnswerParams>(params),
         other => Err(format!("{other} isn't agreed")),
     }
 }
@@ -441,6 +445,7 @@ fn answered_as_agreed(method: &str, answer: &Value) -> Result<(), String> {
     match method {
         "projects.create" => is::<shapes::ProjectsCreateResult>(answer),
         "reviews.read" => is::<shapes::ReviewsReadResult>(answer),
+        "folderCalls.take" => is::<machines::FolderCallsTakeResult>(answer),
         "sessions.get" if answer.is_object() => {
             is::<Vec<shapes::SessionMessage>>(&answer["messages"])?;
             match answer.get("permissions") {

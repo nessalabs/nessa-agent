@@ -1155,6 +1155,17 @@
       "errors": ["audit_unavailable", "copy_not_now"],
       "answeredWithin": 120
     },
+    "folderCalls.take": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [],
+      "answeredWithin": 60
+    },
+    "folderCalls.answer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
     "sessionPlaces.list": {
       "changes": false,
       "repeat": "safe",
@@ -2020,6 +2031,31 @@
       "changes": false,
       "repeat": "safe",
       "errors": ["session_deleted", "session_not_found"]
+    },
+    "linkedFolders.add": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["too_many_folders", "not_a_folder", "path_not_found", "folder_not_supported"]
+    },
+    "linkedFolders.remove": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "linkedFolders.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "folderAsks.answer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["too_many_folders", 
+        "folder_ask_gone",
+        "not_a_folder",
+        "path_not_found",
+        "folder_not_supported"
+      ]
     },
     "folderGrants.set": {
       "changes": true,

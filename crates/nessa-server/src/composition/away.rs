@@ -1,11 +1,12 @@
 mod box_machines;
 mod chats;
+mod folders;
 mod histories;
 mod key_sign_ins;
 
 use self::{
-    box_machines::BoxMachines, chats::GatewayChats, histories::StoredHistories,
-    key_sign_ins::KeySignIns,
+    box_machines::BoxMachines, chats::GatewayChats, folders::GatewayFolders,
+    histories::StoredHistories, key_sign_ins::KeySignIns,
 };
 use crate::{
     conversation::application::{ConversationRepository, ConversationService, OtherMachines},
@@ -16,15 +17,15 @@ use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, ResourceId};
 use nessa_away::{
     application::{
-        AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, Handed, MoveSettings,
-        ThreadStands, Threads,
+        AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, FolderCalls, FolderRunSettings,
+        FolderRuns, Handed, MoveSettings, ThreadStands, Threads,
     },
     domain::{AwayError, ChatRuns},
     infrastructure::{
         AwayThreads, Carrier, FileAwayAudit, FileAwayRecords, FileChatRecords, GitWorktrees,
         MovedChats,
     },
-    presentation::{ChatCopiesArea, ChatPlacesArea},
+    presentation::{ChatCopiesArea, ChatPlacesArea, FolderCallsArea},
 };
 use nessa_gateway_frame::Routes;
 use nessa_gateway_machines::{
@@ -41,6 +42,8 @@ use std::{
 
 const LONGEST_LOOK: Duration = Duration::from_secs(30);
 const FIRST_WAIT: Duration = Duration::from_secs(5);
+const QUIET_AFTER: Duration = Duration::from_secs(90);
+const TOO_OLD_FOR: Duration = Duration::from_secs(600);
 
 pub(super) struct Away {
     pub(super) threads: Arc<Aways>,
@@ -97,6 +100,8 @@ pub(super) struct ServedChats {
 pub(super) struct Moving {
     pub(super) moves: Arc<ChatMoves>,
     pub(super) copies: Arc<ChatCopies>,
+    pub(super) folders: Arc<FolderRuns>,
+    calls: Arc<FolderCalls>,
 }
 
 impl Away {
@@ -109,6 +114,19 @@ impl Away {
             saved: served.saved.clone(),
             chats: self.chats.clone(),
         }));
+        let calls = Arc::new(FolderCalls::new(self.chats.clone()));
+        served.service.bind_far_folders(calls.clone());
+        let folders = Arc::new(FolderRuns::new(
+            self.threads.clone(),
+            self.chats.clone(),
+            Arc::new(GatewayFolders(served.service.clone())),
+            FolderRunSettings {
+                look_every: LONGEST_LOOK,
+                first_wait: FIRST_WAIT,
+                quiet_after: QUIET_AFTER,
+                too_old_for: TOO_OLD_FOR,
+            },
+        ));
         let here = Arc::new(GatewayChats {
             service: served.service,
             saved: served.saved,
@@ -140,16 +158,35 @@ impl Away {
             self.audit.clone(),
         ));
         self.moved.bind(&moves);
-        Moving { moves, copies }
+        Moving {
+            moves,
+            copies,
+            folders,
+            calls,
+        }
     }
 }
 
 pub(super) fn routes(moving: Option<Moving>) -> Routes {
     match moving {
-        Some(Moving { moves, copies }) => ChatPlacesArea { moves }
+        Some(Moving {
+            moves,
+            copies,
+            folders,
+            calls,
+        }) => ChatPlacesArea { moves, folders }
             .routes()
+            .join(
+                FolderCallsArea {
+                    calls,
+                    copies: copies.clone(),
+                }
+                .routes(),
+            )
             .join(ChatCopiesArea { copies }.routes()),
-        None => ChatPlacesArea::not_set_up().join(ChatCopiesArea::not_set_up()),
+        None => ChatPlacesArea::not_set_up()
+            .join(FolderCallsArea::not_set_up())
+            .join(ChatCopiesArea::not_set_up()),
     }
 }
 

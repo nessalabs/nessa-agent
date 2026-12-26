@@ -13,6 +13,8 @@ pub mod domain;
 #[cfg(unix)]
 mod helper_answers;
 pub mod infrastructure;
+#[cfg(unix)]
+mod linked_folder_tool;
 pub mod owner_ask;
 #[cfg(unix)]
 mod page_tools;

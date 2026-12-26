@@ -693,6 +693,81 @@ impl SessionWork {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum FolderCallAction {
+    #[serde(rename = "ask")]
+    Ask,
+    #[serde(rename = "list")]
+    List,
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "write")]
+    Write,
+    #[serde(rename = "edit")]
+    Edit,
+}
+impl FolderCallAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::List => "list",
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Edit => "edit",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderCall {
+    pub call_id: String,
+    pub session_id: String,
+    pub action: FolderCallAction,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_text: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderCallsTakeParams {
+    pub request_id: String,
+    pub session_ids: Vec<String>,
+    pub working_call_ids: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderCallsTakeResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub call: Option<FolderCall>,
+    pub at_work: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderCallsAnswerParams {
+    pub request_id: String,
+    pub call_id: String,
+    pub done: bool,
+    pub said: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionFolderAsk {
+    pub ask_id: String,
+    pub path: String,
+    pub why: String,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionPlace {
@@ -704,6 +779,8 @@ pub struct SessionPlace {
     pub trouble: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub told: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub folder_ask: Option<SessionFolderAsk>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

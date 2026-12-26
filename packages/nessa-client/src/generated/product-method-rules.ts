@@ -1194,6 +1194,14 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     errors: ["audit_unavailable", "copy_not_now"],
     answeredWithin: { ms: 120000 },
   },
+  "folderCalls.take": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [],
+    answeredWithin: { ms: 60000 },
+  },
+  "folderCalls.answer": { changes: true, repeat: "once", requestId: true, errors: [] },
   "sessionPlaces.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "sessionPlaces.move": {
     changes: true,
@@ -2084,6 +2092,31 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     repeat: "safe",
     requestId: false,
     errors: ["session_deleted", "session_not_found"],
+  },
+  "linkedFolders.add": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "too_many_folders",
+      "not_a_folder",
+      "path_not_found",
+      "folder_not_supported",
+    ],
+  },
+  "linkedFolders.remove": { changes: true, repeat: "once", requestId: true, errors: [] },
+  "linkedFolders.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "folderAsks.answer": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "too_many_folders",
+      "folder_ask_gone",
+      "not_a_folder",
+      "path_not_found",
+      "folder_not_supported",
+    ],
   },
   "folderGrants.set": {
     changes: true,

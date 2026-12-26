@@ -69,6 +69,13 @@ impl ChatCopies {
         Ok(wire::told(copy, self.agents().await))
     }
 
+    pub async fn is_at_work(&self, chat: &str) -> bool {
+        self.here.is_at_work(chat).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, chat, "whether a chat is at work can't be read");
+            false
+        })
+    }
+
     pub async fn none(&self) -> shapes::SessionCopy {
         wire::told(None, self.agents().await)
     }

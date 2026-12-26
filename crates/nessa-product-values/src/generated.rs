@@ -163,6 +163,7 @@ impl TimeLimit {
             | "plugins.revokeCredentials"
             | "plugins.stopSessions" => Self::Always(Duration::from_millis(243000)),
             "attachments.beginUpload"
+            | "folderCalls.take"
             | "peerGateways.add"
             | "boat.getStatus"
             | "boat.signIn"

@@ -271,6 +271,9 @@ export type ProductShapeName =
   | "EnterpriseViewAge"
   | "FileLines"
   | "FileRef"
+  | "FolderCall"
+  | "FolderCallAction"
+  | "FolderCallsTakeResult"
   | "FolderChangeResult"
   | "FolderGrantsListResult"
   | "FolderGrantsRevokeResult"
@@ -375,6 +378,8 @@ export type ProductShapeName =
   | "IssuesUpdateResult"
   | "LibraryChangeResult"
   | "LinkedFile"
+  | "LinkedFolder"
+  | "LinkedFolderList"
   | "ListCursor"
   | "MachinesGetOverviewResult"
   | "McpAppsCallToolResult"
@@ -670,6 +675,7 @@ export type ProductShapeName =
   | "SessionEvent"
   | "SessionEventKind"
   | "SessionExpectedSelection"
+  | "SessionFolderAsk"
   | "SessionHandoff"
   | "SessionHandoffAgent"
   | "SessionIdentity"
@@ -1000,6 +1006,8 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "sessionCopies.close": ["EmptyResult"],
   "sessionCopies.pack": ["SessionCopiesPackResult"],
   "sessionCopies.delete": ["EmptyResult"],
+  "folderCalls.take": ["FolderCallsTakeResult"],
+  "folderCalls.answer": ["EmptyResult"],
   "sessionPlaces.list": ["SessionPlaceList"],
   "sessionPlaces.move": ["SessionPlacesMoveResult"],
   "agents.list": ["AgentsListResult"],
@@ -1093,6 +1101,10 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "grants.set": ["GrantsSetResult"],
   "grants.revoke": ["SessionMutationResult"],
   "grants.list": ["GrantsListResult"],
+  "linkedFolders.add": ["LinkedFolder"],
+  "linkedFolders.remove": ["EmptyResult"],
+  "linkedFolders.list": ["LinkedFolderList"],
+  "folderAsks.answer": ["EmptyResult"],
   "folderGrants.set": ["FolderGrantsSetResult"],
   "folderGrants.revoke": ["FolderGrantsRevokeResult"],
   "folderGrants.list": ["FolderGrantsListResult"],
@@ -1945,6 +1957,11 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"start":{"type":["integer"],"minimum":1},"end":{"type":["integer"],"minimum":1}},"required":["start","end"]}',
   FileRef:
     '{"type":["object"],"additionalProperties":false,"properties":{"path":{"$ref":"ChangesPath"},"lines":{"$ref":"FileLines"}},"required":["path"]}',
+  FolderCall:
+    '{"type":["object"],"additionalProperties":false,"properties":{"callId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"action":{"$ref":"FolderCallAction"},"path":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"why":{"type":["string"],"minLength":1,"maxLength":500,"x-utf8MaxBytes":500},"after":{"type":["string"],"maxLength":4096,"x-utf8MaxBytes":4096},"offset":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"version":{"type":["string"],"maxLength":256,"x-utf8MaxBytes":256},"content":{"type":["string"],"maxLength":49152,"x-utf8MaxBytes":49152},"oldText":{"type":["string"],"maxLength":49152,"x-utf8MaxBytes":49152},"newText":{"type":["string"],"maxLength":49152,"x-utf8MaxBytes":49152}},"required":["callId","sessionId","action","path"]}',
+  FolderCallAction: '{"type":["string"],"enum":["ask","list","read","write","edit"]}',
+  FolderCallsTakeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"call":{"anyOf":[{"$ref":"FolderCall"},{"type":["null"]}]},"atWork":{"type":["boolean"]}},"required":["call","atWork"]}',
   FolderChangeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folder":{"$ref":"FolderPlacement"}},"required":["requestId","folder"]}',
   FolderGrantsListResult:
@@ -2150,6 +2167,10 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"applied":{"type":["boolean"]}},"required":["requestId","applied"]}',
   LinkedFile:
     '{"type":["object"],"additionalProperties":false,"properties":{"path":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096,"pattern":"^(?:/(?!\\\\.{1,2}(?:/|$))[^/\\\\u0000-\\\\u001f\\\\u007f\\\\u0080-\\\\u009f]+)+$"}},"required":["path"]}',
+  LinkedFolder:
+    '{"type":["object"],"additionalProperties":false,"properties":{"path":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096}},"required":["path"]}',
+  LinkedFolderList:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":49152,"items":{"$ref":"LinkedFolder"}}},"required":["items"]}',
   ListCursor:
     '{"type":["string"],"minLength":1,"maxLength":512,"pattern":"^[A-Za-z0-9_-]+$"}',
   MachinesGetOverviewResult:
@@ -2701,6 +2722,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["string"],"enum":["turn.accepted","turn.started","turn.ended","tool.updated","state.changed"]}',
   SessionExpectedSelection:
     '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["agent","model"]}',
+  SessionFolderAsk:
+    '{"type":["object"],"additionalProperties":false,"properties":{"askId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"path":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"why":{"type":["string"],"minLength":1,"maxLength":500,"x-utf8MaxBytes":500}},"required":["askId","path","why"]}',
   SessionHandoff:
     '{"type":["object"],"additionalProperties":false,"properties":{"handoffId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"kind":{"type":["string"],"enum":["switch","restart","fork"]},"atMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"afterTurnId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"from":{"$ref":"SessionHandoffAgent"},"to":{"$ref":"SessionHandoffAgent"},"turns":{"type":["array"],"items":{"$ref":"SessionCarriedTurn"},"maxItems":256},"omittedTurns":{"type":["integer"],"minimum":0,"maximum":4294967295}},"required":["handoffId","kind","atMs"]}',
   SessionHandoffAgent:
@@ -2761,7 +2784,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   SessionPersonWords:
     '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":256},"text":{"type":["string"],"maxLength":8192}},"required":["turnId","text"]}',
   SessionPlace:
-    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"work":{"$ref":"SessionWork"},"boxId":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"trouble":{"type":["string","null"],"minLength":1,"maxLength":2000},"told":{"type":["string","null"],"minLength":1,"maxLength":2000}},"required":["sessionId","work","boxId","trouble","told"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"work":{"$ref":"SessionWork"},"boxId":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"trouble":{"type":["string","null"],"minLength":1,"maxLength":2000},"told":{"type":["string","null"],"minLength":1,"maxLength":2000},"folderAsk":{"anyOf":[{"$ref":"SessionFolderAsk"},{"type":["null"]}]}},"required":["sessionId","work","boxId","trouble","told","folderAsk"]}',
   SessionPlaceList:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"SessionPlace"},"maxItems":500},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
   SessionPlacesMoveResult:
