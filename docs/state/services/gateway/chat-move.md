@@ -18,7 +18,7 @@ sources:
   - src/desktop/workspace/model/chat-place.ts
   - src/desktop/workspace/adapters/gateway/chat-places.ts
   - src/desktop/workspace/adapters/store/chat-move-commands.ts
-sourceRevision: "8e0fe12b9181a054ecc097da0f2aa027260770de"
+sourceRevision: "e984addd36c4db1605d4971ee848b024a27c72fc"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatMove.tla

@@ -3,7 +3,7 @@ id: desktop-workspace-project-place
 title: Switch where a project runs without moving running work
 kind: statechart
 status: implemented
-sourceRevision: "0ff83396c4944059637a5e480693fbc69dc21ecb"
+sourceRevision: "e984addd36c4db1605d4971ee848b024a27c72fc"
 parent: desktop-workspace
 summary: A project's root channel owns where its new sessions start. Picking the
   cloud finds or makes the person's box, makes the project's twin channel on it
