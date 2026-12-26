@@ -169,7 +169,7 @@ function sampleParts(
     terminals: inMemoryTerminals({ now }),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes", "side-chat"],
-      pinned: ["student-workspace"],
+      pinned: appProject?.pinned === false ? [] : ["student-workspace"],
       ...(appProject ? { projects: { "student-workspace": sampleAppProject } } : {}),
     }),
     ...(scene

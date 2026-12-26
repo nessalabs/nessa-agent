@@ -448,6 +448,15 @@ const appChatsScreens = [
       .click()
     await page.locator(".projects-page").waitFor()
   }),
+  appChats("unpinned", "few&appPinned=no", async (page) => {
+    await issuesLayout(page)
+    await page
+      .locator(".issues-side")
+      .getByText("Projects", { exact: true })
+      .first()
+      .click()
+    await page.locator(".projects-page").getByText("Student workspace").waitFor()
+  }),
 ]
 
 async function reloadedInTheme(page, ready = css.workspace) {

@@ -216,7 +216,7 @@ export function NewTab({
         {rows.length > 0 ? null : (
           <section className="project-new-tab-open" aria-label="Open">
             <h2 className="project-new-tab-head">Open</h2>
-            <div className="project-new-tab-tiles">
+            <div className="project-new-tab-tiles" data-in-app={inApp || undefined}>
               {general ? (
                 <>
                   <Tile

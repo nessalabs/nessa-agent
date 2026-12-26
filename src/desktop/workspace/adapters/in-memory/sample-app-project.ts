@@ -29,8 +29,11 @@ const chats: readonly Pick<SampleSession, "title" | "status" | "updated" | "prev
     },
   ]
 
-export function sampleAppProjectScene(search: string): MoreSample | undefined {
-  const name = new URLSearchParams(search).get("appChats")
+export function sampleAppProjectScene(
+  search: string,
+): (MoreSample & { readonly pinned: boolean }) | undefined {
+  const asked = new URLSearchParams(search)
+  const name = asked.get("appChats")
   if (name === null) return undefined
   if (!Object.hasOwn(scenes, name))
     throw new Error(
@@ -38,6 +41,7 @@ export function sampleAppProjectScene(search: string): MoreSample | undefined {
     )
   const count = scenes[name as keyof typeof scenes]
   return {
+    pinned: asked.get("appPinned") !== "no",
     channels: [
       {
         id: sampleAppProject,

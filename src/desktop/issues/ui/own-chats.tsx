@@ -22,7 +22,7 @@ export function OwnChats({
   if (shown.length === 0) return null
   return (
     <>
-      <h2 className="project-new-tab-head">Chats</h2>
+      <h2 className="project-new-tab-head">Recent</h2>
       <div className="project-new-tab-recent">
         {shown.map((session) => (
           <ListRow
