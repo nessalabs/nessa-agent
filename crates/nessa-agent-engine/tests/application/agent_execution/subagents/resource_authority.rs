@@ -1,6 +1,5 @@
 //! Attachment-phase callbacks defer whole-lifetime release to the bound owner.
 use super::*;
-use nessa_agent_engine::agent_execution::permissions::ActionContext;
 
 struct HeldOwner {
     calls: AtomicUsize,
@@ -90,11 +89,9 @@ async fn bare_sdk_attachment_retains_its_actual_release_authority() {
     let world = World::new(1);
     let root = world.root().await;
     let gate = world.coordinator.participation(&root).unwrap();
-    gate.seal_for_host(&ActionContext::new("person", "desktop", "bare-close").unwrap())
-        .await
-        .unwrap();
+    let closing = external_close(&world.coordinator, &root, "bare-close");
     gate.note_attachment(true, true).await;
-    tokio::time::timeout(Duration::from_secs(3), gate.join_descendants())
+    tokio::time::timeout(Duration::from_secs(3), closing)
         .await
         .unwrap()
         .unwrap();
@@ -110,10 +107,7 @@ async fn restored_missing_owner_cannot_gain_attachment_only_authority() {
     let old = world.coordinator.participation(&root).unwrap();
     world.coordinator.resume().await.unwrap();
     let current = world.coordinator.participation(&root).unwrap();
-    current
-        .seal_for_host(&ActionContext::new("person", "desktop", "restored-close").unwrap())
-        .await
-        .unwrap();
+    let closing = external_close(&world.coordinator, &root, "restored-close");
     // A delayed callback from a replaced capability has no authority in the
     // restored graph. The current callback also cannot invent missing resources.
     old.note_attachment(true, true).await;
@@ -122,12 +116,10 @@ async fn restored_missing_owner_cannot_gain_attachment_only_authority() {
         Some(LifetimeState::Closing)
     );
     current.note_attachment(true, true).await;
-    assert!(
-        tokio::time::timeout(Duration::from_secs(3), current.join_descendants())
-            .await
-            .unwrap()
-            .is_err()
-    );
+    assert!(tokio::time::timeout(Duration::from_secs(3), closing)
+        .await
+        .unwrap()
+        .is_err());
     assert_eq!(
         world.coordinator.lifetime_state(&root),
         Some(LifetimeState::Closing)
@@ -242,16 +234,12 @@ async fn attachment_ack_cannot_mask_resource_evidence_failure_or_prevent_its_ret
         .bind_resources(root.clone(), owner.clone())
         .unwrap();
     let gate = world.coordinator.participation(&root).unwrap();
-    gate.seal_for_host(&ActionContext::new("person", "desktop", "first-evidence-close").unwrap())
-        .await
-        .unwrap();
+    let closing = external_close(&world.coordinator, &root, "first-evidence-close");
     gate.note_attachment(true, true).await;
-    assert!(
-        tokio::time::timeout(Duration::from_secs(3), gate.join_descendants())
-            .await
-            .unwrap()
-            .is_err()
-    );
+    assert!(tokio::time::timeout(Duration::from_secs(3), closing)
+        .await
+        .unwrap()
+        .is_err());
     assert_eq!(
         world.coordinator.lifetime_state(&root),
         Some(LifetimeState::Closing)
@@ -259,13 +247,12 @@ async fn attachment_ack_cannot_mask_resource_evidence_failure_or_prevent_its_ret
     assert_eq!(owner.calls.load(Ordering::SeqCst), 1);
     // A later callback from the already closed attachment cannot acknowledge
     // the resource owner's independently failed evidence.
+    let closing = external_close(&world.coordinator, &root, "second-evidence-close");
     gate.note_attachment(true, true).await;
-    assert!(
-        tokio::time::timeout(Duration::from_secs(3), gate.join_descendants())
-            .await
-            .unwrap()
-            .is_err()
-    );
+    assert!(tokio::time::timeout(Duration::from_secs(3), closing)
+        .await
+        .unwrap()
+        .is_err());
     assert_eq!(
         world.coordinator.lifetime_state(&root),
         Some(LifetimeState::Closing)

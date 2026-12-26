@@ -90,7 +90,7 @@ async fn restored_resume_origin_requires_the_exact_admitted_binding() {
                     Initiation::grant(GrantInitiator::new("different-grant", 1).unwrap());
             }
             "request" => invalid.invocations[1].request.estimated_input_tokens += 1,
-            "mode" => invalid.invocations[1].submission = SubmissionMode::Immediate,
+            "mode" => invalid.invocations[1].submission = SubmissionMode::BoundarySteering,
             "stop" => {
                 let source = &mut invalid.invocations[0];
                 source.scheduling.last_mut().unwrap().cause = SchedulingCause::SessionClosed;

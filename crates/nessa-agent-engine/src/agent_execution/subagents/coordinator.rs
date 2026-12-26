@@ -28,16 +28,12 @@ use super::{
     BindResourcesFailure, BindResourcesRefusal, ChildFactory, ChildResources, LiveRoom,
     OwnershipAudit, OwnershipFailure, OwnershipStore, PortFailure, PrepareFailure, PrepareRequest,
 };
-use crate::agent_execution::{
-    agents::{AgentError, OwnedLifetime},
-    caller_wake::contain_caller_wake,
-    permissions::ActionContext,
-};
+use crate::agent_execution::{agents::OwnedLifetime, caller_wake::contain_caller_wake};
 use nessa_agent_domain::agent_execution::{
     sessions::SessionId,
     subagents::{
         select_inherited_policy, AbsenceProof, AgentLifetimeId, ApprovalPolicy, CloseOperationId,
-        DeliveryState, Dispatch, EvidenceFact, HostActor, Initiator, KnownMilestone, LifetimeCause,
+        DeliveryState, Dispatch, EvidenceFact, Initiator, KnownMilestone, LifetimeCause,
         LifetimeState, OwnershipError, OwnershipEvidence, OwnershipGraph, PhysicalFact, PolicyRead,
         ReportId, SpawnAdmission, SpawnBinding, SpawnOrigin, SpawnProgress, SpawnRequestId,
         TaskDigest, MAX_READ_PAGE,
@@ -2216,30 +2212,6 @@ impl Shared {
         });
     }
 
-    async fn wait_drain(&self, id: &AgentLifetimeId) -> Result<(), OwnershipFailure> {
-        // Enforcer: cascaded_child_gate_joins_first_owner_failed_generation.
-        let owner = self
-            .with_graph(|graph| graph.close_owner(id))
-            .ok_or(OwnershipFailure::Incomplete)?;
-        let receiver = self
-            .drains
-            .lock()
-            .expect("close drains")
-            .get(&owner)
-            .map(|slot| slot.receiver.clone());
-        let Some(mut receiver) = receiver else {
-            return Err(OwnershipFailure::Incomplete);
-        };
-        loop {
-            if let Some(result) = receiver.borrow().clone() {
-                return result;
-            }
-            if receiver.changed().await.is_err() {
-                return Err(OwnershipFailure::Incomplete);
-            }
-        }
-    }
-
     async fn drive_drain(
         self: &Arc<Self>,
         root: AgentLifetimeId,
@@ -2604,15 +2576,6 @@ async fn await_watch(
     }
 }
 
-fn to_agent(error: OwnershipFailure) -> AgentError {
-    AgentError::InvalidInput(error.to_string())
-}
-
-fn host_actor(actor: &ActionContext) -> Result<HostActor, AgentError> {
-    HostActor::new(actor.principal_id(), actor.surface_id(), actor.request_id())
-        .map_err(|error| AgentError::InvalidInput(error.to_string()))
-}
-
 #[async_trait]
 impl OwnedLifetime for LifetimeGate {
     fn cleanup_scope(&self) -> Option<OwnedCleanupScope> {
@@ -2651,22 +2614,6 @@ impl OwnedLifetime for LifetimeGate {
             return;
         };
         shared.start_close(self.lifetime.clone(), true, evidence);
-    }
-
-    async fn seal_for_host(&self, actor: &ActionContext) -> Result<(), AgentError> {
-        let shared = self.inner.upgrade().ok_or(AgentError::Closed)?;
-        let evidence = shared
-            .seal_now(
-                &self.lifetime,
-                mint_close(),
-                LifetimeCause::HostClose,
-                Initiator::Host(host_actor(actor)?),
-            )
-            .map_err(to_agent)?;
-        shared.start_close(self.lifetime.clone(), true, evidence);
-        // Host attachment cleanup follows immediately; the owned generation
-        // retains intent publication and later reports its exact outcome on join.
-        Ok(())
     }
 
     async fn note_attachment(&self, released: bool, evidence_acknowledged: bool) {
@@ -2725,16 +2672,6 @@ impl OwnedLifetime for LifetimeGate {
             let _ = shared.start_drain(owner, false);
         }
         shared.notify.notify_waiters();
-    }
-
-    async fn join_descendants(&self) -> Result<(), AgentError> {
-        let shared = self.inner.upgrade().ok_or(AgentError::Closed)?;
-        contain_caller_wake(
-            format!("owned gate join {}", self.lifetime.as_str()),
-            shared.wait_drain(&self.lifetime),
-        )
-        .await
-        .map_err(to_agent)
     }
 }
 
@@ -3194,6 +3131,17 @@ mod lifetime_races {
         (coordinator, store, root, pause)
     }
 
+    async fn original_drain(
+        coordinator: &OwnershipCoordinator,
+        root: &AgentLifetimeId,
+    ) -> Result<(), OwnershipFailure> {
+        let drain = {
+            let drains = coordinator.inner.drains.lock().unwrap();
+            drains.get(root).expect("the root's drain").receiver.clone()
+        };
+        super::wait_generation(drain).await
+    }
+
     #[tokio::test]
     async fn row_22_binding_between_absence_inspections_is_drained_without_caller_retry() {
         let (coordinator, store, root, pause) = unclaimed_root_at_absence_boundary().await;
@@ -3208,7 +3156,7 @@ mod lifetime_races {
         // Observe the original owned drain; no end_lifetime call starts a retry.
         let result = nessa_timer::clock::timeout(
             Duration::from_secs(3),
-            coordinator.inner.wait_drain(&root),
+            original_drain(&coordinator, &root),
         )
         .await
         .expect("original unclaimed-root drain finished");
@@ -3249,7 +3197,7 @@ mod lifetime_races {
         pause.release.notify_one();
         let result = nessa_timer::clock::timeout(
             Duration::from_secs(3),
-            coordinator.inner.wait_drain(&root),
+            original_drain(&coordinator, &root),
         )
         .await
         .expect("gate-only owned drain finished");

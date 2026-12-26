@@ -1,9 +1,10 @@
 //! Ownership coordinator regressions for ADR 329 rows S1–S7, S11, S13, C1, C4–C8, C11, C12, C14, and R1–R5.
 //! Feature children own publication eligibility, supervised effect phases, Ready
 //! transfers, exact settlement generations, live admission absence exclusion,
-//! SDK-issued participation-gate notification, and restored live-room reservations.
+//! and restored live-room reservations.
 use std::{
     collections::VecDeque,
+    future::Future,
     sync::{
         atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
@@ -20,10 +21,7 @@ use nessa_agent_domain::agent_execution::subagents::{
     SpawnAdmission, SpawnBinding, SpawnOrigin, SpawnProgress, SpawnRequestId, SpawnRow, TaskDigest,
     TaskReceiptId,
 };
-use nessa_agent_engine::agent_execution::agents::{
-    lifetime_disposition, LifetimeDisposition, OwnedLifetime,
-};
-use nessa_agent_engine::agent_execution::providers::SessionCloseRequest;
+use nessa_agent_engine::agent_execution::agents::OwnedLifetime;
 use nessa_agent_engine::agent_execution::subagents::{
     ChildFactory, ChildResources, CloseCommand, InitialSubmit, LiveCapacity, MemoryOwnershipStore,
     OwnershipAudit, OwnershipCoordinator, OwnershipDependencies, OwnershipFailure, OwnershipStore,
@@ -329,35 +327,28 @@ fn actor(request: &str) -> HostActor {
     HostActor::new("person", "desktop", request).unwrap()
 }
 
+/// A host close of `lifetime`, whose attachment its own Agent closes, after it sealed it.
+fn external_close<'a>(
+    coordinator: &'a OwnershipCoordinator,
+    lifetime: &AgentLifetimeId,
+    request: &str,
+) -> impl Future<Output = Result<(), OwnershipFailure>> + 'a {
+    let mut closing = Box::pin(coordinator.end_lifetime(CloseCommand {
+        lifetime: lifetime.clone(),
+        cause: LifetimeCause::HostClose,
+        initiator: Initiator::Host(actor(request)),
+        external_attachment: true,
+        timeout: None,
+    }));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(closing.as_mut().poll(&mut context).is_pending());
+    closing
+}
+
 fn released() -> ResourceReport {
     ResourceReport {
         physical: PhysicalFact::Released,
         evidence: EvidenceFact::Acknowledged,
-    }
-}
-
-#[test]
-fn attachment_stop_classification_keeps_recoverable_closes_attachment_only() {
-    assert_eq!(
-        lifetime_disposition(&SessionCloseRequest::SessionHandlesDropped),
-        LifetimeDisposition::EndOwnedLifetime
-    );
-    for request in [
-        SessionCloseRequest::Explicit(
-            nessa_agent_engine::agent_execution::permissions::ActionContext::new(
-                "person", "desktop", "close",
-            )
-            .unwrap(),
-        ),
-        SessionCloseRequest::ExecutionFailed,
-        SessionCloseRequest::SessionFailed,
-        SessionCloseRequest::DeadlineExceeded,
-        SessionCloseRequest::EventConsumerDropped,
-    ] {
-        assert_eq!(
-            lifetime_disposition(&request),
-            LifetimeDisposition::AttachmentOnly
-        );
     }
 }
 
@@ -719,14 +710,10 @@ async fn host_gate_closes_the_child_and_waits_for_the_root_attachment() {
         .await
         .unwrap();
     let gate = world.coordinator.participation(&root).expect("root gate");
-    let actor = nessa_agent_engine::agent_execution::permissions::ActionContext::new(
-        "person", "desktop", "close",
-    )
-    .unwrap();
-    gate.seal_for_host(&actor).await.unwrap();
+    let closing = external_close(&world.coordinator, &root, "close");
     assert!(gate.is_sealed());
     gate.note_attachment(true, true).await;
-    gate.join_descendants().await.unwrap();
+    closing.await.unwrap();
     assert_eq!(
         world.coordinator.lifetime_state(&root),
         Some(LifetimeState::Closed)
@@ -1887,7 +1874,6 @@ fn spawn_row(child: &AgentLifetimeId, parent: &AgentLifetimeId, request: &str) -
 }
 
 mod effects;
-mod gate_waiters;
 mod inflight_absence;
 #[path = "subagents/publication.rs"]
 mod publication;

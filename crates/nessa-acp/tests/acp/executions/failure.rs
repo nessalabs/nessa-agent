@@ -9,6 +9,7 @@ use nessa_agent_ports::agent_execution::providers::{
     CleanupReport, CloseOutcome, ExecutionReport, FinalizedExecutionProjection,
     FinalizedFailureComponent, ProviderIdentity, ProviderSessionState, ResourceCleanup,
 };
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_agent_ports::agent_execution::{
     executions::{ExecutionRequest, SubmissionMode},
     permissions::ActionContext,
@@ -323,12 +324,12 @@ async fn finalized_provider_and_local_recipes_survive_storage_reload_exactly() {
                 ExecutionSessionId::new("provider-context").unwrap(),
                 0,
             ),
-            invocations: vec![InvocationRecord {
+            invocations: vec![queued_turn::dispatched(InvocationRecord {
                 decline: None,
                 cancellation_delivery: None,
                 resumed_from: None,
                 target_event_offset: None,
-                submission: SubmissionMode::Immediate,
+                submission: SubmissionMode::Queued,
                 request: ExecutionRequest {
                     execution_id,
                     user_message: UserMessage::text_only(PromptText::new("input").unwrap()),
@@ -343,7 +344,6 @@ async fn finalized_provider_and_local_recipes_survive_storage_reload_exactly() {
                 acknowledgement: SubmissionAcknowledgement::Acknowledged,
                 events: Vec::new(),
                 scheduling: Vec::new(),
-                cancellation: None,
                 provider_report: Some(report.clone()),
                 stop_asked: None,
                 local_cancellation: local.then_some(InvocationCancellationEvent {
@@ -352,7 +352,7 @@ async fn finalized_provider_and_local_recipes_survive_storage_reload_exactly() {
                 }),
                 local_outcome: None,
                 result: Some(report.clone().into_result()),
-            }],
+            })],
             lease: None,
             handoffs: Vec::new(),
             plan: None,
@@ -364,18 +364,22 @@ async fn finalized_provider_and_local_recipes_survive_storage_reload_exactly() {
         let storage = InMemoryStorage::new();
         let lease = storage.open(session_id.clone()).await.unwrap();
         let record = &snapshot.invocations[0];
-        let mut admitted = record.clone();
+        let mut admitted = queued_turn::waiting(record.clone());
         admitted.acknowledgement = SubmissionAcknowledgement::Pending;
         admitted.provider_report = None;
         admitted.local_cancellation = None;
         admitted.result = None;
-        let changes = vec![
+        let dispatch = queued_turn::dispatch(&admitted);
+        let mut changes = vec![
             SessionChange::Opened {
                 id: snapshot.id.clone(),
                 provider: snapshot.provider.clone(),
                 context: snapshot.provider_context.clone(),
             },
             SessionChange::InputAccepted(Box::new(admitted)),
+        ];
+        changes.extend(dispatch);
+        changes.extend([
             SessionChange::ReceiptUpdated {
                 execution_id: record.request.execution_id.clone(),
                 before: SubmissionAcknowledgement::Pending,
@@ -392,7 +396,7 @@ async fn finalized_provider_and_local_recipes_survive_storage_reload_exactly() {
                 after: record.result.clone().unwrap(),
                 local_outcome: record.local_outcome,
             },
-        ];
+        ]);
         lease
             .save_changes(
                 lease.load().await.unwrap().binding().clone(),

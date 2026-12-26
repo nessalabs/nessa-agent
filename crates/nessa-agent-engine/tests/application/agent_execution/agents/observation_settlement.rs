@@ -514,11 +514,7 @@ fn assert_no_failure_close(records: &[ExecutionAuditRecord], snapshot: &SessionS
         for event in &invocation.scheduling {
             assert_ne!(event.cause, SchedulingCause::ExecutionFailed, "{event:?}");
         }
-        for stop in invocation
-            .cancellation
-            .iter()
-            .chain(invocation.local_cancellation.iter())
-        {
+        if let Some(stop) = &invocation.local_cancellation {
             assert_ne!(stop.cause, SchedulingCause::ExecutionFailed, "{stop:?}");
         }
     }

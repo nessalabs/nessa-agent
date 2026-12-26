@@ -20,9 +20,6 @@ use std::sync::{
 
 use async_trait::async_trait;
 
-use super::AgentError;
-use crate::agent_execution::{permissions::ActionContext, providers::SessionCloseRequest};
-
 /// Exact ownership target whose current lease may receive SDK cleanup evidence.
 /// Resource cleanup may precede a graph close; the lease is checked by the
 /// session owner. SDK-issued gates refuse stale installation identities.
@@ -43,34 +40,6 @@ impl OwnedCleanupScope {
     /// Session owned by that target; the writer must match it before publication.
     pub fn session(&self) -> &SessionId {
         &self.session
-    }
-}
-
-/// Whether a provider-attachment stop also ends the ownership lifetime.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LifetimeDisposition {
-    /// Fence this attachment and allow the existing recovery path.
-    AttachmentOnly,
-    /// Seal this lifetime and drain owned descendants.
-    EndOwnedLifetime,
-}
-
-/// Classify one attachment-stop request.
-///
-/// Explicit attachment close and recoverable provider failures stay
-/// [`LifetimeDisposition::AttachmentOnly`]. Dropping the last owning session
-/// handles is [`LifetimeDisposition::EndOwnedLifetime`]. Conversation close,
-/// deletion, mode recovery, and gateway retirement are host operations and use
-/// `OwnershipCoordinator::end_lifetime` directly.
-pub fn lifetime_disposition(request: &SessionCloseRequest) -> LifetimeDisposition {
-    match request {
-        SessionCloseRequest::SessionHandlesDropped => LifetimeDisposition::EndOwnedLifetime,
-        SessionCloseRequest::Explicit(_)
-        | SessionCloseRequest::ExecutionFailed
-        | SessionCloseRequest::SessionFailed
-        | SessionCloseRequest::DeadlineExceeded
-        | SessionCloseRequest::EventConsumerDropped
-        | SessionCloseRequest::PolicyRefusal => LifetimeDisposition::AttachmentOnly,
     }
 }
 
@@ -98,9 +67,6 @@ pub trait OwnedLifetime: Send + Sync {
     /// Seal synchronously and hand the descendant drain to an independent task.
     /// Must not take the lifecycle lock.
     fn seal_for_disposal(&self);
-    /// Seal for a host-attributed close and start the descendant drain.
-    /// Physical cleanup still starts when the audit port rejects the intent.
-    async fn seal_for_host(&self, actor: &ActionContext) -> Result<(), AgentError>;
     /// Complete this Agent's attachment phase under the close that sealed it.
     /// A registered resource owner remains the authority for whole-lifetime
     /// release: its close consumes this Agent's result and any surrounding
@@ -112,15 +78,10 @@ pub trait OwnedLifetime: Send + Sync {
     /// enforce this producer distinction at the real Agent/gate boundary.
     /// Returns after handing off the phase and scheduling reconciliation;
     /// it does not await the resource close that may be producing this callback.
-    /// Audit and persistence outcomes belong to [`Self::join_descendants`] and
-    /// the coordinator's explicit close operation. The real Agent regressions
+    /// Audit and persistence outcomes belong to the coordinator's explicit close
+    /// operation. The real Agent regressions
     /// `row_34_factory_gate_installs_on_real_agent_and_shared_close_refuses_attachment`
     /// and `row_35_failed_factory_revokes_stale_real_agent_attachment_authority`
     /// exercise this producer and observation ordering.
     async fn note_attachment(&self, released: bool, evidence_acknowledged: bool);
-    /// Wait for the descendant drain started by seal. Dropping the caller does not cancel it.
-    /// SDK-issued gates register notifications through the shared caller-waker
-    /// boundary, exercised by
-    /// `panicking_gate_join_waker_drop_is_contained_in_owned_publisher`.
-    async fn join_descendants(&self) -> Result<(), AgentError>;
 }

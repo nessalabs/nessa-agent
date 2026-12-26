@@ -634,10 +634,9 @@ flowchart LR
   The engine has one way in now. Its own tests go through it too, or are inside the crate. The
   names that only a test or the engine itself used are no longer offered, about sixty of them, and
   registering a closure as a hook is gone: a host gives its `InvocationHook`s to `AgentParts`.
-  Left for later: a saved session can still say that a message was sent past the queue
-  (`SubmissionMode::Immediate`), which nothing does any more. It is in the saved format, its proofs
-  and the phone's reader, so it goes with the next change of that format. The gate of a parent's
-  children has two calls that only tests use, `seal_for_host` and `join_descendants`.
+  The leftovers of the old way in went afterwards: a saved session can no longer say that a message
+  was sent past the queue, and the gate of a parent's children lost the two calls that only tests
+  used. A host closes a parent through `OwnershipCoordinator::end_lifetime`.
 - **Each part** adds its story to the evaluation or stress suite before it joins: the
   steer stories (MIDTURN-002) and the random run of sends, steers, stops, answers and
   restarts (`turns-under-restarts`) for part 3; a change of model, a waiting close, a

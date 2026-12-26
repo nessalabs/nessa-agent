@@ -79,6 +79,23 @@ async fn owned_root() -> RootFixture {
     }
 }
 
+/// The host's close of `root`, which has sealed it and waits for its Agent.
+fn end_root<'a>(
+    coordinator: &'a OwnershipCoordinator,
+    root: &AgentLifetimeId,
+) -> impl std::future::Future<Output = Result<(), OwnershipFailure>> + 'a {
+    let mut ending = Box::pin(coordinator.end_lifetime(CloseCommand {
+        lifetime: root.clone(),
+        cause: LifetimeCause::HostClose,
+        initiator: Initiator::Host(HostActor::new("person", "desktop", "end").unwrap()),
+        external_attachment: true,
+        timeout: None,
+    }));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(ending.as_mut().poll(&mut context).is_pending());
+    ending
+}
+
 #[tokio::test]
 async fn bare_owned_root_cannot_acknowledge_pending_executable_use_release() {
     let RootFixture {
@@ -98,7 +115,9 @@ async fn bare_owned_root_cannot_acknowledge_pending_executable_use_release() {
         },
         Ok(()),
     );
-    let first = bounded(agent.end_owned_lifetime(close_action())).await;
+    let ending = end_root(&coordinator, &root);
+    let first = bounded(agent.close(close_action())).await;
+    let first_ending = bounded(ending).await;
     let pending_state = coordinator.lifetime_state(&root);
     let pending_scope = gate.cleanup_scope().is_some();
     let pending_resources = agent.may_hold_provider_resources();
@@ -109,9 +128,13 @@ async fn bare_owned_root_cannot_acknowledge_pending_executable_use_release() {
     );
     // Preserve the original probe's real retry before its captured-state assertion.
     *backend.cleanup.lock().unwrap() = CleanupReport::confirmed(CloseOutcome { forced: false });
-    let retry = bounded(agent.end_owned_lifetime(close_action())).await;
+    let ending = end_root(&coordinator, &root);
+    let retry = bounded(agent.close(close_action())).await;
+    let retry_ending = bounded(ending).await;
     let final_state = coordinator.lifetime_state(&root);
     eprintln!("bare-root actual retry: result={retry:?}, graph={final_state:?}");
+    assert!(first_ending.is_err());
+    assert_eq!(retry_ending, Ok(()));
     assert!(
         first.is_err(),
         "pending executable-use release is not a successful close"
@@ -163,7 +186,7 @@ async fn bare_root_pending_release_waits_for_real_receipt_in_both_close_modes() 
                     gate,
                     room,
                 } = owned_root().await;
-                bounded(gate.seal_for_host(&close_action())).await.unwrap();
+                let _ending = end_root(&coordinator, &root);
                 let audit = if audit_failed {
                     Err(AgentError::AuditFailure)
                 } else {
@@ -266,7 +289,7 @@ async fn bare_root_unconfirmed_cleanup_does_not_gain_release_from_diagnostics() 
             gate,
             ..
         } = owned_root().await;
-        bounded(gate.seal_for_host(&close_action())).await.unwrap();
+        let _ending = end_root(&coordinator, &root);
         let diagnostic = AgentError::StorageDuringClose {
             error: nessa_agent_engine::agent_execution::sessions::StorageError::Io(
                 "missing ACK".into(),
@@ -330,9 +353,9 @@ async fn ordinary_suspend_does_not_implicitly_seal_a_bare_owned_root() {
     assert!(retry.cleanup().is_confirmed());
     assert_eq!(coordinator.lifetime_state(&root), Some(LifetimeState::Open));
     assert!(!agent.may_hold_provider_resources());
-    bounded(agent.end_owned_lifetime(close_action()))
-        .await
-        .unwrap();
+    let ending = end_root(&coordinator, &root);
+    bounded(agent.close(close_action())).await.unwrap();
+    bounded(ending).await.unwrap();
     assert_eq!(
         coordinator.lifetime_state(&root),
         Some(LifetimeState::Closed)

@@ -6,7 +6,6 @@
 //!                 -> record public writer / watch / physical interruption / retry
 //!                 -> record_source public publication / restored extension
 //!                 -> discovery public bounded query ordering / physical faults
-//!                 -> saved_earlier a database recorded before the records crate
 //!                 -> save_group public leases / emitted records / checkpoints
 //!                 -> ownership_settlement public SQLite proof / Completion refusal
 //!                 -> fixtures public immutable data / actual emitted donor output

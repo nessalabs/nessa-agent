@@ -665,7 +665,6 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
-            cancellation: None,
             submission: SubmissionMode::Queued,
             request: request("corrupt"),
             actor: actor(),

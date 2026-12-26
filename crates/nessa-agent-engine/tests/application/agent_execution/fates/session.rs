@@ -24,7 +24,6 @@ use nessa_agent_ports::agent_execution::agents::saved_turns::{self, message_reco
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Mode {
-    Immediate,
     Queued,
     BoundarySteering,
     SteeredWhileIdle,
@@ -32,8 +31,7 @@ pub(super) enum Mode {
 }
 
 impl Mode {
-    pub(super) const ALL: [Self; 5] = [
-        Self::Immediate,
+    pub(super) const ALL: [Self; 4] = [
         Self::Queued,
         Self::BoundarySteering,
         Self::SteeredWhileIdle,
@@ -42,7 +40,6 @@ impl Mode {
 
     fn submission(self) -> SubmissionMode {
         match self {
-            Self::Immediate => SubmissionMode::Immediate,
             Self::Queued => SubmissionMode::Queued,
             Self::BoundarySteering => SubmissionMode::BoundarySteering,
             Self::SteeredWhileIdle | Self::SteeredIntoATurn => SubmissionMode::Steering,
@@ -51,7 +48,6 @@ impl Mode {
 
     fn sent(self) -> Sent {
         match self {
-            Self::Immediate => Sent::Immediate,
             Self::SteeredIntoATurn => Sent::IntoRunningTurn,
             _ => Sent::Queued,
         }
@@ -67,7 +63,6 @@ pub(super) enum Event {
     Result(&'static str, Settled),
     LaterFailure(&'static str, fn(Settled) -> AgentError),
     DeclinePrepared,
-    StoppedBeforeItRan,
     ProcessEnded,
     Resumed,
 }
@@ -152,12 +147,7 @@ fn append(
 fn accepted_by_the_domain(record: &InvocationRecord) -> bool {
     let mut history =
         InvocationHistory::new(record.request.execution_id.clone(), record.submission);
-    let cancelled = record.cancellation.as_ref();
-    cancelled.is_none_or(|stop| {
-        history
-            .record_cancellation(stop.cancellation().unwrap())
-            .is_ok()
-    }) && record
+    record
         .scheduling
         .iter()
         .all(|edge| history.schedule(edge.transition().unwrap()).is_ok())
@@ -229,18 +219,15 @@ fn record(id: ExecutionId, text: String, mode: Mode) -> InvocationRecord {
         local_cancellation: None,
         stop_asked: None,
         local_outcome: None,
-        cancellation: None,
         result: None,
     };
     let target = (mode == Mode::SteeredIntoATurn).then(|| ExecutionId::new("running").unwrap());
-    if mode != Mode::Immediate {
-        assert!(append(
-            &mut record,
-            InvocationStage::Queued,
-            SchedulingCause::Submitted,
-            target
-        ));
-    }
+    assert!(append(
+        &mut record,
+        InvocationStage::Queued,
+        SchedulingCause::Submitted,
+        target
+    ));
     record
 }
 
@@ -306,14 +293,13 @@ impl Turn {
         let stop = stop.map_or(String::new(), |stop| format!("!{:?}", stop.cause));
         let flag = |set: bool, text: &'static str| if set { text } else { "" };
         format!(
-            "{}{:?}#{attempts}:{}{stop}={}{}{}{}{}{}",
+            "{}{:?}#{attempts}:{}{stop}={}{}{}{}{}",
             self.root,
             self.mode,
             edges.join(">"),
             self.result,
             self.later,
             flag(self.fell_back, "+fell-back"),
-            flag(self.record.cancellation.is_some(), "+never-ran"),
             flag(self.declined, "+declined"),
             flag(self.live, "+live"),
         )
@@ -458,17 +444,6 @@ impl Session {
                 }
                 turn.fell_back = true;
                 Some(Some(Step::NotTaken))
-            }
-            Event::StoppedBeforeItRan => {
-                let fresh = turn.record.cancellation.is_none() && turn.record.result.is_none();
-                if turn.mode != Mode::Immediate || !turn.live || !fresh {
-                    return None;
-                }
-                turn.record.cancellation = Some(InvocationCancellationEvent {
-                    cause: SchedulingCause::SessionClosed,
-                    actor: Some(caller()),
-                });
-                accepted_by_the_domain(&turn.record).then_some(Some(Step::NotTaken))
             }
             Event::StopAsked(asked) => {
                 let known = turn.record.local_cancellation.is_some();
@@ -645,16 +620,14 @@ impl Session {
             .filter(|root| self.everything.fate(root).unwrap().hit_a_limit());
         let ran = (0..self.roots).rfind(|root| {
             let mut turns = self.turns.iter().filter(|turn| turn.root == *root);
-            turns.any(|turn| dispatched(&turn.record) || turn.mode == Mode::Immediate)
+            turns.any(|turn| dispatched(&turn.record))
         });
         for root in 0..self.roots {
             let Some(fate) = self.released.fate(&root) else {
                 continue;
             };
             let (first, newest) = (self.first(root), self.newest(root));
-            let queued_later = (root + 1..self.roots).any(|later| {
-                self.first(later) > newest && self.turns[self.first(later)].mode != Mode::Immediate
-            });
+            let queued_later = (root + 1..self.roots).any(|later| self.first(later) > newest);
             let overtaken = past.is_some_and(|past| self.first(past) > newest)
                 || (newest > first && queued_later);
             let held = limit.is_some_and(|limit| newest > self.first(limit));

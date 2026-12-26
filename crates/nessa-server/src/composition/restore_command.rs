@@ -178,7 +178,7 @@ fn prepare_for_stress(
     let prepared = match super::stress_restore::build_stress_restore(destination, count) {
         Ok(prepared) => prepared,
         Err(error) => {
-            return print_prepare_error(output, &error);
+            return print_prepare_error(output, &error.to_string());
         }
     };
     if count == 0 {

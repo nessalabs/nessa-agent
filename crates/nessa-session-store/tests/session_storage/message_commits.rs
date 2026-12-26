@@ -23,6 +23,7 @@ use nessa_agent_engine::agent_execution::{
         SubmissionAcknowledgement,
     },
 };
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_session_store::RecordStorage;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -69,12 +70,12 @@ impl SessionStorageLease for PauseAfterSave {
 
 fn invocation(id: &str, complete: bool) -> InvocationRecord {
     let id = ExecutionId::new(id).unwrap();
-    InvocationRecord {
+    queued_turn::dispatched(InvocationRecord {
         decline: None,
         cancellation_delivery: None,
         resumed_from: None,
         target_event_offset: None,
-        submission: SubmissionMode::Immediate,
+        submission: SubmissionMode::Queued,
         request: ExecutionRequest {
             execution_id: id.clone(),
             user_message: UserMessage::text_only(PromptText::new("input").unwrap()),
@@ -100,9 +101,8 @@ fn invocation(id: &str, complete: bool) -> InvocationRecord {
         local_cancellation: None,
         stop_asked: None,
         local_outcome: complete.then_some(ExecutionOutcome::Completed),
-        cancellation: None,
         result: complete.then_some(Ok(ExecutionOutcome::Completed)),
-    }
+    })
 }
 
 fn text(id: &ExecutionId) -> ExecutionEvent {
@@ -133,12 +133,14 @@ async fn source_visible_commit_before_lost_ack_retries_same_generation_once() {
         .unwrap();
     let active = invocation("active", false);
     let active_id = active.request.execution_id.clone();
-    let input = SessionChange::InputAccepted(Box::new(active));
-    let initial = fold_changes(Some(&initial), std::slice::from_ref(&input)).unwrap();
+    let active = queued_turn::waiting(active);
+    let mut input = vec![SessionChange::InputAccepted(Box::new(active.clone()))];
+    input.extend(queued_turn::dispatch(&active));
+    let initial = fold_changes(Some(&initial), &input).unwrap();
     inner
         .save_changes(
             inner.load().await.unwrap().binding().clone(),
-            vec![SessionSaveUnit::new(vec![input]).unwrap()],
+            vec![SessionSaveUnit::new(input).unwrap()],
         )
         .await
         .unwrap();
@@ -229,12 +231,14 @@ async fn measure_growing_history_message_commit_latency() {
         .unwrap();
     let active = invocation("active", false);
     let active_id = active.request.execution_id.clone();
-    let input = SessionChange::InputAccepted(Box::new(active));
-    let initial = fold_changes(Some(&initial), std::slice::from_ref(&input)).unwrap();
+    let active = queued_turn::waiting(active);
+    let mut input = vec![SessionChange::InputAccepted(Box::new(active.clone()))];
+    input.extend(queued_turn::dispatch(&active));
+    let initial = fold_changes(Some(&initial), &input).unwrap();
     inner
         .save_changes(
             inner.load().await.unwrap().binding().clone(),
-            vec![SessionSaveUnit::new(vec![input]).unwrap()],
+            vec![SessionSaveUnit::new(input).unwrap()],
         )
         .await
         .unwrap();
@@ -323,7 +327,7 @@ async fn measure_save_cost_as_history_grows() {
         let snapshot = SessionSnapshot {
             model_change: None,
             current_configuration: None,
-            queue_history: Vec::new(),
+            queue_history: queued_turn::queue_history(&invocations),
             lease: None,
             handoffs: Vec::new(),
             plan: None,
@@ -351,7 +355,10 @@ async fn measure_save_cost_as_history_grows() {
             input.events.clear();
             input.result = None;
             input.local_outcome = None;
+            let input = queued_turn::waiting(input);
+            let dispatch = queued_turn::dispatch(&input);
             setup.push(SessionChange::InputAccepted(Box::new(input)));
+            setup.extend(dispatch);
             setup.extend(
                 record
                     .events
@@ -431,12 +438,14 @@ async fn dense_control_output_flushes_before_the_record_body_limit_and_reopens()
         .unwrap();
     let active = invocation("large-active", false);
     let active_id = active.request.execution_id.clone();
-    let input = SessionChange::InputAccepted(Box::new(active));
-    let initial = fold_changes(Some(&initial), std::slice::from_ref(&input)).unwrap();
+    let active = queued_turn::waiting(active);
+    let mut input = vec![SessionChange::InputAccepted(Box::new(active.clone()))];
+    input.extend(queued_turn::dispatch(&active));
+    let initial = fold_changes(Some(&initial), &input).unwrap();
     inner
         .save_changes(
             inner.load().await.unwrap().binding().clone(),
-            vec![SessionSaveUnit::new(vec![input]).unwrap()],
+            vec![SessionSaveUnit::new(input).unwrap()],
         )
         .await
         .unwrap();

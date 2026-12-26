@@ -55,7 +55,6 @@ fn scheduled(mode: SubmissionMode) -> InvocationHistory {
 #[test]
 fn all_delivery_modes_share_terminal_ordering_and_settlement_rules() {
     for mode in [
-        SubmissionMode::Immediate,
         SubmissionMode::Queued,
         SubmissionMode::BoundarySteering,
         SubmissionMode::Steering,
@@ -67,11 +66,7 @@ fn all_delivery_modes_share_terminal_ordering_and_settlement_rules() {
             ExecutionOutcome::OutputLimit,
             ExecutionOutcome::RequestLimit,
         ] {
-            let mut evidence = if mode == SubmissionMode::Immediate {
-                InvocationHistory::new(id("run"), mode)
-            } else {
-                scheduled(mode)
-            };
+            let mut evidence = scheduled(mode);
             evidence
                 .observe(&id("run"), InvocationObservation::Output)
                 .unwrap();
@@ -106,7 +101,7 @@ fn all_delivery_modes_share_terminal_ordering_and_settlement_rules() {
 
 #[test]
 fn restored_settlement_is_checked_against_later_replayed_terminal_observation() {
-    let mut evidence = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
+    let mut evidence = scheduled(SubmissionMode::Queued);
     evidence
         .record_local_result(Ok(ExecutionOutcome::Completed))
         .unwrap();
@@ -133,8 +128,6 @@ fn scheduling_preserves_intent_target_and_continuity() {
         InvocationStage::Queued,
         SchedulingCause::Submitted,
     );
-    let mut immediate = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
-    assert!(immediate.schedule(admission.clone()).is_err());
     let mut queue = InvocationHistory::new(id("run"), SubmissionMode::Queued);
     assert!(queue.validate_checkpoint().is_err());
     assert!(queue
@@ -308,7 +301,6 @@ fn provider_facts_require_dispatch_and_conflicts_require_local_failure() {
             )
             .unwrap();
         evidence.record_provider_result(Some(actual)).unwrap();
-        assert!(evidence.has_provider_conflict());
         // A transient checkpoint retains both observations before SDK settlement.
         evidence.validate_checkpoint().unwrap();
         assert!(evidence
@@ -322,9 +314,8 @@ fn provider_facts_require_dispatch_and_conflicts_require_local_failure() {
         evidence.record_provider_result(Some(actual)).unwrap();
         assert!(evidence.record_provider_result(None).is_err());
     }
-    let mut evidence = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
+    let mut evidence = scheduled(SubmissionMode::Queued);
     evidence.record_provider_result(None).unwrap();
-    assert!(!evidence.has_provider_conflict());
     evidence
         .record_local_result(Ok(ExecutionOutcome::Completed))
         .unwrap();
@@ -340,7 +331,6 @@ fn provider_facts_require_dispatch_and_conflicts_require_local_failure() {
             InvocationObservation::Finished(ExecutionOutcome::Completed),
         )
         .unwrap();
-    assert!(!evidence.has_provider_conflict());
 }
 
 #[test]
@@ -354,18 +344,13 @@ fn local_result_repeats_or_degrades_but_never_changes_or_recovers_success() {
         Err(()),
     ];
     for mode in [
-        SubmissionMode::Immediate,
         SubmissionMode::Queued,
         SubmissionMode::BoundarySteering,
         SubmissionMode::Steering,
     ] {
         for prior in results {
             for next in results {
-                let mut history = if mode == SubmissionMode::Immediate {
-                    InvocationHistory::new(id("run"), mode)
-                } else {
-                    scheduled(mode)
-                };
+                let mut history = scheduled(mode);
                 // No provider/terminal fact can incidentally enforce this local rule.
                 history.record_local_result(prior).unwrap();
                 let accepted = prior == next || next.is_err();
@@ -613,17 +598,12 @@ fn queued_success_requires_dispatch_except_for_cancelled_pending_work() {
 #[test]
 fn later_local_failure_preserves_exact_outcome_and_rejects_conflicting_facts() {
     for mode in [
-        SubmissionMode::Immediate,
         SubmissionMode::Queued,
         SubmissionMode::BoundarySteering,
         SubmissionMode::Steering,
     ] {
         for outcome in OUTCOMES {
-            let original = if mode == SubmissionMode::Immediate {
-                InvocationHistory::new(id("run"), mode)
-            } else {
-                scheduled(mode)
-            };
+            let original = scheduled(mode);
             let mut history = original.clone();
             history.record_local_result(Ok(outcome)).unwrap();
             history.record_local_result(Err(())).unwrap();
@@ -841,18 +821,13 @@ fn recorded_failure_prevents_dispatch_without_preventing_final_scheduling() {
 #[test]
 fn dispatched_results_and_restored_final_results_remain_valid() {
     for mode in [
-        SubmissionMode::Immediate,
         SubmissionMode::Queued,
         SubmissionMode::BoundarySteering,
         SubmissionMode::Steering,
     ] {
         for result in [Ok(ExecutionOutcome::Completed), Err(())] {
             for restoring in [false, true] {
-                let mut history = if mode == SubmissionMode::Immediate {
-                    InvocationHistory::new(id("run"), mode)
-                } else {
-                    scheduled(mode)
-                };
+                let mut history = scheduled(mode);
                 let cause = if result.is_ok() {
                     SchedulingCause::ExecutionSettled
                 } else {
@@ -861,22 +836,20 @@ fn dispatched_results_and_restored_final_results_remain_valid() {
                 if !restoring {
                     history.record_local_result(result).unwrap();
                 }
-                if mode != SubmissionMode::Immediate {
-                    let kind = if mode == SubmissionMode::Queued {
-                        InvocationKind::Queued
-                    } else {
-                        InvocationKind::Steering
-                    };
-                    history
-                        .schedule(edge(
-                            kind,
-                            None,
-                            Some(InvocationStage::Running),
-                            InvocationStage::Settled,
-                            cause,
-                        ))
-                        .unwrap();
-                }
+                let kind = if mode == SubmissionMode::Queued {
+                    InvocationKind::Queued
+                } else {
+                    InvocationKind::Steering
+                };
+                history
+                    .schedule(edge(
+                        kind,
+                        None,
+                        Some(InvocationStage::Running),
+                        InvocationStage::Settled,
+                        cause,
+                    ))
+                    .unwrap();
                 // Snapshot replay reconstructs scheduling before its final result;
                 // it does not claim that result existed before dispatch.
                 if restoring {
@@ -889,7 +862,7 @@ fn dispatched_results_and_restored_final_results_remain_valid() {
 }
 
 #[test]
-fn immediate_cancellation_preserves_cause_and_rejects_provider_work_in_both_orders() {
+fn a_local_stop_keeps_its_cause_and_initiator_and_rejects_a_mismatched_pair() {
     for (cause, initiator) in [
         (SchedulingCause::SessionClosed, SchedulingInitiator::Caller),
         (
@@ -900,95 +873,6 @@ fn immediate_cancellation_preserves_cause_and_rejects_provider_work_in_both_orde
         let cancellation = InvocationCancellation::new(cause, initiator).unwrap();
         assert_eq!(cancellation.cause(), cause);
         assert_eq!(cancellation.initiator(), initiator);
-        let mut cancelled = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
-        cancelled.record_cancellation(cancellation).unwrap();
-        cancelled.record_cancellation(cancellation).unwrap();
-        for observation in [
-            InvocationObservation::Output,
-            InvocationObservation::PermissionCancellation,
-            InvocationObservation::Finished(ExecutionOutcome::Cancelled),
-        ] {
-            assert!(cancelled.observe(&id("run"), observation).is_err());
-            let mut observed = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
-            observed.observe(&id("run"), observation).unwrap();
-            assert!(observed.record_cancellation(cancellation).is_err());
-            assert_eq!(observed.cancellation(), None);
-            observed.validate_checkpoint().unwrap();
-        }
-        for result in [None, Some(Err(())), Some(Ok(ExecutionOutcome::Cancelled))] {
-            assert!(cancelled.record_provider_result(result).is_err());
-            let mut reported = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
-            reported.record_provider_result(result).unwrap();
-            assert!(reported.record_cancellation(cancellation).is_err());
-            assert_eq!(reported.cancellation(), None);
-            reported.validate_checkpoint().unwrap();
-        }
-        for mode in [
-            SubmissionMode::Queued,
-            SubmissionMode::BoundarySteering,
-            SubmissionMode::Steering,
-        ] {
-            assert!(InvocationHistory::new(id("run"), mode)
-                .record_cancellation(cancellation)
-                .is_err());
-        }
-        let different = InvocationCancellation::new(
-            if cause == SchedulingCause::SessionClosed {
-                SchedulingCause::RunnerStopped
-            } else {
-                SchedulingCause::SessionClosed
-            },
-            if initiator == SchedulingInitiator::Caller {
-                SchedulingInitiator::Automatic
-            } else {
-                SchedulingInitiator::Caller
-            },
-        )
-        .unwrap();
-        assert!(cancelled.record_cancellation(different).is_err());
-        assert_eq!(cancelled.cancellation(), Some(&cancellation));
-        cancelled.record_local_result(Err(())).unwrap();
-        cancelled.validate_checkpoint().unwrap();
-    }
-}
-
-#[test]
-fn immediate_cancellation_and_local_outcome_must_agree_in_both_orders() {
-    let cancellation =
-        InvocationCancellation::new(SchedulingCause::SessionClosed, SchedulingInitiator::Caller)
-            .unwrap();
-    for outcome in [
-        ExecutionOutcome::Completed,
-        ExecutionOutcome::Cancelled,
-        ExecutionOutcome::Refused,
-        ExecutionOutcome::OutputLimit,
-        ExecutionOutcome::RequestLimit,
-    ] {
-        for cancellation_first in [false, true] {
-            let mut history = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
-            if cancellation_first {
-                history.record_cancellation(cancellation).unwrap();
-                assert_eq!(
-                    history.record_local_result(Ok(outcome)).is_ok(),
-                    outcome == ExecutionOutcome::Cancelled
-                );
-                assert_eq!(
-                    history.local_outcome(),
-                    (outcome == ExecutionOutcome::Cancelled).then_some(outcome)
-                );
-            } else {
-                history.record_local_result(Ok(outcome)).unwrap();
-                assert_eq!(
-                    history.record_cancellation(cancellation).is_ok(),
-                    outcome == ExecutionOutcome::Cancelled
-                );
-                assert_eq!(
-                    history.cancellation().is_some(),
-                    outcome == ExecutionOutcome::Cancelled
-                );
-            }
-            history.validate_checkpoint().unwrap();
-        }
     }
     for (cause, initiator) in [
         (
@@ -1133,20 +1017,6 @@ fn failed_dispatch_rejects_output_in_both_orders_but_retains_cleanup_only() {
 
 #[test]
 fn steering_target_history_requires_possible_dispatch_without_claiming_current_activity() {
-    let mut immediate = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
-    immediate.validate_steering_target().unwrap();
-    immediate.record_local_result(Err(())).unwrap();
-    immediate.validate_steering_target().unwrap();
-    immediate
-        .record_cancellation(
-            InvocationCancellation::new(
-                SchedulingCause::SessionClosed,
-                SchedulingInitiator::Caller,
-            )
-            .unwrap(),
-        )
-        .unwrap();
-    assert!(immediate.validate_steering_target().is_err());
     for mode in [
         SubmissionMode::Queued,
         SubmissionMode::BoundarySteering,
@@ -1276,7 +1146,6 @@ fn dispatched_local_cancellation_retains_independent_provider_facts_in_both_orde
                             }
                         }
                         assert_eq!(history.local_outcome(), Some(ExecutionOutcome::Cancelled));
-                        assert!(!history.has_provider_conflict());
                         history.validate_checkpoint().unwrap();
                         // Later local diagnostics retain both the local decision and provider facts.
                         history.record_local_result(Err(())).unwrap();
@@ -1346,16 +1215,11 @@ fn dispatched_local_cancellation_retains_first_stop_without_inventing_provider_r
     )
     .unwrap();
     for mode in [
-        SubmissionMode::Immediate,
         SubmissionMode::Queued,
         SubmissionMode::BoundarySteering,
         SubmissionMode::Steering,
     ] {
-        let mut history = if mode == SubmissionMode::Immediate {
-            InvocationHistory::new(id("run"), mode)
-        } else {
-            scheduled(mode)
-        };
+        let mut history = scheduled(mode);
         history.record_local_cancellation(explicit).unwrap();
         history.record_local_cancellation(explicit).unwrap();
         assert!(history.record_local_cancellation(automatic).is_err());
@@ -1374,16 +1238,13 @@ fn dispatched_local_cancellation_retains_first_stop_without_inventing_provider_r
     }
     let mut pending = InvocationHistory::new(id("run"), SubmissionMode::Queued);
     assert!(pending.record_local_cancellation(automatic).is_err());
-    let mut cancelled = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
-    cancelled.record_cancellation(explicit).unwrap();
-    assert!(cancelled.record_local_cancellation(explicit).is_err());
     for provider in [Ok(ExecutionOutcome::Cancelled), Err(())] {
-        let mut history = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
+        let mut history = scheduled(SubmissionMode::Queued);
         history.record_provider_result(Some(provider)).unwrap();
         assert!(history.record_local_cancellation(automatic).is_err());
         history.validate_checkpoint().unwrap();
     }
-    let mut completed = InvocationHistory::new(id("run"), SubmissionMode::Immediate);
+    let mut completed = scheduled(SubmissionMode::Queued);
     completed
         .record_local_result(Ok(ExecutionOutcome::Completed))
         .unwrap();

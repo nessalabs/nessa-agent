@@ -3,8 +3,6 @@
 /// Delivery intent of a submitted input; changing it creates a different submission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SubmissionMode {
-    /// Execute immediately when the session is available.
-    Immediate,
     /// Wait in the sequential queue.
     Queued,
     /// Run with priority at an invocation boundary.

@@ -21,7 +21,7 @@ pub use error::{
 };
 #[doc(hidden)]
 pub use error_limits::DiagnosticTreeLimits;
-pub use lifetime::{lifetime_disposition, LifetimeDisposition, OwnedCleanupScope, OwnedLifetime};
+pub use lifetime::{OwnedCleanupScope, OwnedLifetime};
 pub(crate) use saved_resumption::validate_saved_resumption;
 pub use saved_resumption::{
     ended_turns, finished_turn_ids, owed_turn_ids, resumed_request, resumed_turn_id, EndedTurns,

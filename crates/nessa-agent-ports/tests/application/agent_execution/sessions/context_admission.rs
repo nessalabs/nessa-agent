@@ -3,6 +3,7 @@ use super::{terminal_prefix, validate};
 use crate::agent_execution::{
     providers::ProviderIdentity,
     sessions::{
+        queued_turn,
         records::continuation::Continuation,
         test_support::{snapshot, text, turn},
         ProviderContext, SessionChange, StorageError,
@@ -20,6 +21,7 @@ fn custom_snapshot_refuses_out_of_range_and_pending_prefix_watermarks() {
     pending.events.clear();
     pending.result = None;
     pending.local_outcome = None;
+    let pending = queued_turn::waiting(pending);
     let mut saved = snapshot(vec![turn("completed", text(), Vec::new()), pending]);
     assert_eq!(terminal_prefix(&saved.invocations), 1);
     for watermark in [2, 3] {
@@ -146,21 +148,7 @@ fn opened_context_cannot_claim_a_preceding_invocation() {
 
 #[test]
 fn a_result_saved_before_final_scheduling_does_not_hide_pending_work() {
-    use crate::agent_execution::sessions::InvocationSchedulingEvent;
-    use nessa_agent_domain::agent_execution::executions::{
-        InvocationKind, InvocationStage, SchedulingCause,
-    };
-    let mut settling = turn("settling", text(), Vec::new());
-    settling.scheduling.push(InvocationSchedulingEvent {
-        kind: InvocationKind::Queued,
-        target: None,
-        before: None,
-        stage: InvocationStage::Running,
-        cause: SchedulingCause::Dispatched,
-        actor: None,
-        steering_failure: None,
-        at_ms: None,
-    });
+    let settling = queued_turn::dispatched(turn("settling", text(), Vec::new()));
     assert!(settling.result.is_some());
     assert_eq!(terminal_prefix(&[settling]), 0);
 }
@@ -192,26 +180,11 @@ fn namespace_round_trip_cannot_reset_the_original_context() {
 
 #[test]
 fn queued_admission_prevents_context_clear_without_provider_observations() {
-    use crate::agent_execution::sessions::InvocationSchedulingEvent;
-    use nessa_agent_domain::agent_execution::executions::{
-        InvocationKind, InvocationStage, SchedulingCause, SubmissionMode,
-    };
     let mut queued = turn("queued", text(), Vec::new());
     queued.events.clear();
     queued.result = None;
     queued.local_outcome = None;
-    queued.submission = SubmissionMode::Queued;
-    queued.scheduling.push(InvocationSchedulingEvent {
-        kind: InvocationKind::Queued,
-        target: None,
-        before: None,
-        stage: InvocationStage::Queued,
-        cause: SchedulingCause::Submitted,
-        actor: Some(queued.actor.clone()),
-        steering_failure: None,
-        at_ms: None,
-    });
-    let saved = snapshot(vec![queued]);
+    let saved = snapshot(vec![queued_turn::waiting(queued)]);
     assert_eq!(validate(&saved), Ok(()));
     let mut continuation = Continuation::restore(Some(saved.clone())).unwrap();
     assert!(matches!(

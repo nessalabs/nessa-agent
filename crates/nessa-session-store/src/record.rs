@@ -760,6 +760,7 @@ mod tests {
         sessions::{ExecutionSession, ExecutionSessionId, SessionId},
         tools::{ToolCallId, ToolCallUpdate, ToolObservation},
     };
+    use nessa_agent_ports::agent_execution::sessions::queued_turn;
     use nessa_agent_ports::agent_execution::{
         agents::AgentError,
         executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate, SubmissionMode},
@@ -839,11 +840,9 @@ mod tests {
     // Retained only for inherited private physical-frame cases. New acceptance
     // constructs this immutable value in the external storage fixture module.
     fn partial_input(bytes: usize) -> SessionChange {
-        let SessionChange::InputAccepted(record) = accepted_input(
-            ExecutionId::new("partial").unwrap(),
-            SubmissionMode::Immediate,
-            vec![],
-        ) else {
+        let SessionChange::InputAccepted(record) =
+            waiting_input(ExecutionId::new("partial").unwrap())
+        else {
             unreachable!("input helper constructs an accepted input")
         };
         SessionChange::InputAccepted(Box::new(InvocationRecord {
@@ -872,6 +871,24 @@ mod tests {
         stream_fact::frame_fact(&fact, binding.base() + 1).unwrap()
     }
 
+    fn waiting_input(execution_id: ExecutionId) -> SessionChange {
+        let SessionChange::InputAccepted(record) =
+            accepted_input(execution_id, SubmissionMode::Queued, vec![])
+        else {
+            unreachable!("input helper constructs an accepted input")
+        };
+        SessionChange::InputAccepted(Box::new(queued_turn::waiting(*record)))
+    }
+
+    fn dispatched_input(execution_id: ExecutionId) -> Vec<SessionChange> {
+        let input = waiting_input(execution_id);
+        let SessionChange::InputAccepted(record) = &input else {
+            unreachable!("input helper constructs an accepted input")
+        };
+        let dispatch = queued_turn::dispatch(record);
+        std::iter::once(input).chain(dispatch).collect()
+    }
+
     fn accepted_input(
         execution_id: ExecutionId,
         submission: SubmissionMode,
@@ -897,7 +914,6 @@ mod tests {
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: Vec::new(),
             scheduling,
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
@@ -1217,12 +1233,12 @@ mod tests {
             .await
             .unwrap();
         let secret = "NESSA_ERASE_PRIVATE_INPUT_275";
-        let input = InvocationRecord {
+        let input = queued_turn::waiting(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
             target_event_offset: None,
-            submission: SubmissionMode::Immediate,
+            submission: SubmissionMode::Queued,
             request: ExecutionRequest {
                 execution_id: ExecutionId::new("private-input").unwrap(),
                 user_message: UserMessage::text_only(PromptText::new(secret).unwrap()),
@@ -1237,13 +1253,12 @@ mod tests {
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: Vec::new(),
             scheduling: Vec::new(),
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
             result: None,
-        };
+        });
         let change = SessionChange::InputAccepted(Box::new(input));
         lease
             .save_changes(
@@ -1654,38 +1669,12 @@ mod tests {
             .await
             .unwrap();
         let execution_id = ExecutionId::new("execution").unwrap();
-        let input = SessionChange::InputAccepted(Box::new(InvocationRecord {
-            decline: None,
-            cancellation_delivery: None,
-            resumed_from: None,
-            target_event_offset: None,
-            submission: SubmissionMode::Immediate,
-            request: ExecutionRequest {
-                execution_id: execution_id.clone(),
-                user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
-                estimated_input_tokens: 1,
-                reserved_output_tokens: 1,
-            },
-            actor: ActionContext::new("user", "phone", "send").unwrap(),
-            initiation: Initiation::owner(),
-            host_facts: None,
-            notes: Vec::new(),
-            handoff: None,
-            acknowledgement: SubmissionAcknowledgement::Pending,
-            events: Vec::new(),
-            scheduling: Vec::new(),
-            cancellation: None,
-            provider_report: None,
-            local_cancellation: None,
-            stop_asked: None,
-            local_outcome: None,
-            result: None,
-        }));
-        observed = records::fold_changes(Some(&observed), std::slice::from_ref(&input)).unwrap();
+        let input = dispatched_input(execution_id.clone());
+        observed = records::fold_changes(Some(&observed), &input).unwrap();
         lease
             .save_changes(
                 lease.load().await.unwrap().binding().clone(),
-                vec![SessionSaveUnit::new(vec![input]).unwrap()],
+                vec![SessionSaveUnit::new(input).unwrap()],
             )
             .await
             .unwrap();
@@ -1761,7 +1750,7 @@ mod tests {
             .await
             .unwrap();
         let execution_id = ExecutionId::new("receipt-input").unwrap();
-        let valid_input = accepted_input(execution_id.clone(), SubmissionMode::Immediate, vec![]);
+        let valid_input = waiting_input(execution_id.clone());
         let pending =
             records::fold_changes(Some(&snapshot), std::slice::from_ref(&valid_input)).unwrap();
         let mut invalid_input = valid_input.clone();
@@ -2151,8 +2140,8 @@ mod tests {
             after: ProviderContext::recorded_after(ExecutionSessionId::new("remote").unwrap(), 0),
         };
         let execution_id = ExecutionId::new("execution").unwrap();
-        let input = accepted_input(execution_id.clone(), SubmissionMode::Immediate, vec![]);
-        let setup = vec![context, input];
+        let mut setup = vec![context];
+        setup.extend(dispatched_input(execution_id.clone()));
         snapshot = records::fold_changes(Some(&snapshot), &setup).unwrap();
         lease
             .save_changes(
@@ -2489,12 +2478,12 @@ mod tests {
             .await
             .unwrap();
         let execution_id = ExecutionId::new("execution").unwrap();
-        let accepted = accepted_input(execution_id.clone(), SubmissionMode::Immediate, vec![]);
-        snapshot = records::fold_changes(Some(&snapshot), std::slice::from_ref(&accepted)).unwrap();
+        let accepted = dispatched_input(execution_id.clone());
+        snapshot = records::fold_changes(Some(&snapshot), &accepted).unwrap();
         lease
             .save_changes(
                 lease.load().await.unwrap().binding().clone(),
-                vec![SessionSaveUnit::new(vec![accepted]).unwrap()],
+                vec![SessionSaveUnit::new(accepted).unwrap()],
             )
             .await
             .unwrap();
@@ -2626,36 +2615,6 @@ mod tests {
                 .query_row("SELECT COUNT(*) FROM event_records", [], |row| row.get(0))
                 .unwrap()
         };
-        let input = |execution_id: ExecutionId| {
-            SessionChange::InputAccepted(Box::new(InvocationRecord {
-                decline: None,
-                cancellation_delivery: None,
-                resumed_from: None,
-                target_event_offset: None,
-                submission: SubmissionMode::Immediate,
-                request: ExecutionRequest {
-                    execution_id,
-                    user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
-                    estimated_input_tokens: 1,
-                    reserved_output_tokens: 1,
-                },
-                actor: ActionContext::new("user", "phone", "send").unwrap(),
-                initiation: Initiation::owner(),
-                host_facts: None,
-                notes: Vec::new(),
-                handoff: None,
-                acknowledgement: SubmissionAcknowledgement::Pending,
-                events: Vec::new(),
-                scheduling: Vec::new(),
-                cancellation: None,
-                provider_report: None,
-                local_cancellation: None,
-                stop_asked: None,
-                local_outcome: None,
-                result: None,
-            }))
-        };
-
         let id = SessionId::new("failed-result").unwrap();
         let lease = storage.open(id.clone()).await.unwrap();
         let (opened, mut failed) = opening(&id);
@@ -2667,12 +2626,16 @@ mod tests {
             .await
             .unwrap();
         let execution_id = ExecutionId::new("failed-execution").unwrap();
-        let accepted = input(execution_id.clone());
-        failed = records::fold_changes(Some(&failed), std::slice::from_ref(&accepted)).unwrap();
+        let mut accepted = vec![SessionChange::ProviderContext {
+            before: ProviderContext::Absent,
+            after: ProviderContext::recorded_after(ExecutionSessionId::new("remote").unwrap(), 0),
+        }];
+        accepted.extend(dispatched_input(execution_id.clone()));
+        failed = records::fold_changes(Some(&failed), &accepted).unwrap();
         lease
             .save_changes(
                 lease.load().await.unwrap().binding().clone(),
-                vec![SessionSaveUnit::new(vec![accepted]).unwrap()],
+                vec![SessionSaveUnit::new(accepted).unwrap()],
             )
             .await
             .unwrap();
@@ -2787,13 +2750,12 @@ mod tests {
             .await
             .unwrap();
         let execution_id = ExecutionId::new("successful-execution").unwrap();
-        let accepted = input(execution_id.clone());
-        successful =
-            records::fold_changes(Some(&successful), std::slice::from_ref(&accepted)).unwrap();
+        let accepted = dispatched_input(execution_id.clone());
+        successful = records::fold_changes(Some(&successful), &accepted).unwrap();
         lease
             .save_changes(
                 lease.load().await.unwrap().binding().clone(),
-                vec![SessionSaveUnit::new(vec![accepted]).unwrap()],
+                vec![SessionSaveUnit::new(accepted).unwrap()],
             )
             .await
             .unwrap();
@@ -3344,37 +3306,11 @@ mod tests {
             .await
             .unwrap();
         let execution_id = ExecutionId::new("accepted").unwrap();
-        let input = SessionChange::InputAccepted(Box::new(InvocationRecord {
-            decline: None,
-            cancellation_delivery: None,
-            resumed_from: None,
-            target_event_offset: None,
-            submission: SubmissionMode::Immediate,
-            request: ExecutionRequest {
-                execution_id: execution_id.clone(),
-                user_message: UserMessage::text_only(PromptText::new("hello").unwrap()),
-                estimated_input_tokens: 1,
-                reserved_output_tokens: 1,
-            },
-            actor: ActionContext::new("user", "phone", "send").unwrap(),
-            initiation: Initiation::owner(),
-            host_facts: None,
-            notes: Vec::new(),
-            handoff: None,
-            acknowledgement: SubmissionAcknowledgement::Pending,
-            events: Vec::new(),
-            scheduling: Vec::new(),
-            cancellation: None,
-            provider_report: None,
-            local_cancellation: None,
-            stop_asked: None,
-            local_outcome: None,
-            result: None,
-        }));
+        let input = dispatched_input(execution_id.clone());
         lease
             .save_changes(
                 lease.load().await.unwrap().binding().clone(),
-                vec![SessionSaveUnit::new(vec![input]).unwrap()],
+                vec![SessionSaveUnit::new(input).unwrap()],
             )
             .await
             .unwrap();
@@ -3472,11 +3408,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("sessions");
         let storage = RecordStorage::new(&root).unwrap();
-        let input = accepted_input(
-            ExecutionId::new("accepted").unwrap(),
-            SubmissionMode::Immediate,
-            vec![],
-        );
+        let input = waiting_input(ExecutionId::new("accepted").unwrap());
         // One save group of `input`, encoded as the writer would and then
         // passed through `edit`, appended after the conversation's opening.
         let save_raw = |id: &'static str, edit: Option<&'static str>| {

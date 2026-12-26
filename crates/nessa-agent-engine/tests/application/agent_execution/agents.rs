@@ -1,4 +1,5 @@
 use nessa_agent_engine::agent_execution::providers::NativeExecutionHandoff;
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 mod approval;
 mod conformance;
 mod effort;
@@ -1117,7 +1118,7 @@ async fn a_before_hook_failure_never_dispatches_or_runs_after_hooks() {
 async fn unfinished_saved_invocations_are_retained_without_automatic_replay() {
     let storage = MemoryStorage::default();
     let provider = TestProvider::new();
-    storage.0.lock().unwrap().snapshot = Some(SessionSnapshot {
+    let mut saved = SessionSnapshot {
         model_change: None,
         current_configuration: None,
         queue_history: Vec::new(),
@@ -1127,7 +1128,7 @@ async fn unfinished_saved_invocations_are_retained_without_automatic_replay() {
             ExecutionSessionId::new("saved-context").unwrap(),
             0,
         ),
-        invocations: vec![InvocationRecord {
+        invocations: vec![queued_turn::dispatched(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
@@ -1136,8 +1137,7 @@ async fn unfinished_saved_invocations_are_retained_without_automatic_replay() {
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
-            cancellation: None,
-            submission: SubmissionMode::Immediate,
+            submission: SubmissionMode::Queued,
             scheduling: Vec::new(),
             request: request("interrupted"),
             actor: actor(),
@@ -1148,7 +1148,7 @@ async fn unfinished_saved_invocations_are_retained_without_automatic_replay() {
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: Vec::new(),
             result: None,
-        }],
+        })],
         lease: None,
         handoffs: Vec::new(),
         plan: None,
@@ -1156,7 +1156,9 @@ async fn unfinished_saved_invocations_are_retained_without_automatic_replay() {
         turn_outcomes: Vec::new(),
         posts: None,
         notes: Vec::new(),
-    });
+    };
+    saved.queue_history = queued_turn::queue_history(&saved.invocations);
+    storage.0.lock().unwrap().snapshot = Some(saved);
     let agent = attached_agent(provider.clone(), storage.manager().await)
         .await
         .unwrap();
@@ -1281,7 +1283,6 @@ async fn restored_unresolved_admission_is_never_redispatched_by_retry() {
                 local_cancellation: None,
                 stop_asked: None,
                 local_outcome: None,
-                cancellation: None,
                 submission: SubmissionMode::Queued,
                 request: request("interrupted"),
                 actor: actor(),

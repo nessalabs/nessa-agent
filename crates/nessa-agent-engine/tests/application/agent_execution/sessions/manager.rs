@@ -12,6 +12,7 @@ use nessa_agent_domain::agent_execution::{
     prompts::{PromptText, UserMessage},
     sessions::ExecutionSessionId,
 };
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_session_store::InMemoryStorage;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::{Barrier, Semaphore};
@@ -331,12 +332,12 @@ impl SessionStorageLease for FaultLease {
 }
 fn invocation(id: &str, complete: bool) -> InvocationRecord {
     let id = ExecutionId::new(id).unwrap();
-    InvocationRecord {
+    queued_turn::dispatched(InvocationRecord {
         decline: None,
         cancellation_delivery: None,
         resumed_from: None,
         target_event_offset: None,
-        submission: SubmissionMode::Immediate,
+        submission: SubmissionMode::Queued,
         request: ExecutionRequest {
             execution_id: id.clone(),
             user_message: UserMessage::text_only(PromptText::new("input").unwrap()),
@@ -362,9 +363,8 @@ fn invocation(id: &str, complete: bool) -> InvocationRecord {
         local_cancellation: None,
         stop_asked: None,
         local_outcome: complete.then_some(ExecutionOutcome::Completed),
-        cancellation: None,
         result: complete.then_some(Ok(ExecutionOutcome::Completed)),
-    }
+    })
 }
 async fn manager(previous_turns: usize) -> (SessionManager, Arc<FaultLease>, ExecutionId) {
     manager_asked(previous_turns, None).await
@@ -402,7 +402,7 @@ async fn manager_showing(
     let snapshot = SessionSnapshot {
         model_change: None,
         current_configuration: None,
-        queue_history: Vec::new(),
+        queue_history: queued_turn::queue_history(&invocations),
         lease: None,
         handoffs: Vec::new(),
         plan: None,
@@ -429,11 +429,13 @@ async fn manager_showing(
         setup.push(SessionChange::PostsOnly);
     }
     for record in &snapshot.invocations {
-        let mut input = record.clone();
+        let mut input = queued_turn::waiting(record.clone());
         input.events.clear();
         input.result = None;
         input.local_outcome = None;
+        let dispatch = queued_turn::dispatch(&input);
         setup.push(SessionChange::InputAccepted(Box::new(input)));
+        setup.extend(dispatch);
         setup.extend(
             record
                 .events
@@ -1143,6 +1145,9 @@ async fn a_refused_reorder_retains_no_mutation_and_never_changes_the_live_queue(
         ],
     )
     .unwrap();
+    let evidence = manager.evidence.lock().await;
+    let queued = evidence.observed().unwrap().queue_history.clone();
+    drop(evidence);
     let applied = AtomicBool::new(false);
     let refused = manager
         .retain_queue_reorder(
@@ -1159,14 +1164,8 @@ async fn a_refused_reorder_retains_no_mutation_and_never_changes_the_live_queue(
     // The live queue is never touched, and the rejected record is not left in
     // observed evidence for a later save to publish.
     assert!(!applied.load(Ordering::SeqCst));
-    assert!(manager
-        .evidence
-        .lock()
-        .await
-        .observed()
-        .unwrap()
-        .queue_history
-        .is_empty());
+    let evidence = manager.evidence.lock().await;
+    assert_eq!(evidence.observed().unwrap().queue_history, queued);
 }
 
 /// A restored history whose tool call names one MCP server and then another
@@ -1202,8 +1201,8 @@ fn a_restored_tool_call_that_changes_its_mcp_identity_is_corrupt() {
                 ExecutionSessionId::new("provider").unwrap(),
                 0,
             ),
+            queue_history: queued_turn::queue_history(std::slice::from_ref(&record)),
             invocations: vec![record],
-            queue_history: Vec::new(),
             lease: None,
             handoffs: Vec::new(),
             plan: None,
@@ -2851,11 +2850,21 @@ impl SessionManager {
         request: ExecutionRequest,
         submitter: Submitter,
     ) -> Result<usize, AgentError> {
+        let admission = InvocationSchedulingEvent {
+            kind: InvocationKind::Queued,
+            target: None,
+            before: None,
+            stage: InvocationStage::Queued,
+            cause: SchedulingCause::Submitted,
+            actor: Some(submitter.context.clone()),
+            steering_failure: None,
+            at_ms: None,
+        };
         self.begin_record(
             request,
             submitter,
-            SubmissionMode::Immediate,
-            Vec::new(),
+            SubmissionMode::Queued,
+            vec![admission],
             NoteIntake::default(),
             None,
         )

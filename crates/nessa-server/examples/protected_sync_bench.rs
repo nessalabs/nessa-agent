@@ -35,6 +35,7 @@ use nessa_protocol::pairing::{
     wire::{encode_request, NativePairingRequest},
     EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
 };
+use nessa_sdk::session_storage::queued_turn;
 use nessa_sdk::session_storage::RecordStorage;
 use nessa_sdk::{
     executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate},
@@ -1153,12 +1154,12 @@ fn turn_record(turn: usize) -> (InvocationRecord, String, String) {
     let id = ExecutionId::new(format!("turn-{turn:06}")).unwrap();
     let user = filler(turn, 80 + (turn * 37) % 320, "Question");
     let assistant = filler(turn, 400 + (turn * 211) % 2000, "Answer");
-    let record = InvocationRecord {
+    let record = queued_turn::dispatched(InvocationRecord {
         decline: None,
         cancellation_delivery: None,
         resumed_from: None,
         target_event_offset: None,
-        submission: SubmissionMode::Immediate,
+        submission: SubmissionMode::Queued,
         request: ExecutionRequest {
             execution_id: id.clone(),
             user_message: UserMessage::text_only(PromptText::new(user.clone()).unwrap()),
@@ -1183,18 +1184,19 @@ fn turn_record(turn: usize) -> (InvocationRecord, String, String) {
         local_cancellation: None,
         stop_asked: None,
         local_outcome: Some(ExecutionOutcome::Completed),
-        cancellation: None,
         result: Some(Ok(ExecutionOutcome::Completed)),
-    };
+    });
     (record, user, assistant)
 }
 /// The decisions that saved `record`, in the order the SDK writes them.
 fn turn_unit(record: &InvocationRecord) -> SessionSaveUnit {
-    let mut input = record.clone();
+    let mut input = queued_turn::waiting(record.clone());
     input.events.clear();
     input.result = None;
     input.local_outcome = None;
+    let dispatch = queued_turn::dispatch(&input);
     let mut changes = vec![SessionChange::InputAccepted(Box::new(input))];
+    changes.extend(dispatch);
     changes.extend(
         record
             .events

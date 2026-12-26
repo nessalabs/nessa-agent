@@ -282,7 +282,10 @@ async fn previous_cleanup_cannot_cancel_a_new_input_rejected_by_its_hook() {
         ));
         let saved = storage.snapshot();
         assert!(
-            saved.invocations[0].cancellation.is_none(),
+            saved.invocations[0]
+                .scheduling
+                .iter()
+                .all(|edge| edge.stage != InvocationStage::Cancelled),
             "historical cleanup did not stop this input"
         );
         assert_eq!(backend.executions.load(Ordering::SeqCst), 0);

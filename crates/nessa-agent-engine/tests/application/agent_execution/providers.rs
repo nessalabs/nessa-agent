@@ -8,6 +8,7 @@ use nessa_agent_engine::agent_execution::providers::HarnessHostIdentity;
 use nessa_agent_engine::agent_execution::providers::OperationCapabilities;
 use nessa_agent_engine::agent_execution::providers::{ProviderOpenFuture, ProviderOpenRequest};
 use nessa_agent_engine::agent_execution::sessions::{SessionChange, SessionSaveUnit};
+use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_session_store::InMemoryStorage;
 
 #[tokio::test]
@@ -187,12 +188,12 @@ pub(super) async fn provider_agent_with_review(
             ExecutionSessionId::new("fixture").unwrap(),
             0,
         ),
-        invocations: vec![InvocationRecord {
+        invocations: vec![queued_turn::dispatched(InvocationRecord {
             decline: None,
             cancellation_delivery: None,
             resumed_from: None,
             target_event_offset: None,
-            submission: SubmissionMode::Immediate,
+            submission: SubmissionMode::Queued,
             request: ExecutionRequest {
                 execution_id: review.execution_id().clone(),
                 user_message: UserMessage::text_only(PromptText::new("reviewed input").unwrap()),
@@ -207,13 +208,12 @@ pub(super) async fn provider_agent_with_review(
             acknowledgement: SubmissionAcknowledgement::Pending,
             events: vec![review],
             scheduling: Vec::new(),
-            cancellation: None,
             provider_report: None,
             local_cancellation: None,
             stop_asked: None,
             local_outcome: None,
             result: None,
-        }],
+        })],
         lease: None,
         handoffs: Vec::new(),
         plan: None,
@@ -222,18 +222,22 @@ pub(super) async fn provider_agent_with_review(
         posts: None,
         notes: Vec::new(),
     };
-    let mut accepted = snapshot.invocations[0].clone();
+    let mut accepted = queued_turn::waiting(snapshot.invocations[0].clone());
     accepted.events.clear();
-    let unit = SessionSaveUnit::new(vec![
+    let dispatch = queued_turn::dispatch(&accepted);
+    let mut changes = vec![
         SessionChange::Opened {
             id: id.clone(),
             provider: snapshot.provider.clone(),
             context: snapshot.provider_context.clone(),
         },
         SessionChange::InputAccepted(Box::new(accepted)),
-        SessionChange::ProviderObservation(snapshot.invocations[0].events[0].clone()),
-    ])
-    .unwrap();
+    ];
+    changes.extend(dispatch);
+    changes.push(SessionChange::ProviderObservation(
+        snapshot.invocations[0].events[0].clone(),
+    ));
+    let unit = SessionSaveUnit::new(changes).unwrap();
     let original = lease.load().await.unwrap().binding().clone();
     lease.save_changes(original, vec![unit]).await.unwrap();
     drop(lease);

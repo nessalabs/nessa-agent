@@ -1,7 +1,7 @@
 use super::*;
 use crate::agent_execution::traces::{
-    ContentCapture, ExporterList, FinishReason, ModelChannel, PermissionFact, ToolFact,
-    ToolProgress, TraceRecorder, TurnIdentity,
+    ContentCapture, FinishReason, ModelChannel, PermissionFact, ToolFact, ToolProgress,
+    TraceRecorder, TurnIdentity,
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -489,7 +489,6 @@ fn the_extra_exporter_sees_the_finished_agent_span() {
         .find(|span| span.operation() == "invoke_agent")
         .unwrap();
     assert_eq!(agent.string("nessa.grant.id"), Some("grant-9"));
-    let _ = ExporterList::new(vec![store.clone()]);
 }
 
 #[test]
@@ -1203,32 +1202,6 @@ fn a_tool_name_longer_than_the_budget_is_not_retained() {
         span.string("gen_ai.tool.name")
             .is_none_or(|name| name.len() < 64)
     }));
-}
-
-#[test]
-fn one_exporter_panic_does_not_skip_the_next() {
-    struct Boom;
-    impl SpanExporter for Boom {
-        fn export(&self, _span: &GenAiSpan) {
-            panic!("exporter failed");
-        }
-    }
-    struct Keep {
-        seen: Mutex<u32>,
-    }
-    impl SpanExporter for Keep {
-        fn export(&self, _span: &GenAiSpan) {
-            *self.seen.lock().unwrap() += 1;
-        }
-    }
-    let keep = Arc::new(Keep {
-        seen: Mutex::new(0),
-    });
-    let list = Arc::new(ExporterList::new(vec![Arc::new(Boom), keep.clone()]));
-    let mut recorder = TraceRecorder::new(list, ContentCapture::off());
-    recorder.begin_turn(at(1), identity(), "");
-    recorder.finish(at(2), FinishReason::Stop);
-    assert!(*keep.seen.lock().unwrap() >= 1);
 }
 
 #[test]

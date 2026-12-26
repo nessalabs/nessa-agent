@@ -1,10 +1,10 @@
 use super::fate::{Applied, Cause, Fate, Fault, Faults, Outcome, Owing, Sent, Stands, Step};
 
 fn sent() -> Sent {
-    match kani::any::<u8>() % 3 {
-        0 => Sent::Immediate,
-        1 => Sent::Queued,
-        _ => Sent::IntoRunningTurn,
+    if kani::any() {
+        Sent::Queued
+    } else {
+        Sent::IntoRunningTurn
     }
 }
 

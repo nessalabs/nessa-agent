@@ -4,6 +4,7 @@
 //! The check opens the loaded one while that file is still there, then moves
 //! the file aside and sends in the other. The draft of that send stays.
 
+use std::error::Error;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,16 +13,20 @@ use async_trait::async_trait;
 use nessa_data::local::rusqlite::{params, Connection};
 use nessa_data::local::Schema;
 use nessa_local_storage::{create_directory, open, OpenMode};
-use nessa_sdk::executions::{ExecutionId, ExecutionOutcome, Initiation, SubmissionMode};
+use nessa_sdk::executions::{
+    ExecutionId, ExecutionOutcome, Initiation, InvocationKind, InvocationStage, QueueMutation,
+    SchedulingCause, SubmissionMode,
+};
 use nessa_sdk::prompts::{PromptText, UserMessage};
 use nessa_sdk::session_storage::RecordStorage;
-use nessa_sdk::sessions::{ProviderContext, SessionId};
+use nessa_sdk::sessions::{ExecutionSessionId, ProviderContext, SessionId};
 use nessa_sdk::{
     executions::ExecutionRequest,
     permissions::ActionContext,
     providers::ProviderIdentity,
     sessions::{
-        InvocationRecord, SessionChange, SessionSaveUnit, SessionStorage, SubmissionAcknowledgement,
+        InvocationRecord, InvocationSchedulingEvent, QueueHistoryRecord, SessionChange,
+        SessionSaveUnit, SessionStorage, SubmissionAcknowledgement,
     },
 };
 
@@ -74,7 +79,10 @@ impl ExportClock for Clock {
 /// Build the source cut, publish its bundle, and return the mac key path.
 ///
 /// `destination` keeps the source file. The caller stages and accepts it.
-pub fn build_stress_restore(destination: &Path, count: u32) -> Result<StressRestore, String> {
+pub fn build_stress_restore(
+    destination: &Path,
+    count: u32,
+) -> Result<StressRestore, Box<dyn Error>> {
     if count == 0 {
         return Ok(StressRestore {
             source: destination.join("source").join("records.sqlite3"),
@@ -83,13 +91,13 @@ pub fn build_stress_restore(destination: &Path, count: u32) -> Result<StressRest
         });
     }
     let source_dir = destination.join("source");
-    create_directory(&source_dir).map_err(|error| error.to_string())?;
+    create_directory(&source_dir)?;
     let source = source_dir.join("records.sqlite3");
     let metadata_dir = destination.join("captured-namespace").join("conversations");
-    create_directory(&metadata_dir).map_err(|error| error.to_string())?;
-    create_directory(&metadata_dir.join("sessions")).map_err(|error| error.to_string())?;
+    create_directory(&metadata_dir)?;
+    create_directory(&metadata_dir.join("sessions"))?;
     let grants_dir = destination.join("captured-namespace").join("access-grants");
-    create_directory(&grants_dir).map_err(|error| error.to_string())?;
+    create_directory(&grants_dir)?;
     let loaded = (0..count).map(|slot| named(1, slot)).collect::<Vec<_>>();
     let missing = (0..count).map(|slot| named(2, slot)).collect::<Vec<_>>();
     write_metadata(
@@ -107,17 +115,14 @@ pub fn build_stress_restore(destination: &Path, count: u32) -> Result<StressRest
     fs::copy(
         metadata_dir.join("sessions").join("records.sqlite3"),
         &source,
-    )
-    .map_err(|error| error.to_string())?;
+    )?;
     let bundle = destination.join("bundle");
-    let inventory =
-        FileDeletionLog::open(destination.join("inventory")).map_err(|error| error.to_string())?;
+    let inventory = FileDeletionLog::open(destination.join("inventory"))?;
     let publisher = DirectoryPublisher::new(&bundle);
     let namespace = destination.join("captured-namespace");
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .build()
-        .map_err(|error| error.to_string())?;
+        .build()?;
     runtime
         .block_on(capture_namespace(
             &namespace,
@@ -129,10 +134,9 @@ pub fn build_stress_restore(destination: &Path, count: u32) -> Result<StressRest
         ))
         .map_err(|error| format!("{error:?}"))?;
     let key_file = destination.join("mac.key");
-    let mut key = open(&key_file, OpenMode::CreateNew).map_err(|error| error.to_string())?;
-    key.write_all(&inventory.key().0)
-        .map_err(|error| error.to_string())?;
-    fs::remove_dir_all(namespace).map_err(|error| error.to_string())?;
+    let mut key = open(&key_file, OpenMode::CreateNew)?;
+    key.write_all(&inventory.key().0)?;
+    fs::remove_dir_all(namespace)?;
     Ok(StressRestore {
         source,
         loaded,
@@ -155,23 +159,20 @@ fn write_metadata(
     grants: &Path,
     loaded: &[StressConversation],
     missing: &[StressConversation],
-) -> Result<(), String> {
+) -> Result<(), Box<dyn Error>> {
     let schema = Schema::new(include_str!(
         "../../../nessa-conversation-stores/src/infrastructure/schema.sql"
-    ))
-    .map_err(|error| error.to_string())?;
-    let connection = nessa_data::local::open(path, &schema).map_err(|error| error.to_string())?;
+    ))?;
+    let connection = nessa_data::local::open(path, &schema)?;
     let grants_schema = Schema::new(include_str!(
         "../../../nessa-conversation-stores/src/infrastructure/store/grants.sql"
-    ))
-    .map_err(|error| error.to_string())?;
-    drop(nessa_data::local::open(grants, &grants_schema).map_err(|error| error.to_string())?);
+    ))?;
+    drop(nessa_data::local::open(grants, &grants_schema)?);
     connection
         .execute(
             "INSERT INTO catalogue_owners(organization_id, owner_kind, owner_id, head) VALUES ('restored', 'person', 'restored', 1)",
             [],
-        )
-        .map_err(|error| error.to_string())?;
+        )?;
     // Both start archived. A live list names every unarchived row, and
     // following a row fetches its deferred history. Listed from the start,
     // that fetch would import them before the window opens the one it loads
@@ -185,15 +186,12 @@ fn write_metadata(
                     creation_revision, change_revision, creation_owner_kind, creation_owner_id
                  ) VALUES (?1, 'restored', 'person', 'restored', 'stress', 'restored', 'restore', 1, ?2, ?3, 'ask', 1, 1, 'person', 'restored')",
                 params![conversation.id, restored_agent().name, restored_model()],
-            )
-            .map_err(|error| error.to_string())?;
-        connection
-            .execute(
-                "INSERT INTO summaries(conversation_id, title, preview, updated_at_ms, archived)
+            )?;
+        connection.execute(
+            "INSERT INTO summaries(conversation_id, title, preview, updated_at_ms, archived)
                  VALUES (?1, ?2, ?3, 1, 1)",
-                params![conversation.id, conversation.title, HISTORY],
-            )
-            .map_err(|error| error.to_string())?;
+            params![conversation.id, conversation.title, HISTORY],
+        )?;
     }
     Ok(())
 }
@@ -202,141 +200,141 @@ fn write_sessions(
     path: &Path,
     loaded: &[StressConversation],
     missing: &[StressConversation],
-) -> Result<(), String> {
-    let directory = path
-        .parent()
-        .ok_or_else(|| "session directory is missing".to_owned())?;
+) -> Result<(), Box<dyn Error>> {
+    let directory = path.parent().ok_or("session directory is missing")?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .build()
-        .map_err(|error| error.to_string())?;
+        .build()?;
     runtime.block_on(async {
-        let storage = RecordStorage::new(directory).map_err(|error| error.to_string())?;
-        storage
-            .initialize()
-            .await
-            .map_err(|error| error.to_string())?;
+        let storage = RecordStorage::new(directory)?;
+        storage.initialize().await?;
         for conversation in loaded {
-            save_loaded(&storage, &conversation.id).await?;
+            save(&storage, &conversation.id, finished_turn()?).await?;
         }
         for conversation in missing {
-            save_opened(&storage, &conversation.id).await?;
+            save(&storage, &conversation.id, Vec::new()).await?;
         }
-        storage
-            .shutdown()
-            .await
-            .map_err(|error| error.to_string())?;
-        Ok::<(), String>(())
+        storage.shutdown().await?;
+        Ok::<(), Box<dyn Error>>(())
     })?;
     // A table the session reader never copies. Its pages make the file
     // larger than an export will inline, so both conversations are deferred,
     // and a fetch copies only the small records above.
-    let database = Connection::open(path).map_err(|error| error.to_string())?;
-    let padding = i64::try_from(SESSION_EXPORT_LIMIT).map_err(|error| error.to_string())? + 4096;
-    database
-        .execute_batch("CREATE TABLE padding (blob BLOB);")
-        .map_err(|error| error.to_string())?;
-    database
-        .execute(
-            "INSERT INTO padding (blob) VALUES (zeroblob(?1))",
-            params![padding],
-        )
-        .map_err(|error| error.to_string())?;
+    let database = Connection::open(path)?;
+    let padding = i64::try_from(SESSION_EXPORT_LIMIT)? + 4096;
+    database.execute_batch("CREATE TABLE padding (blob BLOB);")?;
+    database.execute(
+        "INSERT INTO padding (blob) VALUES (zeroblob(?1))",
+        params![padding],
+    )?;
     Ok(())
 }
 
-async fn save_opened(storage: &RecordStorage, id: &str) -> Result<(), String> {
-    let session = SessionId::new(id).map_err(|error| error.to_string())?;
-    let lease = storage
-        .open(session.clone())
-        .await
-        .map_err(|error| error.to_string())?;
-    let binding = lease
-        .load()
-        .await
-        .map_err(|error| error.to_string())?
-        .binding()
-        .clone();
-    let opened = SessionSaveUnit::new(vec![SessionChange::Opened {
-        id: session,
+async fn save(
+    storage: &RecordStorage,
+    id: &str,
+    turn: Vec<SessionChange>,
+) -> Result<(), Box<dyn Error>> {
+    let id = SessionId::new(id)?;
+    let lease = storage.open(id.clone()).await?;
+    let binding = lease.load().await?.binding().clone();
+    let mut changes = vec![SessionChange::Opened {
+        id,
         provider: ProviderIdentity::new(
             restored_agent().provider_name,
             restored_model(),
             "restored",
-        )
-        .map_err(|error| error.to_string())?,
+        )?,
         context: ProviderContext::Absent,
-    }])
-    .map_err(|error| error.to_string())?;
-    lease
-        .save_changes(binding, vec![opened])
-        .await
-        .map_err(|error| error.to_string())?;
-    drop(lease);
+    }];
+    changes.extend(turn);
+    let unit = SessionSaveUnit::new(changes)?;
+    lease.save_changes(binding, vec![unit]).await?;
     Ok(())
 }
 
-async fn save_loaded(storage: &RecordStorage, id: &str) -> Result<(), String> {
-    save_opened(storage, id).await?;
-    let session = SessionId::new(id).map_err(|error| error.to_string())?;
-    let lease = storage
-        .open(session)
-        .await
-        .map_err(|error| error.to_string())?;
-    let binding = lease
-        .load()
-        .await
-        .map_err(|error| error.to_string())?
-        .binding()
-        .clone();
-    let execution = ExecutionId::new("restored-turn").map_err(|error| error.to_string())?;
-    let record = InvocationRecord {
+fn finished_turn() -> Result<Vec<SessionChange>, Box<dyn Error>> {
+    let id = ExecutionId::new("restored-turn")?;
+    let actor = ActionContext::new("person", "panel", "restored-turn")?;
+    let edge = |before, stage, cause, actor| InvocationSchedulingEvent {
+        kind: InvocationKind::Queued,
+        target: None,
+        before,
+        stage,
+        cause,
+        actor,
+        steering_failure: None,
+        at_ms: None,
+    };
+    let moved = |before, stage, cause| SessionChange::SchedulingTransition {
+        execution_id: id.clone(),
+        event: edge(Some(before), stage, cause, None),
+    };
+    let decided = |mutation, actor| {
+        SessionChange::QueueDecision(QueueHistoryRecord {
+            mutation,
+            actor,
+            scheduling_length: Some(1),
+        })
+    };
+    let input = InvocationRecord {
         decline: None,
         cancellation_delivery: None,
         resumed_from: None,
         target_event_offset: None,
-        submission: SubmissionMode::Immediate,
+        submission: SubmissionMode::Queued,
         request: ExecutionRequest {
-            execution_id: execution.clone(),
-            user_message: UserMessage::text_only(
-                PromptText::new(TURN).map_err(|error| error.to_string())?,
-            ),
+            execution_id: id.clone(),
+            user_message: UserMessage::text_only(PromptText::new(TURN)?),
             estimated_input_tokens: 1,
             reserved_output_tokens: 1,
         },
-        actor: ActionContext::new("person", "panel", "restored-turn")
-            .map_err(|error| error.to_string())?,
+        actor: actor.clone(),
         initiation: Initiation::owner(),
         host_facts: None,
         notes: Vec::new(),
         handoff: None,
         acknowledgement: SubmissionAcknowledgement::Acknowledged,
         events: Vec::new(),
-        scheduling: Vec::new(),
-        cancellation: None,
+        scheduling: vec![edge(
+            None,
+            InvocationStage::Queued,
+            SchedulingCause::Submitted,
+            Some(actor.clone()),
+        )],
         provider_report: None,
         local_cancellation: None,
         stop_asked: None,
-        local_outcome: Some(ExecutionOutcome::Completed),
-        result: Some(Ok(ExecutionOutcome::Completed)),
+        local_outcome: None,
+        result: None,
     };
-    let mut input = record.clone();
-    input.result = None;
-    input.local_outcome = None;
-    let mut changes = vec![SessionChange::InputAccepted(Box::new(input))];
-    changes.push(SessionChange::LocalSettlement {
-        execution_id: execution,
-        before: None,
-        after: Ok(ExecutionOutcome::Completed),
-        local_outcome: Some(ExecutionOutcome::Completed),
-    });
-    let unit = SessionSaveUnit::new(changes).map_err(|error| error.to_string())?;
-    lease
-        .save_changes(binding, vec![unit])
-        .await
-        .map_err(|error| error.to_string())?;
-    drop(lease);
-    Ok(())
+    let (admitted, selected) = (id.clone(), id.clone());
+    let kind = InvocationKind::Queued;
+    Ok(vec![
+        SessionChange::ProviderContext {
+            before: ProviderContext::Absent,
+            after: ProviderContext::recorded_after(ExecutionSessionId::new("restored")?, 0),
+        },
+        SessionChange::InputAccepted(Box::new(input)),
+        decided(QueueMutation::Admitted { id: admitted, kind }, Some(actor)),
+        decided(QueueMutation::Selected { id: selected }, None),
+        moved(
+            InvocationStage::Queued,
+            InvocationStage::Running,
+            SchedulingCause::Dispatched,
+        ),
+        SessionChange::LocalSettlement {
+            execution_id: id.clone(),
+            before: None,
+            after: Ok(ExecutionOutcome::Completed),
+            local_outcome: Some(ExecutionOutcome::Completed),
+        },
+        moved(
+            InvocationStage::Running,
+            InvocationStage::Settled,
+            SchedulingCause::ExecutionSettled,
+        ),
+    ])
 }
 
 fn restored_agent() -> &'static nessa_types::agents::AgentDescriptor {

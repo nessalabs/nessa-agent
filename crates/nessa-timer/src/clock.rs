@@ -286,25 +286,10 @@ impl Interval {
         self.reset_at(later(now(), self.period));
     }
 
-    /// Ticks next at once.
-    pub fn reset_immediately(&mut self) {
-        self.reset_at(now());
-    }
-
-    /// Ticks next `after` from now.
-    pub fn reset_after(&mut self, after: Duration) {
-        self.reset_at(later(now(), after));
-    }
-
     /// Ticks next at `deadline`.
     pub fn reset_at(&mut self, deadline: Instant) {
         self.offset = monotonic_offset();
         self.delay.as_mut().reset(deadline);
-    }
-
-    /// What it does when ticks are missed.
-    pub fn missed_tick_behavior(&self) -> MissedTickBehavior {
-        self.missed
     }
 
     /// Sets what it does when ticks are missed.
