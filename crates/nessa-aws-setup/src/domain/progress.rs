@@ -15,7 +15,7 @@ pub struct Made {
     pub logical_id: String,
     pub kind: String,
     pub state: MadeState,
-    pub left: bool,
+    pub failure: Option<String>,
     pub began_at_ms: u64,
     pub ended_at_ms: Option<u64>,
     pub reason: Option<String>,
@@ -87,20 +87,16 @@ pub fn progress(oldest_first: &[Happened]) -> Progress {
         let Some(next) = state(event, at.map(|at| made[at].state), undoing) else {
             continue;
         };
-        let left = matches!(next, MadeState::Kept | MadeState::NotRemoved);
-        if let Some(failed) = at.filter(|at| made[*at].state == MadeState::Failed) {
-            made[failed].left = left;
-            continue;
-        }
         let ended =
             (!matches!(next, MadeState::Working | MadeState::Undoing)).then_some(event.at_ms);
-        let reason = matches!(next, MadeState::Failed | MadeState::NotRemoved)
+        let failure = (next == MadeState::Failed).then(|| event.reason.clone());
+        let reason = (next == MadeState::NotRemoved)
             .then(|| event.reason.clone())
             .filter(|reason| !reason.is_empty());
         match at {
             Some(at) => {
                 made[at].state = next;
-                made[at].left = left;
+                made[at].failure = made[at].failure.take().or(failure);
                 made[at].ended_at_ms = ended;
                 made[at].reason = reason;
             }
@@ -108,7 +104,7 @@ pub fn progress(oldest_first: &[Happened]) -> Progress {
                 logical_id: event.logical_id.clone(),
                 kind: event.kind.clone(),
                 state: next,
-                left,
+                failure,
                 began_at_ms: event.at_ms,
                 ended_at_ms: ended,
                 reason,
@@ -187,26 +183,24 @@ mod tests {
             event("Role", "DELETE_IN_PROGRESS", 8, ""),
             event("Bucket", "DELETE_SKIPPED", 8, ""),
             event("Key", "DELETE_FAILED", 9, "it is in use"),
-            event("Files", "DELETE_SKIPPED", 9, ""),
+            event("Files", "DELETE_FAILED", 9, "not empty"),
         ])
         .made;
         let of = |id: &str| made.iter().find(|made| made.logical_id == id).unwrap();
-        assert_eq!(of("Database").state, MadeState::Failed);
+        assert_eq!(of("Database").state, MadeState::Undone);
         assert_eq!(
-            of("Database").reason.as_deref(),
+            of("Database").failure.as_deref(),
             Some("no room in this zone")
         );
-        assert_eq!(of("Database").ended_at_ms, Some(5));
+        assert_eq!(of("Database").reason, None);
         assert_eq!(of("Vpc").state, MadeState::Undone);
         assert_eq!(of("Role").state, MadeState::Undoing);
         assert_eq!(of("Bucket").state, MadeState::Kept);
-        assert!(of("Bucket").left);
         assert_eq!(of("Key").state, MadeState::NotRemoved);
-        assert!(of("Key").left);
-        assert!(!of("Database").left);
-        assert_eq!(of("Files").state, MadeState::Failed);
-        assert_eq!(of("Files").reason.as_deref(), Some("the name is taken"));
-        assert!(of("Files").left);
+        assert_eq!(of("Key").failure, None);
+        assert_eq!(of("Files").state, MadeState::NotRemoved);
+        assert_eq!(of("Files").failure.as_deref(), Some("the name is taken"));
+        assert_eq!(of("Files").reason.as_deref(), Some("not empty"));
         assert_eq!(of("Key").reason.as_deref(), Some("it is in use"));
     }
 

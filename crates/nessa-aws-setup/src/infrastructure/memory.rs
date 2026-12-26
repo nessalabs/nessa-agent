@@ -330,10 +330,10 @@ impl Stacks for MemoryCloud {
             logical_id: "GatewayInstance".to_owned(),
             kind: "AWS::EC2::Instance".to_owned(),
             state,
-            left: false,
+            failure: (state == MadeState::Failed).then(|| "no room in this zone".to_owned()),
             began_at_ms: 1,
             ended_at_ms: (state != MadeState::Working).then_some(2),
-            reason: (state == MadeState::Failed).then(|| "no room in this zone".to_owned()),
+            reason: None,
         }];
         Ok(Progress {
             made,

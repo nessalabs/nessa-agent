@@ -429,8 +429,7 @@ export function AwsSetup({
     trouble?.code === AwsSetupErrorCode.AuditUnavailable ||
     trouble?.code === AwsSetupErrorCode.AwsSignedOut
       ? refusalWords(trouble.code)
-      : page === "undone" &&
-          view?.made.some(({ state, reason }) => state === "failed" && reason)
+      : page === "undone" && view?.made.some(({ failure }) => failure)
         ? undefined
         : trouble?.message
   const told = page === "working" || page === "undone"

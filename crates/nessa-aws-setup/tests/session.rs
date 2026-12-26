@@ -1732,14 +1732,11 @@ async fn spec_awsdep_021_a_failed_setup_says_what_failed_and_what_was_kept() {
     session.plan(Some(form())).await;
     approve_and_settle(&session, &cloud, Outcome::Undone).await;
     let says = |made: &[Made]| {
-        let failed: Vec<_> = made
-            .iter()
-            .filter(|made| made.state == MadeState::Failed)
-            .collect();
+        let failed: Vec<_> = made.iter().filter(|made| made.failure.is_some()).collect();
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].kind, "AWS::RDS::DBInstance");
-        assert_eq!(failed[0].reason.as_deref(), Some(fake::NO_ROOM));
-        assert!(made.iter().any(|made| made.left));
+        assert_eq!(failed[0].failure.as_deref(), Some(fake::NO_ROOM));
+        assert!(counted(made, MadeState::Kept) > 0);
         assert!(counted(made, MadeState::Undone) > 0);
         assert_eq!(counted(made, MadeState::Working), 0);
         assert_eq!(counted(made, MadeState::Undoing), 0);

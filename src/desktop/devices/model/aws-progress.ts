@@ -17,7 +17,7 @@ export interface AwsMade {
   readonly logicalId: string
   readonly kind: string
   readonly state: AwsMadeState
-  readonly left: boolean
+  readonly failure?: string
   readonly beganAtMs: number
   readonly endedAtMs?: number
   readonly reason?: string
@@ -147,14 +147,14 @@ export function awsProgress(
       kind: type,
       detail:
         stack && resource ? factsOf(stack, resource) : (kindOf(type).says ?? shortId(id)),
-      state: each?.state ?? "waiting",
+      state: each?.failure === undefined ? (each?.state ?? "waiting") : "failed",
       ...(each === undefined ? {} : { beganAtMs: each.beganAtMs }),
       ...(each?.endedAtMs === undefined ? {} : { endedAtMs: each.endedAtMs }),
     }
   })
   const { undoing } = view
   const stopped = view.trouble !== undefined
-  const failed = view.made.find(({ state }) => state === "failed")
+  const failed = view.made.find(({ failure }) => failure !== undefined)
   const began = view.made.map(({ beganAtMs }) => beganAtMs)
   const ended = view.made.flatMap(({ endedAtMs }) => endedAtMs ?? [])
   const groups = awsGroups.flatMap((group) => {
@@ -170,8 +170,8 @@ export function awsProgress(
     undoing,
     kept: [
       ...new Set(
-        view.made.flatMap(({ state, left, kind }) =>
-          left && state !== "notRemoved" ? [kindOf(kind).name] : [],
+        view.made.flatMap(({ state, kind }) =>
+          state === "kept" ? [kindOf(kind).name] : [],
         ),
       ),
     ],
@@ -187,7 +187,7 @@ export function awsProgress(
       : {
           failed: {
             name: kindOf(failed.kind).name,
-            ...(failed.reason === undefined ? {} : { reason: failed.reason }),
+            ...(failed.failure ? { reason: failed.failure } : {}),
           },
         }),
   }

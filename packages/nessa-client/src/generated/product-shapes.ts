@@ -1581,7 +1581,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AwsGatewaySize:
     '{"type":["string"],"enum":["t3.micro","t3.small","t3.medium","t3.large"]}',
   AwsMade:
-    '{"type":["object"],"additionalProperties":false,"properties":{"logicalId":{"type":["string"]},"kind":{"type":["string"]},"state":{"$ref":"AwsMadeState"},"left":{"type":["boolean"]},"beganAtMs":{"type":["integer"],"minimum":0},"endedAtMs":{"type":["integer"],"minimum":0},"reason":{"type":["string"]}},"required":["logicalId","kind","state","left","beganAtMs"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"logicalId":{"type":["string"]},"kind":{"type":["string"]},"state":{"$ref":"AwsMadeState"},"failure":{"type":["string"]},"beganAtMs":{"type":["integer"],"minimum":0},"endedAtMs":{"type":["integer"],"minimum":0},"reason":{"type":["string"]}},"required":["logicalId","kind","state","beganAtMs"]}',
   AwsMadeState:
     '{"type":["string"],"enum":["working","done","failed","stopped","undoing","undone","kept","notRemoved"]}',
   AwsProfile:

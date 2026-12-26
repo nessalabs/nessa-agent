@@ -64,7 +64,6 @@ const made = (
   logicalId,
   kind: adds.find((each) => each.logicalId === logicalId)?.kind ?? "AWS::S3::Bucket",
   state,
-  left: state === "kept" || state === "notRemoved",
   beganAtMs: 1_000,
   ...more,
 })
@@ -472,7 +471,7 @@ it("spec_awsdep_021_says why a first setup failed and starts over with what was 
       form,
       changes: [...adds],
       made: [
-        made("NetworkVpc", "failed", { reason: "Limit of 5 VPCs reached." }),
+        made("NetworkVpc", "failed", { failure: "Limit of 5 VPCs reached." }),
         made("DataFiles", "kept"),
       ],
       trouble: { code: "aws_stack_stuck", message: "Limit of 5 VPCs reached." },
@@ -510,7 +509,7 @@ it("spec_awsdep_021_tells an update AWS took back as an update, with nothing to 
       offer: "update",
       undoing: true,
       changes: [{ ...adds[0], action: "modify" }],
-      made: [made("NetworkVpc", "failed", { reason: "Not allowed." })],
+      made: [made("NetworkVpc", "failed", { failure: "Not allowed." })],
     }),
   )
   await show(gateway)
@@ -600,6 +599,7 @@ it("spec_awsdep_022_says the cost is over the estimate where AWS lists no price"
   await show(gateway)
   expect(textOf("[data-aws-unpriced]")).toContain("Pick another region.")
   expect(textOf("[data-aws-pill]")).toContain("over $")
+  expect(textOf("[data-aws-total]")).toMatch(/^over \$/)
   expect(confirming()?.textContent).toContain("Over $")
 })
 

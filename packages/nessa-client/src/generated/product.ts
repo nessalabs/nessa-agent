@@ -8309,13 +8309,13 @@ export interface AwsMade {
   kind: string
   /** Where it stands. */
   state: AwsMadeState
-  /** True when AWS took the change back and this stayed in the account. */
-  left: boolean
+  /** Why AWS could not make it, in AWS's words, empty when AWS gave none. Kept while AWS takes the change back; absent for one that did not fail. */
+  failure?: string
   /** When AWS began, in milliseconds since 1970. */
   beganAtMs: number
   /** When AWS ended, absent while it works. */
   endedAtMs?: number
-  /** What AWS said, for one that failed or could not be removed. */
+  /** What AWS said about one it could not take back. */
   reason?: string
 }
 /** Ask AWS for the change set of what is offered. */

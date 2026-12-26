@@ -21325,9 +21325,9 @@
         },
         "kind": { "type": "string", "description": "The CloudFormation resource type." },
         "state": { "$ref": "#/$defs/AwsMadeState", "description": "Where it stands." },
-        "left": {
-          "type": "boolean",
-          "description": "True when AWS took the change back and this stayed in the account."
+        "failure": {
+          "type": "string",
+          "description": "Why AWS could not make it, in AWS's words, empty when AWS gave none. Kept while AWS takes the change back; absent for one that did not fail."
         },
         "beganAtMs": {
           "type": "integer",
@@ -21341,10 +21341,10 @@
         },
         "reason": {
           "type": "string",
-          "description": "What AWS said, for one that failed or could not be removed."
+          "description": "What AWS said about one it could not take back."
         }
       },
-      "required": ["logicalId", "kind", "state", "left", "beganAtMs"],
+      "required": ["logicalId", "kind", "state", "beganAtMs"],
       "description": "One resource of the change AWS is applying."
     },
     "AwsSetupPlanParams": {

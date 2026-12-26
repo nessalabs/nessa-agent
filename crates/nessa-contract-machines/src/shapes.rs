@@ -1925,7 +1925,8 @@ pub struct AwsMade {
     pub logical_id: String,
     pub kind: String,
     pub state: AwsMadeState,
-    pub left: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
     pub began_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at_ms: Option<u64>,

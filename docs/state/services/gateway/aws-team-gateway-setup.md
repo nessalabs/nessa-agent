@@ -180,6 +180,8 @@ screen (`ShownMatchesForm`).
 
 In Follow, the app also reads the stack's events and keeps, for each resource,
 where it stands and since when (`crates/nessa-aws-setup/src/domain/progress.rs`).
+Why one could not be made stays with it while AWS takes it back, apart from why
+it could not be taken back.
 Only events of the change being followed count. They are for the page alone:
 no step of the flow waits for them, and one that cannot be read changes
 nothing. A change the app finds under way was planned by an earlier run, so the

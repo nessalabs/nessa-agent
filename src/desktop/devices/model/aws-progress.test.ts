@@ -25,7 +25,6 @@ const made = (
   logicalId,
   kind: kinds[logicalId] ?? "AWS::Lambda::Function",
   state,
-  left: state === "kept" || state === "notRemoved",
   beganAtMs: 1_000,
   ...more,
 })
@@ -74,7 +73,10 @@ it("spec_awsdep_021_counts a resource AWS reports that the plan did not name", (
 it("spec_awsdep_021_names what failed, in AWS's words, and what AWS kept", () => {
   const progress = read(
     [
-      made("NetworkVpc", "failed", { reason: "Limit of 5 VPCs reached.", left: true }),
+      made("NetworkVpc", "notRemoved", {
+        failure: "Limit of 5 VPCs reached.",
+        reason: "Not empty.",
+      }),
       made("NetworkSubnet", "stopped"),
       made("DataFiles", "kept", { endedAtMs: 9_000 }),
       made("GatewayInstance", "notRemoved", { reason: "It is in use." }),
@@ -85,8 +87,11 @@ it("spec_awsdep_021_names what failed, in AWS's words, and what AWS kept", () =>
     name: "Private network",
     reason: "Limit of 5 VPCs reached.",
   })
-  expect(progress.kept).toEqual(["Private network", "Bucket"])
-  expect(progress.notRemoved).toEqual([{ name: "Server", reason: "It is in use." }])
+  expect(progress.kept).toEqual(["Bucket"])
+  expect(progress.notRemoved).toEqual([
+    { name: "Private network", reason: "Not empty." },
+    { name: "Server", reason: "It is in use." },
+  ])
   expect(progress.endedAtMs).toBe(9_000)
   expect(told(progress)).toEqual({
     gateway: ["undone", "1 still there", 0],

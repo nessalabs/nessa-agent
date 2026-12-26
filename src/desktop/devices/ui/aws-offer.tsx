@@ -22,7 +22,6 @@ import {
   monthly,
   pricesIn,
   pricesRead,
-  roundDollars,
   total,
   type AwsEstimate,
   type AwsUse,
@@ -70,7 +69,7 @@ function Cost({ estimated }: { estimated: AwsEstimate }) {
   return (
     <div className="aws-cost">
       <p className="aws-total">
-        <span data-aws-total>{roundDollars(total(estimated.costs))}</span>
+        <span data-aws-total>{monthly(estimated)}</span>
         <span className="devices-muted">a month</span>
         <button
           type="button"

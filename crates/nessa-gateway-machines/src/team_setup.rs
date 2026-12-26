@@ -350,7 +350,7 @@ fn made(made: Made) -> AwsMade {
             MadeState::Kept => AwsMadeState::Kept,
             MadeState::NotRemoved => AwsMadeState::NotRemoved,
         },
-        left: made.left,
+        failure: made.failure,
         began_at_ms: made.began_at_ms,
         ended_at_ms: made.ended_at_ms,
         reason: made.reason,

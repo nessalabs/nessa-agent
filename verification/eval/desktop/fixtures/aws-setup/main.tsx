@@ -52,7 +52,6 @@ const making = (done: number, working: number): AwsMade[] =>
     logicalId,
     kind,
     state: at < done ? "done" : "working",
-    left: false,
     beganAtMs: began + at * 4_000,
     ...(at < done ? { endedAtMs: began + at * 4_000 + 19_000 } : {}),
   }))
@@ -60,12 +59,11 @@ const making = (done: number, working: number): AwsMade[] =>
 const undoing: AwsMade[] = changes.slice(0, 30).map(({ logicalId, kind }, at) => ({
   logicalId,
   kind,
-  state: at === 29 ? "failed" : kind === "AWS::S3::Bucket" ? "kept" : "undone",
-  left: at !== 29 && kind === "AWS::S3::Bucket",
+  state: kind === "AWS::S3::Bucket" ? "kept" : "undone",
   beganAtMs: began,
   endedAtMs: began + 210_000,
   ...(at === 29
-    ? { reason: "You have reached the limit of 5 VPCs in this Region." }
+    ? { failure: "You have reached the limit of 5 VPCs in this Region." }
     : {}),
 }))
 
