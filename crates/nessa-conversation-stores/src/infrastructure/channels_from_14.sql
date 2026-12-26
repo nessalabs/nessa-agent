@@ -8,4 +8,6 @@ CREATE TABLE channel_step_agents (
 ) STRICT, WITHOUT ROWID;
 ALTER TABLE conversation_reply_styles ADD COLUMN steps TEXT CHECK (steps IS NULL OR (length(steps) > 0 AND length(CAST(steps AS BLOB)) <= 8192));
 ALTER TABLE conversation_reply_styles ADD COLUMN effort TEXT CHECK (effort IS NULL OR length(effort) > 0);
+DROP TABLE IF EXISTS default_coordinators;
+DROP TABLE IF EXISTS default_coordinator_replacements;
 PRAGMA user_version = 15;
