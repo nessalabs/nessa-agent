@@ -116,5 +116,5 @@ it("[NAMEDSECRET-013|test|opens-when-typed] opens once for each time it is typed
   type("use @vault")
   await settled()
   run.tell({ type: "picked", name: "GROQ_API_KEY" })
-  expect(now).toEqual({ draft: "use $GROQ_API_KEY", sent: [] })
+  expect(now).toEqual({ draft: "use $GROQ_API_KEY ", sent: [] })
 })

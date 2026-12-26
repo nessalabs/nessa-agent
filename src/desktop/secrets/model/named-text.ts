@@ -42,3 +42,36 @@ export function withKeysNamed(
   const missing = names.filter((name) => !already.has(name))
   return missing.length === 0 ? named : `${named.trimEnd()}\n\n${told(missing)}`
 }
+
+export function splitAtNames(
+  text: string,
+  names: ReadonlySet<string>,
+): readonly (string | { readonly name: string })[] {
+  const parts: (string | { readonly name: string })[] = []
+  let from = 0
+  for (const match of text.matchAll(written)) {
+    const name = match[1] ?? match[2] ?? ""
+    if (!names.has(name)) continue
+    if (match.index > from) parts.push(text.slice(from, match.index))
+    parts.push({ name })
+    from = match.index + match[0].length
+  }
+  if (from < text.length) parts.push(text.slice(from))
+  return parts
+}
+
+export function withoutTheTellingLine(text: string): {
+  readonly text: string
+  readonly names: ReadonlySet<string>
+} {
+  let rest = text
+  const all = new Set<string>()
+  for (;;) {
+    const at = rest.lastIndexOf("\n\n")
+    const line = rest.slice(at + 2)
+    const names = at < 0 ? [] : namesWrittenIn(line)
+    if (names.length === 0 || told(names) !== line) return { text: rest, names: all }
+    for (const name of names) all.add(name)
+    rest = rest.slice(0, at)
+  }
+}

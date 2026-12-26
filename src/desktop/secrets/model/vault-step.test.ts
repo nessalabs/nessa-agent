@@ -22,6 +22,7 @@ it("[NAMEDSECRET-013|test|opens-when-typed] is the whole word", () => {
   for (const no of ["vault", "me@vault.com", "@vaults", "@vau", "x@vault"])
     expect(saysVault(no), no).toBe(false)
   expect(withVaultNamed(text, "ONE")).toBe("use $ONE here")
+  expect(withVaultNamed("use @vault", "ONE")).toBe("use $ONE ")
   expect(after(open).effect).toEqual({ type: "list", attempt: 0 })
   expect(after(open, { type: "draft", text: `${text} ` }).step.at).toBe("picking")
   expect(after(open, { type: "draft", text: `${text} too` }).step.at).toBe("closed")

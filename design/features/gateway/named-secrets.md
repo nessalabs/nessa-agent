@@ -83,6 +83,8 @@ primitive lives in the window.
   Required scenarios: listed-and-deleted
 - **NAMEDSECRET-013**: Typing `@vault` in the message lists the saved keys above the composer. Picking one puts its `$NAME` where `@vault` stood. A new key can be pasted there, named, and kept as in the step for a found key, and its `$NAME` takes the same place. Nothing is sent by it. Escape, or typing on, leaves `@vault` as text.
   Required scenarios: opens-when-typed, picked, a-new-key, never-sends, enter-picks
+- **NAMEDSECRET-014**: The name of a kept key is drawn as a pill with a key: in the message being written, in the message that was sent, and where the agent writes it. The line that tells the agent how to use the key is not shown. The text itself stays `$NAME` everywhere, and a `$NAME` that is no kept key stays text.
+  Required scenarios: drawn-as-a-pill, known-names-only, the-telling-line-is-not-shown
 - **NAMEDSECRET-012**: A person pastes a key into the window's composer, sets up the vault from there, and the agent uses the key it was only given the name of.
   Required scenarios: a-pasted-key-becomes-a-name
 

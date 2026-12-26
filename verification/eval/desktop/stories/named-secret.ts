@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { filesWith } from "../away-threads.ts"
+import { messageText } from "../pages/composer.ts"
 
 const PIN = "7391"
 const SAVED = `sk-proj-${"M4deUp0nly7Key".repeat(3)}`
@@ -128,9 +129,12 @@ export default story(
     await gone(step, "the list")
     await agent.queueTurn(runWith(NAME))
     await page.keyboard.press("End")
-    await page.keyboard.type(" now")
+    await page.keyboard.type("now")
     await page.keyboard.press("Enter")
     await says(`Look again with $${NAME} now`)
+    const sent = page.locator(".workspace-bubble").filter({ hasText: "Look again" })
+    await sent.locator(`[data-key-pill="${NAME}"]`).waitFor()
+    assert.equal(await sent.textContent(), `Look again with ${NAME} now`)
 
     await page.keyboard.type("Speak with @vault")
     await pick("new").waitFor()
@@ -151,7 +155,7 @@ export default story(
     await gone(step, "the step")
     await focused(composer, "the message")
     await waitFor(
-      () => composer.innerText(),
+      () => messageText(composer),
       (text) => text.includes("Speak with $ELEVENLABS_KEY"),
       abort,
       "the new key's name to be in the message",
