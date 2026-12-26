@@ -43,23 +43,34 @@ export function withKeysNamed(
   return missing.length === 0 ? named : `${named.trimEnd()}\n\n${told(missing)}`
 }
 
-const codeIn = /(```[\s\S]*?(?:```|$)|(`+)[\s\S]*?\2)/
+const fence =
+  /^ {0,3}```[^`\n]*(?:\n[\s\S]*?(?:^ {0,3}```[ \t]*$|$(?![\s\S]))|$(?![\s\S]))/gm
+const codeInLine = /((?<!`)(`+)(?!`).*?(?<!`)\2(?!`))/
+const otherCode = /^(?: {4}|\t)|~~~|`{4}/m
 
 export function withNamesOutOfMaths(text: string, names: ReadonlySet<string>): string {
-  if (names.size === 0 || !text.includes("$")) return text
-  let drawn = ""
-  let rest = text
-  while (rest) {
-    const code = codeIn.exec(rest)
-    const prose = code ? rest.slice(0, code.index) : rest
-    drawn += prose.replace(written, (whole, plain?: string, held?: string) =>
-      names.has(plain ?? held ?? "") ? `\\${whole}` : whole,
+  if (names.size === 0 || !text.includes("$") || otherCode.test(text)) return text
+  let unclear = false
+  const outOfMaths = (prose: string) => {
+    unclear ||= prose.includes("`")
+    return prose.replace(written, (whole, plain, held, at: number) =>
+      names.has(plain ?? held) && prose[at - 1] !== "\\" ? `\\${whole}` : whole,
     )
-    if (!code) break
-    drawn += code[0]
-    rest = rest.slice(code.index + code[0].length)
   }
-  return drawn
+  const line = (one: string) =>
+    one
+      .split(codeInLine)
+      .map((part, at) => (at % 3 === 0 ? outOfMaths(part) : at % 3 === 1 ? part : ""))
+      .join("")
+  const lines = (prose: string) => prose.split("\n").map(line).join("\n")
+  let drawn = ""
+  let from = 0
+  for (const code of text.matchAll(fence)) {
+    drawn += lines(text.slice(from, code.index)) + code[0]
+    from = code.index + code[0].length
+  }
+  drawn += lines(text.slice(from))
+  return unclear ? text : drawn
 }
 
 export function splitAtNames(

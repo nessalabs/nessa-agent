@@ -149,7 +149,7 @@ const secretScreens = [
     await page.locator("[data-secret-step]").waitFor()
     await page.waitForTimeout(300)
   },
-  scope: ".desktop-composer",
+  scope: ".workspace-dock",
   sources: ["src/desktop/secrets/ui/"],
 }))
 

@@ -5,7 +5,11 @@ import { beforeAll, beforeEach, expect, it } from "vitest"
 import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { transcriptFrom } from "../../adapters/gateway/gateway-views"
 import { view } from "../../adapters/gateway/fake-gateway"
-import { sampleSecretsGateway, SecretsProvider } from "../../../secrets"
+import {
+  sampleSecretsGateway,
+  SecretsProvider,
+  withNamesOutOfMaths,
+} from "../../../secrets"
 import { Message } from "./message"
 import { AgentProse } from "./rich-text"
 
@@ -334,4 +338,28 @@ it("[NAMEDSECRET-014|test|names-are-not-maths] draws every kept name in a reply 
     "echo $ONE_KEY then $HOME",
   ])
   act(() => root.unmount())
+})
+
+it("[NAMEDSECRET-014|test|code-stays-as-written] takes names out of maths only outside code", () => {
+  const names = new Set(["KEY"])
+  const out = (text: string) => withNamesOutOfMaths(text, names)
+  expect(out("$KEY, `$KEY` and ``a ` $KEY``")).toBe("\\$KEY, `$KEY` and ``a ` $KEY``")
+  expect(out("$KEY\n```sh\necho $KEY\n```\n${KEY} $5")).toBe(
+    "\\$KEY\n```sh\necho $KEY\n```\n\\${KEY} $5",
+  )
+  for (const same of [
+    "~~~sh\necho $KEY\n~~~",
+    "Run:\n\n    echo $KEY",
+    "- one\n\n\techo $KEY",
+    "````\n```\necho $KEY\n```\n````",
+    "> ```sh\n> echo $KEY\n> ```",
+    "```sh\necho $KEY",
+    "```sh\necho $KEY `",
+    "```",
+    "a stray ` here\n\n`$KEY`",
+    "`over\n$KEY` lines",
+    "\\$KEY",
+    "$OTHER and $5",
+  ])
+    expect(out(same)).toBe(same)
 })
