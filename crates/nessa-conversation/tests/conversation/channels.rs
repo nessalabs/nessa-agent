@@ -3993,14 +3993,14 @@ mod linked_folders {
     use super::*;
     use crate::{
         application::{
-            DirectoryAccess, DirectoryChange, FolderAsk, FolderGrantError, FolderRequest,
-            FolderUser, LinkedFolder, WalkRefusal,
+            DirectoryAccess, DirectoryChange, DirectoryFiles, FolderAsk, FolderGrantError,
+            FolderRequest, FolderUser, LinkedFolder, WalkRefusal, WalkedPath,
         },
         infrastructure::{
             CedarDirectoryPolicyEvaluator, LocalDirectoryFiles, SqliteDirectoryGrants,
         },
     };
-    use std::{future::Future, os::unix::fs::PermissionsExt, time::Duration};
+    use std::{os::unix::fs::PermissionsExt, time::Duration};
 
     struct Now;
 
@@ -4016,6 +4016,24 @@ mod linked_folders {
         project: crate::domain::ChannelId,
         folder: String,
         dir: tempfile::TempDir,
+        gate: Arc<tokio::sync::Mutex<()>>,
+    }
+
+    struct Gated(Arc<tokio::sync::Mutex<()>>);
+
+    impl DirectoryFiles for Gated {
+        fn folder(&self, path: &str) -> Result<String, WalkRefusal> {
+            let _open = self.0.blocking_lock();
+            LocalDirectoryFiles.folder(path)
+        }
+
+        fn place(&self, path: &str) -> Option<String> {
+            LocalDirectoryFiles.place(path)
+        }
+
+        fn walk(&self, root: &str, path: &str) -> Result<Box<dyn WalkedPath>, WalkRefusal> {
+            LocalDirectoryFiles.walk(root, path)
+        }
     }
 
     type Asking = tokio::task::JoinHandle<Result<String, String>>;
@@ -4045,8 +4063,9 @@ mod linked_folders {
                 Arc::new(CedarDirectoryPolicyEvaluator),
             );
             let real = Fixture::new();
-            real.service
-                .bind_directory_access(Arc::new(access), Arc::new(LocalDirectoryFiles));
+            let gate = Arc::default();
+            let files = Arc::new(Gated(Arc::clone(&gate)));
+            real.service.bind_directory_access(Arc::new(access), files);
             let project = real.channel("folders", None).await;
             let chat = new_id();
             real.service
@@ -4063,10 +4082,11 @@ mod linked_folders {
                 project: project.id().clone(),
                 folder: folder.to_str().unwrap().to_owned(),
                 dir,
+                gate,
             }
         }
 
-        fn ask(&self, path: &str) -> impl Future<Output = Result<String, String>> + Send + 'static {
+        fn asks(&self, path: &str) -> Asking {
             let service = self.real.service.clone();
             let by = FolderUser {
                 conversation: self.chat.clone(),
@@ -4075,14 +4095,38 @@ mod linked_folders {
                 call: "call".into(),
             };
             let (path, why) = (path.to_owned(), "to read them".to_owned());
-            async move {
+            tokio::spawn(async move {
                 let ask = FolderRequest::Ask { path, why };
                 service.use_linked_folder(by, ask).await
-            }
+            })
         }
 
-        fn asks(&self, path: &str) -> Asking {
-            tokio::spawn(self.ask(path))
+        fn answers(
+            &self,
+            ask: &FolderAsk,
+            allow: bool,
+        ) -> tokio::task::JoinHandle<Result<(), FolderGrantError>> {
+            let (service, ask) = (self.real.service.clone(), ask.id.clone());
+            tokio::spawn(async move {
+                let who = caller("person", "answer");
+                service
+                    .answer_folder_ask(&who, &ask, allow, change("answer"), false)
+                    .await
+            })
+        }
+
+        async fn notes_reach(&self, count: usize) {
+            let reached = async {
+                while self.notes().len() < count {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            let reached = tokio::time::timeout(Duration::from_secs(30), reached).await;
+            assert!(reached.is_ok(), "{:?}", self.notes());
+        }
+
+        fn last_note(&self) -> Option<String> {
+            self.notes().pop().unwrap().2
         }
 
         fn notes(&self) -> Vec<(String, bool, Option<String>)> {
@@ -4146,27 +4190,64 @@ mod linked_folders {
     #[tokio::test]
     async fn spec_folderlink_003_a_question_stopped_while_the_folder_is_looked_up_is_noted() {
         let at = Project::new().await;
-        for polls in 1..6 {
-            let mut asking = Box::pin(at.ask(&at.folder));
-            for _ in 0..polls {
-                let _ = futures_util::poll!(&mut asking);
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            drop(asking);
-            let is_told = || {
-                let notes = at.notes();
-                let asked = notes.iter().filter(|(_, allowed, _)| *allowed).count();
-                asked * 2 == notes.len()
-            };
-            let soon = async {
-                while !is_told() {
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-            };
-            let told = tokio::time::timeout(Duration::from_secs(5), soon).await;
-            assert!(told.is_ok(), "after {polls} polls: {:?}", at.notes());
+        let held = at.gate.lock().await;
+        let asking = at.asks(&at.folder);
+        at.notes_reach(1).await;
+        asking.abort();
+        assert!(asking.await.unwrap_err().is_cancelled());
+        drop(held);
+        at.notes_reach(2).await;
+        assert_eq!(at.last_note(), Some("the person wasn't asked".into()));
+        at.real.service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn spec_folderlink_003_an_answer_given_as_the_agent_stops_is_how_it_ended() {
+        let at = Project::new().await;
+        let (asking, ask) = at.waits().await;
+        assert_eq!(at.answers(&ask, false).await.unwrap(), Ok(()));
+        asking.abort();
+        let _ = asking.await;
+        assert_eq!(at.notes().len(), 2);
+        assert_eq!(at.last_note(), None);
+
+        let (asking, ask) = at.waits().await;
+        let held = at.gate.lock().await;
+        let yes = at.answers(&ask, true);
+        at.notes_reach(4).await;
+        asking.abort();
+        let _ = asking.await;
+        let why = "taken back while the person's answer was carried out";
+        assert_eq!(at.last_note(), Some(why.into()));
+        drop(held);
+        assert_eq!(yes.await.unwrap(), Ok(()));
+        assert_eq!(at.links(false).await.unwrap().len(), 1);
+        at.real.service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn spec_folderlink_004_a_yes_that_takes_long_still_counts_and_only_once() {
+        let at = Project::new().await;
+        let (asking, ask) = at.waits().await;
+        let held = at.gate.lock().await;
+        let first = at.answers(&ask, true);
+        at.notes_reach(2).await;
+        let second = at.answers(&ask, false);
+        tokio::time::pause();
+        tokio::time::advance(crate::application::FOLDER_ASK_WAIT * 2).await;
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
         }
-        assert!(!at.notes().is_empty());
+        tokio::time::resume();
+        assert!(!asking.is_finished());
+        drop(held);
+        assert_eq!(first.await.unwrap(), Ok(()));
+        assert_eq!(second.await.unwrap(), Err(FolderGrantError::Gone));
+        assert!(asking.await.unwrap().is_ok());
+        assert_eq!(at.notes().len(), 2);
+        assert!(at.asks(&at.folder).await.unwrap().is_ok());
+        let why = "the person wasn't asked: the folder is linked already";
+        assert_eq!(at.last_note(), Some(why.into()));
         at.real.service.shutdown().await.unwrap();
     }
 
@@ -4185,6 +4266,9 @@ mod linked_folders {
             yes().await,
             Err(FolderGrantError::Unusable(WalkRefusal::Missing))
         );
+        let notes = at.notes();
+        assert!(notes[1].2.as_ref().unwrap().contains("leads elsewhere"));
+        assert!(notes.iter().all(|(named, ..)| *named == at.folder));
         assert_eq!(at.links(false).await, Ok(Vec::new()));
         assert!(!asking.is_finished());
         std::fs::remove_file(&at.folder).unwrap();

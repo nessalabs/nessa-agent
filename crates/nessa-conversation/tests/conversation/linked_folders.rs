@@ -461,9 +461,9 @@ async fn spec_folderlink_004_the_person_answers_once_and_silence_is_no() {
         .unwrap_err()
         .starts_with("ask_waiting"));
     assert_eq!(asks.find("1").unwrap().why, "the logo");
-    assert!(asks.answer("1", false));
+    assert!(asks.answer("1", FolderAskEnd::Denied));
     assert_eq!(first.await.unwrap(), Ok(FolderAskEnd::Denied));
-    assert!(!asks.answer("1", true));
+    assert!(!asks.answer("1", FolderAskEnd::Allowed));
 
     let silent = wait(ask("3", "chat", "/design"));
     assert_eq!(silent.await.unwrap(), Ok(FolderAskEnd::NoAnswer));
@@ -474,11 +474,15 @@ async fn spec_folderlink_004_the_person_answers_once_and_silence_is_no() {
 async fn spec_folderlink_004_a_question_does_not_end_while_it_is_being_answered() {
     let asks = Arc::new(FolderAsks::default());
     let most = Duration::from_secs(600);
-    for allow in [Some(true), None] {
+    for answer in [
+        Some(FolderAskEnd::Allowed),
+        Some(FolderAskEnd::LeftProject),
+        None,
+    ] {
         let waiting = {
             let asks = asks.clone();
             tokio::spawn(async move {
-                let asked = asks.open(ask("1", "chat", "/design"))?;
+                let mut asked = asks.open(ask("1", "chat", "/design"))?;
                 Ok::<_, String>(asked.wait(most).await)
             })
         };
@@ -487,14 +491,11 @@ async fn spec_folderlink_004_a_question_does_not_end_while_it_is_being_answered(
         assert_eq!(answering.ask.path, "/design");
         tokio::time::sleep(Duration::from_secs(60)).await;
         assert!(!waiting.is_finished());
-        if let Some(allow) = allow {
-            assert!(asks.answer("1", allow));
+        if let Some(answer) = answer {
+            assert!(asks.answer("1", answer));
         }
         drop(answering);
-        let end = match allow {
-            Some(_) => FolderAskEnd::Allowed,
-            None => FolderAskEnd::NoAnswer,
-        };
+        let end = answer.unwrap_or(FolderAskEnd::NoAnswer);
         assert_eq!(waiting.await.unwrap(), Ok(end));
         assert!(asks.answering("1").await.is_none());
     }

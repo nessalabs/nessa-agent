@@ -232,13 +232,16 @@ pub enum FolderAskEnd {
     Allowed,
     Denied,
     NoAnswer,
+    LeftProject,
+    TakenBack,
+    TakenBackDuringAnswer,
 }
 
 type Turn = Arc<tokio::sync::Mutex<()>>;
 
 struct Waiting {
     ask: FolderAsk,
-    answered: oneshot::Sender<bool>,
+    answered: oneshot::Sender<FolderAskEnd>,
     turn: Turn,
 }
 
@@ -250,15 +253,16 @@ pub struct Answering {
 #[derive(Default)]
 pub struct FolderAsks(Mutex<Vec<Waiting>>);
 
-pub struct Asked<'a> {
-    asks: &'a FolderAsks,
+pub struct Asked {
+    asks: Arc<FolderAsks>,
     id: String,
-    answer: oneshot::Receiver<bool>,
+    answer: oneshot::Receiver<FolderAskEnd>,
     turn: Turn,
+    ended: Option<FolderAskEnd>,
 }
 
-impl Asked<'_> {
-    pub async fn wait(mut self, most: Duration) -> FolderAskEnd {
+impl Asked {
+    pub async fn wait(&mut self, most: Duration) -> FolderAskEnd {
         let answer = match nessa_timer::clock::timeout(most, &mut self.answer).await {
             Ok(answer) => answer.ok(),
             Err(_) => {
@@ -267,15 +271,27 @@ impl Asked<'_> {
                 self.answer.try_recv().ok()
             }
         };
-        match answer {
-            Some(true) => FolderAskEnd::Allowed,
-            Some(false) => FolderAskEnd::Denied,
-            None => FolderAskEnd::NoAnswer,
+        *self.ended.insert(answer.unwrap_or(FolderAskEnd::NoAnswer))
+    }
+
+    pub fn end(&mut self) -> FolderAskEnd {
+        if let Some(ended) = self.ended {
+            return ended;
         }
+        self.asks.forget(&self.id);
+        let ended = self.answer.try_recv().unwrap_or_else(|_| {
+            let is_being_answered = self.turn.try_lock().is_err();
+            if is_being_answered {
+                FolderAskEnd::TakenBackDuringAnswer
+            } else {
+                FolderAskEnd::TakenBack
+            }
+        });
+        *self.ended.insert(ended)
     }
 }
 
-impl Drop for Asked<'_> {
+impl Drop for Asked {
     fn drop(&mut self) {
         self.asks.forget(&self.id);
     }
@@ -313,12 +329,12 @@ impl FolderAsks {
         Some(Answering { ask, _turn })
     }
 
-    pub fn answer(&self, id: &str, allow: bool) -> bool {
+    pub fn answer(&self, id: &str, end: FolderAskEnd) -> bool {
         let mut asks = self.list();
         let Some(at) = asks.iter().position(|one| one.ask.id == id) else {
             return false;
         };
-        asks.swap_remove(at).answered.send(allow).is_ok()
+        asks.swap_remove(at).answered.send(end).is_ok()
     }
 
     pub fn linked(&self, project: &ChannelId, path: &str) {
@@ -327,11 +343,11 @@ impl FolderAsks {
             .iter()
             .position(|one| one.ask.project == *project && inside(path, &one.ask.path).is_some())
         {
-            let _ = asks.swap_remove(at).answered.send(true);
+            let _ = asks.swap_remove(at).answered.send(FolderAskEnd::Allowed);
         }
     }
 
-    pub fn open(&self, ask: FolderAsk) -> Result<Asked<'_>, String> {
+    pub fn open(self: &Arc<Self>, ask: FolderAsk) -> Result<Asked, String> {
         let (answered, answer) = oneshot::channel();
         let mut asks = self.list();
         let is_waiting = |one: &Waiting| one.ask.conversation == ask.conversation;
@@ -349,10 +365,11 @@ impl FolderAsks {
             turn: turn.clone(),
         });
         Ok(Asked {
-            asks: self,
+            asks: self.clone(),
             id,
             answer,
             turn,
+            ended: None,
         })
     }
 }

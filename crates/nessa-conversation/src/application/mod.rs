@@ -542,8 +542,8 @@ pub mod answer_pages;
 mod linked_folders;
 pub(crate) use linked_folders::{carry_out, fit_one_list};
 pub use linked_folders::{
-    inside, is_link_of, link_of, FarFolders, FolderAsk, FolderAskEnd, FolderAsks, FolderRequest,
-    LinkedFolder, FOLDER_ASK_WAIT, LINKED_FOLDER_TOOL, MAX_FOLDER_ANSWER_BYTES,
+    inside, is_link_of, link_of, Asked, FarFolders, FolderAsk, FolderAskEnd, FolderAsks,
+    FolderRequest, LinkedFolder, FOLDER_ASK_WAIT, LINKED_FOLDER_TOOL, MAX_FOLDER_ANSWER_BYTES,
     MAX_FOLDER_REQUEST_BYTES, MAX_FOLDER_WHY_CHARS, NOT_AWAY,
 };
 mod directory_grants;
