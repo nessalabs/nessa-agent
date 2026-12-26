@@ -3,7 +3,7 @@ id: desktop-workspace-team-members
 title: Add people to a team, and remove them
 kind: statechart
 status: implemented
-sourceRevision: "d50940454e47c6333ee0946f18a7b71dbcc8c8fb"
+sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
 parent: desktop-workspace
 summary: A team's page in Settings › Teams adds the people picked in Add people…
   one groups.addMember at a time, each naming the revision the last answer left,

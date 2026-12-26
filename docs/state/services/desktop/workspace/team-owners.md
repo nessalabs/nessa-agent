@@ -3,7 +3,7 @@ id: desktop-workspace-team-owners
 title: Give a project to a team, and manage teams
 kind: statechart
 status: implemented
-sourceRevision: "d50940454e47c6333ee0946f18a7b71dbcc8c8fb"
+sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
 parent: desktop-workspace
 summary: Settings › Teams and Organization, the New project owner question and a project's Access
   read what the gateway answers (groups.list, owners.list, owners.listPeople) and

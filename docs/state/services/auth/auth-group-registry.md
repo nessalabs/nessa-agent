@@ -3,7 +3,7 @@ id: auth-group-registry
 title: Change an organization's groups
 kind: statechart
 status: implemented
-sourceRevision: "d50940454e47c6333ee0946f18a7b71dbcc8c8fb"
+sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
 parent: auth
 summary: Groups nest under one root group per organization. A change is checked
   against the whole registry before it is saved, a group that owns work is never

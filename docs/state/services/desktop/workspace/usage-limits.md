@@ -3,7 +3,7 @@ id: desktop-workspace-usage-limits
 title: See usage and set cost limits
 kind: statechart
 status: implemented
-sourceRevision: "d50940454e47c6333ee0946f18a7b71dbcc8c8fb"
+sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
 parent: desktop-workspace
 summary: Settings › Usage & limits and a team's Cost limit section read
   budgets.list and usage.getSummary and show what they answer. A limit change is
