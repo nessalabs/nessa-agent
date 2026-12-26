@@ -1,3 +1,4 @@
+import { MarkTile } from "../../ui/mark-tile"
 import type { AwsProfile } from "../model/aws-sign-in"
 
 const drawings = {
@@ -48,7 +49,7 @@ export const awsProfileMark = (kind: AwsProfile["kind"]): AwsMark =>
 
 export function AwsTileMark({ mark }: { mark: AwsMark }) {
   return (
-    <span className="aws-tile-mark" data-mark={mark} aria-hidden="true">
+    <MarkTile>
       <svg
         viewBox="0 0 20 20"
         fill="none"
@@ -59,6 +60,6 @@ export function AwsTileMark({ mark }: { mark: AwsMark }) {
       >
         {drawings[mark]}
       </svg>
-    </span>
+    </MarkTile>
   )
 }

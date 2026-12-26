@@ -1,4 +1,6 @@
 import type { ReactNode } from "react"
+import { DesktopIcon } from "../../ui/icons"
+import { ListRow } from "../../ui/list-row"
 import { AwsTileMark, type AwsMark } from "./aws-marks"
 
 export interface AwsRowItem {
@@ -26,35 +28,18 @@ export function AwsRows({
     <ul className="aws-rows" aria-label={label}>
       {items.map(({ id, name, detail, mark, after }) => (
         <li key={id}>
-          <button
-            type="button"
+          <ListRow
+            as="button"
             className="aws-row"
             disabled={disabled}
+            aria-busy={after !== undefined || undefined}
             onClick={() => onPick(id)}
+            leading={<AwsTileMark mark={mark} />}
+            title={name}
+            description={detail}
+            trailing={after ?? <DesktopIcon name="chevronRight" size={16} />}
             {...{ [`data-aws-${kind}`]: id }}
-          >
-            <AwsTileMark mark={mark} />
-            <span className="aws-row-words">
-              <span className="aws-row-name">{name}</span>
-              {detail !== undefined && (
-                <span className="devices-muted aws-row-detail">{detail}</span>
-              )}
-            </span>
-            {after ?? (
-              <svg
-                className="aws-row-go"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="m6 3 5 5-5 5" />
-              </svg>
-            )}
-          </button>
+          />
         </li>
       ))}
     </ul>

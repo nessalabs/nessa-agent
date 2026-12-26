@@ -431,6 +431,30 @@ it("asks again after a sign-in could not be read, until the gateway answers", as
   expect(container.querySelector("[data-aws-lost]")).toBeNull()
 })
 
+it("moves focus with each question of a sign-in, and to the button it opened", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  const add = container.querySelector<HTMLButtonElement>(
+    '[data-aws-action="add-account"]',
+  )
+  add?.focus()
+  await press("add-account")
+  expect(document.activeElement?.getAttribute("data-aws-action")).toBe("sign-in")
+  await press("sign-in")
+  const sheet = () => container.querySelector(".aws-page")
+  state.signIn = { attempt: 1, step: "waiting", url: "https://signin.example.com" }
+  await settle()
+  expect(document.activeElement).toBe(sheet())
+  state.signIn = {
+    attempt: 1,
+    step: "account",
+    accounts: [{ id: "000000000001", name: "Sandbox" }],
+  }
+  await settle()
+  expect(document.activeElement).toBe(sheet())
+  expect(sheet()?.textContent).toContain("Which account?")
+})
+
 it("says when there are more roles than it lists", async () => {
   const { gateway, state } = gatewayAt(undefined)
   state.signIn = {

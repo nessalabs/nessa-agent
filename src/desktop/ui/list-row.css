@@ -34,6 +34,14 @@
   background: var(--desktop-press);
 }
 
+.desktop-list-row:disabled {
+  background: var(--list-row-rest, transparent);
+}
+
+.desktop-list-row:disabled:not([aria-busy]) {
+  opacity: 0.5;
+}
+
 .desktop-list-row[data-selected] {
   background: var(--desktop-selected);
 }

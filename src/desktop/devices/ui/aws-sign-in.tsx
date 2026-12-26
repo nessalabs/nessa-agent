@@ -184,12 +184,14 @@ export function AwsSignInStart({
   region,
   onRegion,
   disabled,
+  takesFocus,
 }: {
   signing: AwsSigningIn
   regions: readonly AwsRegion[]
   region: string | undefined
   onRegion: (region: string) => void
   disabled: boolean
+  takesFocus: boolean
 }) {
   const [company, setCompany] = useState(false)
   const [address, setAddress] = useState("")
@@ -226,6 +228,7 @@ export function AwsSignInStart({
           type="submit"
           variant="inverse"
           size="30"
+          autoFocus={takesFocus}
           disabled={off || (company && address.trim() === "")}
           data-aws-action="sign-in"
         >
@@ -390,7 +393,9 @@ export function awsSignInTitle(view: AwsSignInView): { title: string; says: stri
         says: "Pick one that can create resources.",
       }
     case "finishing":
-      return { title: "Signing in to AWS", says: "AWS said yes." }
+      return { title: "Signing in to AWS", says: "This takes a few seconds." }
+    case "opening":
+      return { title: "Opening AWS", says: "Your browser opens in a moment." }
     default:
       return {
         title: "Finish in your browser",

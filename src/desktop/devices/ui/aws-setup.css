@@ -27,6 +27,7 @@
 
 .aws-rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 0 -10px;
   padding: 0;
@@ -34,70 +35,31 @@
 }
 
 .aws-row {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 10px;
-  border: 0;
-  border-radius: var(--desktop-radius-md);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
+  --list-row-gap: 12px;
 
-.aws-row:hover:not(:disabled) {
-  background: var(--desktop-hover);
+  width: 100%;
+  grid-template-areas: "leading title trailing" "leading description trailing";
+  row-gap: 1px;
+  padding: 9px 10px;
+  border-radius: var(--desktop-radius-md);
+  font: inherit;
 }
 
 .aws-row:focus-visible {
   outline: var(--desktop-focus-outline);
 }
 
-.aws-tile-mark {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  border-radius: 9px;
-  background: color-mix(in oklab, var(--foreground) 7%, transparent);
-}
-
-.aws-tile-mark svg {
-  width: 20px;
-  height: 20px;
-}
-
-.aws-row-words {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.aws-row-name {
-  overflow: hidden;
+.aws-row .desktop-list-row-label {
   font-size: var(--desktop-text-body);
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.aws-row-detail {
-  overflow: hidden;
-  font-size: var(--desktop-text-footnote);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.aws-row-go {
-  width: 14px;
-  height: 14px;
-  flex: none;
+.aws-row :is(.desktop-list-row-description, .desktop-list-row-trailing) {
   color: var(--desktop-muted);
+}
+
+.aws-row .desktop-list-row-description {
+  font-size: var(--desktop-text-footnote);
 }
 
 .aws-start {
@@ -121,7 +83,6 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
   font-size: var(--desktop-text-body);
 }
 

@@ -433,6 +433,7 @@ export function AwsSetup({
             region={here}
             onRegion={setRegion}
             disabled={busy}
+            takesFocus={adding}
           />
         )}
         <div className="devices-actions">
@@ -882,6 +883,8 @@ export function AwsSetup({
       ? refusalWords(trouble.code)
       : trouble?.message
   const shown = setup.state === "known" ? (signing.open ? "sign-in" : page) : setup.state
+  const asks = signing.open && signing.view ? awsSignInTitle(signing.view).title : ""
+  const drawn = `${shown} ${asks}`
   const sheet = useRef<HTMLDivElement>(null)
   const opened = useRef(false)
   useEffect(() => {
@@ -891,7 +894,7 @@ export function AwsSetup({
     }
     const at = document.activeElement
     if (!at || at === document.body) sheet.current?.focus()
-  }, [shown])
+  }, [drawn])
   return (
     <div
       className="devices-page devices-add-page aws-setup"
@@ -900,7 +903,7 @@ export function AwsSetup({
       data-aws-step={view?.step}
     >
       <BackButton onBack={onBack} />
-      <div className="aws-page" key={shown} ref={sheet} tabIndex={-1}>
+      <div className="aws-page" key={drawn} ref={sheet} tabIndex={-1}>
         {body}
       </div>
       <div className="aws-said" role="status">
