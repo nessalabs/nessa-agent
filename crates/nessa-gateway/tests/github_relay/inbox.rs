@@ -1,10 +1,7 @@
-use crate::{
-    env::Stage,
-    github_relay::{
-        application::{catch_up, LiveEventStore, RelaySource, RelayStore},
-        domain::{Binding, Event, Failure, Page},
-        infrastructure::{relay_configuration, SqliteRelayStore},
-    },
+use crate::github_relay::{
+    application::{catch_up, LiveEventStore, RelaySource, RelayStore},
+    domain::{Binding, Event, Failure, Page},
+    infrastructure::{relay_configuration, SqliteRelayStore},
 };
 use std::sync::{
     atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering},
@@ -223,10 +220,10 @@ async fn offline_transport_preserves_cursor_then_recovers_using_injected_source(
 #[test]
 fn stage_table_selects_dev_and_refuses_unconfigured_release_stages() {
     assert_eq!(
-        relay_configuration(Stage::Dev).unwrap().origin,
+        relay_configuration("dev").unwrap().origin,
         "https://nessa-github-webhooks.saurav-panthee.workers.dev"
     );
-    for stage in [Stage::Alpha, Stage::Ci, Stage::Prod] {
+    for stage in ["alpha", "ci", "prod"] {
         assert!(matches!(
             relay_configuration(stage),
             Err(Failure::UnconfiguredStage)

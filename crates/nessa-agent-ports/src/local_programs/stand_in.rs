@@ -1,5 +1,7 @@
+//! In-memory [`LocalPrograms`] stand-in for tests.
+
 use super::{LocalPrograms, ProgramStart};
-use nessa_agent_ports::agent_execution::{
+use crate::agent_execution::{
     agents::AgentError,
     providers::{CloseOutcome, HarnessCleanupFuture, HarnessControl, HarnessProcess},
 };
@@ -7,12 +9,14 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 
 type Output = Arc<dyn Fn(ProgramStart<'_>) -> Vec<u8> + Send + Sync>;
 
+/// Test stand-in that maps executable paths to canned stdout producers.
 #[derive(Clone, Default)]
 pub struct StandInPrograms {
     installed: HashMap<PathBuf, Output>,
 }
 
 impl StandInPrograms {
+    /// Registers a canned output producer for `executable`.
     #[must_use]
     pub fn install(
         mut self,

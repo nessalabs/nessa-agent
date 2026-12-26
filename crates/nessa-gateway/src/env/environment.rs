@@ -4,7 +4,7 @@ use super::hosted_identity::HostedIdentity;
 use super::source::EnvSource;
 use super::stage::Stage;
 use super::stage_port::stage_port;
-use crate::core::served_origin::{LoopbackOrigin, PublicOrigin, ServedOrigin};
+use nessa_browser_sessions::served_origin::{LoopbackOrigin, PublicOrigin, ServedOrigin};
 use std::{path::PathBuf, time::Duration};
 
 /// The longest unix socket path this platform binds: `sun_path` less its

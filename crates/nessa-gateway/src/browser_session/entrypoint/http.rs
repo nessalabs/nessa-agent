@@ -1,4 +1,4 @@
-use crate::core::served_origin::{PageOrigin, ServedOrigin};
+use nessa_browser_sessions::served_origin::{PageOrigin, ServedOrigin};
 use crate::product::ProductRouteState;
 use axum::{
     extract::State,

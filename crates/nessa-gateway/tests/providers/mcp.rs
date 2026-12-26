@@ -3,7 +3,7 @@ use super::super::slots::{SlotError, SlotName};
 use super::super::writes::{ProviderWrite, WriteJob, WriteOutcome, WriteRefusal};
 use super::super::McpConnections;
 use super::*;
-use crate::core::local_programs::ProgramStart;
+use nessa_agent_ports::local_programs::ProgramStart;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_issues::application::{
     IssueStore, ProviderWriteJournal, SourceKind, SourceStore, WriteAct,
@@ -118,7 +118,7 @@ impl World {
     }
 
     async fn run(&self, node: &Path, scopes: &[String], check_only: bool) -> MirrorAudit {
-        let mut process = crate::core::local_programs::tests::supervised()
+        let mut process = crate::core::local_programs_tests::supervised()
             .start(ProgramStart {
                 executable: node,
                 arguments: &[script().into_os_string()],
@@ -172,7 +172,7 @@ impl World {
         cut: Option<Duration>,
         journal: Arc<dyn ProviderWriteJournal>,
     ) -> Option<WriteOutcome> {
-        let mut process = crate::core::local_programs::tests::supervised()
+        let mut process = crate::core::local_programs_tests::supervised()
             .start(ProgramStart {
                 executable: node,
                 arguments: &[script().into_os_string()],
@@ -243,7 +243,7 @@ impl World {
     }
 
     async fn slot(&self, node: &Path, mut job: SlotJob) -> SlotJob {
-        let mut process = crate::core::local_programs::tests::supervised()
+        let mut process = crate::core::local_programs_tests::supervised()
             .start(ProgramStart {
                 executable: node,
                 arguments: &[script().into_os_string()],

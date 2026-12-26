@@ -7,6 +7,7 @@ publish = false
 description = "A browser signed in to the gateway: its session, what renews and ends it, and the one-time codes a browser signs in with"
 
 [dependencies]
+http = "1"
 nessa-auth = { path = "../nessa-auth" }
 nessa-types = { path = "../nessa-types" }
 sha2 = "0.10"

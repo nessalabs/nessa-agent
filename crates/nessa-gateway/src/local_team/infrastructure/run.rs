@@ -26,7 +26,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::watch;
 
-use crate::core::local_programs::{LocalPrograms, ProgramStart};
+use nessa_agent_ports::local_programs::{LocalPrograms, ProgramStart};
 use crate::local_team::{GateEffect, TurnGate};
 use crate::sandbox_runner::{turn_claims, RunningTurnFacts, SandboxConversations};
 
@@ -632,7 +632,7 @@ mod tests {
             agent_homes: directory.path().join("homes"),
             sockets: sockets.clone(),
             token_ttl: Duration::from_secs(60),
-            programs: crate::core::local_programs::tests::supervised(),
+            programs: crate::core::local_programs_tests::supervised(),
         });
         assert!(hosts
             .open("chat-elsewhere", "claude")
@@ -703,7 +703,7 @@ mod tests {
             agent_homes: directory.path().join("homes"),
             sockets: short.path().join("sockets"),
             token_ttl: Duration::from_secs(60),
-            programs: crate::core::local_programs::tests::supervised(),
+            programs: crate::core::local_programs_tests::supervised(),
         });
         let run = hosts.open(CHAT, "claude").await.unwrap().unwrap();
         let admits = Arc::new(AtomicUsize::new(0));

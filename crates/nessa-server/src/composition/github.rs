@@ -69,7 +69,7 @@ pub(super) async fn compose(
         )
         .await,
     );
-    let live = if crate::github_relay::infrastructure::relay_configuration(environment.stage)
+    let live = if crate::github_relay::infrastructure::relay_configuration(environment.stage.as_str())
         .is_ok_and(|relay| relay.client_id == app.client_id && relay.app_slug == app.slug)
     {
         match (

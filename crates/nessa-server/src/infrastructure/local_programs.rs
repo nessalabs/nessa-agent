@@ -1,5 +1,5 @@
-use nessa_gateway::core::local_programs::{LocalPrograms, ProgramStart};
 use nessa_sdk::harness_process::SupervisedHarness;
+use nessa_sdk::local_programs::{LocalPrograms, ProgramStart};
 use nessa_sdk::{agents::AgentError, providers::HarnessProcess};
 
 pub(crate) struct SupervisedPrograms;
@@ -18,7 +18,7 @@ impl LocalPrograms for SupervisedPrograms {
 #[cfg(all(test, unix))]
 mod tests {
     use super::SupervisedPrograms;
-    use nessa_gateway::core::local_programs::contract_tests::{local_programs_contract, REPORTER};
+    use nessa_sdk::local_programs::{local_programs_contract, REPORTER};
     use std::os::unix::fs::PermissionsExt;
 
     #[tokio::test]

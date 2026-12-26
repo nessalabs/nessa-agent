@@ -433,7 +433,7 @@ pub(super) async fn product_state(
             None => workspaces,
         };
         let cloud_aws = (config.hosted_identity().is_none()
-            && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
+            && config.served_origin() == nessa_browser_sessions::served_origin::ServedOrigin::Loopback)
             .then(|| super::cloud_aws::compose(aws_releases, namespace.join("aws-setup-audit")))
             .flatten();
         let cloud_boxes = Arc::new(
@@ -1063,6 +1063,7 @@ pub(super) async fn product_state(
             agents: agents.served(),
         },
     )
+    .with_build_version(crate::env::VERSION)
     .with_windows(admin.clone())
     .with_admin(admin)
     .with_groups(groups, group_admission)
@@ -1438,8 +1439,8 @@ pub(super) async fn product_state(
         )),
     );
     let visitor_origin = match config.served_origin() {
-        crate::core::served_origin::ServedOrigin::Public(origin) => origin.as_str().to_owned(),
-        crate::core::served_origin::ServedOrigin::Loopback => String::new(),
+        nessa_browser_sessions::served_origin::ServedOrigin::Public(origin) => origin.as_str().to_owned(),
+        nessa_browser_sessions::served_origin::ServedOrigin::Loopback => String::new(),
     };
     product = product.with_visitor(Arc::new(nessa_gateway::product::visitor::VisitorRuntime {
         roster: visitor_roster,

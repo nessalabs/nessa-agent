@@ -20,6 +20,7 @@ sessions = ["dep:nessa-session-records", "dep:nessa-session-store"]
 test-support = [
     "nessa-agent-domain/test-support",
     "nessa-agent-engine/test-support",
+    "nessa-agent-ports/test-support",
     "nessa-session-records?/test-support",
     "nessa-session-store?/test-support",
 ]

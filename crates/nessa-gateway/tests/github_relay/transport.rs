@@ -1,12 +1,9 @@
 //! Producer JSON crosses the real HTTP decoder into encrypted catch-up storage.
 use super::{HttpRelaySource, RelayConfiguration};
-use crate::{
-    env::Stage,
-    github_relay::{
-        application::{catch_up, InboxKeySource, RelaySource, RelayStore},
-        domain::{Binding, Failure},
-        infrastructure::SqliteRelayStore,
-    },
+use crate::github_relay::{
+    application::{catch_up, InboxKeySource, RelaySource, RelayStore},
+    domain::{Binding, Failure},
+    infrastructure::SqliteRelayStore,
 };
 use axum::{http::StatusCode, routing::get, Json, Router};
 use nessa_data::local::{rusqlite::Connection, DatabaseKey, Schema};
@@ -69,7 +66,7 @@ async fn server(status: StatusCode, body: Value) -> Server {
                 app_id: 1,
                 client_id: "fixture-client".into(),
             },
-            stage: Stage::Dev,
+            stage: "dev".into(),
         },
         task,
         calls,

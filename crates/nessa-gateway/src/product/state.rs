@@ -74,6 +74,8 @@ pub struct ProductRouteState {
     pub limits: OperationalLimits,
     pub(crate) runs: Runs,
     pub(super) areas: Arc<super::areas::Areas>,
+    pub(crate) follow_openers: nessa_gateway_frame::FollowOpeners,
+    pub build_version: String,
     pub gateway: Resource,
     pub audience: AudienceId,
     pub verifier: Arc<dyn CredentialVerifier>,
@@ -124,7 +126,7 @@ pub struct BrowserRoutes {
     /// On a hosted organization gateway, which identity provider signs
     /// people in, as `GET /.well-known/nessa-identity` publishes it.
     pub hosted_sign_in: Option<Arc<nessa_auth::application::identity_verifier::SignInDescriptor>>,
-    pub served: crate::core::served_origin::ServedOrigin,
+    pub served: nessa_browser_sessions::served_origin::ServedOrigin,
 }
 
 impl BrowserRoutes {
@@ -275,7 +277,7 @@ impl FromRef<ProductRouteState> for ResourceRoute {
     }
 }
 
-impl FromRef<ProductRouteState> for crate::core::served_origin::ServedOrigin {
+impl FromRef<ProductRouteState> for nessa_browser_sessions::served_origin::ServedOrigin {
     fn from_ref(state: &ProductRouteState) -> Self {
         state.browser.served.clone()
     }
@@ -342,6 +344,8 @@ impl ProductRouteState {
             limits,
             runs: Runs::default(),
             areas: Arc::new(super::areas::none_set_up()),
+            follow_openers: nessa_gateway_frame::FollowOpeners::new(),
+            build_version: String::new(),
             admission: Admission::new(limits),
             follow_name: Arc::new(name_of(uuid::Uuid::new_v4())),
             closing: Arc::new(tokio::sync::watch::Sender::new(false)),
@@ -437,6 +441,16 @@ impl ProductRouteState {
         self
     }
 
+    pub fn with_follow_openers(mut self, openers: nessa_gateway_frame::FollowOpeners) -> Self {
+        self.follow_openers = openers;
+        self
+    }
+
+    pub fn with_build_version(mut self, version: impl Into<String>) -> Self {
+        self.build_version = version.into();
+        self
+    }
+
     pub fn methods_not_set_up(&self) -> Vec<&'static str> {
         self.areas.routes().waiting()
     }
@@ -458,7 +472,7 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_served_origin(mut self, served: crate::core::served_origin::ServedOrigin) -> Self {
+    pub fn with_served_origin(mut self, served: nessa_browser_sessions::served_origin::ServedOrigin) -> Self {
         self.browser.served = served;
         self
     }

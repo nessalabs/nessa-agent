@@ -1,8 +1,11 @@
+//! Contract tests that every [`LocalPrograms`] implementation must satisfy.
+
 use super::{LocalPrograms, ProgramStart};
-use nessa_agent_ports::agent_execution::agents::AgentError;
+use crate::agent_execution::agents::AgentError;
 use std::{path::Path, time::Duration};
 use tokio::io::AsyncReadExt;
 
+/// Shell script fixture that reports its working directory, arguments, and environment.
 pub const REPORTER: &str = r#"#!/bin/sh
 echo "at $(/bin/pwd)"
 for each in "$@"; do echo "argument $each"; done
@@ -11,6 +14,7 @@ for each in "$@"; do echo "argument $each"; done
 
 const GRACE: Duration = Duration::from_secs(5);
 
+/// Runs the [`LocalPrograms`] contract assertions against `programs`.
 pub async fn local_programs_contract(
     programs: &dyn LocalPrograms,
     reporter: &Path,

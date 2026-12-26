@@ -1,4 +1,4 @@
-use crate::core::served_origin::ServedOrigin;
+use nessa_browser_sessions::served_origin::ServedOrigin;
 use crate::web_app::application::{Encoding, Page, WebApp};
 use axum::{
     extract::{Path, RawQuery, State},

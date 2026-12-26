@@ -270,7 +270,7 @@ impl World {
         let address = listener.local_addr().unwrap();
         let routes = router(
             hub.clone(),
-            crate::core::served_origin::ServedOrigin::Loopback,
+            nessa_browser_sessions::served_origin::ServedOrigin::Loopback,
         );
         tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
         Self {

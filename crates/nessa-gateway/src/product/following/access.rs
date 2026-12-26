@@ -45,6 +45,27 @@ impl Access for SessionAccess {
     }
 }
 
+pub(super) struct AreaFollowAccess {
+    pub state: ProductRouteState,
+    pub asker: Asker,
+    pub method: &'static str,
+    pub check: Option<std::sync::Arc<dyn nessa_gateway_frame::FollowCheck>>,
+}
+
+#[async_trait]
+impl Access for AreaFollowAccess {
+    type Caller = AuthenticatedSession;
+
+    async fn admit(&self) -> Result<AuthenticatedSession, NotRead> {
+        let _turn = request_turn(&self.state).await?;
+        let session = self.asker.admit(&self.state, self.method).await?;
+        if let Some(check) = &self.check {
+            check.check(&session).await?;
+        }
+        Ok(session)
+    }
+}
+
 pub(super) async fn request_turn(
     state: &ProductRouteState,
 ) -> Result<SemaphorePermit<'_>, NotRead> {

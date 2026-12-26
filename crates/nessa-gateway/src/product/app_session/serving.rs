@@ -73,6 +73,7 @@ fn ready(
 ) -> ConnectionReady {
     ready_frame(
         state.gateway_id().as_str(),
+        &state.build_version,
         session.app_identity(),
         Vec::new(),
         methods,
@@ -117,7 +118,13 @@ pub(in crate::product) async fn serve<S>(
     };
     let (sink, incoming) = socket.split();
     let sequence = Arc::new(EventSequence::default());
-    let follows = ConnectionFollows::new(app.state.follow_name.clone(), sequence.clone(), None);
+    let connection_id = app.state.connection_work.next();
+    let follows = ConnectionFollows::new(
+        connection_id,
+        app.state.follow_name.clone(),
+        sequence.clone(),
+        None,
+    );
     let writer = AppWriter::start(sink, write_timeout, sequence, follows.deliveries());
     app.serve(incoming, follows, writer).await;
 }

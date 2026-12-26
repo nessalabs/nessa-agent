@@ -457,7 +457,7 @@ impl CompositionRoot {
         )
         .map_err(|error| RunError::Runtime(error.into()))?;
         let served = product.browser.served.clone();
-        let loopback_window = served == crate::core::served_origin::ServedOrigin::Loopback;
+        let loopback_window = served == nessa_browser_sessions::served_origin::ServedOrigin::Loopback;
         if loopback_window {
             let endpoint =
                 GatewayEndpoint::new(format!("ws://{bound_address}"), endpoint_identity.clone())

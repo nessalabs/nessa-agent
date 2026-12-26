@@ -1,7 +1,7 @@
 use super::agents as agents_handler;
 use crate::attachments::http as attachments_handler;
 use crate::browser_session::entrypoint as browser;
-use crate::core::served_origin::BearerOrigin;
+use nessa_browser_sessions::served_origin::BearerOrigin;
 use crate::health::entrypoint::handler as health_handler;
 use crate::mcp_servers::entrypoint::consent;
 use crate::mcp_servers::entrypoint::github_app;

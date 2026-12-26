@@ -48,7 +48,7 @@ pub enum EnvironmentError {
     },
     InvalidPublicOrigin {
         value: String,
-        reason: crate::core::served_origin::PublicOriginError,
+        reason: nessa_browser_sessions::served_origin::PublicOriginError,
     },
 }
 

@@ -1,5 +1,5 @@
 use super::{Evidence, Host, Unavailable};
-use crate::core::local_programs::{LocalPrograms, ProgramStart};
+use nessa_agent_ports::local_programs::{LocalPrograms, ProgramStart};
 use nessa_agent_ports::agent_execution::providers::HarnessProcess;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use std::{path::PathBuf, sync::Arc};

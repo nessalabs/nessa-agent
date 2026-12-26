@@ -1,5 +1,5 @@
 use super::Page;
-use crate::core::served_origin::ServedOrigin;
+use nessa_browser_sessions::served_origin::ServedOrigin;
 use nessa_auth::application::ports::PortFuture;
 use std::collections::{HashMap, HashSet};
 

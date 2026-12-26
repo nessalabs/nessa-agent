@@ -9,7 +9,7 @@ pub mod writes;
 
 use self::infrastructure::Local;
 use crate::conversation::domain::ChannelId;
-use crate::core::local_programs::LocalPrograms;
+use nessa_agent_ports::local_programs::LocalPrograms;
 use jsonschema::{Registry, Resource, Validator};
 use nessa_agent_ports::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_auth::application::{ports::Clock, session::AuthenticatedSession};

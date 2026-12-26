@@ -159,7 +159,7 @@ fn product_shape(name: &str) -> Option<Validator> {
     let product: Value =
         serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).ok()?;
     let selected = json!({"$defs": product["$defs"], "$ref": format!("#/$defs/{name}")});
-    crate::cli::application::compile(&selected).ok()
+    nessa_product_codecs::schema::compile(&selected).ok()
 }
 
 #[cfg(test)]
