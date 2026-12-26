@@ -40,7 +40,10 @@ model:
     FinishSetup: Setup records completion once the panel said it is on screen, and
       sends Nessa's state.
     ReplaySetup: Settings opens setup again, and Nessa sends its state.
-    StartPanel: Nessa launches the panel app because it could not connect to one.
+    LaunchPanel: Nessa launches the panel app because it could not connect to one
+      and the one it launched before is not running.
+    PanelStarts: A launched panel is up and answers as the running one, or ends
+      because another already does.
     PanelLaunchedAlone: The panel app is opened on its own (login, Finder) after setup is done.
     Connect: Nessa connects, names the panel build on disk, and sends its state as
       it is now.
@@ -58,10 +61,10 @@ model:
     PanelReconnects: The panel finds the gateway stopped.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-19T03:19:50.269Z
+  date: 2026-12-26T17:02:30.918Z
   config: tla/services/host/startup/MenuBarPanelApp.cfg
-  modelDigest: ed68745bd0dade2580072b491e396431da771241f2860705dfaf08dafc48781f
-  states: 1733
+  modelDigest: 9d6be3b4ca5985a60968fc0bf5c9116154ed460ee334f689689c92de88042734
+  states: 1853
   held:
     - TypeOK
     - OnePanel
@@ -111,8 +114,13 @@ replaced on disk under both of them. A development Nessa also names its gateway 
 it is leaving and exits when it is not the build on disk, so Nessa can start
 the new one, and otherwise refuses to link: that is an old Nessa still running
 after the app was replaced, which links again once it restarts. When Nessa starts the panel it keeps trying for a few
-seconds and launches the panel on disk every fourth try, so a launch that
-reached the leaving panel before it exited is tried again. While it runs,
+seconds. On every fourth try it launches the panel on disk, unless the panel it
+launched before is still running, so a launch that ended because the leaving
+panel had not exited yet is tried again, and a panel that is slow to start is
+waited for. A second launch would not be harmless there: a panel turns away
+another only once it is up, so panels that start together all stay. A panel
+that needs longer than those few seconds is linked by the look for the link
+file described next. While it runs,
 Nessa also looks for the link file every two seconds without launching
 anything, so a panel that restarted, crashed or was opened at login links up
 without Nessa being reopened. Quitting Nessa Panel is therefore not undone by
@@ -219,7 +227,7 @@ answers.
 ## Bounded rule model
 
 The model follows one Nessa launched at most twice, up to two panel processes
-(to show the single instance holds), two bundle versions (installed by Nessa
+(to show the single instance holds), a launch and the moment that panel is up as two steps, two bundle versions (installed by Nessa
 or replaced under a running Nessa), one replay of setup,
 one gateway stop, one dropped link while an install is in flight, and the
 states sent on the connection. It checks:
@@ -238,10 +246,14 @@ Each rule has a negative control in
 `scripts/state-docs/probes/menu-bar-panel-app.mjs` that turns off the mechanism
 that holds it and must break it: single instance, a stale panel leaving,
 ordered states, clearing on close, the state on connect, the panel never
-starting the gateway, the panel waiting for setup, the panel numbering gateway
+starting the gateway, one launch at a time, the panel waiting for setup, the panel numbering gateway
 startup itself, the grace period after close, waiting for the panel to show,
 and the version check. The model checks the design only: window levels, activation policy,
-LaunchServices and code signing are outside it.
+LaunchServices and code signing are outside it. So is a panel
+that something else starts while one is starting: Nessa quits and opens again and
+does not know the earlier launch, or the panel is opened at login or from Finder.
+Two panels can still stay then. A launched panel that hangs without ending is not
+replaced: it has to be quit first.
 
 Quitting Nessa Panel quits only the panel, and quitting Nessa leaves the panel
 running. "Stop active agents when quitting" applies when Nessa quits, because

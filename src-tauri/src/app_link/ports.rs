@@ -15,9 +15,13 @@ pub struct LinkStream {
     pub writer: Box<dyn AsyncWrite + Unpin + Send>,
 }
 
+pub trait LaunchedApp: Send + Sync {
+    fn running(&self) -> bool;
+}
+
 pub trait AppLauncher: Send + Sync {
     fn executable(&self, to: Role) -> Option<PathBuf>;
-    fn launch(&self, to: Role) -> io::Result<()>;
+    fn launch(&self, to: Role) -> io::Result<Box<dyn LaunchedApp>>;
 }
 
 pub trait LinkFiles: Send + Sync {

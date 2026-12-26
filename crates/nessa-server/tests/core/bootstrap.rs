@@ -53,3 +53,53 @@ fn a_command_this_binary_can_run_is_not_a_failure() {
         Ok(Command::Help)
     ));
 }
+
+fn runtime_doing(work: impl FnOnce() + Send + 'static) -> Runtime {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .build()
+        .expect("runtime");
+    let (started, starts) = std::sync::mpsc::channel();
+    runtime.spawn_blocking(move || {
+        started.send(()).expect("the test waits for the start");
+        work();
+    });
+    starts.recv().expect("the blocking work starts");
+    runtime
+}
+
+#[test]
+fn an_unanswered_blocking_call_does_not_keep_the_process_alive() {
+    let (_unanswered, answer) = std::sync::mpsc::channel::<()>();
+    let (returned, returns) = std::sync::mpsc::channel();
+    let runtime = runtime_doing(move || {
+        let _ = answer.recv();
+    });
+    std::thread::spawn(move || {
+        let wait = Duration::from_millis(100);
+        returned.send(run_to_end(
+            runtime,
+            async { Ok(()) },
+            &Launch::Standalone,
+            wait,
+        ))
+    });
+
+    let status = returns
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the runtime is let go while the call is still unanswered");
+
+    assert_eq!(status, std::process::ExitCode::SUCCESS);
+}
+
+#[test]
+fn blocking_work_that_ends_in_time_is_waited_for() {
+    let (done, finished) = std::sync::mpsc::channel();
+    let runtime = runtime_doing(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        done.send(()).expect("the test waits for the work");
+    });
+
+    assert!(finished_within(runtime, Duration::from_secs(10)));
+    assert_eq!(finished.try_recv(), Ok(()));
+}

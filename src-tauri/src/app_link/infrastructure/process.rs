@@ -3,8 +3,10 @@
 use std::io;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
-use crate::app_link::{other_executables, AppLauncher, Role, LAUNCHED_BY_NESSA};
+use crate::app_link::{other_executables, AppLauncher, LaunchedApp, Role, LAUNCHED_BY_NESSA};
 
 pub struct SpawnedApp {
     own: Option<PathBuf>,
@@ -13,6 +15,16 @@ pub struct SpawnedApp {
 impl SpawnedApp {
     pub fn new(own: Option<PathBuf>) -> Self {
         Self { own }
+    }
+}
+
+struct SpawnedProcess {
+    ended: Arc<AtomicBool>,
+}
+
+impl LaunchedApp for SpawnedProcess {
+    fn running(&self) -> bool {
+        !self.ended.load(Ordering::SeqCst)
     }
 }
 
@@ -26,7 +38,7 @@ impl AppLauncher for SpawnedApp {
             .cloned()
     }
 
-    fn launch(&self, to: Role) -> io::Result<()> {
+    fn launch(&self, to: Role) -> io::Result<Box<dyn LaunchedApp>> {
         let executable = self
             .executable(to)
             .filter(|candidate| candidate.is_file())
@@ -45,9 +57,48 @@ impl AppLauncher for SpawnedApp {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
+        let ended = Arc::new(AtomicBool::new(false));
+        let reaped = ended.clone();
         std::thread::spawn(move || {
             let _ = child.wait();
+            reaped.store(true, Ordering::SeqCst);
         });
-        Ok(())
+        Ok(Box::new(SpawnedProcess { ended }))
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_launched_app_is_running_until_its_process_ends() {
+        let root = tempfile::tempdir().unwrap();
+        let own = root.path().join("nessa-app");
+        let launcher = SpawnedApp::new(Some(own));
+        let panel = launcher.executable(Role::Panel).unwrap();
+        std::fs::create_dir_all(panel.parent().unwrap()).unwrap();
+        let script = "#!/bin/sh\nwhile [ ! -e \"$0.end\" ]; do sleep 0.05; done\n";
+        std::fs::write(&panel, script).unwrap();
+        std::fs::set_permissions(&panel, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let launched = launcher.launch(Role::Panel).unwrap();
+
+        nessa_timer::clock::sleep(Duration::from_millis(200)).await;
+        assert!(launched.running());
+
+        let mut end = panel.into_os_string();
+        end.push(".end");
+        std::fs::write(end, b"").unwrap();
+        nessa_timer::clock::timeout(Duration::from_secs(10), async {
+            while launched.running() {
+                nessa_timer::clock::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the ended process is noticed");
     }
 }

@@ -213,6 +213,7 @@ futures-lite = "2"
 # a hand-rolled decoder beside a cryptographic check is not worth the risk.
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 minisign-verify = "0.2"
 base64 = "0.22"
