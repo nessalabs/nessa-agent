@@ -201,7 +201,7 @@ import {
   type WidgetPlugin,
 } from "./widgets"
 import { unreadSubagentSource, type SubagentSource } from "./subagents"
-import { githubFeedGateway, type GithubFeedGateway } from "./github-issues"
+import type { ConnectedFeed } from "./github-issues"
 import type { IssuesSource, IssuesTimers } from "./issues/application/ports"
 import { issueGateway, type IssueClient } from "./issues/adapters/gateway/issue-gateway"
 import type { SampleParts, SampleTimers, SampleWorkspace } from "./sample-workspace"
@@ -323,7 +323,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
   readonly secrets: SecretsGateway
-  readonly githubFeed: GithubFeedGateway | undefined
+  readonly githubFeed: ConnectedFeed | undefined
   /**
    * The saved voice key: Settings manages it, and Talk asks for it before a
    * call that would be refused without one. Absent without a gateway.
@@ -908,9 +908,7 @@ export function createDesktopDependencies(
     orgLink,
     reached,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
-    githubFeed: source
-      ? githubFeedGateway({ connected: () => source.connected() })
-      : undefined,
+    githubFeed: source ? () => source.connected() : undefined,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
     secrets: source ? secretsGateway(() => source.connected()) : sampleSecretsGateway(),
     voiceKey: source

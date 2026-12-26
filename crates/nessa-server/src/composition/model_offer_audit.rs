@@ -21,6 +21,7 @@ pub(super) struct PayingKey {
     pub(super) group: String,
 }
 
+#[cfg(unix)]
 impl Requester {
     pub(super) fn of(brief: &crate::conversation::application::AgentBrief) -> Self {
         Self {
@@ -31,6 +32,7 @@ impl Requester {
     }
 }
 
+#[cfg(unix)]
 pub(super) fn not_offered(snapshot: &CatalogSnapshot, agent: AgentId, model: &str) -> bool {
     let provider = super::agent::catalog_provider(agent, snapshot);
     !snapshot.offered(provider, model)

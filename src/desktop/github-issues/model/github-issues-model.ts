@@ -380,16 +380,6 @@ export function sameLogin(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase()
 }
 
-export function safeHttpsUrl(url: string | undefined): string | null {
-  if (!url) return null
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === "https:" ? parsed.toString() : null
-  } catch {
-    return null
-  }
-}
-
 export function bucketOf(
   pull: GithubPullItem,
   viewerLogin: string,

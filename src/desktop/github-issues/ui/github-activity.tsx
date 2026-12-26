@@ -19,14 +19,11 @@ import {
   UserCheck,
 } from "lucide-react"
 import type { GithubFeedComment } from "@nessa/client/internal"
-import {
-  formatAge,
-  initialsOf,
-  safeHttpsUrl,
-  type FeedItem,
-} from "../model/github-issues-model"
+import { formatAge, initialsOf, type FeedItem } from "../model/github-issues-model"
+import { safeHttpsUrl } from "../model/safe-https-url"
 import { splitGithubMarkdown } from "../model/github-markdown"
-import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
+import { useGithubOpenUrl } from "./github-issues-context"
+import { useGithubFeedGateway } from "./use-github-feed-gateway"
 
 function extractPlainText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node)

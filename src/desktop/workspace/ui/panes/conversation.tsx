@@ -137,6 +137,7 @@ export const PaneHome = memo(function PaneHome({
   const secrets = useSecretStep({
     sessionId,
     draft,
+    attached: [...images.images, ...quotes.quotes],
     onSend: sendHeld
       ? undefined
       : (going) =>
@@ -291,6 +292,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const secrets = useSecretStep({
     sessionId,
     draft,
+    attached: [...images.images, ...quotes.quotes],
     onSend: sendHeld
       ? undefined
       : (going) =>
