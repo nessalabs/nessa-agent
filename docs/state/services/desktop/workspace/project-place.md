@@ -3,7 +3,7 @@ id: desktop-workspace-project-place
 title: Switch where a project runs without moving running work
 kind: statechart
 status: implemented
-sourceRevision: "3e90a194003b8e4c18123ac0ae73cdcf740ca58b"
+sourceRevision: "0ff83396c4944059637a5e480693fbc69dc21ecb"
 parent: desktop-workspace
 summary: A project's root channel owns where its new sessions start. Picking the
   cloud finds or makes the person's box, makes the project's twin channel on it
@@ -119,11 +119,20 @@ gateway talks to the other.
    with an empty piece). A twin that does is never copied again, so asking a
    second time, as the commit does, packs nothing.
 2. The Mac gateway packs the root's folder (`projects.packFolder`): a gzipped
-   tar of the files Git would carry and the `.git` folder in a Git work tree,
-   or every file elsewhere. Links are left behind, and so is any file
+   tar of the files Git would carry, the ones Git ignores that hold a secret
+   by their name (`.env`, a key, what is in `.aws`; not on Windows) and the
+   `.git` folder in a Git work tree, or every file elsewhere. The SDK names
+   those secrets, the same for a copied project as for a thread that works elsewhere. The
+   copy's `.git/info/exclude` names each of them, so Git ignores them there too:
+   also one that only the Mac's own Git settings ignore, and in a copy without
+   history when someone starts one. One that a `.gitignore` in the copy takes
+   back in stays: an agent there could commit it. The pack marks its secrets, and the
+   twin writes everything else first, then only those that Git ignores in that very
+   folder. When a secret
+   cannot be read, nothing is packed. Links are left behind, and so is any file
    reached through one: a file is packed only when every folder on its way
    down from the project's folder is a real folder. When the folder is in a
-   Git work tree and Git cannot list it, nothing is packed, rather than every
+   Git work tree and Git or the SDK cannot list it, nothing is packed, rather than every
    file Git would have ignored. Past 64 MiB it packs again
    without `.git`; still past it, the switch stops at the twin step and says
    the folder is too big.
@@ -133,7 +142,8 @@ gateway talks to the other.
    part way goes on from there.
 4. With the last piece, when the staged bytes have the digest the pack named,
    the box unpacks them into the twin's folder, never over a file it holds,
-   and marks the copy landed. Each file is written whole beside its place and
+   and marks the copy landed. Only the list of excluded files is added to when
+   the twin has one. When that isn't a plain file, nothing lands. Each file is written whole beside its place and
    only then put there, so a copy cut off part way never leaves a half file
    that a later copy would take as the twin's own. Nothing is written
    through a link the twin's folder holds, and a pack that would unpack past

@@ -71,7 +71,7 @@ libc = "0.2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 url = "2"
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "c87847b4110b38c59eae314a10969868dae8dcf5", features = ["agent37"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063", features = ["agent37"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nessa-keychain = { path = "../nessa-keychain" }
@@ -100,7 +100,7 @@ axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
 
 [target.'cfg(unix)'.dev-dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "c87847b4110b38c59eae314a10969868dae8dcf5", features = ["agent37", "testing"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063", features = ["agent37", "testing"] }
 
 [lints]
 workspace = true

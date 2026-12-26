@@ -7700,7 +7700,7 @@ export interface ProjectsSetHomeParams {
 export interface ProjectsSetHomeResult {
   project: Project
 }
-/** Pack a project's folder to copy it into the project's twin on a Cloud Box (projects.packFolder). In a Git work tree it holds the files Git would carry (tracked, and untracked ones not ignored) and the .git folder, unless that passes x-channelRules.maxCopyBytes, when .git is left out; elsewhere every file. Only regular files: links are left behind. The pack replaces the project's last one. Taken only from the project's owner, as projects.setHome is. */
+/** Pack a project's folder to copy it into the project's twin on a Cloud Box (projects.packFolder). In a Git work tree it holds the files Git would carry (tracked, and untracked ones not ignored), the ignored ones that hold secrets by their name, such as .env (not on Windows), and the .git folder, unless that passes x-channelRules.maxCopyBytes, when .git is left out; elsewhere every file. Only regular files: links are left behind. The pack replaces the project's last one. Taken only from the project's owner, as projects.setHome is. */
 export interface ProjectsPackFolderParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string

@@ -585,7 +585,7 @@ impl World {
         std::fs::create_dir_all(project.join("app")).unwrap();
         git(&project, &["init", "-q", "-b", "main"]);
         std::fs::write(project.join("app/a.txt"), "one\n").unwrap();
-        std::fs::write(project.join(".gitignore"), "ignored\n").unwrap();
+        std::fs::write(project.join(".gitignore"), "ignored\n.env.local\n").unwrap();
         git(&project, &["add", "-A"]);
         git(&project, &["commit", "-qm", "First"]);
         let cloud = Arc::new(Cloud {
