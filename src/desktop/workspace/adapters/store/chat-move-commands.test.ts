@@ -270,6 +270,47 @@ describe("CHATMOVE-013: moving one chat from the window", () => {
     error.mockRestore()
   })
 
+  it("a message sent again as the chat is listed anew goes out where the chat is now", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const sent: string[] = []
+    let refused = false
+    const { store, sessionId, source } = await setUp({
+      send: async (message) => {
+        sent.push(message.sessionId)
+        if (refused) return
+        refused = true
+        throw new WorkspaceSourceError("not-supported", undefined, {
+          code: "selection_changed",
+          message: "changed",
+        })
+      },
+    })
+    const there = qualifyEntityId("gw-box", sessionId)
+    await store.dispatch(sendMessage({ sessionId, text: "hello", initiator: "person" }))
+    const failed = store.getState().workspace.outbox[sessionId]?.[0]
+    expect(failed?.delivery?.state).toBe("failed")
+    let answer = () => {}
+    source.transcript = (id) => {
+      const words = { ...emptyTranscript(id), revision: 9, agent: "claude", model: opus }
+      if (id === there) return Promise.resolve(words)
+      return new Promise((resolve) => (answer = () => resolve(words)))
+    }
+    const again = store.dispatch(
+      resendMessage({ sessionId, messageId: failed?.id ?? "", initiator: "person" }),
+    )
+    await settle()
+    store.dispatch(
+      workspaceActions.chatPlacesHeard({
+        places: [{ sessionId, work: "there", boxId: BOX, trouble: null, told: null }],
+        listedAs: { [sessionId]: there },
+      }),
+    )
+    answer()
+    expect(await again).toBe("sent")
+    expect(sent).toEqual([sessionId, there])
+    error.mockRestore()
+  })
+
   it("an access change asked for as the chat is listed anew settles under its new id", async () => {
     const { store, sessionId, source } = await setUp()
     const there = qualifyEntityId("gw-box", sessionId)

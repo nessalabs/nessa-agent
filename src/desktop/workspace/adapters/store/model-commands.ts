@@ -135,7 +135,7 @@ export function acceptSelection(
   }
 }
 
-async function transcriptNow(
+export async function transcriptNow(
   workspace: Pick<WorkspaceSource, "transcript">,
   now: () => string,
 ): Promise<Transcript> {
