@@ -122,6 +122,9 @@ export function AddressBar({
     <div className="browser-address-box">
       {editing ? (
         <div className="browser-address" data-editing="">
+          <span className="browser-address-row-icon">
+            <DesktopIcon name="search" size={14} />
+          </span>
           <input
             ref={input}
             aria-label="Web address"
@@ -170,27 +173,32 @@ export function AddressBar({
               }
             }}
           />
-          {open ? (
-            <div
-              id={list}
-              role="listbox"
-              aria-label="Go to"
-              className="browser-address-rows"
-              data-cover="address-rows"
-            >
-              {rows.map((row, index) => (
-                <Row
-                  key={`${row.kind}:${row.kind === "ask" ? row.query : row.url}`}
-                  id={`${list}-${index}`}
-                  row={row}
-                  engine={engine}
-                  selected={index === shown}
-                  onPoint={() => setAt(index)}
-                  onPick={() => pick(row)}
-                />
-              ))}
-            </div>
-          ) : null}
+          <div
+            className="browser-address-surface"
+            data-cover="address-surface"
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            {open ? (
+              <div
+                id={list}
+                role="listbox"
+                aria-label="Go to"
+                className="browser-address-rows"
+              >
+                {rows.map((row, index) => (
+                  <Row
+                    key={`${row.kind}:${row.kind === "ask" ? row.query : row.url}`}
+                    id={`${list}-${index}`}
+                    row={row}
+                    engine={engine}
+                    selected={index === shown}
+                    onPoint={() => setAt(index)}
+                    onPick={() => pick(row)}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : (
         <button
@@ -244,7 +252,6 @@ function Row({
       className="browser-address-row"
       data-row={row.kind}
       onMouseMove={selected ? undefined : onPoint}
-      onMouseDown={(event) => event.preventDefault()}
       onClick={onPick}
     >
       <span className="browser-address-row-icon">{icon}</span>
