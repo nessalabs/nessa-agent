@@ -102,6 +102,7 @@ mod local_auth;
 mod machine_tools;
 #[cfg(unix)]
 mod model_offer_audit;
+mod named_secrets;
 #[cfg(unix)]
 mod native_linking;
 mod native_pairing;
@@ -111,6 +112,7 @@ mod peer_discovery;
 mod record_tools;
 mod relay_command;
 mod remote_gateways;
+mod secret_tools;
 #[cfg(unix)]
 mod tunnel;
 mod voice;

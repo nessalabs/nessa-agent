@@ -27,6 +27,7 @@ nessa-processes = { path = "../nessa-processes" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-types = { path = "../nessa-types" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-vault = { path = "../nessa-vault" }
 nessa-client-core = { path = "../nessa-client-core" }
 nessa-deployment = { path = "../nessa-deployment" }

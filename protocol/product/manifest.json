@@ -1556,6 +1556,30 @@
       "lane": "requests",
       "result": "SessionCreateResult"
     },
+    "secrets.list": {
+      "params": null,
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "Secrets"
+    },
+    "secrets.set": {
+      "params": "SecretSetParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "Secrets"
+    },
+    "secrets.lend": {
+      "params": "SecretLendParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "Secrets"
+    },
+    "secrets.delete": {
+      "params": "SecretDeleteParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "Secrets"
+    },
     "vault.getStatus": {
       "params": null,
       "grant": "account.manage",

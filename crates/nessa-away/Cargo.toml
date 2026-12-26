@@ -7,6 +7,8 @@ publish = false
 description = "Runs a thread's turns on another machine's gateway: its place, its files and its machine's lifetime"
 
 [dependencies]
+serde_json = "1"
+zeroize = "=1.9.0"
 
 [target.'cfg(unix)'.dependencies]
 nessa-agent-domain = { path = "../nessa-agent-domain" }
@@ -22,12 +24,10 @@ async-trait = "0.1"
 base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["io-std", "macros", "process", "rt", "sync"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
-zeroize = "=1.9.0"
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063", features = ["portability"] }
 
 [target.'cfg(unix)'.dev-dependencies]

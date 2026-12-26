@@ -54,6 +54,7 @@ import {
   useRetryEntry,
   type CaptionEntry,
 } from "./message-caption"
+import { withoutTheTellingLine } from "../../../secrets"
 import { AgentProse, RichText } from "./rich-text"
 import { named, Saying, type Said } from "./said"
 import { SetupTrace } from "./setup-trace"
@@ -673,11 +674,12 @@ function SentBody({
                 <SentImages key={index} sessionId={sessionId} content={part.content} />
               )
             if (part.kind !== "text") return null
-            const whole = quoted ? quoted.text : part.text
+            const sent = withoutTheTellingLine(quoted ? quoted.text : part.text)
+            const whole = sent.text
             const text = folded ? (openingOf(whole) ?? whole) : whole
             return text ? (
               <p key={index}>
-                <RichText text={text} />
+                <RichText text={text} keys={sent.names} />
               </p>
             ) : null
           })}

@@ -14,6 +14,7 @@ import {
   PairingErrorCode,
   PersonErrorCode,
   ProfileErrorCode,
+  SecretErrorCode,
   VoiceErrorCode,
 } from "../generated/product.js"
 import { refusalAmong, refusalDetails } from "./refusal-code.js"
@@ -55,6 +56,9 @@ export const PairingRefusalCode = {
 } as const
 export type PairingRefusalCode =
   (typeof PairingRefusalCode)[keyof typeof PairingRefusalCode]
+
+export const SecretRefusalCode = { ...SecretErrorCode, ...AnyMethodRefusalCode } as const
+export type SecretRefusalCode = (typeof SecretRefusalCode)[keyof typeof SecretRefusalCode]
 
 export const VoiceRefusalCode = {
   ...VoiceErrorCode,
