@@ -3994,13 +3994,13 @@ mod linked_folders {
     use crate::{
         application::{
             DirectoryAccess, DirectoryChange, FolderAsk, FolderGrantError, FolderRequest,
-            FolderUser, LinkedFolder,
+            FolderUser, LinkedFolder, WalkRefusal,
         },
         infrastructure::{
             CedarDirectoryPolicyEvaluator, LocalDirectoryFiles, SqliteDirectoryGrants,
         },
     };
-    use std::os::unix::fs::PermissionsExt;
+    use std::{future::Future, os::unix::fs::PermissionsExt, time::Duration};
 
     struct Now;
 
@@ -4066,7 +4066,7 @@ mod linked_folders {
             }
         }
 
-        fn asks(&self, path: &str) -> Asking {
+        fn ask(&self, path: &str) -> impl Future<Output = Result<String, String>> + Send + 'static {
             let service = self.real.service.clone();
             let by = FolderUser {
                 conversation: self.chat.clone(),
@@ -4075,10 +4075,28 @@ mod linked_folders {
                 call: "call".into(),
             };
             let (path, why) = (path.to_owned(), "to read them".to_owned());
-            tokio::spawn(async move {
+            async move {
                 let ask = FolderRequest::Ask { path, why };
                 service.use_linked_folder(by, ask).await
-            })
+            }
+        }
+
+        fn asks(&self, path: &str) -> Asking {
+            tokio::spawn(self.ask(path))
+        }
+
+        fn notes(&self) -> Vec<(String, bool, Option<String>)> {
+            let store = self.dir.path().join("store/grants.sqlite3");
+            let store = nessa_data::local::rusqlite::Connection::open(store).unwrap();
+            let mut notes = store
+                .prepare(
+                    "SELECT target, allowed, reason FROM directory_decisions ORDER BY sequence",
+                )
+                .unwrap();
+            let notes = notes
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .unwrap();
+            notes.collect::<Result<_, _>>().unwrap()
         }
 
         async fn waits(&self) -> (Asking, FolderAsk) {
@@ -4111,18 +4129,6 @@ mod linked_folders {
         tokio::time::pause();
         let silent = asking.await.unwrap().unwrap_err();
         assert!(silent.starts_with("no_answer"));
-        let notes = nessa_data::local::rusqlite::Connection::open(
-            at.dir.path().join("store/grants.sqlite3"),
-        );
-        let notes = notes.unwrap();
-        let mut notes = notes
-            .prepare("SELECT target, allowed, reason FROM directory_decisions ORDER BY sequence")
-            .unwrap();
-        let notes = notes
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-            .unwrap()
-            .collect::<Result<Vec<(String, bool, Option<String>)>, _>>()
-            .unwrap();
         let note = |allowed, why: Option<&str>| (at.folder.clone(), allowed, why.map(Into::into));
         let back = Some("taken back before the person answered");
         let silent = Some("the person didn't answer");
@@ -4132,16 +4138,67 @@ mod linked_folders {
             note(true, None),
             note(false, silent),
         ];
-        assert_eq!(notes, kept);
+        assert_eq!(at.notes(), kept);
         tokio::time::resume();
         at.real.service.shutdown().await.unwrap();
     }
 
     #[tokio::test]
+    async fn spec_folderlink_003_a_question_stopped_while_the_folder_is_looked_up_is_noted() {
+        let at = Project::new().await;
+        for polls in 1..6 {
+            let mut asking = Box::pin(at.ask(&at.folder));
+            for _ in 0..polls {
+                let _ = futures_util::poll!(&mut asking);
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            drop(asking);
+            let is_told = || {
+                let notes = at.notes();
+                let asked = notes.iter().filter(|(_, allowed, _)| *allowed).count();
+                asked * 2 == notes.len()
+            };
+            let soon = async {
+                while !is_told() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            let told = tokio::time::timeout(Duration::from_secs(5), soon).await;
+            assert!(told.is_ok(), "after {polls} polls: {:?}", at.notes());
+        }
+        assert!(!at.notes().is_empty());
+        at.real.service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn spec_folderlink_004_a_yes_links_only_the_folder_that_was_shown() {
+        let at = Project::new().await;
+        let (asking, ask) = at.waits().await;
+        let private = at.dir.path().join("private");
+        std::fs::create_dir(&private).unwrap();
+        std::fs::remove_dir(&at.folder).unwrap();
+        std::os::unix::fs::symlink(&private, &at.folder).unwrap();
+        let who = caller("person", "answer");
+        let service = &at.real.service;
+        let yes = || service.answer_folder_ask(&who, &ask.id, true, change("yes"), false);
+        assert_eq!(
+            yes().await,
+            Err(FolderGrantError::Unusable(WalkRefusal::Missing))
+        );
+        assert_eq!(at.links(false).await, Ok(Vec::new()));
+        assert!(!asking.is_finished());
+        std::fs::remove_file(&at.folder).unwrap();
+        std::fs::create_dir(&at.folder).unwrap();
+        assert_eq!(yes().await, Ok(()));
+        assert!(asking.await.unwrap().is_ok());
+        service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn folders_linked_at_once_still_fit_one_list() {
         let at = Project::new().await;
-        let deep = format!("{}/{}", at.folder, vec!["x".repeat(200); 17].join("/"));
-        let links = (0..24).map(|number| {
+        let deep = format!("{}/{}", at.folder, vec!["x".repeat(200); 4].join("/"));
+        let links = (0..80).map(|number| {
             let path = format!("{deep}/{number}");
             std::fs::create_dir_all(&path).unwrap();
             let (service, project) = (at.real.service.clone(), at.project.clone());

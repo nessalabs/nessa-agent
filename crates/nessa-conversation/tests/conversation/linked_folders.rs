@@ -471,6 +471,36 @@ async fn spec_folderlink_004_the_person_answers_once_and_silence_is_no() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_folderlink_004_a_question_does_not_end_while_it_is_being_answered() {
+    let asks = Arc::new(FolderAsks::default());
+    let most = Duration::from_secs(600);
+    for allow in [Some(true), None] {
+        let waiting = {
+            let asks = asks.clone();
+            tokio::spawn(async move {
+                let asked = asks.open(ask("1", "chat", "/design"))?;
+                Ok::<_, String>(asked.wait(most).await)
+            })
+        };
+        tokio::time::sleep(Duration::from_secs(599)).await;
+        let answering = asks.answering("1").await.unwrap();
+        assert_eq!(answering.ask.path, "/design");
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert!(!waiting.is_finished());
+        if let Some(allow) = allow {
+            assert!(asks.answer("1", allow));
+        }
+        drop(answering);
+        let end = match allow {
+            Some(_) => FolderAskEnd::Allowed,
+            None => FolderAskEnd::NoAnswer,
+        };
+        assert_eq!(waiting.await.unwrap(), Ok(end));
+        assert!(asks.answering("1").await.is_none());
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_folderlink_004_one_yes_answers_every_chat_that_waits_for_the_folder() {
     let asks = Arc::new(FolderAsks::default());
     let wait = |ask| {

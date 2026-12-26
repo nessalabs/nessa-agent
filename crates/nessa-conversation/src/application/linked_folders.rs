@@ -9,7 +9,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{
     path::Path,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 use tokio::sync::{oneshot, watch};
@@ -234,9 +234,17 @@ pub enum FolderAskEnd {
     NoAnswer,
 }
 
+type Turn = Arc<tokio::sync::Mutex<()>>;
+
 struct Waiting {
     ask: FolderAsk,
     answered: oneshot::Sender<bool>,
+    turn: Turn,
+}
+
+pub struct Answering {
+    pub ask: FolderAsk,
+    _turn: tokio::sync::OwnedMutexGuard<()>,
 }
 
 #[derive(Default)]
@@ -246,21 +254,30 @@ pub struct Asked<'a> {
     asks: &'a FolderAsks,
     id: String,
     answer: oneshot::Receiver<bool>,
+    turn: Turn,
 }
 
 impl Asked<'_> {
     pub async fn wait(mut self, most: Duration) -> FolderAskEnd {
-        match nessa_timer::clock::timeout(most, &mut self.answer).await {
-            Ok(Ok(true)) => FolderAskEnd::Allowed,
-            Ok(Ok(false)) => FolderAskEnd::Denied,
-            _ => FolderAskEnd::NoAnswer,
+        let answer = match nessa_timer::clock::timeout(most, &mut self.answer).await {
+            Ok(answer) => answer.ok(),
+            Err(_) => {
+                let _turn = self.turn.lock().await;
+                self.asks.forget(&self.id);
+                self.answer.try_recv().ok()
+            }
+        };
+        match answer {
+            Some(true) => FolderAskEnd::Allowed,
+            Some(false) => FolderAskEnd::Denied,
+            None => FolderAskEnd::NoAnswer,
         }
     }
 }
 
 impl Drop for Asked<'_> {
     fn drop(&mut self) {
-        self.asks.list().retain(|one| one.ask.id != self.id);
+        self.asks.forget(&self.id);
     }
 }
 
@@ -275,10 +292,25 @@ impl FolderAsks {
         asks.find(|ask| ask.conversation == conversation).cloned()
     }
 
+    fn forget(&self, id: &str) {
+        self.list().retain(|one| one.ask.id != id);
+    }
+
     pub fn find(&self, id: &str) -> Option<FolderAsk> {
         let asks = self.list();
         let mut asks = asks.iter().map(|one| &one.ask);
         asks.find(|ask| ask.id == id).cloned()
+    }
+
+    pub async fn answering(&self, id: &str) -> Option<Answering> {
+        let turn = {
+            let asks = self.list();
+            let mut asks = asks.iter();
+            asks.find(|one| one.ask.id == id)?.turn.clone()
+        };
+        let _turn = turn.lock_owned().await;
+        let ask = self.find(id)?;
+        Some(Answering { ask, _turn })
     }
 
     pub fn answer(&self, id: &str, allow: bool) -> bool {
@@ -310,11 +342,17 @@ impl FolderAsks {
             return Err("too_many_asks".into());
         }
         let id = ask.id.clone();
-        asks.push(Waiting { ask, answered });
+        let turn = Turn::default();
+        asks.push(Waiting {
+            ask,
+            answered,
+            turn: turn.clone(),
+        });
         Ok(Asked {
             asks: self,
             id,
             answer,
+            turn,
         })
     }
 }
