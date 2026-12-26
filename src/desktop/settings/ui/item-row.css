@@ -5,3 +5,10 @@
 .settings-row:has([data-slot="settings-row-detail"]) :has(> .settings-row-leading) {
   align-self: flex-start;
 }
+
+.settings-row
+  :has(
+    > .settings-row-leading > :is(.service-mark, .mark-tile, .settings-github-avatar)
+  ) {
+  align-self: center;
+}

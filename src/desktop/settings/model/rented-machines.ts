@@ -127,13 +127,12 @@ export function leaveWords(cloud: RentingCloud, { refusal }: Refused): string {
 export const lookingWords = "Looking for running machines…"
 
 export const overrunWarning =
-  "Nessa stops each machine when its time is up, but only while Nessa is on and unlocked. If it is off, asleep or locked, the machine keeps running and costs money."
+  "If Nessa is off, asleep or locked, machines run past their time and cost money."
 
 const overrunReminder =
-  "While Nessa is off, asleep or locked, machines run past their time and cost money."
+  "While Nessa is off, asleep or locked, machines run on and cost money."
 
 export function accountWords(cloud: RentingCloud, account: RentingAccount): string {
-  if (!account.connected) return "Not connected"
   const said = account.endsMachinesItself ? "Connected" : `Connected. ${overrunReminder}`
   return account.sweepProblem === undefined
     ? said

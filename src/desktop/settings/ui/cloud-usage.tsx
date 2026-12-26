@@ -30,6 +30,7 @@ import {
 } from "../model/account-cloud"
 import { usageFigures, usageLabels, type UsageFigureId } from "../model/cloud-usage"
 import { ItemRow, RowAction, Toggle } from "./settings-controls"
+import { GlyphMark } from "./service-mark"
 import { LeaveSettings } from "./settings-wiring"
 import "./cloud-usage.css"
 
@@ -233,6 +234,7 @@ export function CloudSyncRow({
     <>
       <ItemRow
         data-setting="cloud-sync"
+        leading={<GlyphMark icon="refresh" />}
         label="Sync my artifacts"
         detail={
           <>

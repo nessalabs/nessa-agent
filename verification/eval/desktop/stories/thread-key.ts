@@ -50,7 +50,7 @@ export default story(
       await page.locator('[data-away-key-action="add"]').click()
       const dialog = page.locator("[data-away-key-dialog]")
       await dialog.getByLabel("API key").fill(KEY)
-      await dialog.getByRole("button", { name: "Connect", exact: true }).click()
+      await dialog.getByRole("button", { name: "Connect Claude", exact: true }).click()
       await rowSays("saved")
       assert.equal(await dialog.count(), 0)
       assert.ok(!(await page.content()).includes(KEY))

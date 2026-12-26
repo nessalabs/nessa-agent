@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from "react"
 import { setting } from "../../settings/model/settings-catalogue"
 import { useAgent37Gateway } from "../../settings/ui/settings-wiring"
 import { Choice, FoundSetting, ItemRow } from "../../settings/ui/settings-controls"
+import { GlyphMark } from "../../settings/ui/service-mark"
 import { cloudChoices, type Cloud } from "../model/clouds"
 import { useCloudStates } from "./cloud-states"
 
@@ -37,6 +38,7 @@ export function DefaultCloudRow({ seen }: { seen?: unknown }) {
     <ItemRow
       setting="cloud-choice"
       found={found}
+      leading={<GlyphMark icon="cloudDevice" />}
       label={entry.label}
       detail={error || entry.detail}
       unavailable={cloud === undefined || busy}

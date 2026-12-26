@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { ErrorCode } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
@@ -97,7 +98,8 @@ export function ComputersDialog({
   return (
     <Dialog
       open
-      size="sm"
+      size={view.kind === "remove" ? "sm" : "md"}
+      className={view.kind === "remove" ? undefined : "account-key-devices"}
       title={
         view.kind !== "remove"
           ? "Devices on your account"
@@ -117,13 +119,19 @@ export function ComputersDialog({
           <ul className="account-key-computers">
             {view.computers.map((computer) => (
               <li key={computer.deviceId} data-account-key-computer={computer.deviceId}>
+                <span className="account-key-computer-figure">
+                  <DeviceFigure
+                    kind={figures[computer.kind]}
+                    dimmed={!computer.signedIn}
+                  />
+                </span>
                 <span className="account-key-computer-name">
                   {computer.label}
                   <span className="account-key-hint">{aboutComputer(computer)}</span>
                 </span>
                 {computer.here ? null : (
                   <Button
-                    variant="outline"
+                    variant="tinted"
                     size="28"
                     aria-label={`Remove ${computer.label}`}
                     onClick={() => show(computer)}
@@ -181,6 +189,12 @@ const kinds: Readonly<Record<Computer["kind"], string>> = {
   browser: "Browser",
 }
 
+const figures: Readonly<Record<Computer["kind"], DeviceFigureKind>> = {
+  computer: "monitor",
+  phone: "phone",
+  browser: "monitor",
+}
+
 function aboutComputer({ here, kind, opens, signedIn }: Computer): string {
   return [
     here ? "This computer" : kinds[kind],
@@ -191,14 +205,16 @@ function aboutComputer({ here, kind, opens, signedIn }: Computer): string {
     .join(" · ")
 }
 
-function aboutComputers(view: Exclude<ComputersView, { kind: "closed" }>): string {
+function aboutComputers(
+  view: Exclude<ComputersView, { kind: "closed" }>,
+): string | undefined {
   switch (view.kind) {
     case "reading":
       return "Checking with Nessa Cloud…"
     case "unread":
       return view.text
     case "list":
-      return "Everything that’s signed in to your account, or can open your synced artifacts."
+      return undefined
     case "remove":
       if (view.step === "sign_out_too")
         return "It can’t open your synced artifacts any more, but it’s still signed in to your account."

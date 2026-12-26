@@ -941,7 +941,7 @@
       "cases": [
         {
           "rule": "GHACCT-001",
-          "scenario": "github-account-connect-hover-and-disconnect",
+          "scenario": "github-account-connect-and-disconnect",
           "tier": "pr"
         }
       ]
@@ -3646,7 +3646,7 @@
       "cases": [
         {
           "rule": "GHACCT-001",
-          "scenario": "github-account-connect-hover-and-disconnect",
+          "scenario": "github-account-connect-and-disconnect",
           "tier": "pr"
         }
       ]

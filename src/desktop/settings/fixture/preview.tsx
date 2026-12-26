@@ -39,6 +39,8 @@ import type { PermissionRulesGateway } from "../adapters/permission-rules-gatewa
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import type { OutsideKeysGateway } from "../../installed-apps/adapters/outside-keys-gateway"
 import { InstalledAppsProvider } from "../../installed-apps/ui/installed-apps-context"
+import type { GithubGateway } from "../adapters/github-gateway"
+import { githubAvatar } from "../adapters/github-avatar"
 import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
 import { VaultProvider } from "../../../vault"
 import { VaultDialog } from "../../../vault/ui/dialog"
@@ -61,6 +63,7 @@ import {
   PermissionRulesProvider,
   TerminalResumeProvider,
   VoiceKeyProvider,
+  GithubProvider,
 } from "../ui/settings-wiring"
 import { decisionSettingsGateway } from "../adapters/decision-settings-gateway"
 import { sampleDecisionInsights } from "../../workspace/sample"
@@ -350,6 +353,34 @@ const lockedVoice: VoiceKeyGateway = {
   read: async () => ({ kind: "refused", sentence: "Nessa is locked.", fix: "unlock" }),
   save: pending,
   forget: pending,
+}
+
+const unsavedVoice: VoiceKeyGateway = {
+  read: async () => ({ kind: "read", keySaved: false }),
+  save: async () => ({
+    kind: "refused",
+    sentence: "OpenAI refused this key.",
+    fix: "key",
+  }),
+  forget: pending,
+}
+
+const githubConnectedFixture: GithubGateway = {
+  pollMs: 60_000,
+  read: async () => ({
+    ok: true,
+    view: {
+      kind: "connected",
+      accountId: 0,
+      login: "octocat",
+      liveEvents: { enabled: true, repositories: 3, gaps: 0 },
+      installUrl: "https://github.com/apps/nessa/installations/new",
+    },
+  }),
+  connect: pending,
+  cancel: pending,
+  disconnect: pending,
+  liveEvents: pending,
 }
 
 const outsideKeysFixture: OutsideKeysGateway = {
@@ -670,6 +701,11 @@ const agent37ConnectedFixture: Agent37Gateway = {
   chooseCloud: async (cloud) => ({ cloud }),
 }
 
+const agent37DisconnectedFixture: Agent37Gateway = {
+  ...agent37ConnectedFixture,
+  read: async () => ({ state: "disconnected" }),
+}
+
 const rentedMachinesFixture = (connected: boolean): RentedMachinesGateway => ({
   accounts: async () => ({
     ok: true,
@@ -704,6 +740,7 @@ const rentedMachinesFixture = (connected: boolean): RentedMachinesGateway => ({
 })
 const rentedMachinesPreviews: Readonly<Record<string, RentedMachinesGateway>> = {
   accounts: rentedMachinesFixture(false),
+  "accounts-open": rentedMachinesFixture(false),
   "accounts-clouds": rentedMachinesFixture(true),
 }
 
@@ -719,6 +756,7 @@ const awayKeysFixture = (saved: boolean): AwayKeysGateway => ({
 })
 const awayKeysPreviews: Readonly<Record<string, AwayKeysGateway>> = {
   accounts: awayKeysFixture(false),
+  "accounts-open": awayKeysFixture(false),
   "accounts-clouds": awayKeysFixture(true),
 }
 
@@ -914,214 +952,231 @@ const previewStore = configureStore({
 createRoot(document.getElementById("root") as HTMLElement).render(
   <Provider store={previewStore}>
     <ClockProvider now={() => 1_700_086_400_000} elapsed={() => 0}>
-      <ClipboardProvider write={(text) => navigator.clipboard.writeText(text)}>
-        <AgentRuntimesFixture
-          claude={params.get("claude") ?? "outdated"}
-          host={runtimeHost}
-          listed={params.get("listed") !== "no"}
-          catalog={params.get("catalog")}
-        >
-          <McpServersProvider
-            gateway={
-              view === "mcp"
-                ? mcpLoadedFixture
-                : pluginsPreview
-                  ? pluginsMcpFixture
-                  : gateway
-            }
+      <GithubProvider
+        gateway={view === "accounts-open" ? githubConnectedFixture : undefined}
+        avatar={githubAvatar}
+      >
+        <ClipboardProvider write={(text) => navigator.clipboard.writeText(text)}>
+          <AgentRuntimesFixture
+            claude={params.get("claude") ?? "outdated"}
+            host={runtimeHost}
+            listed={params.get("listed") !== "no"}
+            catalog={params.get("catalog")}
           >
-            <NativeHooksProvider
-              gateway={pluginsPreview ? nativeHooksFixture : undefined}
-              cookieHelpers={pluginsPreview ? cookieHelpersFixture : undefined}
+            <McpServersProvider
+              gateway={
+                view === "mcp"
+                  ? mcpLoadedFixture
+                  : pluginsPreview
+                    ? pluginsMcpFixture
+                    : gateway
+              }
             >
-              <GatewayRegistryProvider
-                registry={
-                  environments?.registry ??
-                  (view === "gateways"
-                    ? params.get("boxes") === "some"
-                      ? cloudBoxesFixture
-                      : gatewayRegistryFixture
-                    : undefined)
-                }
+              <NativeHooksProvider
+                gateway={pluginsPreview ? nativeHooksFixture : undefined}
+                cookieHelpers={pluginsPreview ? cookieHelpersFixture : undefined}
               >
-                <LaunchSourcesProvider
-                  gateway={undefined}
-                  available={view === "advanced"}
+                <GatewayRegistryProvider
+                  registry={
+                    environments?.registry ??
+                    (view === "gateways"
+                      ? params.get("boxes") === "some"
+                        ? cloudBoxesFixture
+                        : gatewayRegistryFixture
+                      : undefined)
+                  }
                 >
-                  <TerminalResumeProvider
-                    gateway={
-                      view === "terminal-overflow" ? terminalOverflowFixture : undefined
-                    }
+                  <LaunchSourcesProvider
+                    gateway={undefined}
+                    available={view === "advanced"}
                   >
-                    <PermissionRulesProvider
-                      gateway={view === "privacy" ? permissionRulesFixture : undefined}
+                    <TerminalResumeProvider
+                      gateway={
+                        view === "terminal-overflow" ? terminalOverflowFixture : undefined
+                      }
                     >
-                      <PermissionGrantsProvider
-                        value={view === "privacy" ? previewGrants : undefined}
+                      <PermissionRulesProvider
+                        gateway={view === "privacy" ? permissionRulesFixture : undefined}
                       >
-                        <BoatProvider
-                          gateway={
-                            view === "accounts-clouds" ? boatConnectedFixture : undefined
-                          }
+                        <PermissionGrantsProvider
+                          value={view === "privacy" ? previewGrants : undefined}
                         >
-                          <Agent37Provider
+                          <BoatProvider
                             gateway={
                               view === "accounts-clouds"
-                                ? agent37ConnectedFixture
+                                ? boatConnectedFixture
                                 : undefined
                             }
                           >
-                            <LinkedDevicesProvider
+                            <Agent37Provider
                               gateway={
-                                view === "linked-devices" ? linkedGateway : undefined
+                                view === "accounts-clouds"
+                                  ? agent37ConnectedFixture
+                                  : view === "accounts-open"
+                                    ? agent37DisconnectedFixture
+                                    : undefined
                               }
                             >
-                              <NessaCloudProvider
+                              <LinkedDevicesProvider
                                 gateway={
-                                  environments !== undefined ||
-                                  view === "accounts" ||
-                                  view === "accounts-clouds" ||
-                                  view === "webhooks" ||
-                                  view === "webhooks-empty" ||
-                                  view === "webhooks-disconnected"
-                                    ? nessaCloudFixture
-                                    : undefined
+                                  view === "linked-devices" ? linkedGateway : undefined
                                 }
                               >
-                                <VoiceKeyProvider
+                                <NessaCloudProvider
                                   gateway={
-                                    view === "accounts" || view === "accounts-clouds"
-                                      ? lockedVoice
+                                    environments !== undefined ||
+                                    view === "accounts" ||
+                                    view === "accounts-clouds" ||
+                                    view === "accounts-open" ||
+                                    view === "webhooks" ||
+                                    view === "webhooks-empty" ||
+                                    view === "webhooks-disconnected"
+                                      ? nessaCloudFixture
                                       : undefined
                                   }
                                 >
-                                  <InstalledAppsProvider
-                                    gateway={pluginsAppsFixture}
-                                    installable={pluginsPreview ? true : undefined}
-                                    chooseAppFolder={
-                                      pluginsPreview ? async () => null : undefined
+                                  <VoiceKeyProvider
+                                    gateway={
+                                      view === "accounts" || view === "accounts-clouds"
+                                        ? lockedVoice
+                                        : view === "accounts-open"
+                                          ? unsavedVoice
+                                          : undefined
                                     }
-                                    outsideKeys={
-                                      view === "outside-apps"
-                                        ? outsideKeysFixture
-                                        : undefined
-                                    }
-                                    requestId={() => "preview-request"}
                                   >
-                                    <NessaCloudWebhooksProvider
-                                      gateway={
-                                        view === "webhooks"
-                                          ? webhooksFixture
-                                          : view === "webhooks-empty"
-                                            ? webhooksEmptyFixture
-                                            : view === "webhooks-disconnected"
-                                              ? webhooksDisconnectedFixture
-                                              : undefined
+                                    <InstalledAppsProvider
+                                      gateway={pluginsAppsFixture}
+                                      installable={pluginsPreview ? true : undefined}
+                                      chooseAppFolder={
+                                        pluginsPreview ? async () => null : undefined
                                       }
+                                      outsideKeys={
+                                        view === "outside-apps"
+                                          ? outsideKeysFixture
+                                          : undefined
+                                      }
+                                      requestId={() => "preview-request"}
                                     >
-                                      <TeamsProvider
-                                        gateway={teamsPreview}
-                                        {...(alonePreview ? { usage: aloneUsage } : {})}
+                                      <NessaCloudWebhooksProvider
+                                        gateway={
+                                          view === "webhooks"
+                                            ? webhooksFixture
+                                            : view === "webhooks-empty"
+                                              ? webhooksEmptyFixture
+                                              : view === "webhooks-disconnected"
+                                                ? webhooksDisconnectedFixture
+                                                : undefined
+                                        }
                                       >
-                                        <ActiveWorkspaceProvider
-                                          controller={
-                                            (environments ?? workspacesFixture)?.workspace
-                                          }
+                                        <TeamsProvider
+                                          gateway={teamsPreview}
+                                          {...(alonePreview ? { usage: aloneUsage } : {})}
                                         >
-                                          <EnvironmentsProvider
-                                            source={
-                                              environments?.source ?? decisionsPreview
+                                          <ActiveWorkspaceProvider
+                                            controller={
+                                              (environments ?? workspacesFixture)
+                                                ?.workspace
                                             }
-                                            decisions={undefined}
-                                            host={runtimeHost}
-                                            newId={() => "preview"}
                                           >
-                                            <RentedMachinesProvider
-                                              gateway={rentedMachinesPreviews[view ?? ""]}
-                                              awayKeys={awayKeysPreviews[view ?? ""]}
+                                            <EnvironmentsProvider
+                                              source={
+                                                environments?.source ?? decisionsPreview
+                                              }
+                                              decisions={undefined}
+                                              host={runtimeHost}
+                                              newId={() => "preview"}
                                             >
-                                              <CloudProvider
-                                                sources={cloudPreview}
-                                                newId={() => `preview-${++previewIds}`}
+                                              <RentedMachinesProvider
+                                                gateway={
+                                                  rentedMachinesPreviews[view ?? ""]
+                                                }
+                                                awayKeys={awayKeysPreviews[view ?? ""]}
                                               >
-                                                <SecretsProvider value={secretsFixture}>
-                                                  <Settings
-                                                    hostKind="browser"
-                                                    browserSurface
-                                                    tab={
-                                                      environments
-                                                        ? alonePreview
-                                                          ? "people"
-                                                          : view ===
-                                                              "environments-accounts"
-                                                            ? "accounts"
-                                                            : "decisions"
-                                                        : decisionsPreview
-                                                          ? "decisions"
-                                                          : showPeoplePreview
+                                                <CloudProvider
+                                                  sources={cloudPreview}
+                                                  newId={() => `preview-${++previewIds}`}
+                                                >
+                                                  <SecretsProvider value={secretsFixture}>
+                                                    <Settings
+                                                      hostKind="browser"
+                                                      browserSurface
+                                                      tab={
+                                                        environments
+                                                          ? alonePreview
                                                             ? "people"
-                                                            : pluginsPreview
-                                                              ? "plugins"
-                                                              : view === "agents"
-                                                                ? "agents"
-                                                                : view === "browser"
-                                                                  ? "browser"
-                                                                  : view ===
-                                                                      "linked-devices"
-                                                                    ? "devices"
+                                                            : view ===
+                                                                "environments-accounts"
+                                                              ? "accounts"
+                                                              : "decisions"
+                                                          : decisionsPreview
+                                                            ? "decisions"
+                                                            : showPeoplePreview
+                                                              ? "people"
+                                                              : pluginsPreview
+                                                                ? "plugins"
+                                                                : view === "agents"
+                                                                  ? "agents"
+                                                                  : view === "browser"
+                                                                    ? "browser"
                                                                     : view ===
-                                                                          "accounts" ||
-                                                                        view ===
-                                                                          "accounts-clouds"
-                                                                      ? "accounts"
+                                                                        "linked-devices"
+                                                                      ? "devices"
                                                                       : view ===
-                                                                            "webhooks" ||
+                                                                            "accounts" ||
                                                                           view ===
-                                                                            "webhooks-empty" ||
+                                                                            "accounts-clouds" ||
                                                                           view ===
-                                                                            "webhooks-disconnected"
-                                                                        ? "webhooks"
+                                                                            "accounts-open"
+                                                                        ? "accounts"
                                                                         : view ===
-                                                                            "outside-apps"
-                                                                          ? "outside-apps"
+                                                                              "webhooks" ||
+                                                                            view ===
+                                                                              "webhooks-empty" ||
+                                                                            view ===
+                                                                              "webhooks-disconnected"
+                                                                          ? "webhooks"
                                                                           : view ===
-                                                                              "gateways"
-                                                                            ? "gateways"
+                                                                              "outside-apps"
+                                                                            ? "outside-apps"
                                                                             : view ===
-                                                                                "privacy"
-                                                                              ? "access"
+                                                                                "gateways"
+                                                                              ? "gateways"
                                                                               : view ===
-                                                                                  "advanced"
-                                                                                ? "mode"
+                                                                                  "privacy"
+                                                                                ? "access"
                                                                                 : view ===
-                                                                                    "terminal-overflow"
-                                                                                  ? "terminal-resume"
-                                                                                  : "integrations"
-                                                    }
-                                                    onClose={() => {}}
-                                                  />
-                                                </SecretsProvider>
-                                              </CloudProvider>
-                                            </RentedMachinesProvider>
-                                          </EnvironmentsProvider>
-                                        </ActiveWorkspaceProvider>
-                                      </TeamsProvider>
-                                    </NessaCloudWebhooksProvider>
-                                  </InstalledAppsProvider>
-                                </VoiceKeyProvider>
-                              </NessaCloudProvider>
-                            </LinkedDevicesProvider>
-                          </Agent37Provider>
-                        </BoatProvider>
-                      </PermissionGrantsProvider>
-                    </PermissionRulesProvider>
-                  </TerminalResumeProvider>
-                </LaunchSourcesProvider>
-              </GatewayRegistryProvider>
-            </NativeHooksProvider>
-          </McpServersProvider>
-        </AgentRuntimesFixture>
-      </ClipboardProvider>
+                                                                                    "advanced"
+                                                                                  ? "mode"
+                                                                                  : view ===
+                                                                                      "terminal-overflow"
+                                                                                    ? "terminal-resume"
+                                                                                    : "integrations"
+                                                      }
+                                                      onClose={() => {}}
+                                                    />
+                                                  </SecretsProvider>
+                                                </CloudProvider>
+                                              </RentedMachinesProvider>
+                                            </EnvironmentsProvider>
+                                          </ActiveWorkspaceProvider>
+                                        </TeamsProvider>
+                                      </NessaCloudWebhooksProvider>
+                                    </InstalledAppsProvider>
+                                  </VoiceKeyProvider>
+                                </NessaCloudProvider>
+                              </LinkedDevicesProvider>
+                            </Agent37Provider>
+                          </BoatProvider>
+                        </PermissionGrantsProvider>
+                      </PermissionRulesProvider>
+                    </TerminalResumeProvider>
+                  </LaunchSourcesProvider>
+                </GatewayRegistryProvider>
+              </NativeHooksProvider>
+            </McpServersProvider>
+          </AgentRuntimesFixture>
+        </ClipboardProvider>
+      </GithubProvider>
     </ClockProvider>
   </Provider>,
 )

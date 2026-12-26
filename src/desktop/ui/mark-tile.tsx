@@ -7,7 +7,7 @@ export function MarkTile({
   tint,
 }: {
   children: ReactNode
-  size?: "sm" | "md" | "lg"
+  size?: "sm" | "md" | "lg" | "xl"
   tint?: string
 }) {
   return (
