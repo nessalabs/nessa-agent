@@ -210,6 +210,20 @@ describe("CHATMOVE-009: one row and one conversation for a chat wherever it runs
     expect(gone).toEqual({ kind: "session-removed", sessionId: "c2", revision: 10 })
   })
 
+  it("lets a removal go that is older than the row it names", () => {
+    const routes = routesAt("here")
+    const session = row(LOCAL_GATEWAY_ID, "c2", 10)
+    const [rows] = rowHeard(noChatRows, routes, { kind: "session", session })
+    const removed = { kind: "session-removed", sessionId: "c2" } as const
+    const [kept, late] = rowHeard(rows, routes, { ...removed, revision: 9 })
+    expect(late).toBeNull()
+    expect(kept.copies["c2"]?.row).toEqual(session)
+    expect(rowHeard(kept, routes, { ...removed, revision: 10 })[1]).toEqual({
+      ...removed,
+      revision: 11,
+    })
+  })
+
   it("lets a list go that a later one overtook", () => {
     const routes = routesAt("here")
     const [first, early] = listAsked(noChatRows)

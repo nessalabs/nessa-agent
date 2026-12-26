@@ -141,6 +141,8 @@ function copyRemoved(
   routes: ChatRoutes,
   { sessionId, revision }: Extract<RowUpdate, { kind: "session-removed" }>,
 ): RowStep<RowUpdate | null> {
+  const held = copyOf(rows, sessionId)
+  if (held && held.row.revision > revision) return [rows, null]
   const { [sessionId]: _gone, ...copies } = rows.copies
   const next: ChatRows = {
     ...rows,
