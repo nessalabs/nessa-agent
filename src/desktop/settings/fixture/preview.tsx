@@ -1,3 +1,4 @@
+import { sampleSecretsGateway, SecretsProvider } from "../../secrets"
 import type { ComponentProps } from "react"
 import { mcpServerInspect, type NessaCloudStatus } from "@nessa/client/internal"
 import { previewGrants } from "../../permissions/fixture/preview-grants"
@@ -678,6 +679,11 @@ const rentedMachinesPreviews: Readonly<Record<string, RentedMachinesGateway>> = 
   "accounts-clouds": rentedMachinesFixture(true),
 }
 
+const secretsFixture = sampleSecretsGateway([
+  { name: "OPENAI_API_KEY", service: "OpenAI", lastFour: "x7Qd", keptIn: "vault" },
+  { name: "MY_GROQ_KEY", service: "Groq", lastFour: "Tw0x", keptIn: "memory" },
+])
+
 const awayKeysFixture = (saved: boolean): AwayKeysGateway => ({
   read: async () => ({ ok: true, keys: [{ agent: "claude", saved }] }),
   save: pending,
@@ -977,55 +983,58 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                 sources={cloudPreview}
                                                 newId={() => `preview-${++previewIds}`}
                                               >
-                                                <Settings
-                                                  hostKind="browser"
-                                                  browserSurface
-                                                  tab={
-                                                    environments
-                                                      ? view === "environments-accounts"
-                                                        ? "accounts"
-                                                        : "decisions"
-                                                      : decisionsPreview
-                                                        ? "decisions"
-                                                        : showPeoplePreview
-                                                          ? "people"
-                                                          : pluginsPreview
-                                                            ? "plugins"
-                                                            : view === "agents"
-                                                              ? "agents"
-                                                              : view === "browser"
-                                                                ? "browser"
-                                                                : view ===
-                                                                    "linked-devices"
-                                                                  ? "devices"
-                                                                  : view === "accounts" ||
-                                                                      view ===
-                                                                        "accounts-clouds"
-                                                                    ? "accounts"
+                                                <SecretsProvider value={secretsFixture}>
+                                                  <Settings
+                                                    hostKind="browser"
+                                                    browserSurface
+                                                    tab={
+                                                      environments
+                                                        ? view === "environments-accounts"
+                                                          ? "accounts"
+                                                          : "decisions"
+                                                        : decisionsPreview
+                                                          ? "decisions"
+                                                          : showPeoplePreview
+                                                            ? "people"
+                                                            : pluginsPreview
+                                                              ? "plugins"
+                                                              : view === "agents"
+                                                                ? "agents"
+                                                                : view === "browser"
+                                                                  ? "browser"
+                                                                  : view ===
+                                                                      "linked-devices"
+                                                                    ? "devices"
                                                                     : view ===
-                                                                          "webhooks" ||
+                                                                          "accounts" ||
                                                                         view ===
-                                                                          "webhooks-disconnected"
-                                                                      ? "webhooks"
+                                                                          "accounts-clouds"
+                                                                      ? "accounts"
                                                                       : view ===
-                                                                          "outside-apps"
-                                                                        ? "outside-apps"
+                                                                            "webhooks" ||
+                                                                          view ===
+                                                                            "webhooks-disconnected"
+                                                                        ? "webhooks"
                                                                         : view ===
-                                                                            "gateways"
-                                                                          ? "gateways"
+                                                                            "outside-apps"
+                                                                          ? "outside-apps"
                                                                           : view ===
-                                                                              "privacy"
-                                                                            ? "access"
+                                                                              "gateways"
+                                                                            ? "gateways"
                                                                             : view ===
-                                                                                "advanced"
-                                                                              ? "mode"
+                                                                                "privacy"
+                                                                              ? "access"
                                                                               : view ===
-                                                                                  "terminal-overflow"
-                                                                                ? "terminal-resume"
-                                                                                : "integrations"
-                                                  }
-                                                  onClose={() => {}}
-                                                />
+                                                                                  "advanced"
+                                                                                ? "mode"
+                                                                                : view ===
+                                                                                    "terminal-overflow"
+                                                                                  ? "terminal-resume"
+                                                                                  : "integrations"
+                                                    }
+                                                    onClose={() => {}}
+                                                  />
+                                                </SecretsProvider>
                                               </CloudProvider>
                                             </RentedMachinesProvider>
                                           </EnvironmentsProvider>

@@ -227,6 +227,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "sessions.setAgent",
     "sessions.startFresh",
     "sessions.fork",
+    "secrets.list",
+    "secrets.set",
+    "secrets.lend",
+    "secrets.delete",
     "vault.getStatus",
     "vault.create",
     "vault.unlock",
@@ -723,6 +727,10 @@ pub enum ProductMethod {
     SessionsSetAgent,
     SessionsStartFresh,
     SessionsFork,
+    SecretsList,
+    SecretsSet,
+    SecretsLend,
+    SecretsDelete,
     VaultGetStatus,
     VaultCreate,
     VaultUnlock,
@@ -1216,6 +1224,10 @@ impl ProductMethod {
         ProductMethod::SessionsSetAgent,
         ProductMethod::SessionsStartFresh,
         ProductMethod::SessionsFork,
+        ProductMethod::SecretsList,
+        ProductMethod::SecretsSet,
+        ProductMethod::SecretsLend,
+        ProductMethod::SecretsDelete,
         ProductMethod::VaultGetStatus,
         ProductMethod::VaultCreate,
         ProductMethod::VaultUnlock,
@@ -1711,6 +1723,10 @@ impl ProductMethod {
             "sessions.setAgent" => Some(ProductMethod::SessionsSetAgent),
             "sessions.startFresh" => Some(ProductMethod::SessionsStartFresh),
             "sessions.fork" => Some(ProductMethod::SessionsFork),
+            "secrets.list" => Some(ProductMethod::SecretsList),
+            "secrets.set" => Some(ProductMethod::SecretsSet),
+            "secrets.lend" => Some(ProductMethod::SecretsLend),
+            "secrets.delete" => Some(ProductMethod::SecretsDelete),
             "vault.getStatus" => Some(ProductMethod::VaultGetStatus),
             "vault.create" => Some(ProductMethod::VaultCreate),
             "vault.unlock" => Some(ProductMethod::VaultUnlock),
@@ -2206,6 +2222,10 @@ impl ProductMethod {
             ProductMethod::SessionsSetAgent => "sessions.setAgent",
             ProductMethod::SessionsStartFresh => "sessions.startFresh",
             ProductMethod::SessionsFork => "sessions.fork",
+            ProductMethod::SecretsList => "secrets.list",
+            ProductMethod::SecretsSet => "secrets.set",
+            ProductMethod::SecretsLend => "secrets.lend",
+            ProductMethod::SecretsDelete => "secrets.delete",
             ProductMethod::VaultGetStatus => "vault.getStatus",
             ProductMethod::VaultCreate => "vault.create",
             ProductMethod::VaultUnlock => "vault.unlock",
@@ -2700,6 +2720,10 @@ impl ProductMethod {
             ProductMethod::SessionsSetAgent => Some("sessions.change"),
             ProductMethod::SessionsStartFresh => Some("sessions.change"),
             ProductMethod::SessionsFork => Some("sessions.change"),
+            ProductMethod::SecretsList => Some("account.manage"),
+            ProductMethod::SecretsSet => Some("account.manage"),
+            ProductMethod::SecretsLend => Some("account.manage"),
+            ProductMethod::SecretsDelete => Some("account.manage"),
             ProductMethod::VaultGetStatus => Some("account.manage"),
             ProductMethod::VaultCreate => Some("account.manage"),
             ProductMethod::VaultUnlock => Some("account.manage"),
@@ -3494,6 +3518,10 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
+            ProductMethod::SecretsList => None,
+            ProductMethod::SecretsSet => None,
+            ProductMethod::SecretsLend => None,
+            ProductMethod::SecretsDelete => None,
             ProductMethod::VaultGetStatus => None,
             ProductMethod::VaultCreate => None,
             ProductMethod::VaultUnlock => None,
@@ -4282,6 +4310,10 @@ impl ProductMethod {
             ProductMethod::SessionsSetAgent => false,
             ProductMethod::SessionsStartFresh => false,
             ProductMethod::SessionsFork => false,
+            ProductMethod::SecretsList => false,
+            ProductMethod::SecretsSet => false,
+            ProductMethod::SecretsLend => false,
+            ProductMethod::SecretsDelete => false,
             ProductMethod::VaultGetStatus => false,
             ProductMethod::VaultCreate => false,
             ProductMethod::VaultUnlock => false,
@@ -4776,6 +4808,10 @@ impl ProductMethod {
             ProductMethod::SessionsSetAgent => false,
             ProductMethod::SessionsStartFresh => false,
             ProductMethod::SessionsFork => false,
+            ProductMethod::SecretsList => false,
+            ProductMethod::SecretsSet => false,
+            ProductMethod::SecretsLend => false,
+            ProductMethod::SecretsDelete => false,
             ProductMethod::VaultGetStatus => false,
             ProductMethod::VaultCreate => false,
             ProductMethod::VaultUnlock => false,
@@ -5270,6 +5306,10 @@ impl ProductMethod {
             ProductMethod::SessionsSetAgent => true,
             ProductMethod::SessionsStartFresh => true,
             ProductMethod::SessionsFork => true,
+            ProductMethod::SecretsList => false,
+            ProductMethod::SecretsSet => true,
+            ProductMethod::SecretsLend => true,
+            ProductMethod::SecretsDelete => true,
             ProductMethod::VaultGetStatus => false,
             ProductMethod::VaultCreate => true,
             ProductMethod::VaultUnlock => true,
@@ -5764,6 +5804,10 @@ impl ProductMethod {
             ProductMethod::SessionsSetAgent => ProductLane::Requests,
             ProductMethod::SessionsStartFresh => ProductLane::Requests,
             ProductMethod::SessionsFork => ProductLane::Requests,
+            ProductMethod::SecretsList => ProductLane::Requests,
+            ProductMethod::SecretsSet => ProductLane::Requests,
+            ProductMethod::SecretsLend => ProductLane::Requests,
+            ProductMethod::SecretsDelete => ProductLane::Requests,
             ProductMethod::VaultGetStatus => ProductLane::Requests,
             ProductMethod::VaultCreate => ProductLane::Requests,
             ProductMethod::VaultUnlock => ProductLane::Requests,
@@ -7033,6 +7077,18 @@ impl ProductMethod {
             }
             ProductMethod::SessionsFork => {
                 decodes::<nessa_contract_sessions::methods::SessionsFork>(params)
+            }
+            ProductMethod::SecretsList => {
+                decodes::<nessa_contract_machines::methods::SecretsList>(params)
+            }
+            ProductMethod::SecretsSet => {
+                decodes::<nessa_contract_machines::methods::SecretsSet>(params)
+            }
+            ProductMethod::SecretsLend => {
+                decodes::<nessa_contract_machines::methods::SecretsLend>(params)
+            }
+            ProductMethod::SecretsDelete => {
+                decodes::<nessa_contract_machines::methods::SecretsDelete>(params)
             }
             ProductMethod::VaultGetStatus => {
                 decodes::<nessa_contract_machines::methods::VaultGetStatus>(params)

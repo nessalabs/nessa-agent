@@ -5498,6 +5498,7 @@ dependencies = [
  "nessa-compute",
  "nessa-contract-machines",
  "nessa-conversation",
+ "nessa-conversation-core",
  "nessa-conversation-stores",
  "nessa-data",
  "nessa-deployment",

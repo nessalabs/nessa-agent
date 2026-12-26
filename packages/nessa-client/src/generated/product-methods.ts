@@ -554,6 +554,10 @@ import type {
   ReviewsCancelParams,
   ReviewsReadParams,
   ReviewsReadResult,
+  SecretDeleteParams,
+  SecretLendParams,
+  SecretSetParams,
+  Secrets,
   ServerHealthResult,
   SessionCommandReceipt,
   SessionCreateResult,
@@ -3075,6 +3079,26 @@ export interface ProductMethods {
       | "approval_mode_not_applied"
       | "model_change_not_applied"
       | "turn_running"
+  }
+  "secrets.list": { params: Record<string, never>; result: Secrets; errors: never }
+  "secrets.set": {
+    params: Omit<SecretSetParams, "requestId">
+    result: Secrets
+    requestId: true
+    errors:
+      "audit_unavailable" | "secret_limit_reached" | "secret_name_taken" | "vault_locked"
+  }
+  "secrets.lend": {
+    params: Omit<SecretLendParams, "requestId">
+    result: Secrets
+    requestId: true
+    errors: "audit_unavailable" | "secret_not_found" | "vault_locked"
+  }
+  "secrets.delete": {
+    params: Omit<SecretDeleteParams, "requestId">
+    result: Secrets
+    requestId: true
+    errors: "audit_unavailable" | "secret_not_found" | "vault_locked"
   }
   "vault.getStatus": { params: Record<string, never>; result: VaultStatus; errors: never }
   "vault.create": {

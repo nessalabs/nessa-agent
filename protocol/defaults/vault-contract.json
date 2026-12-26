@@ -2,7 +2,7 @@
   "minimumCharacters": 4,
   "minimumAloneCharacters": 15,
   "maximumPassphraseBytes": 1024,
-  "maximumEntryBytes": 16384,
+  "maximumEntryBytes": 65536,
   "maximumEntries": 32,
   "maximumFileBytes": 262144,
   "kdfMemoryKiB": 65536,

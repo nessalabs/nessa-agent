@@ -1289,6 +1289,9 @@ mod tests {
     mod away_key_tests {
         include!("../../tests/product/socket/away_keys.rs");
     }
+    mod named_secret_tests {
+        include!("../../tests/product/socket/named_secrets.rs");
+    }
     mod compute_tests {
         include!("../../tests/product/socket/compute.rs");
     }
