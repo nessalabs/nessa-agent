@@ -52,7 +52,7 @@ Sources, each quoted where a rule below rests on it:
 - **COLUMNS-001**: No side rail is drawn, visible columns never overlap or leave the viewport, the Agents overview covers underlying panes, split panes draw one non-overlapping header with no tab strip, and overflowing focus cannot scroll the pane root.
   Required scenarios: desktop-columns-no-overlap-no-rail-pane-clipping-and-chat-layout
 - **COLUMNS-002**: On Tasks and in a project in the Issues layout, and in the three-column and sidebar layouts, showing or hiding the sidebar leaves everything beside it where it stood on the first frame, keeps the page's left edge beside the sidebar's and its outermost controls beside its own edges on every frame, keeps a filling page's right edge still, and draws no header art. Toggled again on its way, or brought back while a split folds it, the page stays beside the sidebar.
-  Required scenarios: sidebar-and-page-slide-as-one
+  Required scenarios: sidebar-and-page-slide-as-one, sidebar-and-page-slide-as-one-webkit
 
 ## Plan
 
@@ -60,10 +60,12 @@ Sources, each quoted where a rule below rests on it:
   local world with the Chromium desktop-host window. It replaces
   `verification/desktop/scripts/columns.mjs` and
   `verification/desktop/scripts/lib/columns-held.test.mjs`.
-- [x] `eval` Story `verification/eval/desktop/stories/sidebar-slide.ts` on the
-  same world.
+- [x] `eval` Stories `verification/eval/desktop/stories/sidebar-slide.ts` and
+  `sidebar-slide-webkit.ts` on the same world, in Chromium and WebKit.
 
 ## Verification
 
 - `verification/eval/desktop/stories/columns-layout.ts`
+- `verification/eval/desktop/sidebar-slide.ts`
 - `verification/eval/desktop/stories/sidebar-slide.ts`
+- `verification/eval/desktop/stories/sidebar-slide-webkit.ts`
