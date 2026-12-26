@@ -8,6 +8,13 @@ pub struct Asker<'a> {
     pub principal: &'a str,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChatStands {
+    Kept,
+    Deleted,
+    Erased,
+}
+
 pub trait ChatRecords: Send + Sync {
     fn list(&self) -> Result<(Vec<ChatRecord>, Vec<String>), AwayError>;
     fn read(&self, chat: &str) -> Result<Option<ChatRecord>, AwayError>;
@@ -23,7 +30,7 @@ pub trait ChatsHere: Send + Sync {
     async fn card(&self, chat: &str) -> Result<ChatCard, AwayError>;
     async fn folder(&self, chat: &str) -> Result<Option<PathBuf>, AwayError>;
     async fn is_known(&self, chat: &str) -> Result<bool, AwayError>;
-    async fn is_deleted(&self, chat: &str) -> Result<bool, AwayError>;
+    async fn stands(&self, chat: &str) -> Result<ChatStands, AwayError>;
     async fn delete(&self, chat: &str, who: &str) -> Result<(), AwayError>;
     async fn may_move(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError>;
     async fn may_leave(&self, chat: &str) -> Result<(), AwayError>;

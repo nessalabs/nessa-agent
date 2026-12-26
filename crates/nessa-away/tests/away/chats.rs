@@ -11,8 +11,8 @@ use nessa_agent_ports::agent_execution::sessions::{
 use nessa_away::presentation::{ChatCopiesArea, ChatPlacesArea};
 use nessa_away::{
     application::{
-        chats::SaveLeaving, Ask, Asker, AwayRecords, ChatCopies, ChatMoves, ChatRecords, ChatsHere,
-        Handed, Histories, MoveSettings, Place,
+        chats::SaveLeaving, Ask, Asker, AwayRecords, ChatCopies, ChatMoves, ChatRecords,
+        ChatStands, ChatsHere, Handed, Histories, MoveSettings, Place,
     },
     domain::{AwayError, ChatCard, ChatRecord, ChatRuns},
     infrastructure::{AwayThreads, FileChatRecords, MovedChats},
@@ -83,6 +83,7 @@ pub struct Side {
     pub agents: Mutex<Option<Vec<String>>>,
     pub began_here: AtomicBool,
     pub deleted: AtomicBool,
+    pub erases: AtomicBool,
     pub unseen: AtomicBool,
     pub settles: Mutex<Vec<Option<String>>>,
     folder: Option<PathBuf>,
@@ -97,6 +98,7 @@ impl Side {
             agents: Mutex::new(Some(vec!["claude".into()])),
             began_here: AtomicBool::new(false),
             deleted: AtomicBool::new(false),
+            erases: AtomicBool::new(false),
             unseen: AtomicBool::new(false),
             settles: Mutex::default(),
             folder,
@@ -124,12 +126,20 @@ impl ChatsHere for Side {
         Ok(self.folder.clone())
     }
     async fn is_known(&self, _: &str) -> Result<bool, AwayError> {
-        Ok(self.began_here.load(Ordering::SeqCst))
+        let has_card = self.cards.lock().unwrap().is_some();
+        Ok(self.began_here.load(Ordering::SeqCst) || has_card)
     }
-    async fn is_deleted(&self, _: &str) -> Result<bool, AwayError> {
-        Ok(self.deleted.load(Ordering::SeqCst))
+    async fn stands(&self, _: &str) -> Result<ChatStands, AwayError> {
+        Ok(match self.deleted.load(Ordering::SeqCst) {
+            false => ChatStands::Kept,
+            true if self.erases.load(Ordering::SeqCst) => ChatStands::Deleted,
+            true => ChatStands::Erased,
+        })
     }
-    async fn delete(&self, _: &str, _: &str) -> Result<(), AwayError> {
+    async fn delete(&self, _: &str, who: &str) -> Result<(), AwayError> {
+        if who != "owner" {
+            return Err(AwayError::NoSession);
+        }
         self.deleted.store(true, Ordering::SeqCst);
         Ok(())
     }
@@ -1009,4 +1019,100 @@ async fn spec_chatmove_010_only_the_owner_moves_a_chat() {
     let seen = both.there.asked(&other, "chatCopies.get", chat).await;
     assert_eq!(seen.unwrap()["stands"], "none");
     assert_eq!(both.runs().await, (false, true));
+}
+
+#[tokio::test]
+async fn spec_chatmove_012_the_history_here_is_kept_until_the_delete_is_done() {
+    let both = Both::new().await;
+    both.goes().await;
+    both.mac.erases.store(true, Ordering::SeqCst);
+    both.is_deleted().await;
+    both.moves.look().await;
+    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::None);
+    assert!(!is_erased(&both.storage).await);
+    assert!(both.kept().unwrap().boxes.is_empty());
+    both.mac.erases.store(false, Ordering::SeqCst);
+    both.moves.look().await;
+    assert!(is_erased(&both.storage).await);
+    assert_eq!(both.kept(), None);
+}
+
+#[tokio::test]
+async fn spec_chatmove_012_a_delete_does_not_wait_as_long_as_a_failed_move() {
+    let both = Both::new().await;
+    both.goes().await;
+    let mut record = both.record();
+    record.waits_until_ms = u64::MAX;
+    ChatRecords::save(both.records.as_ref(), &record).unwrap();
+    both.moves.look().await;
+    assert!(both.kept().is_some());
+    both.is_deleted().await;
+    both.moves.look().await;
+    assert_eq!(both.kept(), None);
+}
+
+#[tokio::test]
+async fn spec_chatmove_013_a_move_called_off_needs_nothing_from_the_files_there() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    let far = &both.world.cloud.far;
+    far.loses.lock().unwrap().push("chatCopies.add");
+    assert!(both.moves.go_on(THREAD).await.is_err());
+    let files = || both.world.records().read(THREAD).unwrap().unwrap().away;
+    assert_eq!(files().work(), Work::There);
+    let changed = both.world.home().join("app/a.txt");
+    std::fs::write(&changed, "changed here meanwhile\n").unwrap();
+    let back = both.moves.come_home(THREAD, "owner").await.unwrap();
+    assert!(back.may_run_here());
+    assert_eq!(files().work(), Work::Home);
+    let kept = std::fs::read_to_string(&changed).unwrap();
+    assert_eq!(kept, "changed here meanwhile\n");
+
+    both.goes().await;
+    let there = both.world.records().read(THREAD).unwrap().unwrap();
+    let there = both.world.cloud.root.join(THEIRS).join(there.far_root());
+    let there = std::fs::read_to_string(there.join("app/a.txt")).unwrap();
+    assert_eq!(there, "changed here meanwhile\n");
+}
+
+#[tokio::test]
+async fn spec_chatmove_002_files_that_can_not_come_back_leave_the_chat_there() {
+    let both = Both::new().await;
+    both.goes().await;
+    let there = both.world.there();
+    std::fs::write(there.join("app/a.txt"), "made there\n").unwrap();
+    let here = both.world.home().join("app/a.txt");
+    std::fs::write(&here, "changed here\n").unwrap();
+    both.moves.come_home(THREAD, "owner").await.unwrap();
+    both.moves.go_on(THREAD).await.unwrap();
+    assert_eq!(both.work().0, Work::There);
+    let files = both.world.records().read(THREAD).unwrap().unwrap();
+    assert_eq!(files.away.work(), Work::There);
+    assert_eq!(both.runs().await, (false, true));
+
+    std::fs::write(&here, "one\n").unwrap();
+    both.comes_back().await;
+    assert_eq!(std::fs::read_to_string(&here).unwrap(), "made there\n");
+}
+
+#[tokio::test]
+async fn one_long_move_does_not_hold_up_a_delete() {
+    let both = Both::new().await;
+    let (reached, release) = both.world.cloud.far.holds("chatCopies.add");
+    let looking = {
+        let copies = both.there.area.copies.clone();
+        tokio::spawn(both.moves.clone().keep_looking(copies))
+    };
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    reached.notified().await;
+    both.is_deleted().await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while both.kept().is_some() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    looking.abort();
+    drop(release);
 }

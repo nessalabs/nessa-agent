@@ -92,6 +92,9 @@ A chat that comes home and can't be taken in, because its history doesn't follow
 its files don't fit, stays on the box and says why. It runs there again, so it is
 never left running nowhere.
 
+A move that is called off, or that the box refuses, leaves the files there and opens
+the folder here again. Nothing ran there, so nothing has to come back.
+
 ## Left out
 
 - Pictures and artifacts of the chat. They stay on the computer where they were made,

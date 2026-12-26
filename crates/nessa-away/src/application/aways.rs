@@ -324,6 +324,30 @@ impl Aways {
         Ok(true)
     }
 
+    pub async fn files_never_left(&self, chat: &str) -> Result<(), AwayError> {
+        let lock = self.lock_of(chat);
+        let _held = lock.lock().await;
+        let record = self.records.read(chat)?.ok_or(AwayError::NotPlaced)?;
+        let who = record.made_by.clone();
+        let mut hand = Hand::new(record, &who);
+        if hand.record.away.work() == Work::Home {
+            return Ok(());
+        }
+        self.reopen(&mut hand, "the chat goes on here", None).await
+    }
+
+    pub async fn files_stay_there(&self, chat: &str) -> Result<(), AwayError> {
+        let lock = self.lock_of(chat);
+        let _held = lock.lock().await;
+        let record = self.records.read(chat)?.ok_or(AwayError::NotPlaced)?;
+        let who = record.made_by.clone();
+        let mut hand = Hand::new(record, &who);
+        if hand.record.away.work() != Work::Returning {
+            return Ok(());
+        }
+        self.leave_there(&mut hand, "the chat goes on there").await
+    }
+
     pub async fn turn(
         &self,
         turn: &Turn,

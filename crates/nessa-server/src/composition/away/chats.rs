@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_away::{
-    application::{chats::SaveLeaving, Asker, ChatsHere},
+    application::{chats::SaveLeaving, Asker, ChatStands, ChatsHere},
     domain::{ApprovalMode, AwayError, ChatCard},
 };
 use nessa_conversation::application::Arrival;
@@ -83,6 +83,24 @@ fn caller(
     })
 }
 
+impl GatewayChats {
+    async fn works_on_no_task(&self, chat: &str) -> Result<(), AwayError> {
+        if let Some(issues) = &self.issues {
+            let thread = ThreadId::new(chat).map_err(|_| AwayError::NoSession)?;
+            let works_on = issues
+                .assigned_to(thread)
+                .await
+                .map_err(|error| unread(format!("{error:?}")))?;
+            if works_on.iter().any(|(_, issue)| !issue.status.is_closed()) {
+                return Err(AwayError::Stays(
+                    "this chat works on a task here, so it stays with the task".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[async_trait]
 impl ChatsHere for GatewayChats {
     async fn agents(&self) -> Result<Option<Vec<String>>, AwayError> {
@@ -128,9 +146,13 @@ impl ChatsHere for GatewayChats {
         Ok(saved.is_some())
     }
 
-    async fn is_deleted(&self, chat: &str) -> Result<bool, AwayError> {
+    async fn stands(&self, chat: &str) -> Result<ChatStands, AwayError> {
         let saved = self.saved.load(&chat_id(chat)?).await.map_err(unread)?;
-        Ok(saved.is_some_and(|saved| saved.deletion().is_some()))
+        Ok(match saved.as_ref().and_then(|saved| saved.deletion()) {
+            None => ChatStands::Kept,
+            Some(deletion) if deletion.erased() => ChatStands::Erased,
+            Some(_) => ChatStands::Deleted,
+        })
     }
 
     async fn delete(&self, chat: &str, who: &str) -> Result<(), AwayError> {
@@ -141,7 +163,8 @@ impl ChatsHere for GatewayChats {
             .delete_with(chat_id(chat)?, who, artifacts)
             .await
         {
-            Ok(_) | Err(ConversationError::NotFound) => Ok(()),
+            Ok(_) => Ok(()),
+            Err(ConversationError::NotFound) => Err(AwayError::NoSession),
             Err(error) => Err(unread(error)),
         }
     }
@@ -160,23 +183,12 @@ impl ChatsHere for GatewayChats {
     }
 
     async fn may_leave(&self, chat: &str) -> Result<(), AwayError> {
-        if let Some(issues) = &self.issues {
-            let thread = ThreadId::new(chat).map_err(|_| AwayError::NoSession)?;
-            let works_on = issues
-                .assigned_to(thread)
-                .await
-                .map_err(|error| unread(format!("{error:?}")))?;
-            if works_on.iter().any(|(_, issue)| !issue.status.is_closed()) {
-                return Err(AwayError::Stays(
-                    "this chat works on a task here, so it stays with the task".into(),
-                ));
-            }
-        }
+        self.works_on_no_task(chat).await?;
         self.service.may_leave(&chat_id(chat)?).await.map_err(stays)
     }
 
     async fn leave(&self, chat: &str, saved: SaveLeaving<'_>) -> Result<(), AwayError> {
-        let kept = async { Ok(saved()) };
+        let kept = async { Ok(self.works_on_no_task(chat).await.and_then(|()| saved())) };
         self.service
             .leave(&chat_id(chat)?, kept)
             .await

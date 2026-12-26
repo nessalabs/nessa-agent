@@ -1,11 +1,12 @@
-use super::{wire, Asker, ChatRecords, ChatsHere, Handed, Histories};
+use super::{wire, Asker, ChatRecords, ChatStands, ChatsHere, Handed, Histories};
 use crate::{
     application::{locks::Locks, AwayAudit, AwayEvent},
     domain::{AwayError, ChatCard, ChatRecord, ChatRuns},
 };
 use nessa_away_core::{ChatCopy, CopyStands};
 use nessa_contract_machines::shapes;
-use std::sync::Arc;
+use nessa_timer::clock;
+use std::{sync::Arc, time::Duration};
 
 #[derive(Clone, Debug)]
 pub struct AddCopy {
@@ -131,14 +132,6 @@ impl ChatCopies {
         }
     }
 
-    pub async fn may_forget(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
-        Ok(self
-            .records
-            .read(chat)?
-            .is_none_or(|record| record.who == who.principal)
-            || self.here.may_move(chat, who).await?)
-    }
-
     pub async fn add(&self, ask: &AddCopy, who: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(&ask.chat).lock_owned().await;
         let known = self.record(&ask.chat)?;
@@ -203,7 +196,11 @@ impl ChatCopies {
         if matches!(record.runs, ChatRuns::Ours { .. }) {
             return Ok(());
         }
-        self.here.delete(chat, who).await?;
+        if self.here.is_known(chat).await? {
+            self.here.delete(chat, who).await?;
+        } else if record.who != who {
+            return Err(AwayError::NoSession);
+        }
         self.histories.erase(chat).await?;
         self.handed.clear(chat, None);
         self.audit.record(&AwayEvent {
@@ -219,6 +216,13 @@ impl ChatCopies {
         self.records.remove(chat)
     }
 
+    pub(super) async fn keep_looking(&self, every: Duration) {
+        loop {
+            self.forget_deleted().await;
+            clock::sleep(every).await;
+        }
+    }
+
     pub async fn forget_deleted(&self) {
         let Ok((records, _)) = self.records.list() else {
             return;
@@ -227,9 +231,10 @@ impl ChatCopies {
             if !matches!(record.runs, ChatRuns::Visits(_)) {
                 continue;
             }
-            let forgotten = match self.here.is_deleted(&record.chat).await {
-                Ok(true) => self.forget(&record.chat, &record.who).await,
-                kept => kept.map(drop),
+            let forgotten = match self.here.stands(&record.chat).await {
+                Ok(ChatStands::Kept) => Ok(()),
+                Ok(_) => self.forget(&record.chat, &record.who).await,
+                Err(error) => Err(error),
             };
             if let Err(error) = forgotten {
                 tracing::warn!(%error, chat = record.chat, "a deleted copy is cleared later");

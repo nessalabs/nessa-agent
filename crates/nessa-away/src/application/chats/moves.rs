@@ -1,4 +1,4 @@
-use super::{wire, Asker, ChatCopies, ChatRecords, ChatsHere, Handed, Histories};
+use super::{wire, Asker, ChatCopies, ChatRecords, ChatStands, ChatsHere, Handed, Histories};
 use crate::{
     application::{
         aways::now_ms, keeper::waits, locks::Locks, Ask, AwayAudit, AwayEvent, Aways, FarMachine,
@@ -6,20 +6,21 @@ use crate::{
     },
     domain::{AwayError, BoxProject, ChatCard, ChatRecord, ChatRuns},
 };
-use futures_util::StreamExt;
+use futures_util::{stream::FuturesUnordered, StreamExt};
 use nessa_away_core::{ChatEvent, ChatPlace, ChatStep, OnTheBox, Stands, Work};
 use nessa_contract_machines::shapes;
 use nessa_timer::clock;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use std::{
+    collections::HashSet,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
-use tokio::sync::Notify;
+use tokio::sync::{Notify, Semaphore};
 
 const STEPS: usize = 32;
-const AT_ONCE: usize = 4;
+const AT_ONCE: usize = 8;
 const LOST: &str = "The machine this chat ran on is gone, and with it what was said and made there. The chat goes on as it was when it left.";
 
 #[derive(Clone, Copy, Debug)]
@@ -72,10 +73,14 @@ impl CalledOff {
         self.list().retain(|asked| asked != chat);
     }
 
+    fn has(&self, chat: &str) -> bool {
+        self.list().iter().any(|asked| asked == chat)
+    }
+
     async fn asked(&self, chat: &str) {
         loop {
             let changed = self.changed.notified();
-            if self.list().iter().any(|asked| asked == chat) {
+            if self.has(chat) {
                 return;
             }
             changed.await;
@@ -206,7 +211,14 @@ impl ChatMoves {
     }
 
     pub fn was_deleted(&self, chat: &str) {
-        self.called_off.for_good(chat);
+        let moves = |kept: ChatRecord| matches!(kept.runs, ChatRuns::Ours { .. });
+        if self
+            .records
+            .read(chat)
+            .is_ok_and(|kept| kept.is_some_and(moves))
+        {
+            self.called_off.for_good(chat);
+        }
         self.wakes.notify_one();
     }
 
@@ -353,7 +365,7 @@ impl ChatMoves {
         cause: &str,
         told: Option<String>,
     ) -> Result<(), AwayError> {
-        self.aways.files_home(&journey.record.chat).await?;
+        self.aways.files_never_left(&journey.record.chat).await?;
         journey.record.told = told;
         self.happens(journey, ChatEvent::StaysHere, "chat_stays_here", cause)
     }
@@ -499,6 +511,7 @@ impl ChatMoves {
 
     pub async fn forget(&self, chat: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
+        self.called_off.is_over(chat);
         let Some(mut record) = self.records.read(chat)? else {
             return Ok(());
         };
@@ -518,6 +531,10 @@ impl ChatMoves {
             self.puts_off(&journey, &mut record, "chat_forget_failed", &cause, &error);
             return Err(error);
         }
+        self.records.save(&record)?;
+        if self.here.stands(chat).await? != ChatStands::Erased {
+            return Ok(());
+        }
         self.histories.erase(chat).await?;
         self.handed.clear(chat, None);
         self.audit.record(&AwayEvent {
@@ -530,9 +547,7 @@ impl ChatMoves {
             failure: None,
             initiator: record.who,
         })?;
-        self.records.remove(chat)?;
-        self.called_off.is_over(chat);
-        Ok(())
+        self.records.remove(chat)
     }
 
     pub async fn go_on(&self, chat: &str) -> Result<ChatRecord, AwayError> {
@@ -647,6 +662,7 @@ impl ChatMoves {
             }
             ChatStep::SaveHere => match self.bring(journey, far()?).await {
                 Err(error) if never_fits(&error) => {
+                    self.aways.files_stay_there(&chat).await?;
                     journey.record.told = Some(format!("The chat stays there: {error}"));
                     let event = ChatEvent::StaysThere;
                     self.happens(journey, event, "chat_stays_there", &error.to_string())
@@ -655,7 +671,13 @@ impl ChatMoves {
             },
             ChatStep::GiveUp => {
                 let was = journey.place.work();
-                self.aways.files_home(&chat).await?;
+                match self.aways.files_home(&chat).await {
+                    Ok(true) => {}
+                    Ok(false) | Err(AwayError::Files(_)) => {
+                        self.aways.files_never_left(&chat).await?;
+                    }
+                    Err(error) => return Err(error),
+                }
                 let mut told = self.aways.take_notices(&chat)?;
                 if was != Work::Going {
                     told.insert(0, LOST.into());
@@ -782,41 +804,78 @@ impl ChatMoves {
     }
 
     pub async fn keep_looking(self: Arc<Self>, copies: Arc<ChatCopies>) {
+        tokio::join!(
+            self.keep_moving(),
+            copies.keep_looking(self.settings.look_every)
+        );
+    }
+
+    async fn keep_moving(&self) {
+        let slots = Semaphore::new(AT_ONCE);
+        let mut busy = HashSet::new();
+        let mut running = FuturesUnordered::new();
+        let mut looks = true;
         loop {
-            tokio::join!(self.look(), copies.forget_deleted());
+            for record in looks.then(|| self.records()).into_iter().flatten() {
+                if busy.insert(record.chat.clone()) {
+                    running.push(async {
+                        let _slot = slots.acquire().await;
+                        self.looks_at(&record).await;
+                        record.chat
+                    });
+                }
+            }
             tokio::select! {
-                () = self.wakes.notified() => {}
-                () = clock::sleep(self.settings.look_every) => {}
+                Some(chat) = running.next() => {
+                    busy.remove(&chat);
+                    looks = false;
+                }
+                () = self.wakes.notified() => looks = true,
+                () = clock::sleep(self.settings.look_every) => looks = true,
             }
         }
     }
 
-    pub async fn look(&self) {
+    fn records(&self) -> Vec<ChatRecord> {
         let (records, unreadable) = match self.records.list() {
             Ok(list) => list,
             Err(error) => {
                 tracing::warn!(%error, "the chats on other machines can't be read");
-                return;
+                return Vec::new();
             }
         };
         for file in unreadable {
             tracing::error!(file, "where a chat runs can't be read, so it runs nowhere");
         }
-        futures_util::stream::iter(records)
-            .for_each_concurrent(AT_ONCE, |record| async move {
-                if let Err(error) = self.look_at(&record).await {
-                    tracing::warn!(%error, chat = record.chat, "a chat's move goes on later");
-                }
-            })
+        records
+    }
+
+    async fn looks_at(&self, record: &ChatRecord) {
+        if let Err(error) = self.look_at(record).await {
+            tracing::warn!(%error, chat = record.chat, "a chat's move goes on later");
+        }
+    }
+
+    pub async fn look(&self) {
+        futures_util::stream::iter(self.records())
+            .for_each_concurrent(
+                AT_ONCE,
+                |record| async move { self.looks_at(&record).await },
+            )
             .await;
     }
 
     async fn look_at(&self, record: &ChatRecord) -> Result<(), AwayError> {
-        if now_ms() < record.waits_until_ms || matches!(record.runs, ChatRuns::Visits(_)) {
+        let waits = now_ms() < record.waits_until_ms;
+        let is_first = self.called_off.has(&record.chat);
+        if matches!(record.runs, ChatRuns::Visits(_)) || (waits && !is_first) {
             return Ok(());
         }
-        if self.here.is_deleted(&record.chat).await? {
+        if self.here.stands(&record.chat).await? != ChatStands::Kept {
             return self.forget(&record.chat).await;
+        }
+        if waits {
+            return Ok(());
         }
         if self.goes_on(record).await? {
             self.go_on(&record.chat).await?;

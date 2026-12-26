@@ -7,4 +7,4 @@ mod wire;
 pub use copies::{AddCopy, ChatCopies};
 pub use handed::Handed;
 pub use moves::{ChatMoves, MoveSettings};
-pub use ports::{Asker, ChatRecords, ChatsHere, Histories, SaveLeaving};
+pub use ports::{Asker, ChatRecords, ChatStands, ChatsHere, Histories, SaveLeaving};
