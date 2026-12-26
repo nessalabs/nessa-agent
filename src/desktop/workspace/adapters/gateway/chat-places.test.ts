@@ -1,6 +1,6 @@
 import type { SessionPlace } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
-import { chatPlaces, MOVING_POLL_MS, RESTING_POLL_MS } from "./chat-places"
+import { chatPlaces, MOVING_POLL_MS, RESTING_POLL_MS, THERE_POLL_MS } from "./chat-places"
 
 const at = (work: SessionPlace["work"]): SessionPlace => ({
   sessionId: "c1",
@@ -38,7 +38,7 @@ function setUp(
 }
 
 describe("CHATMOVE-013: hearing where chats are", () => {
-  it("asks often while a chat moves and seldom once it rests", async () => {
+  it("asks often while a chat moves, less once it is there, and seldom once all are here", async () => {
     const answer = { items: [at("going")] }
     const { places, waiting } = setUp(answer)
     const heard = vi.fn()
@@ -49,6 +49,11 @@ describe("CHATMOVE-013: hearing where chats are", () => {
     answer.items = [at("there")]
     waiting()[0]!.run()
     await vi.waitFor(() => expect(heard).toHaveBeenLastCalledWith([at("there")]))
+    await vi.waitFor(() =>
+      expect(waiting().map((timer) => timer.ms)).toEqual([THERE_POLL_MS]),
+    )
+    answer.items = [at("here")]
+    waiting()[0]!.run()
     await vi.waitFor(() =>
       expect(waiting().map((timer) => timer.ms)).toEqual([RESTING_POLL_MS]),
     )
@@ -125,5 +130,20 @@ describe("CHATMOVE-013: hearing where chats are", () => {
     expect(await places.move("c1", "box-1")).toBe("It is working.")
     expect(moveSessionPlace).toHaveBeenCalledWith({ sessionId: "c1", boxId: "box-1" })
     expect(places.current()).toEqual([at("here")])
+  })
+})
+
+describe("FOLDERLINK-004: a chat's question about a folder", () => {
+  it("is heard with the chat's place, and gone once it is answered", async () => {
+    const folderAsk = { askId: "a1", path: "/figures", why: "to compare" }
+    const answer = { items: [{ ...at("there"), folderAsk }] as SessionPlace[] }
+    const { places } = setUp(answer)
+    const heard = vi.fn()
+    places.subscribe(heard)
+    await places.read()
+    expect(heard).toHaveBeenLastCalledWith([{ ...at("there"), folderAsk }])
+    answer.items = [at("there")]
+    await places.read()
+    expect(heard).toHaveBeenLastCalledWith([at("there")])
   })
 })

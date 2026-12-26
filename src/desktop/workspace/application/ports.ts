@@ -605,6 +605,31 @@ export interface ChatPlaces {
   move(sessionId: string, boxId: string | null): Promise<string | null>
 }
 
+export type LinkedFolderFailure =
+  | "gone"
+  | "too-many"
+  | "not-a-folder"
+  | "not-found"
+  | "not-supported"
+  | "not-allowed"
+  | "unavailable"
+
+export class LinkedFolderError extends Error {
+  readonly failure: LinkedFolderFailure
+  constructor(failure: LinkedFolderFailure, options?: ErrorOptions) {
+    super(`Linked folders: ${failure}`, options)
+    this.name = "LinkedFolderError"
+    this.failure = failure
+  }
+}
+
+export interface LinkedFolders {
+  list(channelId: string): Promise<readonly string[]>
+  link(channelId: string, path: string): Promise<void>
+  unlink(channelId: string, path: string): Promise<void>
+  answer(askId: string, allow: boolean): Promise<void>
+}
+
 export interface CloudPlaces {
   chosen(): Promise<CloudKind>
   connect(
@@ -752,6 +777,7 @@ export interface WorkspaceDependencies {
   /** Where it runs, for a project switched to the cloud; absent, it is not offered. */
   readonly cloudPlaces?: CloudPlaces
   readonly chatPlaces?: ChatPlaces
+  readonly linkedFolders?: LinkedFolders
   /** The system's pickers for a channel's paths; absent where there are none. */
   readonly paths?: PathPicker
   readonly terminals?: TerminalSource

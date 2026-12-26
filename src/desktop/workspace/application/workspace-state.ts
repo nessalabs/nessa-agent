@@ -56,7 +56,13 @@ import { inGroup, type AgentsGroup } from "../model/overview/agents-glance"
 import { drawn, type SideColumn } from "../../model/side-column"
 import type { WindowArrangement } from "../model/shown-window"
 import type { SessionView } from "../model/session-groups"
-import { isMoving, knownAs, placeOfChat, type ChatPlace } from "../model/chat-place"
+import {
+  askedStatus,
+  isMoving,
+  knownAs,
+  placeOfChat,
+  type ChatPlace,
+} from "../model/chat-place"
 import { keepShownDrafts, type Draft } from "../model/session-lifecycle"
 import type { ChatPanel } from "../model/chat-panel"
 import { noChatDetails, type ChatDetails } from "../model/chat-details"
@@ -367,6 +373,7 @@ export interface WorkspaceState {
    * failed (`model/project-place.ts`); a project with none is settled.
    */
   readonly places: Readonly<Record<string, PlaceSwitch>>
+  readonly foldersLink: boolean
   readonly chatPlaces: Readonly<Record<string, ChatPlace>>
   readonly chatMoves: Readonly<Record<string, PlaceSwitch>>
   /**
@@ -608,6 +615,7 @@ export const initialWorkspace: WorkspaceState = {
   channelMaking: { creatable: false, pickable: false, sources: false, home: null },
   channelCreation: null,
   places: {},
+  foldersLink: false,
   chatPlaces: {},
   chatMoves: {},
   renaming: null,
@@ -747,8 +755,9 @@ export function listedSessions(state: WorkspaceState): SessionSummary[] {
 
 export function withSession(
   state: WorkspaceState,
-  session: SessionSummary,
+  given: SessionSummary,
 ): WorkspaceState {
+  const session = askedStatus(given, placeOfChat(state.chatPlaces, given.id))
   const list = session.access === undefined ? "sessions" : "guests"
   if (entry(state[list], session.id) === session) return state
   return { ...state, [list]: { ...state[list], [session.id]: session } }

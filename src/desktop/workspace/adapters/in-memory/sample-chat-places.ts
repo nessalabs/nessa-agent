@@ -1,4 +1,9 @@
-import type { ChatPlaces, CloudPlaces, WorkspaceSource } from "../../application/ports"
+import type {
+  ChatPlaces,
+  CloudPlaces,
+  LinkedFolders,
+  WorkspaceSource,
+} from "../../application/ports"
 import type { ChatPlace } from "../../model/chat-place"
 import type { WorkspaceIndex } from "../../model/workspace-index"
 
@@ -11,6 +16,17 @@ const scenes: Readonly<Record<string, Omit<ChatPlace, "sessionId"> | null>> = {
   going: { work: "going", boxId, trouble: null, told: null },
   there: { work: "there", boxId, trouble: null, told: null },
   loose: { work: "there", boxId, trouble: null, told: null },
+  asks: {
+    work: "there",
+    boxId,
+    trouble: null,
+    told: null,
+    folderAsk: {
+      askId: "sample-ask",
+      path: "/Users/sam/Movies/Sidebar recordings",
+      why: "to see what the flicker looked like before the fix",
+    },
+  },
   returning: { work: "returning", boxId, trouble: null, told: null },
 }
 
@@ -30,6 +46,7 @@ function outsideProjects(index: WorkspaceIndex): WorkspaceIndex {
 export interface SampleChatPlaces {
   readonly chatPlaces: ChatPlaces
   readonly cloudPlaces: CloudPlaces
+  readonly linkedFolders: LinkedFolders
   readonly moved: <Source extends WorkspaceSource>(source: Source) => Source
 }
 
@@ -41,13 +58,32 @@ export function sampleChatPlaces(search: string): SampleChatPlaces | undefined {
       `No sample is named chat-place=${name}. Pick one of: ${Object.keys(scenes).join(", ")}`,
     )
   const scene = scenes[name]
-  const places = scene ? [{ sessionId: sampleMovedChat, ...scene }] : []
+  let places: readonly ChatPlace[] = scene
+    ? [{ sessionId: sampleMovedChat, ...scene }]
+    : []
+  let linked: readonly string[] = ["/Users/sam/Documents/Brand guidelines"]
+  const listeners = new Set<() => void>()
   return {
     chatPlaces: {
       current: () => places,
       read: async () => places,
       subscribe: () => () => {},
       move: async () => "This chat’s folder is too large to move.",
+    },
+    linkedFolders: {
+      list: async () => linked,
+      link: async (_channelId, path) => {
+        linked = [...linked, path]
+      },
+      unlink: async (_channelId, path) => {
+        linked = linked.filter((each) => each !== path)
+      },
+      answer: async (_askId, allow) => {
+        const asked = places.flatMap(({ folderAsk }) => folderAsk?.path ?? [])
+        if (allow) linked = [...linked, ...asked]
+        places = places.map((place) => ({ ...place, folderAsk: null }))
+        for (const tell of listeners) tell()
+      },
     },
     cloudPlaces: {
       chosen: async () => "boat",
@@ -58,6 +94,15 @@ export function sampleChatPlaces(search: string): SampleChatPlaces | undefined {
     },
     moved: (source) => ({
       ...source,
+      subscribe: (listener) => {
+        const tell = () => listener({ kind: "chat-places", places })
+        const stop = source.subscribe(listener)
+        listeners.add(tell)
+        return () => {
+          listeners.delete(tell)
+          stop()
+        }
+      },
       index: async () => {
         const index = await source.index()
         return {

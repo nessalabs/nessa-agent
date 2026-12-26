@@ -95,6 +95,11 @@ answered or that was taken back.
 Nothing on the box can say yes: `folderAsks.answer` is a call to this computer by
 the person who may change the project's settings, and not by a paired device.
 
+An open window reads the places every 5 seconds while a chat is on a box. While one
+asks, the window lists that chat under "Needs you" and shows the question in the chat
+and in Agents. That status lies over the chat's own (`askedStatus`), which comes back
+when the question ends.
+
 ## When this computer asks
 
 It asks a box only while that box runs, holds a chat of this computer, and either a

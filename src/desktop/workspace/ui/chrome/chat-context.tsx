@@ -14,6 +14,7 @@ import {
   selectTranscript,
 } from "../../adapters/store/selectors"
 import type { Transcript } from "../../model/transcript"
+import { folderName } from "../../model/folder-name"
 import { useNativePlugins } from "../../../widgets"
 import { useAccessoryOpen } from "../../adapters/store/widget-hosts"
 import { toDecide } from "../../model/decisions"
@@ -303,12 +304,6 @@ export function publishedKeys<T extends { artifactId: string }>(
     if (!keyed.has(file.artifactId))
       keyed.set(file.artifactId, { file, key: file.artifactId })
   return [...keyed.values()]
-}
-
-/** The last part of a path, which is what people call a folder by. */
-export function folderName(path: string): string {
-  const parts = path.split(/[\\/]+/).filter(Boolean)
-  return parts[parts.length - 1] ?? path
 }
 
 /** A token count as people say it: 200K, 1M. */

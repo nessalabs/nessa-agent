@@ -21,6 +21,7 @@ import { isMac } from "../../../adapters/platform"
 import { matchesChord } from "../../../model/keyboard"
 import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { peekOf } from "../../model/overview/peek"
+import { FolderAskCard } from "../transcript/folder-ask-card"
 import { PublishAskFacts } from "../transcript/publish-ask-card"
 import { shownWhole } from "../../model/transcript"
 import { sessionTime } from "../../model/time-labels"
@@ -205,6 +206,7 @@ export const SessionPeek = memo(function SessionPeek({
             question={question}
           />
         ))}
+        <FolderAskCard sessionId={sessionId} />
         {approval ? (
           <section className="agents-peek-ask" aria-label="Request">
             <p className="agents-peek-reason">

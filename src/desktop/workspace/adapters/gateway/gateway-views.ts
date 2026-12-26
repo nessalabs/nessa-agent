@@ -367,7 +367,7 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
   }
 }
 
-type Said = Omit<SessionSummary, "revision">
+type Said = Omit<SessionSummary, "revision" | "statusWithoutAsk">
 
 /**
  * How each field of a summary is compared: a total table, so a field added to

@@ -35,6 +35,7 @@ home can't be called from outside.
 - **FOLDERLINK-009**: Only the project's owner links a folder. An agent, an installed app and a paired device can't.
 - **FOLDERLINK-010**: A chat that isn't on a box works in folders as before and never asks here.
 - **FOLDERLINK-011**: A chat in the cloud asks for a folder, the person allows it, the agent changes a file there, a second chat of the project uses it without asking, and after unlinking it can't.
+- **FOLDERLINK-012**: In the window, a chat that waits for a folder is under "Needs you" and shows the question. The person allows it there, and takes the folder back in the project's settings.
 
 ## Who owns what
 
@@ -53,7 +54,7 @@ home can't be called from outside.
 - [x] `tool` The agent's tool `linked_folder`, with the actions ask, list, read, write and edit.
 - [x] `carry` `folderCalls.*` between the two gateways: the box holds what its chats want, this computer fetches it, does it and answers.
 - [x] `calls` `linkedFolders.*` for a person, and the open question in `sessionPlaces.list`.
-- [ ] `window` The question in the chat, and Linked folders in project settings.
+- [x] `window` The question in the chat, and Linked folders in project settings.
 - [x] `story` The evaluation story of FOLDERLINK-011 with two gateways.
 
 A request is O(1) in what is linked elsewhere and O(n) in the folders of its project.

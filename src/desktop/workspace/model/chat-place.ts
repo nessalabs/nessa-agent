@@ -1,4 +1,5 @@
 import { parseQualifiedId, qualifyEntityId, type QualifiedEntityId } from "./gateway-id"
+import type { SessionSummary } from "./workspace-index"
 
 export type ChatWork = "here" | "going" | "there" | "returning"
 
@@ -42,6 +43,20 @@ export function chatRoutes(
     away,
     boxes: new Set(boxGateways.values()),
   }
+}
+
+export function askedStatus(
+  session: SessionSummary,
+  place: Pick<ChatPlace, "folderAsk"> | undefined,
+): SessionSummary {
+  const { statusWithoutAsk, ...rest } = session
+  const own =
+    session.status === "needs-you" ? (statusWithoutAsk ?? session.status) : session.status
+  if (place?.folderAsk)
+    return session.status === "needs-you" && statusWithoutAsk !== undefined
+      ? session
+      : { ...rest, status: "needs-you", statusWithoutAsk: own }
+  return statusWithoutAsk === undefined ? session : { ...rest, status: own }
 }
 
 export function runsOn(routes: ChatRoutes, sessionId: string): QualifiedEntityId {

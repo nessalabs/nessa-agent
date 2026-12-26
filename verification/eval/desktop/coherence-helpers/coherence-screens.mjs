@@ -183,6 +183,42 @@ const chatPlaceSources = [
   "src/desktop/workspace/adapters/in-memory/sample-chat-places.",
 ]
 
+const linkedFolderSources = [
+  "src/desktop/workspace/ui/transcript/folder-ask-card.",
+  "src/desktop/workspace/ui/transcript/folder-question.",
+  "src/desktop/workspace/ui/transcript/publish-ask-card.",
+  "src/desktop/workspace/ui/channel-settings/linked-folders.",
+  "src/desktop/workspace/ui/linked-folder-failure.",
+  "src/desktop/workspace/adapters/in-memory/sample-chat-places.",
+]
+
+const linkedFolder = (name, open) => ({
+  name: `linked-folder-${name}`,
+  page: "/desktop.html?chat-place=asks",
+  ready: css.workspace,
+  size: { width: 1280, height: 860 },
+  open: async (page) => {
+    await page
+      .locator(".workspace-session", { hasText: "Split panes for the chat" })
+      .first()
+      .click()
+    await page.mouse.move(0, 0)
+    await open(page)
+    await page.waitForTimeout(300)
+  },
+  sources: linkedFolderSources,
+})
+
+const linkedFolderScreens = [
+  linkedFolder("asked", (page) =>
+    page.locator("[data-folder-ask]").scrollIntoViewIfNeeded(),
+  ),
+  linkedFolder("settings", async (page) => {
+    await page.locator("[data-channel-settings-open]").first().press("Enter")
+    await page.locator("[data-linked-folder]").first().scrollIntoViewIfNeeded()
+  }),
+]
+
 const chatPlace = (name, scene, then = async () => {}) => ({
   name: `chat-place-${name}`,
   page: `/desktop.html?chat-place=${scene}`,
@@ -892,6 +928,7 @@ export const screens = [
   },
   ...chatPlaceScreens,
   ...appChatsScreens,
+  ...linkedFolderScreens,
   {
     name: "chat-image-tile",
     page: "/desktop.html",

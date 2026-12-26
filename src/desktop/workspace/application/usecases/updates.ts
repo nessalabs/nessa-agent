@@ -182,12 +182,14 @@ export function indexLoaded(
   const heard = inChannel.reduce(
     summaryHeard,
     draftsFollowHome(
-      refiled({
-        ...state,
-        sections: index.sections,
-        channels: index.channels,
-        chatPlaces: byChat(index.chatPlaces ?? []),
-      }),
+      withAsks(
+        refiled({
+          ...state,
+          sections: index.sections,
+          channels: index.channels,
+          chatPlaces: byChat(index.chatPlaces ?? []),
+        }),
+      ),
     ),
   )
   const reconciled = listedSessions(heard)
@@ -291,6 +293,10 @@ function refiled(state: WorkspaceState): WorkspaceState {
   return sessions === state.sessions ? state : { ...state, sessions }
 }
 
+function withAsks(state: WorkspaceState): WorkspaceState {
+  return listedSessions(state).reduce(withSession, state)
+}
+
 function byChat(places: readonly ChatPlace[]): Readonly<Record<string, ChatPlace>> {
   return Object.fromEntries(places.map((place) => [place.sessionId, place]))
 }
@@ -299,7 +305,7 @@ export function chatPlacesHeard(
   state: WorkspaceState,
   { places }: { places: readonly ChatPlace[] },
 ): WorkspaceState {
-  return { ...state, chatPlaces: byChat(places) }
+  return withAsks({ ...state, chatPlaces: byChat(places) })
 }
 
 function draftsFollowHome(state: WorkspaceState): WorkspaceState {

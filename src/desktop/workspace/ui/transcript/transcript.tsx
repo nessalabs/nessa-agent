@@ -25,6 +25,7 @@ import {
 import { VirtualStack, type VirtualStackHandle } from "@nessa-ui/react/virtual-stack"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import {
+  selectChatPlace,
   selectAnswer,
   selectOutbox,
   selectTranscriptFailure,
@@ -38,6 +39,7 @@ import {
 import { ProviderSignIn } from "./provider-sign-in"
 import { OpeningRefused } from "./opening-refused"
 import { PlanInChat, useTravelToPlan } from "./plan-in-chat"
+import { FolderAskCard } from "./folder-ask-card"
 import { PublishAskCard } from "./publish-ask-card"
 import { ApprovalCard } from "./approval-card"
 import { LiveRow } from "./live-row"
@@ -260,6 +262,9 @@ export const Transcript = memo(function Transcript({
   )
   const failure = useRememberedValue(sessionId, liveFailure)
   const model = useRememberedSession(sessionId)?.model
+  const asksForFolder = useWorkspaceSelector(
+    (state) => !!selectChatPlace(state, sessionId)?.folderAsk,
+  )
   const waitsForApproval = useWorkspaceSelector((state) =>
     Boolean(
       transcript?.approvals.some(({ id }) => {
@@ -876,7 +881,7 @@ export const Transcript = memo(function Transcript({
             waitsFor={
               !own
                 ? undefined
-                : transcript?.questions?.length
+                : transcript?.questions?.length || asksForFolder
                   ? "answer"
                   : waitsForApproval
                     ? "approval"
@@ -902,6 +907,7 @@ export const Transcript = memo(function Transcript({
             />
           ))}
           {own ? <OwnerAsk sessionId={sessionId} /> : null}
+          {own ? <FolderAskCard sessionId={sessionId} /> : null}
           {/* One card for each review, in the order the source lists them:
             each loads, retries and is answered on its own. */}
           {own && model
