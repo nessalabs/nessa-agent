@@ -572,7 +572,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   decided in `publish/model/building.ts`. Their Lightbox states and
   `building-preview.html` draw from `publish/ui/builders/fixture/`.
 - `github-issues-preview.html` draws the GitHub issues page from
-  `github-issues/fixture/`.
+  `github-issues/fixture/`. The page makes its own feed adapter when it opens
+  (`github-issues/ui/use-github-feed-gateway.ts`), so the window starts without it.
 - The desktop model picker stages a selection for the next message.
   `workspace/model/model-choice.ts` defines the target, request identity and
   usable selection check shared by the subscription and Retry.
@@ -3439,7 +3440,8 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   built-in that runs a command with them.
 - `src/desktop/secrets`: finds keys in a message (`model/find-secrets.ts`), the step above
   the composer (`model/secret-step.ts`, `application/secret-step-run.ts`, `ui`) and the
-  gateway adapter. `settings/ui/saved-key-rows.tsx` lists them under Settings › Security.
+  gateway adapter. All of the step loads after the window opens (`ui/secret-step-parts.ts`);
+  `application/secret-step-door.ts` holds a message sent before that. `settings/ui/saved-key-rows.tsx` lists them under Settings › Security.
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src-tauri/src/doc_keys`: the keychain entry with the key for what this

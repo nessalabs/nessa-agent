@@ -21,14 +21,15 @@ import {
   REVIEW_LABELS,
   formatAge,
   initialsOf,
-  safeHttpsUrl,
   type FeedItem,
   type GithubIssueItem,
   type GithubPullItem,
 } from "../model/github-issues-model"
+import { safeHttpsUrl } from "../model/safe-https-url"
 import { GithubActivity, GithubMarkdown } from "./github-activity"
 import type { GithubDescriptionOutcome } from "../adapters/github-feed-gateway"
-import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
+import { useGithubOpenUrl } from "./github-issues-context"
+import { useGithubFeedGateway } from "./use-github-feed-gateway"
 
 export function StateGlyph({ item }: { item: FeedItem }) {
   if (item.kind === "issue") {

@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react"
+import { SendFailure } from "../../../conversation"
 import { useVaultUnlock } from "../../../vault"
 import { setComposerText } from "../../workspace/adapters/store/commands"
 import { teamChat } from "../../workspace/adapters/store/profile-commands"
@@ -17,18 +18,17 @@ import {
 import { selectComposerDraft } from "../../workspace/adapters/store/selectors"
 import type { ComposerDraft } from "../../workspace/application/workspace-state"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../workspace/model/gateway-id"
-import { SecretStepRun } from "../application/secret-step-run"
+import { failureDetails } from "../../lazy/lazy-surface"
+import { SecretStepDoor, type DoorView } from "../application/secret-step-door"
 import type { ComposerNote } from "../../ui/composer"
-import { chooseFirst } from "../model/secret-words"
-import { closedStep } from "../model/secret-step"
-import { SecretStepPanel } from "./secret-step-panel"
+import { secretStepCode } from "./secret-step-code"
 import { SecretsContext } from "./secrets-context"
-import { VaultPicker } from "./vault-picker"
 
 type SendDraft = (draft: ComposerDraft | undefined) => void
 
 const quiet = () => () => {}
-const closed = () => closedStep
+const shut: DoorView = { kind: "shut" }
+const shutView = () => shut
 
 export function useSecretStep({
   sessionId,
@@ -53,7 +53,7 @@ export function useSecretStep({
     if (!gateway || !here) return undefined
     const live = () => selectComposerDraft(store.getState(), sessionId)
     const sends: { now: SendDraft | undefined } = { now: undefined }
-    const run = new SecretStepRun({
+    const door = new SecretStepDoor(secretStepCode, {
       gateway,
       sessionId,
       unlock: () => unlock.current(),
@@ -61,33 +61,43 @@ export function useSecretStep({
       replaceDraft: (text) => void store.dispatch(setComposerText({ sessionId, text })),
       send: () => sends.now?.(live()),
     })
-    return { run, sends }
+    return { door, sends }
   }, [gateway, here, sessionId, store])
   useLayoutEffect(() => {
     unlock.current = ensure
     if (made) made.sends.now = onSend
   })
-  const step = useSyncExternalStore(
-    made?.run.subscribe ?? quiet,
-    made?.run.snapshot ?? closed,
+  const view = useSyncExternalStore(
+    made?.door.subscribe ?? quiet,
+    made?.door.snapshot ?? shutView,
   )
   const text = draft?.text ?? ""
-  useEffect(() => made?.run.typed(text), [made, text])
-  useEffect(() => made?.run.leave, [made])
+  useEffect(() => made?.door.typed(text), [made, text])
+  useEffect(() => made?.door.leave, [made])
 
   if (!onSend) return { onSend, panel: null }
   if (!made) return { onSend: () => onSend(draft), panel: null }
-  return {
-    onSend: made.run.press,
-    note:
-      step.at === "closed" || step.at === "picking"
-        ? undefined
-        : { tone: "neutral", text: chooseFirst },
-    panel:
-      step.at === "closed" ? null : step.at === "picking" ? (
-        <VaultPicker step={step} tell={made.run.tell} />
-      ) : (
-        <SecretStepPanel step={step} tell={made.run.tell} />
+  const { press, tell } = made.door
+  if (view.kind === "failed")
+    return {
+      onSend: press,
+      panel: (
+        <SendFailure
+          heading="Not sent"
+          summary="Couldn’t check this message for keys. Copy it, then reopen Nessa to try again."
+          details={failureDetails(view.cause)}
+        />
       ),
+    }
+  const parts = secretStepCode.loaded()
+  if (view.kind === "shut" || view.step.at === "closed" || !parts)
+    return { onSend: press, panel: null }
+  const { step } = view
+  if (step.at === "picking")
+    return { onSend: press, panel: <parts.VaultPicker step={step} tell={tell} /> }
+  return {
+    onSend: press,
+    note: { tone: "neutral", text: parts.chooseFirst },
+    panel: <parts.SecretStepPanel step={step} tell={tell} />,
   }
 }

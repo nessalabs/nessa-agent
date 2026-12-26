@@ -63,8 +63,8 @@ primitive lives in the window.
   Required scenarios: known-formats, named-by-what-stands-before-it, what-is-not-a-key, one-key-twice
 - **NAMEDSECRET-002**: Pressing Send with a key in the message sends nothing. A step above the composer names the key, with the name ready to be typed over, and offers to save it in the vault or to use it in this chat only. Escape goes back to the message as it was. A key that is not one is sent as typed.
   Required scenarios: the-step-opens, not-a-key, from-the-overview
-- **NAMEDSECRET-003**: In every order of presses and answers, a message goes at most once, and it goes only after every key in it is kept or was said not to be one. A key that could not be kept leaves the message in the composer, and the step says why. A message that was changed meanwhile is not sent. Once Send needs no more answers from the person, the message goes also when they move to another chat before it left.
-  Required scenarios: every-order, typing-after-a-refusal
+- **NAMEDSECRET-003**: In every order of presses and answers, a message goes at most once, and it goes only after every key in it is kept or was said not to be one. A key that could not be kept leaves the message in the composer, and the step says why. A message that was changed meanwhile is not sent. Once Send needs no more answers from the person, the message goes also when they move to another chat before it left. The check for keys loads after the window opens. A message sent before that waits for it and is never sent unchecked. If the check can't load, the message stays in the composer and the window says so.
+  Required scenarios: every-order, typing-after-a-refusal, sent-before-the-check, the-check-does-not-load
 - **NAMEDSECRET-004**: Saving to a vault that is locked or not set up asks for its password first, in the vault's own dialog, and then goes on by itself. Closing that dialog keeps the step open and sends nothing.
   Required scenarios: vault-dismissed
 - **NAMEDSECRET-005**: The message that is sent has `$NAME` where the key was, and a last line that tells the agent how to use it. The key is in no saved message, answer, record or log.
