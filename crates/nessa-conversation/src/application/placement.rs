@@ -155,6 +155,16 @@ impl Environments {
         self
     }
 
+    pub async fn has_not_moved(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        match &self.moved {
+            Some(moved) => moved.read(conversation).await.map_err(Into::into),
+            None => Ok(()),
+        }
+    }
+
     async fn runs_here(&self, conversation: &ConversationId) -> Result<(), PlacementError> {
         self.places.read(conversation).await?;
         match &self.moved {

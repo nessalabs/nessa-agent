@@ -366,13 +366,13 @@ pub use ports::{
     HelperSettingsChange, HelperSettingsFlags, HelperSettingsKey, HelperTurnKind,
     ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
     OwedHelperTurn, OwedHelperTurns, OwnerTransfer, ProjectRuleWrite, ProjectRuleWriteOutcome,
-    ReopenReturnedAsk, RuleQuestionResolution, RuntimeReadiness, SentFrom, StoredDecisionLogRow,
-    StoredHelperNote, StoredHelperNotes, StoredHelperQueue, StoredHelperSettings,
-    StoredProjectRule, StoredProjectRuleHistoryEntry, StoredProjectRuleProposal,
-    StoredRuleQuestion, StoredRuleSource, SubmittedArtifact, SubmittedFile, SubmittedImage,
-    SubmittedMessage, SubmittedPersonWords, SubmittedUpload, SurfaceCause, SurfaceScreeningUpdate,
-    UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick,
-    WaitingPersonAsk,
+    ReopenReturnedAsk, RuleQuestionResolution, RuntimeReadiness, SentFrom, SettledChoice,
+    StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes, StoredHelperQueue,
+    StoredHelperSettings, StoredProjectRule, StoredProjectRuleHistoryEntry,
+    StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource, SubmittedArtifact,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedPersonWords, SubmittedUpload,
+    SurfaceCause, SurfaceScreeningUpdate, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
+    VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
@@ -396,7 +396,7 @@ pub use resource_shares::{
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
-    artifact_view, library_place, AppArtifactSave, ArtifactAdmission, ArtifactChatRow,
+    artifact_view, library_place, AppArtifactSave, Arrival, ArtifactAdmission, ArtifactChatRow,
     ArtifactChatsPage, ArtifactIndexEntry, ArtifactListing, ArtifactReach, ArtifactRevise,
     EditArtifactError, FoldersPage, LibraryChange, NewArtifact, PlanWriteError, PublishFileError,
     PublishOver, PublishedFileAnswer, MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES, PUBLISH_READ,

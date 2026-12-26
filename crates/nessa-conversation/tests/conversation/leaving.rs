@@ -1,7 +1,10 @@
 use super::*;
 use crate::application::{
-    ConversationPlaces, EnvironmentFuture, Environments, NotLeft, PlaceRefused, PlacementError,
+    Arrival, ConversationPlaces, EnvironmentFuture, Environments, NotLeft, PlaceRefused,
+    PlacementError, SettledChoice,
 };
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::collections::HashSet;
 
 #[derive(Default)]
@@ -175,5 +178,146 @@ async fn nothing_opens_a_chat_while_its_leaving_is_saved() {
     let sent = tokio::time::timeout(BOUND, sent).await.unwrap().unwrap();
     assert!(is_refused(&sent), "{sent:?}");
     assert_eq!(fixture.opens().len(), 1);
+    fixture.service.shutdown().await.unwrap();
+}
+
+fn settled(model: &str, approval_mode: ConversationApprovalMode) -> Arrival {
+    Arrival {
+        choice: SettledChoice {
+            agent: AgentId::CLAUDE,
+            model: ConversationModelId::new(model).unwrap(),
+            approval_mode,
+        },
+        channel: None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_chatmove_008_the_agent_there_knows_the_earlier_turns() {
+    let (fixture, _moved) = fixture().await;
+    fixture.turn("first").await;
+    fixture
+        .service
+        .leave(&fixture.id, async { Ok(()) })
+        .await
+        .unwrap();
+    let left = fixture
+        .repository
+        .records
+        .lock()
+        .unwrap()
+        .remove(&fixture.id)
+        .unwrap();
+    let arrival = settled(left.model().as_str(), left.approval_mode());
+    fixture
+        .service
+        .arrives(fixture.id.clone(), caller("arrive"), arrival)
+        .await
+        .unwrap();
+    *fixture.provider.open_failure.lock().unwrap() =
+        Some(AgentError::ContextNotRestored { diagnostic: None });
+    fixture.turn("second").await;
+    let given = fixture
+        .provider
+        .messages
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .unwrap();
+    assert_eq!(given.history().unwrap().turns().len(), 1);
+    let view = fixture
+        .service
+        .read(fixture.id.clone(), caller("read"))
+        .await
+        .unwrap();
+    let said: Vec<_> = view
+        .messages
+        .iter()
+        .map(|message| message.execution_id.as_str())
+        .collect();
+    assert_eq!(said, ["first", "second"]);
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chat_that_comes_back_goes_on_with_what_was_chosen_there() {
+    let (fixture, moved) = fixture().await;
+    fixture.turn("first").await;
+    fixture
+        .service
+        .leave(&fixture.id, async {
+            moved.moves(&fixture.id);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let chosen = fixture
+        .service
+        .set_approval_mode(
+            fixture.id.clone(),
+            caller("raise"),
+            ConversationApprovalMode::Full,
+        )
+        .await;
+    assert!(
+        matches!(chosen, Err(ConversationError::PlaceRefused(_))),
+        "{chosen:?}"
+    );
+    let other = ConversationModelId::new("another-model").unwrap();
+    let chosen = fixture
+        .service
+        .set_model(fixture.id.clone(), caller("choose"), None, other)
+        .await;
+    assert!(matches!(chosen, Err(ConversationError::PlaceRefused(_))));
+    fixture
+        .service
+        .arrives(
+            fixture.id.clone(),
+            caller("home"),
+            settled("chosen-there", ConversationApprovalMode::Auto),
+        )
+        .await
+        .unwrap();
+    let record = fixture.repository.records.lock().unwrap()[&fixture.id].clone();
+    assert_eq!(record.model().as_str(), "chosen-there");
+    assert_eq!(record.approval_mode(), ConversationApprovalMode::Auto);
+    assert_eq!(record.creation().action(), "create");
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_open_chat_is_not_settled_under_its_agent() {
+    let (fixture, _moved) = fixture().await;
+    fixture.turn("first").await;
+    let arrived = fixture
+        .service
+        .arrives(
+            fixture.id.clone(),
+            caller("arrive"),
+            settled("chosen-there", ConversationApprovalMode::Auto),
+        )
+        .await;
+    assert!(matches!(arrived, Err(ConversationError::TurnRunning)));
+    fixture.turn("second").await;
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_chatmove_010_only_the_owner_moves_a_chat() {
+    let (fixture, _moved) = fixture().await;
+    fixture
+        .service
+        .may_move(&fixture.id, &caller("move"))
+        .await
+        .unwrap();
+    let mut other = caller("move");
+    other.principal_id = PrincipalId::new("somebody-else").unwrap();
+    let asked = fixture.service.may_move(&fixture.id, &other).await;
+    assert!(
+        matches!(asked, Err(NotLeft::Failed(ConversationError::NotFound))),
+        "{asked:?}"
+    );
+    fixture.service.may_leave(&fixture.id).await.unwrap();
     fixture.service.shutdown().await.unwrap();
 }

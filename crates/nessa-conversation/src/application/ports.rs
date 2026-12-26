@@ -305,6 +305,13 @@ pub trait RuntimeReadiness: Send + Sync {
     fn wait(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettledChoice {
+    pub agent: AgentId,
+    pub model: ConversationModelId,
+    pub approval_mode: ConversationApprovalMode,
+}
+
 /// Stores only conversation ownership, and the tombstone of one that was
 /// deleted. The SDK stores execution history separately.
 ///
@@ -425,6 +432,11 @@ pub trait ConversationRepository: Send + Sync {
         request_id: &str,
         state: ConversationAgentSwitchState,
     ) -> ConversationFuture<'_, ConversationAgentSwitch>;
+    fn settle_choice(
+        &self,
+        id: &ConversationId,
+        choice: SettledChoice,
+    ) -> ConversationFuture<'_, Conversation>;
     /// Whether a committed choice was made without an open provider session.
     /// A cold owner must verify its attachment before admitting a turn.
     fn requires_mode_verification(&self, id: &ConversationId) -> ConversationFuture<'_, bool>;

@@ -4,7 +4,7 @@ use crate::application::{
     ConversationAgentSwitch, ConversationAgentSwitchState, ConversationError,
     ConversationModeRequest, ConversationModeRequestState, ConversationModelApplication,
     ConversationModelRequest, ConversationModelRequestState, ConversationModelSelection,
-    ConversationRepository, SelectionRecord, SwitchOrigin,
+    ConversationRepository, SelectionRecord, SettledChoice, SwitchOrigin,
 };
 use crate::infrastructure::ConversationStoreOpenError;
 use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
@@ -587,6 +587,43 @@ async fn spec_model_033_s20_mode_change_conflict() {
         .await
         .unwrap()
         .is_none());
+}
+
+#[tokio::test]
+async fn a_settled_choice_moves_the_catalogue_once_and_waits_for_no_pending_choice() {
+    let opened = opened();
+    let id = new_id();
+    let made = owned(&id);
+    opened.store.create(made).await.unwrap();
+    let choice = SettledChoice {
+        agent: AgentId::CODEX,
+        model: ConversationModelId::new("chosen-there").unwrap(),
+        approval_mode: ConversationApprovalMode::Auto,
+    };
+    let revision = |id: &ConversationId| {
+        raw(&opened.path)
+            .query_row(
+                "SELECT change_revision FROM conversations WHERE id=?1",
+                [id.to_string()],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap()
+    };
+    let before = revision(&id);
+    let settled = opened
+        .store
+        .settle_choice(&id, choice.clone())
+        .await
+        .unwrap();
+    assert_eq!(settled.agent(), Some(AgentId::CODEX));
+    assert_eq!(opened.store.load(&id).await.unwrap(), Some(settled.clone()));
+    let after = revision(&id);
+    assert!(after > before);
+    assert_eq!(
+        opened.store.settle_choice(&id, choice).await.unwrap(),
+        settled
+    );
+    assert_eq!(revision(&id), after);
 }
 
 #[test]

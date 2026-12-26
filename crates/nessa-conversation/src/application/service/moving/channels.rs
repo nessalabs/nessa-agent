@@ -17,7 +17,7 @@ use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use std::{collections::HashMap, fmt::Write as _, path::PathBuf, sync::Arc};
 
 const PROJECT_DELETE_PASSES: usize = 3;
 
@@ -294,6 +294,19 @@ impl AgentPlace {
         Self {
             folder: channel.folder().path.as_path().to_path_buf(),
             instructions: channel.instructions(),
+        }
+    }
+
+    fn own(folder: PathBuf, project: Option<Self>) -> Self {
+        let mut instructions = project.map_or_else(String::new, |project| project.instructions);
+        let _ = write!(
+            instructions,
+            "\nThis chat works in a folder of its own, {}, on its own branch. Work there and not in the project's folder.\n",
+            folder.display(),
+        );
+        Self {
+            folder,
+            instructions,
         }
     }
 }
@@ -1321,6 +1334,17 @@ impl ConversationService {
     }
 
     pub(in crate::application::service) async fn agent_place(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<AgentPlace>, ConversationError> {
+        let place = self.project_place(id).await?;
+        Ok(match self.own_folder(id)? {
+            Some(folder) => Some(AgentPlace::own(folder, place)),
+            None => place,
+        })
+    }
+
+    async fn project_place(
         &self,
         id: &ConversationId,
     ) -> Result<Option<AgentPlace>, ConversationError> {

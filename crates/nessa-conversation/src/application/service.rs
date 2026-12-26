@@ -37,6 +37,7 @@ pub use creating::owned_threads::CREATE_STEP;
 pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
 pub use creating::step_agents::{StartableAgents, StepAgentStore};
 use futures_util::FutureExt;
+pub use moving::arriving::Arrival;
 pub use moving::channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
     CopyRefusal, FolderPack, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite, PlacedChannel,

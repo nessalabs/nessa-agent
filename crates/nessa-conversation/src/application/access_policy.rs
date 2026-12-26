@@ -238,11 +238,12 @@ pub enum AccessAction {
     HelperContextRead,
     HelperNotesWrite,
     ReadProject,
+    Move,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 77] = [
+    pub const ALL: [Self; 78] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -320,6 +321,7 @@ impl AccessAction {
         Self::HelperContextRead,
         Self::HelperNotesWrite,
         Self::ReadProject,
+        Self::Move,
     ];
 
     /// The action's name, as the policy spells it.
@@ -402,6 +404,7 @@ impl AccessAction {
             Self::HelperContextRead => "helper.context_read",
             Self::HelperNotesWrite => "helper.notes_write",
             Self::ReadProject => "conversation.read_project",
+            Self::Move => "conversation.move",
         }
     }
 }

@@ -1400,6 +1400,20 @@ pub(in crate::application::service) fn creation_request(
 }
 
 impl ConversationService {
+    pub(in crate::application::service) async fn has_threads_at_work(
+        &self,
+        id: &ConversationId,
+    ) -> bool {
+        let Some(ownership) = self.inner.ownership.get() else {
+            return false;
+        };
+        let session = conversation_session(id);
+        match ownership.coordinator.active_lifetime_for_session(&session) {
+            Some(lifetime) => self.threads_at_work(ownership, &lifetime, 1).await > 0,
+            None => false,
+        }
+    }
+
     /// How many of `parent`'s open threads are at work now, counting no
     /// further than `limit`: a thread whose agent is open and is running or
     /// owes a turn, or has had none yet. A thread parked, closed, or done

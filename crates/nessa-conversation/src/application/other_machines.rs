@@ -31,6 +31,7 @@ pub trait OtherMachines: Send + Sync {
     fn admit(&self, ask: AskForPlace) -> EnvironmentFuture<'_, Result<PlacedThread, PlaceRefused>>;
     fn withdraw<'a>(&'a self, thread: &'a ConversationId) -> EnvironmentFuture<'a, ()>;
     fn placed(&self, thread: &ConversationId) -> Result<Option<PlacedThread>, ConversationError>;
+    fn own_folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError>;
     fn environment(
         &self,
         thread: &ConversationId,

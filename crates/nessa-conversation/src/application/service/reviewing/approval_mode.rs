@@ -215,6 +215,7 @@ impl ConversationService {
                 .await?
                 .ok_or(ConversationError::NotFound)?;
             service.access().admit(&record, &caller)?;
+            service.inner.environment.has_not_moved(&id).await?;
             let matches_call = |request: &ConversationModeRequest| {
                 request.conversation_id == id
                     && request.request_id == caller.action_id
