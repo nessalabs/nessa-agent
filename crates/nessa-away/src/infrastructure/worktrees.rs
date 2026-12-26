@@ -10,6 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
 };
+use workspace_sdk::moving::ignored_secrets;
 
 pub struct GitWorktrees {
     program: OsString,
@@ -113,6 +114,20 @@ impl GitWorktrees {
     }
 }
 
+fn copy_ignored_secrets(project: &Path, folder: &Path) -> Result<(), AwayError> {
+    for path in ignored_secrets(project).map_err(git_failed)? {
+        let target = folder.join(&path);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(git_failed)?;
+        }
+        match std::fs::copy(project.join(&path), target) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(git_failed(error)),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn worktree(verb: &str, rest: &[&OsStr]) -> Vec<OsString> {
     ["worktree".into(), verb.into()]
         .into_iter()
@@ -164,7 +179,11 @@ impl Worktrees for GitWorktrees {
             OsStr::new("HEAD"),
         ];
         self.run(project, None, worktree("add", &new)).await?;
-        self.fill(folder, &tree).await
+        self.fill(folder, &tree).await?;
+        let (project, folder) = (project.to_owned(), folder.to_owned());
+        tokio::task::spawn_blocking(move || copy_ignored_secrets(&project, &folder))
+            .await
+            .map_err(git_failed)?
     }
 
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError> {

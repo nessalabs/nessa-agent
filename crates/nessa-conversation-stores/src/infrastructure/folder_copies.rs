@@ -154,11 +154,19 @@ impl Copies {
     }
 
     fn files(&self, folder: &Path) -> Result<Vec<PathBuf>, CopyRefusal> {
-        if in_work_tree(folder) {
-            return self.git_files(folder).ok_or_else(|| {
+        if let Some(root) = work_tree_of(folder) {
+            let mut files = self.git_files(folder).ok_or_else(|| {
                 tracing::warn!("git could not list a project's files to copy");
                 CopyRefusal::Unavailable
-            });
+            })?;
+            let secrets = ignored_secrets(root)?;
+            files.extend(secrets.iter().filter_map(|path| {
+                root.join(path)
+                    .strip_prefix(folder)
+                    .ok()
+                    .map(Path::to_owned)
+            }));
+            return Ok(files);
         }
         let mut files = Vec::new();
         walk(folder, Path::new(""), &mut files).map_err(unavailable)?;
@@ -229,10 +237,23 @@ fn digest_of(file: &mut File) -> Result<String, CopyRefusal> {
     Ok(format!("sha256:{:x}", hasher.finalize()))
 }
 
-fn in_work_tree(folder: &Path) -> bool {
+#[cfg(unix)]
+fn ignored_secrets(root: &Path) -> Result<Vec<String>, CopyRefusal> {
+    workspace_sdk::moving::ignored_secrets(root).map_err(|error| {
+        tracing::warn!(%error, "a project's ignored secrets could not be listed");
+        CopyRefusal::Unavailable
+    })
+}
+
+#[cfg(not(unix))]
+fn ignored_secrets(_: &Path) -> Result<Vec<String>, CopyRefusal> {
+    Ok(Vec::new())
+}
+
+fn work_tree_of(folder: &Path) -> Option<&Path> {
     folder
         .ancestors()
-        .any(|at| fs::symlink_metadata(at.join(".git")).is_ok())
+        .find(|at| fs::symlink_metadata(at.join(".git")).is_ok())
 }
 
 fn file_beneath(folder: &Path, relative: &Path) -> bool {

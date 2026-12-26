@@ -119,11 +119,13 @@ gateway talks to the other.
    with an empty piece). A twin that does is never copied again, so asking a
    second time, as the commit does, packs nothing.
 2. The Mac gateway packs the root's folder (`projects.packFolder`): a gzipped
-   tar of the files Git would carry and the `.git` folder in a Git work tree,
-   or every file elsewhere. Links are left behind, and so is any file
+   tar of the files Git would carry, the ones Git ignores that hold a secret
+   by their name (`.env`, a key, what is in `.aws`; not on Windows) and the
+   `.git` folder in a Git work tree, or every file elsewhere. The SDK names
+   those secrets, so a copied project and a thread that moves carry the same. Links are left behind, and so is any file
    reached through one: a file is packed only when every folder on its way
    down from the project's folder is a real folder. When the folder is in a
-   Git work tree and Git cannot list it, nothing is packed, rather than every
+   Git work tree and Git or the SDK cannot list it, nothing is packed, rather than every
    file Git would have ignored. Past 64 MiB it packs again
    without `.git`; still past it, the switch stops at the twin step and says
    the folder is too big.

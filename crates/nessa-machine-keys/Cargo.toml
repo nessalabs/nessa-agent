@@ -14,7 +14,7 @@ nessa-data = { path = "../nessa-data" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 async-trait = "0.1"
 tracing = "0.1"
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "c87847b4110b38c59eae314a10969868dae8dcf5", default-features = false }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063", default-features = false }
 
 [target.'cfg(unix)'.dev-dependencies]
 nessa-data = { path = "../nessa-data", features = ["postgres"] }
@@ -22,7 +22,7 @@ nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres" }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "c87847b4110b38c59eae314a10969868dae8dcf5", default-features = false, features = ["testing"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063", default-features = false, features = ["testing"] }
 
 [lints]
 workspace = true

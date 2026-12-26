@@ -6,7 +6,7 @@ use nessa_away::{
     domain::AwayError,
 };
 use nessa_away_core::{Away, Machine, Site, Stands, Work};
-use std::{sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc, time::Duration};
 use tokio::sync::watch;
 
 fn their() -> Place {
@@ -88,6 +88,7 @@ async fn spec_away_009_a_turn_works_on_the_project_as_it_is_and_brings_its_work_
     std::fs::write(world.project.join("new.txt"), "new\n").unwrap();
     std::fs::write(world.project.join("ignored"), "x").unwrap();
     std::fs::write(world.project.join(".env"), "KEY=1").unwrap();
+    std::fs::write(world.project.join("app/.env.local"), "KEY=2").unwrap();
     let before = git(&world.project, &["status", "--porcelain"]);
 
     let mut ask = world.ask(THREAD, Place::New);
@@ -110,10 +111,14 @@ async fn spec_away_009_a_turn_works_on_the_project_as_it_is_and_brings_its_work_
     );
     assert_eq!(std::fs::read(there.join("new.txt")).unwrap(), b"new\n");
     assert!(!there.join("ignored").exists());
-    assert!(!there.join(".env").exists());
+    assert_eq!(std::fs::read(there.join(".env")).unwrap(), b"KEY=1");
+    assert_eq!(
+        std::fs::read(there.join("app/.env.local")).unwrap(),
+        b"KEY=2"
+    );
     let told = heard.steps();
     assert!(
-        told.iter().any(|(_, _, said)| said.contains(".env")),
+        !told.iter().any(|(_, _, said)| said.contains(".env")),
         "{told:?}"
     );
 
@@ -747,24 +752,27 @@ async fn spec_away_010_a_changed_mode_or_model_is_passed_on() {
 }
 
 #[tokio::test]
-async fn spec_away_012_a_secret_made_there_is_named_and_stays_there() {
+async fn spec_away_012_a_secret_made_there_comes_home_but_not_into_the_project() {
     let world = World::new();
+    std::fs::write(world.project.join("app/.env.local"), "KEY=1").unwrap();
     world
         .aways
         .admit(world.ask(THREAD, Place::New))
         .await
         .unwrap();
-    *world.cloud.far.writes.lock().unwrap() = vec![(".env".into(), "KEY=value")];
+    *world.cloud.far.writes.lock().unwrap() = vec![
+        (".env".into(), "KEY=there"),
+        ("app/.env.local".into(), "KEY=2"),
+    ];
     let (ended, heard) = world.turn("one").await;
     ended.unwrap();
     let told = heard.text();
-    assert!(
-        told.contains("Stayed on the other machine") && told.contains(".env"),
-        "{told}"
-    );
-    assert!(!world.home().join(".env").exists());
-    let notes = world.notes.0.lock().unwrap();
-    assert!(notes.last().unwrap().cause.contains(".env"));
+    assert!(!told.contains("Stayed on the other machine"), "{told}");
+    let read = |at: &Path, name: &str| std::fs::read_to_string(at.join(name)).unwrap();
+    assert_eq!(read(&world.home(), ".env"), "KEY=there");
+    assert_eq!(read(&world.home(), "app/.env.local"), "KEY=2");
+    assert_eq!(read(&world.project, "app/.env.local"), "KEY=1");
+    assert!(!world.project.join(".env").exists());
 }
 
 #[tokio::test]
@@ -893,8 +901,8 @@ async fn spec_away_012_files_that_cannot_travel_are_worked_on_where_they_are() {
 #[tokio::test]
 async fn spec_away_012_a_file_of_this_machine_outlives_its_folder() {
     let world = placed(World::new()).await;
-    let mine = world.home().join("app/.env");
-    std::fs::write(&mine, "KEY=mine").unwrap();
+    let mine = world.home().join("app/ignored");
+    std::fs::write(&mine, "mine").unwrap();
     let there = world.there();
     let renames = || {
         std::fs::rename(there.join("app"), there.join("web")).unwrap();
@@ -910,8 +918,8 @@ async fn spec_away_012_a_file_of_this_machine_outlives_its_folder() {
     let kept = world.home().with_file_name(format!("{THREAD}-kept"));
     let trip = std::fs::read_dir(kept).unwrap().next().unwrap().unwrap();
     assert_eq!(
-        std::fs::read(trip.path().join("app/.env")).unwrap(),
-        b"KEY=mine"
+        std::fs::read(trip.path().join("app/ignored")).unwrap(),
+        b"mine"
     );
 }
 
@@ -1057,12 +1065,19 @@ async fn spec_away_012_what_waits_to_be_said_stays_short_and_is_said_once() {
 }
 
 #[tokio::test]
-async fn spec_away_012_many_secrets_made_there_are_told_in_short() {
+async fn spec_away_012_many_files_left_there_are_told_in_short() {
     let world = placed(World::new()).await;
-    let many = (0..1000).map(|n| (format!("{n:0>240}.pem"), "key"));
-    *world.cloud.far.writes.lock().unwrap() = many.collect();
-    let (ended, heard) = world.turn("one").await;
+    let there = world.there();
+    let pipes = || {
+        let made = std::process::Command::new("mkfifo")
+            .args((0..1000).map(|n| format!("{n:0>240}")))
+            .current_dir(&there)
+            .status();
+        assert!(made.unwrap().success());
+    };
+    let (ended, _) = stopped_after(&world, pipes).await;
     ended.unwrap();
+    let (_, heard) = world.turn("two").await;
     let told = heard.text();
     assert!(told.contains("more"), "{told}");
     assert!(told.len() < 4000, "{}", told.len());

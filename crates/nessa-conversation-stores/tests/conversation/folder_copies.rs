@@ -234,7 +234,7 @@ fn a_pack_read_by_an_older_digest_is_gone() {
 }
 
 #[test]
-fn a_git_work_tree_is_copied_as_git_carries_it_with_its_history() {
+fn spec_projplace_004_a_git_work_tree_is_copied_with_its_history_and_ignored_secrets() {
     let git = |dir: &Path, args: &[&str]| {
         #[allow(clippy::disallowed_types)]
         let status = std::process::Command::new("git")
@@ -251,10 +251,13 @@ fn a_git_work_tree_is_copied_as_git_carries_it_with_its_history() {
     if !git(folder.path(), &["init", "-q"]) {
         return;
     }
-    fs::write(folder.path().join(".gitignore"), "target/\n").unwrap();
+    fs::write(folder.path().join(".gitignore"), "target/\n.env\n").unwrap();
     fs::create_dir_all(folder.path().join("target")).unwrap();
     fs::write(folder.path().join("target/built.o"), "ignored").unwrap();
     fs::write(folder.path().join("kept.rs"), "fn main() {}").unwrap();
+    fs::write(folder.path().join(".env"), "KEY=1").unwrap();
+    fs::create_dir_all(folder.path().join("app")).unwrap();
+    fs::write(folder.path().join("app/.env"), "KEY=2").unwrap();
     let copies = Copies::new(data.path());
     let pack = copies.pack("root", folder.path()).unwrap();
     assert!(pack.history);
@@ -266,6 +269,28 @@ fn a_git_work_tree_is_copied_as_git_carries_it_with_its_history() {
     assert!(twin.path().join(".gitignore").is_file());
     assert!(twin.path().join(".git/HEAD").is_file());
     assert!(!twin.path().join("target").exists());
+    #[cfg(unix)]
+    {
+        assert_eq!(fs::read(twin.path().join(".env")).unwrap(), b"KEY=1");
+        let part = tempfile::tempdir().unwrap();
+        let pack = copies.pack("app", &folder.path().join("app")).unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let copies_there = Copies::new(data.path());
+        let whole = copies.read("app", &pack.digest, 0).unwrap();
+        let landed = copies_there.receive(
+            "twin",
+            part.path(),
+            &SeedChunk {
+                digest: pack.digest,
+                size: pack.size,
+                offset: 0,
+                data: whole,
+            },
+        );
+        assert_eq!(landed, Ok(SeedState::Seeded));
+        assert_eq!(fs::read(part.path().join(".env")).unwrap(), b"KEY=2");
+        assert_eq!(fs::read_dir(part.path()).unwrap().count(), 1);
+    }
 }
 
 #[test]
