@@ -13,13 +13,13 @@ sources:
   - crates/nessa-conversation/src/application/linked_folders.rs
   - crates/nessa-conversation/src/application/service/tools/linked_folders.rs
   - crates/nessa-gateway-people/src/folders/links.rs
-sourceRevision: "900f93e0544d02a18a1291d7afbf20976c78b389"
+sourceRevision: "51e91a7c8e981c7425954812375f84300b9fdd60"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LinkedFolder.tla
   config: tla/services/gateway/LinkedFolder.cfg
 modelCheck:
-  sourceRevision: "900f93e0544d02a18a1291d7afbf20976c78b389"
+  sourceRevision: "51e91a7c8e981c7425954812375f84300b9fdd60"
   checker: tlc-1.7.4
   date: 2026-12-26T18:37:26.070Z
   config: tla/services/gateway/LinkedFolder.cfg
