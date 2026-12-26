@@ -113,6 +113,26 @@ const secretScreens = [
     text: "Use @vault",
     then: async (page) => page.locator('[data-secret-pick="new"]').click(),
   },
+  {
+    name: "bad-name",
+    text: `Check ${MADE_UP_KEY}`,
+    then: async (page) => {
+      await page.keyboard.press("Enter")
+      await page.locator(".secret-step-name").first().fill("2_KEY")
+      await page.keyboard.press("Enter")
+      await page.locator(".secret-step-problem").waitFor()
+    },
+  },
+  {
+    name: "kept",
+    text: `Check ${MADE_UP_KEY}`,
+    then: async (page) => {
+      await page.keyboard.press("Enter")
+      await page.getByRole("button", { name: "Use in this chat" }).click()
+      await page.locator("[data-key-pill]").first().waitFor()
+      await page.keyboard.type("Again with @vault")
+    },
+  },
 ].map(({ name, text, then, width = 1280 }) => ({
   name: `secret-step-${name}`,
   page: "/desktop.html",
@@ -129,6 +149,7 @@ const secretScreens = [
     await page.locator("[data-secret-step]").waitFor()
     await page.waitForTimeout(300)
   },
+  scope: ".desktop-composer",
   sources: ["src/desktop/secrets/ui/"],
 }))
 

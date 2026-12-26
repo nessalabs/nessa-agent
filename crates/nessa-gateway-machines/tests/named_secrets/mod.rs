@@ -398,6 +398,20 @@ async fn spec_namedsecret_008_given_to_another_chat() {
 }
 
 #[tokio::test]
+async fn spec_namedsecret_008_saving_a_key_keeps_only_its_last_chats() {
+    let desk = desk();
+    desk.set(KEY, OTHER, "memory").await.unwrap();
+    for turn in 1..MOST_CHATS {
+        let chat = format!("33333333-3333-4333-8333-{turn:012}");
+        desk.give("ada", &chat).await.unwrap();
+    }
+    assert_eq!(desk.takes("ada", OTHER).await.unwrap(), KEY);
+    desk.set(KEY, CHAT, "vault").await.unwrap();
+    assert_eq!(desk.takes("ada", CHAT).await.unwrap(), KEY);
+    assert_eq!(desk.takes("ada", OTHER).await, Err(SecretError::NotAllowed));
+}
+
+#[tokio::test]
 async fn spec_namedsecret_008_no_answer_from_the_policy_is_a_no() {
     let desk = desk_with(Arc::new(NoAnswer), None);
     desk.set(KEY, CHAT, "memory").await.unwrap();

@@ -250,6 +250,19 @@ async fn spec_namedsecret_009_a_stopped_call_stops_its_command() {
 }
 
 #[tokio::test]
+async fn spec_namedsecret_009_a_call_stopped_before_its_command_starts_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let (secrets, record) = holding(&[("ONE_KEY", KEY)]).await;
+    let (_go, stop) = watch::channel(true);
+    let (names, command) = (["ONE_KEY"], "touch started");
+    let said = ran(&secrets, &shells(), folder.path(), &names, command, stop).await;
+    assert_eq!(said.unwrap()["ended"], "cancelled");
+    assert!(!folder.path().join("started").exists());
+    let last = record.0.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(last.1, Progress::Failed("cancelled"));
+}
+
+#[tokio::test]
 async fn spec_namedsecret_008_an_agent_is_told_the_names_only() {
     let (secrets, _) = holding(&[("ONE_KEY", KEY)]).await;
     let said = list(&secrets, turn()).await.unwrap();

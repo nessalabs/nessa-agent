@@ -5,7 +5,9 @@ import { beforeAll, beforeEach, expect, it } from "vitest"
 import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { transcriptFrom } from "../../adapters/gateway/gateway-views"
 import { view } from "../../adapters/gateway/fake-gateway"
+import { sampleSecretsGateway, SecretsProvider } from "../../../secrets"
 import { Message } from "./message"
+import { AgentProse } from "./rich-text"
 
 // Agent replies are drawn by Words, which the kit loads on first draw.
 beforeAll(() => preloadReplyMarkdown())
@@ -303,4 +305,33 @@ it("merges same-messageId text in Compact view when steps are hidden, and keeps 
     await act(async () => root.unmount())
     host.remove()
   }
+})
+
+it("[NAMEDSECRET-014|test|names-are-not-maths] draws every kept name in a reply as a pill", async () => {
+  const saved = (name: string) => ({ name, lastFour: "7Key", keptIn: "vault" as const })
+  const gateway = sampleSecretsGateway([saved("ONE_KEY"), saved("TWO_KEY")])
+  const host = document.createElement("div")
+  const root = createRoot(host)
+  const show = async (text: string) => {
+    await act(async () =>
+      root.render(
+        <SecretsProvider value={gateway}>
+          <AgentProse text={text} />
+        </SecretsProvider>,
+      ),
+    )
+    const pills = [...host.querySelectorAll<HTMLElement>("[data-key-pill]")]
+    return [pills.map((pill) => pill.dataset.keyPill), host.textContent?.trim()]
+  }
+  const both = ["ONE_KEY", "TWO_KEY"]
+  expect(await show("Use $ONE_KEY and `$TWO_KEY`.")).toEqual([
+    both,
+    "Use ONE_KEY and TWO_KEY.",
+  ])
+  expect(await show('"$ONE_KEY" or "$TWO_KEY"')).toEqual([both, '"ONE_KEY" or "TWO_KEY"'])
+  expect(await show("`echo $ONE_KEY` then $HOME")).toEqual([
+    [],
+    "echo $ONE_KEY then $HOME",
+  ])
+  act(() => root.unmount())
 })

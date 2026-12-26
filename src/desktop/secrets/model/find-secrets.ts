@@ -190,6 +190,11 @@ export function nextName(name: string, taken: ReadonlySet<string>): string {
   }
 }
 
+function isQuoted(text: string, start: number, value: string): boolean {
+  const quote = text[start - 1] ?? ""
+  return /["'`]/.test(quote) && text[start + value.length] === quote
+}
+
 interface Hit {
   readonly start: number
   readonly value: string
@@ -234,11 +239,14 @@ export function findSecrets(text: string): readonly FoundSecret[] {
   for (const match of text.matchAll(assigned)) {
     const name = asName(match[1] ?? "")
     const inAddress = /[?&]/.test(text[match.index - 1] ?? "")
-    const value = (match[2] ?? "")
-      .replace(inAddress ? /[&#].*$/ : /[,;&][A-Za-z][\w-]*[:=].*$/, "")
-      .replace(/[.,:;)\]}]+$/, "")
-    if (!namesASecret(name) || value.length < 20 || !looksRandom(value, name)) continue
     const start = match.index + match[0].length
+    const whole = match[2] ?? ""
+    const value = isQuoted(text, start, whole)
+      ? whole
+      : whole
+          .replace(inAddress ? /[&#].*$/ : /[,;&][A-Za-z][\w-]*[:=].*$/, "")
+          .replace(/[.,:;)\]}]+$/, "")
+    if (!namesASecret(name) || value.length < 20 || !looksRandom(value, name)) continue
     const near = plainNames.has(name) ? serviceNear(text, start) : undefined
     add({
       start,
@@ -248,9 +256,12 @@ export function findSecrets(text: string): readonly FoundSecret[] {
     })
   }
   for (const match of text.matchAll(said)) {
-    const value = (match[1] ?? "").replace(/[.,:;!?)\]}]+$/, "")
-    if (value.length < 20 || !looksRandom(value)) continue
     const start = match.index + match[0].length
+    const whole = match[1] ?? ""
+    const value = isQuoted(text, start, whole)
+      ? whole
+      : whole.replace(/[.,:;!?)\]}]+$/, "")
+    if (value.length < 20 || !looksRandom(value)) continue
     const near = serviceNear(text, start)
     add({
       start,

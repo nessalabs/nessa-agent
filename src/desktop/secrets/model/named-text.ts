@@ -43,6 +43,25 @@ export function withKeysNamed(
   return missing.length === 0 ? named : `${named.trimEnd()}\n\n${told(missing)}`
 }
 
+const codeIn = /(```[\s\S]*?(?:```|$)|(`+)[\s\S]*?\2)/
+
+export function withNamesOutOfMaths(text: string, names: ReadonlySet<string>): string {
+  if (names.size === 0 || !text.includes("$")) return text
+  let drawn = ""
+  let rest = text
+  while (rest) {
+    const code = codeIn.exec(rest)
+    const prose = code ? rest.slice(0, code.index) : rest
+    drawn += prose.replace(written, (whole, plain?: string, held?: string) =>
+      names.has(plain ?? held ?? "") ? `\\${whole}` : whole,
+    )
+    if (!code) break
+    drawn += code[0]
+    rest = rest.slice(code.index + code[0].length)
+  }
+  return drawn
+}
+
 export function splitAtNames(
   text: string,
   names: ReadonlySet<string>,

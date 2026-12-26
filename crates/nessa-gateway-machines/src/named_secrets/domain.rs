@@ -122,7 +122,7 @@ impl Ring {
             .find(|one| one.owner == owner && one.name == *name)
     }
 
-    pub fn put(&mut self, new: NamedSecret) -> Result<(), NotPut> {
+    pub fn put(&mut self, mut new: NamedSecret) -> Result<(), NotPut> {
         let mut same = self.0.iter_mut();
         let same = same.find(|one| one.owner == new.owner && one.name == new.name);
         if let Some(kept) = same {
@@ -137,6 +137,9 @@ impl Ring {
         }
         if self.0.len() >= MOST_KEPT {
             return Err(NotPut::Full);
+        }
+        for chat in std::mem::take(&mut new.chats) {
+            new.give_to(&chat);
         }
         self.0.push(new);
         Ok(())

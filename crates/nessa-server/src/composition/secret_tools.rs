@@ -170,23 +170,24 @@ async fn end_all(
 }
 
 fn stopping(mut stop: watch::Receiver<bool>, turn: Turn<'_>) -> watch::Receiver<Option<TaskStop>> {
-    let (told, tell) = watch::channel(None);
     let initiator = TaskInitiator::new(
         turn.who.to_owned(),
         SERVER_NAME.to_owned(),
         turn.request.to_owned(),
     );
-    let execution = turn.request.into();
+    let asked = initiator.ok().map(|initiator| TaskStop::Requested {
+        execution: turn.request.into(),
+        initiator,
+    });
+    let already = *stop.borrow();
+    let (told, tell) = watch::channel(asked.clone().filter(|_| already));
     tokio::spawn(async move {
         let stopped = tokio::select! {
             stopped = stop.wait_for(|stop| *stop) => stopped.is_ok(),
             () = told.closed() => false,
         };
-        if let (true, Ok(initiator)) = (stopped, initiator) {
-            let _ = told.send(Some(TaskStop::Requested {
-                execution,
-                initiator,
-            }));
+        if stopped {
+            let _ = told.send(asked);
         }
         told.closed().await;
     });

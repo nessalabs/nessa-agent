@@ -187,3 +187,13 @@ it("keeps to the limits the gateway has for a name and a key", () => {
   ] as const)
     expect(asked("k".repeat(length)), String(length)).toBe(at)
 })
+
+it("[NAMEDSECRET-001|test|quoted-whole] keeps what ends a quoted key and drops what ends the sentence", () => {
+  const key = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4"
+  const values = (text: string) => findSecrets(text).map(({ value }) => value)
+  expect(values(`ACME_TOKEN="${key})"`)).toEqual([`${key})`])
+  expect(values(`my key is '${key}.'`)).toEqual([`${key}.`])
+  expect(values(`(ACME_TOKEN=${key})`)).toEqual([key])
+  expect(values(`my key is ${key}.`)).toEqual([key])
+  expect(values(`("ACME_TOKEN=${key})"`)).toEqual([key])
+})

@@ -6,7 +6,12 @@ import { AgentMarkdown } from "../../../../conversation"
 import { chatIdsIn } from "../../model/chat-id"
 import { inlineRuns } from "../../model/transcript"
 import { runnableFence, runRequestBase } from "../../model/run-block"
-import { useKeyNames, WithKeys, WithKnownKeys } from "../../../secrets"
+import {
+  useKeyNames,
+  withNamesOutOfMaths,
+  WithKeys,
+  WithKnownKeys,
+} from "../../../secrets"
 import { ChatPill, useKnownChat } from "./chat-pill"
 import { RunBlock } from "./run-block"
 import { useTerminalSource } from "../terminals/terminal-source"
@@ -147,6 +152,7 @@ export function AgentProse({
     !reducedMotion() &&
     (streaming || (streamed.current && paced.staticLength < text.length))
   const source = useTerminalSource()
+  const keys = useKeyNames()
   const conversationId = runs?.conversationId
   const messageId = runs?.messageId
   const part = runs?.part
@@ -172,7 +178,7 @@ export function AgentProse({
       renderText={prose}
       renderFence={source && runs ? renderFence : undefined}
     >
-      {revealing ? paced.text : text}
+      {withNamesOutOfMaths(revealing ? paced.text : text, keys)}
     </AgentMarkdown>
   )
 }
