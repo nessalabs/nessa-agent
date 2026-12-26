@@ -3284,7 +3284,12 @@ export const screens = [
       await page.locator(css.homeCustomize).hover()
       await page.waitForTimeout(400)
     },
-    sources: ["src/desktop/styles.css", "src/desktop/ui/header-"],
+    sources: [
+      "src/desktop/styles.css",
+      "src/desktop/ui/header-",
+      "src/desktop/split-panes/adapters/dom/flip.tsx",
+      "src/desktop/split-panes/ui/split-panes.css",
+    ],
   },
   {
     name: "project-new-tab-suggestions",

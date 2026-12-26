@@ -51,8 +51,6 @@ export function AppHomes() {
           }
         }}
         className="app-home nessa-inset-panel"
-        data-flip="region"
-        data-flip-id={`app-home:${appId}`}
         data-app-home={appId}
         data-strip={strip || undefined}
         aria-label={appName(appId)}

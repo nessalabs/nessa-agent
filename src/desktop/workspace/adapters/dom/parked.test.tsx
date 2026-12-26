@@ -23,7 +23,7 @@ afterEach(() => {
 })
 
 /** A slide the test ends or cancels, standing in for the column's CSS transition. */
-function slide() {
+function slide(kind: object = { transitionProperty: "transform" }) {
   let finish = () => {}
   let cancel = () => {}
   const finished = new Promise<void>((resolve, reject) => {
@@ -31,7 +31,7 @@ function slide() {
     cancel = () => reject(new DOMException("cancelled", "AbortError"))
   })
   finished.catch(() => {})
-  const animation = { transitionProperty: "transform", playState: "running", finished }
+  const animation = { ...kind, playState: "running", finished }
   return { animation, finish, cancel }
 }
 
@@ -51,24 +51,27 @@ function Column({ away, slides }: { away: boolean; slides: () => unknown[] }) {
 
 const parked = () => host.querySelector("aside")?.hasAttribute("data-parked")
 
-it("parks a column only once its slide away has ended, and unparks it at once", async () => {
-  const away = slide()
-  let running: unknown[] = []
-  await act(async () => root.render(<Column away={false} slides={() => running} />))
-  expect(parked()).toBe(false)
-  running = [away.animation]
-  await act(async () => root.render(<Column away slides={() => running} />))
-  // The fold's own commit leaves it reachable and painted.
-  expect(parked()).toBe(false)
-  await act(async () => frames.runFrame())
-  // Still sliding: its content paints all the way out.
-  expect(parked()).toBe(false)
-  await act(async () => away.finish())
-  expect(parked()).toBe(true)
-  running = []
-  await act(async () => root.render(<Column away={false} slides={() => running} />))
-  expect(parked()).toBe(false)
-})
+it.each([{ transitionProperty: "transform" }, { id: "desktop-dock" }])(
+  "parks a column only once its slide away has ended, and unparks it at once: %o",
+  async (kind) => {
+    const away = slide(kind)
+    let running: unknown[] = []
+    await act(async () => root.render(<Column away={false} slides={() => running} />))
+    expect(parked()).toBe(false)
+    running = [away.animation]
+    await act(async () => root.render(<Column away slides={() => running} />))
+    // The fold's own commit leaves it reachable and painted.
+    expect(parked()).toBe(false)
+    await act(async () => frames.runFrame())
+    // Still sliding: its content paints all the way out.
+    expect(parked()).toBe(false)
+    await act(async () => away.finish())
+    expect(parked()).toBe(true)
+    running = []
+    await act(async () => root.render(<Column away={false} slides={() => running} />))
+    expect(parked()).toBe(false)
+  },
+)
 
 it("never parks a column that comes back before its slide ends", async () => {
   const away = slide()

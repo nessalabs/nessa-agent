@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react"
+import { dockAnimation } from "../../../adapters/hold-still"
 
 /**
  * Whether a column that slid away has finished sliding and can be parked:
@@ -71,7 +72,8 @@ function slideOf(node: HTMLElement | null): Animation | null {
   for (const animation of node.getAnimations()) {
     const property = (animation as Animation & { transitionProperty?: string })
       .transitionProperty
-    if (property === "transform" && animation.playState !== "finished") return animation
+    const slides = property === "transform" || animation.id === dockAnimation
+    if (slides && animation.playState !== "finished") return animation
   }
   return null
 }

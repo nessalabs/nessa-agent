@@ -1,39 +1,17 @@
-/**
- * FLIP for a host's panes and columns: a layout change lands at once, and what moved plays
- * back from where it was by transform alone, so no frame of the motion lays
- * out text again.
- *
- * `FlipScope` measures in React's commit phase, just before the DOM changes
- * (`getSnapshotBeforeUpdate`), and plays just after. It therefore animates any
- * change that reaches the store — a click, a keystroke, or an agent's
- * dispatch — with no hook wrapped around each command. It measures only
- * when `shape` changes, so dragging an edge (a change of size, not of shape)
- * never animates.
- *
- * What moves is marked in the markup:
- *
- * - `data-flip="pane"` with `data-flip-id`: travels and resizes, its contents
- *   counter-scaled so text keeps its size (see `flyPane`);
- * - `data-flip="slide"` with `data-flip-id`: slides sideways. A slide inside
- *   another slide, or inside a flown pane, moves only by its own difference:
- *   sideways it goes straight from where it was to where it landed, whatever
- *   carries it (up or down it rides its pane). A pane's title pinned past the
- *   window's controls therefore stays put while its pane moves under it
- *   (`pane-header-frame.tsx`).
- *
- * The scope marks an active flight and each pane it moves. Styles pause the
- * moving panes' blur and shadows; stationary panes stay live.
- */
 import { Component, type ReactNode, type RefObject } from "react"
-import { slideAnimation, startOnceDrawn } from "../../../adapters/hold-still"
+import {
+  dockAnimation,
+  slideAnimation,
+  startOnceDrawn,
+} from "../../../adapters/hold-still"
 import { letGoOfDragPreview } from "./drag"
 import { marks, reflectMark } from "./marks"
 import { durationToken, motionToken } from "../../../adapters/motion"
 
-type Rects = {
-  panes: Map<string, DOMRect>
-  regions: Map<string, DOMRect>
-  slides: Map<string, DOMRect>
+interface Rects {
+  readonly panes: Map<string, DOMRect>
+  readonly slides: Map<string, DOMRect>
+  readonly regions: Map<string, DOMRect>
 }
 /**
  * What kind of change is flown: `drawer`, a side column folding or unfolding
@@ -53,10 +31,10 @@ const durationOf = (root: HTMLElement, motion: Motion) =>
   durationToken(root, motion === "drawer" ? "--desktop-drawer" : "--desktop-flight")
 
 function measure(root: HTMLElement): Rects {
-  const rects: Rects = { panes: new Map(), regions: new Map(), slides: new Map() }
+  const rects: Rects = { panes: new Map(), slides: new Map(), regions: new Map() }
   root.querySelectorAll<HTMLElement>("[data-flip][data-flip-id]").forEach((element) => {
     const id = element.dataset.flipId ?? ""
-    const { flip } = element.dataset
+    const flip = element.dataset.flip
     const map =
       flip === "pane" ? rects.panes : flip === "region" ? rects.regions : rects.slides
     map.set(id, element.getBoundingClientRect())
@@ -70,50 +48,13 @@ const moved = (a: DOMRect, b: DOMRect) =>
   Math.abs(a.width - b.width) >= 0.5 ||
   Math.abs(a.height - b.height) >= 0.5
 
-function resizeRegion(
-  region: HTMLElement,
-  before: DOMRect,
-  to: DOMRect,
-  duration: number,
-  ease: (t: number) => number,
-): Animation {
-  const style = getComputedStyle(region)
-  const left = Number.parseFloat(style.marginLeft) || 0
-  const top = Number.parseFloat(style.marginTop) || 0
-  return region.animate(
-    Array.from({ length: flightSteps + 1 }, (_, step) => {
-      const rest = 1 - ease(step / flightSteps)
-      return {
-        marginLeft: `${left + (before.left - to.left) * rest}px`,
-        marginTop: `${top + (before.top - to.top) * rest}px`,
-      }
-    }),
-    { duration, easing: "linear" },
-  )
-}
-
 /** A pane where it landed, read with everything else before any flight starts. */
 interface Landed {
   readonly pane: HTMLElement
   readonly to: DOMRect
   /** Each child and where it sits in the pane. */
-  readonly children: readonly { element: HTMLElement; left: number; top: number }[]
+  readonly children: readonly { element: HTMLElement; top: number }[]
 }
-
-const landedAt = (pane: HTMLElement, to: DOMRect): Landed => ({
-  pane,
-  to,
-  children: Array.from(pane.children, (child) => ({
-    element: child as HTMLElement,
-    left: (child as HTMLElement).offsetLeft,
-    top: (child as HTMLElement).offsetTop,
-  })),
-})
-
-const centreShift = (from: DOMRect, to: DOMRect) => ({
-  x: from.left + from.width / 2 - (to.left + to.width / 2),
-  y: from.top + from.height / 2 - (to.top + to.height / 2),
-})
 
 /** How many steps a pane's flight, and what rides in it, is sampled in. */
 const flightSteps = 14
@@ -143,12 +84,10 @@ export function flyPane(
   from: DOMRect,
   duration: number,
   ease: (t: number) => number = (t) => 1 - Math.pow(1 - t, 3.2),
-  carried: { x: number; y: number } = { x: 0, y: 0 },
 ): Animation[] {
   const steps = flightSteps
-  const shift = centreShift(from, to)
-  const dx = shift.x - carried.x
-  const dy = shift.y - carried.y
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2)
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2)
   const sx = from.width / to.width
   const sy = from.height / to.height
   const box: Keyframe[] = []
@@ -166,9 +105,9 @@ export function flyPane(
   pane.style.transformOrigin = "50% 50%"
   return [
     pane.animate(box, timing),
-    ...children.map(({ element, left, top }) => {
+    ...children.map(({ element, top }) => {
       // The pane's centre, in the child's own box.
-      element.style.transformOrigin = `${to.width / 2 - left}px ${to.height / 2 - top}px`
+      element.style.transformOrigin = `${to.width / 2}px ${to.height / 2 - top}px`
       return element.animate(inner, timing)
     }),
   ]
@@ -202,8 +141,53 @@ export function curveOf(easing: string): (t: number) => number {
   }
 }
 
+function resizeRegions(root: HTMLElement, from: Rects): Animation[] {
+  const regions = [
+    ...root.querySelectorAll<HTMLElement>('[data-flip="region"][data-flip-id]'),
+  ].flatMap((element) => {
+    const before = from.regions.get(element.dataset.flipId ?? "")
+    if (!before || before.width === 0) return []
+    const { position, flexGrow, marginLeft, marginRight } = getComputedStyle(element)
+    if (position === "absolute") return []
+    return [{ element, before, grows: Number(flexGrow) > 0, marginLeft, marginRight }]
+  })
+  const resizing: Animation[] = []
+  const curve = curveOf(motionToken(root, "--desktop-ease") ?? "linear")
+  const timing = { duration: durationOf(root, "drawer"), easing: "linear" }
+  const give = (
+    element: HTMLElement,
+    side: "marginLeft" | "marginRight",
+    margin: string,
+    room: number,
+  ) => {
+    if (Math.abs(room) < 0.5) return
+    const rest = Number.parseFloat(margin) || 0
+    resizing.push(
+      element.animate(
+        Array.from({ length: flightSteps + 1 }, (_, step) => ({
+          [side]: `${rest + room * (1 - curve(step / flightSteps))}px`,
+        })),
+        timing,
+      ),
+    )
+  }
+  for (const { element, before, marginLeft } of regions) {
+    const now = element.getBoundingClientRect()
+    if (now.width > 0) give(element, "marginLeft", marginLeft, before.left - now.left)
+  }
+  for (const { element, before, grows, marginRight } of regions.reverse()) {
+    if (!grows) continue
+    const now = element.getBoundingClientRect()
+    if (now.width > 0) give(element, "marginRight", marginRight, now.right - before.right)
+  }
+  return resizing
+}
+
 function play(root: HTMLElement, from: Rects, motion: Motion) {
-  const flying: Animation[] = []
+  const flying: Animation[] =
+    motion === "drawer"
+      ? [...resizeRegions(root, from), ...moveDockedColumns(root, from)]
+      : []
   const shifted = new Map<HTMLElement, number>()
   // Where everything landed, read before anything starts: a slide begun first
   // would be read back into the place of what it carries, and every write
@@ -211,15 +195,7 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
   const landed = [
     ...root.querySelectorAll<HTMLElement>('[data-flip="slide"][data-flip-id]'),
   ].map((element) => ({ element, after: element.getBoundingClientRect() }))
-  const regions = [
-    ...root.querySelectorAll<HTMLElement>('[data-flip="region"][data-flip-id]'),
-  ].flatMap((region) => {
-    const before = from.regions.get(region.dataset.flipId ?? "")
-    const to = region.getBoundingClientRect()
-    if (!before || before.width === 0 || to.width === 0 || !moved(before, to)) return []
-    return [{ before, landed: landedAt(region, to) }]
-  })
-  const stood: { pane: HTMLElement; before: DOMRect; to: DOMRect }[] = []
+  const panes: { landed: Landed; before: DOMRect }[] = []
   // A pane that was not there before enters from the grid's edge it lands
   // against — by translation alone, painted and at its size throughout.
   const entering: { pane: HTMLElement; dx: number; dy: number }[] = []
@@ -239,34 +215,34 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
       if (dx || dy) entering.push({ pane, dx, dy })
       continue
     }
-    if (before) stood.push({ pane, before, to })
-  }
-  const carriers = regions.filter(({ landed }) =>
-    stood.some(({ pane, before, to }) => landed.pane.contains(pane) && moved(before, to)),
-  )
-  const panes = stood.flatMap(({ pane, before, to }) => {
-    const region = carriers.find(({ landed }) => landed.pane.contains(pane))
     // A settled drop has already previewed where these panes land. Its
     // stationary contents need no counter-scale offsets (flip.test.tsx).
-    if (!region && !moved(before, to)) return []
-    return [
-      {
-        before,
-        landed: landedAt(pane, to),
-        carried: region && centreShift(region.before, region.landed.to),
+    if (!before || !moved(before, to)) continue
+    if (motion === "drawer" && pane.closest('[data-flip="region"]')) continue
+    panes.push({
+      before,
+      landed: {
+        pane,
+        to,
+        children: Array.from(pane.children, (child) => ({
+          element: child as HTMLElement,
+          top: (child as HTMLElement).offsetTop,
+        })),
       },
-    ]
-  })
+    })
+  }
   // A flown pane carries everything in it sideways by its centre's shift:
   // its contents counter-scale, so they only travel (`flyPane`).
-  for (const { landed, before } of [...carriers, ...panes])
-    shifted.set(landed.pane, centreShift(before, landed.to).x)
+  panes.forEach(({ landed, before }) => {
+    const { to } = landed
+    shifted.set(landed.pane, before.left + before.width / 2 - (to.left + to.width / 2))
+  })
   const slides: { element: HTMLElement; own: number; inPane: boolean }[] = []
   landed.forEach(({ element, after }) => {
     const before = from.slides.get(element.dataset.flipId ?? "")
-    if (!before) return
+    if (!before || (motion === "drawer" && element.dataset.flipDocked)) return
     const outer = element.parentElement?.closest<HTMLElement>(
-      '[data-flip="slide"], [data-flip="pane"], [data-flip="region"]',
+      '[data-flip="slide"], [data-flip="pane"]',
     )
     const inPane = outer?.dataset.flip === "pane"
     // Only what is on screen slides; a column folding away has its own
@@ -293,12 +269,7 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
     ...panes.map(({ landed }) => landed.pane),
     ...entering.map((e) => e.pane),
   ]
-  if (
-    slides.length === 0 &&
-    regions.length === 0 &&
-    panes.length === 0 &&
-    entering.length === 0
-  )
+  if (slides.length === 0 && panes.length === 0 && entering.length === 0)
     return { flying, moving }
   const ease = motionToken(root, "--desktop-ease") ?? "linear"
   // A drawer moves everything on its one duration; a layout change slides
@@ -334,13 +305,8 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
           }),
     )
   })
-  regions.forEach((region) => {
-    const { landed, before } = region
-    if (carriers.includes(region)) flying.push(...flyPane(landed, before, flight, curve))
-    else flying.push(resizeRegion(landed.pane, before, landed.to, flight, curve))
-  })
-  panes.forEach(({ landed, before, carried }) => {
-    flying.push(...flyPane(landed, before, flight, curve, carried))
+  panes.forEach(({ landed, before }) => {
+    flying.push(...flyPane(landed, before, flight, curve))
   })
   entering.forEach(({ pane, dx, dy }) => {
     flying.push(
@@ -353,21 +319,55 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
   return { flying, moving }
 }
 
-function columnTransitions(root: HTMLElement): Animation[] {
+function columnTransitions(root: HTMLElement, motion: Motion): CSSTransition[] {
   const columns = new Set<HTMLElement>()
   root.querySelectorAll<HTMLElement>('[data-flip="slide"]').forEach((slide) => {
     if (slide.closest('[data-flip="pane"]')) return
     columns.add(slide)
     if (slide.parentElement) columns.add(slide.parentElement)
   })
-  const duration = durationOf(root, "drawer")
-  return [...columns].flatMap((column) =>
-    (column.getAnimations?.() ?? []).filter((animation) => {
-      if (!("transitionProperty" in animation)) return false
-      if (animation.transitionProperty === "transform")
-        animation.effect?.updateTiming({ duration })
-      return true
-    }),
+  const duration = durationOf(root, motion)
+  return [...columns].flatMap((column) => {
+    const transitions = (column.getAnimations?.() ?? []).filter(
+      (animation): animation is CSSTransition => "transitionProperty" in animation,
+    )
+    slideOf(transitions)?.effect?.updateTiming({ duration })
+    return transitions
+  })
+}
+
+const slideOf = (transitions: readonly CSSTransition[]) =>
+  transitions.find(({ transitionProperty }) => transitionProperty === "transform")
+
+function moveDockedColumns(root: HTMLElement, from: Rects): Animation[] {
+  const curve = curveOf(motionToken(root, "--desktop-ease") ?? "linear")
+  return [...root.querySelectorAll<HTMLElement>("[data-flip-docked]")].flatMap(
+    (column) => {
+      const before = from.slides.get(column.dataset.flipId ?? "")
+      if (!before || before.width === 0) return []
+      const landing = slideOf(
+        (column.getAnimations?.() ?? []).filter(
+          (animation): animation is CSSTransition => "transitionProperty" in animation,
+        ),
+      )?.effect as KeyframeEffect | undefined
+      if (landing) {
+        const transform = String(landing.getKeyframes().at(-1)?.transform ?? "none")
+        landing.setKeyframes([{ transform }, { transform }])
+      }
+      const after = column.getBoundingClientRect()
+      const side = column.dataset.flipDocked === "right" ? "right" : "left"
+      const room = side === "left" ? before.left - after.left : after.right - before.right
+      if (Math.abs(room) < 0.5) return []
+      const rest = Number.parseFloat(getComputedStyle(column)[side]) || 0
+      return [
+        column.animate(
+          Array.from({ length: flightSteps + 1 }, (_, step) => ({
+            [side]: `${rest + room * (1 - curve(step / flightSteps))}px`,
+          })),
+          { duration: durationOf(root, "drawer"), easing: "linear", id: dockAnimation },
+        ),
+      ]
+    },
   )
 }
 
@@ -468,10 +468,7 @@ export class FlipScope extends Component<{
       reflectMark(root, marks.flipping, false)
       return
     }
-    startOnceDrawn([
-      ...flying,
-      ...(snapshot?.motion === "drawer" ? columnTransitions(root) : []),
-    ])
+    startOnceDrawn([...flying, ...columnTransitions(root, snapshot?.motion ?? "layout")])
     Promise.all(flying.map((flight) => flight.finished))
       .then(() => {
         if (this.flights !== flying || this.scope !== root) return

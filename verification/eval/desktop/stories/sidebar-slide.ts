@@ -5,7 +5,11 @@ import { gateway, mock, story } from "../../src/index.ts"
 import { motionSettled } from "../pages/motion.ts"
 import { makeChannel } from "../stores.ts"
 
-const SURFACE = '[data-flip="region"][data-flip-id="issues-page"]'
+const SURFACES = {
+  issues: ".issues-content > .issues-inset, .project-tab-body",
+  columns: ".workspace-list",
+  sidebar: ".workspace-chat",
+}
 
 interface Frame {
   readonly sidebarRight: number
@@ -14,10 +18,12 @@ interface Frame {
   readonly art: boolean
   readonly firstControlLeft: number
   readonly lastControlRight: number
+  readonly places: readonly number[]
 }
 
 async function toggle(
   page: Page,
+  surface: string,
   again: readonly number[] = [],
 ): Promise<readonly Frame[]> {
   return page.evaluate(
@@ -42,6 +48,12 @@ async function toggle(
           ).some((each) => each.offsetWidth > 0),
           firstControlLeft: Math.min(...controls.map(({ left }) => left)),
           lastControlRight: Math.max(...controls.map(({ right }) => right)),
+          places: Array.from(
+            document.querySelectorAll<HTMLElement>(
+              ".issues-content *, .workspace-list *, .workspace-chat *",
+            ),
+            (each) => each.getBoundingClientRect().left,
+          ),
         }
       }
       const frames = [read()]
@@ -62,20 +74,21 @@ async function toggle(
       frames.push(read())
       return frames
     },
-    { surfaceSelector: SURFACE, again },
+    { surfaceSelector: surface, again },
   )
 }
 
-function staysBesideTheSidebar(frames: readonly Frame[], where: string) {
+function staysBesideTheSidebar(frames: readonly Frame[], where: string, fills = true) {
   const right = frames[0].surfaceRight
+  const restingGap = frames[0].surfaceLeft - frames[0].sidebarRight
   frames.forEach((frame, at) => {
     const gap = frame.surfaceLeft - frame.sidebarRight
     assert.ok(
-      gap >= -1 && gap <= 20,
-      `${where}: frame ${at} keeps the page beside the sidebar (gap ${gap})`,
+      Math.abs(gap - restingGap) <= 1,
+      `${where}: frame ${at} keeps the page beside the sidebar (gap ${gap}, at rest ${restingGap})`,
     )
     assert.ok(
-      Math.abs(frame.surfaceRight - right) <= 1,
+      !fills || Math.abs(frame.surfaceRight - right) <= 1,
       `${where}: frame ${at} keeps the page's right edge (${frame.surfaceRight}, was ${right})`,
     )
     assert.equal(frame.art, false, `${where}: frame ${at} shows no header art`)
@@ -98,7 +111,22 @@ function controlsKeepTheirEdges(frames: readonly Frame[], where: string) {
   }
 }
 
-function movesAsOne(frames: readonly Frame[], where: string) {
+function leavesFromRest(frames: readonly Frame[], where: string) {
+  const [rest, first] = frames
+  assert.equal(
+    first.places.length,
+    rest.places.length,
+    `${where}: the same page is drawn`,
+  )
+  const jumped = rest.places.filter((left, at) => Math.abs(first.places[at] - left) > 1)
+  assert.deepEqual(
+    jumped,
+    [],
+    `${where}: everything beside the sidebar leaves from its place`,
+  )
+}
+
+function movesAsOne(frames: readonly Frame[], where: string, fills = true) {
   const before = frames[0]
   const after = frames[frames.length - 1]
   assert.ok(
@@ -115,7 +143,7 @@ function movesAsOne(frames: readonly Frame[], where: string) {
     frames.some(({ surfaceLeft }) => surfaceLeft > low + 2 && surfaceLeft < high - 2),
     `${where}: the page is drawn on its way`,
   )
-  staysBesideTheSidebar(frames, where)
+  staysBesideTheSidebar(frames, where, fills)
 }
 
 export default story(
@@ -132,30 +160,45 @@ export default story(
 
     const { page } = await people.owner.window("chromium", { host: "desktop" })
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.evaluate(() =>
-      window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
-    )
-    await page.reload()
+    const show = async (layout: keyof typeof SURFACES) => {
+      await page.evaluate(
+        (chosen) => window.localStorage.setItem("nessa.desktop.workspace-layout", chosen),
+        layout,
+      )
+      await page.reload()
+      await page.locator(SURFACES[layout]).first().waitFor()
+    }
+    const everyWay = async (where: string, layout: keyof typeof SURFACES) => {
+      const surface = SURFACES[layout]
+      const fills = layout !== "columns"
+      for (const way of ["hides", "shows"]) {
+        await motionSettled(page, abort, `${where}: the window to settle`)
+        const frames = await toggle(page, surface)
+        leavesFromRest(frames, `${where}, sidebar ${way}`)
+        movesAsOne(frames, `${where}, sidebar ${way}`, fills)
+        controlsKeepTheirEdges(frames, `${where}, sidebar ${way}`)
+      }
+      await motionSettled(page, abort, `${where}: the window to settle`)
+      staysBesideTheSidebar(
+        await toggle(page, surface, [8, 6, 9]),
+        `${where}, toggled on its way`,
+        fills,
+      )
+    }
+
+    await show("issues")
     const project = page
       .locator(".issues-side")
       .getByText(`Channel ${named.slice(0, 8)}`, { exact: true })
       .first()
     await project.waitFor()
-
-    const everyWay = async (where: string) => {
-      await page.locator(SURFACE).waitFor()
-      for (const way of ["hides", "shows"]) {
-        await motionSettled(page, abort, `${where}: the window to settle`)
-        const frames = await toggle(page)
-        movesAsOne(frames, `${where}, sidebar ${way}`)
-        if (where === "Tasks") controlsKeepTheirEdges(frames, `${where}, sidebar ${way}`)
-      }
-      await motionSettled(page, abort, `${where}: the window to settle`)
-      staysBesideTheSidebar(await toggle(page, [8, 6, 9]), `${where}, toggled on its way`)
-    }
-    await everyWay("Tasks")
+    await everyWay("Tasks", "issues")
     await project.click()
     await page.locator(".project-page").waitFor()
-    await everyWay("a project")
+    await everyWay("a project", "issues")
+    await show("columns")
+    await everyWay("the columns layout", "columns")
+    await show("sidebar")
+    await everyWay("the sidebar layout", "sidebar")
   },
 )

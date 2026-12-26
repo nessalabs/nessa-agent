@@ -378,7 +378,8 @@ and its stylesheet. It imports no host.
 
 A pane subscribes to its own session and a row to its own summary, so a
 streamed word renders one transcript (`ui/panes/pane-isolation.test.tsx`).
-Layout changes land at once and play back with FLIP, by transform only; while
+Layout changes land at once and play back with FLIP, by transform only,
+except a side column's: the row beside it is laid out at its moving edge; while
 panes fly, their blur and deep shadows pause. A new pane fills in the frame
 after its shell. Less motion — Settings › Appearance › Motion, or the
 system's setting — skips every flight (`data-motion` on the root).

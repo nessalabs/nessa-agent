@@ -287,8 +287,6 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       )}
       <div
         className={appHome ? "project-tab-body" : "project-tab-body nessa-inset-panel"}
-        data-flip="region"
-        data-flip-id="issues-page"
         role="tabpanel"
         id={panelId(project)}
         aria-labelledby={parked ? undefined : tabId(project, shownId)}

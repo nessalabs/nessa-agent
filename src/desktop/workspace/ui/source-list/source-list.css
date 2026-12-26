@@ -4,15 +4,6 @@
  * list beside it, and `tree`, where a channel discloses its sessions inline.
  */
 
-/*
- * Folding the sidebar is transform only. A closed sidebar leaves the flow,
- * so what is beside it takes its new place in one layout and travels there
- * by transform (FLIP, `split-panes/adapters/dom/flip.tsx`); the sidebar
- * itself slides out on its own without fading, and hides once it is
- * off-screen. A pane change that folds it waits (`data-spare-held`, below):
- * the sidebar stays in the row until the new boxes paint, and the two
- * changes share that one layout.
- */
 .workspace-sidebar {
   position: relative;
   display: flex;

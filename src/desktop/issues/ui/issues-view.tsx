@@ -104,15 +104,11 @@ function useCopy(project: string): IssuesCopy {
 export function IssuesContent({ panes }: { panes: ReactNode }) {
   const shown = useIssuesSelector(selectIssuesShown)
   return (
-    <div className="issues-content">
+    <div className="issues-content" data-flip="region" data-flip-id="issues">
       {shown.kind === "project" ? (
         <ProjectPage key={shown.project} project={shown.project} panes={panes} />
       ) : (
-        <div
-          className="issues-inset nessa-inset-panel"
-          data-flip="region"
-          data-flip-id="issues-page"
-        >
+        <div className="issues-inset nessa-inset-panel">
           <InsetContent shown={shown} panes={panes} />
         </div>
       )}

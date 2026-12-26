@@ -71,14 +71,14 @@ stateDiagram-v2
 
 ## What moves with a fold
 
-The sidebar, the page beside it, its tabs and its panes move as one. In the
-Issues layout the panes stand on a page with its own surface (a `region`): it
-travels and resizes like a pane, and a pane on it moves only by its own
-difference, so the surface's edge and the pane's stay together. A page with no
-moving pane, and the row of tabs, give or take the room at their own edge
-instead, so nothing in them jumps. The frame that
-lays the window out again is slow, so every part waits at its start until that
-frame is drawn, and then all start on one clock.
+The sidebar and the row beside it move as one. The row's items (a `region`: the
+Issues page, the session list, the chat) give or take the sidebar's room at
+their edge and are laid out again on every frame, as they are while the
+sidebar's edge is dragged, so what is on them leaves from exactly where it
+stood. When the panes themselves change, they fly by transform instead and the
+row lands at once. The frame that lays the window out again is slow, so every
+part waits at its start until that frame is drawn, and then all start on one
+clock.
 
 ```mermaid
 sequenceDiagram

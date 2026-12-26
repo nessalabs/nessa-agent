@@ -6,7 +6,7 @@
  * at its column's old place and send it twice as far: a column title then
  * swept under the window's controls.
  */
-import { act, useRef, useState, type ReactNode } from "react"
+import { act, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { curveOf, FlipScope, flyPane } from "./flip"
@@ -457,7 +457,7 @@ it("resizes a pane and its header by transform without fading its content", () =
     {
       pane,
       to: { left: 0, top: 0, width: 500, height: 400 } as DOMRect,
-      children: [{ element: header, left: 0, top: 0 }],
+      children: [{ element: header, top: 0 }],
     },
     { left: 100, top: 0, width: 800, height: 400 } as DOMRect,
     300,
@@ -493,12 +493,14 @@ describe("a region", () => {
     }
     Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
       const left = Number(this.dataset.left ?? 0)
-      return { left, top: 0, width: 1000 - left, height: 400 } as DOMRect
+      return { left, right: 1000, top: 0, width: 1000 - left, height: 400 } as DOMRect
     }
     globalThis.getComputedStyle = () =>
       ({
+        position: "static",
+        flexGrow: "1",
         marginLeft: "0px",
-        marginTop: "8px",
+        marginRight: "8px",
         getPropertyValue: () => "300ms",
       }) as unknown as CSSStyleDeclaration
   })
@@ -508,110 +510,119 @@ describe("a region", () => {
     globalThis.getComputedStyle = style
   })
 
-  async function fold(page: (left: number) => ReactNode) {
-    function Page({ open }: { open: boolean }) {
+  async function change(after: { shape: string; columns: string }, width: number) {
+    function Page({
+      shape,
+      columns,
+      left,
+    }: {
+      shape: string
+      columns: string
+      left: number
+    }) {
       const scope = useRef<HTMLDivElement>(null)
-      const left = open ? 240 : 0
       return (
-        <FlipScope shape="same" columns={String(open)} root={scope}>
+        <FlipScope shape={shape} columns={columns} root={scope}>
           <div ref={scope}>
             <div data-flip="region" data-flip-id="page" data-left={left}>
-              <div data-flip-id="content">{page(left)}</div>
+              <article data-flip="pane" data-flip-id="pane" data-left={left} />
             </div>
           </div>
         </FlipScope>
       )
     }
     const root = createRoot(host)
-    await act(async () => root.render(<Page open />))
-    await act(async () => root.render(<Page open={false} />))
+    await act(async () => root.render(<Page shape="one" columns="open" left={width} />))
+    await act(async () => root.render(<Page {...after} left={0} />))
     await act(async () => root.unmount())
   }
 
-  it("moves with the pane that fills it, the pane by its own difference", async () => {
-    await fold((left) => (
-      <article data-flip="pane" data-flip-id="pane" data-left={left} />
-    ))
-    expect(played.get("page")?.[0].transform).toBe("translate(120px, 0px) scale(0.76, 1)")
-    expect(played.get("content")?.[0].transform).toBe(`scale(${1 / 0.76}, 1)`)
-    expect(played.get("pane")?.[0].transform).toBe("translate(0px, 0px) scale(0.76, 1)")
-  })
-
-  it("keeps a pane that stays put in its place while the one beside it moves", async () => {
-    await fold((left) => (
-      <>
-        <article data-flip="pane" data-flip-id="pane" data-left={left} />
-        <article data-flip="pane" data-flip-id="still" data-left={700} />
-      </>
-    ))
-    expect(played.get("still")?.[0].transform).toBe("translate(-120px, 0px) scale(1, 1)")
-  })
-
-  it("takes its room by its edge when no pane in it moves, its contents left alone", async () => {
-    await fold(() => <article data-flip="pane" data-flip-id="still" data-left={700} />)
+  it("takes a folded column's room by its edge, laying out its pane with it", async () => {
+    await change({ shape: "one", columns: "closed" }, 240)
     const frames = played.get("page")
-    expect(frames?.[0]).toEqual({ marginLeft: "240px", marginTop: "8px" })
-    expect(frames?.at(-1)).toEqual({ marginLeft: "0px", marginTop: "8px" })
+    expect(frames?.[0]).toEqual({ marginLeft: "240px" })
+    expect(frames?.at(-1)).toEqual({ marginLeft: "0px" })
     expect([...played.keys()]).toEqual(["page"])
   })
+
+  it("lands at once when the panes themselves change, and the pane flies", async () => {
+    await change({ shape: "two", columns: "closed" }, 240)
+    expect(played.has("page")).toBe(false)
+    expect(played.get("pane")?.[0].transform).toBe("translate(120px, 0px) scale(0.76, 1)")
+  })
 })
 
-it("holds a folding column's own transition at its start with the flight, then starts both", async () => {
-  const frames: FrameRequestCallback[] = []
-  const frame = vi
-    .spyOn(globalThis, "requestAnimationFrame")
-    .mockImplementation((callback) => frames.push(callback))
-  const flights: { playbackRate: number }[] = []
-  Element.prototype.animate = () => {
-    const flight = { playbackRate: 1, cancel() {}, finished: new Promise(() => {}) }
-    flights.push(flight)
-    return flight as unknown as Animation
-  }
-  const updateTiming = vi.fn()
-  const slide = {
-    transitionProperty: "transform",
-    playbackRate: 1,
-    effect: { updateTiming },
-  }
-  const other = { animationName: "pulse", playbackRate: 1 }
-  const style = globalThis.getComputedStyle
-  globalThis.getComputedStyle = () =>
-    ({ getPropertyValue: () => "300ms" }) as unknown as CSSStyleDeclaration
-  function Page({ open }: { open: boolean }) {
-    const scope = useRef<HTMLDivElement>(null)
-    return (
-      <FlipScope shape="same" columns={String(open)} root={scope}>
-        <div ref={scope}>
-          <aside
-            aria-hidden={!open}
-            data-flip="slide"
-            data-flip-id="sidebar"
-            ref={(node) => {
-              if (node) Object.assign(node, { getAnimations: () => [slide, other] })
-            }}
-          />
-          <div data-flip="slide" data-flip-id="list" data-left={open ? 240 : 0} />
-        </div>
-      </FlipScope>
-    )
-  }
-  const root = createRoot(host)
-  try {
-    await act(async () => root.render(<Page open />))
-    frames.length = 0
-    await act(async () => root.render(<Page open={false} />))
-    const moving = [...flights, slide]
-    expect(flights).toHaveLength(1)
-    expect(moving.map((each) => each.playbackRate)).toEqual([0, 0])
-    expect(updateTiming).toHaveBeenCalledWith({ duration: 300 })
-    expect(other.playbackRate).toBe(1)
-    frames.splice(0).forEach((run) => run(16))
-    expect(moving.map((each) => each.playbackRate)).toEqual([0, 0])
-    frames.splice(0).forEach((run) => run(32))
-    expect(moving.map((each) => each.playbackRate)).toEqual([1, 1])
-  } finally {
-    await act(async () => root.unmount())
-    frame.mockRestore()
-    globalThis.getComputedStyle = style
-  }
-})
+it.each(["same", "changed"])(
+  "holds a folding column's own transition with the flight, then starts both, the panes %s",
+  async (shape) => {
+    const frames: FrameRequestCallback[] = []
+    const frame = vi
+      .spyOn(globalThis, "requestAnimationFrame")
+      .mockImplementation((callback) => frames.push(callback))
+    const flights: { playbackRate: number }[] = []
+    Element.prototype.animate = () => {
+      const flight = { playbackRate: 1, cancel() {}, finished: new Promise(() => {}) }
+      flights.push(flight)
+      return flight as unknown as Animation
+    }
+    const updateTiming = vi.fn()
+    const setKeyframes = vi.fn()
+    const slide = {
+      transitionProperty: "transform",
+      playbackRate: 1,
+      effect: {
+        updateTiming,
+        setKeyframes,
+        getKeyframes: () => [{ transform: "none" }, { transform: "translateX(-248px)" }],
+      },
+    }
+    const other = { animationName: "pulse", playbackRate: 1 }
+    const style = globalThis.getComputedStyle
+    globalThis.getComputedStyle = () =>
+      ({ getPropertyValue: () => "300ms" }) as unknown as CSSStyleDeclaration
+    function Page({ open }: { open: boolean }) {
+      const scope = useRef<HTMLDivElement>(null)
+      return (
+        <FlipScope shape={open ? "same" : shape} columns={String(open)} root={scope}>
+          <div ref={scope}>
+            <aside
+              aria-hidden={!open}
+              data-flip-docked="left"
+              data-left={open ? 0 : -248}
+              data-flip="slide"
+              data-flip-id="sidebar"
+              ref={(node) => {
+                if (node) Object.assign(node, { getAnimations: () => [slide, other] })
+              }}
+            />
+            <div data-flip="slide" data-flip-id="list" data-left={open ? 240 : 0} />
+          </div>
+        </FlipScope>
+      )
+    }
+    const root = createRoot(host)
+    try {
+      await act(async () => root.render(<Page open />))
+      frames.length = 0
+      await act(async () => root.render(<Page open={false} />))
+      const moving = [...flights, slide]
+      expect(flights).toHaveLength(shape === "same" ? 2 : 1)
+      expect(moving.every((each) => each.playbackRate === 0)).toBe(true)
+      expect(updateTiming).toHaveBeenCalledWith({ duration: 300 })
+      expect(setKeyframes.mock.calls).toEqual(
+        shape === "same"
+          ? [[[{ transform: "translateX(-248px)" }, { transform: "translateX(-248px)" }]]]
+          : [],
+      )
+      expect(other.playbackRate).toBe(1)
+      frames.splice(0).forEach((run) => run(16))
+      expect(moving.every((each) => each.playbackRate === 0)).toBe(true)
+      frames.splice(0).forEach((run) => run(32))
+      expect(moving.every((each) => each.playbackRate === 1)).toBe(true)
+    } finally {
+      await act(async () => root.unmount())
+      frame.mockRestore()
+      globalThis.getComputedStyle = style
+    }
+  },
+)

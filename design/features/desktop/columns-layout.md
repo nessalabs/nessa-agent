@@ -42,15 +42,15 @@ Sources, each quoted where a rule below rests on it:
 | The frame that shows the start is drawn | All start on one clock | Same test |
 | Something is held still inside a slide that still waits | It waits, and starts, with that slide | `hold-still.test.ts` |
 | Toggled again while waiting or moving | The old flights are cancelled, new ones leave from where things are drawn, and the sidebar takes the flights' full time, not the shorter one a browser gives a reversed transition | `flip.test.tsx`, interrupted flights and a folding column's own transition; COLUMNS-002 |
-| The page holds no moving pane | Its edge takes or gives the room, so what stands at its left rides that edge and what stands at its right stays | `flip.test.tsx`, a region's edge |
-| A pane on the page stays where it is while the page moves | It is kept in its place | `flip.test.tsx`, a pane that stays put |
+| The row beside the sidebar gives or takes its room | The page, a session list or the chat is laid out again on every frame at its edge, so its text, buttons, lists and pictures leave from where they stood and none is thrown | `flip.test.tsx`, a region; COLUMNS-002 |
+| Panes are split or closed and the sidebar folds for room | The panes fly to their new places and the sidebar waits for them | `flip.test.tsx`, a region when the panes change and a folding column with the panes changed |
 | Motion is reduced | Nothing is held and everything lands at once | `flip.test.tsx`, a zero-duration shape |
 
 ## Requirements
 
 - **COLUMNS-001**: No side rail is drawn, visible columns never overlap or leave the viewport, the Agents overview covers underlying panes, split panes draw one non-overlapping header with no tab strip, and overflowing focus cannot scroll the pane root.
   Required scenarios: desktop-columns-no-overlap-no-rail-pane-clipping-and-chat-layout
-- **COLUMNS-002**: In the Issues layout, on Tasks and in a project, showing or hiding the sidebar moves the page from where it was to where it lands with its left edge beside the sidebar's on every frame, its right edge still, its outermost controls never further from or closer to its edges than at rest, and no header art in any frame. Toggled again on its way, the page stays beside the sidebar on every frame.
+- **COLUMNS-002**: On Tasks and in a project in the Issues layout, and in the three-column and sidebar layouts, showing or hiding the sidebar leaves everything beside it where it stood on the first frame, keeps the page's left edge beside the sidebar's and its outermost controls beside its own edges on every frame, keeps a filling page's right edge still, and draws no header art. Toggled again on its way, the page stays beside the sidebar.
   Required scenarios: sidebar-and-page-slide-as-one
 
 ## Plan

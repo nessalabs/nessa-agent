@@ -17,6 +17,8 @@ import { durationToken, motionToken } from "./motion"
 /** The id every sideways slide carries, so the ones in flight can be found and answered. */
 export const slideAnimation = "desktop-slide"
 
+export const dockAnimation = "desktop-dock"
+
 /**
  * Slides `element` sideways into its place from `shift` pixels away, by
  * transform, on the window's slow token and curve — none under less motion —

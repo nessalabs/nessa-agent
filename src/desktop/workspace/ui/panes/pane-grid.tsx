@@ -33,6 +33,8 @@ export const PaneGrid = memo(function PaneGrid({ source }: { source: SplitPanesS
   return (
     <main
       className="workspace-chat"
+      data-flip="region"
+      data-flip-id="chat"
       aria-label="Conversations"
       data-window-widget={windowWidget ? "" : undefined}
     >
