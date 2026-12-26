@@ -28,6 +28,7 @@ type SendDraft = (draft: ComposerDraft | undefined) => void
 
 interface Attached {
   readonly id: string
+  readonly comment?: string
 }
 
 const nothing: readonly Attached[] = []
@@ -82,7 +83,7 @@ export function useSecretStep({
     unlock.current = ensure
     if (!made) return
     made.sends.now = onSend
-    made.sends.attached = attached.map(({ id }) => id).join(" ")
+    made.sends.attached = JSON.stringify(attached.map(({ id, comment }) => [id, comment]))
   })
   const view = useSyncExternalStore(
     made?.door.subscribe ?? quiet,
