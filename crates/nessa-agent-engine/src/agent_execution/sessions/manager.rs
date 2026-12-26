@@ -1981,6 +1981,15 @@ impl SessionManager {
             .observed()
             .is_some_and(|snapshot| snapshot.posts.is_some())
     }
+    /// The newest saved post made since `message` was taken, in the turn it started
+    /// or was sent into.
+    pub async fn last_post_since(&self, message: &ExecutionId) -> Option<super::PostText> {
+        self.read_snapshot(|snapshot| {
+            super::posts::last_since(snapshot, message).map(|post| post.text.clone())
+        })
+        .await
+        .flatten()
+    }
     /// Record that `turn`'s agent posted `text`, and save it. The same text
     /// as the turn's last post is that post, saved again if it was not yet.
     ///

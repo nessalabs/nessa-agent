@@ -1375,7 +1375,7 @@ impl ConversationService {
                 || nessa_projection::message_shows(&message)
                 || !live.agent.session().shows_only_posts().await;
             if !known && !writer.is_internal() && shows {
-                service
+                let said_at = service
                     .summarize_message(
                         &id,
                         &message,
@@ -1386,6 +1386,17 @@ impl ConversationService {
                         answer_writes,
                     )
                     .await;
+                let (service, id, live) = (service.clone(), id.clone(), live.clone());
+                let execution = execution.clone();
+                tokio::spawn(async move {
+                    let post = live.agent.session().last_post_since(&execution).await;
+                    drop(live);
+                    if let (Some(said_at), Some(post)) = (said_at, post) {
+                        service
+                            .summarize_post_over(&id, said_at, post.as_str())
+                            .await;
+                    }
+                });
             }
             let disposition = match steered {
                 Steered::Joined(_) => ConversationDisposition::Injected,

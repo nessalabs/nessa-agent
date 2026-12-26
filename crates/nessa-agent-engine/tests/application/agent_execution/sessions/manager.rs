@@ -2681,6 +2681,9 @@ mod post_records {
         );
         assert_eq!(posts.len(), 1);
         assert_eq!(posts[0].turn, active);
+        assert_eq!(manager.last_post_since(&active).await, Some(text("Done.")));
+        let other = ExecutionId::new("another").unwrap();
+        assert_eq!(manager.last_post_since(&other).await, None);
         let saved = lease.changes.lock().unwrap();
         assert_eq!(saved.len(), saves + 1);
         assert_eq!(
@@ -2711,6 +2714,7 @@ mod post_records {
             manager.record_post(active.clone(), text("Done.")).await,
             Err(PostRecordError::Storage(_))
         ));
+        assert_eq!(manager.last_post_since(&active).await, None);
         lease.fail_save.store(false, Ordering::SeqCst);
         manager.record_post(active, text("Done.")).await.unwrap();
         assert_eq!(manager.snapshot().await.unwrap().posts.unwrap().len(), 1);

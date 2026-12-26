@@ -3,7 +3,7 @@ id: gateway-turn-posts
 title: What a chat that shows only posts shows
 kind: operation
 status: implemented
-sourceRevision: "e99abbb89578ef5075e4ea07268bfee4513aec86"
+sourceRevision: "2e29532259573b85be3371d3e26ee460a43db6a2"
 parent: gateway
 summary: A project's lead chat shows only what its agent posts with
   post_message, and works unseen the rest of the time. A turn the person wrote
@@ -118,6 +118,15 @@ what it did since shows, after what it said before if it had not posted.
 A post and a message that went in at the same place have no order between
 them, so the post is not taken as an answer. The worst case is a reply shown
 beside a post that already said it.
+
+Each post also keeps the last message sent into its turn before it. That tells
+a call made again from the same words said after another message, and keeps a
+message after the posts it followed when they share a place. A post that lands
+before the chat list has the message that asked for it is written to the list
+again after that message, so the list ends on the post. That second write is
+made apart from the send, which never waits for it, and only happens
+while that message is still the newest thing in the list, told by its time:
+everything said in a chat has a later time than what was said before it.
 
 One gap is left. A message goes in when the gateway takes it, a moment before
 the agent reads it. A post the agent was already writing then counts as made
