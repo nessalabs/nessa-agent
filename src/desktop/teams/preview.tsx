@@ -2,6 +2,7 @@ import type { AgentsListDetailsResult, AgentsListResult } from "@nessa/client/in
 import described from "../../../protocol/defaults/agents-described.json"
 import listed from "../../../protocol/defaults/agents-listed-fixture.json"
 import { learnAgents } from "../../onboarding/model/onboarding"
+import { agentForProvider } from "../model/composer-options"
 import { catalogModels } from "../model/model-catalog"
 import { modelCatalog } from "../workspace/adapters/listed-catalog"
 import { useCallback, useRef, useState } from "react"
@@ -26,6 +27,7 @@ import {
   type OwnerChoice,
   type TeamOwner,
   type TeamPerson,
+  type TeamModel,
   type TeamProfile,
   type WaitingInvite,
 } from "./index"
@@ -97,7 +99,24 @@ const profiles: TeamProfile[] = [
     access: "auto",
     bound: 1,
   },
+  {
+    id: "pf_drafter",
+    name: "Drafter",
+    agent: "codex",
+    model: "gpt-5.6-sol",
+    access: "ask",
+    bound: 2,
+  },
 ]
+
+const catalogue = catalogModels(modelCatalog(listed as AgentsListResult))
+const keyModels: readonly TeamModel[] = catalogue
+  .filter((model) => model.modelId !== "gpt-5.6-sol")
+  .map(({ provider, modelId, displayName }) => ({
+    agent: agentForProvider(provider) ?? "",
+    modelId,
+    displayName,
+  }))
 
 const tree = teamTree(groups)
 
@@ -215,9 +234,10 @@ function Preview() {
                   value: {
                     revision: 1,
                     profiles: teamId === "design" ? profiles : [],
-                    models: catalogModels(modelCatalog(listed as AgentsListResult)),
+                    models: keyModels,
                   },
                 }}
+                catalogue={catalogue}
                 onChange={settle}
               />
             }

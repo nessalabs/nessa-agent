@@ -2,15 +2,25 @@ import { describe, expect, it } from "vitest"
 import {
   initialProfiles,
   modelsFor,
+  pickable,
   newDraft,
   profilesReducer,
   runnable,
+  type TeamModel,
   withAgent,
   type ProfilesEvent,
   type ProfilesState,
   type TeamProfile,
 } from "./team-profiles"
+import { agentForProvider } from "../../model/composer-options"
 import { listedModels } from "../../../test/listed-models"
+
+const keyModels = (): readonly TeamModel[] =>
+  listedModels().map(({ provider, modelId, displayName }) => ({
+    agent: agentForProvider(provider) ?? "",
+    modelId,
+    displayName,
+  }))
 
 const kept: TeamProfile = {
   id: "pf_one",
@@ -68,17 +78,26 @@ describe("team profiles section", () => {
   })
 
   it("asks for another model when the team's key no longer lists the profile's", () => {
-    const left = listedModels().filter((model) => model.modelId !== kept.model)
-    expect(runnable(kept, listedModels())).toBe(true)
+    const left = keyModels().filter((model) => model.modelId !== kept.model)
+    expect(runnable(kept, keyModels())).toBe(true)
     expect(runnable(kept, left)).toBe(false)
     const editing = run({ type: "edit", profile: kept, models: left })
     expect(editing).toMatchObject({ kind: "editing", draft: { id: "pf_one", model: "" } })
     expect(profilesReducer(editing, { type: "save" }).kind).toBe("editing")
   })
 
+  it("offers in the menu each model whose agent this window knows", () => {
+    expect(pickable(keyModels()).map((model) => model.modelId)).toEqual(
+      listedModels().map((model) => model.modelId),
+    )
+    expect(pickable([{ agent: "unheard-of", modelId: "m", displayName: "M" }])).toEqual(
+      [],
+    )
+  })
+
   it("keeps the sheet open with the draft when a save is refused", () => {
     const sending = run(
-      { type: "edit", profile: kept, models: listedModels() },
+      { type: "edit", profile: kept, models: keyModels() },
       { type: "save" },
     )
     const refused = profilesReducer(sending, {

@@ -4,7 +4,7 @@ import {
   type ComposerModel,
 } from "../../model/composer-options"
 
-import { teamProfileAgents } from "../../../onboarding/model/onboarding"
+import { agentChoice, teamProfileAgents } from "../../../onboarding/model/onboarding"
 import type { AccessMode } from "../../workspace/model/access"
 import type { ProfileAgent } from "../../workspace/model/team-chat-profile"
 
@@ -22,10 +22,16 @@ export interface TeamProfile {
   readonly bound: number
 }
 
+export interface TeamModel {
+  readonly agent: ProfileAgent
+  readonly modelId: string
+  readonly displayName: string
+}
+
 export interface TeamProfiles {
   readonly revision: number
   readonly profiles: readonly TeamProfile[]
-  readonly models: readonly ComposerModel[]
+  readonly models: readonly TeamModel[]
 }
 
 export interface ProfileDraft {
@@ -60,7 +66,7 @@ export type ProfilesEvent =
   | {
       readonly type: "edit"
       readonly profile: TeamProfile
-      readonly models: readonly ComposerModel[]
+      readonly models: readonly TeamModel[]
     }
   | { readonly type: "draft"; readonly draft: ProfileDraft }
   | { readonly type: "cancel" }
@@ -70,6 +76,24 @@ export type ProfilesEvent =
   | { readonly type: "refused"; readonly seq: number; readonly code: string | undefined }
 
 export const initialProfiles: ProfilesState = { kind: "idle", seq: 0 }
+
+export function pickable(models: readonly TeamModel[]): readonly ComposerModel[] {
+  return models.flatMap(({ agent, modelId, displayName }) => {
+    const provider = agentChoice(agent)?.description.catalogProvider
+    return provider === undefined
+      ? []
+      : [
+          {
+            provider,
+            modelId,
+            displayName,
+            reasoning: null,
+            fastMode: false,
+            maxContextWindowTokens: 0,
+          },
+        ]
+  })
+}
 
 export function modelsFor(
   agent: ProfileAgent,
@@ -121,14 +145,16 @@ export function newDraft(models: readonly ComposerModel[]): ProfileDraft {
 
 export function runnable(
   profile: Pick<TeamProfile, "agent" | "model">,
-  models: readonly ComposerModel[],
+  models: readonly TeamModel[],
 ): boolean {
-  return modelsFor(profile.agent, models).some((each) => each.modelId === profile.model)
+  return models.some(
+    (each) => each.agent === profile.agent && each.modelId === profile.model,
+  )
 }
 
 export function draftOf(
   profile: TeamProfile,
-  models: readonly ComposerModel[],
+  models: readonly TeamModel[],
 ): ProfileDraft {
   return {
     id: profile.id,

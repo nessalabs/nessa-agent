@@ -250,15 +250,9 @@ describe("[MACC-008|test|the-profile-editor-offers-the-keys-models] a team's pro
     })
     const read = await gateway.profiles("team")
     expect(sent("agentProfiles.list")).toEqual([{ ownerId: "team" }])
-    expect(
-      read.models.map(({ provider, modelId, displayName }) => ({
-        provider,
-        modelId,
-        displayName,
-      })),
-    ).toEqual([
-      { provider: "openai", modelId: "gpt-5.5", displayName: "GPT-5.5" },
-      { provider: "anthropic", modelId: "claude-opus-5", displayName: "Opus 5" },
+    expect(read.models).toEqual([
+      { agent: "codex", modelId: "gpt-5.5", displayName: "GPT-5.5" },
+      { agent: "claude", modelId: "claude-opus-5", displayName: "Opus 5" },
     ])
   })
 })

@@ -4550,6 +4550,19 @@ export const screens = [
     },
   },
   {
+    ...teams(
+      "profile-model-missing",
+      ["profiles-section.tsx", "src/desktop/teams/model/team-profiles.ts"],
+      "&team=design",
+    ),
+    page: `${teamsPreview.page}?view=team&team=design`,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Actions for Drafter" }).click()
+      await page.getByRole("menuitem", { name: "Edit" }).click()
+      await page.getByRole("dialog", { name: "Edit profile" }).waitFor()
+    },
+  },
+  {
     ...teams("invites", ["team-page.tsx", "invites-section.tsx"]),
     page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
   },

@@ -3,9 +3,17 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { NessaRpcError } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { ProfileChange, TeamProfile } from "../model/team-profiles"
+import type { ProfileChange, TeamModel, TeamProfile } from "../model/team-profiles"
 import { ProfilesSection } from "./profiles-section"
+import { agentForProvider } from "../../model/composer-options"
 import { listedModels } from "../../../test/listed-models"
+
+const keyModels = (): readonly TeamModel[] =>
+  listedModels().map(({ provider, modelId, displayName }) => ({
+    agent: agentForProvider(provider) ?? "",
+    modelId,
+    displayName,
+  }))
 
 const reviewer: TeamProfile = {
   id: "pf_one",
@@ -39,12 +47,13 @@ const flush = async () => {
 function shown(
   profiles: readonly TeamProfile[],
   onChange: (change: ProfileChange) => Promise<void>,
-  models = listedModels(),
+  models = keyModels(),
 ) {
   act(() =>
     root.render(
       <ProfilesSection
         profiles={{ kind: "read", value: { revision: 3, profiles, models } }}
+        catalogue={listedModels()}
         onChange={onChange}
       />,
     ),
@@ -82,10 +91,10 @@ describe("team profiles section", () => {
 
   it("says which profile's model the team's key lacks", () => {
     const onChange = vi.fn((_: ProfileChange) => Promise.resolve())
-    const left = listedModels().filter((model) => model.modelId !== reviewer.model)
+    const left = keyModels().filter((model) => model.modelId !== reviewer.model)
     shown([reviewer], onChange, left)
     expect(host.querySelector("[data-model-missing]")?.textContent).toBe(
-      "claude-opus-5 isn’t available",
+      "Opus 5 isn’t available",
     )
     shown([reviewer], onChange)
     expect(host.querySelector("[data-model-missing]")).toBeNull()
