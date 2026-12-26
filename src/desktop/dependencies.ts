@@ -19,6 +19,7 @@ import type { FolderSource } from "./library"
 import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
+import { linkedFoldersGateway } from "./workspace/adapters/gateway/linked-folders-gateway"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
 import { chatIds, chatsStay } from "./workspace/model/chat-place"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
@@ -898,6 +899,9 @@ export function createDesktopDependencies(
       ? permissionRulesGateway({ connected: () => source.connected(), newId })
       : undefined,
     vault: options.vault ?? (source ? gatewayVault(() => source.connected()) : undefined),
+    linkedFolders: source
+      ? linkedFoldersGateway({ connected: () => source.connected() })
+      : samples?.moves?.linkedFolders,
     chatPlaces: moves ?? samples?.moves?.chatPlaces,
     cloudPlaces:
       source && gatewayRegistry

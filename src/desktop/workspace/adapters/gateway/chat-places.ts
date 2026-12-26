@@ -3,6 +3,7 @@ import type { ChatPlaces } from "../../application/ports"
 import { isMoving, type ChatPlace } from "../../model/chat-place"
 
 export const MOVING_POLL_MS = 2_000
+export const THERE_POLL_MS = 5_000
 export const RESTING_POLL_MS = 30_000
 
 type Calls = {
@@ -33,7 +34,12 @@ export function chatPlaces({
   const next = () => {
     stop()
     if (listeners.size === 0) return
-    stop = after(held.some(isMoving) ? MOVING_POLL_MS : RESTING_POLL_MS, look)
+    const pause = held.some(isMoving)
+      ? MOVING_POLL_MS
+      : held.some(({ work }) => work === "there")
+        ? THERE_POLL_MS
+        : RESTING_POLL_MS
+    stop = after(pause, look)
   }
   const hear = (places: readonly ChatPlace[]) => {
     if (JSON.stringify(places) === JSON.stringify(held)) return

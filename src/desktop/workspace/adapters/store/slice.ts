@@ -835,6 +835,7 @@ export function initialWorkspaceFrom({
   outputs,
   sharing,
   chatPlaces,
+  linkedFolders,
   channels,
   paths,
   activeWorkspace,
@@ -845,6 +846,7 @@ export function initialWorkspaceFrom({
   | "outputs"
   | "sharing"
   | "chatPlaces"
+  | "linkedFolders"
   | "channels"
   | "paths"
   | "activeWorkspace"
@@ -857,6 +859,7 @@ export function initialWorkspaceFrom({
     overview: { ...initialWorkspace.overview, filter: overviewFilter.read() },
     shareable: sharing !== undefined,
     chatsMove: chatPlaces !== undefined,
+    foldersLink: linkedFolders !== undefined,
     channelMaking: {
       creatable: channels !== undefined,
       pickable: paths !== undefined,

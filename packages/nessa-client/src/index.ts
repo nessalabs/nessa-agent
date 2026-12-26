@@ -664,6 +664,7 @@ export {
 } from "./generated/product.js"
 export { PersonErrorCode, type PeopleRenameResult } from "./generated/product.js"
 export {
+  LinkedFolderErrorCode,
   LibraryErrorCode,
   type ArtifactFolder,
   type ArtifactPlace,

@@ -13,7 +13,7 @@ sources:
   - crates/nessa-conversation/src/application/linked_folders.rs
   - crates/nessa-conversation/src/application/service/tools/linked_folders.rs
   - crates/nessa-gateway-people/src/folders/links.rs
-sourceRevision: "880c5d9aad817a61a4d17a32fbb7a6b2a953b7e7"
+sourceRevision: "a198c94d46d8a5c363ef698dc6482cb928955c36"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LinkedFolder.tla
@@ -94,6 +94,11 @@ about a path that can't be linked. Each try is noted, and so is a question that 
 answered or that was taken back.
 Nothing on the box can say yes: `folderAsks.answer` is a call to this computer by
 the person who may change the project's settings, and not by a paired device.
+
+An open window reads the places every 5 seconds while a chat is on a box. While one
+asks, the window lists that chat under "Needs you" and shows the question in the chat
+and in Agents. That status lies over the chat's own (`askedStatus`), which comes back
+when the question ends.
 
 ## When this computer asks
 

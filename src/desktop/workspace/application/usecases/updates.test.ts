@@ -1128,6 +1128,64 @@ describe("what is kept of sessions no pane shows", () => {
   })
 })
 
+describe("FOLDERLINK-004: a chat on a box that asks for a folder", () => {
+  const asking = (askId: string | null) => ({
+    places: [
+      {
+        sessionId: "a",
+        work: "there" as const,
+        boxId: "box-1",
+        trouble: null,
+        told: null,
+        folderAsk: askId === null ? null : { askId, path: "/figures", why: "to compare" },
+      },
+    ],
+  })
+  const statusOf = (state: WorkspaceState) => state.sessions.a?.status
+
+  it("needs the person while it asks, without a newer summary, and then stands as before", () => {
+    const before = loaded()
+    const own = statusOf(before)
+    expect(own).not.toBe("needs-you")
+    const asked = chatPlacesHeard(before, asking("q1"))
+    expect(statusOf(asked)).toBe("needs-you")
+    const replaced = chatPlacesHeard(asked, asking("q2"))
+    expect(statusOf(replaced)).toBe("needs-you")
+    const answered = chatPlacesHeard(replaced, asking(null))
+    expect(answered.sessions.a).toEqual(before.sessions.a)
+  })
+
+  it("keeps what the source says of it meanwhile for after the answer", () => {
+    const asked = chatPlacesHeard(loaded(), asking("q1"))
+    const session = { ...summary("a", "gateway", 900, "idle"), revision: 90 }
+    const heard = updateReceived(asked, { update: { kind: "session", session } })
+    expect(statusOf(heard)).toBe("needs-you")
+    expect(statusOf(chatPlacesHeard(heard, asking(null)))).toBe("idle")
+  })
+
+  it("still needs the person when the source says so itself", () => {
+    const session = { ...summary("a", "gateway", 900, "needs-you"), revision: 90 }
+    const own = updateReceived(loaded(), { update: { kind: "session", session } })
+    const asked = chatPlacesHeard(own, asking("q1"))
+    expect(statusOf(chatPlacesHeard(asked, asking(null)))).toBe("needs-you")
+  })
+
+  it("is marked by a first list that brings the question, and unmarked by the next", () => {
+    const list = (askId: string | null) => {
+      return { ...testIndex(), chatPlaces: asking(askId).places }
+    }
+    const read = (state: WorkspaceState, askId: string | null) =>
+      indexLoaded(indexRequested(state, { read: "again" }), {
+        index: list(askId),
+        draftId: "x",
+        read: "again",
+      })
+    const asked = read(loaded(), "q1")
+    expect(statusOf(asked)).toBe("needs-you")
+    expect(statusOf(read(asked, null))).toBe(statusOf(loaded()))
+  })
+})
+
 describe("CHATMOVE-009: a chat that runs somewhere else now", () => {
   const elsewhere = (id: string, revision: number) => ({
     ...summary(id, "gateway", 900),

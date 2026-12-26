@@ -209,6 +209,7 @@ export interface SessionSummary {
   /** The model the session runs on; its provider decides the agent. */
   readonly model: ModelRef
   readonly status: SessionStatus
+  readonly statusWithoutAsk?: SessionStatus
   /** When it began, in epoch milliseconds. */
   readonly startedAt: number
   /** When anything last happened in it; lists sort by it. */
