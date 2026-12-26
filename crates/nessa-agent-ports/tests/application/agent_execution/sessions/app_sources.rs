@@ -345,8 +345,6 @@ fn a9_a_replayed_tool_call_rolled_back_with_its_unit_draws_no_app() {
     use crate::agent_execution::sessions::records::continuation::Continuation;
     let drawing = drawing_turn();
     let log = record_log(&snapshot(vec![drawing.clone()]));
-    // Opened, the drawing turn's input and its dispatch; then its observations,
-    // which a unit that fails afterwards takes back with it.
     let (opening, observed) = log.split_at(5);
     let observed = &observed[..observed.len() - 3];
     let message = |id: &str| {
