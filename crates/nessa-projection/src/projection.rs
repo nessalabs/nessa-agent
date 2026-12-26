@@ -329,7 +329,7 @@ pub struct Projection {
     /// from their records, which the view's messages do not carry.
     person_turns: HashSet<String>,
     /// What a conversation that shows only posts shows of its turns.
-    posted: Option<PostedTurns>,
+    posted: Option<Arc<PostedTurns>>,
 }
 
 #[derive(Clone, Debug)]
@@ -1047,7 +1047,7 @@ impl Projection {
             turn_plans: snapshot.map_or_else(HashMap::new, turn_plans),
             budget_refusals: snapshot.map_or_else(HashMap::new, budget_refusals),
             person_turns: HashSet::new(),
-            posted: snapshot.and_then(PostedTurns::of),
+            posted: snapshot.and_then(PostedTurns::of).map(Arc::new),
             view: ConversationView {
                 selection: None,
                 approval_mode_change: None,
@@ -2903,7 +2903,7 @@ pub fn earlier_turns(
     let mut points = steering_points(records);
     let refusals = budget_refusals(snapshot);
     let plans = turn_plans(snapshot);
-    let posted = PostedTurns::of(snapshot);
+    let posted = PostedTurns::of(snapshot).map(Arc::new);
     let mut base = Projection::new(
         conversation_id.to_owned(),
         ConversationCapabilities::read_only(),

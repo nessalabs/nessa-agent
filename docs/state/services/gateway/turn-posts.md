@@ -96,10 +96,13 @@ stateDiagram-v2
     Reply --> [*]
 ```
 
-A turn's posts always show, as does why it failed and what the person wrote. A
-message is the person's when they, an app or a plugin sent it. A turn sent
-again after a restart or a usage limit answers for the one it goes on with. A
-turn the person wrote to that said and posted nothing shows what it did.
+A turn's posts always show, as do what the person wrote, why a turn failed and
+Nessa's notice of why it stopped one. Only another agent's message starts a
+turn the person need not hear of: a thread's report, or what another chat's
+agent sent. Every other turn answers for itself, also one an app, a plugin, an
+event or a finished background task started. A turn sent again answers for the
+one it goes on with. A turn that ended well without a word or a post shows
+what it did.
 
 | What happened | What the person sees |
 | --- | --- |
@@ -114,6 +117,11 @@ A post and a message that went in at the same place have no order between
 them, so the post is not taken as an answer. The worst case is a reply shown
 beside a post that already said it.
 
+One gap is left. A message goes in when the gateway takes it, a moment before
+the agent reads it. A post the agent was already writing then counts as made
+after it, so if the agent answers in its reply alone, that reply does not
+show. The lead's job tells it to post when the person writes while it works.
+
 ## What the model checks
 
 [`TurnPosts.tla`](../../tla/services/gateway/TurnPosts.tla) follows one
@@ -127,7 +135,8 @@ decision reads no other.
 - `ToldIsSaved`: what the agent was told shows is saved.
 - `EndedIsNotWorking`: an ended turn never looks like one at work.
 
-Not modelled: a turn that goes on with an earlier one (it takes that one's
+Not modelled: the moment between a message going in and the agent reading it
+(the gap above), a turn that goes on with an earlier one (it takes that one's
 answer, `a_turn_that_goes_on_with_the_persons_answers_for_it`), and the limits
 on a turn's posts. `PostedTurn::shows` is proved for every input by
 `proof_post_002`. The negative controls are in

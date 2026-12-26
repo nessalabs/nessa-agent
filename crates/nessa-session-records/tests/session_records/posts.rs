@@ -4,9 +4,12 @@ use crate::snapshot::{
     decode::preflight_checkpoint,
     semantic::{decode_batch, encode_batch},
 };
+use nessa_agent_domain::agent_execution::executions::{
+    InvocationKind, InvocationStage, SchedulingCause,
+};
 use nessa_agent_ports::agent_execution::sessions::{
     posts::{admit_saved, may_show_only_posts, next},
-    PostRecordError, ProviderContext, SessionChange, SessionSnapshot,
+    InvocationSchedulingEvent, PostRecordError, ProviderContext, SessionChange, SessionSnapshot,
 };
 
 fn text(value: &str) -> PostText {
@@ -140,6 +143,31 @@ fn a_post_is_added_once_within_its_turns_room() {
         add(&mut snapshot, 5, "a"),
         Err(PostRecordError::UnknownTurn)
     ));
+}
+
+#[test]
+fn the_same_words_after_a_message_sent_into_the_turn_are_another_post() {
+    let mut snapshot = posts_only(2, vec![post(0, "Done.")]);
+    let into = snapshot.invocations[0].request.execution_id.clone();
+    let again = |snapshot: &SessionSnapshot| {
+        next(snapshot, snapshot.invocations.first(), text("Done."))
+            .unwrap()
+            .is_some()
+    };
+    assert!(!again(&snapshot));
+    let steered = &mut snapshot.invocations[1];
+    steered.target_event_offset = Some(0);
+    steered.scheduling.push(InvocationSchedulingEvent {
+        kind: InvocationKind::Steering,
+        target: Some(into),
+        before: None,
+        stage: InvocationStage::Queued,
+        cause: SchedulingCause::Submitted,
+        actor: None,
+        steering_failure: None,
+        at_ms: None,
+    });
+    assert!(again(&snapshot));
 }
 
 #[test]

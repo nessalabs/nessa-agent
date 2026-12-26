@@ -102,7 +102,8 @@ impl fmt::Display for PostRecordError {
 impl std::error::Error for PostRecordError {}
 
 /// The record to add for `turn` saying `text`: `None` when the turn's last
-/// post already says exactly that, so a call made again shows once.
+/// post already says exactly that and nothing was sent into the turn since,
+/// so a call made again shows once.
 #[doc(hidden)]
 pub fn next(
     snapshot: &SessionSnapshot,
@@ -116,7 +117,10 @@ pub fn next(
     let turn = turn.ok_or(PostRecordError::UnknownTurn)?;
     let id = &turn.request.execution_id;
     let mut own = posts.iter().rev().filter(|post| post.turn == *id);
-    if own.next().is_some_and(|last| last.text == text) {
+    if own
+        .next()
+        .is_some_and(|last| last.text == text && !steered_since(snapshot, last))
+    {
         return Ok(None);
     }
     if posts.iter().filter(|post| post.turn == *id).count() >= PostRecord::MAX_PER_TURN {
@@ -127,6 +131,19 @@ pub fn next(
         after_events: turn.events.len(),
         text,
     }))
+}
+
+/// Whether an input was sent into `post`'s turn at its place or after it.
+fn steered_since(snapshot: &SessionSnapshot, post: &PostRecord) -> bool {
+    snapshot.invocations.iter().rev().any(|record| {
+        record
+            .target_event_offset
+            .is_some_and(|offset| offset >= post.after_events)
+            && record
+                .scheduling
+                .iter()
+                .any(|event| event.target.as_ref() == Some(&post.turn))
+    })
 }
 
 /// Whether `snapshot` may still be set to show only posts: it has no turn.

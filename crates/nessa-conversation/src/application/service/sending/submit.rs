@@ -1372,8 +1372,10 @@ impl ConversationService {
             // retry of a message the agent already had says nothing new.
             // The same write takes down the question the message answered:
             // the list never shows the message and the question still up. A
-            // message its chat does not show changes nothing in the list.
-            let shows = nessa_projection::message_shows(&message)
+            // message its chat does not show changes nothing in the list, unless
+            // it answered a question.
+            let shows = answered.is_some()
+                || nessa_projection::message_shows(&message)
                 || !live.agent.session().shows_only_posts().await;
             if !known && !writer.is_internal() && shows {
                 service

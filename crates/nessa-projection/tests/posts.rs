@@ -5,7 +5,7 @@ use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::reply_shows;
 use crate::tool_uis::NoMcpToolUis;
 use nessa_agent_domain::agent_execution::executions::{
-    ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk,
+    AgentSource, ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk,
 };
 use nessa_agent_domain::agent_execution::prompts::{MessageSender, PromptText, UserMessage};
 use nessa_agent_domain::agent_execution::tools::{ToolCallId, ToolCallUpdate, ToolStatus};
@@ -47,6 +47,12 @@ fn turn(name: &str, sender: MessageSender) -> InvocationRecord {
     record.request.user_message =
         UserMessage::text_only(PromptText::new(format!("asked {name}")).unwrap()).sent_by(sender);
     record
+}
+
+fn source() -> MessageSender {
+    MessageSender::Agent(
+        AgentSource::new("00000000-0000-4000-8000-000000000009", id("their")).unwrap(),
+    )
 }
 
 fn chat(turns: Vec<InvocationRecord>, posts: &[(&str, usize, &str)]) -> SessionSnapshot {
@@ -130,15 +136,6 @@ fn a_turn_the_person_wrote_shows_its_posts_or_else_its_reply() {
 
 #[test]
 fn a_turn_nobody_wrote_shows_only_what_it_posted() {
-    let source = || {
-        MessageSender::Agent(
-            nessa_agent_domain::agent_execution::executions::AgentSource::new(
-                "00000000-0000-4000-8000-000000000009",
-                id("their"),
-            )
-            .unwrap(),
-        )
-    };
     let snapshot = chat(
         vec![turn("quiet", source()), turn("news", source())],
         &[("news", 2, "The build is red.")],
@@ -169,7 +166,7 @@ fn a_message_the_person_steered_in_is_answered_only_by_a_later_post() {
     for (sender, posted, shown) in [
         (MessageSender::Person, 2, vec!["posted", "reply a"]),
         (MessageSender::Person, 3, vec!["posted"]),
-        (MessageSender::Internal, 2, vec!["posted"]),
+        (source(), 2, vec!["posted"]),
     ] {
         let mut steered = scheduled("steer", InvocationStage::Injected, Some("a"));
         steered.scheduling.truncate(2);
@@ -186,19 +183,25 @@ fn a_message_the_person_steered_in_is_answered_only_by_a_later_post() {
 }
 
 #[test]
-fn a_failure_shows_and_a_turn_that_said_nothing_shows_what_it_did() {
-    let mut failed = turn("failed", MessageSender::Internal);
+fn a_failure_shows_and_a_turn_done_without_a_word_shows_what_it_did() {
+    let mut failed = turn("failed", source());
     failed.result = Some(Err(AgentError::AuditFailure));
-    let mut wordless = turn("wordless", MessageSender::Person);
-    wordless
-        .events
-        .retain(|event| matches!(event.update(), ExecutionUpdate::Tool(_)));
-    let snapshot = chat(vec![failed, wordless], &[]);
+    let wordless = |name: &str| {
+        let mut record = turn(name, MessageSender::Person);
+        record
+            .events
+            .retain(|event| matches!(event.update(), ExecutionUpdate::Tool(_)));
+        record
+    };
+    let mut stopped = wordless("stopped");
+    stopped.result = Some(Ok(ExecutionOutcome::Cancelled));
+    let snapshot = chat(vec![failed, wordless("wordless"), stopped], &[]);
     let view = view_of(&snapshot, &[]);
     assert_eq!(view.messages[0].status, ConversationMessageStatus::Failed);
     assert!(view.messages[0].error.is_some());
     assert_eq!(texts(&view.messages[0]), Vec::<&str>::new());
     assert_eq!(view.messages[1].parts[0].kind, "tool");
+    assert!(view.messages[2].parts.is_empty());
     assert_eq!(view.tools.len(), 1);
 }
 
@@ -208,12 +211,27 @@ fn a_turn_that_goes_on_with_the_persons_answers_for_it() {
     first.result = Some(Ok(ExecutionOutcome::Cancelled));
     let mut again = turn("again", MessageSender::Internal);
     again.resumed_from = Some(id("first"));
-    let task = turn("task", MessageSender::Internal);
-    let snapshot = chat(vec![first, again, task], &[]);
+    let snapshot = chat(vec![first, again], &[]);
     assert!(reply_shows(&snapshot, "again"));
+    // One that goes on with a report the person wrote into answers them, and
+    // still leaves the report out.
+    let mut steered = scheduled("steer", InvocationStage::Injected, Some("report"));
+    steered.target_event_offset = Some(1);
+    let mut again = turn("again", source());
+    again.resumed_from = Some(id("report"));
+    let snapshot = chat(vec![turn("report", source()), steered, again], &[]);
+    let view = view_of(&snapshot, &[]);
+    let again = view.messages.last().unwrap();
+    assert_eq!(texts(again), ["reply again"]);
+    assert_eq!(again.user_text, "");
+}
+
+#[test]
+fn a_turn_no_agent_sent_answers_for_itself() {
+    let task = turn("task", MessageSender::Internal);
+    let snapshot = chat(vec![turn("report", source()), task], &[]);
+    assert!(!reply_shows(&snapshot, "report"));
     assert!(reply_shows(&snapshot, "task"));
-    let snapshot = chat(vec![turn("task", MessageSender::Internal)], &[]);
-    assert!(!reply_shows(&snapshot, "task"));
 }
 
 #[test]

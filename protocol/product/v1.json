@@ -6268,7 +6268,7 @@
         "postsOnly": {
           "type": "boolean",
           "const": true,
-          "description": "The session shows only what its agent posts (`post_message`): each turn's `parts` hold its posts, and its last reply when the person wrote to it and no post came after. `tools` lists no other call. sessions.getTranscript reads all of it. Absent for a session that shows everything."
+          "description": "The session shows only what its agent posts (`post_message`): each turn's `parts` hold its posts, and its last reply when it is not another agent's work, or the person wrote into it, and no post came after what they wrote. `tools` lists only the calls of a turn that ended without a word. sessions.getTranscript reads all of it. Absent for a session that shows everything."
         },
         "sandbox": {
           "$ref": "#/$defs/SessionSandbox",

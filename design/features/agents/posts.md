@@ -25,24 +25,30 @@ needs to read, and nothing else.
   an ordinary chat. The Mac app does one thing more: it keeps the sign that the
   agent works while a post is the last thing shown.
 - **Assumption, for Saurav:** a turn the person wrote to that posts nothing
-  after their message shows its last reply, so they are never left without an
+  after their message shows its last reply, so they are not left without an
   answer. The worst case is an answer said twice.
+- A post the agent was already writing when the person's message went into the
+  turn counts as made after it. If the agent then answers in its reply alone,
+  the reply does not show
+  ([the state page](../../../docs/state/services/gateway/turn-posts.md)).
 - **Assumption, for Saurav:** the sign that the agent works also shows while
   it works on something the person did not ask for, since the composer offers
   Stop then.
 - The agent and `sessions.getTranscript` still read the whole chat. A fork
   copies whole turns, so it holds what the first chat did not show.
+- A background task still running, or a call waiting on a review, has no row in
+  the chat; the review itself shows.
 - Reviews, questions, published files, notes and the plan above the composer
   show as in any chat. The plan's card inside the chat does not.
 
 ## Requirements
 
-- **POST-001**: A post is saved with the turn that made it and shows at once as a message of that turn. The agent is told it was posted only once it is saved. The same text posted again right after shows once.
+- **POST-001**: A post is saved with the turn that made it and shows at once as a message of that turn. The agent is told it was posted only once it is saved. The same text posted again with no message in between shows once.
   Model rules: gateway-turn-posts#ToldIsSaved
-- **POST-002** [provable]: A turn at work shows that it works. An ended turn shows its last reply when the person wrote to it, starting it or while it ran, and no post came after what they wrote last; otherwise nothing beside its posts.
+- **POST-002** [provable]: A turn at work shows that it works. An ended turn shows its last reply when no post came after the last message of the person's in it, unless another agent's message started it and the person wrote nothing into it; otherwise nothing beside its posts. The same holds for a turn that goes on with another.
   Model rules: gateway-turn-posts#ThePersonIsAnswered, gateway-turn-posts#BackgroundIsSilent, gateway-turn-posts#EndedIsNotWorking
   Proof: `proof_post_002`
-- **POST-003**: A chat that shows only posts shows none of a turn's other words, its tool calls, or a message the person did not write, in the chat, its earlier turns and its line in the list. Why a turn failed shows.
+- **POST-003**: A chat that shows only posts shows none of a turn's other words, its tool calls, or a message another agent sent, in the chat, its earlier turns and its line in the list. Why a turn failed or was stopped shows, and what a turn did when it ended well without a word.
   Required scenarios: lead-chat-shows-only-posts
   Tier: pr
 - **POST-004**: Any turn of the owner's agent may post in its own chat, a turn a report started too. A chat that shows everything refuses it with `chat_shows_everything`. A turn makes at most 16 posts, each at most 32 KiB.

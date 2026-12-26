@@ -8,7 +8,7 @@
 //! ```text
 //! SessionSnapshot::posts ──PostedTurns::of──▶ facts per turn ──cut──▶ ConversationMessage::parts
 //! ```
-use super::projection::{hidden_input, injected_place};
+use super::projection::injected_place;
 use nessa_agent_domain::agent_execution::prompts::{MessageSender, UserMessage};
 use nessa_agent_ports::agent_execution::sessions::{PostRecord, SessionSnapshot};
 use nessa_projection_core::posts::{PostedTurn, TurnShows};
@@ -25,6 +25,10 @@ pub(crate) struct PostedTurns(HashMap<String, TurnFacts>);
 
 #[derive(Clone, Debug, Default)]
 struct TurnFacts {
+    /// Its message shows ([`message_shows`]).
+    shown: bool,
+    /// It answers the person: its own message shows, or it goes on with a
+    /// turn that answers them.
     by_person: bool,
     wrote_at: Option<usize>,
     posts: Vec<PostRecord>,
@@ -46,13 +50,12 @@ impl TurnFacts {
     }
 }
 
-/// Whether a conversation that shows only posts shows `message`: the person
-/// wrote it, themselves or through an app or a plugin.
+/// Whether a conversation that shows only posts shows `message` as any other
+/// does. Only another agent's is left out: a thread's report, or what another
+/// chat's agent sent. So a turn is taken as one the person need not hear of
+/// only when that is on record, and any other answers for itself.
 pub fn message_shows(message: &UserMessage) -> bool {
-    matches!(
-        message.sender(),
-        MessageSender::Person | MessageSender::App(_) | MessageSender::Plugin(_)
-    )
+    !matches!(message.sender(), MessageSender::Agent(_))
 }
 
 impl PostedTurns {
@@ -60,22 +63,16 @@ impl PostedTurns {
     pub(crate) fn of(snapshot: &SessionSnapshot) -> Option<Self> {
         let posts = snapshot.posts.as_ref()?;
         let mut turns: HashMap<String, TurnFacts> = HashMap::new();
-        let mut before: Option<&str> = None;
         for record in &snapshot.invocations {
             let id = record.request.execution_id.as_str();
-            // A turn sent again answers for the one it goes on with, and one
-            // Nessa sent by itself for the turn before it.
-            let by_person = match &record.resumed_from {
-                Some(source) => turns.get(source.as_str()).is_none_or(TurnFacts::owes),
-                None if hidden_input(record) => before
-                    .and_then(|before| turns.get(before))
-                    .is_some_and(TurnFacts::owes),
-                None => message_shows(&record.request.user_message),
-            };
-            before = Some(id);
-            if let Some((target, offset)) = injected_place(record, false)
-                .filter(|_| message_shows(&record.request.user_message))
-            {
+            let shown = message_shows(&record.request.user_message);
+            let by_person = shown
+                || record
+                    .resumed_from
+                    .as_ref()
+                    .and_then(|source| turns.get(source.as_str()))
+                    .is_some_and(TurnFacts::owes);
+            if let Some((target, offset)) = injected_place(record, false).filter(|_| shown) {
                 if let Some(target) = turns.get_mut(target) {
                     target.wrote_at = target.wrote_at.max(Some(offset));
                 }
@@ -83,6 +80,7 @@ impl PostedTurns {
             turns.insert(
                 id.to_owned(),
                 TurnFacts {
+                    shown,
                     by_person,
                     ..TurnFacts::default()
                 },
@@ -103,7 +101,7 @@ impl PostedTurns {
             self.cut(message);
         }
         for pending in &mut view.pending {
-            if !self.by_person(&pending.execution_id) {
+            if !self.shown(&pending.execution_id) {
                 blank(pending);
             }
         }
@@ -123,17 +121,18 @@ impl PostedTurns {
     }
 
     /// A turn not in the history yet has nothing to show but that it works.
-    fn by_person(&self, execution: &str) -> bool {
-        self.0.get(execution).is_none_or(|turn| turn.by_person)
+    fn shown(&self, execution: &str) -> bool {
+        self.0.get(execution).is_none_or(|turn| turn.shown)
     }
 
     fn cut(&self, message: &mut ConversationMessage) {
         let unknown = TurnFacts {
+            shown: true,
             by_person: true,
             ..TurnFacts::default()
         };
         let facts = self.0.get(&message.execution_id).unwrap_or(&unknown);
-        if !facts.by_person {
+        if !facts.shown {
             message.user_text.clear();
             message.attachments.clear();
             message.files.clear();
@@ -153,31 +152,37 @@ impl PostedTurns {
         );
         let mut parts: Vec<ConversationPart> = Vec::new();
         for (index, post) in facts.posts.iter().enumerate() {
-            let offset = parts
-                .last()
-                .map_or(0, |last| last.offset + 1)
-                .max(post.after_events);
-            parts.push(ConversationPart {
+            let part = ConversationPart {
                 message_id: Some(format!("post-{index}")),
-                offset,
+                offset: post.after_events,
                 kind: "text".into(),
                 text: post.text.as_str().to_owned(),
                 tool_id: String::new(),
                 notice_id: String::new(),
                 notice_kind: String::new(),
-            });
+            };
+            push_after(&mut parts, vec![part]);
         }
         if facts.shows(ended) == TurnShows::Reply {
-            let after = parts.last().map_or(0, |last| last.offset + 1);
-            let mut reply = last_words(&message.parts);
-            if reply.is_empty() && parts.is_empty() {
-                // It said nothing at all: what it did is the only answer.
+            let reply = last_words(&message.parts);
+            if reply.is_empty()
+                && parts.is_empty()
+                && message.status == ConversationMessageStatus::Completed
+            {
+                // Done without a word: what it did is the only answer.
                 return;
             }
-            for (index, part) in reply.iter_mut().enumerate() {
-                part.offset = part.offset.max(after + index);
-            }
-            parts.extend(reply);
+            push_after(&mut parts, reply);
+        }
+        if ended && message.status != ConversationMessageStatus::Completed {
+            // Why Nessa stopped a turn is a notice in it.
+            let notices = message
+                .parts
+                .iter()
+                .filter(|part| part.kind == "local_notice")
+                .cloned()
+                .collect();
+            push_after(&mut parts, notices);
         }
         message.parts = parts;
         message.starts_at = None;
@@ -193,6 +198,15 @@ fn blank(pending: &mut ConversationPending) {
     pending.app = None;
     pending.agent = None;
     pending.plugin = None;
+}
+
+/// `more` after `parts`, each at an offset past the one before it.
+fn push_after(parts: &mut Vec<ConversationPart>, more: Vec<ConversationPart>) {
+    for mut part in more {
+        let after = parts.last().map_or(0, |last| last.offset + 1);
+        part.offset = part.offset.max(after);
+        parts.push(part);
+    }
 }
 
 /// The last run of text in `parts`, with no tool call inside it.
