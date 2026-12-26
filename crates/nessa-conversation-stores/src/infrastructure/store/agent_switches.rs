@@ -396,6 +396,7 @@ pub(super) fn settle_choice<'a>(
     choice: SettledChoice,
 ) -> ConversationFuture<'a, Conversation> {
     let id = id.clone();
+    let changes = store.changes.clone();
     store.run(move |connection| {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -431,6 +432,7 @@ pub(super) fn settle_choice<'a>(
             )
             .map_err(failed)?;
         transaction.commit().map_err(failed)?;
+        changes.publish(current.owner());
         Ok(settled)
     })
 }

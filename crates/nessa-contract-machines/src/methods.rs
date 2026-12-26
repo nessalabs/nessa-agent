@@ -23,6 +23,7 @@ pub mod names {
     pub const CHAT_COPIES_OPEN: &str = "chatCopies.open";
     pub const CHAT_COPIES_CLOSE: &str = "chatCopies.close";
     pub const CHAT_COPIES_PACK: &str = "chatCopies.pack";
+    pub const CHAT_COPIES_DELETE: &str = "chatCopies.delete";
     pub const CHAT_PLACES_LIST: &str = "chatPlaces.list";
     pub const CHAT_PLACES_MOVE: &str = "chatPlaces.move";
     pub const AGENTS_LIST: &str = "agents.list";
@@ -142,6 +143,7 @@ pub mod names {
         CHAT_COPIES_OPEN,
         CHAT_COPIES_CLOSE,
         CHAT_COPIES_PACK,
+        CHAT_COPIES_DELETE,
         CHAT_PLACES_LIST,
         CHAT_PLACES_MOVE,
         AGENTS_LIST,
@@ -470,6 +472,20 @@ impl ErrorCode for ChatCopiesPackError {
         match *self {
             Self::CopyNotNow => "copy_not_now",
             Self::CopyUnfit => "copy_unfit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatCopiesDeleteError {
+    AuditUnavailable,
+    CopyNotNow,
+}
+impl ErrorCode for ChatCopiesDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CopyNotNow => "copy_not_now",
         }
     }
 }
@@ -2715,6 +2731,17 @@ impl Method for ChatCopiesPack {
     type Params = shapes::ChatCopiesPackParams;
     type Answer = shapes::ChatCopiesPackResult;
     type Error = ChatCopiesPackError;
+}
+pub struct ChatCopiesDelete;
+impl Method for ChatCopiesDelete {
+    const NAME: &'static str = names::CHAT_COPIES_DELETE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::ChatCopiesDeleteParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ChatCopiesDeleteError;
 }
 pub struct ChatPlacesList;
 impl Method for ChatPlacesList {

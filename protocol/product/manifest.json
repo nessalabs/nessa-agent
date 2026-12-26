@@ -773,6 +773,12 @@
       "lane": "requests",
       "result": "ChatCopiesPackResult"
     },
+    "chatCopies.delete": {
+      "params": "ChatCopiesDeleteParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "chatPlaces.list": {
       "params": null,
       "grant": "machines.manage",

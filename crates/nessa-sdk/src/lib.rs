@@ -416,8 +416,8 @@ pub mod session_storage {
         ROLE_COPYING_SESSION_BATCH, UNMARKED_SESSION_BATCH, UNMARKED_SESSION_CHECKPOINT,
     };
     pub use nessa_session_store::{
-        pack_history, unpack_history, HistoryFileError, InMemoryStorage, NessaRecordSource,
-        RecordStorage, RuntimeMessageCommitClock, SqliteOwnershipStore,
+        pack_history, unpack_history, HistoryCopyError, HistoryFileError, InMemoryStorage,
+        NessaRecordSource, RecordStorage, RuntimeMessageCommitClock, SqliteOwnershipStore,
     };
 }
 

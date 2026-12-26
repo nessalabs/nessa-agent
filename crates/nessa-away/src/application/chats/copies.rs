@@ -67,11 +67,18 @@ impl ChatCopies {
 
     pub async fn state(&self, chat: &str) -> Result<shapes::ChatCopy, AwayError> {
         let copy = self.record(chat)?.and_then(|(_, copy)| copy);
-        Ok(wire::told(copy, self.here.agents().await?))
+        Ok(wire::told(copy, self.agents().await))
     }
 
-    pub async fn none(&self) -> Result<shapes::ChatCopy, AwayError> {
-        Ok(wire::told(None, self.here.agents().await?))
+    pub async fn none(&self) -> shapes::ChatCopy {
+        wire::told(None, self.agents().await)
+    }
+
+    async fn agents(&self) -> Option<Vec<String>> {
+        self.here.agents().await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "which agents are set up here can't be told");
+            None
+        })
     }
 
     fn save(
@@ -119,8 +126,17 @@ impl ChatCopies {
     pub async fn may_change(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
         match self.record(chat)? {
             Some((_, Some(_))) => self.here.may_move(chat, who).await,
-            _ => Ok(true),
+            Some((record, None)) => Ok(record.who == who.principal),
+            None => Ok(true),
         }
+    }
+
+    pub async fn may_forget(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
+        Ok(self
+            .records
+            .read(chat)?
+            .is_none_or(|record| record.who == who.principal)
+            || self.here.may_move(chat, who).await?)
     }
 
     pub async fn add(&self, ask: &AddCopy, who: &str) -> Result<(), AwayError> {
@@ -134,7 +150,9 @@ impl ChatCopies {
         let mut record = match known {
             Some((record, _)) => record,
             None if self.here.is_known(&ask.chat).await? => {
-                return Err(AwayError::Refused("this chat began on this machine".into()));
+                return Err(AwayError::Refused(
+                    "this chat began on this machine, or was deleted here".into(),
+                ));
             }
             None => {
                 let mut record = ChatRecord::new(&ask.chat, ChatRuns::Visits(None), who);
@@ -176,11 +194,17 @@ impl ChatCopies {
         Ok(())
     }
 
-    pub async fn forget(&self, chat: &str) -> Result<(), AwayError> {
+    pub async fn forget(&self, chat: &str, who: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
-        let Some((record, _)) = self.record(chat)? else {
+        let Some(record) = self.records.read(chat)? else {
+            self.handed.clear(chat, None);
             return Ok(());
         };
+        if matches!(record.runs, ChatRuns::Ours { .. }) {
+            return Ok(());
+        }
+        self.here.delete(chat, who).await?;
+        self.histories.erase(chat).await?;
         self.handed.clear(chat, None);
         self.audit.record(&AwayEvent {
             thread: chat.to_owned(),
@@ -190,9 +214,27 @@ impl ChatCopies {
             after: "deleted".into(),
             cause: "the chat was deleted".into(),
             failure: None,
-            initiator: record.who,
+            initiator: who.to_owned(),
         })?;
         self.records.remove(chat)
+    }
+
+    pub async fn forget_deleted(&self) {
+        let Ok((records, _)) = self.records.list() else {
+            return;
+        };
+        for record in records {
+            if !matches!(record.runs, ChatRuns::Visits(_)) {
+                continue;
+            }
+            let forgotten = match self.here.is_deleted(&record.chat).await {
+                Ok(true) => self.forget(&record.chat, &record.who).await,
+                kept => kept.map(drop),
+            };
+            if let Err(error) = forgotten {
+                tracing::warn!(%error, chat = record.chat, "a deleted copy is cleared later");
+            }
+        }
     }
 
     pub async fn close(&self, chat: &str, trip: u32, who: &str) -> Result<(), AwayError> {

@@ -4,11 +4,11 @@ use super::{
 };
 use crate::{
     application::ChatRecords,
-    domain::{AwayError, ChatRecord, ChatRuns},
+    domain::{AwayError, BoxProject, ChatRecord, ChatRuns},
 };
 use nessa_away_core::{ChatCopy, ChatPlace, CopyStands};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -31,9 +31,17 @@ enum StoredRuns {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct StoredProject {
+    key: String,
+    id: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Stored {
     chat: String,
     runs: StoredRuns,
+    boxes: BTreeMap<String, Option<StoredProject>>,
     opened: bool,
     who: String,
     trouble: Option<String>,
@@ -58,6 +66,15 @@ impl From<&ChatRecord> for Stored {
                     CopyStands::Open => StoredCopy::Open { trip: copy.trip() },
                 }),
             },
+            boxes: kept
+                .boxes
+                .iter()
+                .map(|(machine, project)| {
+                    let project = project.clone();
+                    let project = project.map(|BoxProject { key, id }| StoredProject { key, id });
+                    (machine.clone(), project)
+                })
+                .collect(),
             opened: kept.opened,
             who: kept.who.clone(),
             trouble: kept.trouble.clone(),
@@ -97,6 +114,14 @@ impl TryFrom<Stored> for ChatRecord {
                     ChatRuns::Visits(copy(CopyStands::Open, trip)?)
                 }
             },
+            boxes: stored
+                .boxes
+                .into_iter()
+                .map(|(machine, project)| {
+                    let project = project.map(|StoredProject { key, id }| BoxProject { key, id });
+                    (machine, project)
+                })
+                .collect(),
             opened: stored.opened,
             who: stored.who,
             trouble: stored.trouble,

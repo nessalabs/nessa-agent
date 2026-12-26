@@ -19,10 +19,12 @@ pub type SaveLeaving<'a> = &'a (dyn Fn() -> Result<(), AwayError> + Send + Sync)
 
 #[async_trait]
 pub trait ChatsHere: Send + Sync {
-    async fn agents(&self) -> Result<Vec<String>, AwayError>;
+    async fn agents(&self) -> Result<Option<Vec<String>>, AwayError>;
     async fn card(&self, chat: &str) -> Result<ChatCard, AwayError>;
     async fn folder(&self, chat: &str) -> Result<Option<PathBuf>, AwayError>;
     async fn is_known(&self, chat: &str) -> Result<bool, AwayError>;
+    async fn is_deleted(&self, chat: &str) -> Result<bool, AwayError>;
+    async fn delete(&self, chat: &str, who: &str) -> Result<(), AwayError>;
     async fn may_move(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError>;
     async fn may_leave(&self, chat: &str) -> Result<(), AwayError>;
     async fn leave(&self, chat: &str, saved: SaveLeaving<'_>) -> Result<(), AwayError>;
@@ -39,4 +41,5 @@ pub trait ChatsHere: Send + Sync {
 pub trait Histories: Send + Sync {
     async fn pack(&self, chat: &str, folder: &Path) -> Result<(), AwayError>;
     async fn unpack(&self, chat: &str, folder: &Path) -> Result<(), AwayError>;
+    async fn erase(&self, chat: &str) -> Result<(), AwayError>;
 }

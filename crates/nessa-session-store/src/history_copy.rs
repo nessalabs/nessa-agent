@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 
 const PAGE_EVENTS: usize = 256;
-const PAGE_BYTES: usize = 256 * 1024 * 1024;
+pub(super) const PAGE_BYTES: usize = 256 * 1024 * 1024;
 
 /// How far a copy of a session's history goes: how many saved units it holds,
 /// and a digest over all of them in order. Two histories with the same mark

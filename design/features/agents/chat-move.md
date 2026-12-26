@@ -35,8 +35,8 @@ computer.
   Required scenarios: a-restart-at-every-step-carries-on, a-late-order-changes-nothing
 - **CHATMOVE-004** [provable]: From every state of a chat's record, the next step is one that the rules above allow, and only a person's move, the box's answer or the box's end changes where the chat runs.
   Proof: `proof_chatmove_004`
-- **CHATMOVE-005**: A chat moves only between turns. While one runs or waits, the move is refused and says so. So is the move of its project's coordinator, a side chat, an installed app's chat, a chat with a thread that is still at work, and a thread that already has a place of its own. Nothing was made then.
-  Required scenarios: a-chat-at-work-stays, a-chat-of-the-project-stays
+- **CHATMOVE-005**: A chat moves only between turns. While one runs or waits, the move is refused and says so. So is the move of its project's coordinator, a side chat, an installed app's chat, a chat with a thread that is still at work, a chat that works on an open task, and a thread that already has a place of its own. Nothing was made then.
+  Required scenarios: a-chat-at-work-stays, a-chat-of-the-project-stays, a-chat-that-begins-work-as-it-leaves-stays-as-it-was
 - **CHATMOVE-006**: A box is ready before the chat leaves: it exists, it is awake, it runs a Nessa that can take the chat, and it has the chat's agent. Otherwise the chat stays and the refusal says what is missing.
   Required scenarios: an-older-nessa-there-is-named, a-missing-agent-there-is-named
 - **CHATMOVE-007**: The files go in a folder of the chat's own, made from the project as it is, as AWAY-009 says. They come back into that folder on its own branch, never into the project's folder, and the chat goes on in it here.
@@ -49,8 +49,8 @@ computer.
   Required scenarios: only-the-owner-moves-a-chat
 - **CHATMOVE-011**: Every step is recorded with where the chat was, where it is, why, and who began it, also when it fails.
   Required scenarios: each-step-is-recorded, a-failed-step-is-recorded
-- **CHATMOVE-012**: Deleting a chat that moved deletes both. It is gone here at once. The delete is finished only when the copy on the box is gone too, and it is tried again until the box answers or is deleted.
-  Required scenarios: both-copies-go
+- **CHATMOVE-012**: Deleting a chat that moved deletes both. It is gone here at once. This computer then asks every box the chat was on to delete its copy, also one that never arrived whole, and tries again until the box answers or is deleted.
+  Required scenarios: both-copies-go, every-box-it-was-on-forgets-it, a-delete-ends-a-move-on-its-way
 - **CHATMOVE-013**: Environment in Chat details says where the chat runs and moves it. The default cloud comes first. A move shows its step and can be called off until the chat is there.
   Required scenarios: a-person-moves-a-chat-there-and-back
 - **CHATMOVE-014**: A person moves a chat to a box, sends a message there, closes and opens the app, moves it back, and finds the messages and the files.
@@ -87,6 +87,10 @@ and is given the earlier turns, as when a session was lost.
 A chat is shown as on its way until the box has answered that it runs it. When this
 computer stops between saving that the chat is there and telling the box, it tells
 the box when it is back.
+
+A chat that comes home and can't be taken in, because its history doesn't follow or
+its files don't fit, stays on the box and says why. It runs there again, so it is
+never left running nowhere.
 
 ## Left out
 

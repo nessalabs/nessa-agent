@@ -528,6 +528,7 @@ answered_by_areas! {
     ChatCopiesOpen
     ChatCopiesClose
     ChatCopiesPack
+    ChatCopiesDelete
     ChatPlacesList
     ChatPlacesMove
 }

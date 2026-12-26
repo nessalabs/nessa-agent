@@ -6,13 +6,14 @@ use crate::{
 use async_trait::async_trait;
 use nessa_contract_machines::{
     methods::{
-        ChatCopiesAdd, ChatCopiesAddError, ChatCopiesClose, ChatCopiesCloseError, ChatCopiesGet,
-        ChatCopiesGetError, ChatCopiesOpen, ChatCopiesOpenError, ChatCopiesPack,
-        ChatCopiesPackError,
+        ChatCopiesAdd, ChatCopiesAddError, ChatCopiesClose, ChatCopiesCloseError, ChatCopiesDelete,
+        ChatCopiesDeleteError, ChatCopiesGet, ChatCopiesGetError, ChatCopiesOpen,
+        ChatCopiesOpenError, ChatCopiesPack, ChatCopiesPackError,
     },
     shapes::{
-        ChatCopiesAddParams, ChatCopiesCloseParams, ChatCopiesGetParams, ChatCopiesOpenParams,
-        ChatCopiesPackParams, ChatCopiesPackResult, ChatCopy, ChatCopyErrorCode,
+        ChatCopiesAddParams, ChatCopiesCloseParams, ChatCopiesDeleteParams, ChatCopiesGetParams,
+        ChatCopiesOpenParams, ChatCopiesPackParams, ChatCopiesPackResult, ChatCopy,
+        ChatCopyErrorCode,
     },
 };
 use nessa_gateway_frame::{reason, Caller, Handle, Refused, Routes};
@@ -25,7 +26,7 @@ pub struct ChatCopiesArea {
 
 fn code(error: &AwayError) -> ChatCopyErrorCode {
     match error {
-        AwayError::AtWork => ChatCopyErrorCode::CopyAtWork,
+        AwayError::AtWork | AwayError::Stays(_) => ChatCopyErrorCode::CopyAtWork,
         AwayError::History(_) => ChatCopyErrorCode::CopyUnfit,
         AwayError::Refused(_) | AwayError::NoSession => ChatCopyErrorCode::CopyNotNow,
         AwayError::Unrecorded(_) => ChatCopyErrorCode::AuditUnavailable,
@@ -65,6 +66,8 @@ from_away! {
         never { CopyUnfit }
     ChatCopiesPackError { CopyNotNow CopyUnfit Unavailable }
         never { CopyAtWork AuditUnavailable }
+    ChatCopiesDeleteError { CopyNotNow Unavailable AuditUnavailable }
+        never { CopyAtWork CopyUnfit }
 }
 
 fn number<E>(trip: u64) -> Result<u32, Refused<E>> {
@@ -79,6 +82,7 @@ impl ChatCopiesArea {
             .not_set_up::<ChatCopiesOpen>()
             .not_set_up::<ChatCopiesClose>()
             .not_set_up::<ChatCopiesPack>()
+            .not_set_up::<ChatCopiesDelete>()
     }
 
     pub fn routes(self) -> Routes {
@@ -89,6 +93,7 @@ impl ChatCopiesArea {
             .on::<ChatCopiesOpen, _>(&area)
             .on::<ChatCopiesClose, _>(&area)
             .on::<ChatCopiesPack, _>(&area)
+            .on::<ChatCopiesDelete, _>(&area)
     }
 
     async fn admit(&self, chat: &str, caller: &Caller) -> Result<(), AwayError> {
@@ -118,7 +123,7 @@ impl Handle<ChatCopiesGet> for ChatCopiesArea {
             if self.copies.may_change(&chat, &asker(caller)).await? {
                 self.copies.state(&chat).await
             } else {
-                self.copies.none().await
+                Ok(self.copies.none().await)
             }
         };
         told("get", &chat, state.await)
@@ -197,5 +202,24 @@ impl Handle<ChatCopiesPack> for ChatCopiesArea {
             self.copies.pack(&chat, trip).await
         };
         told("pack", &chat, packed.await).map(|card| ChatCopiesPackResult { card: card.into() })
+    }
+}
+
+#[async_trait]
+impl Handle<ChatCopiesDelete> for ChatCopiesArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ChatCopiesDeleteParams,
+    ) -> Result<EmptyResult, Refused<ChatCopiesDeleteError>> {
+        let chat = chat_of(&params.request_id, &params.session_id)?;
+        let forgotten = async {
+            if !self.copies.may_forget(&chat, &asker(caller)).await? {
+                return Err(AwayError::NoSession);
+            }
+            let who = caller.principal().as_str();
+            self.copies.forget(&chat, who).await
+        };
+        told("forget", &chat, forgotten.await).map(|()| EmptyResult {})
     }
 }

@@ -4,7 +4,7 @@ use nessa_contract_machines::shapes::{self, ChatCopyErrorCode, ChatCopyStands};
 use nessa_conversation_core::approval_mode::ApprovalMode as Preset;
 use nessa_product_values::shapes::ApprovalMode;
 
-pub(crate) fn told(copy: Option<ChatCopy>, agents: Vec<String>) -> shapes::ChatCopy {
+pub(crate) fn told(copy: Option<ChatCopy>, agents: Option<Vec<String>>) -> shapes::ChatCopy {
     shapes::ChatCopy {
         stands: match copy.map(|copy| copy.stands()) {
             None => ChatCopyStands::None,

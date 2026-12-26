@@ -87,6 +87,7 @@ impl ConversationService {
     }
 
     pub async fn may_leave(&self, id: &ConversationId) -> Result<(), NotLeft> {
+        self.prepare_restored_history(id).await.map_err(refused)?;
         if self.leads_its_project(id).await.map_err(refused)? {
             return Err(NotLeft::OfItsProject);
         }
@@ -129,6 +130,16 @@ impl ConversationService {
             .await
             .map_err(|halt| NotLeft::Failed(halt.into()))?;
         let submissions = self.inner.records.mode_changes().lock(id).await;
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await
+            .map_err(refused)?
+            .ok_or_else(|| refused(ConversationError::NotFound))?;
+        if record.deletion().is_some() {
+            return Err(refused(ConversationError::Deleted));
+        }
+        if self.has_threads_at_work(id).await {
+            return Err(NotLeft::ThreadsAtWork);
+        }
         if self.owes_turns(id).await.map_err(refused)?
             || self.has_a_choice_pending(id).await.map_err(refused)?
         {

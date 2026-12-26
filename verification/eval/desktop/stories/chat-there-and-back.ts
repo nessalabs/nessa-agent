@@ -122,7 +122,15 @@ export default story(
       assert.ok(again.includes(HOME_AGAIN), again)
       await client.sessions.delete({ sessionId })
       assert.deepEqual((await machines.listChatPlaces()).items, [])
-      assert.throws(() => there.call("sessions.get", { sessionId }), /session_deleted/)
+      const isGoneThere = async () => {
+        try {
+          there.call("sessions.get", { sessionId })
+          return false
+        } catch (error) {
+          return /session_deleted/.test(String(error))
+        }
+      }
+      await waitFor(isGoneThere, Boolean, soon(), "the box to delete its copy")
     } finally {
       await cloud.close()
     }

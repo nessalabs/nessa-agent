@@ -95,9 +95,14 @@ impl Handle<ChatPlacesList> for ChatPlacesArea {
             let Some(place) = shown(record) else {
                 continue;
             };
-            let may_see = self.moves.may_move(&chat, &asker(caller)).await;
-            if !may_see.map_err(unavailable)? {
-                continue;
+            match self.moves.may_move(&chat, &asker(caller)).await {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(error) => {
+                    logged("list", &chat, &error);
+                    complete = false;
+                    continue;
+                }
             }
             if items.len() == LISTED {
                 complete = false;

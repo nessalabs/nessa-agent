@@ -133,6 +133,7 @@ import type {
   ChangesSetGuideResult,
   ChatCopiesAddParams,
   ChatCopiesCloseParams,
+  ChatCopiesDeleteParams,
   ChatCopiesGetParams,
   ChatCopiesOpenParams,
   ChatCopiesPackParams,
@@ -1870,6 +1871,12 @@ export interface ProductMethods {
     result: ChatCopiesPackResult
     requestId: true
     errors: "copy_not_now" | "copy_unfit"
+  }
+  "chatCopies.delete": {
+    params: Omit<ChatCopiesDeleteParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "audit_unavailable" | "copy_not_now"
   }
   "chatPlaces.list": {
     params: Record<string, never>

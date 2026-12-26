@@ -13,6 +13,8 @@ sources:
   - crates/nessa-away/src/application/chats/moves.rs
   - crates/nessa-away/src/application/chats/copies.rs
   - crates/nessa-away/src/infrastructure/moved_chats.rs
+  - crates/nessa-conversation/src/application/service/moving/leaving.rs
+  - crates/nessa-conversation/src/application/service/moving/arriving.rs
 sourceRevision: "a7c799ee1cef820991453d58d0f6eade8c89b901"
 diagramLinks: {}
 model:
@@ -115,6 +117,8 @@ histories would part.
 | What was said | the conversation's history in the place that runs it |
 | Which of the two folders may be worked in | the folder move's own ledger, as for [a thread on another machine](away-thread.md) |
 | Whether the box exists | `CloudBoxes` |
+| Which boxes may hold a copy | the chat's record on this computer |
+| Whether the chat was deleted | the conversation's own record |
 
 ## Rules
 
@@ -145,7 +149,9 @@ is saved.
 ## Left out of the model
 
 How the files travel, which the folder move's own model checks. That a box answers
-in the end: one that sleeps is waited for. A chat that is deleted: its record stays
-until the copy on the box is gone, or the box is, and its delete is tried again.
+in the end: one that sleeps is waited for. A chat that is deleted: the
+conversation's own record says so, and this computer's look at moved chats then asks
+every box that the chat was on to delete its copy. The record of the move names those
+boxes and goes when all have answered or are gone.
 A copy of this computer's data that is put back from a backup and has an older
 number.

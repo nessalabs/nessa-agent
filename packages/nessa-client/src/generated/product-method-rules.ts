@@ -1187,6 +1187,13 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     errors: ["copy_not_now", "copy_unfit"],
     answeredWithin: { ms: 120000 },
   },
+  "chatCopies.delete": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["audit_unavailable", "copy_not_now"],
+    answeredWithin: { ms: 120000 },
+  },
   "chatPlaces.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "chatPlaces.move": {
     changes: true,

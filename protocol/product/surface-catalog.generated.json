@@ -1065,6 +1065,13 @@
       "destructive": false
     },
     {
+      "name": "chatCopies.delete",
+      "params": "ChatCopiesDeleteParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "chatPlaces.list",
       "params": null,
       "grant": "machines.manage",

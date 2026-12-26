@@ -5641,7 +5641,7 @@ export interface ChatCopy {
   /** The move that brought it to this standing, or null when there is no copy. */
   trip: number | null
   /** The agents set up on this gateway. */
-  agents: string[]
+  agents: string[] | null
 }
 /** Ask how this gateway's copy of a chat stands (chatCopies.get). */
 export interface ChatCopiesGetParams {
@@ -5678,6 +5678,13 @@ export interface ChatCopiesCloseParams {
   sessionId: string
   /** Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused. */
   trip: number
+}
+/** Delete the copy, its history and what was carried here for it (chatCopies.delete). Called when the chat was deleted where it began, also when the copy never arrived whole. Nothing here for the chat is success. */
+export interface ChatCopiesDeleteParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat. It keeps its id wherever it runs. */
+  sessionId: string
 }
 /** Write the history of a closed copy into the folder it is carried home from (chatCopies.pack). */
 export interface ChatCopiesPackParams {
@@ -14280,6 +14287,7 @@ export const ProductMethod = {
   ChatCopiesOpen: "chatCopies.open",
   ChatCopiesClose: "chatCopies.close",
   ChatCopiesPack: "chatCopies.pack",
+  ChatCopiesDelete: "chatCopies.delete",
   ChatPlacesList: "chatPlaces.list",
   ChatPlacesMove: "chatPlaces.move",
   AgentsList: "agents.list",
@@ -15026,6 +15034,7 @@ export const productReadyMethods = [
   "chatCopies.open",
   "chatCopies.close",
   "chatCopies.pack",
+  "chatCopies.delete",
   "chatPlaces.list",
   "chatPlaces.move",
   "agents.list",
@@ -15530,6 +15539,7 @@ export const productMethodGrants = {
   "chatCopies.open": "machines.manage",
   "chatCopies.close": "machines.manage",
   "chatCopies.pack": "machines.manage",
+  "chatCopies.delete": "machines.manage",
   "chatPlaces.list": "machines.manage",
   "chatPlaces.move": "machines.manage",
   "agents.list": "agents.read",

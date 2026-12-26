@@ -11,21 +11,21 @@ use nessa_agent_ports::agent_execution::sessions::{
 use nessa_away::presentation::{ChatCopiesArea, ChatPlacesArea};
 use nessa_away::{
     application::{
-        chats::SaveLeaving, Asker, AwayRecords, ChatCopies, ChatMoves, ChatRecords, ChatsHere,
-        Handed, Histories, MoveSettings,
+        chats::SaveLeaving, Ask, Asker, AwayRecords, ChatCopies, ChatMoves, ChatRecords, ChatsHere,
+        Handed, Histories, MoveSettings, Place,
     },
     domain::{AwayError, ChatCard, ChatRecord, ChatRuns},
-    infrastructure::{FileChatRecords, MovedChats},
+    infrastructure::{AwayThreads, FileChatRecords, MovedChats},
 };
-use nessa_away_core::Work;
+use nessa_away_core::{ChatPlace, Stands, Work};
 use nessa_contract_machines::{
     methods::{
-        ChatCopiesAdd, ChatCopiesClose, ChatCopiesGet, ChatCopiesOpen, ChatCopiesPack,
-        ChatPlacesList, ChatPlacesMove,
+        ChatCopiesAdd, ChatCopiesClose, ChatCopiesDelete, ChatCopiesGet, ChatCopiesOpen,
+        ChatCopiesPack, ChatPlacesList, ChatPlacesMove,
     },
     shapes,
 };
-use nessa_conversation::application::{ConversationPlaces, PlacementError};
+use nessa_conversation::application::{ConversationPlaces, OtherMachines};
 use nessa_conversation_core::{approval_mode::ApprovalMode, ConversationId};
 use nessa_gateway_frame::{
     testing::{ask, owner, person, Happened, Said},
@@ -66,13 +66,25 @@ impl Histories for StoredHistories {
         let unpacked = unpack_history(self.0.as_ref(), session(chat)?, folder).await;
         unpacked.map_err(not_carried)
     }
+
+    async fn erase(&self, chat: &str) -> Result<(), AwayError> {
+        let kept = self.0.open_existing(session(chat)?).await.unwrap();
+        if let Some(kept) = kept {
+            kept.erase().await.unwrap();
+        }
+        Ok(())
+    }
 }
 
 pub struct Side {
     pub cards: Mutex<Option<ChatCard>>,
     pub at_work: Mutex<bool>,
-    pub agents: Mutex<Vec<String>>,
+    pub starts_work: AtomicBool,
+    pub agents: Mutex<Option<Vec<String>>>,
     pub began_here: AtomicBool,
+    pub deleted: AtomicBool,
+    pub unseen: AtomicBool,
+    pub settles: Mutex<Vec<Option<String>>>,
     folder: Option<PathBuf>,
 }
 
@@ -81,8 +93,12 @@ impl Side {
         Arc::new(Self {
             cards: Mutex::new(card),
             at_work: Mutex::new(false),
-            agents: Mutex::new(vec!["claude".into()]),
+            starts_work: AtomicBool::new(false),
+            agents: Mutex::new(Some(vec!["claude".into()])),
             began_here: AtomicBool::new(false),
+            deleted: AtomicBool::new(false),
+            unseen: AtomicBool::new(false),
+            settles: Mutex::default(),
             folder,
         })
     }
@@ -97,7 +113,7 @@ impl Side {
 
 #[async_trait]
 impl ChatsHere for Side {
-    async fn agents(&self) -> Result<Vec<String>, AwayError> {
+    async fn agents(&self) -> Result<Option<Vec<String>>, AwayError> {
         Ok(self.agents.lock().unwrap().clone())
     }
     async fn card(&self, _: &str) -> Result<ChatCard, AwayError> {
@@ -110,11 +126,25 @@ impl ChatsHere for Side {
     async fn is_known(&self, _: &str) -> Result<bool, AwayError> {
         Ok(self.began_here.load(Ordering::SeqCst))
     }
+    async fn is_deleted(&self, _: &str) -> Result<bool, AwayError> {
+        Ok(self.deleted.load(Ordering::SeqCst))
+    }
+    async fn delete(&self, _: &str, _: &str) -> Result<(), AwayError> {
+        self.deleted.store(true, Ordering::SeqCst);
+        Ok(())
+    }
     async fn may_move(&self, _: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
-        Ok(who.principal == "owner")
+        if self.unseen.load(Ordering::SeqCst) {
+            return Err(AwayError::Record("the disk is busy".into()));
+        }
+        Ok(who.principal == "owner" && !self.deleted.load(Ordering::SeqCst))
     }
     async fn may_leave(&self, _: &str) -> Result<(), AwayError> {
-        self.quiet()
+        self.quiet()?;
+        if self.starts_work.load(Ordering::SeqCst) {
+            *self.at_work.lock().unwrap() = true;
+        }
+        Ok(())
     }
     async fn leave(&self, _: &str, saved: SaveLeaving<'_>) -> Result<(), AwayError> {
         self.quiet()?;
@@ -124,9 +154,16 @@ impl ChatsHere for Side {
         &self,
         _: &str,
         card: &ChatCard,
-        _: Option<&str>,
+        project: Option<&str>,
         who: &str,
     ) -> Result<(), AwayError> {
+        if self.deleted.load(Ordering::SeqCst) {
+            return Err(AwayError::Record("it was deleted".into()));
+        }
+        self.settles
+            .lock()
+            .unwrap()
+            .push(project.map(str::to_owned));
         if who != "owner" {
             return Err(AwayError::NoSession);
         }
@@ -156,6 +193,33 @@ pub fn signed_in(principal: &str) -> Caller {
 }
 
 impl TheirBox {
+    fn new(world: &World, machine: &str) -> Arc<Self> {
+        let at = world.dir.path().canonicalize().unwrap().join(machine);
+        let side = Side::new(None, None);
+        let storage = Arc::new(RecordStorage::new(at.join("histories")).unwrap());
+        let copies = Arc::new(ChatCopies::new(
+            side.clone(),
+            Arc::new(StoredHistories(storage.clone())),
+            Handed::on_a_box(&world.cloud.root.join(machine)),
+            Arc::new(FileChatRecords::new(at.join("chats"))),
+            world.notes.clone(),
+        ));
+        let there = Arc::new(Self {
+            area: ChatCopiesArea { copies },
+            side,
+            storage,
+        });
+        let mut chats = world.cloud.far.chats.lock().unwrap();
+        chats.insert(machine.into(), there.clone());
+        let mut boxes = world.cloud.boxes.lock().unwrap();
+        boxes.insert(machine.into(), Stands::MayRun);
+        there
+    }
+
+    async fn stands(&self) -> shapes::ChatCopyStands {
+        self.area.copies.state(THREAD).await.unwrap().stands
+    }
+
     pub async fn asked(&self, caller: &Caller, method: &str, params: Value) -> Answered {
         let area = &self.area;
         match method {
@@ -164,11 +228,7 @@ impl TheirBox {
             "chatCopies.open" => ask::<ChatCopiesOpen>(area, caller, params).await,
             "chatCopies.close" => ask::<ChatCopiesClose>(area, caller, params).await,
             "chatCopies.pack" => ask::<ChatCopiesPack>(area, caller, params).await,
-            "sessions.delete" => {
-                *self.side.cards.lock().unwrap() = None;
-                area.copies.forget(THREAD).await.unwrap();
-                Ok(json!({}))
-            }
+            "chatCopies.delete" => ask::<ChatCopiesDelete>(area, caller, params).await,
             other => panic!("{other} isn't a method of a box"),
         }
     }
@@ -200,24 +260,7 @@ impl Both {
         let mac = Side::new(Some(card("a-model")), Some(world.project.clone()));
         let storage = Arc::new(RecordStorage::new(at.join("nessa/histories")).unwrap());
         let records = Arc::new(FileChatRecords::new(at.join("nessa/chats")));
-        let there = {
-            let side = Side::new(None, None);
-            let storage = Arc::new(RecordStorage::new(at.join("cloud/histories")).unwrap());
-            Arc::new(TheirBox {
-                area: ChatCopiesArea {
-                    copies: Arc::new(ChatCopies::new(
-                        side.clone(),
-                        Arc::new(StoredHistories(storage.clone())),
-                        Handed::on_a_box(&world.cloud.root.join(THEIRS)),
-                        Arc::new(FileChatRecords::new(at.join("cloud/chats"))),
-                        world.notes.clone(),
-                    )),
-                },
-                side,
-                storage,
-            })
-        };
-        *world.cloud.far.chats.lock().unwrap() = Some(there.clone());
+        let there = TheirBox::new(&world, THEIRS);
         let mut both = Self {
             moves: moves(&world, &mac, &storage, &records),
             world,
@@ -272,15 +315,31 @@ impl Both {
         (self.record().may_run_here(), there)
     }
 
+    async fn is_deleted(&self) {
+        self.mac.deleted.store(true, Ordering::SeqCst);
+        let moved = MovedChats::new(self.records.clone());
+        moved.bind(&self.moves);
+        let id = ConversationId::new(THREAD).unwrap();
+        assert_eq!(moved.erase(&id).await, Ok(()));
+    }
+
+    fn kept(&self) -> Option<ChatRecord> {
+        ChatRecords::read(self.records.as_ref(), THREAD).unwrap()
+    }
+
+    async fn waits(&self) {
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+    }
+
     async fn goes(&self) {
         self.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
-        self.moves.go_on(THREAD, "owner").await.unwrap();
+        self.moves.go_on(THREAD).await.unwrap();
         assert_eq!(self.runs().await, (false, true));
     }
 
     async fn comes_back(&self) {
         self.moves.come_home(THREAD, "owner").await.unwrap();
-        self.moves.go_on(THREAD, "owner").await.unwrap();
+        self.moves.go_on(THREAD).await.unwrap();
         assert_eq!(self.runs().await, (true, false));
     }
 }
@@ -327,6 +386,13 @@ async fn said(storage: &RecordStorage, id: SessionId) -> Vec<String> {
                 context.recorded().map(|id| id.as_str().to_owned())
             })),
         }
+    }
+}
+
+async fn is_erased(storage: &RecordStorage) -> bool {
+    match storage.open_existing(id()).await.unwrap() {
+        Some(kept) => kept.load().await.unwrap().snapshot().is_none(),
+        None => true,
     }
 }
 
@@ -404,9 +470,9 @@ async fn spec_chatmove_003_a_restart_at_every_step_carries_on() {
             };
             both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
             loses(&far);
-            cut += u32::from(both.moves.go_on(THREAD, "owner").await.is_err());
+            cut += u32::from(both.moves.go_on(THREAD).await.is_err());
             both.starts_again();
-            both.moves.go_on(THREAD, "owner").await.unwrap();
+            both.moves.go_on(THREAD).await.unwrap();
             assert_eq!(both.runs().await, (false, true), "{method} {after}");
             both.says(false, "second").await;
             both.moves.come_home(THREAD, "owner").await.unwrap();
@@ -415,9 +481,9 @@ async fn spec_chatmove_003_a_restart_at_every_step_carries_on() {
                 far.answers_lost.lock().unwrap().clear();
                 loses(&far);
             }
-            cut += u32::from(both.moves.go_on(THREAD, "owner").await.is_err());
+            cut += u32::from(both.moves.go_on(THREAD).await.is_err());
             both.starts_again();
-            both.moves.go_on(THREAD, "owner").await.unwrap();
+            both.moves.go_on(THREAD).await.unwrap();
             assert_eq!(cut, 1, "{method} {after}");
             assert_eq!(both.runs().await, (true, false), "{method} {after}");
             assert_eq!(both.said(true).await, ["first", "second"]);
@@ -445,7 +511,7 @@ async fn spec_chatmove_002_a_deleted_box_gives_the_chat_back_and_says_so() {
     both.goes().await;
     both.says(false, "second").await;
     both.world.cloud.boxes.lock().unwrap().clear();
-    let back = both.moves.go_on(THREAD, "owner").await.unwrap();
+    let back = both.moves.go_on(THREAD).await.unwrap();
     assert!(back.may_run_here());
     assert!(back.told.unwrap().contains("is gone"));
     assert_eq!(both.said(true).await, ["first"]);
@@ -456,40 +522,240 @@ async fn spec_chatmove_002_a_deleted_box_gives_the_chat_back_and_says_so() {
 #[tokio::test]
 async fn spec_chatmove_012_a_deleted_chat_is_deleted_there_too() {
     let both = Both::new().await;
-    let moved = MovedChats::new(both.records.clone());
-    moved.bind(&both.moves, &both.there.area.copies);
-    let id = ConversationId::new(THREAD).unwrap();
-    assert_eq!(moved.erase(&id).await, Ok(()));
     both.goes().await;
-    assert_eq!(moved.read(&id).await, Err(PlacementError::Moved));
-
     let lost = AwayError::Lost("no answer".into());
     let far = &both.world.cloud.far;
-    far.refuses.lock().unwrap().insert("sessions.delete", lost);
-    assert_eq!(moved.erase(&id).await, Err(PlacementError::Unavailable));
-    assert_eq!(moved.read(&id).await, Err(PlacementError::Moved));
-    assert!(both.there.side.cards.lock().unwrap().is_some());
+    far.refuses
+        .lock()
+        .unwrap()
+        .insert("chatCopies.delete", lost);
+    both.is_deleted().await;
+    both.moves.look().await;
+    assert!(both.kept().unwrap().trouble.is_some());
+    let area = ChatPlacesArea {
+        moves: both.moves.clone(),
+    };
+    let list = ask::<ChatPlacesList>(&area, &signed_in("owner"), json!({})).await;
+    assert_eq!(list, Ok(json!({ "items": [], "complete": true })));
+    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::Open);
 
-    far.refuses.lock().unwrap().clear();
-    assert_eq!(moved.erase(&id).await, Ok(()));
-    assert_eq!(*both.there.side.cards.lock().unwrap(), None);
-    let there = both.there.area.copies.state(THREAD).await.unwrap();
-    assert_eq!(there.stands, shapes::ChatCopyStands::None);
-    assert_eq!(ChatRecords::read(both.records.as_ref(), THREAD), Ok(None));
+    both.waits().await;
+    both.moves.look().await;
+    assert!(both.there.side.deleted.load(Ordering::SeqCst));
+    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::None);
+    assert_eq!(both.kept(), None);
+    for storage in [&both.storage, &both.there.storage] {
+        assert!(is_erased(storage).await);
+    }
     let notes = both.world.notes.0.lock().unwrap();
     assert_eq!(notes.last().unwrap().action, "chat_forgotten");
 }
 
 #[tokio::test]
+async fn spec_chatmove_012_every_box_it_was_on_forgets_a_deleted_chat() {
+    let both = Both::new().await;
+    let another = TheirBox::new(&both.world, ANOTHER);
+    both.goes().await;
+    both.comes_back().await;
+    both.moves.leave(THREAD, ANOTHER, "owner").await.unwrap();
+    both.moves.go_on(THREAD).await.unwrap();
+    assert_eq!(another.stands().await, shapes::ChatCopyStands::Open);
+    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::Held);
+    both.is_deleted().await;
+    both.moves.look().await;
+    for there in [&both.there, &another] {
+        assert_eq!(there.stands().await, shapes::ChatCopyStands::None);
+        assert!(is_erased(&there.storage).await);
+    }
+    assert_eq!(both.kept(), None);
+}
+
+#[tokio::test]
+async fn spec_chatmove_012_a_chat_deleted_before_it_arrived_leaves_nothing_there() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    let far = &both.world.cloud.far;
+    far.loses.lock().unwrap().push("chatCopies.add");
+    assert!(both.moves.go_on(THREAD).await.is_err());
+    let handed = both.world.cloud.root.join(THEIRS).join("nessa-chats");
+    let carried = || std::fs::read_dir(&handed).unwrap().count();
+    assert_eq!(carried(), 1);
+    both.is_deleted().await;
+    both.waits().await;
+    both.moves.look().await;
+    assert_eq!(carried(), 0);
+    assert_eq!(both.kept(), None);
+}
+
+#[tokio::test]
+async fn spec_chatmove_012_a_delete_ends_a_move_on_its_way() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    let (reached, release) = both.world.cloud.far.holds("chatCopies.add");
+    let looking = {
+        let moves = both.moves.clone();
+        tokio::spawn(async move { moves.look().await })
+    };
+    reached.notified().await;
+    both.is_deleted().await;
+    let looked = tokio::time::timeout(Duration::from_secs(10), looking).await;
+    looked.unwrap().unwrap();
+    drop(release);
+    both.moves.look().await;
+    assert_eq!(both.kept(), None);
+    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::None);
+}
+
+#[tokio::test]
 async fn spec_chatmove_012_a_deleted_chat_waits_for_no_box_that_is_gone() {
     let both = Both::new().await;
-    let moved = MovedChats::new(both.records.clone());
-    moved.bind(&both.moves, &both.there.area.copies);
     both.goes().await;
     both.world.cloud.boxes.lock().unwrap().clear();
-    let id = ConversationId::new(THREAD).unwrap();
-    assert_eq!(moved.erase(&id).await, Ok(()));
-    assert_eq!(ChatRecords::read(both.records.as_ref(), THREAD), Ok(None));
+    both.is_deleted().await;
+    both.moves.look().await;
+    assert_eq!(both.kept(), None);
+}
+
+#[tokio::test]
+async fn a_copy_deleted_on_the_box_itself_is_cleared_there() {
+    let both = Both::new().await;
+    both.goes().await;
+    both.there.area.copies.forget_deleted().await;
+    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::Open);
+    both.there.side.deleted.store(true, Ordering::SeqCst);
+    both.there.area.copies.forget_deleted().await;
+    assert_eq!(both.there.stands().await, shapes::ChatCopyStands::None);
+}
+
+#[tokio::test]
+async fn spec_chatmove_005_a_chat_that_begins_work_as_it_leaves_stays_as_it_was() {
+    let both = Both::new().await;
+    both.mac.starts_work.store(true, Ordering::SeqCst);
+    let left = both.moves.leave(THREAD, THEIRS, "owner").await;
+    assert_eq!(left, Err(AwayError::AtWork));
+    assert_eq!(both.kept(), None);
+    assert_eq!(both.world.records().list().unwrap().records, []);
+
+    both.mac.starts_work.store(false, Ordering::SeqCst);
+    *both.mac.at_work.lock().unwrap() = false;
+    both.goes().await;
+}
+
+#[tokio::test]
+async fn a_folder_made_for_a_move_that_never_began_is_not_used() {
+    let both = Both::new().await;
+    let runs = ChatRuns::Ours {
+        place: ChatPlace::at_home(),
+        machine: THEIRS.into(),
+    };
+    let record = ChatRecord::new(THREAD, runs, "owner");
+    ChatRecords::save(both.records.as_ref(), &record).unwrap();
+    let place = Ask {
+        thread: THREAD.into(),
+        place: Place::Machine(THEIRS.into()),
+        folder: Some(both.world.project.clone()),
+        agent: "claude".into(),
+        who: "owner".into(),
+    };
+    both.world.aways.place_chat(place).await.unwrap();
+    let threads = AwayThreads::new(both.world.aways.clone(), both.records.clone());
+    let chat = ConversationId::new(THREAD).unwrap();
+    assert_eq!(threads.own_folder(&chat).unwrap(), None);
+    assert!(threads.environment(&chat).unwrap().is_none());
+
+    std::fs::write(both.world.project.join("app/new.txt"), "later\n").unwrap();
+    both.goes().await;
+    let new = both.world.there().join("app/new.txt");
+    assert_eq!(std::fs::read_to_string(new).unwrap(), "later\n");
+}
+
+#[tokio::test]
+async fn spec_chatmove_002_a_later_trip_goes_on_in_the_same_project() {
+    let both = Both::new().await;
+    both.goes().await;
+    both.comes_back().await;
+    *both.mac.cards.lock().unwrap() = Some(card("another-model"));
+    both.goes().await;
+    both.comes_back().await;
+    let far = &both.world.cloud.far;
+    assert_eq!(far.asked("projects.create").len(), 1);
+    let gone = AwayError::Refused("copy_not_now".into());
+    far.refuses.lock().unwrap().insert("chatCopies.add", gone);
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    assert!(both.moves.go_on(THREAD).await.is_err());
+    assert_eq!(both.work().0, Work::Home);
+    both.goes().await;
+    assert_eq!(far.asked("projects.create").len(), 2);
+}
+
+#[tokio::test]
+async fn spec_chatmove_002_a_chat_that_can_not_come_back_goes_on_there() {
+    let both = Both::new().await;
+    both.goes().await;
+    both.says(true, "nobody saw this").await;
+    both.says(false, "second").await;
+    both.moves.come_home(THREAD, "owner").await.unwrap();
+    let stays = both.moves.go_on(THREAD).await.unwrap();
+    assert_eq!(both.work().0, Work::There);
+    assert!(stays.told.unwrap().contains("stays there"));
+    assert_eq!(both.runs().await, (false, true));
+}
+
+#[tokio::test]
+async fn spec_chatmove_011_a_step_that_could_not_be_noted_is_still_taken() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    *both.world.notes.1.lock().unwrap() = Some("chat_arrived");
+    let went = both.moves.go_on(THREAD).await;
+    assert!(matches!(went, Err(AwayError::Unrecorded(_))), "{went:?}");
+    assert_eq!(both.work().0, Work::There);
+    both.moves.go_on(THREAD).await.unwrap();
+    assert_eq!(both.runs().await, (false, true));
+}
+
+#[tokio::test]
+async fn a_box_that_can_not_tell_its_agents_still_gives_the_chat_back() {
+    let both = Both::new().await;
+    *both.there.side.agents.lock().unwrap() = None;
+    let left = both.moves.leave(THREAD, THEIRS, "owner").await.unwrap_err();
+    assert!(left.to_string().contains("can't tell"), "{left}");
+    *both.there.side.agents.lock().unwrap() = Some(vec!["claude".into()]);
+    both.goes().await;
+    *both.there.side.agents.lock().unwrap() = None;
+    both.comes_back().await;
+}
+
+#[tokio::test]
+async fn spec_chatmove_010_a_copy_on_its_way_is_only_for_who_sent_it() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    let damaged = both.world.cloud.root.join(THEIRS).join("nessa-chats");
+    std::fs::create_dir_all(damaged.join(format!("{THREAD}-1"))).unwrap();
+    let order = json!({
+        "requestId": "ask", "sessionId": THREAD, "trip": 1, "projectId": "far-channel00",
+        "card": { "agent": "claude", "model": "m", "approvalMode": "ask" },
+    });
+    let me = signed_in("owner");
+    let began = both.there.asked(&me, "chatCopies.add", order.clone()).await;
+    assert_eq!(began.unwrap_err().1, "copy_unfit");
+    let other = signed_in("somebody-else");
+    let taken = both.there.asked(&other, "chatCopies.add", order).await;
+    assert_eq!(taken.unwrap_err().1, "copy_not_now");
+    let chat = json!({ "requestId": "ask", "sessionId": THREAD });
+    let taken = both.there.asked(&other, "chatCopies.delete", chat).await;
+    assert_eq!(taken.unwrap_err().1, "copy_not_now");
+}
+
+#[tokio::test]
+async fn one_chat_that_can_not_be_read_leaves_the_list_incomplete() {
+    let both = Both::new().await;
+    both.goes().await;
+    both.mac.unseen.store(true, Ordering::SeqCst);
+    let area = ChatPlacesArea {
+        moves: both.moves.clone(),
+    };
+    let list = ask::<ChatPlacesList>(&area, &signed_in("owner"), json!({})).await;
+    assert_eq!(list, Ok(json!({ "items": [], "complete": false })));
 }
 
 #[tokio::test]
@@ -502,7 +768,7 @@ async fn spec_chatmove_003_a_chat_the_box_was_not_told_to_open_opens_later() {
     let lost = AwayError::Lost("no answer".into());
     far.refuses.lock().unwrap().insert("chatCopies.open", lost);
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
-    assert!(both.moves.go_on(THREAD, "owner").await.is_err());
+    assert!(both.moves.go_on(THREAD).await.is_err());
     assert_eq!(both.work().0, Work::There);
     let list = || async {
         let list = ask::<ChatPlacesList>(&area, &signed_in("owner"), json!({})).await;
@@ -551,7 +817,7 @@ async fn spec_chatmove_005_a_chat_at_work_stays() {
     both.goes().await;
     *both.there.side.at_work.lock().unwrap() = true;
     both.moves.come_home(THREAD, "owner").await.unwrap();
-    let stays = both.moves.go_on(THREAD, "owner").await.unwrap();
+    let stays = both.moves.go_on(THREAD).await.unwrap();
     assert_eq!(both.work().0, Work::There);
     assert_eq!(stays.told, Some(AwayError::AtWork.to_string()));
     assert_eq!(both.runs().await, (false, true));
@@ -562,7 +828,14 @@ async fn spec_chatmove_005_a_chat_at_work_stays() {
 #[tokio::test]
 async fn spec_chatmove_006_what_a_box_lacks_is_named_before_the_chat_leaves() {
     let both = Both::new().await;
-    both.there.side.agents.lock().unwrap().clear();
+    both.there
+        .side
+        .agents
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .clear();
     let left = both.moves.leave(THREAD, THEIRS, "owner").await.unwrap_err();
     assert!(left.to_string().contains("claude"), "{left}");
     let older = AwayError::Refused("invalid_request".into());
@@ -582,11 +855,9 @@ async fn spec_chatmove_008_a_history_that_does_not_follow_is_refused() {
     both.says(false, "nobody saw this").await;
     both.says(true, "third").await;
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
-    let went = both.moves.go_on(THREAD, "owner").await;
+    let went = both.moves.go_on(THREAD).await;
     assert!(matches!(went, Err(AwayError::History(_))), "{went:?}");
-    assert_eq!(both.runs().await, (false, false));
-    let back = both.moves.come_home(THREAD, "owner").await.unwrap();
-    assert!(back.may_run_here());
+    assert_eq!(both.runs().await, (true, false));
     assert_eq!(both.said(true).await, ["first", "third"]);
 }
 
@@ -596,7 +867,7 @@ async fn spec_chatmove_013_a_move_can_be_called_off_until_the_chat_is_there() {
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
     let far = &both.world.cloud.far;
     far.loses.lock().unwrap().push("chatCopies.add");
-    assert!(both.moves.go_on(THREAD, "owner").await.is_err());
+    assert!(both.moves.go_on(THREAD).await.is_err());
     let back = both.moves.come_home(THREAD, "owner").await.unwrap();
     assert!(back.may_run_here());
     both.goes().await;
@@ -610,7 +881,7 @@ async fn a_move_is_called_off_while_a_step_of_it_runs() {
     let (reached, release) = both.world.cloud.far.holds("chatCopies.add");
     let going = {
         let moves = both.moves.clone();
-        tokio::spawn(async move { moves.go_on(THREAD, "owner").await })
+        tokio::spawn(async move { moves.go_on(THREAD).await })
     };
     reached.notified().await;
     let back = both.moves.come_home(THREAD, "owner");
@@ -628,7 +899,7 @@ async fn a_chat_that_began_on_a_machine_is_never_taken_for_a_copy() {
     let both = Both::new().await;
     both.there.side.began_here.store(true, Ordering::SeqCst);
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
-    let went = both.moves.go_on(THREAD, "owner").await;
+    let went = both.moves.go_on(THREAD).await;
     assert!(matches!(went, Err(AwayError::Refused(_))), "{went:?}");
     assert_eq!(both.runs().await, (true, false));
     let kept = both.there.area.copies.state(THREAD).await.unwrap();
@@ -641,8 +912,8 @@ async fn spec_chatmove_011_each_step_is_recorded_also_when_it_fails() {
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
     let far = &both.world.cloud.far;
     far.loses.lock().unwrap().push("chatCopies.add");
-    assert!(both.moves.go_on(THREAD, "owner").await.is_err());
-    both.moves.go_on(THREAD, "owner").await.unwrap();
+    assert!(both.moves.go_on(THREAD).await.is_err());
+    both.moves.go_on(THREAD).await.unwrap();
     both.comes_back().await;
     let notes = both.world.notes.0.lock().unwrap();
     let about: Vec<_> = notes
@@ -692,12 +963,12 @@ async fn a_person_asks_for_a_move_and_sees_where_the_chat_runs() {
     assert_eq!(gone, Ok(json!({ "place": going, "stays": null })));
     let again = ask::<ChatPlacesMove>(&area, &me, asks(Some(THEIRS))).await;
     assert_eq!(again, gone);
-    both.moves.go_on(THREAD, "owner").await.unwrap();
+    both.moves.go_on(THREAD).await.unwrap();
     let there = ask::<ChatPlacesList>(&area, &me, json!({})).await.unwrap();
     assert_eq!(there["items"][0]["work"], "there");
     let back = ask::<ChatPlacesMove>(&area, &me, asks(None)).await.unwrap();
     assert_eq!(back["place"]["work"], "returning");
-    both.moves.go_on(THREAD, "owner").await.unwrap();
+    both.moves.go_on(THREAD).await.unwrap();
     let here = ask::<ChatPlacesList>(&area, &me, json!({})).await.unwrap();
     assert_eq!(here["items"][0]["work"], "here");
     assert_eq!(here["items"][0]["boxId"], Value::Null);

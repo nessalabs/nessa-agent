@@ -594,7 +594,8 @@ pub struct ChatCopy {
     pub stands: ChatCopyStands,
     #[serde(deserialize_with = "Option::deserialize")]
     pub trip: Option<u64>,
-    pub agents: Vec<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub agents: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -623,6 +624,12 @@ pub struct ChatCopiesCloseParams {
     pub request_id: String,
     pub session_id: String,
     pub trip: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatCopiesDeleteParams {
+    pub request_id: String,
+    pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

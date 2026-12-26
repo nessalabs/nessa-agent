@@ -6,12 +6,14 @@ use crate::conversation::{
     domain::ChannelId,
 };
 use async_trait::async_trait;
+use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_away::{
     application::{chats::SaveLeaving, Asker, ChatsHere},
     domain::{ApprovalMode, AwayError, ChatCard},
 };
 use nessa_conversation::application::Arrival;
+use nessa_issues::{application::IssueStore, domain::ThreadId};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_types::agents::AgentId;
 use std::{path::PathBuf, sync::Arc};
@@ -19,11 +21,13 @@ use std::{path::PathBuf, sync::Arc};
 const SURFACE: &str = "chat-move";
 const ARRIVES: &str = "chat.arrives";
 const MOVES: &str = "chat.moves";
+const DELETES: &str = "chat.deleted_where_it_began";
 
 pub(super) struct GatewayChats {
     pub(super) service: ConversationService,
     pub(super) saved: Arc<dyn ConversationRepository>,
     pub(super) organization: OrganizationId,
+    pub(super) issues: Option<Arc<dyn IssueStore>>,
 }
 
 fn chat_id(chat: &str) -> Result<ConversationId, AwayError> {
@@ -41,7 +45,9 @@ fn unknown(what: &str) -> AwayError {
 fn stays(why: NotLeft) -> AwayError {
     match why {
         NotLeft::AtWork => AwayError::AtWork,
-        NotLeft::Failed(ConversationError::NotFound) => AwayError::NoSession,
+        NotLeft::Failed(ConversationError::NotFound | ConversationError::Deleted) => {
+            AwayError::NoSession
+        }
         NotLeft::Failed(error) => unread(error),
         why => AwayError::Stays(why.to_string()),
     }
@@ -79,14 +85,12 @@ fn caller(
 
 #[async_trait]
 impl ChatsHere for GatewayChats {
-    async fn agents(&self) -> Result<Vec<String>, AwayError> {
+    async fn agents(&self) -> Result<Option<Vec<String>>, AwayError> {
         let startable = self.service.startable_agents().await.map_err(unread)?;
-        let agents = startable
-            .ok_or_else(|| AwayError::Machine("it can't tell which agents are signed in".into()))?;
-        Ok(agents
-            .iter()
-            .map(|one| one.agent.name().to_owned())
-            .collect())
+        Ok(startable.map(|agents| {
+            let agents = agents.iter();
+            agents.map(|one| one.agent.name().to_owned()).collect()
+        }))
     }
 
     async fn card(&self, chat: &str) -> Result<ChatCard, AwayError> {
@@ -124,18 +128,50 @@ impl ChatsHere for GatewayChats {
         Ok(saved.is_some())
     }
 
+    async fn is_deleted(&self, chat: &str) -> Result<bool, AwayError> {
+        let saved = self.saved.load(&chat_id(chat)?).await.map_err(unread)?;
+        Ok(saved.is_some_and(|saved| saved.deletion().is_some()))
+    }
+
+    async fn delete(&self, chat: &str, who: &str) -> Result<(), AwayError> {
+        let who = caller(self.organization.clone(), who, DELETES)?;
+        let artifacts = ChatArtifacts::Keep;
+        match self
+            .service
+            .delete_with(chat_id(chat)?, who, artifacts)
+            .await
+        {
+            Ok(_) | Err(ConversationError::NotFound) => Ok(()),
+            Err(error) => Err(unread(error)),
+        }
+    }
+
     async fn may_move(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
         let organization =
             OrganizationId::new(who.organization).map_err(|_| unknown("the organization"))?;
         let who = caller(organization, who.principal, MOVES)?;
         match self.service.may_move(&chat_id(chat)?, &who).await {
             Ok(()) => Ok(true),
-            Err(NotLeft::Failed(ConversationError::NotFound)) => Ok(false),
+            Err(NotLeft::Failed(ConversationError::NotFound | ConversationError::Deleted)) => {
+                Ok(false)
+            }
             Err(why) => Err(stays(why)),
         }
     }
 
     async fn may_leave(&self, chat: &str) -> Result<(), AwayError> {
+        if let Some(issues) = &self.issues {
+            let thread = ThreadId::new(chat).map_err(|_| AwayError::NoSession)?;
+            let works_on = issues
+                .assigned_to(thread)
+                .await
+                .map_err(|error| unread(format!("{error:?}")))?;
+            if works_on.iter().any(|(_, issue)| !issue.status.is_closed()) {
+                return Err(AwayError::Stays(
+                    "this chat works on a task here, so it stays with the task".into(),
+                ));
+            }
+        }
         self.service.may_leave(&chat_id(chat)?).await.map_err(stays)
     }
 
@@ -168,6 +204,7 @@ impl ChatsHere for GatewayChats {
         let arrives = self.service.arrives(chat_id(chat)?, who, arrival).await;
         arrives.map_err(|error| match error {
             ConversationError::TurnRunning => AwayError::AtWork,
+            ConversationError::ChannelNotFound => unknown("the project of this chat"),
             error => unread(error),
         })
     }

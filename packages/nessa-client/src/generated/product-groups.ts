@@ -278,6 +278,7 @@ export const productGroups = {
     openChatCopy: "chatCopies.open",
     closeChatCopy: "chatCopies.close",
     packChatCopy: "chatCopies.pack",
+    deleteChatCopy: "chatCopies.delete",
     listChatPlaces: "chatPlaces.list",
     moveChatPlace: "chatPlaces.move",
     getPhoneEndpoint: "phones.getEndpoint",

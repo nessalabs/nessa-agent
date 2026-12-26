@@ -999,6 +999,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "chatCopies.open": ["EmptyResult"],
   "chatCopies.close": ["EmptyResult"],
   "chatCopies.pack": ["ChatCopiesPackResult"],
+  "chatCopies.delete": ["EmptyResult"],
   "chatPlaces.list": ["ChatPlaceList"],
   "chatPlaces.move": ["ChatPlacesMoveResult"],
   "agents.list": ["AgentsListResult"],
@@ -1715,7 +1716,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ChatCopiesPackResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"card":{"$ref":"ChatCard"}},"required":["card"]}',
   ChatCopy:
-    '{"type":["object"],"additionalProperties":false,"properties":{"stands":{"$ref":"ChatCopyStands"},"trip":{"type":["integer","null"],"minimum":1,"maximum":4294967295},"agents":{"type":["array"],"items":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"maxItems":64}},"required":["stands","trip","agents"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"stands":{"$ref":"ChatCopyStands"},"trip":{"type":["integer","null"],"minimum":1,"maximum":4294967295},"agents":{"type":["array","null"],"items":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"maxItems":64}},"required":["stands","trip","agents"]}',
   ChatCopyStands: '{"type":["string"],"enum":["none","held","open"]}',
   ChatPlace:
     '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"work":{"$ref":"ChatWork"},"boxId":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"trouble":{"type":["string","null"],"minLength":1,"maxLength":2000},"told":{"type":["string","null"],"minLength":1,"maxLength":2000}},"required":["sessionId","work","boxId","trouble","told"]}',

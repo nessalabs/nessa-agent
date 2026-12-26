@@ -1,16 +1,14 @@
-use super::{wire, Asker, ChatRecords, ChatsHere, Handed, Histories};
+use super::{wire, Asker, ChatCopies, ChatRecords, ChatsHere, Handed, Histories};
 use crate::{
     application::{
-        aways::{now_ms, NESSA},
-        keeper::waits,
-        locks::Locks,
-        Ask, AwayAudit, AwayEvent, Aways, FarMachine, MoveFailure, Place,
+        aways::now_ms, keeper::waits, locks::Locks, Ask, AwayAudit, AwayEvent, Aways, FarMachine,
+        MoveFailure, Place,
     },
-    domain::{AwayError, ChatRecord, ChatRuns},
+    domain::{AwayError, BoxProject, ChatCard, ChatRecord, ChatRuns},
 };
+use futures_util::StreamExt;
 use nessa_away_core::{ChatEvent, ChatPlace, ChatStep, OnTheBox, Stands, Work};
 use nessa_contract_machines::shapes;
-use nessa_contract_sessions::shapes::SessionsDeleteParams;
 use nessa_timer::clock;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
@@ -21,6 +19,7 @@ use std::{
 use tokio::sync::Notify;
 
 const STEPS: usize = 32;
+const AT_ONCE: usize = 4;
 const LOST: &str = "The machine this chat ran on is gone, and with it what was said and made there. The chat goes on as it was when it left.";
 
 #[derive(Clone, Copy, Debug)]
@@ -64,6 +63,15 @@ impl CalledOff {
         Asked { of: self, chat }
     }
 
+    fn for_good(&self, chat: &str) {
+        self.list().push(chat.to_owned());
+        self.changed.notify_waiters();
+    }
+
+    fn is_over(&self, chat: &str) {
+        self.list().retain(|asked| asked != chat);
+    }
+
     async fn asked(&self, chat: &str) {
         loop {
             let changed = self.changed.notified();
@@ -91,11 +99,10 @@ struct Journey {
     record: ChatRecord,
     place: ChatPlace,
     machine: String,
-    who: String,
 }
 
 impl Journey {
-    fn of(record: ChatRecord, who: &str) -> Result<Self, AwayError> {
+    fn of(record: ChatRecord) -> Result<Self, AwayError> {
         let ChatRuns::Ours { place, machine } = &record.runs else {
             return Err(AwayError::Stays(
                 "this chat began on another computer, so it is moved from there".into(),
@@ -104,7 +111,6 @@ impl Journey {
         Ok(Self {
             place: *place,
             machine: machine.clone(),
-            who: who.to_owned(),
             record,
         })
     }
@@ -140,8 +146,27 @@ fn not_carried(failure: MoveFailure) -> AwayError {
 fn may_pass(error: &AwayError) -> bool {
     matches!(
         error,
-        AwayError::Lost(_) | AwayError::Machine(_) | AwayError::History(_) | AwayError::Record(_)
+        AwayError::Lost(_)
+            | AwayError::Machine(_)
+            | AwayError::Record(_)
+            | AwayError::Unrecorded(_)
     )
+}
+
+fn never_fits(error: &AwayError) -> bool {
+    matches!(
+        error,
+        AwayError::History(_) | AwayError::Files(_) | AwayError::Refused(_)
+    )
+}
+
+fn said(card: &ChatCard) -> String {
+    let ChatCard {
+        agent,
+        model,
+        approval_mode,
+    } = card;
+    format!("{agent}, {model}, {approval_mode:?}")
 }
 
 impl ChatMoves {
@@ -180,9 +205,13 @@ impl ChatMoves {
         self.here.may_move(chat, who).await
     }
 
-    fn journey(&self, chat: &str, who: &str) -> Result<Journey, AwayError> {
-        let record = self.records.read(chat)?.ok_or(AwayError::NotPlaced)?;
-        Journey::of(record, who)
+    pub fn was_deleted(&self, chat: &str) {
+        self.called_off.for_good(chat);
+        self.wakes.notify_one();
+    }
+
+    fn journey(&self, chat: &str) -> Result<Journey, AwayError> {
+        Journey::of(self.records.read(chat)?.ok_or(AwayError::NotPlaced)?)
     }
 
     async fn copy_there(
@@ -205,7 +234,10 @@ impl ChatMoves {
                 }
                 error => error,
             })?;
-        if there.agents.contains(&agent) {
+        let agents = there.agents.ok_or_else(|| {
+            AwayError::Machine("it can't tell which agents are set up there. Try again".into())
+        })?;
+        if agents.contains(&agent) {
             return Ok(());
         }
         Err(AwayError::NoSignIn(format!(
@@ -233,7 +265,7 @@ impl ChatMoves {
             };
             ChatRecord::new(chat, runs, who)
         });
-        let mut journey = Journey::of(record, who)?;
+        let mut journey = Journey::of(record)?;
         if !journey.place.may_run_here() {
             return Err(AwayError::Stays(
                 "this chat already runs on another machine".into(),
@@ -248,28 +280,63 @@ impl ChatMoves {
             agent: self.here.card(chat).await?.agent,
             who: who.to_owned(),
         };
-        self.aways.place_chat(ask).await?;
-        journey.machine = machine.to_owned();
         journey.record.who = who.to_owned();
+        if !journey.record.has_left_before() {
+            self.aways.withdraw(chat).await?;
+            self.records.save(&journey.record)?;
+        }
+        let left = self.sets_out(&mut journey, ask).await;
+        if left.is_err() {
+            self.never_left(chat).await;
+        }
+        self.wakes.notify_one();
+        left
+    }
+
+    async fn sets_out(&self, journey: &mut Journey, ask: Ask) -> Result<ChatRecord, AwayError> {
+        let chat = ask.thread.clone();
+        if let Place::Machine(machine) = &ask.place {
+            journey.machine.clone_from(machine);
+        }
+        self.aways.place_chat(ask).await?;
         journey.record.told = None;
-        let leaves = self.after(&journey, ChatEvent::Leaves)?;
+        let boxes = &mut journey.record.boxes;
+        boxes.entry(journey.machine.clone()).or_default();
+        let journey = &*journey;
+        let leaves = self.after(journey, ChatEvent::Leaves)?;
         self.here
-            .leave(chat, &|| {
-                self.saved(&journey, &leaves, "chat_leaves", "asked", None)
+            .leave(&chat, &|| {
+                self.saved(journey, &leaves, "chat_leaves", "asked", None)
             })
             .await?;
-        self.wakes.notify_one();
         Ok(leaves)
+    }
+
+    async fn never_left(&self, chat: &str) {
+        let undone = async {
+            let kept = self.records.read(chat)?;
+            if kept.is_none_or(|kept| kept.has_left_before()) {
+                return Ok(());
+            }
+            self.aways.withdraw(chat).await?;
+            self.records.remove(chat)
+        };
+        if let Err(error) = undone.await {
+            tracing::warn!(%error, chat, "the folder of a chat that did not leave is cleared next time");
+        }
     }
 
     pub async fn come_home(&self, chat: &str, who: &str) -> Result<ChatRecord, AwayError> {
         let _asked = self.called_off.ask(chat);
         let _held = self.locks.of(chat).lock_owned().await;
-        let mut journey = self.journey(chat, who)?;
+        let mut journey = self.journey(chat)?;
         journey.record.told = None;
         match journey.place.work() {
             Work::Home | Work::Returning => {}
-            Work::Going => self.stays(&mut journey, "called off", None).await?,
+            Work::Going => {
+                journey.record.who = who.to_owned();
+                self.stays(&mut journey, "called off", None).await?;
+            }
             Work::There => {
                 journey.record.who = who.to_owned();
                 let back = ChatEvent::TurnsBack;
@@ -316,6 +383,17 @@ impl ChatMoves {
         failure: Option<&'static str>,
     ) -> Result<(), AwayError> {
         self.records.save(after)?;
+        self.note(before, after, action, cause, failure)
+    }
+
+    fn note(
+        &self,
+        before: &Journey,
+        after: &ChatRecord,
+        action: &'static str,
+        cause: &str,
+        failure: Option<&'static str>,
+    ) -> Result<(), AwayError> {
         self.audit.record(&AwayEvent {
             thread: after.chat.clone(),
             machine: before.machine.clone(),
@@ -324,7 +402,7 @@ impl ChatMoves {
             after: format!("{:?}", after.runs),
             cause: cause.to_owned(),
             failure,
-            initiator: before.who.clone(),
+            initiator: after.who.clone(),
         })
     }
 
@@ -336,16 +414,30 @@ impl ChatMoves {
         cause: &str,
     ) -> Result<(), AwayError> {
         let record = self.after(journey, event)?;
-        self.saved(journey, &record, action, cause, None)?;
-        *journey = Journey::of(record, &journey.who)?;
+        self.records.save(&record)?;
+        let noted = self.note(journey, &record, action, cause, None);
+        *journey = Journey::of(record)?;
         if matches!(journey.place.work(), Work::Home | Work::There) {
             self.handed.clear(&journey.record.chat, None);
         }
-        Ok(())
+        noted
     }
 
     fn troubled(&self, journey: &mut Journey, step: ChatStep, error: &AwayError) {
         let mut record = journey.record.clone();
+        let cause = format!("{step:?}: {error}");
+        self.puts_off(journey, &mut record, "chat_step_failed", &cause, error);
+        journey.record = record;
+    }
+
+    fn puts_off(
+        &self,
+        journey: &Journey,
+        record: &mut ChatRecord,
+        action: &'static str,
+        cause: &str,
+        error: &AwayError,
+    ) {
         let trouble = Some(error.to_string());
         let is_new = record.trouble != trouble;
         record.trouble = trouble;
@@ -353,45 +445,36 @@ impl ChatMoves {
         record.waits_until_ms =
             waits(record.failures, self.settings.first_wait).map_or(0, |wait| now_ms() + wait);
         let kept = if is_new {
-            let cause = format!("{step:?}: {error}");
-            self.saved(
-                journey,
-                &record,
-                "chat_step_failed",
-                &cause,
-                Some(error.word()),
-            )
+            self.saved(journey, record, action, cause, Some(error.word()))
         } else {
-            self.records.save(&record)
+            self.records.save(record)
         };
         if let Err(kept) = kept {
             tracing::warn!(%kept, %error, chat = record.chat, "a failed step of a chat's move was not recorded");
         }
-        journey.record = record;
+    }
+
+    async fn far(
+        &self,
+        machine: &str,
+        who: &str,
+    ) -> Result<Option<Arc<dyn FarMachine>>, AwayError> {
+        let machines = &self.aways.machines;
+        if matches!(machines.stands(machine).await?, None | Some(Stands::Gone)) {
+            return Ok(None);
+        }
+        match machines.reach(machine, who).await {
+            Err(AwayError::MachineGone) => Ok(None),
+            far => far.map(Some),
+        }
     }
 
     async fn there(
         &self,
         journey: &Journey,
     ) -> Result<(OnTheBox, Option<Arc<dyn FarMachine>>), AwayError> {
-        if self
-            .aways
-            .machines
-            .stands(&journey.machine)
-            .await?
-            .unwrap_or(Stands::Gone)
-            == Stands::Gone
-        {
+        let Some(far) = self.far(&journey.machine, &journey.record.who).await? else {
             return Ok((OnTheBox::BoxIsGone, None));
-        }
-        let far = match self
-            .aways
-            .machines
-            .reach(&journey.machine, &journey.who)
-            .await
-        {
-            Err(AwayError::MachineGone) => return Ok((OnTheBox::BoxIsGone, None)),
-            far => far?,
         };
         let copy = self.copy_there(far.as_ref(), &journey.record.chat).await?;
         let copy = match wire::heard(&copy)? {
@@ -401,25 +484,41 @@ impl ChatMoves {
         Ok((copy, Some(far)))
     }
 
-    pub async fn forget(&self, chat: &str) -> Result<(), AwayError> {
-        let _asked = self.called_off.ask(chat);
-        let _held = self.locks.of(chat).lock_owned().await;
-        let Some(record) = self.records.read(chat)? else {
+    async fn forget_there(&self, record: &ChatRecord, machine: &str) -> Result<(), AwayError> {
+        let Some(far) = self.far(machine, &record.who).await? else {
             return Ok(());
         };
-        let who = record.who.clone();
-        let journey = Journey::of(record, &who)?;
-        if let (OnTheBox::Copy(_), Some(far)) = self.there(&journey).await? {
-            let params = SessionsDeleteParams {
-                session_id: chat.to_owned(),
-                request_id: request(),
-                delete_artifacts: None,
-            };
-            match call::<Value>(far.as_ref(), "sessions.delete", params).await {
-                Ok(_) | Err(AwayError::NoSession) => {}
-                Err(error) => return Err(error),
+        let order = shapes::ChatCopiesDeleteParams {
+            request_id: request(),
+            session_id: record.chat.clone(),
+        };
+        call::<Value>(far.as_ref(), "chatCopies.delete", order)
+            .await
+            .map(drop)
+    }
+
+    pub async fn forget(&self, chat: &str) -> Result<(), AwayError> {
+        let _held = self.locks.of(chat).lock_owned().await;
+        let Some(mut record) = self.records.read(chat)? else {
+            return Ok(());
+        };
+        let journey = Journey::of(record.clone())?;
+        let machines: Vec<_> = record.boxes.keys().cloned().collect();
+        let mut failed = None;
+        for machine in machines {
+            match self.forget_there(&record, &machine).await {
+                Ok(()) => {
+                    record.boxes.remove(&machine);
+                }
+                Err(error) => failed = Some((machine, error)),
             }
         }
+        if let Some((machine, error)) = failed {
+            let cause = format!("{machine}: {error}");
+            self.puts_off(&journey, &mut record, "chat_forget_failed", &cause, &error);
+            return Err(error);
+        }
+        self.histories.erase(chat).await?;
         self.handed.clear(chat, None);
         self.audit.record(&AwayEvent {
             thread: chat.to_owned(),
@@ -429,14 +528,16 @@ impl ChatMoves {
             after: "deleted".into(),
             cause: DELETED.into(),
             failure: None,
-            initiator: who,
+            initiator: record.who,
         })?;
-        self.records.remove(chat)
+        self.records.remove(chat)?;
+        self.called_off.is_over(chat);
+        Ok(())
     }
 
-    pub async fn go_on(&self, chat: &str, who: &str) -> Result<ChatRecord, AwayError> {
+    pub async fn go_on(&self, chat: &str) -> Result<ChatRecord, AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
-        let mut journey = self.journey(chat, who)?;
+        let mut journey = self.journey(chat)?;
         for _ in 0..STEPS {
             if journey.place.may_run_here() {
                 break;
@@ -544,7 +645,14 @@ impl ChatMoves {
                     closed => closed.map(drop),
                 }
             }
-            ChatStep::SaveHere => self.bring(journey, far()?).await,
+            ChatStep::SaveHere => match self.bring(journey, far()?).await {
+                Err(error) if never_fits(&error) => {
+                    journey.record.told = Some(format!("The chat stays there: {error}"));
+                    let event = ChatEvent::StaysThere;
+                    self.happens(journey, event, "chat_stays_there", &error.to_string())
+                }
+                brought => brought,
+            },
             ChatStep::GiveUp => {
                 let was = journey.place.work();
                 self.aways.files_home(&chat).await?;
@@ -559,15 +667,24 @@ impl ChatMoves {
         }
     }
 
-    async fn send(&self, journey: &Journey, far: &dyn FarMachine) -> Result<(), AwayError> {
-        let chat = &journey.record.chat;
-        let there = self.aways.files_there(chat, &journey.who).await?;
-        let card = shapes::ChatCard::from(self.here.card(chat).await?);
+    async fn project_there(
+        &self,
+        journey: &mut Journey,
+        far: &dyn FarMachine,
+        card: &shapes::ChatCard,
+    ) -> Result<String, AwayError> {
+        let trip = journey.place.trips();
+        let record = &mut journey.record;
+        let there = self.aways.files_there(&record.chat, &record.who).await?;
+        let known = record.boxes.entry(journey.machine.clone()).or_default();
+        if let Some(known) = known.as_ref().filter(|known| known.key == there.key) {
+            return Ok(known.id.clone());
+        }
         let made: Value = far
             .call(
                 "projects.create",
                 json!({
-                    "requestId": there.key,
+                    "requestId": format!("{}-{trip}", there.key),
                     "name": there.branch,
                     "folder": there.folder,
                     "agent": card.agent,
@@ -576,9 +693,21 @@ impl ChatMoves {
                 }),
             )
             .await?;
-        let project = made["project"]["projectId"]
+        let id = made["project"]["projectId"]
             .as_str()
             .ok_or_else(|| AwayError::Unreadable("its project has no id".into()))?;
+        *known = Some(BoxProject {
+            key: there.key,
+            id: id.to_owned(),
+        });
+        self.records.save(record)?;
+        Ok(id.to_owned())
+    }
+
+    async fn send(&self, journey: &mut Journey, far: &dyn FarMachine) -> Result<(), AwayError> {
+        let card = shapes::ChatCard::from(self.here.card(&journey.record.chat).await?);
+        let project_id = self.project_there(journey, far, &card).await?;
+        let chat = &journey.record.chat;
         let trip = journey.place.trips();
         let name = Handed::name(chat, trip);
         let folder = self.handed.folder(&name);
@@ -588,19 +717,23 @@ impl ChatMoves {
         let key = Handed::key(&name);
         let carried = self.aways.files.carry_out(&key, &folder, to.as_ref());
         carried.await.map_err(not_carried)?;
-        call::<Value>(
+        let added = call::<Value>(
             far,
             "chatCopies.add",
             shapes::ChatCopiesAddParams {
                 request_id: request(),
                 session_id: chat.clone(),
                 trip: trip.into(),
-                project_id: project.to_owned(),
+                project_id,
                 card,
             },
         )
-        .await
-        .map(drop)
+        .await;
+        if matches!(added, Err(AwayError::Refused(_))) {
+            let boxes = &mut journey.record.boxes;
+            boxes.insert(journey.machine.clone(), None);
+        }
+        added.map(drop)
     }
 
     async fn bring(&self, journey: &mut Journey, far: &dyn FarMachine) -> Result<(), AwayError> {
@@ -626,8 +759,10 @@ impl ChatMoves {
         let carried = files.carry_home(&key, &key, from.as_ref(), &folder);
         carried.await.map_err(not_carried)?;
         self.histories.unpack(&chat, &folder).await?;
+        let had = said(&self.here.card(&chat).await?);
+        let brought = ChatCard::from(packed.card);
         self.here
-            .settle(&chat, &packed.card.into(), None, &journey.record.who)
+            .settle(&chat, &brought, None, &journey.record.who)
             .await?;
         if !self.aways.files_home(&chat).await? {
             let told = self.aways.take_notices(&chat)?.join("\n");
@@ -639,13 +774,16 @@ impl ChatMoves {
         }
         let told = self.aways.take_notices(&chat)?;
         journey.record.told = (!told.is_empty()).then(|| told.join("\n"));
-        let cause = "its files and its history are here";
-        self.happens(journey, ChatEvent::CameHome, "chat_came_home", cause)
+        let cause = format!(
+            "its files and its history are here, and it goes on with {}, where it had {had}",
+            said(&brought)
+        );
+        self.happens(journey, ChatEvent::CameHome, "chat_came_home", &cause)
     }
 
-    pub async fn keep_looking(self: Arc<Self>) {
+    pub async fn keep_looking(self: Arc<Self>, copies: Arc<ChatCopies>) {
         loop {
-            self.look().await;
+            tokio::join!(self.look(), copies.forget_deleted());
             tokio::select! {
                 () = self.wakes.notified() => {}
                 () = clock::sleep(self.settings.look_every) => {}
@@ -664,21 +802,25 @@ impl ChatMoves {
         for file in unreadable {
             tracing::error!(file, "where a chat runs can't be read, so it runs nowhere");
         }
-        for record in records {
-            if now_ms() < record.waits_until_ms {
-                continue;
-            }
-            match self.goes_on(&record).await {
-                Ok(true) => {}
-                Ok(false) => continue,
-                Err(error) => {
-                    tracing::warn!(%error, chat = record.chat, "a chat's box can't be asked after");
-                    continue;
+        futures_util::stream::iter(records)
+            .for_each_concurrent(AT_ONCE, |record| async move {
+                if let Err(error) = self.look_at(&record).await {
+                    tracing::warn!(%error, chat = record.chat, "a chat's move goes on later");
                 }
-            }
-            if let Err(error) = self.go_on(&record.chat, NESSA).await {
-                tracing::warn!(%error, chat = record.chat, "a chat's move goes on later");
-            }
+            })
+            .await;
+    }
+
+    async fn look_at(&self, record: &ChatRecord) -> Result<(), AwayError> {
+        if now_ms() < record.waits_until_ms || matches!(record.runs, ChatRuns::Visits(_)) {
+            return Ok(());
         }
+        if self.here.is_deleted(&record.chat).await? {
+            return self.forget(&record.chat).await;
+        }
+        if self.goes_on(record).await? {
+            self.go_on(&record.chat).await?;
+        }
+        Ok(())
     }
 }

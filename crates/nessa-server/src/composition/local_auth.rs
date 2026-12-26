@@ -859,13 +859,17 @@ pub(super) async fn product_state(
                         service: built.service.clone(),
                         saved: built.metadata.clone(),
                         histories: built.histories.clone(),
+                        issues: issues.as_ref().map(|issues| issues.store.clone() as _),
                         organization: organization.clone(),
                     });
                     let scheduler = leader.scheduler();
                     let threads = away.threads.clone();
                     scheduler.spawn("away_threads", Box::pin(threads.keep_looking()));
                     let moves = moving.moves.clone();
-                    scheduler.spawn("moved_chats", Box::pin(moves.keep_looking()));
+                    scheduler.spawn(
+                        "moved_chats",
+                        Box::pin(moves.keep_looking(moving.copies.clone())),
+                    );
                     moving_chats = Some(moving);
                 }
                 built

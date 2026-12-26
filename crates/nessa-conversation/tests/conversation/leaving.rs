@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::{
-    Arrival, ConversationPlaces, EnvironmentFuture, Environments, NotLeft, PlaceRefused,
-    PlacementError, SettledChoice,
+    Arrival, ConversationPlaces, EnvironmentFuture, NotLeft, PlaceRefused, PlacementError,
+    SettledChoice,
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
@@ -318,5 +318,29 @@ async fn spec_chatmove_010_only_the_owner_moves_a_chat() {
         "{asked:?}"
     );
     fixture.service.may_leave(&fixture.id).await.unwrap();
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_chatmove_012_a_deleted_chat_does_not_leave() {
+    let (fixture, moved) = fixture().await;
+    fixture.turn("first").await;
+    fixture
+        .service
+        .delete(fixture.id.clone(), caller("delete"))
+        .await
+        .unwrap();
+    let left = fixture
+        .service
+        .leave(&fixture.id, async {
+            moved.moves(&fixture.id);
+            Ok(())
+        })
+        .await;
+    assert!(
+        matches!(left, Err(NotLeft::Failed(ConversationError::Deleted))),
+        "{left:?}"
+    );
+    assert!(moved.0.lock().unwrap().is_empty(), "nothing was saved");
     fixture.service.shutdown().await.unwrap();
 }

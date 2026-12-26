@@ -1,5 +1,6 @@
 use nessa_away_core::{ChatCopy, ChatPlace};
 pub use nessa_conversation_core::approval_mode::ApprovalMode;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChatRuns {
@@ -8,9 +9,16 @@ pub enum ChatRuns {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoxProject {
+    pub key: String,
+    pub id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatRecord {
     pub chat: String,
     pub runs: ChatRuns,
+    pub boxes: BTreeMap<String, Option<BoxProject>>,
     pub opened: bool,
     pub who: String,
     pub trouble: Option<String>,
@@ -24,6 +32,7 @@ impl ChatRecord {
         Self {
             chat: chat.to_owned(),
             runs,
+            boxes: BTreeMap::new(),
             opened: false,
             who: who.to_owned(),
             trouble: None,
@@ -31,6 +40,10 @@ impl ChatRecord {
             waits_until_ms: 0,
             told: None,
         }
+    }
+
+    pub fn has_left_before(&self) -> bool {
+        matches!(&self.runs, ChatRuns::Ours { place, .. } if place.trips() > 0)
     }
 
     pub fn may_run_here(&self) -> bool {

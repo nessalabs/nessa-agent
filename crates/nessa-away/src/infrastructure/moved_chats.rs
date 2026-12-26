@@ -1,52 +1,23 @@
-use crate::{
-    application::{ChatCopies, ChatMoves, ChatRecords},
-    domain::{AwayError, ChatRuns},
-};
+use crate::application::{ChatMoves, ChatRecords};
 use nessa_conversation::application::{ConversationPlaces, EnvironmentFuture, PlacementError};
 use nessa_conversation_core::ConversationId;
 use std::sync::{Arc, OnceLock, Weak};
 
-struct Movers {
-    moves: Weak<ChatMoves>,
-    copies: Weak<ChatCopies>,
-}
-
 pub struct MovedChats {
     records: Arc<dyn ChatRecords>,
-    movers: OnceLock<Movers>,
+    moves: OnceLock<Weak<ChatMoves>>,
 }
 
 impl MovedChats {
     pub fn new(records: Arc<dyn ChatRecords>) -> Self {
         Self {
             records,
-            movers: OnceLock::new(),
+            moves: OnceLock::new(),
         }
     }
 
-    pub fn bind(&self, moves: &Arc<ChatMoves>, copies: &Arc<ChatCopies>) {
-        let _ = self.movers.set(Movers {
-            moves: Arc::downgrade(moves),
-            copies: Arc::downgrade(copies),
-        });
-    }
-
-    async fn forget(&self, chat: &str) -> Result<(), AwayError> {
-        let Some(kept) = self.records.read(chat)? else {
-            return Ok(());
-        };
-        let not_yet = || AwayError::Machine("moves of chats aren't set up".into());
-        let movers = self.movers.get().ok_or_else(not_yet)?;
-        match kept.runs {
-            ChatRuns::Ours { .. } => {
-                let moves = movers.moves.upgrade().ok_or_else(not_yet)?;
-                moves.forget(chat).await
-            }
-            ChatRuns::Visits(_) => {
-                let copies = movers.copies.upgrade().ok_or_else(not_yet)?;
-                copies.forget(chat).await
-            }
-        }
+    pub fn bind(&self, moves: &Arc<ChatMoves>) {
+        let _ = self.moves.set(Arc::downgrade(moves));
     }
 }
 
@@ -73,12 +44,10 @@ impl ConversationPlaces for MovedChats {
         conversation: &'a ConversationId,
     ) -> EnvironmentFuture<'a, Result<(), PlacementError>> {
         Box::pin(async move {
-            self.forget(&conversation.to_string())
-                .await
-                .map_err(|error| {
-                    tracing::warn!(%error, %conversation, "a deleted chat's copy is not gone yet");
-                    PlacementError::Unavailable
-                })
+            if let Some(moves) = self.moves.get().and_then(Weak::upgrade) {
+                moves.was_deleted(&conversation.to_string());
+            }
+            Ok(())
         })
     }
 }

@@ -1511,6 +1511,12 @@
       "permission": "machines.manage",
       "right": null
     },
+    "chatCopies.delete": {
+      "area": "machines",
+      "client": "machines.deleteChatCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
     "chatPlaces.list": {
       "area": "machines",
       "client": "machines.listChatPlaces",

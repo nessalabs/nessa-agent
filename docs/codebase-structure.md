@@ -3677,7 +3677,7 @@ and `copies.rs` that of the box. `wire.rs` turns their calls into typed answers,
 where each chat runs. The next step is
 [`nessa-away-core`'s](../crates/nessa-away-core/src/chat.rs) `ChatPlace::next`.
 `moved_chats.rs` is what the conversation service asks before it opens a chat and
-when it deletes one. The service lets a chat go and takes it back in
+what it tells that one was deleted, which `ChatMoves::forget` then finishes. The service lets a chat go and takes it back in
 `service/moving/leaving.rs` and `arriving.rs`, and `nessa-session-store` packs and
 unpacks a history (`history_copy.rs`, `history_file.rs`). Its rules are
 [moving one chat to the cloud and back](../design/features/agents/chat-move.md).

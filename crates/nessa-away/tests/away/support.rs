@@ -32,6 +32,7 @@ use workspace_sdk::moving::{Folder, IFolder};
 
 pub const THREAD: &str = "11111111-2222-4333-8444-555555555555";
 pub const THEIRS: &str = "their-box";
+pub const ANOTHER: &str = "their-other-box";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Does {
@@ -52,7 +53,7 @@ pub trait FarChats: Send + Sync {
 
 #[derive(Default)]
 pub struct Far {
-    pub chats: Mutex<Option<Arc<dyn FarChats>>>,
+    pub chats: Mutex<BTreeMap<String, Arc<dyn FarChats>>>,
     pub answers_lost: Mutex<Vec<&'static str>>,
     pub does: Mutex<Vec<Does>>,
     pub always: Mutex<Option<Does>>,
@@ -299,7 +300,7 @@ impl Machines for CloudPort {
         let boxes = self.0.boxes.lock().unwrap();
         Ok(boxes
             .keys()
-            .filter(|id| *id == THEIRS)
+            .filter(|id| [THEIRS, ANOTHER].contains(&id.as_str()))
             .map(|id| KnownMachine {
                 id: id.clone(),
                 name: "A box".into(),
@@ -388,10 +389,8 @@ impl FarMachine for Reached {
             reached.notify_one();
             let _ = release.await;
         }
-        let chats = far.chats.lock().unwrap().clone();
-        let answer = match chats
-            .filter(|_| method.starts_with("chatCopies.") || method == "sessions.delete")
-        {
+        let chats = far.chats.lock().unwrap().get(&self.1).cloned();
+        let answer = match chats.filter(|_| method.starts_with("chatCopies.")) {
             Some(chats) => chats.answer(method, &params).await?,
             None => far.answer(method, &params),
         };
@@ -431,6 +430,7 @@ fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
         "chatCopies.open" => is::<machines::ChatCopiesOpenParams>(params),
         "chatCopies.close" => is::<machines::ChatCopiesCloseParams>(params),
         "chatCopies.pack" => is::<machines::ChatCopiesPackParams>(params),
+        "chatCopies.delete" => is::<machines::ChatCopiesDeleteParams>(params),
         other => Err(format!("{other} isn't agreed")),
     }
 }
@@ -451,10 +451,18 @@ fn answered_as_agreed(method: &str, answer: &Value) -> Result<(), String> {
 }
 
 #[derive(Default)]
-pub struct Notes(pub Mutex<Vec<AwayEvent>>);
+pub struct Notes(pub Mutex<Vec<AwayEvent>>, pub Mutex<Option<&'static str>>);
 
 impl AwayAudit for Notes {
     fn record(&self, event: &AwayEvent) -> Result<(), AwayError> {
+        if self
+            .1
+            .lock()
+            .unwrap()
+            .is_some_and(|action| action == event.action)
+        {
+            return Err(AwayError::Unrecorded("the disk is full".into()));
+        }
         self.0.lock().unwrap().push(event.clone());
         Ok(())
     }

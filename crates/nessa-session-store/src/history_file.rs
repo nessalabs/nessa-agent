@@ -1,5 +1,5 @@
 use super::history_copy::{
-    HistoryCopyError, HistoryMark, HistoryPiece, HistoryReader, HistoryWriter,
+    HistoryCopyError, HistoryMark, HistoryPiece, HistoryReader, HistoryWriter, PAGE_BYTES,
 };
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::sessions::storage::SessionStorage;
@@ -12,7 +12,7 @@ use std::{
 
 const HISTORY: &str = "history";
 const PIECE: usize = 1024 * 1024;
-const LONGEST_UNIT: u32 = 256 * 1024 * 1024;
+const PACKING: &str = "history.part";
 
 /// Why a history could not be packed into a folder or taken from one.
 #[derive(Debug)]
@@ -53,7 +53,7 @@ impl From<io::Error> for HistoryFileError {
 fn write_unit(to: &mut impl Write, unit: &[u8]) -> io::Result<()> {
     let len = u32::try_from(unit.len())
         .ok()
-        .filter(|len| (1..=LONGEST_UNIT).contains(len))
+        .filter(|_| (1..=PAGE_BYTES).contains(&unit.len()))
         .ok_or(io::ErrorKind::InvalidData)?;
     to.write_all(&len.to_be_bytes())?;
     to.write_all(unit)
@@ -72,7 +72,7 @@ fn read_unit(from: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
     if len == 0 {
         return Ok(None);
     }
-    if len > LONGEST_UNIT {
+    if len as usize > PAGE_BYTES {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let mut unit = Vec::new();
@@ -118,11 +118,10 @@ pub async fn pack_history(
     if at.exists() {
         return Ok(());
     }
-    let root = folder.parent().unwrap_or(folder);
     fs::create_dir_all(folder)?;
-    let mut packed = tempfile::NamedTempFile::new_in(root)?;
+    let packing = folder.join(PACKING);
     let mut reader = HistoryReader::open(storage, session).await?;
-    let mut to = BufWriter::new(packed.as_file_mut());
+    let mut to = BufWriter::new(File::create(&packing)?);
     loop {
         let piece = reader.next_piece(PIECE).await?;
         for unit in &piece.units {
@@ -136,7 +135,7 @@ pub async fn pack_history(
     to.into_inner()
         .map_err(|error| error.into_error())?
         .sync_all()?;
-    packed.persist(at).map_err(|error| error.error)?;
+    fs::rename(packing, at)?;
     Ok(())
 }
 

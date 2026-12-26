@@ -37,12 +37,31 @@ impl ConversationService {
         let metadata = self.inner.metadata.as_ref();
         if let Some(record) = load_conversation(metadata, id).await? {
             self.access().admit(&record, caller)?;
+            if let Some(channel) = &arrival.channel {
+                self.follows_its_folder(id, caller, channel).await?;
+            }
             metadata.settle_choice(id, arrival.choice).await?;
         } else {
             self.make_arrived(id, caller, arrival).await?;
         }
         self.inner.live_changes.publish(id);
         Ok(())
+    }
+
+    async fn follows_its_folder(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        channel: &ChannelId,
+    ) -> Result<(), ConversationError> {
+        if self.channel_id_of(id).await?.as_ref() == Some(channel) {
+            return Ok(());
+        }
+        let channel = self.channel_for_creation(caller, Some(channel)).await?;
+        if let Some(store) = self.channel_store() {
+            store.forget(id).await?;
+        }
+        self.place_in_channel(id, channel.as_ref()).await
     }
 
     async fn make_arrived(

@@ -14862,7 +14862,7 @@
           "description": "The move that brought it to this standing, or null when there is no copy."
         },
         "agents": {
-          "type": "array",
+          "type": ["array", "null"],
           "items": {
             "type": "string",
             "minLength": 1,
@@ -14985,6 +14985,28 @@
         }
       },
       "required": ["requestId", "sessionId", "trip"]
+    },
+    "ChatCopiesDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Delete the copy, its history and what was carried here for it (chatCopies.delete). Called when the chat was deleted where it began, also when the copy never arrived whole. Nothing here for the chat is success.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        }
+      },
+      "required": ["requestId", "sessionId"]
     },
     "ChatCopiesPackParams": {
       "type": "object",

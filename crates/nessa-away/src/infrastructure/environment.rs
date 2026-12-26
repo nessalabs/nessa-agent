@@ -1,7 +1,7 @@
 use super::AwayProvider;
 use crate::{
     application::{Ask, Aways, ChatRecords, Place},
-    domain::Placed,
+    domain::{ChatRecord, Placed},
 };
 use nessa_agent_domain::agent_execution::leases::{
     EnvironmentRef, LeaseCleanup, LeaseEndCause, LeaseId, LeaseRefusal, LeaseTerms, LeaseWork,
@@ -29,12 +29,11 @@ impl AwayThreads {
     fn read(
         &self,
         thread: &ConversationId,
-        of_a_chat: bool,
+        whose: impl FnOnce(Option<ChatRecord>) -> bool,
     ) -> Result<Option<Placed>, ConversationError> {
         let id = thread.to_string();
         let read = || {
-            let is_a_chat = self.chats.read(&id)?.is_some();
-            if is_a_chat != of_a_chat {
+            if !whose(self.chats.read(&id)?) {
                 return Ok(None);
             }
             self.aways.placed(&id)
@@ -46,7 +45,7 @@ impl AwayThreads {
     }
 
     fn placed_here(&self, thread: &ConversationId) -> Result<Option<Placed>, ConversationError> {
-        self.read(thread, false)
+        self.read(thread, |chat| chat.is_none())
     }
 }
 
@@ -92,7 +91,9 @@ impl OtherMachines for AwayThreads {
     }
 
     fn own_folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
-        Ok(self.read(chat, true)?.map(|placed| placed.folder))
+        Ok(self
+            .read(chat, |chat| chat.is_some_and(|chat| chat.has_left_before()))?
+            .map(|placed| placed.folder))
     }
 
     fn environment(

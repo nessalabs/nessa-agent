@@ -30,6 +30,7 @@ use nessa_gateway_frame::Routes;
 use nessa_gateway_machines::{
     away_keys::application::AwayKeys, workspaces::application::CloudBoxes,
 };
+use nessa_issues::application::IssueStore;
 use nessa_sdk::session_storage::RecordStorage;
 use nessa_session_view::domain::ConversationId;
 use std::{
@@ -88,12 +89,13 @@ pub(super) struct ServedChats {
     pub(super) service: ConversationService,
     pub(super) saved: Arc<dyn ConversationRepository>,
     pub(super) histories: Arc<RecordStorage>,
+    pub(super) issues: Option<Arc<dyn IssueStore>>,
     pub(super) organization: OrganizationId,
 }
 
 pub(super) struct Moving {
     pub(super) moves: Arc<ChatMoves>,
-    copies: Arc<ChatCopies>,
+    pub(super) copies: Arc<ChatCopies>,
 }
 
 impl Away {
@@ -110,6 +112,7 @@ impl Away {
             service: served.service,
             saved: served.saved,
             organization: served.organization,
+            issues: served.issues,
         });
         let histories = Arc::new(StoredHistories(served.histories));
         let moves = Arc::new(ChatMoves::new(
@@ -134,7 +137,7 @@ impl Away {
             self.chats.clone(),
             self.audit.clone(),
         ));
-        self.moved.bind(&moves, &copies);
+        self.moved.bind(&moves);
         Moving { moves, copies }
     }
 }

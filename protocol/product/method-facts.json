@@ -1149,6 +1149,12 @@
       "errors": ["copy_not_now", "copy_unfit"],
       "answeredWithin": 120
     },
+    "chatCopies.delete": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "copy_not_now"],
+      "answeredWithin": 120
+    },
     "chatPlaces.list": {
       "changes": false,
       "repeat": "safe",

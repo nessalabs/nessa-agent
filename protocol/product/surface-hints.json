@@ -547,6 +547,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "chatCopies.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
   "chatPlaces.list": {
     "readOnly": true,
     "destructive": false
