@@ -1621,13 +1621,11 @@ html
   box-sizing: border-box;
 }
 
-@media (max-width: 640px) {
-  .settings-group-even
-    [data-slot="settings-row-control"]
-    .settings-boat-status
-    .settings-button {
-    width: auto;
-  }
+.settings-group-even
+  [data-slot="settings-row-control"]
+  .settings-boat-status
+  .settings-button {
+  width: auto;
 }
 
 /* Boat connection setup uses the same field and action controls as other accounts. */
