@@ -501,15 +501,15 @@ button.teams-item,
   }
 }
 
-.teams-card[data-unnested] {
+.teams-card[data-flat] {
   border-width: 0.5px 0;
   border-radius: 0;
   background: none;
 }
 
-.teams-card[data-unnested] > .teams-item,
-.teams-card[data-unnested] > .teams-more,
-.teams-card[data-unnested] > .teams-empty {
+.teams-card[data-flat] > .teams-item,
+.teams-card[data-flat] > .teams-more,
+.teams-card[data-flat] > .teams-empty {
   padding-inline: 0;
 }
 

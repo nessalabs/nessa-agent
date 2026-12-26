@@ -1,5 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { DesktopIcon } from "../../ui/icons"
 import { everyTeam, type TeamTree } from "../model/team-tree"
 import { RadioList } from "./radio-list"
 import { TeamMark } from "./team-marks"
@@ -60,9 +61,12 @@ export function MoveIntoDialog({
             checked: chosen === tree.root.groupId,
             onPick: () => onPick(tree.root.groupId),
             content: (
-              <span className="teams-row-text">
-                <span className="teams-row-name">Top level</span>
-              </span>
+              <>
+                <DesktopIcon name="workspace" className="teams-item-icon" />
+                <span className="teams-row-text">
+                  <span className="teams-row-name">Top level</span>
+                </span>
+              </>
             ),
           },
           ...targets.map((target) => ({
