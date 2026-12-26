@@ -175,6 +175,13 @@ impl ConversationService {
             .map_or(0, |tasks| tasks.running_count())
     }
 
+    pub async fn command_target(&self, source: &AgentToolSource) -> Option<BackgroundTarget> {
+        self.live(source.conversation())
+            .await?
+            .background_target
+            .clone()
+    }
+
     #[cfg(any(unix, test, feature = "test-support"))]
     pub fn bind_background_tasks(
         &self,

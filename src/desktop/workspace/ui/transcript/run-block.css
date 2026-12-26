@@ -4,10 +4,9 @@
  */
 .workspace-run-block {
   margin-block: 0.75rem;
-  border: 1px solid var(--desktop-hairline);
   border-radius: 0.75rem;
   overflow: hidden;
-  background: color-mix(in oklab, var(--background) 55%, transparent);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
 .workspace-run-block [data-slot="code-block"],
