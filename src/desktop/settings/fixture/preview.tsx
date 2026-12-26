@@ -855,6 +855,24 @@ const aloneUsage: UsageGateway = {
     days.map((day, at) => ({ day, costMicros: ((at * 7) % 5) * 100_000 })),
 }
 
+const organizationUsage: UsageGateway = {
+  ...aloneUsage,
+  summary: async (_window, grouping) => ({
+    total: { costMicros: 45_000_000, chats: 12, created: 3, closed: 2 },
+    rows: (grouping === "team"
+      ? (["design", "eng", "a-deleted-team"] as const)
+      : (["p_1", "p_2", "someone-who-left"] as const)
+    ).map((id, at) => ({
+      subject: { kind: grouping === "team" ? "team" : "person", id },
+      costMicros: (3 - at) * 7_500_000,
+      chats: 4,
+      created: 1,
+      closed: 0,
+    })),
+    complete: true,
+  }),
+}
+
 const alonePreview = view === "people-alone" || view === "environments-people-alone"
 const showPeoplePreview = view === "people" || view === "people-idp" || alonePreview
 const teamsPreview = alonePreview
@@ -1021,7 +1039,11 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                     >
                                       <TeamsProvider
                                         gateway={teamsPreview}
-                                        {...(alonePreview ? { usage: aloneUsage } : {})}
+                                        {...(alonePreview
+                                          ? { usage: aloneUsage }
+                                          : showPeoplePreview
+                                            ? { usage: organizationUsage }
+                                            : {})}
                                       >
                                         <ActiveWorkspaceProvider
                                           controller={

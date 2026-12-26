@@ -754,9 +754,6 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
             .get(&joining.person)
             .copied()
             .unwrap_or(Standing::Active);
-        let display_name = PersonName::new(joining.binding.subject.as_str())
-            .or_else(|_| PersonName::new("Member"))
-            .expect("static fallback display name is valid");
         draft.people.insert(
             joining.person.clone(),
             PersonRecord::from_split_parts(
@@ -765,7 +762,7 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
                 provider_listing,
                 None,
                 None,
-                display_name,
+                PersonName::unnamed(),
                 standing,
                 None,
                 changed_at,
@@ -1012,15 +1009,13 @@ fn bind(
             .insert(minted.clone());
     }
     let new_person = if draft.identity.membership.has_follower() {
-        let fallback_name = PersonName::new(minted.as_str())
-            .unwrap_or_else(|_| PersonName::new("Member").expect("static fallback name is valid"));
         PersonRecord::from_split_parts(
             minted.clone(),
             BTreeSet::from([binding.clone()]),
             ProviderListing::Awaited,
             None,
             None,
-            fallback_name,
+            PersonName::unnamed(),
             Standing::Active,
             None,
             changed_at,

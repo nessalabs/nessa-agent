@@ -1907,6 +1907,62 @@ async fn spec_entid_005_first_sign_in_binds_and_second_org_same_person() {
 }
 
 #[tokio::test]
+async fn spec_entid_012_a_sign_in_without_a_name_is_never_named_by_its_id() {
+    use super::application::EnterpriseLinkSignIn;
+    use nessa_auth::application::identity_verifier::{
+        EnterpriseSignIn, EnterpriseSignInOutcome, ExternalIdentity, ExternalProfile, ExternalRole,
+    };
+
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    let link = Arc::new(setup.link);
+    assert_eq!(link.refresh().await, super::application::Refreshed::Applied);
+    let sign_in = EnterpriseLinkSignIn::new(link.clone());
+    let nameless = |email: &str| ExternalIdentity {
+        issuer: ISSUER.to_owned(),
+        subject: "user_2xK9".to_owned(),
+        organization: "o1".to_owned(),
+        role: ExternalRole::Member,
+        issued_at: 100,
+        expires_at: 1_000,
+        profile: ExternalProfile {
+            display_name: None,
+            email: Some(email.to_owned()),
+        },
+    };
+    let admitted = |outcome| match outcome {
+        EnterpriseSignInOutcome::Admitted(person) => person,
+        other => panic!("expected Admitted, got {other:?}"),
+    };
+    let first = admitted(
+        sign_in
+            .sign_in(&nameless("dana@acme.example"), "nessa")
+            .await
+            .unwrap(),
+    );
+    assert_eq!(first.display_name, PersonName::unnamed());
+
+    let rename = Change::Rename {
+        person: PersonId::new(first.person_id.as_str()).unwrap(),
+        display_name: PersonName::new("Dana").unwrap(),
+    };
+    committed(
+        setup
+            .authority
+            .apply_current(&enterprise("ent-e"), &founder(), &rename)
+            .await,
+    );
+    assert_eq!(link.refresh().await, super::application::Refreshed::Applied);
+    let again = admitted(
+        sign_in
+            .sign_in(&nameless("dana.new@acme.example"), "nessa")
+            .await
+            .unwrap(),
+    );
+    assert_eq!(again.person_id, first.person_id);
+    assert_eq!(again.display_name.as_str(), "Dana");
+}
+
+#[tokio::test]
 async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted_or_suspended_person(
 ) {
     use super::application::EnterpriseLinkSignIn;

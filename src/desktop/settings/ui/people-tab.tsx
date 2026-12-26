@@ -19,6 +19,7 @@ import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { useLimitEditor, type LimitScope } from "../../usage"
 import type { TeamsGateway } from "../adapters/teams-gateway"
+import { scopeName } from "../model/scope-name"
 import { BelongingContext } from "./belonging-context"
 import { SettingsHeaderAction } from "./settings-controls"
 import { LimitsContext, TeamsContext } from "./teams-context"
@@ -113,12 +114,11 @@ function People({ gateway }: { gateway: TeamsGateway }) {
 
   const limits = useContext(LimitsContext)
   const limitNameOf = useCallback(
-    (scope: LimitScope): string => {
-      if (scope.kind === "organization") return tree?.root.name ?? ""
-      if (scope.kind === "team") return tree?.byId.get(scope.id)?.name ?? scope.id
-      if (people.kind !== "read") return scope.id
-      return people.value.find((each) => each.principalId === scope.id)?.name ?? scope.id
-    },
+    (scope: LimitScope): string =>
+      scopeName(scope, {
+        tree,
+        people: people.kind === "read" ? people.value : undefined,
+      }),
     [tree, people],
   )
   const limitEditor = useLimitEditor({

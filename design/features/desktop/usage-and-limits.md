@@ -37,6 +37,8 @@ window's own chart is
   Required scenarios: chat-line, chat-wire, chat-line-in-transcript
 - **USAGE-008**: A read the tab or the team page's cost limit section depends on that fails for any reason but forbidden shows one line with Try again, which asks again for every read that failed; limits cannot be changed until the limits read answers. Limits that could not be read again after a change are treated as unread, not shown as they were.
   Required scenarios: limits-read-retried, team-limit-read-retried, limits-reread-retried
+- **USAGE-009**: A team or person with no name to show is called in words, never by its ID: "Deleted team" and "Former member" when the lists were read and it is not in them, "Unnamed team" and "Unnamed person" when they could not be read. Rows wait while the names are being read. A row for a team or person that is gone opens nothing and takes no limit.
+  Required scenarios: gone-in-words, unread-is-not-gone, rows-wait-for-names
 
 ## Plan
 

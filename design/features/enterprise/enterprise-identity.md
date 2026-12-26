@@ -45,6 +45,7 @@ as several entries forever.
 - **ENTID-011** [model]: An enterprise of one keeps its record, signing keyring and link state across restarts, follows deployment sign-in settings, and refuses to start when stores are out of step.
   Model rules: enterprise-of-one-restart#PersonStable, enterprise-of-one-restart#ViewsApply, enterprise-of-one-restart#FollowsPinnedEnterprise, enterprise-of-one-restart#ViewNeverGoesBack, enterprise-of-one-restart#SourceFollowsSettings, enterprise-of-one-restart#RefusesOnlyOnLoss
   Required scenarios: restart-keeps-bound-person-id, record-lost-with-link-refused, revision-rollback-refused, keyring-missing-with-link-refused, keyring-rotated-reaches-new-key-and-rollback-refused, link-lost-alone-repins, settings-change-updates-identity
+- **ENTID-012**: A person whose sign-in or provider gives no name is called "Unnamed person", and an organization with no name "Organization", never by an internal ID. A name the enterprise already holds is kept when a later sign-in gives none.
 
 ## Plan
 
@@ -79,3 +80,4 @@ Models: `docs/state/services/enterprise/person-lifecycle.md`,
   exercise durable SQLite enterprise-of-one restart, `SetOwnIdentity`,
   keyring rotation and rollback refusal, missing record/keyring refusal,
   revision rollback refusal, and link-store-lost-alone re-pinning.
+- ENTID-012: `spec_entid_012_*` in `crates/nessa-enterprise/src/link/link_tests.rs`, `any_organization_id_and_name_found_an_enterprise_of_one` in `crates/nessa-enterprise/src/link/tests.rs`

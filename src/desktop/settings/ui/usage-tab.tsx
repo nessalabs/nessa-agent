@@ -20,6 +20,7 @@ import { DesktopIcon } from "../../ui/icons"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
+import { isGone, scopeName, type KnownNames } from "../model/scope-name"
 import { BelongingContext } from "./belonging-context"
 import { LimitsContext, TeamsContext, UsageContext } from "./teams-context"
 import { recoverable } from "./use-limits"
@@ -84,11 +85,7 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
 
   const people = everyone.kind === "read" ? everyone.value : undefined
   const nameOf = useCallback(
-    (scope: LimitScope): string => {
-      if (scope.kind === "organization") return tree?.root.name ?? ""
-      if (scope.kind === "team") return tree?.byId.get(scope.id)?.name ?? scope.id
-      return people?.find((each) => each.principalId === scope.id)?.name ?? scope.id
-    },
+    (scope: LimitScope): string => scopeName(scope, { tree, people }),
     [tree, people],
   )
   const editor = useLimitEditor({
@@ -97,10 +94,13 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
     onChange: limits.change,
   })
 
+  const namesReading =
+    list.kind === "reading" || (rootId !== undefined && everyone.kind === "reading")
   const shown = useMemo((): Shown<UsageViewSummary> => {
     if (summary.kind !== "read") return summary
-    return { kind: "read", value: viewOf(summary.value, nameOf, rootId, people) }
-  }, [summary, nameOf, rootId, people])
+    if (namesReading) return { kind: "reading" }
+    return { kind: "read", value: viewOf(summary.value, { tree, people }) }
+  }, [summary, namesReading, tree, people])
 
   const refused = [limits.read, summary].find(
     (read) => read.kind === "failed" && forbidden(read.error),
@@ -147,12 +147,7 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
   )
 }
 
-function viewOf(
-  summary: UsageSummary,
-  nameOf: (scope: LimitScope) => string,
-  rootId: string | undefined,
-  people: readonly { readonly principalId: string; readonly you?: boolean }[] | undefined,
-): UsageViewSummary {
+function viewOf(summary: UsageSummary, known: KnownNames): UsageViewSummary {
   const rows = byCost(summary.rows).flatMap((row): UsageViewRow[] => {
     const { subject, ...counts } = row
     if (subject.kind === "organization") return []
@@ -160,18 +155,19 @@ function viewOf(
       key: `${subject.kind}:${subject.id}`,
       kind: subject.kind,
       id: subject.id,
-      name: nameOf(subject),
+      name: scopeName(subject, known),
       ...counts,
     }
+    if (isGone(subject, known)) return [base]
     if (subject.kind === "team")
       return [
         {
           ...base,
           opens: true,
-          ...(subject.id === rootId ? {} : { limitScope: subject }),
+          ...(subject.id === known.tree?.root.groupId ? {} : { limitScope: subject }),
         },
       ]
-    const you = people?.some((each) => each.principalId === subject.id && each.you)
+    const you = known.people?.some((each) => each.principalId === subject.id && each.you)
     return [{ ...base, limitScope: subject, ...(you ? { you: true } : {}) }]
   })
   return {

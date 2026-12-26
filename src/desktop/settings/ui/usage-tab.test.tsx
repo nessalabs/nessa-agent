@@ -85,12 +85,12 @@ const store = configureStore({
   reducer: () => ({ workspace: { channels: [], sessions: {}, catalogs: {} } }),
 })
 
-async function show(usage: UsageGateway, Tab = UsageTab) {
+async function show(usage: UsageGateway, Tab = UsageTab, from: TeamsGateway = teams) {
   await act(async () =>
     root.render(
       <Provider store={store}>
         <ClockProvider now={now} elapsed={elapsed}>
-          <TeamsProvider gateway={teams} usage={usage}>
+          <TeamsProvider gateway={from} usage={usage}>
             <Tab />
           </TeamsProvider>
         </ClockProvider>
@@ -293,4 +293,36 @@ it("[USAGE-008|test|limits-reread-retried] limits that cannot be read again afte
   await act(async () => {})
   expect(again()).toBeUndefined()
   expect(cell()?.textContent).toBe("Set limit")
+})
+
+it("[USAGE-009|test|rows-wait-for-names] rows wait for the names, and a team that is gone is named in words", async () => {
+  const id = "b5a84251-d989-49d7-a22a-cab54da343a5"
+  let answer: () => void = () => {}
+  const read = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const slow = {
+    ...teams,
+    people: async (group: string) => {
+      await read
+      return teams.people(group)
+    },
+  } as TeamsGateway
+  const [row] = summaryOf(10).rows
+  if (!row) throw new Error("no row")
+  await show(
+    gateway({
+      summary: async () => ({
+        ...summaryOf(10),
+        rows: [{ ...row, subject: { kind: "team", id } }],
+      }),
+    }),
+    UsageTab,
+    slow,
+  )
+  expect(host.textContent).not.toContain("Deleted team")
+  await act(async () => answer())
+  expect(host.textContent).toContain("Deleted team")
+  expect(host.textContent).not.toContain(id)
+  expect(host.querySelectorAll("[data-usage-row] button")).toHaveLength(0)
 })

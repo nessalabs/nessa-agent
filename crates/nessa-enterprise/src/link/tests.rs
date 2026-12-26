@@ -514,7 +514,7 @@ fn any_organization_id_and_name_found_an_enterprise_of_one() {
     let named = of_one_start(&settings(&odd, Some("  Acme  "), "gw")).unwrap();
     assert_eq!(named.name.as_str(), "Acme");
     let blank = of_one_start(&settings(&odd, Some("   "), "gw")).unwrap();
-    assert_eq!(blank.name.as_str(), "acme corp/eu team");
+    assert_eq!(blank.name.as_str(), "Organization");
     assert_eq!(blank.identity.issuer.as_str(), "nessa-local:gw");
     assert_eq!(blank.identity.membership, MembershipSource::Roster);
 }

@@ -5,12 +5,10 @@ use crate::domain::{
 use nessa_auth::application::org_publication::{OrganizationSnapshot, RegistryPerson};
 use nessa_auth::domain::{
     DirectoryListing, DomainError, GroupId, OrganizationId, OrganizationRule, PersonName,
-    PrincipalId, MAX_PERSON_NAME_CHARS,
+    PrincipalId,
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
-
-pub const UNNAMED_MEMBER: &str = "Member";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MemberBinding {
@@ -40,19 +38,6 @@ pub fn rule_of(policy: OrgPolicy) -> OrganizationRule {
         sharing_out: policy.sharing_out == Sharing::On,
         sharing_in: policy.sharing_in == Sharing::On,
     }
-}
-
-fn name_of(person: &RegistryPerson) -> Result<PersonName, DomainError> {
-    if let Some(name) = &person.name {
-        return Ok(name.clone());
-    }
-    let principal: String = person
-        .principal
-        .as_str()
-        .chars()
-        .take(MAX_PERSON_NAME_CHARS)
-        .collect();
-    PersonName::new(principal.trim().to_owned()).or_else(|_| PersonName::new(UNNAMED_MEMBER))
 }
 
 pub fn member_binding(
@@ -85,7 +70,7 @@ pub fn member_binding(
             client: identity.client.clone(),
             subject: Subject::new(subject)?,
         },
-        name: name_of(person)?,
+        name: person.name.clone().unwrap_or_else(PersonName::unnamed),
     })
 }
 

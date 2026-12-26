@@ -2912,6 +2912,21 @@ export const screens = [
     ],
   },
   {
+    name: "settings-usage-names-gone",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Usage & limits" }).click()
+      await page.getByText("Deleted team").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/usage-tab.tsx",
+      "src/desktop/settings/model/scope-name.ts",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
     name: "settings-usage-alone",
     page: "/settings-preview.html?view=people-alone",
     ready: "[data-people-alone]",
