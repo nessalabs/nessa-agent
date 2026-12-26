@@ -175,6 +175,7 @@ it("shows the catalog model beside the voice control on a new draft", async () =
               reasoning: true,
               imageInput: true,
               effortLevels: [],
+              startLevels: [],
               fastMode: false,
               approvalModes: [
                 {
@@ -252,6 +253,7 @@ it("binds the displayed catalog fallback when the host choice is stale", async (
               reasoning: true,
               imageInput: false,
               effortLevels: [],
+              startLevels: [],
               fastMode: false,
               approvalModes: [
                 { id: "ask", name: "Ask", description: "Ask before changes." },

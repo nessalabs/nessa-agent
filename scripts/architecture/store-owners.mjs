@@ -9,7 +9,7 @@ export const STORE_OWNERS = [
     fact: "the epoch fence's raise and check statements",
     pattern:
       /greatest\(\s*(?:epoch|fence|\{column\})|SELECT\s+epoch\s+FROM\s+[\w."{}]*_fence\b/i,
-    owners: ["crates/nessa-postgres/src/fence.rs", "crates/nessa-sql/src/sqlite.rs"],
+    owners: ["crates/nessa-postgres/src/fence.rs", "crates/nessa-data/src/sql/sqlite.rs"],
   },
   {
     fact: "a Postgres pool",

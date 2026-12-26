@@ -1,7 +1,7 @@
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
 use nessa_auth::domain::{OrganizationId, OwnerRef};
-use nessa_local_database::rusqlite::{params, Connection, OpenFlags};
+use nessa_data::local::rusqlite::{params, Connection, OpenFlags};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -49,7 +49,7 @@ impl LocalShareRows {
     }
 }
 
-fn unavailable(error: nessa_local_database::rusqlite::Error) -> AccessError {
+fn unavailable(error: nessa_data::local::rusqlite::Error) -> AccessError {
     tracing::warn!(%error, "the share rows could not be read");
     AccessError::Unavailable
 }
@@ -68,7 +68,7 @@ impl ShareRows for LocalShareRows {
             *slot = Some(self.connect()?);
         }
         let connection = slot.as_ref().ok_or(AccessError::Unavailable)?;
-        let read = || -> nessa_local_database::rusqlite::Result<Vec<Option<ShareRow>>> {
+        let read = || -> nessa_data::local::rusqlite::Result<Vec<Option<ShareRow>>> {
             let mut statement = connection.prepare_cached(REACHING)?;
             let rows = statement.query_map(
                 params![organization.as_str(), resource.kind.as_str(), resource.id],

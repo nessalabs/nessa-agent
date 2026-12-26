@@ -44,6 +44,8 @@ fn agents_config() -> AgentsConfig {
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        who_does_what: None,
+        effort: None,
         account: None,
         review_deadlines: crate::composition::agent::review_deadlines(),
         selected: None,
@@ -661,6 +663,8 @@ fn composed_provider(
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        who_does_what: None,
+        effort: None,
         account: None,
         review_deadlines: crate::composition::agent::review_deadlines(),
         selected: None,
@@ -711,6 +715,30 @@ fn a_reply_style_is_told_after_the_channel_and_only_when_one_was_started_with() 
     );
     let last = styled.contributions().last().unwrap();
     assert_eq!(last.text(), "\n\nAnswer in one line.");
+}
+
+#[test]
+fn spec_whodoes_005_told_after_the_job() {
+    let prompt = super::build::system_prompt(&AgentsConfig {
+        role_job: Some("You are this channel's coordinator.".into()),
+        who_does_what: Some("Who does what.".into()),
+        reply_style: Some("Answer in one line.".into()),
+        ..agents_config()
+    })
+    .unwrap();
+    let parts: Vec<_> = prompt
+        .contributions()
+        .skip(1)
+        .map(|part| (part.source().name(), part.text()))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("nessa/role", "\n\nYou are this channel's coordinator."),
+            ("nessa/who-does-what", "\n\nWho does what."),
+            ("nessa/reply-style", "\n\nAnswer in one line."),
+        ]
+    );
 }
 
 #[test]

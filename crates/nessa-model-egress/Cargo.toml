@@ -24,7 +24,7 @@ nessa-egress-core = { path = "../nessa-egress-core" }
 nessa-eval-control = { path = "../nessa-eval-control", optional = true }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres" }
-nessa-sql = { path = "../nessa-sql" }
+nessa-data = { path = "../nessa-data" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream"] }
 ring = "=0.17.14"
@@ -38,6 +38,7 @@ x509-parser = "0.18"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-model-egress = { path = ".", features = ["contract-tests"] }
 nessa-sandbox = { path = "../nessa-sandbox" }
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }

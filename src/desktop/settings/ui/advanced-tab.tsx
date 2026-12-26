@@ -2,12 +2,14 @@ import { useContext } from "react"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { OutsideApps } from "../../installed-apps/ui/outside-apps"
 import { useSubagentsPreview } from "../../adapters/window-preferences"
-import { Group, ItemRow, Row, Toggle } from "./settings-controls"
+import { Choice, Group, ItemRow, Row, Toggle } from "./settings-controls"
 import { LaunchSourceRows } from "./launch-source-rows"
 import {
   appFeatures,
+  appPresets,
   changeFeatures,
   featureOn,
+  presetShown,
   useFeatureSettings,
   type AppFeature,
 } from "../../app-mode"
@@ -54,6 +56,20 @@ function ModeSection() {
       </Group>
       {advanced ? (
         <Group title="Features">
+          <ItemRow
+            label="Preset"
+            detail="Turns the features below on or off together."
+            data-feature-preset=""
+            control={
+              <Choice
+                label="Preset"
+                placeholder="Custom"
+                value={presetShown(settings)}
+                options={appPresets}
+                onChange={(id) => changeFeatures({ kind: "preset", id })}
+              />
+            }
+          />
           {appFeatures.map((feature: AppFeature) => (
             <ItemRow
               key={feature.id}

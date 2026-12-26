@@ -1,4 +1,5 @@
 use crate::world::{agent, asks, person, sqlite_log, sqlite_log_in, sqlite_log_with};
+use nessa_data::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 use nessa_docs::application::{
     DocLog, DocLogError, DocMerge, Draws, Fact, HostedLog, LogEntry, LoggedDoc, MarkdownHost,
     MergeProblem, OwedRecord, Receipt, SavedChange,
@@ -8,7 +9,6 @@ use nessa_docs::infrastructure::{OsDraws, SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::MemoryDocLog;
 use nessa_docs_core::edits::Splice;
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
-use nessa_sql::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 use nessa_sync::shared_log::infrastructure::{check_store, StoreSamples};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};

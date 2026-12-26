@@ -446,7 +446,7 @@ mod stress;
 /// head cannot be read: the real socket ends it with the typed storage failure.
 #[tokio::test]
 async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
-    use nessa_local_database::rusqlite::Connection;
+    use nessa_data::local::rusqlite::Connection;
     use nessa_session_view::domain::ConversationPreview;
     let fixture = SubscriptionFixture::new()
         .await

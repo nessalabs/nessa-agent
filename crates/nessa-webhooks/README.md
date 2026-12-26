@@ -6,7 +6,7 @@ HTTPS sender.
 
 ```text
 nessa-server ──▶ nessa-webhooks ──▶ nessa-auth, nessa-conversation-core, nessa-sync
-                               └──▶ nessa-local-database, nessa-local-storage,
+                               └──▶ nessa-data, nessa-local-storage,
                                     nessa-timer, nessa-https-archives (TLS backend)
 ```
 

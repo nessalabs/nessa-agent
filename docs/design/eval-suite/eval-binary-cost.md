@@ -17,7 +17,7 @@ What follows from it:
   a warm nightly run recompiles only the crates that changed since the last
   run on `main`, as the stress build's cache does.
 - The crates whose behavior the `eval` feature changes (`nessa-timer`,
-  `nessa-eval-control`, `nessa-sql`) are small, and their eval tests run on
+  `nessa-eval-control`, `nessa-data`) are small, and their eval tests run on
   every PR in `local-auth` without the binary.
 
 A later measurement goes in a new row with its date and runner.

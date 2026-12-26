@@ -13,7 +13,7 @@ use std::os::windows::fs::FileExt;
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use nessa_local_database::rusqlite::{ffi, Connection, OpenFlags};
+use nessa_data::local::rusqlite::{ffi, Connection, OpenFlags};
 
 static NEXT_VFS: AtomicU64 = AtomicU64::new(1);
 

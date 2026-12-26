@@ -1,6 +1,6 @@
 -- Channels (`ChannelStore`), and which conversation is in which. A channel
--- is owned by a person or a group in one organization. A file at an older
--- version is not upgraded: the gateway starts its conversations again.
+-- is owned by a person or a group in one organization. A file older than
+-- the upgrade steps reach makes the gateway start its conversations again.
 CREATE TABLE channels (
     channel TEXT PRIMARY KEY NOT NULL,
     organization_id TEXT NOT NULL,
@@ -54,6 +54,14 @@ CREATE TABLE reply_styles (
     text TEXT CHECK ((style = 'custom') = (text IS NOT NULL) AND length(text) > 0 AND length(CAST(text AS BLOB)) <= 4096),
     PRIMARY KEY (organization_id, owner_id, channel, role)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE channel_step_agents (
+    channel TEXT NOT NULL,
+    step TEXT NOT NULL CHECK (step IN ('planning', 'plan_review', 'work', 'work_review', 'docs')),
+    agent TEXT NOT NULL CHECK (length(agent) > 0),
+    model TEXT NOT NULL CHECK (length(model) > 0),
+    effort TEXT CHECK (effort IS NULL OR length(effort) > 0),
+    PRIMARY KEY (channel, step)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE conversation_reply_styles (
     conversation TEXT PRIMARY KEY NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('coordinator', 'thread')),
@@ -61,7 +69,9 @@ CREATE TABLE conversation_reply_styles (
     text TEXT CHECK ((style = 'custom') = (text IS NOT NULL) AND length(text) > 0 AND length(CAST(text AS BLOB)) <= 4096),
     -- The job its role was told when it was created (a coordinator's), kept
     -- as told: a conversation from before jobs has none and is told none.
-    job TEXT CHECK (job IS NULL OR (length(job) > 0 AND length(CAST(job AS BLOB)) <= 8192))
+    job TEXT CHECK (job IS NULL OR (length(job) > 0 AND length(CAST(job AS BLOB)) <= 8192)),
+    steps TEXT CHECK (steps IS NULL OR (length(steps) > 0 AND length(CAST(steps AS BLOB)) <= 8192)),
+    effort TEXT CHECK (effort IS NULL OR length(effort) > 0)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE change_guides (
     root TEXT PRIMARY KEY NOT NULL,
@@ -97,4 +107,4 @@ CREATE TABLE channel_transfers (
     at_ms INTEGER NOT NULL CHECK (at_ms >= 0)
 ) STRICT;
 CREATE INDEX channel_transfers_by_channel ON channel_transfers (channel);
-PRAGMA user_version = 14;
+PRAGMA user_version = 15;

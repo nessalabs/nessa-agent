@@ -1,7 +1,7 @@
 use super::store::{failed, owner_from, unreadable, LocalIssueStore};
 use crate::application::{BriefRow, BriefState, IssueFuture, LeadBriefs, StoreError};
 use crate::domain::{AssignmentId, Description, IssueId, IssueNumber, ThreadId, Title};
-use nessa_local_database::rusqlite::{params, OptionalExtension};
+use nessa_data::local::rusqlite::{params, OptionalExtension};
 
 type Raw = (
     i64,

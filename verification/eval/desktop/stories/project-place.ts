@@ -124,7 +124,6 @@ export default story(
         "channel settings sheet to open",
       )
 
-      await sheet.locator('[data-channel-settings-tab="where"]').click()
       await waitFor(
         () => sheet.locator('[data-channel-place="here"]').count(),
         (count) => count === 1,

@@ -30,6 +30,7 @@ const model = (modelId: string, displayName: string, tokens: number) => ({
   reasoning: true,
   imageInput: true,
   effortLevels: [],
+  startLevels: [],
   fastMode: false,
   approvalModes: [],
 })

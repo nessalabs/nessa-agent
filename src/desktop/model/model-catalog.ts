@@ -4,7 +4,10 @@ import type { ComposerModel } from "./composer-options"
 export interface CatalogModel {
   readonly modelId: string
   readonly displayName: string
-  readonly reasoning: { readonly effortLevels: readonly string[] } | null
+  readonly reasoning: {
+    readonly effortLevels: readonly string[]
+    readonly startLevels: readonly string[]
+  } | null
   readonly fastMode: boolean
   readonly maxContextWindowTokens: number
 }

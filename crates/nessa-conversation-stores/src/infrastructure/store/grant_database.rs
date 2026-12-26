@@ -2,7 +2,7 @@
 //! The existing SQL adapter attaches it as `grants`; explicit qualifiers keep
 //! old metadata grant tables outside the read and write paths. An attached
 //! transaction retains atomic grant evidence and catalogue publication.
-use nessa_local_database::{rusqlite::Connection, OpenError, Schema, Upgrade};
+use nessa_data::local::{rusqlite::Connection, OpenError, Schema, Upgrade};
 use std::path::{Path, PathBuf};
 
 /// Production grants are identity/access data, independent of conversation
@@ -33,18 +33,18 @@ fn schema() -> Result<Schema, OpenError> {
 }
 
 pub(super) fn open(path: &Path) -> Result<Connection, OpenError> {
-    nessa_local_database::open(path, &schema()?)
+    nessa_data::local::open(path, &schema()?)
 }
 
 pub(super) fn attach(
     connection: &Connection,
     path: &Path,
-) -> nessa_local_database::rusqlite::Result<()> {
+) -> nessa_data::local::rusqlite::Result<()> {
     connection.execute(
         "ATTACH DATABASE ?1 AS grants",
         [path
             .to_str()
-            .ok_or(nessa_local_database::rusqlite::Error::InvalidPath(
+            .ok_or(nessa_data::local::rusqlite::Error::InvalidPath(
                 path.to_owned(),
             ))?],
     )?;

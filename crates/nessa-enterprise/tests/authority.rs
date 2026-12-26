@@ -2,6 +2,7 @@ mod common;
 
 use common::*;
 use nessa_auth::domain::{OrganizationId, PersonName};
+use nessa_data::{PostgresTarget, SqlStore};
 use nessa_enterprise::application::{
     Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore, StoreAnswer,
     StoreFacts, StoreRead, ViewAnswer,
@@ -15,7 +16,6 @@ use nessa_enterprise::domain::{
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
 use nessa_enterprise::infrastructure::sql::{SqlEnterpriseStore, SCHEMA};
-use nessa_sql::{PostgresTarget, SqlStore};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -1233,10 +1233,10 @@ impl HeldRow {
         let sql = world.place.sql(1);
         let holder = std::thread::spawn(move || {
             sql.read(|tx| {
-                tx.query(statement, nessa_sql::params![]).map(|_| ())?;
+                tx.query(statement, nessa_data::params![]).map(|_| ())?;
                 taken.send(()).unwrap();
                 hold.recv().unwrap();
-                Ok::<_, nessa_sql::SqlError>(())
+                Ok::<_, nessa_data::SqlError>(())
             })
             .unwrap();
         });

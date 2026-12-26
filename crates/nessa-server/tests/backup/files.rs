@@ -564,7 +564,7 @@ async fn a_session_database_without_secret_material_is_copied() {
     let sessions = root.join("conversations/sessions");
     fs::create_dir_all(&sessions).unwrap();
     let database =
-        nessa_local_database::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
     database
         .execute_batch("CREATE TABLE note(body TEXT); INSERT INTO note VALUES ('hello-note');")
         .unwrap();
@@ -652,7 +652,7 @@ async fn a_created_channel_is_placed_exported_and_reopened() {
     );
     assert_eq!(reopened.channel_of(&original).await.unwrap(), None);
     assert_eq!(reopened.channel_of(&unplaced).await.unwrap(), None);
-    let journal = nessa_local_database::rusqlite::Connection::open(&copy).unwrap();
+    let journal = nessa_data::local::rusqlite::Connection::open(&copy).unwrap();
     let (stored_generation, stored_coordinator): (i64, String) = journal
         .query_row(
             "SELECT generation, coordinator FROM channel_coordinator_replacements \
@@ -810,7 +810,7 @@ async fn a_session_database_holding_a_private_key_is_not_copied() {
     fs::create_dir_all(&sessions).unwrap();
     let secret = b"-----BEGIN OPENSSH PRIVATE KEY-----";
     let database =
-        nessa_local_database::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
     database
         .execute("CREATE TABLE payload(body BLOB)", [])
         .unwrap();
@@ -847,7 +847,7 @@ async fn a_session_database_holding_an_rsa_ec_or_encrypted_private_key_is_not_co
     let sessions = root.join("conversations/sessions");
     fs::create_dir_all(&sessions).unwrap();
     let database =
-        nessa_local_database::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
     database
         .execute("CREATE TABLE payload(body BLOB)", [])
         .unwrap();
@@ -1028,7 +1028,7 @@ fn write_registry(root: &Path, id: &str) {
 fn write_receiver(access: &Path, receiver_id: &str, credential_id: &str) {
     let path = access.join("receiver-access.sqlite3");
     let _ = fs::remove_file(&path);
-    let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     database
         .execute_batch(
             "CREATE TABLE receiver_transitions(sequence INTEGER);
@@ -1211,7 +1211,7 @@ async fn an_undashed_private_key_phrase_is_copied() {
     fs::create_dir_all(&sessions).unwrap();
     let phrase = b"BEGIN RSA PRIVATE KEY";
     let database =
-        nessa_local_database::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
     database
         .execute("CREATE TABLE payload(body BLOB)", [])
         .unwrap();
@@ -1254,7 +1254,7 @@ async fn a_session_database_quoting_token_is_still_copied() {
     let sessions = root.join("conversations/sessions");
     fs::create_dir_all(&sessions).unwrap();
     let database =
-        nessa_local_database::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
     database
         .execute_batch(
             "CREATE TABLE note(body TEXT);
@@ -1279,7 +1279,7 @@ async fn a_public_key_header_in_a_session_database_is_copied() {
     fs::create_dir_all(&sessions).unwrap();
     let header = b"-----BEGIN PUBLIC KEY-----\n-----BEGIN CERTIFICATE-----";
     let database =
-        nessa_local_database::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
     database
         .execute("CREATE TABLE payload(body BLOB)", [])
         .unwrap();
@@ -1319,7 +1319,7 @@ async fn an_oversized_session_is_deferred_and_the_cut_continues() {
         .unwrap()
         + 4096;
     let database =
-        nessa_local_database::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -1377,7 +1377,7 @@ async fn an_oversized_session_is_deferred_and_the_cut_continues() {
         .execute(
             "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
              VALUES (2, ?1, 'bulk-event', 'nessa.record', 1, zeroblob(?2))",
-            nessa_local_database::rusqlite::params![offset.as_slice(), bulk_len as i64],
+            nessa_data::local::rusqlite::params![offset.as_slice(), bulk_len as i64],
         )
         .unwrap();
     drop(database);
@@ -1531,7 +1531,7 @@ async fn a_deleted_secret_is_absent_from_the_session_backup() {
     let path = sessions.join("records.sqlite3");
     let needle = b"DELETED-SECRET-MARKER-9f3c1a7e";
     let marker = needle.repeat(400);
-    let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     database
         .execute_batch("PRAGMA secure_delete = OFF;")
         .unwrap();
@@ -1567,7 +1567,7 @@ async fn a_deleted_secret_is_absent_from_the_session_backup() {
     assert!(holds(&canonical, b"kept-note"));
     let copy = tempfile::NamedTempFile::new().unwrap();
     fs::write(copy.path(), &canonical).unwrap();
-    let opened = nessa_local_database::rusqlite::Connection::open(copy.path()).unwrap();
+    let opened = nessa_data::local::rusqlite::Connection::open(copy.path()).unwrap();
     let kept: Vec<u8> = opened
         .query_row("SELECT body FROM note", [], |row| row.get(0))
         .unwrap();
@@ -1680,7 +1680,7 @@ async fn an_export_names_deferred_conversations_the_serving_file_does_not_hold()
     let sessions = root.join("conversations/sessions");
     fs::create_dir_all(&sessions).unwrap();
     let database =
-        nessa_local_database::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
+        nessa_data::local::rusqlite::Connection::open(sessions.join("records.sqlite3")).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -1694,7 +1694,7 @@ async fn an_export_names_deferred_conversations_the_serving_file_does_not_hold()
     drop(database);
     let catalogue = root.join("conversations/metadata.sqlite3");
     fs::create_dir_all(catalogue.parent().unwrap()).unwrap();
-    let catalogue = nessa_local_database::rusqlite::Connection::open(&catalogue).unwrap();
+    let catalogue = nessa_data::local::rusqlite::Connection::open(&catalogue).unwrap();
     catalogue
         .execute_batch(
             "CREATE TABLE deletions(conversation_id TEXT);
@@ -2139,7 +2139,7 @@ impl ExportClock for Clock {
 fn a_sqlite_snapshot_excludes_a_later_write() {
     use std::time::Duration;
 
-    use nessa_local_database::rusqlite::Connection;
+    use nessa_data::local::rusqlite::Connection;
 
     use nessa_backup::infrastructure::snapshot::SqliteSnapshot;
 

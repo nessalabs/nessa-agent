@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::stores::secrets::{ReadSandboxSecrets, StoredModelKeys, StoredTurnTokenCheck};
+use nessa_data::SqlStore;
 use nessa_deployment::application::Scheduler;
 use nessa_deployment::DeploymentId;
 use nessa_deployment::Epoch;
@@ -41,7 +42,6 @@ use nessa_model_egress::infrastructure::{http, Ledger, SCHEMA};
 use nessa_model_egress::LOCAL_DEPLOYMENT;
 use nessa_sandbox::application::SandboxSecrets;
 use nessa_sandbox::infrastructure::issue_egress_server;
-use nessa_sql::SqlStore;
 use tokio::net::TcpListener;
 
 use crate::core::RunError;

@@ -912,13 +912,16 @@ current user and are not group/other writable; the private leaf remains owned by
 the current user at mode `0700`. Creation, parent synchronization, traversal, and
 later binding checks all use directory handles without following links.
 
-`crates/nessa-local-database` opens one private SQLite file for one context and
-nothing else: a private directory and file through `nessa-local-storage`,
-foreign keys, a rollback journal synced in full, `secure_delete`, and the
-context's schema at the one version its definition states, refusing any other.
-It has no tables of its own and no migrations; each context owns its schema, and
-a schema change ships its own move. See the
-[local-database crate](../crates/nessa-local-database/README.md) and
+`crates/nessa-data` is where every context keeps its tables. `src/local/` opens
+one private SQLite file: a private directory and file through
+`nessa-local-storage`, foreign keys, a rollback journal synced in full,
+`secure_delete`, optional encryption, and the context's schema at the version its
+definition states. `src/sql/` is `SqlStore`, one fenced store written once for
+SQLite or, with the `postgres` feature, Postgres. Both bring an older store
+forward by the steps its schema carries and refuse any other version. The
+crate owns no context's tables; each context owns its schema and its steps. See the
+[data crate](../crates/nessa-data/README.md),
+[its rules](../design/features/gateway/data-crate.md) and
 [ADR 196](adr/done/196-conversation-metadata-database.md).
 
 `crates/nessa-protocol` is the contract between the gateway and its clients:
@@ -1528,8 +1531,10 @@ raise the list bound, and it does not open a provider. `LocalConversationStore`
 (`infrastructure/store.rs`) answers it, and is the repository and the
 `ConversationSummaries` store too: ownership records, tombstones and summaries are
 tables of one private SQLite file, `conversations/metadata.sqlite3`, defined
-once in `infrastructure/schema.sql` and opened by `crates/nessa-local-database`
+once in `infrastructure/schema.sql` and opened by `crates/nessa-data`
 ([ADR 196](adr/done/196-conversation-metadata-database.md)).
+Its `export_facts` reads that file with the access-grants file attached: live
+grants, and grants whose latest journal row is a revoke.
 A waiting decision in `owner_decisions` links an attempted answer to its
 execution and caller. `application/service/tools/agent_tools.rs` reconciles that
 link with committed SDK history under the summary lock. The command
@@ -2076,12 +2081,14 @@ lifecycle ownership, and semantic DTO relationships still require compilation
 and review.
 
 `scripts/check-runtime-dependencies.mjs` separately follows Cargo's resolved
-package IDs from the server, SDK, auth, local-storage, local-database, images, and MCP packages.
+package IDs from the server, SDK, auth, local-storage, data, images, and MCP packages.
 It rejects reachable Tauri desktop-framework packages under the default and
 all-feature workspace configurations, including renamed and transitive edges,
 while allowing the unrelated desktop application graph. Cargo metadata includes
-dependencies for every target; features are conservatively unified within each
-queried workspace configuration. The check and its Cargo fixture run once in the
+dependencies for every target, with the features of every member joined. Each
+package is therefore held to what `cargo tree` says it builds on its own, so a
+feature only the server turns on, or another crate's test dependency, is not
+counted against a client. The check and its Cargo fixture run once in the
 platform-independent `gateway-contract` job with bare Node and Cargo.
 `scripts/architecture/database-free-crates.mjs`, run by the same check, asks
 Cargo about nessa-session-records alone and refuses a database, one of our I/O
@@ -2338,7 +2345,7 @@ given and the record of every change. `application/store.rs` is `ArtifactStore`,
 the order of steps between two ports it owns: `ArtifactRecords`, one database
 transaction per change, and `ArtifactBytes`, one file per version under a name
 used once. `infrastructure/sql/` is the records on SQLite and Postgres through
-`nessa-sql`, `infrastructure/files.rs` the bytes in a private directory. Behind
+`nessa-data`, `infrastructure/files.rs` the bytes in a private directory. Behind
 the `test-support` feature, `infrastructure/memory/` stands in for both and
 `infrastructure/faults.rs` makes either port slow, offline, deposed, malformed,
 absent or unsure of its outcome. `domain/comments.rs` is what a comment may be
@@ -3266,7 +3273,7 @@ vocabulary: domain identities/order, application catch-up and ports, and
 infrastructure adapters for the existing `GithubConnections` token owner,
 HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
-success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
+success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa_data::local::open_encrypted` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
 `nessa-gateway-work/src/github/standing.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition
@@ -3483,7 +3490,9 @@ migrations preserve Local defaults and add the main replacement journal.
 
 The desktop composes a narrow Boat settings gateway into `BoatRow`; the shared
 `boat-runtime-control` edits the global default there and per-channel overrides
-from `workspace/ui/channel-settings`. Channel draft
+from `workspace/ui/channel-settings`, the project settings window: one file per
+page, with Where it runs inside General. Its Model and Who does what rows use
+the chat's own `ui/catalogue-model-picker.tsx`. Channel draft
 placement is a projection sent to the gateway, and navigation uses the gateway's
 current main conversation ID. See [ADR 1160](adr/todo/1160-boat-workspaces.md) and
 [lifetime settings](adr/todo/1168-boat-vm-lifetime.md).

@@ -16,7 +16,7 @@ test-support = ["dep:rcgen", "dep:time"]
 nessa-routing-core = { path = "../nessa-routing-core" }
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-auth = { path = "../nessa-auth" }
-nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-data = { path = "../nessa-data", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-sync = { workspace = true }

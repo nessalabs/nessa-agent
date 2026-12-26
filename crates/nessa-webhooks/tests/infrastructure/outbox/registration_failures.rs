@@ -474,7 +474,7 @@ async fn transient_intent_scan_interruption_is_unavailable_and_unchanged_state_r
     for stop in 1..=150 {
         let mut counter = Counter { steps: 0, stop };
         unsafe {
-            nessa_local_database::rusqlite::ffi::sqlite3_progress_handler(
+            nessa_data::local::rusqlite::ffi::sqlite3_progress_handler(
                 connection.handle(),
                 1,
                 Some(interrupt),
@@ -483,7 +483,7 @@ async fn transient_intent_scan_interruption_is_unavailable_and_unchanged_state_r
         }
         let result = intents::validate(&connection);
         unsafe {
-            nessa_local_database::rusqlite::ffi::sqlite3_progress_handler(
+            nessa_data::local::rusqlite::ffi::sqlite3_progress_handler(
                 connection.handle(),
                 0,
                 None,

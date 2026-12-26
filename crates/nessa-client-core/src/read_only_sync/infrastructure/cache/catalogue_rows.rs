@@ -1,8 +1,8 @@
 //! Bounded physical catalogue reads; core owns semantic progress and revision rules.
 use super::rows;
 use crate::read_only_sync::application::CacheError;
-use nessa_local_database::rusqlite::types::ValueRef;
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension};
+use nessa_data::local::rusqlite::types::ValueRef;
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension};
 use nessa_session_view::catalogue_metadata::CatalogueMetadata;
 use nessa_session_view::catalogue_payload;
 use nessa_session_view::domain::ConversationId;

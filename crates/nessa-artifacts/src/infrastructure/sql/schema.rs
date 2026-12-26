@@ -1,4 +1,4 @@
-use nessa_sql::SqlSchema;
+use nessa_data::SqlSchema;
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "artifacts",
@@ -371,4 +371,5 @@ CREATE TABLE audit(
     after_text text);
 CREATE INDEX audit_by_artifact ON audit(artifact, position);
 CREATE INDEX audit_by_chat ON audit(conversation, position);",
+    steps: &[],
 };

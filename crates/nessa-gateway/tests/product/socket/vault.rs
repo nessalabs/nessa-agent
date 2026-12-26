@@ -510,8 +510,8 @@ async fn an_in_flight_old_unlock_cannot_disable_live_events_of_the_new_one() {
 
     struct Key;
     impl InboxKeySource for Key {
-        fn load(&self) -> Result<Arc<nessa_local_database::DatabaseKey>, RelayFailure> {
-            Ok(Arc::new(nessa_local_database::DatabaseKey::new([11; 32])))
+        fn load(&self) -> Result<Arc<nessa_data::local::DatabaseKey>, RelayFailure> {
+            Ok(Arc::new(nessa_data::local::DatabaseKey::new([11; 32])))
         }
     }
     struct Connected;

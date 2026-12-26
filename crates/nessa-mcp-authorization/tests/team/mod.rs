@@ -931,7 +931,7 @@ const ROW_KEY: [u8; 32] = [7; 32];
 
 fn sqlite_store(path: &std::path::Path, epoch: u64, key: &[u8]) -> SqlConnectorCredentials {
     SqlConnectorCredentials::new(
-        nessa_sql::SqlStore::sqlite(path, SCHEMA, nessa_sql::Epoch::new(epoch).unwrap()).unwrap(),
+        nessa_data::SqlStore::sqlite(path, SCHEMA, nessa_data::Epoch::new(epoch).unwrap()).unwrap(),
         Arc::new(KeySeal::new(key).unwrap()),
     )
 }

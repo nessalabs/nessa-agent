@@ -10,13 +10,14 @@ description = "The cloud machine keys that were given up for good, kept in one f
 adapter = true
 
 [target.'cfg(unix)'.dependencies]
-nessa-sql = { path = "../nessa-sql" }
+nessa-data = { path = "../nessa-data" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 async-trait = "0.1"
 tracing = "0.1"
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "c87847b4110b38c59eae314a10969868dae8dcf5", default-features = false }
 
 [target.'cfg(unix)'.dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres" }
 tempfile = "3"

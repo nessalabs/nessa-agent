@@ -3,7 +3,7 @@ use super::*;
 use crate::infrastructure::outbox::journal::{
     TRIM_PROTECTED_TERMINALS, TRIM_REGISTRATION_AUDIT, TRIM_TERMINALS,
 };
-use nessa_local_database::rusqlite::StatementStatus;
+use nessa_data::local::rusqlite::StatementStatus;
 
 // These are deliberately SQL metadata fixtures, not an authenticated replay or
 // audit-publication fixture. Real full-boundary tests exercise those owners.

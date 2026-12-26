@@ -17,7 +17,7 @@ use nessa_artifacts_core::{
     NameFacts, PlaceFacts,
 };
 use nessa_auth::domain::Owner;
-use nessa_sql::{params, Row, Tx};
+use nessa_data::{params, Row, Tx};
 use std::collections::HashMap;
 
 const FOLDER: &str = "id, organization, owner_kind, owner, name, inside, project, change, seq";

@@ -607,6 +607,7 @@ async fn spec_prul_002_group_member_edits_retires_and_posts_chat() {
                 environment: None,
                 channel: Some(channel_id.clone()),
                 fork: false,
+                effort: None,
             },
         )
         .await
@@ -2700,6 +2701,7 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
                 environment: None,
                 channel: None,
                 fork: false,
+                effort: None,
             },
         )
         .await
@@ -3734,7 +3736,7 @@ async fn spec_sessarea_026_a_question_refused_after_it_was_saved_may_have_been_a
         )
     };
     let store = h._dir.path().join("conversations/metadata.sqlite3");
-    let store = nessa_local_database::rusqlite::Connection::open(store).unwrap();
+    let store = nessa_data::local::rusqlite::Connection::open(store).unwrap();
     store
         .execute_batch(&format!(
             "CREATE TRIGGER deleted_meanwhile AFTER INSERT ON project_rule_questions BEGIN

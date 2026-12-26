@@ -369,7 +369,8 @@ describe("terminal open failure feedback", () => {
       })
       const sheet = document.querySelector<HTMLElement>("[data-channel-settings]")
       expect(sheet).not.toBeNull()
-      expect(sheet?.getAttribute("data-channel-settings-page")).toBe("where")
+      expect(sheet?.getAttribute("data-channel-settings-page")).toBe("general")
+      expect(sheet?.querySelector("[data-channel-where]")).not.toBeNull()
       expect(mounted.toasts.state().toasts).toEqual([])
       await act(async () => {
         sheet?.dispatchEvent(

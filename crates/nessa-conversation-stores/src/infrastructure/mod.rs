@@ -1,19 +1,5 @@
 //! Private local metadata and audit adapters implement application-owned ports.
 //!
-//! `LocalConversationStore` keeps ownership records, tombstones and summaries
-//! with approval-mode requests in one private SQLite database (`schema.sql`, opened by
-//! `nessa-local-database`), and is the repository, the summaries and the
-//! listing and the reader-scoped catalogue at once. Paired lists acquire
-//! their bounded rows and scoped head in one transaction (L9 in
-//! `docs/design/record-subscriptions.md`). An admission snapshot reads the
-//! row, tombstone, catalogue incarnation and `change_revision` in one
-//! transaction, so another connection's tombstone cannot pair a live row
-//! with the new revision. `export_facts` reads that
-//! database with the attached versioned grant file for the export cut: live
-//! grants, and grants whose latest journal row is a revoke. Grant rows and
-//! their audit live in the independent access-grants namespace; attribution and
-//! its audit share that file without changing grant subjects or capabilities.
-//!
 //! `LocalThreadReports` keeps the thread reports waiting for a turn to finish
 //! (`ThreadReportStore`) in their own private SQLite dataset,
 //! `conversations/thread-reports.sqlite3`, so a gateway restart keeps them.

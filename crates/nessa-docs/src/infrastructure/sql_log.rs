@@ -5,9 +5,9 @@ use crate::domain::{
     Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, ThreadId, WriterId,
 };
 use async_trait::async_trait;
+use nessa_data::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
 use nessa_docs_core::admission::{number_from, FIRST_PERSON_NUMBER};
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
-use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
 use nessa_sync::shared_log::domain::FIRST_OUTSIDE_WRITER;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -101,6 +101,7 @@ CREATE TABLE receipts(
     version bigint,
     PRIMARY KEY(doc, person, request));
 CREATE INDEX receipts_by_seq ON receipts(doc, seq);",
+    steps: &[],
 };
 
 #[derive(Clone)]

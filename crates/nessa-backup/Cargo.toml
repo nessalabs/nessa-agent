@@ -13,7 +13,7 @@ test-support = []
 
 [dependencies]
 nessa-auth = { path = "../nessa-auth" }
-nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-data = { path = "../nessa-data", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 async-trait = "0.1"

@@ -9,7 +9,7 @@ use crate::outbox::domain::{
     PhoneIntent, PhoneOutcome, PhoneRecord, UnknownCause,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior},
     OpenError, Schema, Upgrade,
 };
@@ -34,7 +34,7 @@ impl SqliteIntents {
         let schema = Schema::new(include_str!("schema.sql"))
             .and_then(|schema| schema.with_upgrades(&UPGRADES))
             .map_err(open_error)?;
-        let connection = nessa_local_database::open(path, &schema).map_err(open_error)?;
+        let connection = nessa_data::local::open(path, &schema).map_err(open_error)?;
         connection.busy_timeout(LEASE_WAIT).map_err(unavailable)?;
         Ok(Self {
             connection,
@@ -565,7 +565,7 @@ fn predecessor_ids(connection: &Connection, id: &str) -> Result<Vec<String>, Sto
 
 fn record_row(
     row: &Row<'_>,
-) -> Result<Result<PhoneRecord, StoreError>, nessa_local_database::rusqlite::Error> {
+) -> Result<Result<PhoneRecord, StoreError>, nessa_data::local::rusqlite::Error> {
     let canonical: Vec<u8> = row.get(0)?;
     let departed: i64 = row.get(1)?;
     let outcome: String = row.get(2)?;
@@ -633,7 +633,7 @@ fn assemble(stored: StoredIntent<'_>) -> Result<PhoneRecord, StoreError> {
 
 fn event_row(
     row: &Row<'_>,
-) -> Result<Result<(i64, IntentEvent), StoreError>, nessa_local_database::rusqlite::Error> {
+) -> Result<Result<(i64, IntentEvent), StoreError>, nessa_data::local::rusqlite::Error> {
     let ordinal: i64 = row.get(0)?;
     let cause: String = row.get(1)?;
     let outcome: String = row.get(2)?;
@@ -794,20 +794,18 @@ fn departed_bit(departed: bool) -> i64 {
     }
 }
 
-fn write_error(error: nessa_local_database::rusqlite::Error) -> StoreError {
+fn write_error(error: nessa_data::local::rusqlite::Error) -> StoreError {
     match error.sqlite_error_code() {
-        Some(nessa_local_database::rusqlite::ErrorCode::ConstraintViolation) => {
-            StoreError::Conflict
-        }
+        Some(nessa_data::local::rusqlite::ErrorCode::ConstraintViolation) => StoreError::Conflict,
         _ => unavailable(error),
     }
 }
 
-fn unavailable(error: nessa_local_database::rusqlite::Error) -> StoreError {
+fn unavailable(error: nessa_data::local::rusqlite::Error) -> StoreError {
     match error.sqlite_error_code() {
         Some(
-            nessa_local_database::rusqlite::ErrorCode::DatabaseCorrupt
-            | nessa_local_database::rusqlite::ErrorCode::NotADatabase,
+            nessa_data::local::rusqlite::ErrorCode::DatabaseCorrupt
+            | nessa_data::local::rusqlite::ErrorCode::NotADatabase,
         ) => StoreError::Corrupt,
         _ => StoreError::Unavailable,
     }

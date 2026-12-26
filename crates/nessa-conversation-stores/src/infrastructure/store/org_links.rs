@@ -9,7 +9,7 @@ use nessa_auth::application::{
 use nessa_auth::domain::{
     org_statement::ORG_SUBJECT_PREFIX, pairing::DeviceKey, OrganizationId, OwnerRef, PrincipalId,
 };
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 pub(super) fn linked_org(connection: &Connection) -> Result<Option<OrgLink>, ConversationError> {
     Ok(held_org_link(connection)?.map(|held| held.link))

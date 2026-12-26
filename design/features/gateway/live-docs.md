@@ -119,7 +119,7 @@ changes since the last saved copy.
   [the sync engine](https://github.com/nessalabs/sync-engine/blob/main/docs/design/publishing-and-shared-logs.md).
   `application/host.rs` puts `DocLog`, `DocAccess` and `DocMerge` under it, and the session
   here keeps only what the engine doesn't know: versions and agent edits.
-- [x] `adapters` The SQL log on `nessa-sql`, and `DocMerge` on the engine's Yrs merge.
+- [x] `adapters` The SQL log on `nessa-data`, and `DocMerge` on the engine's Yrs merge.
 - [x] `methods` The `docs.*` handlers, one desk for each connection.
 - [x] `composed` Versions in the real artifact store, access from its owner by
   the access policy, and the gateway opens it all beside the store.

@@ -9,7 +9,7 @@ use crate::webhooks::application::{ReadWebhookRecords, ShareWebhookConversation}
 use nessa_auth::application::credential_admin::CredentialAdmin;
 use nessa_auth::application::ports::AccessAdmission;
 use nessa_conversation_stores::infrastructure::{GrantWritePause, NessaRecordReadSource};
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use nessa_sync::replication::domain::Id;
 use nessa_webhooks::application::{OutboxError, Registration, RegistrationLookup};
 use std::sync::atomic::AtomicUsize;

@@ -531,7 +531,7 @@ async fn spec_workflow_013_a_run_is_going_and_nothing_left() {
     assert_eq!(delete().await, Err(ChangeProblem::NotFound));
     let look = desk.workflows.look(me(), &run).await;
     assert_eq!(look, Err(RunProblem::NotFound));
-    let raw = nessa_local_database::rusqlite::Connection::open(file(folder.path())).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(file(folder.path())).unwrap();
     for table in ["workflows", "runs", "answers", "engine_runs"] {
         let count = format!("SELECT count(*) FROM {table}");
         let left: u32 = raw.query_row(&count, [], |row| row.get(0)).unwrap();
@@ -581,7 +581,7 @@ async fn spec_workflow_012_no_record_no_change() {
     let desk = desk(folder.path(), TestAgents::new(Sessions::default()));
     let run = desk.started(&whole()).await;
     desk.until(&run, is_asking("sure")).await;
-    let raw = nessa_local_database::rusqlite::Connection::open(file(folder.path())).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(file(folder.path())).unwrap();
     let refuse =
         "CREATE TRIGGER full BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'full'); END";
     raw.execute_batch(refuse).unwrap();

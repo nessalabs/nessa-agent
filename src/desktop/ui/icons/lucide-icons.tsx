@@ -62,6 +62,7 @@ import {
   Cloud,
   List,
   ListCollapse,
+  ListChecks,
   MessageSquare,
   MessageSquareText,
   ListTree,
@@ -220,6 +221,7 @@ export const lucideIcons: DesktopIconFamily = {
   privateBrowsing: lucide(VenetianMask),
   history: lucide(History),
   teams: lucide(Users),
+  steps: lucide(ListChecks),
   advanced: lucide(FlaskConical),
   about: lucide(Info),
 

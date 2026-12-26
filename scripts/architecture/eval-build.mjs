@@ -6,7 +6,7 @@ const EVAL_ONLY = [
   "nessa-eval-control/active",
   "nessa-timer/sim-clock",
   "nessa-server/eval",
-  "nessa-sql/eval",
+  "nessa-data/eval",
   "nessa-model-egress/eval",
   "nessa-enterprise/eval",
 ]

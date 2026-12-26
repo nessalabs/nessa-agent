@@ -102,11 +102,8 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   // The database opener's privacy checks answer differently on each OS, so
   // they run in the matrix, as `pnpm check` runs them locally.
   assert.match(root.scripts.check, /pnpm database:check/)
-  assert.match(workflow, /run: cargo test -p nessa-local-database/)
-  assert.match(
-    workflow,
-    /run: cargo clippy -p nessa-local-database --all-targets -- -D warnings/,
-  )
+  assert.match(workflow, /run: cargo test -p nessa-data/)
+  assert.match(workflow, /run: cargo clippy -p nessa-data --all-targets -- -D warnings/)
   assert.match(workflow, /npm ci --ignore-scripts/)
 })
 

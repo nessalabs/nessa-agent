@@ -6,7 +6,7 @@ use crate::domain::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{
         params, Connection, Error, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
     },
@@ -48,7 +48,7 @@ impl LocalReceiverAuthority {
         clock: Arc<dyn Clock>,
     ) -> Result<Self, OpenError> {
         Self::opened(
-            nessa_local_database::open(path, &Schema::new(DEFINITION)?)?,
+            nessa_data::local::open(path, &Schema::new(DEFINITION)?)?,
             path,
             policy_revision,
             clock,
@@ -62,7 +62,7 @@ impl LocalReceiverAuthority {
         clock: Arc<dyn Clock>,
     ) -> Result<Self, OpenError> {
         Self::opened(
-            nessa_local_database::open_existing(path, &Schema::new(DEFINITION)?)?,
+            nessa_data::local::open_existing(path, &Schema::new(DEFINITION)?)?,
             path,
             policy_revision,
             clock,
@@ -76,9 +76,8 @@ impl LocalReceiverAuthority {
         clock: Arc<dyn Clock>,
     ) -> Result<Self, OpenError> {
         validate_history(&connection).map_err(OpenError::Unreadable)?;
-        let observed_at_ms = i64::try_from(clock.unix_milliseconds()).map_err(|_| {
-            OpenError::Database(nessa_local_database::rusqlite::Error::InvalidQuery)
-        })?;
+        let observed_at_ms = i64::try_from(clock.unix_milliseconds())
+            .map_err(|_| OpenError::Database(nessa_data::local::rusqlite::Error::InvalidQuery))?;
         advance_policy(&mut connection, policy_revision, observed_at_ms)
             .map_err(OpenError::Database)?;
         Ok(Self {
@@ -330,8 +329,8 @@ fn map_transition_error(error: ReceiverTransitionError) -> ReceiverChangeError {
 
 /// Only expected identity and receipt key collisions are conflicts. A full,
 /// interrupted, or otherwise unusable SQLite write cannot blame the request.
-fn map_write_error(error: nessa_local_database::rusqlite::Error) -> ReceiverChangeError {
-    use nessa_local_database::rusqlite::{ffi, Error};
+fn map_write_error(error: nessa_data::local::rusqlite::Error) -> ReceiverChangeError {
+    use nessa_data::local::rusqlite::{ffi, Error};
     match error {
         Error::SqliteFailure(code, _)
             if matches!(
@@ -349,10 +348,10 @@ fn map_write_error(error: nessa_local_database::rusqlite::Error) -> ReceiverChan
 fn persist_transition(
     transaction: &Transaction<'_>,
     transition: &ReceiverTransition,
-) -> nessa_local_database::rusqlite::Result<()> {
+) -> nessa_data::local::rusqlite::Result<()> {
     let after = &transition.after;
     let after_epoch = i64::try_from(after.access_epoch)
-        .map_err(|_| nessa_local_database::rusqlite::Error::InvalidQuery)?;
+        .map_err(|_| nessa_data::local::rusqlite::Error::InvalidQuery)?;
     match &transition.before {
         None => {
             transaction.execute(
@@ -373,7 +372,7 @@ fn persist_transition(
                 params![after.receiver_id, after.credential_id.as_str(), after_epoch, after.active],
             )?;
             if updated != 1 {
-                return Err(nessa_local_database::rusqlite::Error::InvalidQuery);
+                return Err(nessa_data::local::rusqlite::Error::InvalidQuery);
             }
         }
     }
@@ -382,7 +381,7 @@ fn persist_transition(
     transaction.execute(
         "INSERT INTO receiver_transitions (receiver_id, organization_id, owner_id, before_epoch, after_epoch, before_active, after_active, before_credential, after_credential, cause, initiator_kind, initiator_id, request_id, observed_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![after.receiver_id, after.organization_id.as_str(), after.owner_id.as_str(),
-            transition.before.as_ref().map(|before| i64::try_from(before.access_epoch)).transpose().map_err(|_| nessa_local_database::rusqlite::Error::InvalidQuery)?,
+            transition.before.as_ref().map(|before| i64::try_from(before.access_epoch)).transpose().map_err(|_| nessa_data::local::rusqlite::Error::InvalidQuery)?,
             after_epoch, transition.before.as_ref().map(|before| before.active), after.active,
             transition.before.as_ref().map(|before| before.credential_id.as_str()),
             after.credential_id.as_str(), cause, initiator_kind, initiator_id,
@@ -392,8 +391,8 @@ fn persist_transition(
 }
 
 /// Reconstruct every receiver with the same domain operation used by writes.
-fn validate_history(connection: &Connection) -> nessa_local_database::rusqlite::Result<()> {
-    let invalid = || nessa_local_database::rusqlite::Error::InvalidQuery;
+fn validate_history(connection: &Connection) -> nessa_data::local::rusqlite::Result<()> {
+    let invalid = || nessa_data::local::rusqlite::Error::InvalidQuery;
     let mut states: HashMap<String, ReceiverBinding> = HashMap::new();
     let mut query = connection.prepare(
         "SELECT sequence, receiver_id, organization_id, owner_id, before_epoch, after_epoch, before_active, after_active, before_credential, after_credential, cause, initiator_kind, initiator_id, request_id, observed_at_ms FROM receiver_transitions ORDER BY sequence",
@@ -487,8 +486,8 @@ fn advance_policy(
     connection: &mut Connection,
     revision: &str,
     observed_at_ms: i64,
-) -> nessa_local_database::rusqlite::Result<()> {
-    let invalid = || nessa_local_database::rusqlite::Error::InvalidQuery;
+) -> nessa_data::local::rusqlite::Result<()> {
+    let invalid = || nessa_data::local::rusqlite::Error::InvalidQuery;
     if revision.is_empty() {
         return Err(invalid());
     }
@@ -511,7 +510,7 @@ fn advance_policy(
                 )?;
                 let collected = query
                     .query_map([], row_binding)?
-                    .collect::<nessa_local_database::rusqlite::Result<Vec<_>>>()?;
+                    .collect::<nessa_data::local::rusqlite::Result<Vec<_>>>()?;
                 collected
             };
             for receiver in receivers {
@@ -536,8 +535,8 @@ fn advance_policy(
 }
 
 fn row_binding(
-    row: &nessa_local_database::rusqlite::Row<'_>,
-) -> nessa_local_database::rusqlite::Result<ReceiverBinding> {
+    row: &nessa_data::local::rusqlite::Row<'_>,
+) -> nessa_data::local::rusqlite::Result<ReceiverBinding> {
     binding_from_fields(
         row.get(0)?,
         row.get(1)?,
@@ -555,8 +554,8 @@ fn binding_from_fields(
     owner_id: String,
     epoch: i64,
     active: i64,
-) -> nessa_local_database::rusqlite::Result<ReceiverBinding> {
-    let convert = || nessa_local_database::rusqlite::Error::InvalidQuery;
+) -> nessa_data::local::rusqlite::Result<ReceiverBinding> {
+    let convert = || nessa_data::local::rusqlite::Error::InvalidQuery;
     if receiver_id.is_empty() || receiver_id.len() > 128 {
         return Err(convert());
     }
@@ -597,8 +596,8 @@ struct Receipt {
 const RECEIPT_COLUMNS: &str = "receiver_id, organization_id, owner_id, before_epoch, after_epoch, before_active, after_active, before_credential, after_credential, cause";
 
 fn receipt_row(
-    row: &nessa_local_database::rusqlite::Row<'_>,
-) -> nessa_local_database::rusqlite::Result<Receipt> {
+    row: &nessa_data::local::rusqlite::Row<'_>,
+) -> nessa_data::local::rusqlite::Result<Receipt> {
     let receiver_id: String = row.get(0)?;
     let organization_id: String = row.get(1)?;
     let owner_id: String = row.get(2)?;
@@ -626,7 +625,7 @@ fn receipt_row(
         row.get(6)?,
     )?;
     let cause = ReceiverIntent::from_cause_name(&row.get::<_, String>(9)?, &after)
-        .ok_or(nessa_local_database::rusqlite::Error::InvalidQuery)?;
+        .ok_or(nessa_data::local::rusqlite::Error::InvalidQuery)?;
     Ok(Receipt {
         before,
         after,
@@ -862,7 +861,7 @@ mod tests {
 
     #[test]
     fn only_expected_sqlite_key_collisions_are_conflicts() {
-        use nessa_local_database::rusqlite::{ffi, Error};
+        use nessa_data::local::rusqlite::{ffi, Error};
         for code in [
             ffi::SQLITE_CONSTRAINT_PRIMARYKEY,
             ffi::SQLITE_CONSTRAINT_UNIQUE,
@@ -979,7 +978,7 @@ mod tests {
                 Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
             })
             .unwrap()
-            .collect::<nessa_local_database::rusqlite::Result<Vec<_>>>()
+            .collect::<nessa_data::local::rusqlite::Result<Vec<_>>>()
             .unwrap();
         assert_eq!(
             initiators,
@@ -1138,7 +1137,7 @@ mod tests {
                 row.get::<_, i64>(8)?,
             )))
             .unwrap()
-            .collect::<nessa_local_database::rusqlite::Result<Vec<_>>>()
+            .collect::<nessa_data::local::rusqlite::Result<Vec<_>>>()
             .unwrap();
         assert_eq!(transitions.len(), 5);
         assert_eq!(
@@ -1525,7 +1524,7 @@ mod tests {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             })
             .unwrap()
-            .collect::<nessa_local_database::rusqlite::Result<Vec<_>>>()
+            .collect::<nessa_data::local::rusqlite::Result<Vec<_>>>()
             .unwrap();
         assert_eq!(
             causes,

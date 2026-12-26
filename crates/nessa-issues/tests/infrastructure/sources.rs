@@ -117,7 +117,7 @@ fn a_failed_provider_upgrade_preserves_the_existing_file() {
     db.execute_batch("PRAGMA user_version = 4;").unwrap();
     assert!(matches!(
         LocalIssueStore::open_or_reset(&path),
-        Err(nessa_local_database::OpenError::Upgrade { .. })
+        Err(nessa_data::local::OpenError::Upgrade { .. })
     ));
     assert_eq!(incarnation(), before);
     assert_eq!(

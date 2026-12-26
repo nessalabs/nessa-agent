@@ -10,13 +10,13 @@ use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_auth::domain::{GroupId, OrganizationId};
 use nessa_conversation_core::ConversationId;
+use nessa_data::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
 use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorApplied, ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, ConnectorSet,
     TeamConnector, TeamConnectors, TeamStoreError,
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_sql::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
 use nessa_types::agents::AgentId;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -64,6 +64,7 @@ CREATE TABLE bindings(
     organization text NOT NULL,
     profile text NOT NULL);
 CREATE INDEX bindings_by_profile ON bindings(organization, profile);",
+    steps: &[],
 };
 
 const KEPT_REQUESTS: u64 = 1024;

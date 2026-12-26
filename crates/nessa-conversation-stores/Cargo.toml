@@ -34,7 +34,6 @@ nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
-nessa-sql = { path = "../nessa-sql" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
@@ -44,7 +43,7 @@ nessa-attachments = { path = "../nessa-attachments", optional = true }
 nessa-docs = { path = "../nessa-docs", optional = true }
 nessa-projection = { path = "../nessa-projection", optional = true }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
-nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-data = { path = "../nessa-data", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
@@ -79,6 +78,7 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-docs = { path = "../nessa-docs" }
 nessa-projection = { path = "../nessa-projection" }

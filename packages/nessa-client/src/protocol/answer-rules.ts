@@ -18,7 +18,13 @@ import {
   nessaCloudStatus,
   webAddress,
 } from "./answers/machines.js"
-import { channel, channelPage, folderPiece, replyStyles } from "./answers/projects.js"
+import {
+  channel,
+  channelPage,
+  folderPiece,
+  replyStyles,
+  stepAgents,
+} from "./answers/projects.js"
 import { previewTicket, terminal, terminalResumeState } from "./answers/terminals.js"
 import { webhookCursor, webhookReset } from "./answers/webhook-cursors.js"
 import {
@@ -178,6 +184,8 @@ export const answerRules: AnswerRules = {
   "projects.listRules": projectRules,
   "replyStyles.get": replyStyles,
   "replyStyles.set": replyStyles,
+  "stepAgents.get": stepAgents,
+  "stepAgents.set": stepAgents,
 
   "plugins.createStarter": appPackage,
   "plugins.getPackage": appPackage,

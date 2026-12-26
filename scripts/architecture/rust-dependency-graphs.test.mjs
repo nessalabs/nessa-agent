@@ -1,8 +1,11 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
 import test from "node:test"
 import {
   PACKAGE_DENYLISTS,
   PORTABLE_RUST_PACKAGES,
+  builtPackages,
   rustDependencyGraphViolations,
 } from "./rust-dependency-graphs.mjs"
 
@@ -113,6 +116,23 @@ test("a package on the selected crate's denylist is rejected, transitively", () 
   )
 })
 
+test("a package only another member's features turn on is not this crate's, and one it builds is", () => {
+  const graph = metadata({
+    portable: [["bridge", "bridge"]],
+    bridge: [["host", "host"]],
+  })
+  const violations = (tree) =>
+    rustDependencyGraphViolations(graph, ["portable"], { portable: ["host"] }, () =>
+      builtPackages(tree),
+    )
+  const without = "portable v0.1.0 (/work/portable)\nbridge v0.1.0 (/work/bridge)\n"
+  assert.deepEqual(violations(without), [])
+  assert.match(
+    violations(`${without}host v0.1.0 (/work/host)\n`)[0],
+    /denied package "host"/,
+  )
+})
+
 test("the device client stays portable and cannot reach the gateway, including renamed transitive edges", () => {
   assert.ok(PORTABLE_RUST_PACKAGES.includes("nessa-client-core"))
   const graph = metadata({
@@ -126,4 +146,21 @@ test("the device client stays portable and cannot reach the gateway, including r
     rustDependencyGraphViolations(graph, ["nessa-client-core"], PACKAGE_DENYLISTS)[0],
     /reaches denied package "nessa-server"/,
   )
+})
+
+test("[DATA-001|test|client-builds-no-postgres] the client stores its tables without building Postgres", () => {
+  const tree = (name) =>
+    execFileSync(
+      "cargo",
+      ["tree", "--locked", "-p", name, "-e", "normal", "--prefix", "none", "-f", "{p}"],
+      {
+        cwd: fileURLToPath(new URL("../..", import.meta.url)),
+        encoding: "utf8",
+        maxBuffer: 1 << 26,
+      },
+    )
+  const postgres = /^(?:nessa-postgres|tokio-postgres) /m
+  assert.match(tree("nessa-client-core"), /^nessa-data /m)
+  assert.doesNotMatch(tree("nessa-client-core"), postgres)
+  assert.match(tree("nessa-server"), postgres)
 })

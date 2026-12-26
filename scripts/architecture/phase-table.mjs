@@ -144,14 +144,14 @@ export function untitledViolations(table, changed) {
 
 const inventoryPatterns = {
   store: [
-    /\bnessa_local_database::open\w*\b/,
+    /\bnessa_data::local::open\w*\b/,
     /\bopen_encrypted\b/,
-    /\buse\s+(?:::)?nessa_local_database::\{[^}]*\bopen\w*\b/,
+    /\buse\s+(?:::)?nessa_data::local::\{[^}]*\bopen\w*\b/,
     /\b(?:PgPool|PgPoolOptions|PgConnection)\b/,
     /\b(?:tokio_postgres|deadpool_postgres)::/,
   ],
   connection: /\bConnection::open\w*\b/,
-  sqlite: /\b(?:rusqlite|nessa_local_database)\b/,
+  sqlite: /\b(?:rusqlite|nessa_data::local)\b/,
   loop: /\b(?:tokio::spawn|task::spawn|thread::spawn|JoinSet)\b/,
   map: /\b(?:Mutex|RwLock)<\s*(?:std::collections::)?(?:Hash|BTree)(?:Map|Set)\b/,
 }
@@ -175,7 +175,7 @@ export function withoutTestModules(masked) {
 export function inventoryHits(path, source) {
   path = normalizedPath(path)
   if (/(?:^|\/)tests?(?:\/|\.rs$)/.test(path)) return []
-  if (path.startsWith("crates/nessa-local-database/")) return []
+  if (path.startsWith("crates/nessa-data/src/local/")) return []
   const code = withoutTestModules(maskRustNonCode(source))
   const kinds = []
   if (

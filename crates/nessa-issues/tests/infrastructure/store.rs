@@ -977,12 +977,12 @@ fn a_file_keyed_by_person_only_is_refused_by_its_version() {
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("issues.sqlite3");
     drop(LocalIssueStore::open(&path).unwrap());
-    nessa_local_database::rusqlite::Connection::open(&path)
+    nessa_data::local::rusqlite::Connection::open(&path)
         .unwrap()
         .pragma_update(None, "user_version", 3)
         .unwrap();
     match LocalIssueStore::open(&path) {
-        Err(nessa_local_database::OpenError::Version { found, expected }) => {
+        Err(nessa_data::local::OpenError::Version { found, expected }) => {
             assert_eq!((found, expected), (3, 10));
         }
         Err(other) => panic!("{other}"),
@@ -1731,7 +1731,7 @@ async fn spec_plugin_010_a_store_from_before_apps_keeps_its_issues_and_takes_an_
             .unwrap()
             .unwrap()
     };
-    nessa_local_database::rusqlite::Connection::open(&path)
+    nessa_data::local::rusqlite::Connection::open(&path)
         .unwrap()
         .execute_batch(
             "ALTER TABLE issues DROP COLUMN asked; ALTER TABLE entries DROP COLUMN asked; ALTER TABLE issues DROP COLUMN created_by_app; \
@@ -1774,12 +1774,12 @@ async fn spec_plugin_010_an_app_is_stored_only_beside_a_person() {
         .unwrap();
     drop(store);
     let path = directory.path().join("private").join("issues.sqlite3");
-    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     let insert = |kind: &str, author: &str| {
         connection.execute(
             "INSERT INTO entries (id, issue, at, author_kind, author, kind, body, author_app) \
              VALUES (?1, ?2, 1, ?3, ?4, 'event', '{}', 'student-workspace')",
-            nessa_local_database::rusqlite::params![
+            nessa_data::local::rusqlite::params![
                 EntryId::mint().as_str(),
                 issue.id.as_str(),
                 kind,

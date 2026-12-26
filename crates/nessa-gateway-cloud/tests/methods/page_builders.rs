@@ -102,7 +102,7 @@ impl Gateway {
         let private = disk.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
         let records = SqlReleaseRecords::new(
-            nessa_sql::SqlStore::sqlite(
+            nessa_data::SqlStore::sqlite(
                 &private.join("records.db"),
                 SCHEMA,
                 nessa_deployment::Epoch::new(1).unwrap(),

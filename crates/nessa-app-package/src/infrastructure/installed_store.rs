@@ -5,7 +5,7 @@ use nessa_apps_core::setup::SetupStep;
 use nessa_apps_core::source::AppSource;
 use nessa_apps_core::source_request::{HeldRequest, RequestState, SourceAsk};
 use nessa_apps_core::update::VersionTrust;
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{
         self, params,
         types::{FromSqlError, ValueRef},
@@ -706,7 +706,7 @@ impl InstalledAppStore {
             .with_upgrades(UPGRADES)
             .map_err(StoreError::Open)?
             .with_validation(validate_shape);
-        let connection = nessa_local_database::open(path, &schema).map_err(StoreError::Open)?;
+        let connection = nessa_data::local::open(path, &schema).map_err(StoreError::Open)?;
         Ok(Self { connection })
     }
 

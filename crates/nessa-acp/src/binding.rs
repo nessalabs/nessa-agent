@@ -563,6 +563,9 @@ impl<V: VendorWire> AgentProvider for AcpBinding<V> {
     fn native_hooks_allowed(&self) -> bool {
         self.native_hooks.allowed()
     }
+    fn instructed(&self) -> bool {
+        self.system_prompt.is_some()
+    }
     fn effort_level(&self) -> Option<EffortLevel> {
         self.effort_level.clone()
     }

@@ -463,7 +463,7 @@ struct OnRelease(Arc<ObserveRelease>);
 
 impl Drop for OnRelease {
     fn drop(&mut self) {
-        let db = nessa_local_database::rusqlite::Connection::open(&self.0.path).unwrap();
+        let db = nessa_data::local::rusqlite::Connection::open(&self.0.path).unwrap();
         let committed:bool=db.query_row(
             "SELECT EXISTS(SELECT 1 FROM project_sources WHERE provider_registration IS NOT NULL AND source_version=1)",
             [],|r|r.get(0)).unwrap();
@@ -606,7 +606,7 @@ async fn revoked_after_visible_request_prevents_the_read() {
 
 #[tokio::test]
 async fn sync_receipt_failure_has_a_correlated_unconfirmed_outcome() {
-    use nessa_local_database::rusqlite::Connection;
+    use nessa_data::local::rusqlite::Connection;
     let (root, state, session, _) = setup("board", "default").await;
     let mut client = connect(state, &session);
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);

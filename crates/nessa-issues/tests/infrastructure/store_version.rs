@@ -1,5 +1,5 @@
 use super::*;
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use std::fs;
 
 fn older(path: &Path, version: i64, row: &str) {

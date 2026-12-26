@@ -1,8 +1,8 @@
 //! The conversations folder starts again only for an older store, never for
 //! a newer one (docs/state/services/storage/conversation-store-reset.md).
 use super::*;
-use crate::infrastructure::LocalConversationStore;
-use nessa_local_database::rusqlite::Connection;
+use crate::infrastructure::{LocalChannelStore, LocalConversationStore};
+use nessa_data::local::rusqlite::Connection;
 
 fn version(schema: Result<Schema, OpenError>) -> i64 {
     i64::from(schema.unwrap().version())
@@ -50,7 +50,7 @@ fn an_older_metadata_file_starts_the_whole_folder_again() {
 #[test]
 fn an_older_channels_file_alone_starts_the_folder_again() {
     let (_directory, root) = folder();
-    write_at(&root.join(CHANNELS_FILE), channels() - 1);
+    write_at(&root.join(CHANNELS_FILE), channels() - 2);
     assert!(reset_older_stores(&root).unwrap());
     assert!(!root.exists());
 }
@@ -59,7 +59,7 @@ fn an_older_channels_file_alone_starts_the_folder_again() {
 fn a_newer_file_leaves_everything_even_beside_an_older_one() {
     let (_directory, root) = folder();
     write_at(&root.join(METADATA_FILE), metadata() + 1);
-    write_at(&root.join(CHANNELS_FILE), channels() - 1);
+    write_at(&root.join(CHANNELS_FILE), channels() - 2);
     assert!(!reset_older_stores(&root).unwrap());
     assert!(root.join(METADATA_FILE).is_file());
     assert!(root.join(CHANNELS_FILE).is_file());
@@ -103,4 +103,66 @@ fn versions_25_and_26_reset_to_version_27() {
             .unwrap();
         assert_eq!(version, 27);
     }
+}
+
+const RETIRED_DEFAULTS: &str = "\
+    CREATE TABLE default_coordinators (coordinator TEXT PRIMARY KEY) STRICT;\
+    CREATE TABLE default_coordinator_replacements (retired TEXT PRIMARY KEY) STRICT;";
+
+#[test]
+fn a_channels_file_an_upgrade_reaches_keeps_its_folder_and_its_rows() {
+    for retired in ["", RETIRED_DEFAULTS] {
+        keeps_version_14(retired);
+    }
+}
+
+fn keeps_version_14(retired: &str) {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("conversations");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let path = root.join(CHANNELS_FILE);
+    drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(&format!(
+            "{}{retired}INSERT INTO conversation_reply_styles (conversation, role, style, job) \
+             VALUES ('chat', 'coordinator', 'plain', 'its job');",
+            include_str!("channels_14.sql")
+        ))
+        .unwrap();
+    assert!(!reset_older_stores(&root).unwrap());
+    assert!(path.is_file());
+    drop(LocalChannelStore::open(&path).unwrap());
+    let shape = |connection: &Connection| {
+        connection
+            .prepare(
+                "SELECT t.name, c.name, c.type, c.\"notnull\", c.pk FROM sqlite_schema t \
+                 JOIN pragma_table_info(t.name) c WHERE t.type = 'table' ORDER BY t.name, c.cid",
+            )
+            .unwrap()
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, i64>(4)?,
+                ))
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+    };
+    let upgraded = Connection::open(&path).unwrap();
+    let kept: (String, Option<String>) = upgraded
+        .query_row(
+            "SELECT job, steps FROM conversation_reply_styles WHERE conversation = 'chat'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(kept, ("its job".to_owned(), None));
+    let fresh = root.join("fresh.sqlite3");
+    drop(LocalChannelStore::open(&fresh).unwrap());
+    assert_eq!(shape(&upgraded), shape(&Connection::open(fresh).unwrap()));
 }

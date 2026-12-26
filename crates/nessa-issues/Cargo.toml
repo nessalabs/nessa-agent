@@ -10,7 +10,7 @@ description = "Issues: durable pieces of work in a project, who works on them (o
 [dependencies]
 nessa-auth = { path = "../nessa-auth" }
 nessa-issues-core = { path = "../nessa-issues-core" }
-nessa-local-database = { path = "../nessa-local-database" }
+nessa-data = { path = "../nessa-data" }
 nessa-timer = { path = "../nessa-timer" }
 nessa-types = { path = "../nessa-types" }
 cedar-policy = { version = "=4.12.0", default-features = false }

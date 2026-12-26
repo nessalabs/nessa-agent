@@ -48,6 +48,8 @@ fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        who_does_what: None,
+        effort: None,
         account: None,
         review_deadlines: crate::composition::agent::review_deadlines(),
         selected: None,

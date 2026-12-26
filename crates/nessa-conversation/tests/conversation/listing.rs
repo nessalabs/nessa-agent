@@ -30,7 +30,7 @@ use nessa_agent_ports::agent_execution::{
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::rusqlite::{params, Connection};
+use nessa_data::local::rusqlite::{params, Connection};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationSummary;
 use nessa_session_view::domain::{

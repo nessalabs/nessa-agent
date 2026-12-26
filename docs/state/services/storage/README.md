@@ -7,7 +7,7 @@ summary: "Nessa needs to save private files and open its local database safely."
 parent: nessa
 sources:
   - crates/nessa-local-storage/README.md
-  - crates/nessa-local-database/README.md
+  - crates/nessa-data/README.md
   - docs/design/bounded-physical-persistence.md
   - crates/nessa-session-store/src/ownership.rs
   - crates/nessa-local-storage/src/physical_operation.rs

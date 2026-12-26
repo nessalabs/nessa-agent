@@ -1,7 +1,7 @@
 //! Correlate indexed facts with the domain record and immutable admission audit.
 use super::{encoding, BackgroundRecord, BackgroundTaskError};
 use crate::domain::TaskLifecycle;
-use nessa_local_database::rusqlite::{self, Row};
+use nessa_data::local::rusqlite::{self, Row};
 
 pub(super) const SELECT: &str = "SELECT t.conversation, t.task, t.execution, t.tool_call, t.revision, t.retained, t.record, a.evidence FROM tasks t LEFT JOIN transitions a ON a.conversation = t.conversation AND a.task = t.task AND a.revision = 0";
 

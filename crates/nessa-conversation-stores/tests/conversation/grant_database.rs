@@ -12,11 +12,11 @@ fn a_foreign_grant_version_refuses_before_opening_or_creating_metadata() {
         if metadata_exists {
             std::fs::write(&metadata, b"conversation file must not be opened").unwrap();
         }
-        let old = nessa_local_database::Schema::new(
+        let old = nessa_data::local::Schema::new(
             "CREATE TABLE retained (id TEXT);\nPRAGMA user_version = 99;",
         )
         .unwrap();
-        let connection = nessa_local_database::open(&grants, &old).unwrap();
+        let connection = nessa_data::local::open(&grants, &old).unwrap();
         connection
             .execute("INSERT INTO retained VALUES ('keep')", [])
             .unwrap();
@@ -26,7 +26,7 @@ fn a_foreign_grant_version_refuses_before_opening_or_creating_metadata() {
         assert!(matches!(
             LocalConversationStore::open(&metadata),
             Err(crate::infrastructure::ConversationStoreOpenError::Grants {
-                cause: nessa_local_database::OpenError::Version {
+                cause: nessa_data::local::OpenError::Version {
                     found: 99,
                     expected: 4
                 },
@@ -147,7 +147,7 @@ fn the_current_version_does_not_accept_an_old_grant_shape() {
     assert!(matches!(
         LocalConversationStore::open(&opened.path),
         Err(crate::infrastructure::ConversationStoreOpenError::Grants {
-            cause: nessa_local_database::OpenError::Damaged(_),
+            cause: nessa_data::local::OpenError::Damaged(_),
             ..
         })
     ));
