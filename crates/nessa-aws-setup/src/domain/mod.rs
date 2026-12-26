@@ -1,18 +1,18 @@
-mod aws_file;
 mod desk;
 mod profile;
+mod profile_file;
 mod region;
 mod setup;
 mod sign_in;
 mod zone;
 
-pub use aws_file::{free_name, plain_name, with_section};
 pub use desk::{Admission, Begun, Lifetime, OpenSetup};
 pub use profile::{
     center_session, center_sessions, is_account, is_profile_name, is_region, profiles, start_url,
     Profile, ProfileKind, SignedIn, ACCOUNT_DIGITS, IDENTITY_MAX_BYTES, PROFILE_NAME_MAX_BYTES,
     REGION_MAX_BYTES, REGION_MIN_BYTES, START_URL_MAX_BYTES,
 };
+pub use profile_file::{free_name, plain_name, with_section};
 pub use region::{known_region, Region, FIRST_REGION, REGIONS};
 pub use setup::{
     ChangeSetId, Effect, Event, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Setup, Step,

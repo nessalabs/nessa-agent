@@ -231,7 +231,6 @@ export default story(
         await page.locator('[data-devices-add-cloud="aws"]').click()
         await shows("profiles")
         await page.locator(`[data-aws-profile="${AWS_PROFILE}"]`).click()
-        await page.locator('[data-aws-action="continue"]').click()
         await shows("create")
         assert.equal(await page.locator('[data-aws-field="hosted-zone"]').count(), 0)
         await page.locator('[data-aws-field="gateway-address"]').fill(FORM.gatewayAddress)

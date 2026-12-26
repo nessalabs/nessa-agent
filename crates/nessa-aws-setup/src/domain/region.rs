@@ -10,7 +10,9 @@ const fn region(id: &'static str, name: &'static str) -> Region {
 
 pub const FIRST_REGION: &str = "us-east-1";
 
-pub const REGIONS: [Region; 34] = [
+pub const MAX_REGIONS: usize = 34;
+
+pub const REGIONS: [Region; MAX_REGIONS] = [
     region("us-east-1", "N. Virginia"),
     region("us-east-2", "Ohio"),
     region("us-west-1", "N. California"),

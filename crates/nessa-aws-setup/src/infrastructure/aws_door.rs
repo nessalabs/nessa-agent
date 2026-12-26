@@ -1,5 +1,5 @@
 use super::dpop::DpopKey;
-use crate::application::{AwsDoor, CenterClient, CenterGrant, ConsoleGrant, Listed, Proof};
+use crate::application::{AwsDoor, CenterClient, CenterGrant, ConsoleGrant, Hidden, Listed, Proof};
 use crate::domain::{is_account, is_region, AwsAccount, SignInCause, REGIONS};
 use async_trait::async_trait;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -291,7 +291,7 @@ impl AwsDoor for AwsDoors {
     fn proof(&self) -> Result<Proof, SignInCause> {
         Ok(Proof {
             state: random_text(24)?,
-            verifier: SecretValue::new(random_text(48)?),
+            verifier: Hidden::new(random_text(48)?),
         })
     }
 
@@ -349,7 +349,7 @@ impl AwsDoor for AwsDoors {
         });
         Ok(ConsoleGrant {
             session: session.to_owned(),
-            cache: SecretValue::new(cache.to_string()),
+            cache: Hidden::new(cache.to_string()),
         })
     }
 
@@ -437,8 +437,8 @@ impl AwsDoor for AwsDoors {
         Ok(CenterGrant {
             start_url: client.start_url.clone(),
             region: client.region.clone(),
-            access: SecretValue::new(access),
-            cache: SecretValue::new(cache.to_string()),
+            access: Hidden::new(access),
+            cache: Hidden::new(cache.to_string()),
         })
     }
 
@@ -543,7 +543,7 @@ impl AwsDoors {
             start_url: start_url.to_owned(),
             region: region.to_owned(),
             id: text(&answer, "clientId")?.to_owned(),
-            secret: SecretValue::new(text(&answer, "clientSecret")?),
+            secret: Hidden::new(text(&answer, "clientSecret")?),
             expires_at_ms: number(&answer, "clientSecretExpiresAt")?.saturating_mul(1000),
         })
     }

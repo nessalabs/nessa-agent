@@ -12,7 +12,7 @@ pub use ports::{
 };
 pub use session::{Press, SetupSession, View, Work};
 pub use sign_in::{
-    Asker, AwsDoor, BrowserReturn, BrowserReturns, CenterClient, CenterGrant, ConsoleGrant, Listed,
-    Picked, ProfileStore, Proof, SignIn, SignInAudit, SignInEnd, SignInError, SignInEvidence,
-    SignInView, SignInWay, Visit, SIGN_IN_DEADLINE,
+    Asker, AwsDoor, BrowserReturn, BrowserReturns, CenterClient, CenterGrant, ConsoleGrant, Hidden,
+    Listed, Picked, ProfileStore, Proof, SignIn, SignInAudit, SignInEnd, SignInError,
+    SignInEvidence, SignInView, SignInWay, Visit, SIGN_IN_DEADLINE,
 };

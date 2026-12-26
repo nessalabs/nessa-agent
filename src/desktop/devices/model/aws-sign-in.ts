@@ -1,10 +1,53 @@
-import type {
-  AwsProfile,
-  AwsRegion,
-  AwsSignInAccount,
-  AwsSignInCause,
-  AwsSignInView,
-} from "@nessa/client/internal"
+/** How a profile gets its keys. */
+export type AwsProfileKind =
+  "console" | "keys" | "singleSignOn" | "assumedRole" | "process" | "other"
+
+/** One AWS profile found on this computer. */
+export interface AwsProfile {
+  readonly name: string
+  readonly region?: string
+  readonly kind: AwsProfileKind
+  readonly account?: string
+  readonly identity?: string
+}
+
+export interface AwsRegion {
+  readonly id: string
+  readonly name: string
+}
+
+export interface AwsSignInAccount {
+  readonly id: string
+  readonly name: string
+}
+
+/** Where a browser sign-in stands. */
+export type AwsSignInStep =
+  "opening" | "waiting" | "finishing" | "account" | "role" | "done" | "failed"
+
+/** Why a sign-in ended without a profile. */
+export type AwsSignInCause =
+  | "cancelled"
+  | "expired"
+  | "notAllowed"
+  | "refused"
+  | "unreachable"
+  | "unknownAddress"
+  | "noAccess"
+  | "notSaved"
+
+/** Signing in to AWS with the browser, as far as the page reads it. */
+export interface AwsSignInView {
+  readonly attempt: number
+  readonly step: AwsSignInStep
+  readonly url?: string
+  readonly accounts?: readonly AwsSignInAccount[]
+  readonly truncated?: boolean
+  readonly account?: AwsSignInAccount
+  readonly roles?: readonly string[]
+  readonly profile?: string
+  readonly cause?: AwsSignInCause
+}
 
 const settled: ReadonlySet<AwsSignInView["step"]> = new Set(["done", "failed"])
 const answered: ReadonlySet<AwsSignInView["step"]> = new Set(["account", "role"])

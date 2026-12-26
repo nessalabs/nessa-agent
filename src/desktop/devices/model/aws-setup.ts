@@ -1,4 +1,4 @@
-import type { AwsProfile } from "@nessa/client/internal"
+import type { AwsProfile } from "./aws-sign-in"
 
 /** One resource a change set touches, as far as the page reads it. */
 export interface AwsChange {

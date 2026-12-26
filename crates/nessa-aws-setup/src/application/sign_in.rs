@@ -3,7 +3,7 @@ use crate::domain::{
     SignedIn, FIRST_REGION,
 };
 use async_trait::async_trait;
-use nessa_aws::SecretValue;
+use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -11,29 +11,48 @@ use tokio::task::AbortHandle;
 
 pub const SIGN_IN_DEADLINE: Duration = Duration::from_secs(10 * 60);
 
+#[derive(Clone)]
+pub struct Hidden(zeroize::Zeroizing<String>);
+
+impl Hidden {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(zeroize::Zeroizing::new(value.into()))
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Hidden {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Hidden")
+    }
+}
+
 pub struct Proof {
     pub state: String,
-    pub verifier: SecretValue,
+    pub verifier: Hidden,
 }
 
 pub struct ConsoleGrant {
     pub session: String,
-    pub cache: SecretValue,
+    pub cache: Hidden,
 }
 
 pub struct CenterClient {
     pub start_url: String,
     pub region: String,
     pub id: String,
-    pub secret: SecretValue,
+    pub secret: Hidden,
     pub expires_at_ms: u64,
 }
 
 pub struct CenterGrant {
     pub start_url: String,
     pub region: String,
-    pub access: SecretValue,
-    pub cache: SecretValue,
+    pub access: Hidden,
+    pub cache: Hidden,
 }
 
 pub struct Listed {

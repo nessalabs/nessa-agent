@@ -1,4 +1,4 @@
-import type { AwsProfile } from "@nessa/client/internal"
+import type { AwsProfile } from "../model/aws-sign-in"
 
 const drawings = {
   person: (

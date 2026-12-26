@@ -21017,12 +21017,14 @@
         },
         "truncated": {
           "type": "boolean",
+          "x-continues": "items",
           "description": "True when the files hold more profiles than are listed."
         },
         "regions": {
           "type": "array",
           "items": { "$ref": "#/$defs/AwsRegion" },
           "maxItems": 64,
+          "x-whole": "crates/nessa-aws-setup/src/domain/region.rs#MAX_REGIONS",
           "description": "The AWS regions a person can pick."
         }
       },

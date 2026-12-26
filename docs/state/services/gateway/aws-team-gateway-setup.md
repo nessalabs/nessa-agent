@@ -17,6 +17,7 @@ sources:
   - deploy/aws/cdk/lib/nessa-stack.ts
   - crates/nessa-aws-setup/src/domain/setup.rs
   - crates/nessa-aws-setup/src/domain/desk.rs
+  - crates/nessa-aws-setup/src/domain/sign_in.rs
   - crates/nessa-aws-setup/src/infrastructure/cloudformation.rs
   - crates/nessa-aws-setup/src/infrastructure/gateway_release.rs
   - deploy/aws/cdk/lib/boot/gateway-boot.sh
@@ -166,6 +167,36 @@ stack's answer for the current attempt, so a late answer from an earlier
 attempt ends no record. In the same way an apply is followed only when the
 flow takes its answer for the current attempt; one answered after the admin
 started over is recorded as not followed.
+
+## Signing in first
+
+An admin without a usable profile signs in with the browser before the flow
+begins ([the rules](../../../../design/features/gateway/aws-browser-sign-in.md)).
+The gateway holds one sign-in at a time, outside the model above
+(`crates/nessa-aws-setup/src/domain/sign_in.rs`). It leaves a profile, and the
+flow then starts from that profile like from any other.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Opening: sign in, or sign in again
+    Opening --> Waiting: a port is open on this machine and AWS's page is known
+    Waiting --> Finishing: the browser came back, an AWS account's own sign-in
+    Waiting --> Account: the browser came back, a company sign-in
+    Account --> Role: the account has more than one role
+    Account --> Finishing: the account has one role
+    Role --> Finishing: a role is chosen
+    Finishing --> Done: recorded, then saved as a profile
+    Opening --> Failed: AWS refused or did not answer
+    Waiting --> Failed: refused, left, replaced, or ten minutes passed
+    Account --> Failed: left, replaced, or nothing to choose
+    Role --> Failed: left or replaced
+    Finishing --> Failed: no key, not recorded, or not saved
+    Done --> [*]
+    Failed --> [*]
+```
+
+Every press names the attempt the window saw. A press for another attempt, or
+for one that is over, is refused.
 
 ## Why each step is there
 
