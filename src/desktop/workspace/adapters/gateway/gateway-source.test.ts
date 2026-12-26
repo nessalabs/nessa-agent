@@ -454,6 +454,7 @@ describe("the index and the list subscription", () => {
     reasoning: false,
     imageInput: false,
     effortLevels: [],
+    startLevels: [],
     fastMode: false,
     approvalModes: [],
   })

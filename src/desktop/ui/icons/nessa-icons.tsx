@@ -430,6 +430,9 @@ export const nessaIcons: DesktopIconFamily = {
     </>,
   ),
   // Two people: one in front, a second behind and to the right.
+  steps: drawn(
+    <path d="M3.5 5.5 4.75 6.75 7 4.25M3.5 10.5l1.25 1.25L7 9.25M3.5 15.5l1.25 1.25L7 14.25M10 5.5h6.5M10 10.5h6.5M10 15.5h6.5" />,
+  ),
   teams: drawn(
     <>
       <circle cx="8" cy="7" r="2.75" />

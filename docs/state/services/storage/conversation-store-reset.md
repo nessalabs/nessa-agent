@@ -3,13 +3,15 @@ id: storage-conversation-reset
 title: Conversation store reset on an older version
 kind: operation
 status: implemented
-summary: "Nessa starts its local chats again when their stores are from an older
-  build, and refuses to touch stores from a newer one."
+summary: "Nessa carries its local chats forward when an upgrade step reaches
+  their stores, starts them again when they are older than that, and refuses to
+  touch stores from a newer build."
 parent: storage
 sources:
   - crates/nessa-conversation-stores/src/infrastructure/store_reset.rs
   - crates/nessa-conversation-stores/src/infrastructure/schema.sql
   - crates/nessa-conversation-stores/src/infrastructure/channels.sql
+  - crates/nessa-conversation-stores/src/infrastructure/channels_from_14.sql
   - crates/nessa-server/src/composition/leader.rs
 diagramLinks: {}
 model:
@@ -17,32 +19,35 @@ model:
   config: tla/services/storage/ConversationStoreReset.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T07:24:35.231Z
+  date: 2026-12-25T23:44:36.024Z
   config: tla/services/storage/ConversationStoreReset.cfg
-  modelDigest: 2af1e8d488f58946de3cbc592f5edeea27f5aed0d76468da4d3ef3ca86bfb036
-  states: 106
+  modelDigest: fb316fc8f08b48c9e6113802b98d249cf90917c99d88212b7eeb4437357a7490
+  states: 133
   held:
     - TypeOK
     - NeverOpensOld
     - NoOrphanSessions
     - NewerPreserved
     - CurrentKept
+    - NearKept
   broke: []
   unchecked: []
 ---
 # Conversation store reset on an older version
 
-Nessa starts its local chats again when their stores are from an older build,
-and refuses to touch stores from a newer one. In alpha there is no upgrade
-chain: a chat store written before conversations were keyed by their owner
-(a person or a group) is not carried forward.
+Nessa starts its local chats again when their stores are from an older build
+that no upgrade step reaches, and refuses to touch stores from a newer one. A
+store at a version some step starts from is brought to the current version in
+place and keeps what it holds. The channels file has one such step, from 14 to
+15; the metadata file has none.
 
 The conversations folder holds two versioned files, `metadata.sqlite3` and
 `channels.sqlite3`, and the session records that belong to them. Before
-anything opens them, the gateway reads each file's version. If any file is
-older and none is newer, the whole folder is renamed aside in one step and
-removed, and the gateway starts with an empty folder. Session records go with
-it, so no record is left that names a chat the new metadata does not hold. If
+anything opens them, the gateway reads each file's version. A file that an
+upgrade step reaches counts as current here, and its own open upgrades it. If
+any other file is older and none is newer, the whole folder is renamed aside in
+one step and removed, and the gateway starts with an empty folder. Session
+records go with it, so no record is left that names a chat the new metadata does not hold. If
 any file is newer, nothing is moved: opening refuses with the version it found,
 and a newer build can still read it. A crash at any point leaves either the old
 folder in place (the next start resets again) or a moved-aside folder (the next
@@ -70,6 +75,13 @@ lived in those chats go with it. The artifact store is a file of its own, which
 this reset does not touch. The regression `versions_25_and_26_reset_to_version_27`
 exercises the reset and reopens an empty store.
 
+Channels version 15 adds the agents a person picked for each step of the work,
+and what a coordinator was told about them when it started. Version 14 is carried
+forward: the projects, their chats and their settings stay, and no step has a
+pick yet. The regression
+`a_channels_file_an_upgrade_reaches_keeps_its_folder_and_its_rows` runs it on the
+version 14 schema.
+
 The reset is the first thing gateway start does with the folder, before any
 service opens a file in it (installed apps, issues, grants, channels,
 metadata). A service that opened its file earlier would keep writing to the
@@ -81,20 +93,21 @@ stateDiagram-v2
     Inspecting --> Refused: any file newer / leave everything
     Inspecting --> Resetting: any file older, none newer
     Resetting --> Inspecting: rename folder aside, remove it, create empty folder
-    Inspecting --> Opening: all current or absent
-    Opening --> Open: create absent files at the current version
+    Inspecting --> Opening: all current, absent or reached by an upgrade
+    Opening --> Open: create absent files, upgrade the rest to the current version
     Open --> Open: chats written
 ```
 
 ## Model coverage
 
 Direct model: the metadata and channels files each start absent, older,
-current or newer, with session records from the metadata's generation. Reset is
+current or newer, and the channels file also at a version an upgrade reaches, with session records from the metadata's generation. Reset is
 one rename; creating files, removing the moved-aside folder and crashes between
 any two steps are separate actions. The model checks that an open store is
 never older (`NeverOpensOld`), never keeps session records from an older store
 (`NoOrphanSessions`), never moves or changes a newer store (`NewerPreserved`),
-and keeps a current store (`CurrentKept`). Negative controls in
+keeps a current store (`CurrentKept`), and keeps the chats of a store that an
+upgrade reaches (`NearKept`). Negative controls in
 `scripts/state-docs/probes/conversation-store-reset.mjs` break each rule.
 
 SQL contents and the individual table shapes are source contracts checked by

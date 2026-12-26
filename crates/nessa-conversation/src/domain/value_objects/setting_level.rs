@@ -56,6 +56,7 @@ impl SettingLevel {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Setting {
     ReplyStyle,
+    StepAgents,
     Model,
     UsageLimitAutoContinue,
     /// The MCP servers agents can use (`mcpServers.save`, `.remove`).
@@ -85,8 +86,9 @@ pub enum Setting {
 
 impl Setting {
     /// Every setting, in the order above.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::ReplyStyle,
+        Self::StepAgents,
         Self::Model,
         Self::UsageLimitAutoContinue,
         Self::McpServers,
@@ -109,7 +111,7 @@ impl Setting {
     /// What an agent may do with it.
     pub fn level(self) -> SettingLevel {
         match self {
-            Self::ReplyStyle | Self::Model | Self::UsageLimitAutoContinue => {
+            Self::ReplyStyle | Self::StepAgents | Self::Model | Self::UsageLimitAutoContinue => {
                 SettingLevel::AgentChanges
             }
             Self::McpServers
@@ -134,6 +136,7 @@ impl Setting {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ReplyStyle => "reply_style",
+            Self::StepAgents => "step_agents",
             Self::Model => "model",
             Self::UsageLimitAutoContinue => "usage_limit_auto_continue",
             Self::McpServers => "mcp_servers",

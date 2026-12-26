@@ -1,28 +1,34 @@
 import {
   ProjectErrorCode,
+  SessionErrorCode,
   fromBase64,
   refusalAmong,
+  refusalCode,
   toBase64,
   type AgentsListResult,
-  type Project,
   type ClientGroups,
+  type Project,
+  type StepAgents,
+  type StepPick as WireStepPick,
 } from "@nessa/client/internal"
 import { agentForProvider } from "../../../model/composer-options"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 import { channelName, type ChannelFailure } from "../../model/channel-draft"
-import { channelFrom, gatewayChannelRef } from "./gateway-views"
+import type { StepAgent, StepPick } from "../../model/step-agents"
+import { channelFrom, describedModel, gatewayChannelRef } from "./gateway-views"
 
 export type ChannelCalls = {
   readonly projects: Pick<
     ClientGroups["projects"],
     | "create"
-    | "setCoordinator"
     | "setDefaults"
     | "setHome"
     | "packFolder"
     | "readFolderPack"
     | "writeFolderPack"
     | "getIcon"
+    | "getStepAgent"
+    | "setStepAgent"
   >
   readonly organization: Pick<
     ClientGroups["organization"],
@@ -58,6 +64,22 @@ const failures: Record<ProjectErrorCode, ChannelFailure> = {
   [ProjectErrorCode.OwnerRequired]: "not_allowed",
 }
 
+function stepPickFrom({ agent, model, effort }: WireStepPick): StepPick {
+  return {
+    model: describedModel(agent, model) ?? { provider: agent, modelId: model },
+    ...(effort === undefined ? {} : { level: effort }),
+  }
+}
+
+function stepAgentsFrom({ steps }: StepAgents): readonly StepAgent[] {
+  return steps.map(({ step, suggested, picked, used }) => ({
+    step,
+    ...(suggested ? { suggested: stepPickFrom(suggested) } : {}),
+    ...(picked ? { picked: stepPickFrom(picked) } : {}),
+    ...(used ? { used: stepPickFrom(used) } : {}),
+  }))
+}
+
 export function channelGateway(options: {
   readonly connected: () => Promise<ChannelCalls>
   readonly agents: () => Promise<AgentsListResult>
@@ -72,6 +94,8 @@ export function channelGateway(options: {
     } catch (error) {
       const code = channelRefusal(error)
       if (code !== undefined) throw new ChannelCreationError(failures[code])
+      if (refusalCode(error) === SessionErrorCode.ProjectNotFound)
+        throw new ChannelCreationError("not_allowed")
       console.error(`${what} got no answer the window knows`, error)
       throw new ChannelCreationError("unavailable")
     }
@@ -199,12 +223,35 @@ export function channelGateway(options: {
         ),
       )
     },
-    setCoordinator: (channelId, on, requestId) =>
-      changed("Switching a channel's coordinator", (projects) =>
-        projects.setCoordinator(
-          { projectId: gatewayChannelRef(channelId), on },
-          { requestId },
+    stepAgents: (channelId) =>
+      answered("Reading who does what in a project", async ({ projects }) =>
+        stepAgentsFrom(
+          await projects.getStepAgent({ projectId: gatewayChannelRef(channelId) }),
         ),
       ),
+    async setStepAgents(channelId, { steps, pick }, requestId) {
+      const agent = pick && agentForProvider(pick.model.provider)
+      if (pick && agent === undefined) throw new ChannelCreationError("invalid")
+      return answered("Changing who does what in a project", async ({ projects }) =>
+        stepAgentsFrom(
+          await projects.setStepAgent(
+            {
+              projectId: gatewayChannelRef(channelId),
+              steps: [...steps],
+              ...(pick && agent
+                ? {
+                    pick: {
+                      agent,
+                      model: pick.model.modelId,
+                      ...(pick.level === undefined ? {} : { effort: pick.level }),
+                    },
+                  }
+                : {}),
+            },
+            { requestId },
+          ),
+        ),
+      )
+    },
   }
 }

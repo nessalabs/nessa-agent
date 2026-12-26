@@ -124,6 +124,7 @@ const desktopRoles = [
   "connections",
   "privacy",
   "teams",
+  "steps",
   "advanced",
   "about",
   // An account's actions in Settings

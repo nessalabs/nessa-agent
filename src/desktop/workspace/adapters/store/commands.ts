@@ -176,9 +176,10 @@ export {
   readChannelOwners,
   readOwnerChoices,
   readOwnerPeople,
+  readStepAgents,
   removeChannelResource,
-  setChannelCoordinator,
   setChannelDefaults,
+  setStepAgents,
   transferChannelOwner,
   watchChannelDrops,
 } from "./channel-commands"

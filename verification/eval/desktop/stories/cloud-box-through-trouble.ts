@@ -15,7 +15,6 @@ async function openWhereItRuns(page: Page, projectId: string) {
     .hover()
   await page.locator(`[data-channel-settings-open="${projectId}"]`).click()
   const sheet = page.locator("[data-channel-settings]")
-  await sheet.locator('[data-channel-settings-tab="where"]').click()
   return {
     pick: () => sheet.locator('[data-channel-place="cloud"]').click(),
     again: () => sheet.locator('[data-place-action="retry"]').click(),

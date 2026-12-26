@@ -24,6 +24,9 @@ function listedFixture(
         imageInput: model.input?.image === true,
         approvalModes: [],
         effortLevels: model.reasoning?.effortLevels ?? [],
+        startLevels: (model.reasoning?.effortLevels ?? []).filter(
+          (level) => level !== "none",
+        ),
         fastMode: model.fastMode === true,
       }))
     if (models.length === 0) return []

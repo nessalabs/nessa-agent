@@ -36,13 +36,15 @@ impl ConversationService {
         let (marked, waiting): (Vec<NoteRecord>, Vec<NoteRecord>) = snapshot
             .notes
             .iter()
+            .cloned()
             .zip(snapshot.note_states())
-            .filter(|(_, state)| *state == NoteState::Pending)
-            .map(|(note, _)| note.clone())
+            .filter(|(note, state)| *state == NoteState::Pending && !note.from_nessa())
+            .map(|(note, _)| note)
             .partition(|note| note.mark.is_some());
         let mut candidates = self.request_note_candidates(id, &waiting).await;
         self.host_note_candidates(id, &marked, &mut candidates)
             .await;
+        self.tell_steps(id, live, &snapshot, &mut candidates).await;
         candidates
     }
 

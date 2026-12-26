@@ -184,6 +184,8 @@ impl ConversationService {
             initiator: caller.actor().ok(),
             conversation: Some(id.clone()),
             is_decision_helper: false,
+            steps: None,
+            effort: None,
         };
         let configured = match model.as_deref() {
             Some(model) => {
@@ -211,6 +213,16 @@ impl ConversationService {
                 }
             }
         };
+        if let Some(level) = requested.effort.as_ref() {
+            let limits = configured.provider.capabilities();
+            if !level.starts()
+                || !limits
+                    .effort_levels()
+                    .is_some_and(|levels| levels.contains(level))
+            {
+                return Err(ConversationError::InvalidInput);
+            }
+        }
         let selected_model = configured.provider.identity();
         let proposed_under = |owner: Owner| {
             Ok::<_, ConversationError>(Conversation::new(
@@ -286,7 +298,7 @@ impl ConversationService {
         service.place_in_channel(&id, channel.as_ref()).await?;
         // How its agent talks is fixed now, before it exists.
         service
-            .pin_reply_style(&id, &caller, channel.as_ref())
+            .pin_reply_style(&id, &caller, channel.as_ref(), requested.effort.clone())
             .await?;
         let outcome = service.inner.metadata.create(proposed.clone()).await?;
         drop(steady);

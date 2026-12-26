@@ -663,7 +663,7 @@ describe("ProjectAccess", () => {
       />,
     )
     expect(document.querySelector(".teams-owner-name")?.textContent).toBe("Design")
-    click(button("Change…"))
+    click(button("Owner: Design. Change owner"))
     click([...document.querySelectorAll<HTMLButtonElement>("[role=radio]")][1])
     click(button("Move to Engineering"))
     expect(button("Cancel").disabled).toBe(true)

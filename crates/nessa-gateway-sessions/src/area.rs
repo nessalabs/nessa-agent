@@ -13,7 +13,7 @@ use crate::changes::{ChangesArea, ChatChanges};
 use crate::conversation_service::{
     CatalogRules, ServiceAnswers, ServiceChanges, ServiceDecisions, ServiceHistory,
     ServiceProjectRules, ServiceProjects, ServiceReplyStyles, ServiceRunning, ServiceSending,
-    ServiceUpkeep, SourcesOfIssues,
+    ServiceStepAgents, ServiceUpkeep, SourcesOfIssues,
 };
 use crate::decisions::DecisionsArea;
 use crate::door::ChatDoor;
@@ -26,6 +26,7 @@ use crate::reply_styles::{ReplyStyleArea, ReplyStyleChoices};
 use crate::running::RunningArea;
 use crate::sending::{NewChats, Notes, ReplyTimes, SendingArea, Turns};
 use crate::standings::{PhoneDoor, Standings};
+use crate::step_agents::{StepAgentArea, StepAgentChoices};
 use crate::upkeep::{ChatUpkeep, UpkeepArea};
 use crate::voice::application::{AutoPickPause, VoiceCalls};
 use crate::voice::{CallDoor, VoiceArea, WaitingDecisions};
@@ -67,6 +68,14 @@ impl SessionsArea {
             None => Arc::new(NoConversations),
         };
         ReplyStyleArea { styles }
+    }
+
+    pub fn step_agents(&self) -> StepAgentArea {
+        let steps: Arc<dyn StepAgentChoices> = match &self.service {
+            Some(service) => Arc::new(ServiceStepAgents(service.clone())),
+            None => Arc::new(NoConversations),
+        };
+        StepAgentArea { steps }
     }
 
     fn standings(&self) -> Standings {
@@ -267,6 +276,7 @@ impl SessionsArea {
         self.upkeep()
             .routes()
             .join(self.reply_styles().routes())
+            .join(self.step_agents().routes())
             .join(self.permission_rules().routes())
             .join(self.decisions().routes())
             .join(self.project_rules().routes())

@@ -1,30 +1,60 @@
-/*
- * A channel's settings: one sheet of one size on every page, so moving
- * between pages never moves its edges. A plain list of pages down the side
- * (the kit Dialog's `aside`, which also holds the title), and the page
- * beside it: a title, then rows split by hairlines. No cards, tiles or
- * badges; one ink. The only motion confirms what the person just did: a page
- * fades in, a check settles, a switch's one line opens under the places.
- */
 .channel-settings[data-size="full"] {
-  --nessa-dialog-aside-width: 11.5rem;
+  --nessa-dialog-aside-width: 15.5rem;
   --channel-settings-ease: var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  --settings-hairline: var(--desktop-rim);
   inline-size: 100%;
-  max-inline-size: 45rem;
-  block-size: min(30rem, 100%);
+  max-inline-size: 77.5rem;
+  block-size: min(53.75rem, 100%);
 }
 
-/* The pages, as text: the chosen one sits on the window's selected wash. */
+.channel-settings-overlay[data-slot="dialog-overlay"] {
+  padding: 52px 48px;
+}
+
+.channel-settings [data-slot="dialog-header"]:has(.channel-settings-name) {
+  padding: 20px 20px 16px;
+  gap: 0;
+}
+
+.channel-settings-name {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  margin-bottom: -18px;
+  font-size: var(--desktop-text-body);
+}
+
+.channel-settings-name > .app-face {
+  flex: none;
+  translate: 0 8px;
+}
+
+.channel-settings-name > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.channel-settings
+  [data-slot="dialog-header"]:has(.channel-settings-name)
+  [data-slot="dialog-description"] {
+  padding-inline-start: 45px;
+  margin-top: 10px;
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.35;
+}
+
 .channel-settings-tabs {
   display: grid;
-  gap: 1px;
-  margin-top: 8px;
+  gap: 2px;
 }
 
 .channel-settings-tab {
   display: flex;
   align-items: center;
-  min-height: 28px;
+  gap: 10px;
+  min-height: 34px;
   padding: 0 10px;
   border: 0;
   border-radius: var(--desktop-radius-xs);
@@ -32,11 +62,16 @@
   color: var(--desktop-muted);
   font: inherit;
   font-size: var(--desktop-text-body);
+  font-weight: 500;
   text-align: start;
   cursor: default;
   transition:
     background-color var(--desktop-fast) ease,
     color var(--desktop-fast) ease;
+}
+
+.channel-settings-tab > svg {
+  flex: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -58,7 +93,9 @@
 
 /* A page arrives by fading in; it never slides, so the sheet stays still. */
 .channel-settings-page {
-  padding: 8px 12px 24px;
+  max-inline-size: 50rem;
+  margin-inline: auto;
+  padding: 32px 28px 28px;
   transition: opacity var(--desktop-medium) var(--channel-settings-ease);
 }
 
@@ -69,7 +106,7 @@
 }
 
 .channel-settings-title {
-  margin: 0 0 16px;
+  margin: 0 0 28px;
   color: var(--foreground);
   font-size: var(--desktop-text-display);
   font-weight: 600;
@@ -77,136 +114,383 @@
   line-height: 1.2;
 }
 
-/* Rows split by hairlines, the group closed above and below. */
-.channel-settings-rows {
-  border-bottom: 1px solid var(--settings-hairline);
+.channel-settings .settings-group + .settings-group {
+  margin-top: 28px;
 }
 
-.channel-settings-rows :is(.settings-row, .channel-settings-place) {
-  border-top: 1px solid var(--settings-hairline);
+.channel-settings .settings-row {
+  justify-content: center;
+  min-height: 56px;
 }
 
-/* Words line up with the page's title, past the settings surface's own inset. */
-.channel-settings .channel-settings-rows .settings-row {
-  padding: 8px 0;
+.channel-settings .settings-row [data-slot="settings-row-label"] {
+  font-weight: 500;
 }
 
-.channel-settings .channel-settings-rows .settings-row > :first-child {
-  min-height: 28px;
+.channel-settings-failure {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
 }
 
-/* A place to run: tap the row, and a check settles at its end. */
-.channel-settings-place {
+.channel-settings-page .teams-card {
+  --teams-line: transparent;
+  --teams-row-inset: 16px;
+  border: 0;
+  border-radius: var(--desktop-radius-md);
+  background: var(--settings-fill);
+  box-shadow: inset 0 0 0 1px var(--settings-hairline);
+}
+
+html:not(.dark) .channel-settings-page .teams-card {
+  background: color-mix(in oklab, var(--background) 70%, white);
+}
+
+.channel-settings-page .teams-section {
+  margin-top: 28px;
+}
+
+.channel-settings-page .teams-section-head h3 {
+  font-size: var(--desktop-text-body);
+  font-weight: 500;
+}
+
+.project-steps-note {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  inline-size: 100%;
-  min-height: 48px;
-  padding: 8px 0;
+  min-height: 32px;
+  margin: -12px 0 8px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+[data-step-agents] > .channel-settings-failure {
+  padding: 10px 0 0;
+}
+
+.project-places {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.project-place {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 8px 16px 8px 8px;
   border: 0;
-  background: none;
+  border-radius: var(--desktop-radius-md);
+  background: var(--settings-fill);
+  box-shadow: inset 0 0 0 1px var(--settings-hairline);
   color: var(--foreground);
   font: inherit;
   text-align: start;
   cursor: default;
+  transition:
+    box-shadow var(--desktop-fast) ease,
+    transform var(--desktop-fast) var(--channel-settings-ease);
 }
 
-.channel-settings-place:focus-visible {
+html:not(.dark) .project-place {
+  background: color-mix(in oklab, var(--background) 70%, white);
+}
+
+.project-place[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--foreground);
+}
+
+.project-place:not([aria-disabled="true"]):active {
+  transform: scale(0.99);
+}
+
+.project-place:focus-visible {
   outline: var(--desktop-focus-outline);
-  outline-offset: -2px;
-  border-radius: var(--desktop-radius-xs);
+  outline-offset: 2px;
 }
 
-.channel-settings-place-text {
+.project-place[aria-disabled="true"] {
+  color: var(--desktop-muted);
+}
+
+.project-place-art {
+  --art-line: color-mix(in oklab, var(--foreground) 22%, var(--background));
+  --art-pane: color-mix(in oklab, var(--foreground) 9%, var(--background));
+  --art-edge: color-mix(in oklab, var(--foreground) 38%, var(--background));
   display: grid;
-  gap: 2px;
+  flex: none;
+  place-items: center;
+  inline-size: 84px;
+  block-size: 60px;
+  border-radius: var(--desktop-radius-xs);
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+}
+
+.project-place-art > svg {
+  inline-size: 66px;
+}
+
+.project-place-art .art-screen {
+  fill: var(--background);
+  stroke: var(--art-edge);
+  stroke-width: 2;
+}
+
+.project-place-art .art-pane {
+  fill: var(--art-pane);
+}
+
+.project-place-art .art-line,
+.project-place-art .art-fill {
+  stroke: var(--art-line);
+  stroke-linecap: round;
+}
+
+.project-place-art .art-ink {
+  fill: var(--foreground);
+}
+
+.project-place-art .art-base {
+  fill: var(--art-edge);
+}
+
+.project-place-art .art-cloud {
+  fill: color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+
+.project-place-art .art-lamp {
+  fill: var(--art-edge);
+  transition: fill var(--desktop-base) ease;
+}
+
+[data-lit] .art-lamp {
+  fill: var(--nessa-notification-success);
+}
+
+:is([data-step="signIn"], [data-step="box"], [data-step="reach"]) .art-lamp {
+  animation: project-place-blink 1.1s ease-in-out infinite;
+}
+
+.project-place-art .art-fill {
+  opacity: 0;
+  stroke: var(--desktop-muted);
+  stroke-dasharray: 36 80;
+}
+
+[data-step="twin"] .art-fill {
+  animation: project-place-fill 1.5s var(--channel-settings-ease) infinite;
+}
+
+.art-machine + .art-machine > * {
+  animation-delay: 180ms;
+  animation-fill-mode: backwards;
+}
+
+.project-place-text {
+  display: grid;
+  flex: 1;
+  gap: 3px;
   min-width: 0;
 }
 
-.channel-settings-place-detail {
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
-}
-
-.channel-settings-folder {
-  color: var(--desktop-muted);
-  font-family: var(--nessa-font-mono);
-  font-size: var(--desktop-text-caption);
-  overflow-wrap: anywhere;
-}
-
-.channel-settings-check {
-  flex: none;
-  inline-size: 14px;
-  block-size: 14px;
-  opacity: 0;
-  transform: scale(0.8);
-  transition:
-    opacity var(--desktop-fast) ease,
-    transform var(--desktop-base) var(--channel-settings-ease);
-}
-
-[aria-checked="true"] > .channel-settings-check {
-  opacity: 1;
-  transform: none;
-}
-
-/*
- * What a switch is doing, under the places: one quiet line that grows open
- * from nothing to its own height (a grid row from 0fr to 1fr) and fades in.
- * With nothing to say it takes no room.
- */
-.channel-settings-cloud {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 220ms var(--channel-settings-ease);
-}
-
-.channel-settings-cloud[data-open] {
-  grid-template-rows: 1fr;
-}
-
-.channel-settings-cloud > div {
+.project-place-name {
   overflow: hidden;
+  font-size: var(--desktop-text-body);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.channel-settings-status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 36px;
-  margin: 0;
-  padding: 0 0 8px;
+.project-place-detail {
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
-  transition: opacity var(--desktop-fast) ease;
+  line-height: 1.35;
+  transition: opacity var(--desktop-base) ease;
 }
 
 @starting-style {
-  .channel-settings-status {
+  .project-place-detail[data-doing] {
     opacity: 0;
   }
 }
 
-.channel-settings-place[aria-disabled="true"] {
+.project-place-folder {
+  display: flex;
+  min-width: 0;
   color: var(--desktop-muted);
+  font-family: var(--nessa-font-mono);
+  font-size: var(--desktop-text-caption);
+  white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .channel-settings-cloud,
-  .channel-settings-check {
-    transition: opacity var(--desktop-fast) ease;
-  }
+.project-place-folder > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-  .channel-settings-check {
-    transform: none;
+.project-place-folder > :last-child {
+  flex: 0 0 auto;
+  max-inline-size: 100%;
+}
+
+.project-place-note {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.project-place-mark {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  overflow: visible;
+}
+
+.project-place-mark > * {
+  opacity: 0;
+  transform-origin: 9px 9px;
+  transition:
+    opacity var(--desktop-fast) ease,
+    transform 220ms var(--channel-settings-ease);
+}
+
+.project-place-mark > .mark-tick {
+  fill: var(--foreground);
+  transform: scale(0.8);
+}
+
+.mark-tick > path {
+  fill: none;
+  stroke: var(--background);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mark-wait > circle {
+  stroke-width: 2;
+}
+
+.mark-track {
+  stroke: var(--settings-hairline);
+}
+
+.mark-arc {
+  stroke: var(--foreground);
+  stroke-dasharray: 14 47.2;
+  stroke-linecap: round;
+  transform-origin: 9px 9px;
+}
+
+.mark-again {
+  stroke: var(--foreground);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-mark="on"] > .mark-tick,
+[data-mark="working"] > .mark-wait,
+[data-mark="again"] > .mark-again {
+  opacity: 1;
+  transform: none;
+}
+
+[data-mark="working"] .mark-arc {
+  animation: project-place-turn 800ms linear infinite;
+}
+
+@keyframes project-place-turn {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-.channel-settings-failure {
-  margin: 0 0 8px;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
+@keyframes project-place-blink {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes project-place-fill {
+  0% {
+    stroke-dashoffset: 42;
+    opacity: 0;
+  }
+
+  12% {
+    opacity: 1;
+  }
+
+  55%,
+  82% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@media (max-width: 1100px), (max-height: 760px) {
+  .channel-settings[data-size="full"] {
+    --nessa-dialog-aside-width: 12.5rem;
+  }
+
+  .channel-settings-overlay[data-slot="dialog-overlay"] {
+    padding: 44px 32px;
+  }
+
+  .channel-settings-page {
+    padding: 16px 8px 24px;
+  }
+
+  .channel-settings-title {
+    margin-bottom: 20px;
+  }
+}
+
+@media (max-width: 860px) {
+  .project-places {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .channel-settings-overlay[data-slot="dialog-overlay"] {
+    padding: 16px;
+  }
+}
+
+:root[data-motion="reduced"] :is(.project-place, .project-place-mark > *) {
+  transition: opacity var(--desktop-fast) ease;
+}
+
+:root[data-motion="reduced"] .project-place:not([aria-disabled="true"]):active,
+:root[data-motion="reduced"] .project-place-mark > .mark-tick {
+  transform: none;
+}
+
+:root[data-motion="reduced"] .project-places :is(.project-place-art *, .mark-arc) {
+  animation: none;
+}
+
+:root[data-motion="reduced"] .project-place-art [data-step="twin"] .art-fill {
+  opacity: 1;
 }
