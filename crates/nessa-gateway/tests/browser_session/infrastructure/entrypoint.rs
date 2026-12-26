@@ -1,6 +1,6 @@
 use super::*;
 use crate::browser_session::entrypoint;
-use crate::core::served_origin::{PublicOrigin, ServedOrigin};
+use nessa_browser_sessions::served_origin::{PublicOrigin, ServedOrigin};
 use axum::{
     extract::State,
     http::{header, HeaderMap, StatusCode},

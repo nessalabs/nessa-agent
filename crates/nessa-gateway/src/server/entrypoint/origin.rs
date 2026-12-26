@@ -1,4 +1,4 @@
-use crate::core::served_origin::{BearerOrigin, ServedOrigin};
+use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;

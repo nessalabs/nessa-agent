@@ -1,9 +1,6 @@
-use crate::{
-    env::Stage,
-    github_relay::{
-        application::{RelayLiveSource, RelayNotifications, RelaySource},
-        domain::{Binding, Event, Failure, Page},
-    },
+use crate::github_relay::{
+    application::{RelayLiveSource, RelayNotifications, RelaySource},
+    domain::{Binding, Event, Failure, Page},
 };
 use futures_util::{SinkExt, StreamExt};
 use nessa_telemetry::{send_to, OutsideCall, ServiceAnswer, RUN_HEADER};
@@ -41,21 +38,21 @@ pub struct RelayConfiguration {
 }
 /// The same compiled public table is used by every gateway. The packaged host
 /// supplies its embedded stage; no runtime URL override or stage fallback exists.
-pub fn relay_configuration(stage: Stage) -> Result<RelayConfiguration, Failure> {
+pub fn relay_configuration(stage: &str) -> Result<RelayConfiguration, Failure> {
     let table: std::collections::BTreeMap<String, Option<RelayConfiguration>> =
         serde_json::from_str(include_str!(
             "../../../../../protocol/defaults/github-relays.json"
         ))
         .map_err(|_| Failure::UnconfiguredStage)?;
     table
-        .get(stage.as_str())
+        .get(stage)
         .and_then(Clone::clone)
         .ok_or(Failure::UnconfiguredStage)
 }
 pub struct HttpRelaySource {
     http: reqwest::Client,
     configuration: RelayConfiguration,
-    stage: Stage,
+    stage: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,7 +91,7 @@ impl HttpRelaySource {
     pub fn new(
         http: reqwest::Client,
         configuration: RelayConfiguration,
-        stage: Stage,
+        stage: impl Into<String>,
     ) -> Result<Self, Failure> {
         let url = url::Url::parse(&configuration.origin).map_err(|_| Failure::UnconfiguredStage)?;
         if url.scheme() != "https"
@@ -110,7 +107,7 @@ impl HttpRelaySource {
         Ok(Self {
             http,
             configuration,
-            stage,
+            stage: stage.into(),
         })
     }
     async fn open_watch(&self, ticket: &str) -> Result<RelayWatch, Failure> {

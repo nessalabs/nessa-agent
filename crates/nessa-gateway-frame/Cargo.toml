@@ -11,6 +11,7 @@ test-support = []
 
 [dependencies]
 nessa-auth = { path = "../nessa-auth" }
+nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-types = { path = "../nessa-types" }

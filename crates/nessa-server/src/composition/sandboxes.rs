@@ -17,9 +17,9 @@ use nessa_conversation_stores::infrastructure::{
     background_tasks::RoutedBackgroundTasks, CedarConversationAccessPolicy, OrgSandboxEnvironments,
 };
 use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
+use nessa_browser_sessions::served_origin::ServedOrigin;
 use nessa_deployment::{CellId, DeploymentId};
 use nessa_gateway::{
-    core::served_origin::ServedOrigin,
     env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage},
     sandbox_runner::{
         router, CedarEgressHosts, GitConnectorRefusal, GitConnectors, GitCredentialSource,

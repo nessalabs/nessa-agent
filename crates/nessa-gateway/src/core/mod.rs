@@ -35,7 +35,6 @@ pub mod error;
 pub mod exit_code;
 pub mod launch;
 pub use nessa_conversation::limit_log;
-pub mod local_programs;
 pub mod local_timings;
 #[cfg(unix)]
 pub mod log_file;
@@ -46,9 +45,16 @@ pub mod open_files;
 pub mod process_memory;
 pub mod restart;
 pub mod self_restart;
-pub mod served_origin;
 pub mod shutdown;
 pub mod startup_failure;
+
+#[cfg(all(test, unix))]
+#[path = "../../tests/core/local_programs.rs"]
+pub(crate) mod local_programs_tests;
+
+#[cfg(test)]
+#[path = "../../tests/core/served_origin.rs"]
+mod served_origin_tests;
 
 pub use error::{
     Dataset, DatasetRefusal, MissingReceiverJournal, NativeFailure, RunError, ServeAndShutdown,

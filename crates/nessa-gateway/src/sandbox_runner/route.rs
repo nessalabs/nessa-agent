@@ -10,7 +10,7 @@ use axum::{
 use nessa_protocol::sandbox_runner::MAX_FRAME_BYTES;
 
 use super::RunnerHub;
-use crate::core::served_origin::{BearerOrigin, ServedOrigin};
+use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 
 pub const SANDBOX_RUNNER_PATH: &str = "/v1/sandbox-runner";
 

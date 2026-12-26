@@ -1,5 +1,5 @@
 use super::{
-    access::{Also, SessionAccess},
+    access::{Also, AreaFollowAccess, SessionAccess},
     agents::Agents,
     artifact::OneArtifact,
     asker::Asker,
@@ -38,6 +38,7 @@ use nessa_contract_work::shapes::{
     WorkflowRunsFollowViewParams, WorkflowsFollowListParams,
 };
 use nessa_gateway_follows::{Access, Followed, Follows, GatewayName, Limits, NotOpened, Opening};
+use nessa_gateway_frame::{ConnectionId, FollowAsk};
 use nessa_product_values::{
     limits::{FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS, MAX_CONNECTION_FOLLOW_READS},
     shapes::{EmptyResult, FollowErrorCode},
@@ -62,6 +63,7 @@ const LIMITS: Limits = Limits {
 pub(in crate::product) struct NoRoom;
 
 pub(in crate::product) struct ConnectionFollows {
+    connection: ConnectionId,
     follows: Follows<SocketWriter>,
     deliveries: Arc<Deliveries>,
     focus: Option<WindowFocus>,
@@ -70,12 +72,14 @@ pub(in crate::product) struct ConnectionFollows {
 
 impl ConnectionFollows {
     pub fn new(
+        connection: ConnectionId,
         name: Arc<GatewayName>,
         sequence: Arc<EventSequence>,
         focus: Option<WindowFocus>,
     ) -> Self {
         let deliveries = Arc::new(Deliveries::new(sequence));
         Self {
+            connection,
             follows: Follows::new(SocketWriter::new(deliveries.clone()), name, LIMITS),
             deliveries,
             focus,
@@ -170,6 +174,30 @@ impl ConnectionFollows {
         }
         if frame.method == nessa_contract_desk::methods::names::FOLLOWS_STOP {
             return self.stopped(frame);
+        }
+        if let Some(method) = state.follow_openers.method(&frame.method) {
+            let ask = FollowAsk {
+                connection: self.connection,
+                session: asker.session().clone(),
+                person: asker.person().clone(),
+                app: match asker {
+                    Asker::Person(_) => None,
+                    Asker::App(app) => Some(app.app().clone()),
+                },
+                method,
+                params: frame.params.clone(),
+            };
+            let ready = state
+                .follow_openers
+                .open(ask)
+                .expect("method found in follow_openers")?;
+            let access = AreaFollowAccess {
+                state: state.clone(),
+                asker: asker.clone(),
+                method,
+                check: ready.check,
+            };
+            return self.open(ready.follow_id, ready.after, ready.source, access);
         }
         let access = |method, also| SessionAccess {
             state: state.clone(),

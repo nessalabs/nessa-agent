@@ -5,7 +5,7 @@ use super::writes::{self, ProviderWrite, WriteDecision, WriteJob, WriteOutcome, 
 use super::{
     McpConnections, McpSource, CLEANUP_GRACE, CLEANUP_KILL, EXCHANGE_TIMEOUT, MCP_EXCHANGE_TIMEOUT,
 };
-use crate::core::local_programs::{LocalPrograms, ProgramStart};
+use nessa_agent_ports::local_programs::{LocalPrograms, ProgramStart};
 use futures_util::future::BoxFuture;
 use nessa_agent_ports::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_auth::domain::Owner;

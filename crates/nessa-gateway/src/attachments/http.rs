@@ -1,4 +1,4 @@
-use crate::core::served_origin::{BearerOrigin, ServedOrigin};
+use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 use crate::server::entrypoint::origin::{self, with_cors};
 use axum::{
     body::{Body, BodyDataStream},

@@ -329,6 +329,7 @@
       "layer": "use cases",
       "only": [
         "nessa-auth",
+        "nessa-gateway-follows",
         "nessa-gateway-frame-core",
         "nessa-product-values",
         "nessa-timer",

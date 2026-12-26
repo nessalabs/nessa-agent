@@ -359,6 +359,17 @@ pub mod host_context {
     };
 }
 
+/// For a host: starting supervised local programs through a caller-owned port.
+pub mod local_programs {
+    #[cfg(feature = "test-support")]
+    pub use nessa_agent_ports::local_programs::contract_tests::{
+        local_programs_contract, REPORTER,
+    };
+    #[cfg(feature = "test-support")]
+    pub use nessa_agent_ports::local_programs::stand_in::StandInPrograms;
+    pub use nessa_agent_ports::local_programs::{LocalPrograms, ProgramStart};
+}
+
 /// For a host: agent programs over the Agent Client Protocol.
 #[cfg(feature = "acp")]
 pub mod acp {

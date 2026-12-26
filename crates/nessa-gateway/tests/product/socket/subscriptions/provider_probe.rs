@@ -36,7 +36,7 @@ pub(super) fn registration(
         organization.into(),
         principal.into(),
         root.path().join("audit"),
-        crate::core::local_programs::tests::supervised(),
+        crate::core::local_programs_tests::supervised(),
     )
     .unwrap();
     (root, probe)

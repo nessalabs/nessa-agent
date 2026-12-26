@@ -17,7 +17,6 @@ pub use commands::{
     issue_token, BrowserToken, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
 };
 pub use skills::skills;
-pub(crate) use surface::compile;
 pub use surface::{prepare, tools, Prepared};
 pub use web_link::web_link;
 mod error;

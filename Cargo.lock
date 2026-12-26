@@ -4556,6 +4556,7 @@ dependencies = [
 name = "nessa-browser-sessions"
 version = "0.1.0"
 dependencies = [
+ "http",
  "nessa-auth",
  "nessa-types",
  "sha2 0.10.9",
@@ -5461,6 +5462,7 @@ dependencies = [
  "async-trait",
  "futures-util",
  "nessa-auth",
+ "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-gateway-frame-core",
  "nessa-product-values",
@@ -6134,6 +6136,7 @@ name = "nessa-product-codecs"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "jsonschema",
  "nessa-app-package",
  "nessa-auth",
  "nessa-contract-machines",

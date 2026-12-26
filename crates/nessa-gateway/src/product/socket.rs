@@ -219,7 +219,12 @@ async fn serve_authenticated<S>(
             connection_id.number(),
         )
     });
-    let mut follows = ConnectionFollows::new(state.follow_name.clone(), sequence.clone(), focus);
+    let mut follows = ConnectionFollows::new(
+        connection_id,
+        state.follow_name.clone(),
+        sequence.clone(),
+        focus,
+    );
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();

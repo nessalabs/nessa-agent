@@ -1,6 +1,6 @@
-use axum::http::{header, HeaderMap, HeaderValue};
-use nessa_browser_sessions::application::TrustedOrigins;
-use nessa_browser_sessions::domain::value_objects::BrowserSessionOrigin;
+use crate::application::TrustedOrigins;
+use crate::domain::value_objects::BrowserSessionOrigin;
+use http::{header, HeaderMap, HeaderValue};
 use nessa_types::http_origin::HttpOrigin;
 
 const SECURE_COOKIE: &str = "__Host-nessa-session";
@@ -302,7 +302,3 @@ fn authority_on(hosts: &[&str], authority: &str) -> Option<Option<u16>> {
         port.parse::<u16>().ok().map(Some)
     })
 }
-
-#[cfg(test)]
-#[path = "../../tests/core/served_origin.rs"]
-mod tests;

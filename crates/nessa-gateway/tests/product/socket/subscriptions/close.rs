@@ -24,7 +24,7 @@ async fn reopen(root: &TempDir, regrant: bool) -> Client {
         "organization".into(),
         "principal".into(),
         root.path().join("audit"),
-        crate::core::local_programs::tests::supervised(),
+        crate::core::local_programs_tests::supervised(),
     )
     .unwrap()
     .for_project("qa-tracker".into(), "default")

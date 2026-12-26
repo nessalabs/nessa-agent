@@ -31,6 +31,7 @@ pub mod bounded_json;
 pub mod clock;
 pub mod dto;
 pub mod host_context;
+pub mod local_programs;
 mod mapping;
 pub mod model_catalog;
 pub mod model_metadata_json;
