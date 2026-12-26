@@ -6,9 +6,9 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
-        Ask, AskForSignIn, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways, FarMachine,
-        Files, Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands, Threads, Told,
-        Turn, Worktrees,
+        chats, Ask, AskForSignIn, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways,
+        FarMachine, Files, Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands,
+        Threads, Told, Turn, Worktrees,
     },
     domain::{AwayError, AwayRecord, KnownMachine, LentKey},
     infrastructure::{Carrier, FileAwayRecords, GitWorktrees},
@@ -43,8 +43,15 @@ pub enum Does {
     EndsFirst(&'static str, Box<Does>),
 }
 
+#[async_trait]
+pub trait FarChats: Send + Sync {
+    async fn answer(&self, method: &str, params: &Value) -> Result<Value, AwayError>;
+}
+
 #[derive(Default)]
 pub struct Far {
+    pub chats: Mutex<Option<Arc<dyn FarChats>>>,
+    pub answers_lost: Mutex<Vec<&'static str>>,
     pub does: Mutex<Vec<Does>>,
     pub always: Mutex<Option<Does>>,
     pub calls: Mutex<Vec<(String, Value)>>,
@@ -59,6 +66,12 @@ pub struct Far {
     turn: Mutex<Option<(String, Does, &'static str)>>,
     earlier: Mutex<Vec<Value>>,
     at_work: Mutex<Option<String>>,
+}
+
+fn taken(names: &Mutex<Vec<&'static str>>, method: &str) -> bool {
+    let mut names = names.lock().unwrap();
+    let at = names.iter().position(|name| *name == method);
+    at.map(|at| names.remove(at)).is_some()
 }
 
 impl Far {
@@ -344,12 +357,9 @@ impl FarMachine for Reached {
                 return Err(AwayError::Lost("no answer".into()));
             }
         }
-        let mut loses = far.loses.lock().unwrap();
-        if let Some(at) = loses.iter().position(|lost| *lost == method) {
-            loses.remove(at);
+        if taken(&far.loses, method) {
             return Err(AwayError::Lost("no answer".into()));
         }
-        drop(loses);
         let refused = far.refuses.lock().unwrap().remove(method);
         if let Some(refused) = refused {
             if refused == AwayError::NoSession {
@@ -359,7 +369,14 @@ impl FarMachine for Reached {
             return Err(refused);
         }
         assert_eq!(asked_as_agreed(method, &params), Ok(()), "{method}");
-        let answer = far.answer(method, &params);
+        let chats = far.chats.lock().unwrap().clone();
+        let answer = match chats.filter(|_| method.starts_with("chatCopies.")) {
+            Some(chats) => chats.answer(method, &params).await.map_err(as_told)?,
+            None => far.answer(method, &params),
+        };
+        if taken(&far.answers_lost, method) {
+            return Err(AwayError::Lost("no answer".into()));
+        }
         if answer.is_null() {
             return Err(AwayError::Refused("it is gone".into()));
         }
@@ -367,6 +384,10 @@ impl FarMachine for Reached {
         far.calls.lock().unwrap().push((method.into(), params));
         Ok(answer)
     }
+}
+
+fn as_told(error: AwayError) -> AwayError {
+    AwayError::Refused(error.word().into())
 }
 
 fn is<T: DeserializeOwned>(value: &Value) -> Result<(), String> {
@@ -387,6 +408,10 @@ fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
         "reviews.read" => is::<shapes::ReviewsReadParams>(params),
         "reviews.answer" => is::<shapes::ReviewsAnswerParams>(params),
         "awayKeys.lend" => is::<nessa_contract_machines::shapes::AwayKeyLendParams>(params),
+        "chatCopies.get" => is::<shapes::SessionsGetParams>(params),
+        "chatCopies.take" => is::<chats::CopyTake>(params),
+        "chatCopies.open" | "chatCopies.hold" => is::<chats::CopyOrder>(params),
+        "chatCopies.read" => is::<chats::CopyRead>(params),
         other => Err(format!("{other} isn't agreed")),
     }
 }

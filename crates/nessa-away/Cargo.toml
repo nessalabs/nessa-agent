@@ -18,6 +18,7 @@ nessa-conversation = { path = "../nessa-conversation" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-session-store = { path = "../nessa-session-store" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 async-trait = "0.1"

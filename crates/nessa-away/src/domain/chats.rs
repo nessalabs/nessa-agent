@@ -1,0 +1,48 @@
+use nessa_away_core::{ChatCopy, ChatPlace};
+pub use nessa_session_store::{HistoryMark, HistoryPiece};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChatRuns {
+    Ours { place: ChatPlace, machine: String },
+    Visits(Option<ChatCopy>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatRecord {
+    pub chat: String,
+    pub runs: ChatRuns,
+    pub who: String,
+    pub trouble: Option<String>,
+    pub failures: u32,
+    pub waits_until_ms: u64,
+    pub told: Option<String>,
+}
+
+impl ChatRecord {
+    pub fn new(chat: &str, runs: ChatRuns, who: &str) -> Self {
+        Self {
+            chat: chat.to_owned(),
+            runs,
+            who: who.to_owned(),
+            trouble: None,
+            failures: 0,
+            waits_until_ms: 0,
+            told: None,
+        }
+    }
+
+    pub fn may_run_here(&self) -> bool {
+        match &self.runs {
+            ChatRuns::Ours { place, .. } => place.may_run_here(),
+            ChatRuns::Visits(copy) => copy.is_some_and(|copy| copy.may_run()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatCard {
+    pub title: Option<String>,
+    pub agent: String,
+    pub model: String,
+    pub approval_mode: String,
+}

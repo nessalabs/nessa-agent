@@ -70,9 +70,7 @@ mod record_writer;
 mod save_batch;
 mod stream_fact;
 mod terminal_discovery;
-pub use history_copy::{
-    HistoryCopyError, HistoryMark, HistoryPiece, HistoryReader, HistoryWriter,
-};
+pub use history_copy::{HistoryCopyError, HistoryMark, HistoryPiece, HistoryReader, HistoryWriter};
 pub use memory::InMemoryStorage;
 pub use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_session_records::{save_group, snapshot};

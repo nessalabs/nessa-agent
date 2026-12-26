@@ -1,4 +1,7 @@
+mod chats;
+
 pub use crate::LentKey;
+pub use chats::{ChatCard, ChatRecord, ChatRuns, HistoryMark, HistoryPiece};
 use nessa_away_core::{Away, Machine, Site};
 use std::{fmt, path::PathBuf};
 
@@ -135,6 +138,8 @@ pub enum AwayError {
     Lost(String),
     Files(String),
     NoSession,
+    AtWork,
+    History(String),
     Refused(String),
     Unreadable(String),
     Git(String),
@@ -150,6 +155,7 @@ impl AwayError {
             Self::Machine(why) => Self::Machine(change(why)),
             Self::Lost(why) => Self::Lost(change(why)),
             Self::Files(why) => Self::Files(change(why)),
+            Self::History(why) => Self::History(change(why)),
             Self::Refused(why) => Self::Refused(change(why)),
             Self::Unreadable(why) => Self::Unreadable(change(why)),
             Self::Git(why) => Self::Git(change(why)),
@@ -163,7 +169,8 @@ impl AwayError {
             | Self::NotPlaced
             | Self::TakenBack
             | Self::MachineGone
-            | Self::NoSession) => error,
+            | Self::NoSession
+            | Self::AtWork) => error,
         }
     }
 
@@ -183,6 +190,8 @@ impl AwayError {
             Self::Lost(_) => "lost",
             Self::Files(_) => "files",
             Self::NoSession => "no_session",
+            Self::AtWork => "at_work",
+            Self::History(_) => "history",
             Self::Refused(_) => "refused",
             Self::Unreadable(_) => "unreadable",
             Self::Git(_) => "git",
@@ -229,6 +238,10 @@ impl fmt::Display for AwayError {
             Self::Lost(why) => write!(f, "the connection to the machine was lost: {why}"),
             Self::Files(why) => write!(f, "the files couldn't be moved: {why}"),
             Self::NoSession => f.write_str("the session on the other machine is gone"),
+            Self::AtWork => f.write_str(
+                "this chat is at work. Stop it or wait until it is done, then move it",
+            ),
+            Self::History(why) => write!(f, "the chat's history couldn't be moved: {why}"),
             Self::Refused(why) => write!(f, "the machine refused: {why}"),
             Self::Unreadable(why) => write!(f, "the machine's answer can't be read: {why}"),
             Self::Git(why) => write!(f, "git failed: {why}"),

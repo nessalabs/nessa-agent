@@ -151,6 +151,7 @@ pub enum ThreadStands {
     Closed,
     Deleted,
     NeverMade,
+    Moves,
 }
 
 #[async_trait]

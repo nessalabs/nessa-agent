@@ -1,26 +1,41 @@
+use super::saved_files::{record, SavedFiles};
 use crate::{
     application::{AwayList, AwayRecords},
     domain::{AwayError, AwayMachine, AwayRecord, FarSession},
 };
 use nessa_away_core::{Away, Machine, Site, Work};
-use nessa_local_storage::{create_directory, OpenMode, PrivateDirectory};
 use serde::{Deserialize, Serialize};
-use std::{
-    ffi::OsStr,
-    fs,
-    io::{ErrorKind, Read, Write},
-    path::PathBuf,
-};
-
-const MAX_BYTES: u64 = 256 * 1024;
+use std::path::PathBuf;
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum StoredWork {
+pub(super) enum StoredWork {
     Home,
     Going,
     There,
     Returning,
+}
+
+impl From<Work> for StoredWork {
+    fn from(work: Work) -> Self {
+        match work {
+            Work::Home => Self::Home,
+            Work::Going => Self::Going,
+            Work::There => Self::There,
+            Work::Returning => Self::Returning,
+        }
+    }
+}
+
+impl From<StoredWork> for Work {
+    fn from(stored: StoredWork) -> Self {
+        match stored {
+            StoredWork::Home => Self::Home,
+            StoredWork::Going => Self::Going,
+            StoredWork::There => Self::There,
+            StoredWork::Returning => Self::Returning,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -89,12 +104,7 @@ impl From<&AwayRecord> for Stored {
             made_by: record.made_by.clone(),
             made_at_ms: record.made_at_ms,
             used_at_ms: record.used_at_ms,
-            files: match record.away.work() {
-                Work::Home => StoredWork::Home,
-                Work::Going => StoredWork::Going,
-                Work::There => StoredWork::There,
-                Work::Returning => StoredWork::Returning,
-            },
+            files: record.away.work().into(),
             machine: match record.away.machine() {
                 Machine::NotHeld => StoredMachine::NotHeld,
                 Machine::Held => StoredMachine::Held,
@@ -132,12 +142,6 @@ impl TryFrom<Stored> for AwayRecord {
     type Error = AwayError;
 
     fn try_from(stored: Stored) -> Result<Self, AwayError> {
-        let work = match stored.files {
-            StoredWork::Home => Work::Home,
-            StoredWork::Going => Work::Going,
-            StoredWork::There => Work::There,
-            StoredWork::Returning => Work::Returning,
-        };
         let machine = match stored.machine {
             StoredMachine::NotHeld => Machine::NotHeld,
             StoredMachine::Held => Machine::Held,
@@ -152,7 +156,7 @@ impl TryFrom<Stored> for AwayRecord {
             made_by: stored.made_by,
             made_at_ms: stored.made_at_ms,
             used_at_ms: stored.used_at_ms,
-            away: Away::restored(work, machine, stored.trips)
+            away: Away::restored(stored.files.into(), machine, stored.trips)
                 .ok_or_else(|| record("its files are on no machine"))?,
             machine: AwayMachine {
                 id: stored.machine_id,
@@ -183,74 +187,32 @@ impl TryFrom<Stored> for AwayRecord {
     }
 }
 
-fn record(error: impl ToString) -> AwayError {
-    AwayError::Record(error.to_string())
-}
-
-fn file_name(thread: &str) -> Result<String, AwayError> {
-    let plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
-    if thread.is_empty() || thread.len() > 128 || !thread.bytes().all(plain) {
-        return Err(record("a thread's id can't name a file"));
-    }
-    Ok(format!("{thread}.json"))
-}
-
 pub struct FileAwayRecords {
-    root: PathBuf,
+    files: SavedFiles,
 }
 
 impl FileAwayRecords {
     pub fn new(root: PathBuf) -> Self {
-        Self { root }
-    }
-
-    fn directory(&self) -> Result<Option<PrivateDirectory>, AwayError> {
-        match PrivateDirectory::open_root(&self.root) {
-            Ok(directory) => Ok(Some(directory)),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(record(error)),
+        Self {
+            files: SavedFiles::new(root),
         }
     }
 }
 
 impl AwayRecords for FileAwayRecords {
     fn list(&self) -> Result<AwayList, AwayError> {
-        let entries = match fs::read_dir(&self.root) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(AwayList::default()),
-            Err(error) => return Err(record(error)),
-        };
-        let mut list = AwayList::default();
-        for entry in entries {
-            let path = entry.map_err(record)?.path();
-            if path.extension().and_then(OsStr::to_str) != Some("json") {
-                continue;
-            }
-            let thread = path.file_stem().unwrap_or_default().to_string_lossy();
-            match self.read(&thread) {
-                Ok(record) => list.records.extend(record),
-                Err(error) => list.unreadable.push(format!("{thread}: {error}")),
-            }
-        }
-        list.records.sort_by_key(|record| record.made_at_ms);
-        Ok(list)
+        let (mut records, unreadable) = self.files.all(|thread| self.read(thread))?;
+        records.sort_by_key(|record| record.made_at_ms);
+        Ok(AwayList {
+            records,
+            unreadable,
+        })
     }
 
     fn read(&self, thread: &str) -> Result<Option<AwayRecord>, AwayError> {
-        let name = file_name(thread)?;
-        let Some(directory) = self.directory()? else {
+        let Some(stored) = self.files.read::<Stored>(thread)? else {
             return Ok(None);
         };
-        let file = match directory.open_file(OsStr::new(&name), OpenMode::ReadNonblocking) {
-            Ok(file) => file,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(record(error)),
-        };
-        let mut bytes = Vec::new();
-        file.take(MAX_BYTES)
-            .read_to_end(&mut bytes)
-            .map_err(record)?;
-        let stored: Stored = serde_json::from_slice(&bytes).map_err(record)?;
         if stored.thread != thread {
             return Err(record("it names another thread"));
         }
@@ -258,23 +220,10 @@ impl AwayRecords for FileAwayRecords {
     }
 
     fn save(&self, away: &AwayRecord) -> Result<(), AwayError> {
-        let name = file_name(&away.thread)?;
-        let bytes = serde_json::to_vec_pretty(&Stored::from(away)).map_err(record)?;
-        if bytes.len() as u64 > MAX_BYTES {
-            return Err(record("it is too long to be read again"));
-        }
-        create_directory(&self.root).map_err(record)?;
-        let directory = PrivateDirectory::open_root(&self.root).map_err(record)?;
-        let next = directory.reserve_temp().map_err(record)?;
-        next.as_file().write_all(&bytes).map_err(record)?;
-        next.as_file().sync_all().map_err(record)?;
-        next.replace(OsStr::new(&name)).map_err(record).map(|_| ())
+        self.files.save(&away.thread, &Stored::from(away))
     }
 
     fn remove(&self, thread: &str) -> Result<(), AwayError> {
-        match fs::remove_file(self.root.join(file_name(thread)?)) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(record(error)),
-            _ => Ok(()),
-        }
+        self.files.remove(thread)
     }
 }

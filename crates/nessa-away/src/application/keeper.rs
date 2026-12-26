@@ -16,6 +16,12 @@ const AT_ONCE: usize = 4;
 const PATIENT: u32 = 3;
 const LONGEST_WAIT: Duration = Duration::from_secs(6 * 60 * 60);
 
+pub(super) fn waits(failures: u32, first: Duration) -> Option<u64> {
+    let later = failures.checked_sub(PATIENT)?;
+    let wait = first.saturating_mul(1 << later.min(12)).min(LONGEST_WAIT);
+    Some(u64::try_from(wait.as_millis()).unwrap_or(u64::MAX))
+}
+
 impl Aways {
     pub async fn keep_looking(self: Arc<Self>) {
         loop {
@@ -50,12 +56,8 @@ impl Aways {
     fn put_off(&self, hand: &mut Hand) -> Result<(), AwayError> {
         let record = &mut hand.record;
         record.failures = record.failures.saturating_add(1);
-        if record.failures >= PATIENT {
-            let first = self.settings.idle.max(self.settings.look_every);
-            let wait = first
-                .saturating_mul(1 << (record.failures - PATIENT).min(12))
-                .min(LONGEST_WAIT);
-            let wait = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
+        let first = self.settings.idle.max(self.settings.look_every);
+        if let Some(wait) = waits(record.failures, first) {
             record.waits_until_ms = now_ms().saturating_add(wait);
         }
         self.records.save(record)
@@ -93,6 +95,7 @@ impl Aways {
                 return self.take_back(&mut record, NO_THREAD, NESSA).await;
             }
             ThreadStands::NeverMade => ThreadStands::Deleted,
+            ThreadStands::Moves => return Ok(()),
             stands => stands,
         };
         let mut hand = Hand::new(record, NESSA);

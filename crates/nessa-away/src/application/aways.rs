@@ -1,4 +1,5 @@
 use super::{
+    locks::Locks,
     steps::{Hand, Steps},
     AskForSignIn, AsksFor, AwayAudit, AwayEvent, AwayRecords, Files, Machines, SignIns, Threads,
     Told, Worktrees,
@@ -8,9 +9,8 @@ use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
 use nessa_away_core::{has_room, Away, Quiet, Seen, Site, SiteEvent, Step, Work};
 use nessa_timer::clock;
 use std::{
-    collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex as StdMutex, OnceLock, PoisonError, Weak},
+    sync::{Arc, OnceLock},
     time::{Duration, UNIX_EPOCH},
 };
 use tokio::sync::{watch, Mutex};
@@ -74,12 +74,12 @@ pub struct Aways {
     pub(super) audit: Arc<dyn AwayAudit>,
     pub(super) threads: OnceLock<Arc<dyn Threads>>,
     pub(super) settings: AwaySettings,
-    locks: StdMutex<HashMap<String, Weak<Mutex<()>>>>,
+    locks: Locks,
     slots: Mutex<()>,
 }
 
 pub(super) const NESSA: &str = "nessa";
-const TRIES: u32 = 3;
+pub(super) const TRIES: u32 = 3;
 
 pub(super) fn now_ms() -> u64 {
     clock::wall_now()
@@ -108,7 +108,7 @@ impl Aways {
             audit,
             threads: OnceLock::new(),
             settings,
-            locks: StdMutex::default(),
+            locks: Locks::default(),
             slots: Mutex::default(),
         }
     }
@@ -118,14 +118,7 @@ impl Aways {
     }
 
     pub(super) fn lock_of(&self, thread: &str) -> Arc<Mutex<()>> {
-        let mut locks = self.locks.lock().unwrap_or_else(PoisonError::into_inner);
-        locks.retain(|_, weak| weak.strong_count() > 0);
-        if let Some(lock) = locks.get(thread).and_then(Weak::upgrade) {
-            return lock;
-        }
-        let lock = Arc::new(Mutex::new(()));
-        locks.insert(thread.to_owned(), Arc::downgrade(&lock));
-        lock
+        self.locks.of(thread)
     }
 
     pub fn placed(&self, thread: &str) -> Result<Option<Placed>, AwayError> {

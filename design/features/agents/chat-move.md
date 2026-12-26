@@ -76,6 +76,11 @@ sides and sends what is new since the last trip. The files are sent the same way
 ## Left out
 
 - Folders on this computer for a chat that runs on a box. They come next.
+- Moving a chat that began on a box to a computer that never had its project. That
+  computer then becomes the chat's own and makes the folder. It comes next, for
+  [chats in the cloud that need a Mac](https://github.com/nessalabs/nessa-agent/issues/2930).
+- An agent that asks in the chat for the move. The person's yes would start the same
+  move as Chat details does.
 - Moving from one box straight to another. The chat comes home in between.
 - `/move` in the composer, which has no slash menu yet.
 - Moving a chat's threads with it.
