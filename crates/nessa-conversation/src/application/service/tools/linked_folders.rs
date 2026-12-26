@@ -1,10 +1,10 @@
 use super::directory_tools::{manage, FolderGrantError, Walk, LOCAL_ENVIRONMENT};
 use crate::application::{
-    carry_out, inside, is_link_of, link_of, AgentToolSource, ConversationCaller, ConversationError,
-    ConversationService, DirectoryAccess, DirectoryApproval, DirectoryCall, DirectoryChange,
-    DirectoryFiles, DirectoryOperation, DirectoryTarget, FarFolders, FolderAsk, FolderAskEnd,
-    FolderRequest, LinkedFolder, ASK_WAITING, FOLDER_ASK_WAIT, MAX_FOLDER_WHY_CHARS,
-    MAX_LINKED_FOLDERS_BYTES, NOT_AWAY,
+    carry_out, fit_one_list, inside, is_link_of, link_of, AgentToolSource, ConversationCaller,
+    ConversationError, ConversationService, DirectoryAccess, DirectoryApproval, DirectoryCall,
+    DirectoryChange, DirectoryFiles, DirectoryOperation, DirectoryTarget, FarFolders, FolderAsk,
+    FolderAskEnd, FolderRequest, LinkedFolder, ASK_WAITING, FOLDER_ASK_WAIT, MAX_FOLDER_WHY_CHARS,
+    NOT_AWAY,
 };
 use crate::domain::{
     ChannelId, DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
@@ -295,8 +295,7 @@ impl ConversationService {
             let mut held = links(&directory, &of)?;
             if held.iter().all(|(link, _)| *link != subject) {
                 held.push((subject.clone(), folder.clone()));
-                let paths: Vec<_> = held.iter().map(|(_, path)| path).collect();
-                if serde_json::json!(paths).to_string().len() > MAX_LINKED_FOLDERS_BYTES {
+                if !fit_one_list(held.iter().map(|(_, path)| path)) {
                     return Err(FolderGrantError::TooMany);
                 }
             }

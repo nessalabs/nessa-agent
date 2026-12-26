@@ -20,7 +20,7 @@ pub const NOT_AWAY: &str =
 pub const FOLDER_ASK_WAIT: Duration = Duration::from_secs(600);
 pub const MAX_FOLDER_ANSWER_BYTES: usize = 24 * 1024;
 pub const MAX_FOLDER_REQUEST_BYTES: usize = 48 * 1024;
-pub(crate) const MAX_LINKED_FOLDERS_BYTES: usize = 49_152;
+const MAX_LINKED_FOLDERS_BYTES: usize = 49_152;
 pub const MAX_FOLDER_WHY_CHARS: usize = 500;
 const MAX_WAITING: usize = 32;
 
@@ -121,6 +121,11 @@ pub fn is_link_of(project: &ChannelId, subject: &DirectorySubject) -> bool {
 
 pub fn inside<'a>(root: &str, path: &'a str) -> Option<&'a str> {
     Path::new(path).strip_prefix(root).ok()?.to_str()
+}
+
+pub(crate) fn fit_one_list<'a>(paths: impl Iterator<Item = &'a String>) -> bool {
+    let items: Vec<_> = paths.map(|path| json!({ "path": path })).collect();
+    json!(items).to_string().len() <= MAX_LINKED_FOLDERS_BYTES
 }
 
 fn version_of(bytes: &[u8]) -> String {

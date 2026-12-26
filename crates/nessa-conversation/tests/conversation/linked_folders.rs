@@ -461,3 +461,14 @@ async fn spec_folderlink_004_one_yes_answers_every_chat_that_waits_for_the_folde
     let _ = beside.await;
     assert_eq!(asks.of("three"), None);
 }
+
+#[test]
+fn as_many_short_folders_as_one_answer_can_carry_may_be_linked() {
+    let paths = |most: usize| {
+        (0..most)
+            .map(|n| format!("/tmp/f{n:04}"))
+            .collect::<Vec<_>>()
+    };
+    assert!(fit_one_list(paths(2_000).iter()));
+    assert!(!fit_one_list(paths(3_000).iter()));
+}
