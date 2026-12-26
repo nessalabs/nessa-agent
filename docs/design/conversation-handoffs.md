@@ -429,7 +429,9 @@ these IDs even after an ancestor is deleted. An issue's `sessionId` continues
 to identify the assigned conversation. Forking does not move that assignment.
 
 Inside a chat, the `nessa-agents` MCP tools `read_transcript`,
-`search_transcript` and `read_attachment` use the calling chat. The client
+`search_transcript` and `read_attachment` use the calling chat. The chat that
+leads a project may give the first two a `threadId` to read another chat of
+that project ([project view](../../design/features/agents/project-view.md)). The client
 API and the signed-in CLI and MCP catalog use explicit conversation IDs.
 For example, replace the example ID and use a returned attachment digest.
 

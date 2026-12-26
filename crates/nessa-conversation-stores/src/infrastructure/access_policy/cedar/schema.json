@@ -497,6 +497,10 @@
               "type": "String",
               "required": false
             },
+            "projectLead": {
+              "type": "String",
+              "required": false
+            },
             "askedOf": {
               "type": "String",
               "required": false
@@ -1294,6 +1298,15 @@
         }
       },
       "plan.write": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.read_project": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
           "resourceTypes": ["Conversation"],

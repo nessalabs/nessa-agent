@@ -546,7 +546,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
         ]
         .into_iter()
-        .chain([super::plan_tool::definition(), super::post_tool::definition()])
+        .chain([
+            super::plan_tool::definition(),
+            super::post_tool::definition(),
+            super::project_tools::definition(),
+        ])
         .chain(super::change_tools::definitions())
         .chain(super::artifact_tools::definitions())
         .chain(super::page_tools::definitions())
@@ -588,6 +592,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 }
             } else if super::post_tool::is_post_tool(&tool) {
                 match super::post_tool::run(service, source, call, arguments, stop).await {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
+            } else if super::project_tools::is_project_tool(&tool) {
+                match super::project_tools::run(service, source, call, arguments, stop).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
@@ -2045,7 +2054,7 @@ async fn run(
     }
 }
 /// The most one tool answer's JSON text may take.
-const MAX_ANSWER_BYTES: usize = 32 * 1024;
+pub(super) const MAX_ANSWER_BYTES: usize = 32 * 1024;
 /// The most UTF-8 bytes of one relayed turn's said in a `read_turn` answer.
 /// The turn the chain starts at gets what the answer has left.
 const RELAYED_SAID_BYTES: usize = 2 * 1024;
@@ -3210,6 +3219,8 @@ mod tests {
                 }
                 "whoami" | "read_transcript" | "search_transcript" | "read_attachment" => {
                     let source = thread("00000000-0000-4000-8000-000000000001")?;
+                    let mut arguments = arguments;
+                    super::super::transcript_tools::thread_named(tool, &mut arguments)?;
                     super::super::transcript_tools::parse_args(tool, &source, arguments).map(|_| ())
                 }
                 "browser_navigate" => {
@@ -3232,6 +3243,7 @@ mod tests {
                 "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
                 "update_plan" => super::super::plan_tool::checked(arguments).map(|_| ()),
                 "post_message" => super::super::post_tool::checked(arguments).map(|_| ()),
+                "list_threads" => super::super::project_tools::checked(arguments).map(|_| ()),
                 _ => panic!("uncovered published tool: {tool}"),
             }
         }
@@ -3675,6 +3687,7 @@ mod tests {
                 "close_thread",
                 "update_plan",
                 "post_message",
+                "list_threads",
                 "read_changes",
                 "set_change_guide",
                 "list_artifacts",

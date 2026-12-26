@@ -370,6 +370,9 @@ impl Channel {
     }
     /// Whether this channel's coordinator is on. A channel is made with it on
     /// unless its maker says otherwise.
+    pub fn lead(&self) -> Option<nessa_conversation_core::ConversationId> {
+        self.coordinator_on.then(|| self.coordinator.clone())
+    }
     pub fn coordinator_on(&self) -> bool {
         self.coordinator_on
     }

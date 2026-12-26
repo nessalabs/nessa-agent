@@ -1155,6 +1155,7 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
             asked_of: caller("person", action).principal_id,
             made_for: None,
             owned_by: None,
+            owner_initiated: true,
             caller: caller("person", action),
             source: parent.clone(),
             execution: nessa_agent_domain::agent_execution::executions::ExecutionId::new("active")
@@ -3747,6 +3748,8 @@ async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_c
 
 #[path = "app_chats.rs"]
 mod app_chats;
+#[path = "project_view.rs"]
+mod project_view;
 
 struct Offered;
 
