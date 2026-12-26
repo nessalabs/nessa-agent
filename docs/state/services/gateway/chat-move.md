@@ -20,7 +20,7 @@ sources:
   - src/desktop/workspace/adapters/gateway/multi-gateway-source.ts
   - src/desktop/workspace/adapters/gateway/chat-places.ts
   - src/desktop/workspace/adapters/store/chat-move-commands.ts
-sourceRevision: "2733cce965cb37b5381ad1b7bcd7db1b095c6bf8"
+sourceRevision: "cf8403e0f868c5ee542215911def6b14ab82a88f"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatMove.tla
