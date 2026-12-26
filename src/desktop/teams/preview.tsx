@@ -207,7 +207,6 @@ function Preview() {
               ])
             }
             onOpen={() => {}}
-            onNewTeam={() => {}}
           />
         ) : null}
         {view === "team" ? (

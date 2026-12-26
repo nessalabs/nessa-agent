@@ -87,11 +87,10 @@ describe("TeamsList", () => {
   it("[GROUP-011|test|the-list-leaves-out-everyone] says there are no teams when only the one that holds everyone exists", () => {
     const only = teamTree([group("org", null, "Everyone", 12)])
     if (!only) throw new Error("no root team")
-    render(<TeamsList tree={only} onOpen={() => {}} onNewTeam={() => {}} />)
+    render(<TeamsList tree={only} onOpen={() => {}} />)
     expect(document.body.textContent).not.toContain("Everyone")
     expect(document.querySelector(".teams-empty")?.textContent).toBe("No teams yet")
     expect(document.querySelector("input")).toBeNull()
-    expect(button("New team…").disabled).toBe(false)
   })
 
   it("shows the first level open and folds deeper teams with a count", () => {
@@ -114,7 +113,6 @@ describe("TeamsList", () => {
       <TeamsList
         tree={tree}
         onOpen={() => {}}
-        onNewTeam={() => {}}
         refusal="This organization has as many teams as it can hold."
       />,
     )

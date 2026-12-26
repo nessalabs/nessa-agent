@@ -1,4 +1,5 @@
 import { useCallback, useContext, useMemo, useState } from "react"
+import { Button } from "@nessa-ui/react/button"
 import {
   MoveOwnerDialog,
   ReadFailure,
@@ -29,6 +30,7 @@ import { groupRefusal } from "@nessa/client/internal"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { CostLimitSection, useLimitEditor, type LimitScope } from "../../usage"
+import { SettingsHeaderAction } from "./settings-controls"
 import { LimitsContext, TeamsContext } from "./teams-context"
 import { useOwnedWork } from "./use-owned-work"
 import { useTeamAccounts } from "./use-team-accounts"
@@ -150,6 +152,19 @@ function Teams({
   const movingWork = moving
     ? channels.find((channel) => channel.id === moving)
     : undefined
+  const createTeam = () => {
+    setCreateRefused(undefined)
+    void gateway.create(revision, tree.root.groupId, newTeamName).then(
+      (made) => {
+        setOpen({ id: made.id, made: true })
+        changed(made.revision)
+      },
+      (error: unknown) => {
+        setCreateRefused(refusalText({ code: groupRefusal(error), change: "create" }))
+        changed()
+      },
+    )
+  }
   const page =
     team && open ? (
       <TeamPage
@@ -220,29 +235,21 @@ function Teams({
           {invites.dialog}
         </>
       ) : (
-        <TeamsList
-          tree={tree}
-          ownedCounts={new Map([...owned].map(([id, work]) => [id, work.length]))}
-          onOpen={(id) => {
-            setOpen({ id })
-          }}
-          refusal={createRefused}
-          onNewTeam={() => {
-            setCreateRefused(undefined)
-            void gateway.create(revision, tree.root.groupId, newTeamName).then(
-              (made) => {
-                setOpen({ id: made.id, made: true })
-                changed(made.revision)
-              },
-              (error: unknown) => {
-                setCreateRefused(
-                  refusalText({ code: groupRefusal(error), change: "create" }),
-                )
-                changed()
-              },
-            )
-          }}
-        />
+        <>
+          <SettingsHeaderAction>
+            <Button variant="inverse" size="30" onClick={createTeam}>
+              New team…
+            </Button>
+          </SettingsHeaderAction>
+          <TeamsList
+            tree={tree}
+            ownedCounts={new Map([...owned].map(([id, work]) => [id, work.length]))}
+            onOpen={(id) => {
+              setOpen({ id })
+            }}
+            refusal={createRefused}
+          />
+        </>
       )}
       {limitEditor.element}
       {movingWork ? (
