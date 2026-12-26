@@ -579,6 +579,21 @@ async fn spec_projplace_003_a_record_that_fails_keeps_no_connection() {
 }
 
 #[tokio::test]
+async fn spec_projplace_003_a_record_that_fails_keeps_no_choice() {
+    let world = world(Some(boat_token()), Some(agent37_key().await), ALL);
+    let by = caller();
+    let agent37 = json!({ "cloud": "agent37" });
+    ask::<BoxesSetProvider>(&world.area, &by, agent37)
+        .await
+        .unwrap();
+    fails(&world.recorded.1, Failure::Storage);
+    let left = ask::<Agent37Disconnect>(&world.area, &by, json!({})).await;
+    assert_eq!(left, unknown("unavailable"));
+    let now = ask::<BoxesGetProvider>(&world.area, &by, json!({})).await;
+    assert_eq!(now.unwrap(), json!({ "cloud": "boat" }));
+}
+
+#[tokio::test]
 async fn spec_projplace_003_leaving_a_cloud_forgets_the_choice_of_it() {
     let world = world(Some(boat_token()), Some(agent37_key().await), ALL);
     let by = caller();

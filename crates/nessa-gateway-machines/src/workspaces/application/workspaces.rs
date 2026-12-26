@@ -281,6 +281,9 @@ impl Workspaces {
         let (chosen, before) = (chosen?, before?);
         let kept = chosen.filter(|chosen| *chosen != cloud);
         let after = self.destination(kept, Some(cloud)).await?;
+        if kept != chosen {
+            self.choice.save(kept).await?;
+        }
         if before != after {
             self.record_recovery(&RecoveryEvent::CloudChosen {
                 before,
@@ -288,9 +291,6 @@ impl Workspaces {
                 cause: ChoiceCause::Disconnected,
                 by: by.to_owned(),
             })?;
-        }
-        if kept != chosen {
-            self.choice.save(kept).await?;
         }
         Ok(())
     }
