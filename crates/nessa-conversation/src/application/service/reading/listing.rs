@@ -363,17 +363,22 @@ impl ConversationService {
         &self,
         owned: &[ListedConversation],
     ) -> HashMap<ConversationId, LiveTurn> {
+        self.running_among(owned.iter().map(|listed| listed.conversation.id()))
+            .await
+    }
+
+    pub(in crate::application::service) async fn running_among(
+        &self,
+        ids: impl Iterator<Item = &ConversationId>,
+    ) -> HashMap<ConversationId, LiveTurn> {
         let live: HashMap<ConversationId, Arc<LiveConversation>> = {
             let owners = self.inner.conversations.lock().await;
-            owned
-                .iter()
-                .filter_map(|listed| {
-                    let id = listed.conversation.id();
-                    let slot = owners.get(id)?;
-                    let live = slot.value.get()?.as_ref().ok()?;
-                    Some((id.clone(), live.clone()))
-                })
-                .collect()
+            ids.filter_map(|id| {
+                let slot = owners.get(id)?;
+                let live = slot.value.get()?.as_ref().ok()?;
+                Some((id.clone(), live.clone()))
+            })
+            .collect()
         };
         let mut turns = HashMap::new();
         for (id, live) in live {

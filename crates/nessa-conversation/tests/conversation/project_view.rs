@@ -480,6 +480,64 @@ async fn spec_pview_003_a_lead_switched_off_during_its_call_reads_nothing_more()
 }
 
 #[tokio::test]
+async fn spec_pview_003_a_chat_deleted_during_a_listing_is_left_out_of_it() {
+    let project = Project::at_work().await;
+    let gone = project
+        .chat(Some(&project.channel), "sort the invoices")
+        .await;
+    let service = &project.fixture.service;
+    let (_stop, stopped) = tokio::sync::watch::channel(false);
+    let source = service
+        .admit_agent_tool(
+            project.lead.clone(),
+            "held".into(),
+            "list_threads".into(),
+            None,
+            crate::application::AgentToolRequest {
+                logical: "held".into(),
+                command: "held".into(),
+            },
+            stopped,
+        )
+        .await
+        .unwrap();
+    let asked = crate::application::ProjectThreadsAsked {
+        state: None,
+        archived: true,
+        limit: 50,
+    };
+    let gathering = service.inner.conversations.lock().await;
+    let mut under_way = std::pin::pin!(service.project_threads(&source, asked));
+    let moment = std::time::Duration::from_millis(300);
+    assert!(tokio::time::timeout(moment, &mut under_way).await.is_err());
+    let mut deletion = std::pin::pin!(service.delete(gone.clone(), caller("person", "delete")));
+    let deleting = async {
+        loop {
+            let record =
+                crate::application::load_conversation(service.inner.metadata.as_ref(), &gone)
+                    .await
+                    .unwrap();
+            if record.is_none_or(|record| record.deletion().is_some()) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        tokio::select! {
+            () = deleting => {}
+            _ = &mut deletion => {}
+        }
+    })
+    .await
+    .unwrap();
+    drop(gathering);
+    let listed = under_way.await.unwrap();
+    let ids: Vec<_> = listed.threads.into_iter().map(|each| each.id).collect();
+    assert_eq!(ids, std::slice::from_ref(&project.lead));
+}
+
+#[tokio::test]
 async fn spec_pview_001_a_chat_whose_agent_waits_for_a_review_waits_on_the_person() {
     let project = Project::at_work().await;
     let quiet = project
