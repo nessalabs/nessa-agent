@@ -109,7 +109,7 @@ fn run_to_end(
 ) -> std::process::ExitCode {
     let status = ending::report(runtime.block_on(work), launch);
     if !finished_within(runtime, blocked_work_wait) {
-        tracing::warn!("left blocked work unfinished at exit");
+        tracing::warn!("the wait for blocking work ran out before exit");
     }
     status
 }

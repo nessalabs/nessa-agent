@@ -223,6 +223,7 @@ ReplacedOnDisk ==
   /\ nessa = "ready"
   /\ launches = 1
   /\ panels = 0
+  /\ starting = 0
   /\ installed < 2
   /\ installing = 0
   /\ installed' = installed + 1

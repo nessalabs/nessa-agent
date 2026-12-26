@@ -61,10 +61,11 @@ model:
     NessaStartsGateway: Nessa starts the gateway again.
     PanelReconnects: The panel finds the gateway stopped.
 modelCheck:
+  sourceRevision: "7191627447e062613858c518696f762cb9f1a070"
   checker: tlc-1.7.4
-  date: 2026-12-26T17:02:30.918Z
+  date: 2026-12-26T17:58:32.449Z
   config: tla/services/host/startup/MenuBarPanelApp.cfg
-  modelDigest: 9d6be3b4ca5985a60968fc0bf5c9116154ed460ee334f689689c92de88042734
+  modelDigest: 9cecbf33b6aa3bd6ab92912b90dc29dabfe9f0e8e5866cafb49141e48b647293
   states: 1853
   held:
     - TypeOK
@@ -253,7 +254,8 @@ and the version check. The model checks the design only: window levels, activati
 LaunchServices and code signing are outside it. So is a panel
 that something else starts while one is starting: Nessa quits and opens again and
 does not know the earlier launch, or the panel is opened at login or from Finder.
-Two panels can still stay then. A launched panel that hangs without ending is not
+Two panels can still stay then. The app being replaced on disk during a start is
+outside it too. A launched panel that hangs without ending is not
 replaced: it has to be quit first.
 
 Quitting Nessa Panel quits only the panel, and quitting Nessa leaves the panel
