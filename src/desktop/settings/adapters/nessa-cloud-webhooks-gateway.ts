@@ -2,12 +2,12 @@ import {
   NessaCloudDeadLetterReason,
   NessaCloudHookProvider,
   NessaCloudHooksErrorCode,
-  NessaCloudHooksStreamState,
   type NessaCloudDeadLetter,
   type NessaCloudDeadLettersResult,
   type WebhooksCreateParams,
   type WebhooksCreateResult,
   type ClientGroups,
+  type NessaCloudHookSummary,
   type NessaCloudHooksListResult,
   failedRun,
   refusalCode,
@@ -88,13 +88,6 @@ const providerLabels: Record<NessaCloudHookProvider, string> = {
   [NessaCloudHookProvider.Custom]: "Custom HTTP",
 }
 
-const streamLabels: Record<NessaCloudHooksStreamState, string> = {
-  [NessaCloudHooksStreamState.Idle]: "Idle",
-  [NessaCloudHooksStreamState.Connecting]: "Connecting…",
-  [NessaCloudHooksStreamState.Live]: "Listening for webhooks",
-  [NessaCloudHooksStreamState.Reconnecting]: "Reconnecting…",
-}
-
 const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
   [NessaCloudDeadLetterReason.GivenUp]:
     "Nessa Cloud keeps webhooks for 14 days. Send them again from the service they came from.",
@@ -152,8 +145,12 @@ export function webhookProviderLabel(provider: NessaCloudHookProvider): string {
   return Object.hasOwn(providerLabels, provider) ? providerLabels[provider] : "Webhook"
 }
 
-export function webhookStreamLabel(state: NessaCloudHooksStreamState): string {
-  return Object.hasOwn(streamLabels, state) ? streamLabels[state] : "Idle"
+export function webhookRoute(
+  hook: Pick<NessaCloudHookSummary, "label" | "provider">,
+  chat: string,
+): string {
+  const provider = webhookProviderLabel(hook.provider)
+  return hook.label === provider ? `To ${chat}` : `${provider} → ${chat}`
 }
 
 export function deadLetterReasonText(reason: NessaCloudDeadLetterReason): string {

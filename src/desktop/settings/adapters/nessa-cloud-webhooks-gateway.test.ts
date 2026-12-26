@@ -16,13 +16,13 @@ import {
   nessaCloudWebhooksGateway,
   sampleCurlCommand,
   webhookProviderLabel,
-  webhookStreamLabel,
+  webhookRoute,
 } from "./nessa-cloud-webhooks-gateway"
 
 const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
 
 describe("nessaCloudWebhooksGateway", () => {
-  it("maps every error code, dead-letter reason, provider and stream state", () => {
+  it("maps every error code, dead-letter reason and provider", () => {
     for (const code of Object.values(NessaCloudHooksErrorCode)) {
       expect(nessaCloudHooksErrorText(code, "fallback")).not.toBe("fallback")
     }
@@ -36,9 +36,11 @@ describe("nessaCloudWebhooksGateway", () => {
       expect(webhookProviderLabel(provider).length).toBeGreaterThan(2)
     }
 
-    for (const state of Object.values(NessaCloudHooksStreamState)) {
-      expect(webhookStreamLabel(state).length).toBeGreaterThan(3)
-    }
+    const app = { label: "GitHub App", provider: NessaCloudHookProvider.GithubApp }
+    expect(webhookRoute(app, "Reconnect storm")).toBe("To Reconnect storm")
+    expect(webhookRoute({ ...app, label: "Main repo" }, "Reconnect storm")).toBe(
+      "GitHub App → Reconnect storm",
+    )
 
     const address = "https://nessalabs.ai/_api/v1/webhooks/in/preview-address"
     expect(sampleCurlCommand(address, "deadbeef")).toContain(

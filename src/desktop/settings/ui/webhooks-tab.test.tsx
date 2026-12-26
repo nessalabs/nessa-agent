@@ -174,7 +174,6 @@ describe("WebhooksTab", () => {
       ),
     )
 
-    expect(host.textContent).toContain("Idle")
     expect(host.textContent).toContain("Old hook")
 
     await act(async () => {
@@ -264,6 +263,73 @@ describe("WebhooksTab", () => {
         ?.click()
     })
     expect(host.textContent).not.toContain("Repo alerts")
+  })
+
+  it("[NCHOOK-003|test|the-github-app-is-one-row] connects the GitHub App once, then shows it once with its settings in the menu", async () => {
+    let hooks: NessaCloudHookSummary[] = []
+    let streamState: NessaCloudHooksStreamState = NessaCloudHooksStreamState.Idle
+    const opened: string[] = []
+    const webhooksGateway: NessaCloudWebhooksGateway = {
+      list: async () => ({ state: "connected", streamState, items: hooks }),
+      create: async (params) => {
+        const hook: NessaCloudHookSummary = {
+          ...params,
+          hookId: "hook_app",
+          url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
+          createdAtSeconds: 1_750_000_000,
+          deliveredCount: 0,
+          needsSigningSecret: false,
+        }
+        hooks = [hook]
+        streamState = NessaCloudHooksStreamState.Connecting
+        return { hook, signatureHeader: "x-nessa-signature" }
+      },
+      setSigningSecret: vi.fn(),
+      revoke: vi.fn(),
+      deadLetters: async () => ({ items: [] }),
+      dismissDeadLetter: vi.fn(),
+    }
+    const cloud = { ...cloudDisconnected, open: (url: string) => void opened.push(url) }
+    await act(async () =>
+      root.render(
+        <Provider store={oneChat}>
+          <NessaCloudProvider gateway={cloud}>
+            <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+              <WebhooksTab />
+            </NessaCloudWebhooksProvider>
+          </NessaCloudProvider>
+        </Provider>,
+      ),
+    )
+    expect(host.textContent).not.toContain("Idle")
+
+    const connect = host.querySelector<HTMLButtonElement>(
+      '[data-webhooks="connect-github"]',
+    )
+    connect?.focus()
+    await act(async () => connect?.click())
+
+    expect(host.textContent?.split("GitHub App")).toHaveLength(2)
+    expect(host.textContent).toContain("To Reconnect storm · 0 delivered")
+    expect(host.textContent).not.toContain("Connecting")
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute("data-webhooks")).toBe("more-hook_app"),
+    )
+
+    await act(async () => {
+      host
+        .querySelector('[data-webhooks="more-hook_app"]')
+        ?.dispatchEvent(
+          new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+        )
+    })
+    await act(async () =>
+      document
+        .querySelector<HTMLElement>('[data-webhooks="configure-hook_app"]')
+        ?.click(),
+    )
+    expect(opened).toHaveLength(2)
+    expect(opened[1]).toBe(opened[0])
   })
 
   it("[DEVRUN-008|test|webhook-refused] shows typed refusal copy and no code inside create dialog when webhooks are paused", async () => {
