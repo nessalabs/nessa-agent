@@ -410,6 +410,7 @@ function awsAt(step: AwsSetupView["step"] | undefined, answers = true) {
           step: state.step,
           changes: [],
           made: [],
+          undoing: false,
           truncated: false,
         },
       }

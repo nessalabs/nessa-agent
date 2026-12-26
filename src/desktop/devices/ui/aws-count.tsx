@@ -19,7 +19,7 @@ export function AwsCount({
 }) {
   const by = (change: number) => onChange(gigabytes(String(Math.max(0, value + change))))
   return (
-    <span className="aws-count">
+    <span className="aws-count" role="group" data-slot="stepper" aria-label={label}>
       <Button
         variant="plain"
         size="30"

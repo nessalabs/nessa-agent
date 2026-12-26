@@ -1796,6 +1796,7 @@ pub struct AwsSetupView {
     pub form: Option<AwsSetupForm>,
     pub changes: Vec<AwsChange>,
     pub made: Vec<AwsMade>,
+    pub undoing: bool,
     pub truncated: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trouble: Option<AwsSetupTrouble>,
@@ -1901,6 +1902,8 @@ pub enum AwsMadeState {
     Undone,
     #[serde(rename = "kept")]
     Kept,
+    #[serde(rename = "notRemoved")]
+    NotRemoved,
 }
 impl AwsMadeState {
     pub fn as_str(self) -> &'static str {
@@ -1912,6 +1915,7 @@ impl AwsMadeState {
             Self::Undoing => "undoing",
             Self::Undone => "undone",
             Self::Kept => "kept",
+            Self::NotRemoved => "notRemoved",
         }
     }
 }
@@ -1921,6 +1925,7 @@ pub struct AwsMade {
     pub logical_id: String,
     pub kind: String,
     pub state: AwsMadeState,
+    pub left: bool,
     pub began_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at_ms: Option<u64>,

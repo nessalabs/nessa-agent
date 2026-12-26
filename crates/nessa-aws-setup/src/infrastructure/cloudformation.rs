@@ -2,7 +2,7 @@ use crate::application::{
     Change, ChangeAction, Form, HostImages, Release, Sizes, StackError, StackFile, Stacks, Zones,
 };
 use crate::domain::{
-    progress, ChangeSetId, ExecuteAnswer, Happened, Made, Offer, Run, Seen, Settled,
+    progress, ChangeSetId, ExecuteAnswer, Happened, Offer, Progress, Run, Seen, Settled,
 };
 use async_trait::async_trait;
 use nessa_aws::credentials::expiration_ms;
@@ -264,6 +264,17 @@ impl Found {
             self.status.as_str(),
             "CREATE_COMPLETE" | "UPDATE_COMPLETE" | "IMPORT_COMPLETE"
         )
+    }
+
+    fn offer(&self) -> Option<Offer> {
+        let begins = |with: &str| self.status.starts_with(with);
+        if begins("CREATE_") || begins("ROLLBACK_") {
+            Some(Offer::Create)
+        } else if begins("UPDATE_") || begins("IMPORT_") {
+            Some(Offer::Update)
+        } else {
+            None
+        }
     }
 
     fn stuck(&self) -> StackError {
@@ -631,7 +642,7 @@ impl CloudFormationStacks {
             .ok_or_else(lost)
     }
 
-    async fn changes(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
+    async fn changes(&self, set: &ChangeSetId, available: bool) -> Result<Vec<Change>, StackError> {
         let mut waits = 0;
         let (mut all, mut next) = loop {
             match self.page(set, None).await? {
@@ -650,7 +661,7 @@ impl CloudFormationStacks {
                     next,
                     execution,
                 } => {
-                    if execution != "AVAILABLE" {
+                    if available && execution != "AVAILABLE" {
                         return Err(StackError::Unavailable(format!(
                             "the change set is {execution}"
                         )));
@@ -758,7 +769,7 @@ impl Stacks for CloudFormationStacks {
         };
         match stack.standing() {
             Standing::InReview => Ok(Seen::InReview),
-            Standing::Changing => Ok(Seen::Changing),
+            Standing::Changing => Ok(Seen::Changing(stack.offer())),
             Standing::FirstCreationFailed => Ok(Seen::FirstCreationFailed),
             Standing::Stuck => Err(stack.stuck()),
             Standing::Created => {
@@ -824,7 +835,7 @@ impl Stacks for CloudFormationStacks {
     }
 
     async fn shown(&self, set: &ChangeSetId) -> Result<Vec<Change>, StackError> {
-        self.changes(set).await
+        self.changes(set, true).await
     }
 
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError> {
@@ -856,12 +867,19 @@ impl Stacks for CloudFormationStacks {
         })
     }
 
-    async fn progress(&self) -> Result<Vec<Made>, StackError> {
+    async fn asked(&self) -> Result<Vec<Change>, StackError> {
+        match self.ours().await?.and_then(|stack| stack.change_set) {
+            Some(set) => self.changes(&set, false).await,
+            None => Ok(Vec::new()),
+        }
+    }
+
+    async fn progress(&self) -> Result<Progress, StackError> {
         let Some(stack) = self.ours().await? else {
-            return Ok(Vec::new());
+            return Ok(Progress::default());
         };
         let Some(token) = stack.change_set.as_ref().and_then(execute_token) else {
-            return Ok(Vec::new());
+            return Ok(Progress::default());
         };
         let mut happened = self.happened(&stack, &token).await?;
         happened.reverse();

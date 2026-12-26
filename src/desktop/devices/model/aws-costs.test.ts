@@ -5,6 +5,7 @@ import {
   estimate,
   firstUse,
   gigabytes,
+  monthly,
   MOST_GB,
   pricesIn,
   pricesRead,
@@ -83,7 +84,11 @@ it("spec_awsdep_022_names a size without a price instead of counting it as free"
   })
   const read = estimate(stack, prices, firstUse)
   expect(read?.unpriced).toEqual(["Server"])
+  expect(read?.otherSizes).toBe(true)
   expect(read?.costs.some(({ what }) => what === "Server")).toBe(false)
+  expect(read && monthly(read)).toMatch(/^over \$/)
+  const none = estimate(stack, { ...prices, servers: {} }, firstUse)
+  expect(none?.otherSizes).toBe(false)
 })
 
 it("spec_awsdep_022_counts traffic only past the free part", () => {
@@ -103,6 +108,7 @@ it("spec_awsdep_022_has a price for the released stack in every region it lists"
     return !read || read.unpriced.length > 0 || total(read.costs) < 20
   })
   expect(unpriced).toEqual(["ca-west-1"])
+  expect(estimate(released, pricesIn("ca-west-1"), firstUse)?.otherSizes).toBe(false)
   expect(pricesIn("constructor")).toBeUndefined()
   expect(estimate(released, undefined, firstUse)).toBeUndefined()
   expect(pricesRead).toMatch(/^\d{4}-\d{2}-\d{2}$/)

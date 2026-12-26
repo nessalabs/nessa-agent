@@ -64,6 +64,7 @@ const made = (
   logicalId,
   kind: adds.find((each) => each.logicalId === logicalId)?.kind ?? "AWS::S3::Bucket",
   state,
+  left: state === "kept" || state === "notRemoved",
   beganAtMs: 1_000,
   ...more,
 })
@@ -103,6 +104,7 @@ function view(
     step,
     changes: [],
     made: [],
+    undoing: false,
     truncated: false,
     ...more,
   }
@@ -170,7 +172,7 @@ function gatewayAt(open: AwsSetupView | undefined) {
       return ok(state.open)
     },
     back: answer("back", () => view("offering", { offer: "create", run: 2 })),
-    approve: answer("approve", () => view("executing")),
+    approve: answer("approve", () => view("executing", { offer: state.open?.offer })),
     remove: answer("remove", () => view("removing")),
     again: answer("again", () => view("looking", { run: 2 })),
     served: async () =>
@@ -500,6 +502,105 @@ it("spec_awsdep_021_says why a first setup failed and starts over with what was 
     container.querySelector<HTMLInputElement>('[data-aws-field="gateway-address"]')
       ?.value,
   ).toBe("team.example.com")
+})
+
+it("spec_awsdep_021_tells an update AWS took back as an update, with nothing to start over", async () => {
+  const { gateway, files } = gatewayAt(
+    view("undone", {
+      offer: "update",
+      undoing: true,
+      changes: [{ ...adds[0], action: "modify" }],
+      made: [made("NetworkVpc", "failed", { reason: "Not allowed." })],
+    }),
+  )
+  await show(gateway)
+  expect(textOf(".devices-heading")).toContain("The update didn’t finish")
+  expect(container.textContent).not.toContain("created")
+  expect(has('[data-aws-action="start-over"]')).toBe(false)
+  expect(has('[data-aws-action="again"]')).toBe(true)
+  expect(files).toEqual([])
+})
+
+it("spec_awsdep_021_asks once to remove what a failed setup left, and shows why it was refused", async () => {
+  const { gateway, asked } = gatewayAt(view("undone", { offer: "create", form }))
+  await show(gateway)
+  gateway.again = async () => {
+    asked.push("again")
+    return ok(view("removable", { run: 2 }))
+  }
+  gateway.read = async () => ok(view("removable", { run: 2 }))
+  gateway.remove = async () => {
+    asked.push("remove")
+    return { ok: false, refusal: AwsSetupErrorCode.AwsUnavailable }
+  }
+  await press("start-over")
+  await settle(80)
+  expect(asked).toEqual(["again", "remove"])
+  expect(page()).toBe("removable")
+  expect(textOf("[data-aws-message]")).not.toBe("")
+})
+
+it("spec_awsdep_021_asks once to remove a stack that is still there afterwards", async () => {
+  const { gateway, state, asked } = gatewayAt(
+    view("removable", { run: 2, offer: undefined }),
+  )
+  await show(gateway)
+  await press("remove")
+  expect(page()).toBe("create")
+  state.open = view("removable", { run: 3 })
+  await settle(80)
+  expect(asked).toEqual(["remove"])
+  expect(page()).toBe("removable")
+})
+
+it("spec_awsdep_020_stays on the page while a cancelled creation is taken back", async () => {
+  const { gateway, state } = gatewayAt(
+    view("shown", { offer: "create", changes: [...adds], form }),
+  )
+  await show(gateway)
+  gateway.back = async () => {
+    state.open = view("looking", { run: 2 })
+    return ok(state.open)
+  }
+  await click('[data-aws-confirm] [data-aws-action="back"]')
+  expect(page()).toBe("create")
+  expect(confirming()).toBeNull()
+  state.open = view("offering", { offer: "create", run: 3 })
+  await settle()
+  expect(page()).toBe("create")
+  expect(disabled("plan")).toBe(false)
+})
+
+it("spec_awsdep_020_confirms the cost of the sizes AWS was asked for", async () => {
+  const { gateway, state } = gatewayAt(offering())
+  await show(gateway)
+  await choose("gateway-size", "t3.large")
+  const large = textOf("[data-aws-total]")
+  await type("gateway-address", "team.example.com")
+  await type("admin-email", "admin@example.com")
+  gateway.plan = async () => {
+    const shown = view("shown", { offer: "create", changes: [...adds], form })
+    state.open = shown
+    return ok(shown)
+  }
+  await press("plan")
+  expect(textOf("[data-aws-total]")).not.toBe(large)
+  expect(confirming()?.textContent).toContain(textOf("[data-aws-total]"))
+})
+
+it("spec_awsdep_022_says the cost is over the estimate where AWS lists no price", async () => {
+  const { gateway } = gatewayAt(
+    view("shown", {
+      offer: "create",
+      region: "ca-west-1",
+      changes: [...adds],
+      form,
+    }),
+  )
+  await show(gateway)
+  expect(textOf("[data-aws-unpriced]")).toContain("Pick another region.")
+  expect(textOf("[data-aws-pill]")).toContain("over $")
+  expect(confirming()?.textContent).toContain("Over $")
 })
 
 it("shows the removal page when nobody here asked to start over", async () => {
@@ -848,6 +949,7 @@ it("reads the setup again when a press names one that moved on", async () => {
 it("shows what AWS said went wrong and offers another look", async () => {
   const { gateway, asked } = gatewayAt(
     view("undone", {
+      offer: "create",
       trouble: { code: "aws_stack_stuck", message: "The bucket name is taken." },
     }),
   )

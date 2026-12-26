@@ -1581,9 +1581,9 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AwsGatewaySize:
     '{"type":["string"],"enum":["t3.micro","t3.small","t3.medium","t3.large"]}',
   AwsMade:
-    '{"type":["object"],"additionalProperties":false,"properties":{"logicalId":{"type":["string"]},"kind":{"type":["string"]},"state":{"$ref":"AwsMadeState"},"beganAtMs":{"type":["integer"],"minimum":0},"endedAtMs":{"type":["integer"],"minimum":0},"reason":{"type":["string"]}},"required":["logicalId","kind","state","beganAtMs"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"logicalId":{"type":["string"]},"kind":{"type":["string"]},"state":{"$ref":"AwsMadeState"},"left":{"type":["boolean"]},"beganAtMs":{"type":["integer"],"minimum":0},"endedAtMs":{"type":["integer"],"minimum":0},"reason":{"type":["string"]}},"required":["logicalId","kind","state","left","beganAtMs"]}',
   AwsMadeState:
-    '{"type":["string"],"enum":["working","done","failed","stopped","undoing","undone","kept"]}',
+    '{"type":["string"],"enum":["working","done","failed","stopped","undoing","undone","kept","notRemoved"]}',
   AwsProfile:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":128},"region":{"type":["string"],"minLength":5,"maxLength":32},"kind":{"$ref":"AwsProfileKind"},"account":{"type":["string"],"minLength":12,"maxLength":12},"identity":{"type":["string"],"minLength":1,"maxLength":512}},"required":["name","kind"]}',
   AwsProfileKind:
@@ -1610,7 +1610,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AwsSetupTrouble:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"]},"message":{"type":["string"]}},"required":["code","message"]}',
   AwsSetupView:
-    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0},"run":{"type":["integer"],"minimum":0},"profile":{"type":["string"]},"region":{"type":["string"]},"release":{"type":["string"]},"step":{"$ref":"AwsSetupStep"},"offer":{"$ref":"AwsSetupOffer"},"form":{"$ref":"AwsSetupForm"},"changes":{"type":["array"],"items":{"$ref":"AwsChange"},"maxItems":256},"made":{"type":["array"],"items":{"$ref":"AwsMade"},"maxItems":256},"truncated":{"type":["boolean"]},"trouble":{"$ref":"AwsSetupTrouble"}},"required":["setup","run","profile","region","release","step","changes","made","truncated"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"type":["integer"],"minimum":0},"run":{"type":["integer"],"minimum":0},"profile":{"type":["string"]},"region":{"type":["string"]},"release":{"type":["string"]},"step":{"$ref":"AwsSetupStep"},"offer":{"$ref":"AwsSetupOffer"},"form":{"$ref":"AwsSetupForm"},"changes":{"type":["array"],"items":{"$ref":"AwsChange"},"maxItems":256},"made":{"type":["array"],"items":{"$ref":"AwsMade"},"maxItems":256},"undoing":{"type":["boolean"]},"truncated":{"type":["boolean"]},"trouble":{"$ref":"AwsSetupTrouble"}},"required":["setup","run","profile","region","release","step","changes","made","undoing","truncated"]}',
   AwsSignInAccount:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":12,"maxLength":12},"name":{"type":["string"],"minLength":1,"maxLength":128}},"required":["id","name"]}',
   AwsSignInCause:

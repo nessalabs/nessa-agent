@@ -12,6 +12,7 @@ const setup: AwsSetupView = {
   step: "offering",
   changes: [],
   made: [],
+  undoing: false,
   truncated: false,
 }
 

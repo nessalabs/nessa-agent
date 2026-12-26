@@ -9,12 +9,15 @@ import {
 } from "./aws-stack"
 
 export type AwsMadeState =
-  "working" | "done" | "failed" | "stopped" | "undoing" | "undone" | "kept"
+  "working" | "done" | "failed" | "stopped" | "undoing" | "undone" | "kept" | "notRemoved"
+
+export type AwsOffer = "create" | "update" | undefined
 
 export interface AwsMade {
   readonly logicalId: string
   readonly kind: string
   readonly state: AwsMadeState
+  readonly left: boolean
   readonly beganAtMs: number
   readonly endedAtMs?: number
   readonly reason?: string
@@ -54,11 +57,13 @@ export interface AwsProgress {
   readonly undoing: boolean
   readonly failed?: { readonly name: string; readonly reason?: string }
   readonly kept: readonly string[]
+  readonly notRemoved: readonly { readonly name: string; readonly reason?: string }[]
 }
 
 const verbs = {
   create: { now: "Creating", done: "Created", back: "Removing", gone: "Removed" },
   update: { now: "Updating", done: "Updated", back: "Undoing", gone: "Undone" },
+  unknown: { now: "Changing", done: "Done", back: "Undoing", gone: "Undone" },
 } as const
 
 export const lowered = (name: string): string =>
@@ -70,9 +75,10 @@ function groupProgress(
   group: AwsGroup,
   rows: readonly AwsProgressRow[],
   undoing: boolean,
-  offer: "create" | "update",
+  stopped: boolean,
+  offer: AwsOffer,
 ): AwsProgressGroup {
-  const verb = verbs[offer]
+  const verb = verbs[offer ?? "unknown"]
   const inState = (...states: AwsProgressRow["state"][]) =>
     rows.filter(({ state }) => states.includes(state))
   const done = inState("done").length
@@ -85,19 +91,27 @@ function groupProgress(
   if (first) {
     const others = busy.length === 1 ? "" : ` and ${busy.length - 1} more`
     const doing = first.state === "undoing" ? verb.back : verb.now
+    const says = `${doing} ${lowered(first.name)}${others}`
     return {
       group,
       rows,
       done,
       state: "working",
-      says: `${doing} ${lowered(first.name)}${others}`,
+      says: stopped ? `Last seen ${lowered(says)}` : says,
     }
   }
   if (done === rows.length) return { group, rows, done, state: "done", says: verb.done }
   if (undoing) {
-    const touched = inState("undone", "kept", "stopped").length > 0
+    const left = inState("kept", "notRemoved").length
+    const touched = inState("undone", "stopped").length + left > 0
     return touched
-      ? { group, rows, done, state: "undone", says: verb.gone }
+      ? {
+          group,
+          rows,
+          done,
+          state: "undone",
+          says: left > 0 ? `${left} still there` : verb.gone,
+        }
       : { group, rows, done, state: "waiting", says: "Not started" }
   }
   return {
@@ -111,14 +125,14 @@ function groupProgress(
 
 export function awsProgress(
   view: {
-    readonly step: string
-    readonly offer?: "create" | "update"
+    readonly offer?: Exclude<AwsOffer, undefined>
+    readonly undoing: boolean
+    readonly trouble?: object
     readonly changes: readonly AwsPlanned[]
     readonly made: readonly AwsMade[]
   },
   stack: AwsStack | undefined,
 ): AwsProgress {
-  const offer = view.offer ?? "create"
   const made = new Map(view.made.map((each) => [each.logicalId, each]))
   const planned = new Map(
     [...view.changes, ...view.made].map((each) => [each.logicalId, each.kind]),
@@ -138,15 +152,16 @@ export function awsProgress(
       ...(each?.endedAtMs === undefined ? {} : { endedAtMs: each.endedAtMs }),
     }
   })
-  const undoing =
-    view.step === "undone" ||
-    view.made.some(({ state }) => ["failed", "undoing", "undone", "kept"].includes(state))
+  const { undoing } = view
+  const stopped = view.trouble !== undefined
   const failed = view.made.find(({ state }) => state === "failed")
   const began = view.made.map(({ beganAtMs }) => beganAtMs)
   const ended = view.made.flatMap(({ endedAtMs }) => endedAtMs ?? [])
   const groups = awsGroups.flatMap((group) => {
     const own = rows.filter(({ id }) => groupOf(id) === group.id)
-    return own.length === 0 ? [] : [groupProgress(group, own, undoing, offer)]
+    return own.length === 0
+      ? []
+      : [groupProgress(group, own, undoing, stopped, view.offer)]
   })
   return {
     groups,
@@ -154,8 +169,17 @@ export function awsProgress(
     total: rows.length,
     undoing,
     kept: [
-      ...new Set(rows.flatMap(({ state, name }) => (state === "kept" ? [name] : []))),
+      ...new Set(
+        view.made.flatMap(({ state, left, kind }) =>
+          left && state !== "notRemoved" ? [kindOf(kind).name] : [],
+        ),
+      ),
     ],
+    notRemoved: view.made.flatMap(({ state, kind, reason }) =>
+      state === "notRemoved"
+        ? [{ name: kindOf(kind).name, ...(reason === undefined ? {} : { reason }) }]
+        : [],
+    ),
     ...(began.length === 0 ? {} : { beganAtMs: Math.min(...began) }),
     ...(ended.length === 0 ? {} : { endedAtMs: Math.max(...ended) }),
     ...(failed === undefined
@@ -178,9 +202,9 @@ export function rowWords(
   row: AwsProgressRow,
   nowMs: number,
   undoing: boolean,
-  offer: "create" | "update",
+  offer: AwsOffer,
 ): string {
-  const verb = verbs[offer]
+  const verb = verbs[offer ?? "unknown"]
   switch (row.state) {
     case "waiting":
       return undoing ? "Not started" : "Waiting"
@@ -200,5 +224,7 @@ export function rowWords(
       return verb.gone
     case "kept":
       return "Kept"
+    case "notRemoved":
+      return "Not removed"
   }
 }

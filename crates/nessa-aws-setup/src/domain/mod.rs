@@ -14,7 +14,7 @@ pub use profile::{
     REGION_MAX_BYTES, REGION_MIN_BYTES, START_URL_MAX_BYTES,
 };
 pub use profile_file::{free_name, plain_name, with_section};
-pub use progress::{progress, Happened, Made, MadeState};
+pub use progress::{progress, Happened, Made, MadeState, Progress};
 pub use region::{known_region, Region, FIRST_REGION, REGIONS};
 pub use setup::{
     ChangeSetId, Effect, Event, ExecuteAnswer, Failure, Offer, Run, Seen, Settled, Setup, Step,

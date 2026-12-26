@@ -64,6 +64,7 @@ export interface AwsCost {
 export interface AwsEstimate {
   readonly costs: readonly AwsCost[]
   readonly unpriced: readonly string[]
+  readonly otherSizes: boolean
 }
 
 export const total = (costs: readonly AwsCost[]): number =>
@@ -76,6 +77,11 @@ export function dollars(amount: number): string {
 
 export const roundDollars = (amount: number): string => `$${Math.round(amount)}`
 
+export function monthly({ costs, unpriced }: AwsEstimate): string {
+  const amount = roundDollars(total(costs))
+  return unpriced.length === 0 ? amount : `over ${amount}`
+}
+
 const rate = (price: number): string => `$${Number(price.toFixed(5))}`
 
 interface Charge {
@@ -83,6 +89,7 @@ interface Charge {
   readonly units: number
   readonly unit: string
   readonly price: number | undefined
+  readonly otherSizes?: boolean
 }
 
 const hourly = (what: string, price: number | undefined): Charge => ({
@@ -92,11 +99,17 @@ const hourly = (what: string, price: number | undefined): Charge => ({
   price,
 })
 
-const priceOf = (
+const sized = (
+  what: string,
   prices: Readonly<Record<string, number>>,
   size: string | number | boolean | undefined,
-): number | undefined =>
-  typeof size === "string" && Object.hasOwn(prices, size) ? prices[size] : undefined
+): Charge => ({
+  ...hourly(
+    what,
+    typeof size === "string" && Object.hasOwn(prices, size) ? prices[size] : undefined,
+  ),
+  otherSizes: Object.keys(prices).length > 0,
+})
 
 function charges(
   stack: AwsStack,
@@ -107,7 +120,7 @@ function charges(
   switch (resource.kind) {
     case "AWS::EC2::Instance":
       return [
-        hourly("Server", priceOf(prices.servers, value("InstanceType"))),
+        sized("Server", prices.servers, value("InstanceType")),
         ...disksOf(resource).map(({ gigabytes }) => ({
           what: "Disk",
           units: gigabytes,
@@ -121,12 +134,10 @@ function charges(
     case "AWS::RDS::DBInstance": {
       const two = value("MultiAZ") === true
       return [
-        hourly(
+        sized(
           "Database",
-          priceOf(
-            two ? prices.databaseTwoZones : prices.database,
-            value("DBInstanceClass"),
-          ),
+          two ? prices.databaseTwoZones : prices.database,
+          value("DBInstanceClass"),
         ),
         {
           what: "Storage",
@@ -155,10 +166,16 @@ export function estimate(
   if (prices === undefined) return undefined
   const costs: AwsCost[] = []
   const unpriced: string[] = []
+  let otherSizes = true
   for (const resource of stack.resources)
-    for (const { what, units, unit, price } of charges(stack, resource, prices)) {
+    for (const { what, units, unit, price, otherSizes: more } of charges(
+      stack,
+      resource,
+      prices,
+    )) {
       if (price === undefined) {
         unpriced.push(what)
+        otherSizes &&= more === true
         continue
       }
       costs.push({
@@ -191,5 +208,5 @@ export function estimate(
       hue: "network",
     },
   )
-  return { costs, unpriced: [...new Set(unpriced)] }
+  return { costs, unpriced: [...new Set(unpriced)], otherSizes }
 }

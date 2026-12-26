@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use nessa_aws::{AwsCredentials, AwsKeys, SecretValue, StaticKeys};
 use nessa_aws_setup::application::{
-    Answer, Audited, Change, Form, GatewayOrigin, HostImages, Plan, Release, Releases, Served,
+    Answer, Audited, Change, Form, GatewayOrigin, HostImages, Release, Releases, Served,
     SetupSession, Sizes, StackError, StackFile, Stacks, Stage, Subject, Write, Zones,
 };
-use nessa_aws_setup::domain::{Made, MadeState};
+use nessa_aws_setup::domain::{Made, MadeState, Progress};
 use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation, FakeZone};
 use nessa_aws_setup::infrastructure::{
     CloudFormationStacks, GatewayRelease, KeyExport, MemoryAudit, MemoryCloud, ProfileKeys,
@@ -191,6 +191,12 @@ fn keys() -> Arc<dyn AwsCredentials> {
         session_token: None,
         expires_at_ms: None,
     }))
+}
+
+#[derive(Debug)]
+struct Plan {
+    set: ChangeSetId,
+    changes: Vec<Change>,
 }
 
 async fn planned(
@@ -476,7 +482,10 @@ async fn scenario_010_a_failed_first_creation_is_removed_and_tried_again<C: Stan
     session.begin().await;
     session.plan(Some(form())).await;
     approve_and_settle(&session, &cloud, Outcome::Undone).await;
-    assert_eq!(session.view().step, Step::Failed(Failure::Undone));
+    assert_eq!(
+        session.view().step,
+        Step::Failed(Failure::Undone(Some(Offer::Create)))
+    );
     session.remove().await;
     assert!(!cloud.is_missing());
     session.again().await;
@@ -492,7 +501,10 @@ async fn scenario_010_a_failed_update_offers_no_removal<C: Stand>() {
     session.begin().await;
     session.plan(None).await;
     approve_and_settle(&session, &cloud, Outcome::Undone).await;
-    assert_eq!(session.view().step, Step::Failed(Failure::Undone));
+    assert_eq!(
+        session.view().step,
+        Step::Failed(Failure::Undone(Some(Offer::Update)))
+    );
     session.remove().await;
     assert!(!cloud.is_missing());
     session.again().await;
@@ -573,7 +585,11 @@ impl Stacks for SlowFirstPlan {
         self.cloud.settled().await
     }
 
-    async fn progress(&self) -> Result<Vec<Made>, StackError> {
+    async fn asked(&self) -> Result<Vec<Change>, StackError> {
+        self.cloud.asked().await
+    }
+
+    async fn progress(&self) -> Result<Progress, StackError> {
         self.cloud.progress().await
     }
 
@@ -1636,13 +1652,49 @@ fn spec_awsdep_020_only_the_chosen_sizes_differ_from_the_released_file() {
 
 async fn followed(session: &Session, there: impl Fn(&[Made]) -> bool) -> Vec<Made> {
     for _ in 0..1000 {
-        let made = session.view().made;
+        let made = session.view().progress.made;
         if there(&made) {
             return made;
         }
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
     panic!("the progress never came");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_021_a_setup_found_under_way_still_lists_everything_it_makes() {
+    let cloud = Real::empty().await;
+    let session = session(&cloud, "1.0.0");
+    session.begin().await;
+    session.plan(Some(form())).await;
+    let all = session.view().changes.len();
+    let approving = tokio::spawn({
+        let session = session.clone();
+        async move { session.approve().await }
+    });
+    followed(&session, |made| !made.is_empty()).await;
+    let looking = tokio::spawn({
+        let session = session.clone();
+        async move { session.again().await }
+    });
+    let mut found = session.view();
+    for _ in 0..1000 {
+        found = session.view();
+        if matches!(found.step, Step::Following { mine: None, .. })
+            && !found.progress.made.is_empty()
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert_eq!(found.step.offer(), Some(Offer::Create));
+    assert_eq!(found.changes.len(), all);
+    assert!(found.progress.made.len() < all);
+    assert!(!found.progress.undoing);
+    assert!(cloud.settle(Outcome::Done { boots: true }));
+    approving.await.expect("the first look ends");
+    looking.await.expect("the setup ends");
+    assert_eq!(session.view().step, Step::Ready);
 }
 
 fn counted(made: &[Made], state: MadeState) -> usize {
@@ -1667,7 +1719,7 @@ async fn spec_awsdep_021_a_first_setup_is_followed_resource_by_resource() {
     assert_eq!(session.view().changes.len(), all);
     assert!(cloud.settle(Outcome::Done { boots: true }));
     approving.await.expect("the setup ends");
-    let made = session.view().made;
+    let made = session.view().progress.made;
     assert_eq!(counted(&made, MadeState::Done), all);
     assert_eq!(made.len(), all);
 }
@@ -1687,17 +1739,18 @@ async fn spec_awsdep_021_a_failed_setup_says_what_failed_and_what_was_kept() {
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].kind, "AWS::RDS::DBInstance");
         assert_eq!(failed[0].reason.as_deref(), Some(fake::NO_ROOM));
-        assert!(counted(made, MadeState::Kept) > 0);
+        assert!(made.iter().any(|made| made.left));
         assert!(counted(made, MadeState::Undone) > 0);
         assert_eq!(counted(made, MadeState::Working), 0);
         assert_eq!(counted(made, MadeState::Undoing), 0);
     };
-    says(&session.view().made);
+    says(&session.view().progress.made);
+    assert!(session.view().progress.undoing);
     session.again().await;
     assert_eq!(session.view().step, Step::Removable);
-    says(&session.view().made);
+    says(&session.view().progress.made);
     session.remove().await;
-    assert!(session.view().made.is_empty());
+    assert!(session.view().progress.made.is_empty());
     assert_eq!(session.view().form, Some(form()));
 }
 
@@ -1713,9 +1766,9 @@ async fn spec_awsdep_021_an_earlier_change_is_not_counted_with_this_one() {
     next.plan(None).await;
     let changed = next.view().changes.len();
     approve_and_settle(&next, &cloud, Outcome::Done { boots: true }).await;
-    let made = next.view().made;
+    let made = next.view().progress.made;
     assert_eq!(made.len(), changed);
-    assert!(made.len() < first.view().made.len());
+    assert!(made.len() < first.view().progress.made.len());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1728,6 +1781,6 @@ async fn spec_awsdep_021_a_setup_goes_on_when_its_progress_cannot_be_read() {
     approve_and_settle(&session, &cloud, Outcome::Done { boots: true }).await;
     let view = session.view();
     assert_eq!(view.step, Step::Ready);
-    assert!(view.made.is_empty());
+    assert!(view.progress.made.is_empty());
     assert_eq!(view.trouble, None);
 }

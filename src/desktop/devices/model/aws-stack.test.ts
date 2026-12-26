@@ -111,6 +111,9 @@ it("reads disks, a public address and a readable name off a resource", () => {
   expect(hasPublicAddress(instance)).toBe(true)
   expect(hasPublicAddress({ ...instance, properties: {} })).toBe(false)
   expect(shortId(instance.id)).toBe("GatewayInstance")
+  expect(shortId("NessaDataDatabaseSecret28673E20715ff9ad179169fc9ab899b8fe4afcde")).toBe(
+    "NessaDataDatabaseSecret",
+  )
 })
 
 it("tells two choices of sizes apart", () => {

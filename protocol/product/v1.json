@@ -21132,7 +21132,7 @@
         },
         "offer": {
           "$ref": "#/$defs/AwsSetupOffer",
-          "description": "What is offered, planned or shown, when the step has one."
+          "description": "What the setup does, from the offer to its end. Absent when it has none or AWS does not say."
         },
         "form": {
           "$ref": "#/$defs/AwsSetupForm",
@@ -21149,6 +21149,10 @@
           "items": { "$ref": "#/$defs/AwsMade" },
           "maxItems": 256,
           "description": "The resources AWS has begun on, in the order it began. At most 256."
+        },
+        "undoing": {
+          "type": "boolean",
+          "description": "True once AWS began to take the change back."
         },
         "truncated": {
           "x-continues": "changes made",
@@ -21169,6 +21173,7 @@
         "step",
         "changes",
         "made",
+        "undoing",
         "truncated"
       ],
       "description": "The AWS team gateway setup as the gateway holds it."
@@ -21298,8 +21303,17 @@
     },
     "AwsMadeState": {
       "type": "string",
-      "enum": ["working", "done", "failed", "stopped", "undoing", "undone", "kept"],
-      "description": "Where one resource stands in the change AWS is applying. Stopped: AWS gave up on it because another one failed. Undone: AWS put it back as it was. Kept: AWS left it in the account when it undid the rest."
+      "enum": [
+        "working",
+        "done",
+        "failed",
+        "stopped",
+        "undoing",
+        "undone",
+        "kept",
+        "notRemoved"
+      ],
+      "description": "Where one resource stands in the change AWS is applying. Stopped: AWS gave up on it because another one failed. Undone: AWS put it back as it was. Kept: AWS left it in the account on purpose when it undid the rest. Not removed: AWS could not take it back."
     },
     "AwsMade": {
       "type": "object",
@@ -21311,6 +21325,10 @@
         },
         "kind": { "type": "string", "description": "The CloudFormation resource type." },
         "state": { "$ref": "#/$defs/AwsMadeState", "description": "Where it stands." },
+        "left": {
+          "type": "boolean",
+          "description": "True when AWS took the change back and this stayed in the account."
+        },
         "beganAtMs": {
           "type": "integer",
           "minimum": 0,
@@ -21323,10 +21341,10 @@
         },
         "reason": {
           "type": "string",
-          "description": "What AWS said, for one that failed or was kept."
+          "description": "What AWS said, for one that failed or could not be removed."
         }
       },
-      "required": ["logicalId", "kind", "state", "beganAtMs"],
+      "required": ["logicalId", "kind", "state", "left", "beganAtMs"],
       "description": "One resource of the change AWS is applying."
     },
     "AwsSetupPlanParams": {

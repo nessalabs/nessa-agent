@@ -7,6 +7,7 @@ pub enum MadeState {
     Undoing,
     Undone,
     Kept,
+    NotRemoved,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -14,9 +15,16 @@ pub struct Made {
     pub logical_id: String,
     pub kind: String,
     pub state: MadeState,
+    pub left: bool,
     pub began_at_ms: u64,
     pub ended_at_ms: Option<u64>,
     pub reason: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Progress {
+    pub made: Vec<Made>,
+    pub undoing: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -36,12 +44,9 @@ fn cancelled(reason: &str) -> bool {
 
 fn state(event: &Happened, was: Option<MadeState>, undoing: bool) -> Option<MadeState> {
     let status = event.status.as_str();
-    if matches!(was, Some(MadeState::Failed)) {
-        return None;
-    }
     if status.ends_with("_FAILED") {
         return Some(match (undoing, cancelled(&event.reason)) {
-            (true, _) => MadeState::Kept,
+            (true, _) => MadeState::NotRemoved,
             (false, true) => MadeState::Stopped,
             (false, false) => MadeState::Failed,
         });
@@ -68,7 +73,7 @@ fn state(event: &Happened, was: Option<MadeState>, undoing: bool) -> Option<Made
     })
 }
 
-pub fn progress(oldest_first: &[Happened]) -> Vec<Made> {
+pub fn progress(oldest_first: &[Happened]) -> Progress {
     let mut made: Vec<Made> = Vec::new();
     let mut undoing = false;
     for event in oldest_first {
@@ -82,14 +87,20 @@ pub fn progress(oldest_first: &[Happened]) -> Vec<Made> {
         let Some(next) = state(event, at.map(|at| made[at].state), undoing) else {
             continue;
         };
+        let left = matches!(next, MadeState::Kept | MadeState::NotRemoved);
+        if let Some(failed) = at.filter(|at| made[*at].state == MadeState::Failed) {
+            made[failed].left = left;
+            continue;
+        }
         let ended =
             (!matches!(next, MadeState::Working | MadeState::Undoing)).then_some(event.at_ms);
-        let reason = matches!(next, MadeState::Failed | MadeState::Kept)
+        let reason = matches!(next, MadeState::Failed | MadeState::NotRemoved)
             .then(|| event.reason.clone())
             .filter(|reason| !reason.is_empty());
         match at {
             Some(at) => {
                 made[at].state = next;
+                made[at].left = left;
                 made[at].ended_at_ms = ended;
                 made[at].reason = reason;
             }
@@ -97,13 +108,14 @@ pub fn progress(oldest_first: &[Happened]) -> Vec<Made> {
                 logical_id: event.logical_id.clone(),
                 kind: event.kind.clone(),
                 state: next,
+                left,
                 began_at_ms: event.at_ms,
                 ended_at_ms: ended,
                 reason,
             }),
         }
     }
-    made
+    Progress { made, undoing }
 }
 
 #[cfg(test)]
@@ -123,6 +135,7 @@ mod tests {
 
     fn states(events: &[Happened]) -> Vec<(String, MadeState)> {
         progress(events)
+            .made
             .into_iter()
             .map(|made| (made.logical_id, made.state))
             .collect()
@@ -141,7 +154,8 @@ mod tests {
                 "Resource creation Initiated",
             ),
             event("Vpc", "CREATE_COMPLETE", 9, ""),
-        ]);
+        ])
+        .made;
         assert_eq!(made.len(), 2);
         assert_eq!(
             (made[0].state, made[0].began_at_ms, made[0].ended_at_ms),
@@ -165,6 +179,7 @@ mod tests {
             event("Key", "CREATE_COMPLETE", 4, ""),
             event("Database", "CREATE_FAILED", 5, "no room in this zone"),
             event("Role", "CREATE_FAILED", 5, "Resource creation cancelled"),
+            event("Files", "CREATE_FAILED", 5, "the name is taken"),
             event("Nessa", "ROLLBACK_IN_PROGRESS", 6, "failed: [Database]"),
             event("Database", "DELETE_COMPLETE", 7, ""),
             event("Vpc", "DELETE_IN_PROGRESS", 7, ""),
@@ -172,7 +187,9 @@ mod tests {
             event("Role", "DELETE_IN_PROGRESS", 8, ""),
             event("Bucket", "DELETE_SKIPPED", 8, ""),
             event("Key", "DELETE_FAILED", 9, "it is in use"),
-        ]);
+            event("Files", "DELETE_SKIPPED", 9, ""),
+        ])
+        .made;
         let of = |id: &str| made.iter().find(|made| made.logical_id == id).unwrap();
         assert_eq!(of("Database").state, MadeState::Failed);
         assert_eq!(
@@ -183,7 +200,13 @@ mod tests {
         assert_eq!(of("Vpc").state, MadeState::Undone);
         assert_eq!(of("Role").state, MadeState::Undoing);
         assert_eq!(of("Bucket").state, MadeState::Kept);
-        assert_eq!(of("Key").state, MadeState::Kept);
+        assert!(of("Bucket").left);
+        assert_eq!(of("Key").state, MadeState::NotRemoved);
+        assert!(of("Key").left);
+        assert!(!of("Database").left);
+        assert_eq!(of("Files").state, MadeState::Failed);
+        assert_eq!(of("Files").reason.as_deref(), Some("the name is taken"));
+        assert!(of("Files").left);
         assert_eq!(of("Key").reason.as_deref(), Some("it is in use"));
     }
 
@@ -213,5 +236,7 @@ mod tests {
             event("Gateway", "UPDATE_COMPLETE", 4, ""),
         ];
         assert_eq!(states(&undone), [("Gateway".to_owned(), MadeState::Undone)]);
+        assert!(!progress(&done).undoing);
+        assert!(progress(&undone).undoing);
     }
 }

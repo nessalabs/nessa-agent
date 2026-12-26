@@ -25,15 +25,19 @@ const made = (
   logicalId,
   kind: kinds[logicalId] ?? "AWS::Lambda::Function",
   state,
+  left: state === "kept" || state === "notRemoved",
   beganAtMs: 1_000,
   ...more,
 })
 
 const read = (
   each: readonly AwsMade[],
-  step = "following",
-  offer: "create" | "update" = "create",
-) => awsProgress({ step, offer, changes: planned, made: each }, undefined)
+  more: Partial<Parameters<typeof awsProgress>[0]> = {},
+) =>
+  awsProgress(
+    { offer: "create", undoing: false, changes: planned, made: each, ...more },
+    undefined,
+  )
 
 const told = (progress: ReturnType<typeof read>) =>
   Object.fromEntries(
@@ -68,35 +72,53 @@ it("spec_awsdep_021_counts a resource AWS reports that the plan did not name", (
 })
 
 it("spec_awsdep_021_names what failed, in AWS's words, and what AWS kept", () => {
-  const progress = read([
-    made("NetworkVpc", "failed", { reason: "Limit of 5 VPCs reached." }),
-    made("NetworkSubnet", "stopped"),
-    made("DataFiles", "kept", { endedAtMs: 9_000 }),
-  ])
+  const progress = read(
+    [
+      made("NetworkVpc", "failed", { reason: "Limit of 5 VPCs reached.", left: true }),
+      made("NetworkSubnet", "stopped"),
+      made("DataFiles", "kept", { endedAtMs: 9_000 }),
+      made("GatewayInstance", "notRemoved", { reason: "It is in use." }),
+    ],
+    { undoing: true },
+  )
   expect(progress.failed).toEqual({
     name: "Private network",
     reason: "Limit of 5 VPCs reached.",
   })
-  expect(progress.kept).toEqual(["Bucket"])
-  expect(progress.undoing).toBe(true)
+  expect(progress.kept).toEqual(["Private network", "Bucket"])
+  expect(progress.notRemoved).toEqual([{ name: "Server", reason: "It is in use." }])
   expect(progress.endedAtMs).toBe(9_000)
   expect(told(progress)).toEqual({
-    gateway: ["waiting", "Not started", 0],
-    data: ["undone", "Removed", 0],
+    gateway: ["undone", "1 still there", 0],
+    data: ["undone", "1 still there", 0],
     network: ["failed", "Private network failed", 0],
   })
 })
 
 it("spec_awsdep_021_shows what AWS is taking away again", () => {
   const states = [made("NetworkVpc", "undoing"), made("NetworkSubnet", "undoing")]
-  expect(told(read(states))["network"]).toEqual([
+  expect(told(read(states, { undoing: true }))["network"]).toEqual([
     "working",
     "Removing private network and 1 more",
     0,
   ])
-  expect(told(read(states, "following", "update"))["network"]?.[1]).toBe(
+  expect(told(read(states, { undoing: true, offer: "update" }))["network"]?.[1]).toBe(
     "Undoing private network and 1 more",
   )
+  expect(told(read([], { undoing: true }))["network"]?.[1]).toBe("Not started")
+})
+
+it("spec_awsdep_021_does not say AWS is still working once Nessa stopped looking", () => {
+  const progress = read([made("NetworkVpc", "working")], { trouble: {} })
+  expect(told(progress)["network"]?.[1]).toBe("Last seen creating private network")
+})
+
+it("spec_awsdep_021_says neither created nor updated when AWS does not say which", () => {
+  const progress = read([made("NetworkVpc", "working"), made("DataFiles", "done")], {
+    offer: undefined,
+  })
+  expect(told(progress)["network"]?.[1]).toBe("Changing private network")
+  expect(told(progress)["data"]?.[1]).toBe("Done")
 })
 
 it("tells a row with what the file says about it when there is one", () => {
@@ -107,7 +129,7 @@ it("tells a row with what the file says about it when there is one", () => {
       },
     }),
   )
-  const progress = awsProgress({ step: "following", changes: planned, made: [] }, stack)
+  const progress = awsProgress({ undoing: false, changes: planned, made: [] }, stack)
   const rows = progress.groups.flatMap((group) => group.rows)
   expect(rows.find(({ id }) => id === "NetworkVpc")?.detail).toBe("10.0.0.0/16")
   expect(rows.find(({ id }) => id === "GatewayInstance")?.detail).toBe("GatewayInstance")
@@ -130,7 +152,9 @@ it("times a row while it is worked on, and keeps the time it took", () => {
   expect(words("waiting")).toBe("Waiting")
   expect(words("waiting", true)).toBe("Not started")
   expect(
-    (["failed", "stopped", "undoing", "undone", "kept"] as const).map((s) => words(s)),
-  ).toEqual(["Failed", "Stopped", "Removing", "Removed", "Kept"])
+    (["failed", "stopped", "undoing", "undone", "kept", "notRemoved"] as const).map((s) =>
+      words(s),
+    ),
+  ).toEqual(["Failed", "Stopped", "Removing", "Removed", "Kept", "Not removed"])
   expect(clock(5_000, 1_000)).toBe("0:00")
 })

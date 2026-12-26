@@ -8213,7 +8213,7 @@ export interface AwsSetupView {
   release: string
   /** Where the setup stands. */
   step: AwsSetupStep
-  /** What is offered, planned or shown, when the step has one. */
+  /** What the setup does, from the offer to its end. Absent when it has none or AWS does not say. */
   offer?: AwsSetupOffer
   /** The form the change set was made from, for a first setup. */
   form?: AwsSetupForm
@@ -8221,6 +8221,8 @@ export interface AwsSetupView {
   changes: AwsChange[]
   /** The resources AWS has begun on, in the order it began. At most 256. */
   made: AwsMade[]
+  /** True once AWS began to take the change back. */
+  undoing: boolean
   /** True when either list holds more than is listed. */
   truncated: boolean
   /** Why the last step did not finish, when it did not. */
@@ -8287,7 +8289,7 @@ export interface AwsSetupGetTemplateResult {
   /** The CloudFormation file, exactly as it is uploaded. */
   template: string
 }
-/** Where one resource stands in the change AWS is applying. Stopped: AWS gave up on it because another one failed. Undone: AWS put it back as it was. Kept: AWS left it in the account when it undid the rest. */
+/** Where one resource stands in the change AWS is applying. Stopped: AWS gave up on it because another one failed. Undone: AWS put it back as it was. Kept: AWS left it in the account on purpose when it undid the rest. Not removed: AWS could not take it back. */
 export const AwsMadeState = {
   Working: "working",
   Done: "done",
@@ -8296,6 +8298,7 @@ export const AwsMadeState = {
   Undoing: "undoing",
   Undone: "undone",
   Kept: "kept",
+  NotRemoved: "notRemoved",
 } as const
 export type AwsMadeState = (typeof AwsMadeState)[keyof typeof AwsMadeState]
 /** One resource of the change AWS is applying. */
@@ -8306,11 +8309,13 @@ export interface AwsMade {
   kind: string
   /** Where it stands. */
   state: AwsMadeState
+  /** True when AWS took the change back and this stayed in the account. */
+  left: boolean
   /** When AWS began, in milliseconds since 1970. */
   beganAtMs: number
   /** When AWS ended, absent while it works. */
   endedAtMs?: number
-  /** What AWS said, for one that failed or was kept. */
+  /** What AWS said, for one that failed or could not be removed. */
   reason?: string
 }
 /** Ask AWS for the change set of what is offered. */

@@ -52,6 +52,7 @@ const making = (done: number, working: number): AwsMade[] =>
     logicalId,
     kind,
     state: at < done ? "done" : "working",
+    left: false,
     beganAtMs: began + at * 4_000,
     ...(at < done ? { endedAtMs: began + at * 4_000 + 19_000 } : {}),
   }))
@@ -60,6 +61,7 @@ const undoing: AwsMade[] = changes.slice(0, 30).map(({ logicalId, kind }, at) =>
   logicalId,
   kind,
   state: at === 29 ? "failed" : kind === "AWS::S3::Bucket" ? "kept" : "undone",
+  left: at !== 29 && kind === "AWS::S3::Bucket",
   beganAtMs: began,
   endedAtMs: began + 210_000,
   ...(at === 29
@@ -80,6 +82,7 @@ function view(
     step,
     changes: [],
     made: [],
+    undoing: false,
     truncated: false,
     ...more,
   }
@@ -106,10 +109,10 @@ const setups: Readonly<Record<string, AwsSetupView>> = {
   working: view("following", { ...create, made: making(34, 3) }),
   verifying: view("verifying", { ...create, made: making(changes.length, 0) }),
   stopped: view("following", { ...create, made: making(34, 3), trouble: silent }),
-  ready: view("ready", { offer: "create" }),
+  ready: view("ready"),
   update: view("offering", { offer: "update" }),
   "review-update": view("shown", { offer: "update", changes: updates }),
-  undone: view("undone", { ...create, form, made: undoing }),
+  undone: view("undone", { ...create, form, made: undoing, undoing: true }),
   removable: view("removable"),
   "not-serving": view("notServing"),
 }

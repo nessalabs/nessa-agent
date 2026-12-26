@@ -408,7 +408,10 @@ function told(stack: AwsStack, resource: AwsResource): readonly (string | undefi
 }
 
 export function shortId(logicalId: string): string {
-  return logicalId.replace(/[0-9A-F]{8}$/, "").replace(/[0-9a-f]{40}$/, "")
+  return logicalId
+    .replace(/[0-9A-F]{8}[0-9a-f]{32}$/, "")
+    .replace(/[0-9A-F]{8}$/, "")
+    .replace(/[0-9a-f]{40}$/, "")
 }
 
 export function factsOf(stack: AwsStack, resource: AwsResource): string {

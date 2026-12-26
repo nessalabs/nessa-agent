@@ -135,23 +135,25 @@ it("does not call a list that was cut short safe", () => {
   expect(reviewWords(mild, true)).toContain("cannot say")
 })
 
-const counts = { done: 3, total: 10, undoing: false }
+const counts = { undoing: false, left: false }
 
 it("spec_awsdep_021_says what AWS is doing to a new gateway and to an update", () => {
   const create = workWords(view("following", "create"), counts)
-  expect(create.title).toBe("Creating Nessa in your AWS account")
+  expect(create.title).toBe("Creating Nessa in AWS")
   expect(create.says).toContain("15 minutes")
   const update = workWords(view("following", "update"), counts)
   expect(update.title).toBe("Updating Nessa to 1.2.0")
   expect(update.says).not.toContain("15 minutes")
-  for (const [step, done] of [
-    ["protecting", 3],
-    ["verifying", 3],
-    ["following", 10],
-  ] as const)
-    expect(workWords(view(step, "create"), { ...counts, done }).says).toContain(
-      "Waiting for the gateway to answer",
+  for (const step of ["protecting", "verifying"] as const) {
+    expect(workWords(view(step, "create"), counts).says).toBe(
+      "AWS is done. Waiting for the gateway to answer.",
     )
+    expect(workWords(view(step), counts)).toEqual({
+      title: "Checking Nessa",
+      says: "Waiting for the gateway to answer.",
+    })
+  }
+  expect(workWords(view("following"), counts).title).toBe("AWS is changing Nessa")
 })
 
 it("spec_awsdep_021_says that AWS is undoing it, and only then that it has", () => {
@@ -163,6 +165,10 @@ it("spec_awsdep_021_says that AWS is undoing it, and only then that it has", () 
   expect(workWords(view("undone", "create"), undoing).says).toBe(
     "AWS removed what it had made.",
   )
+  expect(
+    workWords(view("undone", "create"), { undoing: true, left: true }).says,
+  ).toContain("except")
+  expect(workWords(view("undone"), undoing).title).toBe("The change didn’t finish")
   expect(workWords(view("following", "update"), undoing).says).toBe(
     "AWS is putting everything back as it was.",
   )

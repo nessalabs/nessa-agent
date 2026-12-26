@@ -4,8 +4,8 @@ use nessa_aws_setup::application::{
     Press, Release, ReleaseSource, Releases, Served, Sizes, StackError, Stacks, Stage, Write,
 };
 use nessa_aws_setup::domain::{
-    ChangeSetId, ExecuteAnswer, Lifetime, Made, Offer, Profile, ProfileKind, Run, Seen, Settled,
-    Step,
+    ChangeSetId, ExecuteAnswer, Lifetime, Offer, Profile, ProfileKind, Progress, Run, Seen,
+    Settled, Step,
 };
 use nessa_aws_setup::infrastructure::{MemoryAudit, MemoryCloud, Outcome, Template};
 use std::collections::BTreeMap;
@@ -352,7 +352,7 @@ async fn spec_awsdep_016_a_setup_that_is_left_stops_asking_at_once() {
     );
     let begun = desk.begin("team", None, "admin").await.expect("a setup");
     until(&desk, "the gateway being asked", |view| {
-        view.view.step == Step::Verifying && asks.load(Ordering::SeqCst) > 2
+        matches!(view.view.step, Step::Verifying(_)) && asks.load(Ordering::SeqCst) > 2
     })
     .await;
     desk.close(begun.setup, "admin").expect("closed");
@@ -785,8 +785,11 @@ impl Stacks for Troubled {
     async fn settled(&self) -> Result<Option<Settled>, StackError> {
         self.0.settled().await
     }
-    async fn progress(&self) -> Result<Vec<Made>, StackError> {
+    async fn asked(&self) -> Result<Vec<Change>, StackError> {
         Ok(Vec::new())
+    }
+    async fn progress(&self) -> Result<Progress, StackError> {
+        Ok(Progress::default())
     }
 
     async fn protect(&self) -> Result<(), StackError> {
@@ -954,8 +957,11 @@ impl Stacks for Waits {
         }
         self.cloud.settled().await
     }
-    async fn progress(&self) -> Result<Vec<Made>, StackError> {
+    async fn asked(&self) -> Result<Vec<Change>, StackError> {
         Ok(Vec::new())
+    }
+    async fn progress(&self) -> Result<Progress, StackError> {
+        Ok(Progress::default())
     }
 
     async fn protect(&self) -> Result<(), StackError> {

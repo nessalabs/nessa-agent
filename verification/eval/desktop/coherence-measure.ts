@@ -343,8 +343,10 @@ export function collectRows({
         Array.from(row.querySelectorAll(CONTROL))
           .filter((control) => own(row, control) && shown(control, row))
           .map((control) => {
-            const segmented = control.closest('[data-slot="segmented-control"]')
-            return segmented && own(row, segmented) ? segmented : control
+            const whole = control.closest(
+              '[data-slot="segmented-control"], [data-slot="stepper"]',
+            )
+            return whole && own(row, whole) ? whole : control
           }),
       ),
     ]

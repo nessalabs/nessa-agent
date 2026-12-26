@@ -1,7 +1,9 @@
 use crate::application::{
     Change, ChangeAction, Evidence, Form, Release, Releases, SetupAudit, StackError, Stacks,
 };
-use crate::domain::{ChangeSetId, ExecuteAnswer, Made, MadeState, Offer, Run, Seen, Settled};
+use crate::domain::{
+    ChangeSetId, ExecuteAnswer, Made, MadeState, Offer, Progress, Run, Seen, Settled,
+};
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -195,7 +197,11 @@ impl Stacks for MemoryCloud {
             Status::Missing => Seen::Missing,
             Status::Foreign => Seen::Foreign,
             Status::InReview => Seen::InReview,
-            Status::Changing { .. } => Seen::Changing,
+            Status::Changing { .. } => Seen::Changing(Some(if cloud.ever_created {
+                Offer::Update
+            } else {
+                Offer::Create
+            })),
             Status::FirstCreationFailed => Seen::FirstCreationFailed,
             Status::Created => Seen::Created {
                 protected: cloud.protected,
@@ -304,22 +310,35 @@ impl Stacks for MemoryCloud {
         })
     }
 
-    async fn progress(&self) -> Result<Vec<Made>, StackError> {
+    async fn asked(&self) -> Result<Vec<Change>, StackError> {
+        let last = self.cloud().last.clone();
+        match last {
+            Some(set) => self.shown(&set).await,
+            None => Ok(Vec::new()),
+        }
+    }
+
+    async fn progress(&self) -> Result<Progress, StackError> {
         let cloud = self.cloud();
         let state = match cloud.status {
             Status::Changing { .. } => MadeState::Working,
             Status::Created if cloud.last_held => MadeState::Done,
             Status::Created | Status::FirstCreationFailed => MadeState::Failed,
-            Status::Missing | Status::Foreign | Status::InReview => return Ok(Vec::new()),
+            Status::Missing | Status::Foreign | Status::InReview => return Ok(Progress::default()),
         };
-        Ok(vec![Made {
+        let made = vec![Made {
             logical_id: "GatewayInstance".to_owned(),
             kind: "AWS::EC2::Instance".to_owned(),
             state,
+            left: false,
             began_at_ms: 1,
             ended_at_ms: (state != MadeState::Working).then_some(2),
             reason: (state == MadeState::Failed).then(|| "no room in this zone".to_owned()),
-        }])
+        }];
+        Ok(Progress {
+            made,
+            undoing: state == MadeState::Failed,
+        })
     }
 
     async fn protect(&self) -> Result<(), StackError> {

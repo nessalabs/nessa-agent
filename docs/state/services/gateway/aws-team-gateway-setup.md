@@ -182,7 +182,12 @@ In Follow, the app also reads the stack's events and keeps, for each resource,
 where it stands and since when (`crates/nessa-aws-setup/src/domain/progress.rs`).
 Only events of the change being followed count. They are for the page alone:
 no step of the flow waits for them, and one that cannot be read changes
-nothing.
+nothing. A change the app finds under way was planned by an earlier run, so the
+app reads what it changes from the change set the stack names.
+
+Each step from Offer to its end carries whether it creates or updates. Follow
+of a change found under way takes that from the stack's status, and carries
+nothing when the status does not say.
 
 ## Signing in first
 

@@ -19,6 +19,7 @@ import {
   firstUse,
   FREE_TRAFFIC_GB,
   HOURS_A_MONTH,
+  monthly,
   pricesIn,
   pricesRead,
   roundDollars,
@@ -95,12 +96,17 @@ function Cost({ estimated }: { estimated: AwsEstimate }) {
             Left out, usually small: tax, requests to S3 and the keys, logs, and backups
             larger than the database.
           </p>
+          <p>
+            It also leaves out servers for single chats. This setup starts none, but if
+            you turn them on later, each one costs extra.
+          </p>
         </div>
       )}
       {estimated.unpriced.length > 0 && (
         <p className="devices-muted" data-aws-unpriced>
-          AWS lists no price here for: {estimated.unpriced.join(", ").toLowerCase()}. Pick
-          another size or region.
+          AWS lists no price here for: {estimated.unpriced.join(", ").toLowerCase()}. It
+          isn’t in the total. Pick another{" "}
+          {estimated.otherSizes ? "size or region" : "region"}.
         </p>
       )}
       <ProportionBar
@@ -350,18 +356,18 @@ function SaveStack({
 }
 
 export function AwsPill({
-  cost,
+  estimated,
   children,
 }: {
-  cost: number | undefined
+  estimated: AwsEstimate | undefined
   children: ReactNode
 }) {
   return (
     <div className="aws-float">
       <div className="aws-pill" data-aws-pill>
-        {cost !== undefined && (
+        {estimated && (
           <span className="aws-pill-cost">
-            <b>{roundDollars(cost)}</b> a month*
+            <b>{monthly(estimated)}</b> a month*
           </span>
         )}
         {children}
@@ -387,7 +393,7 @@ export function AwsConfirm({
       open
       size="sm"
       title="Create this in your AWS account?"
-      description="AWS starts charging you once it’s running."
+      description="AWS starts charging you once it’s running. The cost is an estimate from AWS’s public prices."
       initialFocus={cancel}
       onOpenChange={(open) => {
         if (!open && !busy) onCancel()

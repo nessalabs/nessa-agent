@@ -100,11 +100,12 @@ const overtaken = new Set<string | undefined>([
   AwsSetupErrorCode.AwsSetupNotOpen,
 ])
 
-type Onward = "region" | "retry"
+type Onward = "look" | "retry" | "removed"
 
 const passing: Readonly<Record<Onward, ReadonlySet<AwsSetupView["step"]>>> = {
-  region: new Set(["looking"]),
+  look: new Set(["looking"]),
   retry: new Set(["looking", "removable", "removing"]),
+  removed: new Set(["looking", "removing"]),
 }
 
 const stackFile = "nessa-cloudformation.json"
@@ -191,7 +192,7 @@ export function AwsSetup({
     onward !== undefined &&
     view !== undefined &&
     view.trouble === undefined &&
-    passing[onward].has(view.step)
+    (pressed !== undefined || passing[onward].has(view.step))
   const page: AwsPage = staying ? "create" : awsPage(view)
   const moving = awsMoving(view)
   const stopped = awsStopped(view)
@@ -223,11 +224,12 @@ export function AwsSetup({
     }
   }, [gateway, picking, profilesTry])
 
-  const creating = view !== undefined && view.offer !== "update"
+  const creating = view?.offer === "create"
   const listsStack =
     known &&
     (page === "create" || (creating && (page === "working" || page === "undone")))
-  const wanted = picked ?? view?.form?.sizes
+  const settledOn = view?.step === "planning" || view?.step === "shown"
+  const wanted = (settledOn ? undefined : picked) ?? view?.form?.sizes
   const wantedKey = wanted && JSON.stringify(wanted)
   const stackTry = tries.stack
   useEffect(() => {
@@ -298,28 +300,36 @@ export function AwsSetup({
     })
   }
 
-  function startOver(seen: AwsSetupView) {
+  function goOn(
+    next: Onward,
+    name: Press,
+    run: () => Promise<AwsAnswer<AwsSetupView | undefined>>,
+  ) {
+    if (pressed) return
     keepForm()
-    setOnward("retry")
-    void press(seen.step === "removable" ? "remove" : "again", () =>
-      seen.step === "removable" ? gateway.remove(seen) : gateway.again(seen),
+    setOnward(next)
+    void press(name, run, () => setOnward(undefined))
+  }
+
+  function startOver(seen: AwsSetupView) {
+    const removes = seen.step === "removable"
+    goOn(removes ? "removed" : "retry", removes ? "remove" : "again", () =>
+      removes ? gateway.remove(seen) : gateway.again(seen),
     )
   }
 
   function moveTo(next: string) {
     if (!view) return
-    keepForm()
-    setOnward("region")
-    void press("begin", () => gateway.begin(view.profile, next))
+    goOn("look", "begin", () => gateway.begin(view.profile, next))
   }
 
-  const removes = useRef(press)
-  removes.current = press
+  const onwards = useRef(goOn)
+  onwards.current = goOn
   useEffect(() => {
     if (onward === undefined || pressed !== undefined) return
     if (!staying) setOnward(undefined)
     else if (view.step === "removable")
-      void removes.current("remove", () => gateway.remove(view))
+      onwards.current("removed", "remove", () => gateway.remove(view))
   }, [gateway, onward, pressed, staying, view])
 
   const listed = profiles.state === "known" ? profiles.value : undefined
@@ -651,7 +661,7 @@ export function AwsSetup({
       </>
     )
     after = (
-      <AwsPill cost={estimated && total(estimated.costs)}>
+      <AwsPill estimated={estimated}>
         <Button
           variant="tinted"
           size="30"
@@ -709,16 +719,13 @@ export function AwsSetup({
                 ? [
                     {
                       label: "Estimated cost",
-                      value: `About ${roundDollars(total(estimated.costs))} a month`,
+                      value: `${estimated.unpriced.length === 0 ? "About" : "Over"} ${roundDollars(total(estimated.costs))} a month*`,
                     },
                   ]
                 : []),
             ]}
             onCreate={() => void press("approve", () => gateway.approve(view))}
-            onCancel={() => {
-              keepForm()
-              void press("back", () => gateway.back(view))
-            }}
+            onCancel={() => goOn("look", "back", () => gateway.back(view))}
           />
         </>
       )
@@ -845,7 +852,10 @@ export function AwsSetup({
     )
   } else if (page === "working" || page === "undone") {
     const progress = awsProgress(view, creating ? file : undefined)
-    const { title, says } = workWords(view, progress)
+    const { title, says } = workWords(view, {
+      undoing: progress.undoing,
+      left: progress.kept.length + progress.notRemoved.length > 0,
+    })
     body = (
       <>
         <Heading title={title}>{says}</Heading>
@@ -880,11 +890,7 @@ export function AwsSetup({
           </div>
         )}
         {progress.total > 0 && (
-          <AwsProgressView
-            progress={progress}
-            offer={creating ? "create" : "update"}
-            moving={moving}
-          />
+          <AwsProgressView progress={progress} offer={view.offer} moving={moving} />
         )}
       </>
     )

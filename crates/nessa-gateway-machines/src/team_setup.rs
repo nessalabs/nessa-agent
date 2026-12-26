@@ -17,9 +17,9 @@ use nessa_contract_machines::methods::{
     AwsSetupListProfilesError, AwsSetupPlanError, AwsSetupRetryError,
 };
 use nessa_contract_machines::shapes::{
-    AwsChange, AwsChangeAction, AwsDatabaseSize, AwsGatewaySize, AwsMade, AwsMadeState, AwsProfile,
-    AwsProfileKind, AwsRegion, AwsSetupBeginParams, AwsSetupCloseParams, AwsSetupErrorCode,
-    AwsSetupForm, AwsSetupGetGatewayParams, AwsSetupGetGatewayResult, AwsSetupGetResult,
+    AwsChange, AwsChangeAction, AwsMade, AwsMadeState, AwsProfile, AwsProfileKind, AwsRegion,
+    AwsSetupBeginParams, AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupForm,
+    AwsSetupGetGatewayParams, AwsSetupGetGatewayResult, AwsSetupGetResult,
     AwsSetupGetTemplateParams, AwsSetupGetTemplateResult, AwsSetupListProfilesResult,
     AwsSetupOffer, AwsSetupPlanParams, AwsSetupPressParams, AwsSetupResult, AwsSetupSizes,
     AwsSetupStep, AwsSetupTrouble, AwsSetupView,
@@ -320,29 +320,17 @@ fn sizes(sizes: AwsSetupSizes) -> Sizes {
     }
 }
 
+fn named<T: serde::de::DeserializeOwned>(size: String) -> Option<T> {
+    serde_json::from_value(size.into()).ok()
+}
+
 fn form(form: Form) -> Option<AwsSetupForm> {
-    let gateway = [
-        AwsGatewaySize::T3Micro,
-        AwsGatewaySize::T3Small,
-        AwsGatewaySize::T3Medium,
-        AwsGatewaySize::T3Large,
-    ];
-    let database = [
-        AwsDatabaseSize::DbT4gMicro,
-        AwsDatabaseSize::DbT4gSmall,
-        AwsDatabaseSize::DbT4gMedium,
-        AwsDatabaseSize::DbT4gLarge,
-    ];
     Some(AwsSetupForm {
         gateway_address: form.gateway_address,
         admin_email: form.admin_email,
         sizes: AwsSetupSizes {
-            gateway: gateway
-                .into_iter()
-                .find(|size| size.as_str() == form.sizes.gateway)?,
-            database: database
-                .into_iter()
-                .find(|size| size.as_str() == form.sizes.database)?,
+            gateway: named(form.sizes.gateway)?,
+            database: named(form.sizes.database)?,
             two_zones: form.sizes.two_zones,
         },
     })
@@ -360,7 +348,9 @@ fn made(made: Made) -> AwsMade {
             MadeState::Undoing => AwsMadeState::Undoing,
             MadeState::Undone => AwsMadeState::Undone,
             MadeState::Kept => AwsMadeState::Kept,
+            MadeState::NotRemoved => AwsMadeState::NotRemoved,
         },
+        left: made.left,
         began_at_ms: made.began_at_ms,
         ended_at_ms: made.ended_at_ms,
         reason: made.reason,
@@ -399,22 +389,22 @@ fn offer(offer: Offer) -> AwsSetupOffer {
     }
 }
 
-fn step(step: &Step) -> (AwsSetupStep, Option<AwsSetupOffer>) {
+fn step(step: &Step) -> AwsSetupStep {
     match step {
-        Step::Looking => (AwsSetupStep::Looking, None),
-        Step::Refused => (AwsSetupStep::Foreign, None),
-        Step::Offering(offered) => (AwsSetupStep::Offering, Some(offer(*offered))),
-        Step::Planning(offered) => (AwsSetupStep::Planning, Some(offer(*offered))),
-        Step::Shown { offer: offered, .. } => (AwsSetupStep::Shown, Some(offer(*offered))),
-        Step::Executing { .. } => (AwsSetupStep::Executing, None),
-        Step::Following { .. } => (AwsSetupStep::Following, None),
-        Step::Protecting | Step::Repairing { .. } => (AwsSetupStep::Protecting, None),
-        Step::Verifying => (AwsSetupStep::Verifying, None),
-        Step::Removable => (AwsSetupStep::Removable, None),
-        Step::Removing => (AwsSetupStep::Removing, None),
-        Step::Ready => (AwsSetupStep::Ready, None),
-        Step::Failed(Failure::Undone) => (AwsSetupStep::Undone, None),
-        Step::Failed(Failure::NotServing) => (AwsSetupStep::NotServing, None),
+        Step::Looking => AwsSetupStep::Looking,
+        Step::Refused => AwsSetupStep::Foreign,
+        Step::Offering(_) => AwsSetupStep::Offering,
+        Step::Planning(_) => AwsSetupStep::Planning,
+        Step::Shown { .. } => AwsSetupStep::Shown,
+        Step::Executing { .. } => AwsSetupStep::Executing,
+        Step::Following { .. } => AwsSetupStep::Following,
+        Step::Protecting(_) | Step::Repairing { .. } => AwsSetupStep::Protecting,
+        Step::Verifying(_) => AwsSetupStep::Verifying,
+        Step::Removable => AwsSetupStep::Removable,
+        Step::Removing => AwsSetupStep::Removing,
+        Step::Ready => AwsSetupStep::Ready,
+        Step::Failed(Failure::Undone(_)) => AwsSetupStep::Undone,
+        Step::Failed(Failure::NotServing) => AwsSetupStep::NotServing,
     }
 }
 
@@ -432,17 +422,17 @@ fn change(change: Change) -> AwsChange {
 }
 
 fn view(desk: DeskView) -> AwsSetupView {
-    let (step, offer) = step(&desk.view.step);
     AwsSetupView {
         setup: desk.setup,
         run: desk.view.run.get(),
         profile: desk.profile,
         region: desk.region,
         release: desk.release,
-        step,
-        offer,
+        step: step(&desk.view.step),
+        offer: desk.view.step.offer().map(offer),
         form: desk.view.form.and_then(form),
-        truncated: desk.view.changes.len() > LISTED_CHANGES || desk.view.made.len() > LISTED_MADE,
+        truncated: desk.view.changes.len() > LISTED_CHANGES
+            || desk.view.progress.made.len() > LISTED_MADE,
         changes: desk
             .view
             .changes
@@ -450,8 +440,11 @@ fn view(desk: DeskView) -> AwsSetupView {
             .take(LISTED_CHANGES)
             .map(change)
             .collect(),
+        undoing: desk.view.progress.undoing
+            || matches!(desk.view.step, Step::Failed(Failure::Undone(_))),
         made: desk
             .view
+            .progress
             .made
             .into_iter()
             .take(LISTED_MADE)

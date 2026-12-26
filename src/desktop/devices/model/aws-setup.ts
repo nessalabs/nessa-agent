@@ -216,43 +216,49 @@ export function awsTile(
 
 export function workWords(
   view: AwsSetupView,
-  progress: { readonly done: number; readonly total: number; readonly undoing: boolean },
+  progress: { readonly undoing: boolean; readonly left: boolean },
 ): { readonly title: string; readonly says: string } {
-  const update = view.offer === "update"
+  const { offer } = view
   if (awsStopped(view))
     return {
-      title: update ? "The update stopped" : "The setup stopped",
+      title: offer === "update" ? "The update stopped" : "The setup stopped",
       says: "Nessa stopped where it was. AWS keeps whatever it had started. Look again to see where the account stands.",
     }
   if (view.step === "undone" || progress.undoing) {
     const over = view.step === "undone"
-    return update
-      ? {
-          title: "The update didn’t finish",
-          says: over
-            ? "AWS put everything back as it was."
-            : "AWS is putting everything back as it was.",
-        }
-      : {
-          title: "Nessa wasn’t created",
-          says: over
-            ? "AWS removed what it had made."
-            : "AWS is removing what it had made.",
-        }
+    if (offer === "create")
+      return {
+        title: "Nessa wasn’t created",
+        says: !over
+          ? "AWS is removing what it had made."
+          : progress.left
+            ? "AWS removed what it had made, except what is named here."
+            : "AWS removed what it had made.",
+      }
+    return {
+      title: offer === "update" ? "The update didn’t finish" : "The change didn’t finish",
+      says: over
+        ? "AWS put everything back as it was."
+        : "AWS is putting everything back as it was.",
+    }
   }
-  const title = update
-    ? `Updating Nessa to ${view.release}`
-    : "Creating Nessa in your AWS account"
-  const applied =
-    view.step === "protecting" ||
-    view.step === "verifying" ||
-    (progress.total > 0 && progress.done === progress.total)
+  const applied = view.step === "protecting" || view.step === "verifying"
+  if (offer === undefined)
+    return applied
+      ? { title: "Checking Nessa", says: "Waiting for the gateway to answer." }
+      : {
+          title: "AWS is changing Nessa",
+          says: "You can leave this page, and it keeps going.",
+        }
+  const title =
+    offer === "update" ? `Updating Nessa to ${view.release}` : "Creating Nessa in AWS"
   if (applied) return { title, says: "AWS is done. Waiting for the gateway to answer." }
   return {
     title,
-    says: update
-      ? "You can leave this page, and it keeps going."
-      : "This takes about 15 minutes. You can leave this page, and it keeps going.",
+    says:
+      offer === "update"
+        ? "You can leave this page, and it keeps going."
+        : "This takes about 15 minutes. You can leave this page, and it keeps going.",
   }
 }
 

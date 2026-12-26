@@ -9,6 +9,7 @@ import {
   lowered,
   rowWords,
   type AwsGroupState,
+  type AwsOffer,
   type AwsProgress,
   type AwsProgressRow,
 } from "../model/aws-progress"
@@ -27,6 +28,7 @@ const tones: Readonly<Record<Shown, StatusLabelTone>> = {
   stopped: "neutral",
   undone: "neutral",
   kept: "neutral",
+  notRemoved: "bad",
 }
 
 const turning = (
@@ -63,38 +65,51 @@ export function AwsProgressView({
   moving,
 }: {
   progress: AwsProgress
-  offer: "create" | "update"
+  offer: AwsOffer
   moving: boolean
 }) {
   const groups = useOpened()
   const ticking = useNow(1_000)
   const now = moving ? ticking : (progress.endedAtMs ?? ticking)
-  const word = offer === "create" ? "created" : "updated"
+  const word = offer === "create" ? "created" : offer === "update" ? "updated" : "done"
   return (
     <>
-      <div className="aws-cost">
-        <p className="aws-total">
-          <span data-aws-made>{progress.done}</span>
-          <span className="devices-muted">
-            of {progress.total} {word}
-          </span>
-          {progress.beganAtMs !== undefined && (
-            <span className="devices-muted aws-elapsed">
-              {clock(progress.beganAtMs, now)}
+      {!progress.undoing && (
+        <div className="aws-cost">
+          <p className="aws-total">
+            <span data-aws-made>{progress.done}</span>
+            <span className="devices-muted">
+              of {progress.total} {word}
             </span>
-          )}
-        </p>
-        <ProportionBar
-          max={progress.total}
-          segments={progress.groups.map(({ group, done }) => ({
-            id: group.id,
-            label: group.name,
-            value: done,
-            color: awsHue(group.hue),
-          }))}
-          formatValue={(value) => `${value} ${word}`}
-        />
-      </div>
+            {progress.beganAtMs !== undefined && (
+              <span className="devices-muted aws-elapsed">
+                {clock(progress.beganAtMs, now)}
+              </span>
+            )}
+          </p>
+          <ProportionBar
+            max={progress.total}
+            segments={progress.groups.flatMap(({ group, rows, done }) => [
+              {
+                id: group.id,
+                label: group.name,
+                value: done,
+                color: awsHue(group.hue),
+              },
+              {
+                id: `${group.id}-ahead`,
+                label: group.name,
+                value: rows.length - done,
+                color: `color-mix(in oklab, ${awsHue(group.hue)} 18%, transparent)`,
+              },
+            ])}
+            formatValue={(value) => String(value)}
+            summary={progress.groups
+              .map(({ group, rows, done }) => `${group.name} ${done} of ${rows.length}`)
+              .join(", ")}
+          />
+        </div>
+      )}
       <ul className="aws-tree" aria-label="Progress" data-aws-work>
         {progress.groups.map(({ group, rows, done, state, says }) => {
           const open = groups.has(group.id)
@@ -111,7 +126,11 @@ export function AwsProgressView({
                 trailing={
                   <>
                     <State state={state} moving={moving}>
-                      {done} of {rows.length}
+                      {!progress.undoing && (
+                        <span className="aws-state-count">
+                          {done} of {rows.length}
+                        </span>
+                      )}
                     </State>
                     <span className="aws-chevron">
                       <DesktopIcon name="chevronRight" size={16} />
@@ -178,6 +197,20 @@ export function AwsWhy({ progress }: { progress: AwsProgress }) {
           {progress.kept.map(lowered).join(", ")}. They stay in your account and can cost
           money. If you don’t need them, delete them in the AWS console.
         </p>
+      )}
+      {progress.notRemoved.length > 0 && (
+        <div className="aws-why" role="alert" data-aws-not-removed>
+          <p>
+            <b>AWS could not remove everything</b>
+          </p>
+          {progress.notRemoved.map(({ name, reason }, at) => (
+            <p key={at}>
+              {name}
+              {reason !== undefined && `: “${reason}”`}
+            </p>
+          ))}
+          <p>Delete them in the AWS console, or they can keep costing money.</p>
+        </div>
       )}
     </>
   )

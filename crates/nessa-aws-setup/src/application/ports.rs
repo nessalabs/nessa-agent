@@ -1,4 +1,4 @@
-use crate::domain::{ChangeSetId, ExecuteAnswer, Made, Offer, Run, Seen, Settled};
+use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Progress, Run, Seen, Settled};
 use async_trait::async_trait;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -42,12 +42,6 @@ pub struct Change {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Plan {
-    pub set: ChangeSetId,
-    pub changes: Vec<Change>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StackError {
     SignedOut(String),
     Denied(String),
@@ -80,7 +74,8 @@ pub trait Stacks: Send + Sync {
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError>;
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError>;
     async fn settled(&self) -> Result<Option<Settled>, StackError>;
-    async fn progress(&self) -> Result<Vec<Made>, StackError>;
+    async fn asked(&self) -> Result<Vec<Change>, StackError>;
+    async fn progress(&self) -> Result<Progress, StackError>;
     async fn protect(&self) -> Result<(), StackError>;
     async fn remove(&self) -> Result<(), StackError>;
 }
@@ -151,7 +146,11 @@ impl<T: Stacks + ?Sized> Stacks for std::sync::Arc<T> {
         (**self).settled().await
     }
 
-    async fn progress(&self) -> Result<Vec<Made>, StackError> {
+    async fn asked(&self) -> Result<Vec<Change>, StackError> {
+        (**self).asked().await
+    }
+
+    async fn progress(&self) -> Result<Progress, StackError> {
         (**self).progress().await
     }
 
