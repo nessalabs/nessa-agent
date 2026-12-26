@@ -50,7 +50,7 @@ const teams = {
   people: async () => [
     { principalId: "mira", membershipId: "m-mira", name: "Mira", revision: 1 },
   ],
-  profiles: async () => ({ revision: 1, profiles: [] }),
+  profiles: async () => ({ revision: 1, profiles: [], models: [] }),
   modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
 } as unknown as TeamsGateway
 

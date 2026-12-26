@@ -207,10 +207,10 @@ impl ConversationService {
         Ok(answer)
     }
 
-    pub(in crate::application::service) async fn told_steps(
-        &self,
-        channel: &Channel,
-    ) -> Option<String> {
+    pub(in crate::application) async fn told_steps(&self, channel: &Channel) -> Option<String> {
+        if self.profiles_govern(channel.owner()) {
+            return None;
+        }
         let (_, agents) = self.inner.creating.step_agents.bound()?;
         let agents = agents.known()?;
         match self.steps_of(channel, &agents).await {
@@ -260,6 +260,14 @@ impl ConversationService {
         let Some(channel) = self.led_by(id).await? else {
             return Ok(());
         };
+        if self.profiles_govern(channel.owner()) {
+            let waiting = snapshot.notes.iter().zip(snapshot.note_states());
+            let waiting = waiting
+                .filter(|(note, state)| *state == NoteState::Pending && tells_steps(note))
+                .map(|(note, _)| note.id.clone());
+            candidates.revoked.extend(waiting);
+            return Ok(());
+        }
         let Some(current) = self.told_steps(&channel).await else {
             return Ok(());
         };

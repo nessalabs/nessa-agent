@@ -37,6 +37,7 @@ const BUDGETS_JSON: &str = include_str!("../../../../protocol/defaults/agent-sta
 
 fn agents_config() -> AgentsConfig {
     AgentsConfig {
+        team: false,
         workspace: PathBuf::from("/workspace"),
         mcp_servers: Vec::new(),
         stand_ins: Default::default(),
@@ -656,6 +657,7 @@ fn composed_provider(
     executable: &std::path::Path,
 ) -> Arc<dyn AgentProvider> {
     let config = AgentsConfig {
+        team: false,
         workspace: workspace.to_owned(),
         mcp_servers: Vec::new(),
         stand_ins: Default::default(),
@@ -700,6 +702,7 @@ fn a_reply_style_is_told_after_the_channel_and_only_when_one_was_started_with() 
         .contributions()
         .all(|part| part.source().name() != "nessa/reply-style"));
     let styled = super::build::system_prompt(&AgentsConfig {
+        team: false,
         channel_instructions: Some("This conversation is in the person's channel \"x\".".into()),
         reply_style: Some("Answer in one line.".into()),
         ..agents_config()
@@ -720,6 +723,7 @@ fn a_reply_style_is_told_after_the_channel_and_only_when_one_was_started_with() 
 #[test]
 fn spec_whodoes_005_told_after_the_job() {
     let prompt = super::build::system_prompt(&AgentsConfig {
+        team: false,
         role_job: Some("You are this channel's coordinator.".into()),
         who_does_what: Some("Who does what.".into()),
         reply_style: Some("Answer in one line.".into()),
@@ -766,6 +770,7 @@ fn spec_thread_012_agent_told_to_name_threads_by_full_id() {
 #[test]
 fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
     let thread = super::build::system_prompt(&AgentsConfig {
+        team: false,
         channel_instructions: Some("This conversation is in the person's channel \"x\".".into()),
         reply_style: Some("Answer in one line.".into()),
         ..agents_config()
@@ -775,6 +780,7 @@ fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
         .contributions()
         .all(|part| part.source().name() != "nessa/role"));
     let coordinator = super::build::system_prompt(&AgentsConfig {
+        team: false,
         channel_instructions: Some("This conversation is in the person's channel \"x\".".into()),
         role_job: Some("You are this channel's coordinator.".into()),
         reply_style: Some("Answer in one line.".into()),

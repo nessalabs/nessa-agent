@@ -314,6 +314,17 @@ impl ConversationCaller {
         )
         .map_err(|_| ConversationError::InvalidInput)
     }
+
+    fn acting_for(&self, initiator: &Initiator) -> Result<ActionContext, ConversationError> {
+        let actor = self.actor()?;
+        match initiator {
+            Initiator::Shared(person) => {
+                ActionContext::new(person.person(), &self.surface_id, &self.action_id)
+                    .map_err(|_| ConversationError::InvalidInput)
+            }
+            _ => Ok(actor),
+        }
+    }
 }
 /// What a creation said about the agent it wants.
 ///

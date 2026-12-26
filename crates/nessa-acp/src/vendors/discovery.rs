@@ -41,8 +41,12 @@ pub(super) struct Profile {
 }
 
 /// Whether the installed adapter supplies model choices for the local gateway.
-pub fn supported(agent: AgentId) -> bool {
-    vendor(agent).is_some_and(|v| v.discovery.is_some())
+/// Beside team turns, only an agent whose list is every model its account
+/// offers does.
+pub fn supported(agent: AgentId, beside_team_turns: bool) -> bool {
+    vendor(agent)
+        .and_then(|vendor| vendor.discovery.as_ref())
+        .is_some_and(|profile| profile.whole_list || !beside_team_turns)
 }
 
 /// Read an ACP session response and optional native evidence for the same launch.

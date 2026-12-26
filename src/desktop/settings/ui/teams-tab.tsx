@@ -113,7 +113,7 @@ function Teams({
   const tree = useMemo(() => (listed ? teamTree(listed.teams) : undefined), [listed])
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
-  const models = useWorkspaceSelector((state) =>
+  const catalogue = useWorkspaceSelector((state) =>
     gatewayModels(state.workspace, activeWorkspaceId),
   )
   const owned = useMemo(() => {
@@ -147,7 +147,9 @@ function Teams({
   const [profiles, rereadProfiles] = useTeamRead(
     useCallback(
       () =>
-        open ? gateway.profiles(open.id) : Promise.resolve({ revision: 0, profiles: [] }),
+        open
+          ? gateway.profiles(open.id)
+          : Promise.resolve({ revision: 0, profiles: [], models: [] }),
       [gateway, open],
     ),
     open?.id ?? "",
@@ -196,9 +198,10 @@ function Teams({
         setLearnedKeys((was) => Math.max(was, left))
       } finally {
         rereadModelKeys()
+        rereadProfiles()
       }
     },
-    [gateway, open, keysRead, keysRevision, rereadModelKeys],
+    [gateway, open, keysRead, keysRevision, rereadModelKeys, rereadProfiles],
   )
   const atRoot = open !== undefined && open.id === rootId
   const limits = useContext(LimitsContext)
@@ -245,7 +248,11 @@ function Teams({
         owned={owned.get(team.groupId) ?? []}
         startRenaming={open.made}
         profiles={
-          <ProfilesSection profiles={profiles} models={models} onChange={changeProfile} />
+          <ProfilesSection
+            profiles={profiles}
+            catalogue={catalogue}
+            onChange={changeProfile}
+          />
         }
         modelKeys={
           <ModelKeysSection

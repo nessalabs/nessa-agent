@@ -35,6 +35,7 @@ fn server(name: &str, args: &[&str]) -> StdioMcpServer {
 
 fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
     AgentsConfig {
+        team: false,
         workspace: std::env::temp_dir(),
         mcp_servers: servers
             .into_iter()

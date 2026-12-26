@@ -1,5 +1,6 @@
 use super::super::moving::channels::AgentBrief;
 use super::super::records::SelectionHeld;
+use super::super::sharing::team_models::Running;
 use super::super::{
     offers_notes, provider_approval_mode, settler_principal_for, supervised, Carried,
     ConversationCaller, ConversationService, Halt, LiveConversation, Reach, Reopen, SpanHandOff,
@@ -29,7 +30,6 @@ use nessa_agent_ports::agent_execution::executions::{
     AdmissionNotice, AfterSaveCheck, AfterSaveRefusal, ExecutionUpdate,
 };
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
-use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::{clipped, MAX_TEXT};
 use nessa_session_view::domain::ConversationApprovalMode;
@@ -585,6 +585,14 @@ impl ConversationService {
             let team_turn = match service.inner.metadata.load(&id).await? {
                 Some(record) if service.profile_governs(&record) => {
                     match service.turn_profile(&record).await {
+                        Ok(Some(turn)) if !service.has_submission(&id, &execution).await? => {
+                            let running = Running::of(&turn.profile, record.organization());
+                            let asked_by = caller.acting_for(writer.initiation().initiator())?;
+                            service
+                                .admit_team_model(&turn, running, &id, &asked_by)
+                                .await?;
+                            Some(turn)
+                        }
                         Ok(turn) => turn,
                         Err(refused) => {
                             if !service.has_submission(&id, &execution).await? {
@@ -713,6 +721,7 @@ impl ConversationService {
                         .model_id()
                         .to_owned();
                     let brief = AgentBrief {
+                        team: team_turn.is_some(),
                         initiator: Some(actor.clone()),
                         conversation: Some(id.clone()),
                         ..Default::default()
@@ -1040,6 +1049,9 @@ impl ConversationService {
                     hand_off.clone(),
                 )
             });
+            if let (Some(turn), false) = (&team_turn, known) {
+                service.ask_team_models(turn, &id).await?;
+            }
             let steady = match service.team_profiles() {
                 Some(_) if !known => Some(service.inner.owner_moves.steady().await),
                 _ => None,
@@ -1081,24 +1093,17 @@ impl ConversationService {
             let host_facts = match (&team_turn, known) {
                 (_, true) => saved_facts.flatten(),
                 (None, false) => None,
-                (Some(turn), false) => {
-                    let initiator = match initiation.initiator() {
-                        Initiator::Shared(person) => PrincipalId::new(person.person())
-                            .map_err(|_| ConversationError::InvalidInput)?,
-                        _ => caller.principal_id.clone(),
-                    };
-                    Some(
-                        service
-                            .team_turn_facts(
-                                turn,
-                                &id,
-                                &caller.organization_id,
-                                &initiator,
-                                origin.as_ref().and_then(Option::as_ref),
-                            )
-                            .await?,
-                    )
-                }
+                (Some(turn), false) => Some(
+                    service
+                        .team_turn_facts(
+                            turn,
+                            &id,
+                            &caller.organization_id,
+                            &caller.acting_for(initiation.initiator())?,
+                            origin.as_ref().and_then(Option::as_ref),
+                        )
+                        .await?,
+                ),
             };
             // A saved request owns its admission budget after model changes.
             // The incoming message is replaced below so SDK recovery still

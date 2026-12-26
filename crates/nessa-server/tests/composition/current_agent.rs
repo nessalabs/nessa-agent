@@ -2125,6 +2125,27 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
     ));
     assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 5);
 
+    let of_team = crate::conversation::application::AgentBrief {
+        team: true,
+        ..Default::default()
+    };
+    assert!(source
+        .admit_model(agent, "gpt-5.6-sol", &of_team)
+        .await
+        .is_ok());
+    assert!(!matches!(
+        source
+            .resolve_briefed(
+                agent,
+                "gpt-5.6-sol",
+                ConversationApprovalMode::Ask,
+                &of_team
+            )
+            .await,
+        Err(ConversationError::ModelNotOfferedByProvider)
+    ));
+    assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 5);
+
     let live_brief = crate::conversation::application::AgentBrief {
         initiator: Some(ActionContext::new("principal-2", "desktop", "action-2").unwrap()),
         conversation: Some(asked_in.clone()),

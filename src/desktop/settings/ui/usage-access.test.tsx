@@ -52,7 +52,7 @@ const teams = {
     teams: [{ id: "org", parentId: null, name: "Nessa Labs", memberCount: 1 }],
   }),
   people: async () => [],
-  profiles: async () => ({ revision: 1, profiles: [] }),
+  profiles: async () => ({ revision: 1, profiles: [], models: [] }),
   invited: async () => ({ managed: false, reason: "local" as const }),
 } as unknown as TeamsGateway
 

@@ -62,9 +62,13 @@ const press = async (target: HTMLElement | null | undefined) => {
   await act(settle)
 }
 
-async function sheetShown(channels: Partial<ChannelSource>) {
-  const index = testIndex()
-  const channel = index.channels[0] as Channel
+async function sheetShown(
+  channels: Partial<ChannelSource>,
+  change: Partial<Channel> = {},
+) {
+  const listed = testIndex()
+  const channel = { ...listed.channels[0], ...change } as Channel
+  const index = { ...listed, channels: [channel, ...listed.channels.slice(1)] }
   let next = 0
   const store = makeDesktopStore({
     workspace: fakeSource(index),
@@ -118,6 +122,27 @@ it("[WHODOES-010|component|advanced-only] lists who does what only while its fea
   await act(async () => changeFeatures({ kind: "feature", id: "step-agents", on: false }))
   expect(tab("steps")).toBeNull()
   expect(tab("general")?.getAttribute("aria-selected")).toBe("true")
+})
+
+it("[MACC-008|component|a-team-project-offers-no-model] leaves a team project's models to its profiles", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  const defaults = {
+    model: { provider: "openai", modelId: "gpt-5.6-sol" },
+    access: "ask",
+  } as const
+  const shown = () => ({
+    model: document.querySelector("[data-channel-model]") !== null,
+    steps: tab("steps") !== null,
+  })
+  await sheetShown({ stepAgents: async () => steps }, { defaults })
+  expect(shown()).toEqual({ model: true, steps: true })
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  await sheetShown(
+    { stepAgents: async () => steps },
+    { defaults, owner: { kind: "group", id: "team" } },
+  )
+  expect(shown()).toEqual({ model: false, steps: false })
 })
 
 it("[WHODOES-010|component|pick-and-go-back] saves a pick and goes back to the suggestion", async () => {

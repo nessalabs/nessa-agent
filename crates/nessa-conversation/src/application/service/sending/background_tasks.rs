@@ -707,6 +707,11 @@ impl ConversationService {
                 Err(ConversationError::InvalidInput | ConversationError::RequestConflict) => {
                     return Err(BackgroundTaskError::Conflict)
                 }
+                Err(ConversationError::ModelNotOfferedByProvider) => {
+                    let conversation = &record.source.conversation;
+                    tracing::warn!(%conversation, "a finished command's chat cannot open in this run; it stays saved for the next start");
+                    return Ok(());
+                }
                 Err(_) => {
                     let mut retired = self.inner.retired.subscribe();
                     tokio::select! { () = tasks.timer.sleep(Duration::from_secs(1)) => (), _ = retired.changed() => return Ok(()) }

@@ -20,7 +20,7 @@ use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_machines::{BudgetsArea, Ledger, ModelAccountsArea, ModelKeys};
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_model_egress::application::{
-    AccountsAt, CostLimitStore, EgressStoreError, KeyProbe, LimitApplied, ModelGateway,
+    AccountsAt, CostLimitStore, EgressStoreError, KeyModels, KeyProbe, LimitApplied, ModelGateway,
     ModelKeyWriter, ProviderKey, RowPage, RowQuery, UpstreamExchange, UpstreamFailure,
     UpstreamRequest, UsageRead,
 };
@@ -376,6 +376,10 @@ impl ModelGateway for Provider {
 
     async fn probe(&self, _: &ProviderKey) -> KeyProbe {
         self.0
+    }
+
+    async fn models(&self, _: &ProviderKey) -> KeyModels {
+        KeyModels::Unknown
     }
 
     async fn forward(

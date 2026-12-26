@@ -20,6 +20,7 @@ export type ModelProviderHandle = {
   readonly openaiUrl: string
   readonly reportAccountsPath: string
   key(account: string): string
+  lists(account: string, models: readonly string[]): void
   revoke(key: string): void
   seen(): readonly ModelCallRecord[]
   reportCosts(
@@ -53,6 +54,7 @@ function readBody(req: IncomingMessage): Promise<string> {
 
 export async function startModelProvider(): Promise<ModelProviderHandle> {
   const keys = new Map<string, { readonly account: string; revoked: boolean }>()
+  const listed = new Map<string, readonly string[]>()
   const reportedCosts = new Map<string, Map<string, Record<string, string>>>()
   const records: ModelCallRecord[] = []
   let sequence = 0
@@ -160,7 +162,8 @@ export async function startModelProvider(): Promise<ModelProviderHandle> {
             ? "anthropic"
             : "openai"
         const presented = credentialOf(api, req.headers)
-        if (presented !== null && keys.get(presented)?.revoked) {
+        const holder = presented !== null ? keys.get(presented) : undefined
+        if (holder?.revoked) {
           res.writeHead(401, { "content-type": "application/json" })
           res.end(
             JSON.stringify({
@@ -170,7 +173,8 @@ export async function startModelProvider(): Promise<ModelProviderHandle> {
           return
         }
         res.writeHead(200, { "content-type": "application/json" })
-        res.end(JSON.stringify({ data: [] }))
+        const models = (holder && listed.get(holder.account)) ?? []
+        res.end(JSON.stringify({ data: models.map((id) => ({ id })), has_more: false }))
         return
       }
       if (
@@ -252,6 +256,9 @@ export async function startModelProvider(): Promise<ModelProviderHandle> {
       const created = `sk-eval-${account}-${randomBytes(6).toString("hex")}`
       keys.set(created, { account, revoked: false })
       return created
+    },
+    lists(account, models) {
+      listed.set(account, models)
     },
     revoke(key) {
       const entry = keys.get(key)

@@ -31,6 +31,7 @@ export function useComposerProfile(sessionId: string): ComposerProfile | undefin
     return session !== undefined && knownToSource(session)
   })
   const refused = useWorkspaceSelector((state) => {
+    if (!teamChat(state.workspace, sessionId)) return undefined
     const message = selectFailedMessage(state, sessionId)
     return message?.delivery?.state === "failed" &&
       isProfileRefusal(message.delivery.diagnostic?.code)

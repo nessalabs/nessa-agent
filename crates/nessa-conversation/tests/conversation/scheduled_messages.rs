@@ -2230,6 +2230,15 @@ async fn a_delivery_plan_the_database_refuses_does_not_spin() {
     assert_eq!(store.opens.load(Ordering::SeqCst), 2);
 }
 
+#[test]
+fn spec_macc_009_a_scheduled_message_on_a_model_the_key_lacks_is_settled_as_refused() {
+    let refused = MutationFailure::Target(ConversationError::ModelNotOfferedByProvider);
+    assert_eq!(
+        super::settled_outcome(&refused),
+        Some((ScheduleSettlement::Refused, "model_not_offered_by_provider"))
+    );
+}
+
 #[tokio::test]
 async fn a_terminal_refusal_publishes_the_conversation() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));

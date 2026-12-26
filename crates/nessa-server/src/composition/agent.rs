@@ -149,6 +149,9 @@ pub(super) struct AgentsConfig {
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub account: Option<crate::agents::application::AccountLaunch>,
+    #[serde(skip)]
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub team: bool,
     /// When an unanswered review settles (ADR 141): a read inside the
     /// workspace is allowed after eight seconds, and any other review is
     /// denied after `agents.reviewWaitSeconds`, [`REVIEW_WAIT`] when left out.
@@ -292,6 +295,11 @@ where
 }
 
 impl AgentsConfig {
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub(super) fn on_default_account(&self) -> bool {
+        self.account.is_none() && !self.team
+    }
+
     /// How long a review other than a confined read waits for a person.
     pub(super) fn review_wait(&self) -> Duration {
         self.review_deadlines
@@ -627,9 +635,9 @@ fn model_by_id(
     agent: AgentId,
     catalog: &CatalogSnapshot,
     model_id: &str,
-    registered: bool,
+    on_another_account: bool,
 ) -> Result<ModelMetadata, RunError> {
-    let models = if registered {
+    let models = if on_another_account {
         catalog.members().configured_models()
     } else {
         catalog.models()
@@ -1820,7 +1828,12 @@ pub(super) mod build {
             }
             None => {
                 let snapshot = dependencies.catalog.current();
-                super::model_by_id(agent, &snapshot, &runtime.model, config.account.is_some())?
+                super::model_by_id(
+                    agent,
+                    &snapshot,
+                    &runtime.model,
+                    !config.on_default_account(),
+                )?
             }
         };
         let workspace = config
@@ -1863,7 +1876,7 @@ pub(super) mod build {
         acp.runtime_environment
             .extend(nessa_eval_control::agent_environment());
         acp.provider_settings = provider_settings;
-        if config.account.is_none() {
+        if config.on_default_account() {
             let snapshot = dependencies.catalog.current();
             acp.provider_settings.model_ids =
                 snapshot.served_ids(super::catalog_provider(agent, &snapshot));

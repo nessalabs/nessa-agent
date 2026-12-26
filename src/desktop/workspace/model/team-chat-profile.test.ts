@@ -245,6 +245,7 @@ describe("team chat profile (TeamChatProfile.tla)", () => {
   it("names the refusals that ask for a profile", () => {
     expect(isProfileRefusal("profile_required")).toBe(true)
     expect(isProfileRefusal("profile_not_usable")).toBe(true)
+    expect(isProfileRefusal("model_not_offered_by_provider")).toBe(true)
     expect(isProfileRefusal("owner_required")).toBe(false)
     expect(isProfileRefusal(undefined)).toBe(false)
   })

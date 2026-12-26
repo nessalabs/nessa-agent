@@ -36,8 +36,7 @@ pub use owners::OwnersArea;
 pub use people::{PeopleArea, Roster};
 pub use sharing::{Eligible, EnterpriseOffers, NotShared, SharedChats, SharingArea, WorkShares};
 pub use team::{
-    ConnectorSignIns, OfferedModels, OrganizationApp, RegisteredApp, TeamArea, TeamGithub,
-    TeamRegistry,
+    ConnectorSignIns, OrganizationApp, RegisteredApp, TeamArea, TeamGithub, TeamRegistry,
 };
 pub use transfer::{OwnerTransfers, TransferArea};
 pub use vouching::{Voucher, VouchingArea};

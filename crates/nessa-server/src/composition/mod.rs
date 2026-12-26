@@ -138,6 +138,7 @@ mod sandbox_meter;
 mod sandboxes;
 mod stores;
 mod team_connectors;
+mod team_models;
 #[cfg(unix)]
 mod team_relay;
 // Which sinks telemetry sends to, from config.json; flushed at exit.

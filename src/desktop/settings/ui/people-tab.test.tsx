@@ -46,7 +46,7 @@ it("opens AddPeopleDialog on the first click on a sub-team and reuses the gatewa
     people: async () => [
       { principalId: "p_1", membershipId: "m_1", name: "Saurav", revision: 1, you: true },
     ],
-    profiles: async () => ({ revision: 1, profiles: [] }),
+    profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
     invited,
     sendInvite: async () => {},
@@ -140,7 +140,7 @@ it.each([
                 you: true,
               },
             ],
-      profiles: async () => ({ revision: 1, profiles: [] }),
+      profiles: async () => ({ revision: 1, profiles: [], models: [] }),
       modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
       invited,
       sendInvite: async () => {},
@@ -222,7 +222,7 @@ it("degrades silently without invite button or unmanaged note when reading invit
     people: async () => [
       { principalId: "p_1", membershipId: "m_1", name: "Saurav", revision: 1, you: true },
     ],
-    profiles: async () => ({ revision: 1, profiles: [] }),
+    profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
     invited,
     sendInvite: async () => {},

@@ -2001,11 +2001,20 @@ pub struct AgentProfilesListParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TeamProfileModel {
+    pub agent: String,
+    pub model_id: String,
+    pub display_name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentProfilesListResult {
     pub revision: u64,
     pub items: Vec<AgentProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<Vec<TeamProfileModel>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -173,8 +173,8 @@ importers:
   verification/eval:
     devDependencies:
       '@nessalabs/mock-agents':
-        specifier: git+https://github.com/nessalabs/mock-agents.git#80156a5c79c5b5938e9b111687d03184c7b5b611
-        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/80156a5c79c5b5938e9b111687d03184c7b5b611
+        specifier: git+https://github.com/nessalabs/mock-agents.git#4db903d3a7b7886847e2a971bd25320ebee0dc48
+        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/4db903d3a7b7886847e2a971bd25320ebee0dc48
 
 packages:
 
@@ -1033,8 +1033,8 @@ packages:
       playwright:
         optional: true
 
-  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/80156a5c79c5b5938e9b111687d03184c7b5b611':
-    resolution: {gitHosted: true, integrity: sha512-dKo8aJ7MFf+jESHIhFnS+0r+/5YzIh8uO32OmpY9TPQRRTIkqM+swKOdEJnwnq4CE6MLLB5PD0MZPLa1FhsIzg==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/80156a5c79c5b5938e9b111687d03184c7b5b611}
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/4db903d3a7b7886847e2a971bd25320ebee0dc48':
+    resolution: {gitHosted: true, integrity: sha512-gxGY1+OMYVPtTju2/ee5NUfZVuO2td8J5zKkFJ7BxyBCd2dWWdUM97lMvO5wDWRAA13dnu4Oig7ULdh1TQQ58g==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/4db903d3a7b7886847e2a971bd25320ebee0dc48}
     version: 0.1.0
     engines: {node: '>=22'}
     hasBin: true
@@ -2725,10 +2725,6 @@ packages:
     engines: {node: '>= 14.6'}
     hasBin: true
 
-  yjs@13.6.33:
-    resolution: {integrity: sha512-q/UYvr1gOk4XII+Cu1CW2dINjYqJJFifTzogEaIARznrvX7uOlHsdTEXcnOBMuIsrCGEEKdNxi74kyMLZlKVfw==}
-    engines: {node: '>=16.0.0', npm: '>=8.0.0'}
-
   yargs-parser@21.1.1:
     resolution: {integrity: sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw==}
     engines: {node: '>=12'}
@@ -2736,6 +2732,10 @@ packages:
   yargs@17.7.3:
     resolution: {integrity: sha512-GZtjxm/J/4TSxuL3FNYjCmLktBTnIw/rVmKSIyKeYAZpmJB2ig9VauCC5xsa82GNKVKDAqpOn3KVzNt0zmrU0g==}
     engines: {node: '>=12'}
+
+  yjs@13.6.33:
+    resolution: {integrity: sha512-q/UYvr1gOk4XII+Cu1CW2dINjYqJJFifTzogEaIARznrvX7uOlHsdTEXcnOBMuIsrCGEEKdNxi74kyMLZlKVfw==}
+    engines: {node: '>=16.0.0', npm: '>=8.0.0'}
 
   yocto-queue@0.1.0:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
@@ -3389,7 +3389,7 @@ snapshots:
     optionalDependencies:
       playwright: 1.63.0
 
-  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/80156a5c79c5b5938e9b111687d03184c7b5b611': {}
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/4db903d3a7b7886847e2a971bd25320ebee0dc48': {}
 
   '@nessalabs/nessa-sync-web@https://codeload.github.com/nessalabs/sync-engine/tar.gz/9ee5d0a3d17e51e53590702b357f12812f6fb619#path:/clients/web': {}
 
@@ -5006,10 +5006,6 @@ snapshots:
 
   yaml@2.9.0: {}
 
-  yjs@13.6.33:
-    dependencies:
-      lib0: 0.2.121
-
   yargs-parser@21.1.1: {}
 
   yargs@17.7.3:
@@ -5021,6 +5017,10 @@ snapshots:
       string-width: 4.2.3
       y18n: 5.0.8
       yargs-parser: 21.1.1
+
+  yjs@13.6.33:
+    dependencies:
+      lib0: 0.2.121
 
   yocto-queue@0.1.0: {}
 

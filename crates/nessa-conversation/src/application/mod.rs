@@ -134,7 +134,9 @@
 pub mod agent_profiles;
 mod app_reviews;
 pub mod model_accounts;
+mod team_models;
 mod team_turn;
+pub use team_models::{PaidModel, TeamModel, TeamModels};
 pub use team_turn::{
     FactsError, StampRefusal, StartRefusal, TeamTurnFacts, TeamTurnStart, TurnBy, TurnPriceStamp,
 };

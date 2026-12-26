@@ -464,7 +464,7 @@ impl Place {
     }
 }
 
-fn upstreams() -> Vec<Arc<dyn ModelGateway>> {
+pub(super) fn upstreams() -> Vec<Arc<dyn ModelGateway>> {
     vec![
         Arc::new(AnthropicGateway::new(
             variable("NESSA_EGRESS_ANTHROPIC_URL")

@@ -3,6 +3,7 @@ use super::super::sending::turn_origins::TurnOrigin;
 use super::super::{
     supervised, ChannelError, ConversationCaller, ConversationError, ConversationService,
 };
+use super::team_models::Running;
 use crate::application::agent_profiles::{
     profile_for_turn, AgentProfile, BindingApplied, BindingRequest, TeamProfiles,
     TurnProfileRefusal,
@@ -14,6 +15,7 @@ use crate::application::{
 use crate::application::{TeamTurnStart, TurnBy};
 use crate::domain::{Conversation, ProfileId};
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, HostTurnFacts};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
@@ -306,7 +308,11 @@ impl ConversationService {
     }
 
     pub(in crate::application::service) fn profile_governs(&self, record: &Conversation) -> bool {
-        self.team_profiles().is_some() && matches!(record.owner().subject(), OwnerRef::Group(_))
+        self.profiles_govern(record.owner())
+    }
+
+    pub(in crate::application::service) fn profiles_govern(&self, owner: &Owner) -> bool {
+        self.team_profiles().is_some() && matches!(owner.subject(), OwnerRef::Group(_))
     }
 
     pub(in crate::application::service) async fn align_to_profile(
@@ -369,6 +375,9 @@ impl ConversationService {
                 .await?
                 .is_some()
             || self.holds_work(id).await?
+            || !self
+                .team_offers(start, Running::of(profile, record.organization()), None)
+                .await?
         {
             return Ok(());
         }
@@ -413,7 +422,7 @@ impl ConversationService {
         start: &TeamTurnStart,
         id: &ConversationId,
         organization: &OrganizationId,
-        initiator: &PrincipalId,
+        asked_by: &ActionContext,
         origin: Option<&TurnOrigin>,
     ) -> Result<HostTurnFacts, ConversationError> {
         let team = self.team_profiles().ok_or(ConversationError::Unavailable)?;
@@ -433,7 +442,15 @@ impl ConversationService {
             .await
             .map_err(unavailable)?;
         let provider = start.paid(agent, &accounts)?;
+        let running = Running {
+            organization,
+            agent,
+            model: record.model(),
+        };
+        self.admit_team_model(start, running, id, asked_by).await?;
         let prices = team.prices.stamp(provider, record.model()).await?;
+        let initiator = &PrincipalId::new(asked_by.principal_id())
+            .map_err(|_| ConversationError::InvalidInput)?;
         start
             .facts(
                 agent,
