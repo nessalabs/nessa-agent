@@ -11232,8 +11232,8 @@
     },
     "PluginViewPlace": {
       "type": "string",
-      "enum": ["sidebar", "pane"],
-      "description": "A place inside Nessa a view can be shown: the sidebar's top row, or a pane beside chats and terminals."
+      "enum": ["sidebar", "pane", "newTab"],
+      "description": "A place inside Nessa a view can be shown: the sidebar's top row, a pane beside chats and terminals, or a new tab in the app's own place, instead of Nessa's."
     },
     "PluginViewOpens": {
       "type": "string",
@@ -11264,7 +11264,7 @@
           "x-whole": "crates/nessa-app-package/src/domain/view.rs#ViewPlace",
           "items": { "$ref": "#/$defs/PluginViewPlace" },
           "minItems": 1,
-          "maxItems": 2,
+          "maxItems": 3,
           "uniqueItems": true,
           "description": "Where the view can be shown, the preferred place first."
         },
@@ -33477,8 +33477,18 @@
     },
     "TabKind": {
       "type": "string",
-      "enum": ["page", "session"],
-      "description": "A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project."
+      "enum": [
+        "page",
+        "session",
+        "artifact",
+        "view",
+        "browser",
+        "terminal",
+        "artifacts",
+        "sessions",
+        "newSession"
+      ],
+      "description": "A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project. artifact: one artifact of such a session. view: the app's own page once more, showing one thing of its own. browser: an empty browser tab. terminal: a new terminal of the person's. artifacts: the list of artifacts in the app's own project. sessions: the list of its sessions. newSession: an unsent message to a new one. The last two need the right to change sessions."
     },
     "WindowOpenTabParams": {
       "type": "object",
@@ -33498,7 +33508,25 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "For a chat: the chat, in the app's own project."
+          "description": "For a chat: the chat, in the app's own project. For an artifact: the chat that holds it, in the app's own project."
+        },
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "For an artifact: which one. The gateway decides by the chat alone; the window reads the artifact through that chat, so an artifact of another chat is not found."
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "For a view: what that page shows, in the app's own words. The page is told it in nessa/app-context. The app has one tab for each."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 800,
+          "description": "For a view: what the tab is called. Asked for again with another title, the open tab takes the new one."
         }
       },
       "required": ["kind"]
@@ -33511,7 +33539,7 @@
         "opens": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 2,
+          "maxItems": 9,
           "x-whole": "crates/nessa-contract-desk/src/shapes.rs#TabKind",
           "items": { "$ref": "#/$defs/TabKind" },
           "description": "Every kind of tab the app may open now, each decided by the same policy as the one asked for."

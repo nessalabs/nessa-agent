@@ -170,7 +170,12 @@ function sampleParts(
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes", "side-chat"],
       pinned: appProject?.pinned === false ? [] : ["student-workspace"],
-      ...(appProject ? { projects: { "student-workspace": sampleAppProject } } : {}),
+      ...(appProject
+        ? {
+            projects: { "student-workspace": sampleAppProject },
+            ownNewTab: appProject.ownNewTab,
+          }
+        : {}),
     }),
     ...(scene
       ? {

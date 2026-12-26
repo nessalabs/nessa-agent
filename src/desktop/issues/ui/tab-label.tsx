@@ -7,6 +7,7 @@ import { shownStatus } from "../model/issue-copy"
 import type { ProjectTab } from "../model/project-tabs"
 import { selectProjectCopy } from "../adapters/store/issues-store"
 import { PlaceGlyph, StatusRing } from "./issue-glyphs"
+import { appName } from "../../installed-apps/model/app-name"
 import { AppFace } from "../../ui/app-face/app-face"
 import { agentOf } from "../../workspace/model/workspace-index"
 import { terminalAgentOf } from "../../workspace/model/terminal"
@@ -84,6 +85,11 @@ export function useTabLabel(
       ),
     }
   }
+  if (tab.kind === "view")
+    return {
+      text: tab.title,
+      icon: <AppFace face={{ kind: "app", name: appName(tab.appId) }} size={16} />,
+    }
   if (tab.kind === "artifact")
     return {
       text: artifactTitleOf(tab.file),

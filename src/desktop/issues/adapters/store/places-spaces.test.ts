@@ -148,12 +148,10 @@ function refused(places: PlacesState, action: Action): boolean {
     const arrives = !tabsOf(places, app).tabs.some((each) =>
       tab.kind === "page"
         ? each.kind === "browser" && each.url === tab.url
-        : each.kind === "chat" && each.sessionId === tab.sessionId,
+        : tab.kind === "chat" && each.kind === "chat" && each.sessionId === tab.sessionId,
     )
-    return (
-      arrives &&
-      !appWasAllowed("notes", tab.kind === "page" ? "browser" : "chat", places.apps)
-    )
+    const kind = tab.kind === "page" ? "browser" : tab.kind
+    return arrives && !appWasAllowed("notes", kind, places.apps)
   }
   if (placesActions.spaceMerged.match(action)) {
     const { from, into } = action.payload

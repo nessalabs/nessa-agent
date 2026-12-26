@@ -4,8 +4,9 @@
 
 An app is a place with a home, the app itself, and tabs beside it, like a
 project (Saurav, 2026-12-22: projects, the Library and apps are one
-primitive). The app may ask for a tab: a web page, or a chat of its own. It
-gets only what the person allowed when they set it up, and when it doesn't, the
+primitive). The app may ask for a tab: a web page, a chat of its own, or an
+artifact in such a chat (Saurav, 2026-12-26: a plan an app writes is a document
+among its artifacts, not a page of its own). It gets only what the person allowed when they set it up, and when it doesn't, the
 person and the app are told why.
 
 Sources:
@@ -27,8 +28,39 @@ Sources:
   about the person's attention, not about permission, so the window owns it.
 - A chat that is not in the app's project and one that doesn't exist get the
   same answer, so an app can't find out what else there is.
-- An app can ask for a web page or a chat, and nothing else. A tab showing one
-  artifact doesn't exist yet; it joins this list when it does.
+- An app can ask for a web page, a chat, an artifact, its own page once more, and
+  what Nessa's own New tab offers: an empty browser, a terminal, its artifacts,
+  its chats, or a new chat. Nothing else.
+- An app may show its own New tab (Saurav, 2026-12-26: "we should let these apps
+  or plugins define their own new tabs if they want"). It names one of its pages
+  for the place `newTab` in its manifest, and + in the app's place then shows that
+  page instead of Nessa's. Nessa's things are offered to it as kinds of tab, not
+  as parts to draw, so the app decides what to offer and Nessa keeps each one the
+  same everywhere. An app that names no such page keeps Nessa's New tab.
+- What an app's New tab opens takes the New tab's place in the strip, as a choice
+  in Nessa's own does. In a project, + always shows Nessa's New tab, since a
+  project holds more than one app.
+- A terminal is started by the window, as the person, in the app's own project.
+  The app learns only that it opened. The list of its chats and a new chat need
+  the right to change chats, as Nessa's list shows and starts them.
+- Its own page once more is a tab too (Saurav, 2026-12-26: an experiment opens in
+  its own tab, with no way back to draw). The app names what the page shows, `at`,
+  in its own words, and Nessa hands that back to the page and reads nothing into
+  it. There is one tab for each `at`, so asking again brings it forward and gives
+  it the newest title. Such a tab is one more frame of the same app: it shares
+  the app's session, and stays loaded behind the others while it is open.
+- An app's page is a kind of tab, not of place (Saurav, 2026-12-26: "a project
+  can add any new type of pages"). The person adds a pinned app's page to any
+  project from its New tab. What that page asks for still opens in the app's own
+  place, so an app's things stay in one place.
+- An artifact is named with the chat that holds it, as `artifacts.create`
+  answers both. The gateway decides by the chat's project alone. The window then
+  reads the artifact through that chat, as the person, so naming a chat of the
+  app's own with an artifact from elsewhere opens nothing. The tab is the one a
+  project's artifact opens in; the app gets no second viewer.
+- Only a web page, a chat and a terminal have a pane. Anything else asked for from
+  a pane opens in the app's place, as a tab with no room beside does. A new chat
+  takes the person there, since they are about to write in it.
 - A permission changes only by ending the app's session, so what a place may
   open ends with the session that answered. Nothing compares versions or
   listings.
@@ -39,7 +71,8 @@ Sources:
   room for one, or the project shows one of its chats at a time, it comes to the
   front of the app's place instead, and the project keeps its panes for when the
   person returns. Panes that belong to no tab have nowhere to be kept, so there
-  it opens behind.
+  it opens behind. Only a new chat, which the person asked to write in, leaves
+  such panes, as going to any other place does.
 - What is already in a pane is brought forward there, not opened again.
 - A chat has one tab in the window. Opening it for an app moves that tab to
   the app's place, unless the person is reading it: then it stays where it is.
@@ -55,8 +88,8 @@ Sources:
 - Tabs are drawn only in the Issues layout. In the others an opening is
   refused, and the person is told where tabs show.
 - A chat the app has just started may be allowed before the window has listed
-  it. The opening waits up to ten seconds for it, and stops waiting when the
-  app's page goes or its session ends.
+  it. The opening waits up to ten seconds for it, for an artifact to be read
+  and for a terminal to start, and stops waiting when the app's page goes or its session ends.
 - An app's page is the first tab of its place and stays loaded behind the
   others, as a page the person left would be.
 
@@ -92,27 +125,35 @@ stateDiagram-v2
 | Press, ask, the permission is turned off, answer | the app's session has ended, so the ask is refused; nothing opens |
 | Yes, then the permission is turned off or the app is removed | the place forgets what it may open; tabs already open stay until closed, and an app that was removed loses its place |
 | Yes to a chat the window hasn't listed | it opens once it is listed, or the person is told it hasn't loaded |
+| Yes to an artifact its chat doesn't hold, or that can't be read in time | nothing opens, and the person is told it hasn't loaded |
+| Yes to a terminal that can't start | nothing opens, and the person is told why |
+| Yes to a terminal, then the New tab closes, the session ends or ten seconds pass before it starts | nothing opens, and the terminal is closed once it has started |
 | Yes to one kind, then no to it later | the later answer wins |
 
 ## Requirements
 
-- **APPTAB-001**: `window.openTab` runs only on an app's own session, and Cedar admits it only when the app holds the right `window.change` ([what a plugin may do](../gateway/plugin-rights.md)). A web page needs nothing more. A chat must be in the app's own project; one elsewhere and one that doesn't exist are both refused `plugin_tab_not_its_own`. Without the right every opening is refused `plugin_tabs_off`. A yes names every kind of tab the app may open at that moment, each decided by the same policy.
+- **APPTAB-001**: `window.openTab` runs only on an app's own session, and Cedar admits it only when the app holds the right `window.change` ([what a plugin may do](../gateway/plugin-rights.md)). A web page needs nothing more. A chat must be in the app's own project, and so must the chat an artifact is named with; the list of its chats and a new chat need the right `sessions.change`; one elsewhere and one that doesn't exist are both refused `plugin_tab_not_its_own`. Without the right every opening is refused `plugin_tabs_off`. A yes names every kind of tab the app may open at that moment, each decided by the same policy.
   Required scenarios: tab-allowed, tab-permission-off, tab-not-its-own, person-session-refused
 - **APPTAB-002** [property]: In every state reached by presses, asks, answers in any order, the page being replaced and the session ending, a press going unused for its time, a tab opens only on the gateway's yes to that ask, at most once per ask, for the page that asked and is still there; there are never more asks than presses; and every refused ask of a page still there is answered to the page, with its reason.
   Required scenarios: opens-only-on-yes, one-ask-per-press, press-lapses, replaced-page-opens-nothing, refusal-names-why
-- **APPTAB-003**: A refused opening the person pressed for shows them the app's name and the reason in words: tabs are off for this app and where to turn them on, it asked for something outside its project, Nessa couldn't check, or this window's layout has no tabs. An opening nobody pressed for shows nothing.
+- **APPTAB-003**: A refused opening the person pressed for shows them the app's name and the reason in words: tabs are off for this app and where to turn them on, it asked for something outside its project, Nessa couldn't check, or this window's layout has no tabs. A terminal that could not start says so in the words every terminal uses (APPTAB-007). An opening nobody pressed for shows nothing.
   Required scenarios: person-told-why, unasked-is-quiet
-- **APPTAB-004**: An allowed tab opens in the app's own place: beside the app's page, in front only while that page is in front, and an open one is brought forward and not opened twice. From a pane it opens in a pane beside the app's page where one fits. A chat has one tab in the whole window. The app's page keeps running while another tab is in front. Asking for a new task there starts one on the list of all tasks.
-  Required scenarios: opens-in-the-apps-place, page-keeps-running, opened-behind, beside-the-pane, one-tab-per-chat, main-chat-stays, new-task
+- **APPTAB-004**: An allowed tab opens in the app's own place: beside the app's page, in front only while that page is in front, and an open one is brought forward and not opened twice. From a pane it opens in a pane beside the app's page where one fits, when it is a web page, a chat or a terminal; a new chat takes the person to the app's place, and a project keeps the page in its pane, while panes that belong to no tab close as they do whenever the person goes elsewhere. An artifact opens only when the chat it was named with holds it. A chat has one tab in the whole window. The app's page keeps running while another tab is in front. Asking for a new task there starts one on the list of all tasks.
+  Required scenarios: opens-in-the-apps-place, page-keeps-running, artifact-of-its-own, opened-behind, beside-the-pane, one-tab-per-chat, main-chat-stays, new-task
+- **APPTAB-006**: An app's page can be a tab. Asked for with `kind: "view"`, it opens beside the app's page with the title the app gave, one tab for each `at`, and that page is told its `at` with place `tab` in `nessa/app-context`. Opened by the person from a project's New tab, it is the app's page as in the sidebar, with no `at`, in that project. It is in front for APPTAB-004 while its own tab is. When the app is uninstalled, a tab of it left in a project says so.
+  Required scenarios: own-page-once-more, page-in-a-project, page-told-what-it-shows
+- **APPTAB-007**: An app whose manifest names a page for the place `newTab` shows that page when a New tab opens in its own place, and it is told place `newTab`. Any other app gets Nessa's New tab. What that page opens takes the New tab's place, except a new chat, which opens last as it does from Nessa's; one already open is brought forward and the New tab closes. An app can ask for `browser`, `terminal`, `artifacts`, `sessions` and `newSession` from any of its pages. A new chat starts only while the asking page is in front. A terminal that can't start opens nothing and the person is told why, in the words a terminal of their own fails with; one that starts after the wait has ended is closed.
+  Required scenarios: own-new-tab, takes-its-place, new-chat-in-front-only, new-chat-from-a-pane, terminal-not-started, terminal-too-late
 - **APPTAB-005** [property]: What a place may open is the last answer the app's open session got, also while that session reconnects. When the session ends or does not come back, as it does when the permission is turned off, the app is updated or it is uninstalled, the answer is forgotten. The place closes, with its tabs, when the app is uninstalled, or is unpinned and has no tabs.
   Required scenarios: permission-off-forgets, uninstall-closes-the-place, link-after-the-session
 
 ## Cost
 
-Asking is one Cedar decision for the opening and one for each of the two
-kinds named in a yes, O(1), and at most one lookup of a chat's project. The
+Asking is one Cedar decision for the opening and one for each of the nine
+kinds named in a yes, O(1), and at most one lookup of a chat's project. An
+artifact is one more read by the window. The
 page's asks count toward the bridge's existing bound of 16 calls at once. A
-held press is one flag. The window keeps one list of at most two kinds for an
+held press is one flag. The window keeps one list of at most nine kinds for an
 app. Listing the apps in the sidebar is O(a + p) for a installed apps and p
 places.
 
@@ -126,6 +167,6 @@ places.
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`,
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`.
 - APPTAB-003: the words in `app-tabs.test.ts`; `verification/eval/desktop/stories/app-tabs.ts`.
-- APPTAB-004, 005: `src/desktop/issues/adapters/store/app-tabs-commands.test.ts`,
+- APPTAB-004, 005, 006, 007: `src/desktop/issues/adapters/store/app-tabs-commands.test.ts`,
   the app walk in `src/desktop/issues/adapters/store/places-spaces.test.ts`, and
   `verification/eval/desktop/stories/app-tabs.ts` in the real window.

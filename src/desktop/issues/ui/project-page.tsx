@@ -2,6 +2,7 @@ import {
   type ReactNode,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -12,6 +13,8 @@ import {
 import { useDispatch } from "react-redux"
 import type { BrowserControls } from "../../browser/browser-view"
 import { takeKeyboardFromPages } from "../../browser/page-keyboard"
+import { newTabView } from "../../installed-apps/model/app-views"
+import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { publishBrowserTabs } from "../../../host/window"
 import { isMac } from "../../adapters/platform"
 import { useKeyBindings } from "../../adapters/key-bindings"
@@ -251,7 +254,16 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     { over: true },
   )
-  const appHome = front === null && homeOf(project) === "app"
+  const { listing } = useContext(InstalledAppsContext)
+  const space = spaceOf(project)
+  const ownNewTab =
+    space.kind === "app" &&
+    listing.kind === "ready" &&
+    newTabView(listing.apps, space.appId) !== undefined
+  const appHome =
+    front === null
+      ? homeOf(project) === "app"
+      : front.kind === "view" || (front.kind === "new" && ownNewTab)
   const chatShown = front?.kind === "artifact" && front.chat.shown
   useEffect(() => {
     if (!library || !lastInputWasKey()) return

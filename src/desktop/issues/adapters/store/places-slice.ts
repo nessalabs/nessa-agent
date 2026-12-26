@@ -294,10 +294,12 @@ export function projectMovedBefore(
 }
 
 function holdsArriving({ tabs }: ProjectTabs, arriving: tabsModel.ArrivingTab): boolean {
-  return tabs.some((tab) =>
-    arriving.kind === "page"
-      ? tab.kind === "browser" && tab.url === arriving.url && tab.private !== true
-      : tab.kind === "chat" && tab.sessionId === arriving.sessionId,
+  if (arriving.kind !== "page") {
+    const { id } = tabsModel.arrivingTab(arriving)
+    return tabs.some((tab) => tab.id === id)
+  }
+  return tabs.some(
+    (tab) => tab.kind === "browser" && tab.url === arriving.url && tab.private !== true,
   )
 }
 
@@ -638,16 +640,17 @@ const placesSlice = createSlice({
     appTabOpened: (
       state,
       {
-        payload: { appId, tab, front },
+        payload: { appId, tab, front, from },
       }: PayloadAction<{
         appId: string
         tab: tabsModel.ArrivingTab
         front: boolean
+        from?: string
         draftId: string
       }>,
     ) => {
       const space = appSpaceOf(appId)
-      const kind = tab.kind === "page" ? "browser" : "chat"
+      const kind = tab.kind === "page" ? "browser" : tab.kind
       if (
         !holdsArriving(tabsOf(state, space), tab) &&
         !appWasAllowed(appId, kind, state.apps)
@@ -657,7 +660,7 @@ const placesSlice = createSlice({
       const next = change(
         state,
         space,
-        (tabs) => tabsModel.arrive(tabs, tab, opened, front),
+        (tabs) => tabsModel.arrive(tabs, tab, opened, front, from),
         front ? { kind: "project", project: space } : state.shown,
       )
       return { ...next, opened }
@@ -1030,6 +1033,33 @@ export const selectHeldApps = createSelector(
         },
       ]
     }),
+)
+
+export interface AppTab {
+  readonly appId: string
+  readonly tab: Extract<tabsModel.ProjectTab, { kind: "view" | "new" }>
+}
+
+export const selectAppTabs = createSelector(
+  [
+    (state: { issues: { places: PlacesState } }) => state.issues.places.projects,
+    (state: { issues: { places: PlacesState } }) => state.issues.places.parking.parked,
+  ],
+  (projects, parked): readonly AppTab[] => {
+    const open = [
+      ...Object.entries(projects).flatMap(([project, { tabs }]) =>
+        tabs.map((tab) => ({ project, tab })),
+      ),
+      ...parked,
+    ].flatMap(({ project, tab }): (readonly [string, AppTab])[] => {
+      if (tab.kind === "view") return [[tab.id, { appId: tab.appId, tab }]]
+      const space = spaceOf(project)
+      return tab.kind === "new" && space.kind === "app" && space.appId !== null
+        ? [[tab.id, { appId: space.appId, tab }]]
+        : []
+    })
+    return [...new Map(open).values()]
+  },
 )
 
 export const selectLibraryOpening = (state: { issues: { places: PlacesState } }) =>

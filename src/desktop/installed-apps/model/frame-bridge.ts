@@ -1,5 +1,5 @@
 import type { Applied } from "../../widgets/app/model/json-rpc"
-import type { AppViewPlace } from "../../workspace/model/app-view"
+import type { ShownPlace } from "../../workspace/model/app-view"
 import { tabAskOf, tabKindsOf, tabMethod, type TabAsk, type TabKind } from "./app-tabs"
 import {
   endsAll,
@@ -41,7 +41,8 @@ export const retainedBytesLimit = 8 * 1024 * 1024
 
 export interface BridgeShown {
   readonly view: string
-  readonly place: AppViewPlace
+  readonly place: ShownPlace
+  readonly at?: string
 }
 
 export interface BridgeContext extends BridgeShown {

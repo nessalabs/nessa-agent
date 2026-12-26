@@ -531,12 +531,15 @@ pub enum PluginViewPlace {
     Sidebar,
     #[serde(rename = "pane")]
     Pane,
+    #[serde(rename = "newTab")]
+    NewTab,
 }
 impl PluginViewPlace {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Sidebar => "sidebar",
             Self::Pane => "pane",
+            Self::NewTab => "newTab",
         }
     }
 }

@@ -1,29 +1,78 @@
 export const tabMethod = "window.openTab"
 
-export const tabKinds = ["page", "session"] as const
+export const tabKinds = [
+  "page",
+  "session",
+  "artifact",
+  "view",
+  "browser",
+  "terminal",
+  "artifacts",
+  "sessions",
+  "newSession",
+] as const
 
 export type TabKind = (typeof tabKinds)[number]
+
+export type TabFailure =
+  | { readonly kind: "notLoaded" }
+  | { readonly kind: "terminalFailed"; readonly error: unknown }
+
+export type TabOutcome = { readonly kind: "opened" } | TabFailure
 
 export type TabAsk =
   | { readonly kind: "page"; readonly url: string }
   | { readonly kind: "session"; readonly sessionId: string }
+  | { readonly kind: "artifact"; readonly sessionId: string; readonly artifactId: string }
+  | { readonly kind: "view"; readonly at: string; readonly title: string }
+  | { readonly kind: "browser" | "artifacts" | "sessions" }
+  | { readonly kind: "terminal" }
+  | { readonly kind: "newSession" }
+
+export type AskedFrom =
+  | { readonly kind: "home" }
+  | { readonly kind: "pane" }
+  | { readonly kind: "tab"; readonly at: string | null }
+  | { readonly kind: "newTab"; readonly tab: string }
+
+export interface AppTabAsked<Tab = TabAsk> {
+  readonly appId: string
+  readonly tab: Tab
+  readonly inView: AskedFrom | null
+}
+
+const fieldsOf: Readonly<Record<TabKind, readonly string[]>> = {
+  page: ["url"],
+  session: ["sessionId"],
+  artifact: ["sessionId", "artifactId"],
+  view: ["at", "title"],
+  browser: [],
+  terminal: [],
+  artifacts: [],
+  sessions: [],
+  newSession: [],
+}
+
+const isKind = (kind: unknown): kind is TabKind => tabKinds.some((each) => each === kind)
 
 export function tabAskOf(params: unknown): TabAsk | undefined {
   if (!params || typeof params !== "object") return undefined
-  const { kind, url, sessionId, ...others } = params as Record<string, unknown>
-  if (Object.keys(others).length > 0) return undefined
-  if (kind === "page" && sessionId === undefined && typeof url === "string") {
-    const page = webPage(url)
-    return page === undefined ? undefined : { kind, url: page }
-  }
+  const { kind, ...rest } = params as Record<string, unknown>
+  if (!isKind(kind)) return undefined
+  const given = Object.entries(rest).filter(([, value]) => value !== undefined)
+  const fields = fieldsOf[kind]
   if (
-    kind === "session" &&
-    url === undefined &&
-    typeof sessionId === "string" &&
-    sessionId.length > 0
+    given.length !== fields.length ||
+    !given.every(
+      ([name, value]) =>
+        fields.includes(name) && typeof value === "string" && value.length > 0,
+    )
   )
-    return { kind, sessionId }
-  return undefined
+    return undefined
+  const ask = { kind, ...rest } as TabAsk
+  if (ask.kind !== "page") return ask
+  const url = webPage(ask.url)
+  return url === undefined ? undefined : { kind: "page", url }
 }
 
 function webPage(url: string): string | undefined {
@@ -60,14 +109,14 @@ export function refusalWords(app: string, code: string): RefusalWords {
           "It isn’t allowed to open tabs. You can turn that on in Settings › Plugins.",
       }
     case "plugin_tab_not_its_own":
-      return { title, detail: "The chat it asked for isn’t in its own project." }
+      return { title, detail: "What it asked for isn’t in its own project." }
     case "app_tabs_not_drawn":
       return {
         title,
         detail: "Tabs show only in the Issues layout. You can change it in Settings.",
       }
     case "app_tab_not_loaded":
-      return { title, detail: "That chat hasn’t loaded here yet. Try again." }
+      return { title, detail: "What it asked for hasn’t loaded here yet. Try again." }
     case "not_allowed":
       return { title, detail: "It isn’t allowed to open that kind of tab." }
     case "app_unavailable":

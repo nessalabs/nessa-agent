@@ -10,6 +10,7 @@ import sideChatHtml from "../../../../packages/nessa-client/examples/side-chat/i
 import sideChatManifest from "../../../../packages/nessa-client/examples/side-chat/manifest.json?raw"
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
 import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
+import ownNewTabHtml from "./sample-own-new-tab.html?raw"
 import type { InstalledAppsGateway } from "./installed-apps-gateway"
 import { offAfter } from "../model/setup-sheet"
 import { wholeAppView, type DeclaredView } from "../model/app-views"
@@ -45,6 +46,11 @@ const labViews: readonly DeclaredView[] = [
 const labCommands: InstalledPlugin["commands"] = [
   { id: "note", title: "Add to lab notes", on: ["session"], view: "main" },
   { id: "compare", title: "Compare with results", on: ["session"], view: "results" },
+]
+
+const ownNewTabViews: readonly DeclaredView[] = [
+  { id: "home", title: "Student workspace", places: ["sidebar"], opens: "here" },
+  { id: "new", title: "New", places: ["newTab"], opens: "here" },
 ]
 
 async function pageManifest(
@@ -126,12 +132,14 @@ export function sampleInstalledApps({
   unfinished = [],
   outdated = [],
   projects = {},
+  ownNewTab = false,
 }: {
   readonly installed?: readonly string[]
   readonly pinned?: readonly string[]
   readonly unfinished?: readonly string[]
   readonly outdated?: readonly string[]
   readonly projects?: Readonly<Record<string, string>>
+  readonly ownNewTab?: boolean
 } = {}): InstalledAppsGateway {
   const installed = new Set(before)
   const mounted = new Set(pinned)
@@ -142,7 +150,12 @@ export function sampleInstalledApps({
   let cached: Promise<ReadonlyMap<string, CheckedAppPackage>> | undefined
   const packages = () =>
     (cached ??= Promise.all([
-      buildPackage(studentManifest, studentHtml),
+      ownNewTab
+        ? pageManifest(STUDENT, ownNewTabHtml, ownNewTabViews, [
+            "sessions.change",
+            "window.change",
+          ]).then((manifest) => buildPackage(manifest, ownNewTabHtml))
+        : buildPackage(studentManifest, studentHtml),
       pageManifest(LAB, labHtml, labViews, [
         "artifacts.change",
         "window.change",

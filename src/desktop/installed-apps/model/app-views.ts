@@ -27,6 +27,15 @@ export function sidebarView(app: HasViews): DeclaredView | undefined {
   return app.views.find((view) => view.places.includes("sidebar")) ?? app.views[0]
 }
 
+export function newTabView(
+  apps: readonly HasViews[] | undefined,
+  appId: string | null,
+): DeclaredView | undefined {
+  return apps
+    ?.find((app) => app.pluginId === appId)
+    ?.views.find((view) => view.places.includes("newTab"))
+}
+
 export function viewTitle(
   views: readonly AppViewEntry[],
   shown: { readonly appId: string; readonly view: string },

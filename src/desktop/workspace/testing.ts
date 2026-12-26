@@ -16,7 +16,12 @@ import type {
 import { defaultFilter, type AgentsFilter } from "./model/overview/filter"
 import type { FailureDiagnostic, WorkspaceFailureReason } from "./model/failure"
 import type { PaneRoom } from "../split-panes/model/pane-sizing"
-import { WorkspaceSourceError, WorkspaceModelError } from "./application/ports"
+import {
+  type ArtifactSource,
+  type TerminalSource,
+  WorkspaceSourceError,
+  WorkspaceModelError,
+} from "./application/ports"
 import { createQuestionFlights } from "./application/question-flights"
 import type {
   WorkspaceIndex,
@@ -448,6 +453,8 @@ export function testStore(
   source: WorkspaceSource = fakeSource(),
   measure: () => PaneRoom | undefined = () => roomyGrid,
   overviewFilter: RememberedFilter = keptFilter(),
+  artifacts?: ArtifactSource,
+  terminals?: TerminalSource,
 ) {
   let next = 0
   const store = makeDesktopStore({
@@ -457,6 +464,8 @@ export function testStore(
     measure,
     overviewFilter,
     questionFlights: createQuestionFlights(),
+    ...(artifacts ? { artifacts } : {}),
+    ...(terminals ? { terminals } : {}),
   })
   listCatalog(store)
   return store

@@ -20,7 +20,8 @@ export type PageReference = WindowShowParams
 
 export interface PageContext {
   readonly view: string
-  readonly place: "sidebar" | "pane"
+  readonly place: "sidebar" | "pane" | "tab" | "newTab"
+  readonly at?: string
   readonly projectId?: string
 }
 

@@ -2,38 +2,77 @@ import type { UnknownAction } from "@reduxjs/toolkit"
 import {
   canOpenBeside,
   focusPane,
+  newTerminal,
+  openTerminalBeside,
   openBeside,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
-import type { WorkspaceState } from "../../../workspace/application/workspace-state"
+import {
+  outputsAt,
+  type WorkspaceState,
+} from "../../../workspace/application/workspace-state"
+import { fileOfVersion } from "../../../workspace/model/artifacts"
+import type { FilePart } from "../../../workspace/model/transcript"
+import type {
+  AppTabAsked,
+  TabAsk,
+  TabFailure,
+  TabKind,
+  TabOutcome,
+} from "../../../installed-apps/model/app-tabs"
 import type { ArrivingTab } from "../../model/project-tabs"
-import { appSpaceOf, placeOfProject, type AppOpening } from "../../model/space"
+import {
+  appSpaceOf,
+  placeOfProject,
+  projectOfPlace,
+  type AppOpening,
+} from "../../model/space"
 import { focusedPane, panesOf } from "../../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../../workspace/model/pane-item"
 import { openPageBeside } from "./link-landing"
 import { placesActions, shownTab } from "./places-slice"
-import { showLead } from "./project-tabs-commands"
+import {
+  newChatInNewTab,
+  newChatTab,
+  showLead,
+  showProject,
+} from "./project-tabs-commands"
 import { leadOf, splitStays } from "./project-tabs-root"
 
-export interface AppTabAsked {
-  readonly appId: string
-  readonly tab:
-    | { readonly kind: "page"; readonly url: string }
-    | { readonly kind: "session"; readonly sessionId: string }
-  readonly inView: "home" | "pane" | null
-}
+type Named<Kind> = Extract<TabAsk, { kind: Kind }>
 
-const openingOf: Readonly<Record<"page" | "session", AppOpening>> = {
+export type ReadyTab =
+  | Named<"page">
+  | Named<"session">
+  | Named<"view">
+  | { readonly kind: "terminal"; readonly terminalId: string }
+  | { readonly kind: "browser" | "artifacts" | "sessions" }
+  | { readonly kind: "newSession" }
+  | {
+      readonly kind: "artifact"
+      readonly gatewayId: string
+      readonly sessionId: string
+      readonly file: FilePart
+    }
+
+const openingOf = {
   page: "browser",
   session: "chat",
-}
+  artifact: "artifact",
+  view: "view",
+  browser: "browser",
+  terminal: "terminal",
+  artifacts: "artifacts",
+  sessions: "chats",
+  newSession: "chat",
+} as const satisfies Readonly<Record<TabKind, AppOpening>>
 
-const isListed = ({ sessions }: WorkspaceState, tab: AppTabAsked["tab"]) =>
-  tab.kind === "page" || Object.hasOwn(sessions, tab.sessionId)
+const isListed = ({ sessions }: WorkspaceState, tab: TabAsk | ReadyTab) =>
+  !("sessionId" in tab) || Object.hasOwn(sessions, tab.sessionId)
 
 export function answerAppOpenings(
   appId: string,
-  opens: readonly ("page" | "session")[],
+  opens: readonly TabKind[],
 ): UnknownAction {
   return placesActions.appOpeningsAnswered({
     appId,
@@ -43,17 +82,28 @@ export function answerAppOpenings(
 
 type Root = Parameters<typeof splitStays>[0]
 
-function pageInFront({ workspace, issues }: Root, { appId, inView }: AppTabAsked) {
+function pageInFront(
+  { workspace, issues }: Root,
+  { appId, inView }: AppTabAsked<ReadyTab>,
+) {
   if (inView === null || workspace.content !== "panes") return false
-  if (inView === "home") {
+  if (inView.kind !== "pane") {
     const shown = shownTab(issues.places)
-    return shown?.project === appSpaceOf(appId) && shown.tab === null
+    if (inView.kind === "newTab") return shown?.tab?.id === inView.tab
+    if (inView.kind === "home")
+      return shown?.project === appSpaceOf(appId) && shown.tab === null
+    return (
+      shown?.tab?.kind === "view" &&
+      shown.tab.appId === appId &&
+      shown.tab.at === inView.at
+    )
   }
   const item = workspace.panes && paneItemOf(focusedPane(workspace.panes).item)
   return item?.kind === "app" && item.app.appId === appId
 }
 
-function paneWith({ workspace, issues }: Root, tab: AppTabAsked["tab"]) {
+function paneWith({ workspace, issues }: Root, tab: ReadyTab) {
+  if (tab.kind !== "page" && tab.kind !== "session") return undefined
   const urls = new Map(
     Object.values(issues.places.projects).flatMap(({ tabs }) =>
       tabs.flatMap((each) =>
@@ -71,11 +121,8 @@ function paneWith({ workspace, issues }: Root, tab: AppTabAsked["tab"]) {
   })
 }
 
-function leadProject(
-  { workspace, issues }: Root,
-  tab: AppTabAsked["tab"],
-): string | null {
-  if (tab.kind === "page") return null
+function leadProject({ workspace, issues }: Root, tab: ReadyTab): string | null {
+  if (tab.kind !== "session") return null
   const project = workspace.sessions[tab.sessionId]?.channelId
   return project !== undefined &&
     placeOfProject(project, issues.places.appProjects) === project &&
@@ -84,9 +131,15 @@ function leadProject(
     : null
 }
 
-function besideThePage(tab: AppTabAsked["tab"]): WorkspaceCommand<boolean> {
+function besideThePage(tab: ReadyTab): WorkspaceCommand<boolean> {
   return (dispatch, getState) => {
+    if (tab.kind !== "page" && tab.kind !== "session" && tab.kind !== "terminal")
+      return false
     if (!dispatch(canOpenBeside())) return false
+    if (tab.kind === "terminal") {
+      dispatch(openTerminalBeside({ terminalId: tab.terminalId, replace: false }))
+      return true
+    }
     if (tab.kind === "page")
       return (
         dispatch(openPageBeside({ url: tab.url, private: false, sessionId: null })) !==
@@ -99,12 +152,20 @@ function besideThePage(tab: AppTabAsked["tab"]): WorkspaceCommand<boolean> {
   }
 }
 
-export function openAppTab(asked: AppTabAsked): WorkspaceCommand<boolean> {
+export function openAppTab(asked: AppTabAsked<ReadyTab>): WorkspaceCommand<boolean> {
   return (dispatch, getState, { newId }) => {
     const root = getState() as unknown as Root
     const { appId, tab } = asked
     if (!isListed(root.workspace, tab)) return false
     const front = pageInFront(root, asked)
+    const from = asked.inView?.kind === "newTab" ? asked.inView.tab : undefined
+    if (tab.kind === "newSession") {
+      const place = appSpaceOf(appId)
+      if (!front) return true
+      if (asked.inView?.kind === "pane") dispatch(showProject(place))
+      dispatch(from ? newChatInNewTab(place, from) : newChatTab(place))
+      return true
+    }
     const lead = leadProject(root, tab)
     const pane = paneWith(root, tab)
     if (!front && (lead !== null || (pane && tab.kind === "session"))) return true
@@ -112,19 +173,19 @@ export function openAppTab(asked: AppTabAsked): WorkspaceCommand<boolean> {
       dispatch(focusPane({ pane: pane.key }))
       return true
     }
-    if (front && asked.inView === "pane" && dispatch(besideThePage(tab))) return true
+    if (front && asked.inView?.kind === "pane" && dispatch(besideThePage(tab)))
+      return true
     const keepsPanes = root.issues.places.shown.kind === "panes"
     if (lead !== null) {
       if (!keepsPanes) dispatch(showLead(lead))
       return true
     }
-    const arriving: ArrivingTab =
-      tab.kind === "page" ? tab : { kind: "chat", sessionId: tab.sessionId }
     dispatch(
       placesActions.appTabOpened({
         appId,
-        tab: arriving,
+        tab: arrivingOf(appId, tab),
         front: front && !keepsPanes,
+        ...(from === undefined ? {} : { from }),
         draftId: newId(),
       }),
     )
@@ -132,39 +193,115 @@ export function openAppTab(asked: AppTabAsked): WorkspaceCommand<boolean> {
   }
 }
 
-export const chatListedMs = 10_000
+function arrivingOf(
+  appId: string,
+  tab: Exclude<ReadyTab, { kind: "newSession" }>,
+): ArrivingTab {
+  switch (tab.kind) {
+    case "page":
+      return tab
+    case "session":
+      return { kind: "chat", sessionId: tab.sessionId }
+    case "browser":
+      return { kind: "page", url: "" }
+    case "terminal":
+      return tab
+    case "artifacts":
+      return { kind: "artifacts" }
+    case "sessions":
+      return { kind: "chats" }
+    case "view":
+      return { kind: "view", view: { appId, at: tab.at, title: tab.title } }
+    case "artifact": {
+      const { gatewayId, sessionId, file } = tab
+      return { kind: "artifact", artifact: { gatewayId, sessionId, file } }
+    }
+  }
+}
+
+const notLoaded = { kind: "notLoaded" } as const
+
+function newTerminalFor(
+  appId: string,
+  isCurrent: () => boolean,
+): WorkspaceCommand<Promise<ReadyTab | TabFailure>> {
+  return async (dispatch, getState) => {
+    const { appProjects } = (getState() as unknown as Root).issues.places
+    const channelId = projectOfPlace(appSpaceOf(appId), appProjects)
+    if (channelId === null) return notLoaded
+    try {
+      const terminalId = await dispatch(
+        newTerminal({ channelId, isCurrent, show: () => {} }),
+      )
+      return terminalId === undefined ? notLoaded : { kind: "terminal", terminalId }
+    } catch (error) {
+      return { kind: "terminalFailed", error }
+    }
+  }
+}
+
+function readArtifact(
+  tab: Named<"artifact">,
+): WorkspaceCommand<Promise<ReadyTab | TabFailure>> {
+  return async (_dispatch, getState, { artifacts }) => {
+    const { sessionId, artifactId } = tab
+    const gatewayId = outputsAt(getState().workspace, sessionId)
+    try {
+      const read = await artifacts?.newest({ gatewayId, artifactId, sessionId })
+      return read
+        ? { kind: "artifact", gatewayId, sessionId, file: fileOfVersion(read.version) }
+        : notLoaded
+    } catch {
+      return notLoaded
+    }
+  }
+}
+
+export const tabReadyMs = 10_000
 
 export interface AppTabStore {
-  dispatch(command: WorkspaceCommand<boolean> | UnknownAction): unknown
+  dispatch<Answer>(command: WorkspaceCommand<Answer>): Answer
   getState(): { readonly workspace: WorkspaceState }
   subscribe(changed: () => void): () => void
 }
 
-export function openAppTabOnceListed(
+export function openAppTabOnceReady(
   store: AppTabStore,
   asked: () => AppTabAsked,
   after: (ms: number, run: () => void) => () => void,
-  settled: (opened: boolean) => void,
+  settled: (outcome: TabOutcome) => void,
 ): () => void {
-  if (store.dispatch(openAppTab(asked()))) {
-    settled(true)
-    return () => {}
-  }
+  const { tab } = asked()
   let waiting = true
+  let unsubscribe = () => {}
   let expire = () => {}
   const stop = () => {
     waiting = false
     unsubscribe()
     expire()
   }
-  const unsubscribe = store.subscribe(() => {
-    if (!waiting || !isListed(store.getState().workspace, asked().tab)) return
+  const settle = (ready: ReadyTab | TabFailure) => {
+    if (!waiting) return
     stop()
-    settled(Boolean(store.dispatch(openAppTab(asked()))))
-  })
-  expire = after(chatListedMs, () => {
-    stop()
-    settled(false)
-  })
+    if (ready.kind === "notLoaded" || ready.kind === "terminalFailed") settled(ready)
+    else {
+      const opened = store.dispatch(openAppTab({ ...asked(), tab: ready }))
+      settled(opened ? { kind: "opened" } : notLoaded)
+    }
+  }
+  const listed = () => isListed(store.getState().workspace, tab)
+  const open = () => {
+    unsubscribe()
+    if (tab.kind === "artifact") void store.dispatch(readArtifact(tab)).then(settle)
+    else if (tab.kind === "terminal")
+      void store.dispatch(newTerminalFor(asked().appId, () => waiting)).then(settle)
+    else settle(tab)
+  }
+  if (listed()) open()
+  else
+    unsubscribe = store.subscribe(() => {
+      if (listed()) open()
+    })
+  if (waiting) expire = after(tabReadyMs, () => settle(notLoaded))
   return stop
 }
