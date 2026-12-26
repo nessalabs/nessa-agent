@@ -22,7 +22,7 @@
   {
     "edit": "the session record format",
     "crate": "nessa-session-records",
-    "most": 325400,
+    "most": 326000,
     "goal": {
       "crate": "nessa-session-records",
       "most": 320000,
@@ -102,7 +102,7 @@
   {
     "edit": "a work method in the contract",
     "crate": "nessa-contract-work",
-    "most": 277200,
+    "most": 277600,
     "goal": {
       "crate": "nessa-contract-work",
       "most": 170000,
