@@ -22,7 +22,7 @@
   {
     "edit": "the session record format",
     "crate": "nessa-session-records",
-    "most": 325000,
+    "most": 325200,
     "goal": {
       "crate": "nessa-session-records",
       "most": 320000,
@@ -32,7 +32,7 @@
   {
     "edit": "the agent engine",
     "crate": "nessa-agent-engine",
-    "most": 374500,
+    "most": 375300,
     "goal": {
       "crate": "nessa-agent-engine",
       "most": 320000,
@@ -42,7 +42,7 @@
   {
     "edit": "a people handler",
     "crate": "nessa-gateway-people",
-    "most": 53600,
+    "most": 53700,
     "goal": {
       "crate": "nessa-gateway-people",
       "most": 70000,
@@ -62,7 +62,7 @@
   {
     "edit": "a sessions handler",
     "crate": "nessa-gateway-sessions",
-    "most": 64700,
+    "most": 65200,
     "goal": {
       "crate": "nessa-gateway-sessions",
       "most": 70000,
@@ -82,7 +82,7 @@
   {
     "edit": "a people method in the contract",
     "crate": "nessa-contract-people",
-    "most": 266200,
+    "most": 266300,
     "goal": {
       "crate": "nessa-contract-people",
       "most": 170000,
@@ -92,7 +92,7 @@
   {
     "edit": "a machines method in the contract",
     "crate": "nessa-contract-machines",
-    "most": 274600,
+    "most": 274800,
     "goal": {
       "crate": "nessa-contract-machines",
       "most": 170000,
@@ -102,7 +102,7 @@
   {
     "edit": "a work method in the contract",
     "crate": "nessa-contract-work",
-    "most": 276900,
+    "most": 277100,
     "goal": {
       "crate": "nessa-contract-work",
       "most": 170000,
@@ -142,7 +142,7 @@
   {
     "edit": "conversation rules",
     "crate": "nessa-conversation",
-    "most": 347700,
+    "most": 348500,
     "goal": {
       "crate": "nessa-conversation",
       "most": 280000,
@@ -162,7 +162,7 @@
   {
     "edit": "a work handler",
     "crate": "nessa-gateway-work",
-    "most": 59600,
+    "most": 59700,
     "goal": {
       "crate": "nessa-gateway-work",
       "most": 70000,
@@ -172,7 +172,7 @@
   {
     "edit": "a cloud handler",
     "crate": "nessa-gateway-cloud",
-    "most": 63500,
+    "most": 63600,
     "goal": {
       "crate": "nessa-gateway-cloud",
       "most": 70000,
@@ -192,7 +192,7 @@
   {
     "edit": "a sessions method in the contract",
     "crate": "nessa-contract-sessions",
-    "most": 441100,
+    "most": 442100,
     "goal": {
       "crate": "nessa-contract-sessions",
       "most": 170000,
@@ -202,7 +202,7 @@
   {
     "edit": "a desk handler",
     "crate": "nessa-gateway-desk",
-    "most": 72300,
+    "most": 72400,
     "goal": {
       "crate": "nessa-gateway-desk",
       "most": 70000,

@@ -24,5 +24,8 @@ mod project_rules_proofs;
 pub mod selection;
 #[cfg(kani)]
 mod selection_proofs;
+pub mod step_agents;
+#[cfg(kani)]
+mod step_agents_proofs;
 
 pub use conversation_id::ConversationId;

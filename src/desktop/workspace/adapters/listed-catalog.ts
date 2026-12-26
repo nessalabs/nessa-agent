@@ -10,7 +10,9 @@ export function modelCatalog(listing: AgentsListResult): ModelCatalog {
       models: option.models.map((model) => ({
         modelId: model.modelId,
         displayName: model.displayName,
-        reasoning: model.reasoning ? { effortLevels: model.effortLevels } : null,
+        reasoning: model.reasoning
+          ? { effortLevels: model.effortLevels, startLevels: model.startLevels }
+          : null,
         fastMode: model.fastMode,
         maxContextWindowTokens: model.maxContextWindowTokens,
       })),

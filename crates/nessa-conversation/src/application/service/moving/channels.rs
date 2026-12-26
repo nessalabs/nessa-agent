@@ -8,6 +8,7 @@ use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace,
     ChannelRequest, ChannelResources, ChannelTwin, PlaceBox, MAX_CHANNELS_PER_OWNER,
 };
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::{app_credential::is_app_principal, owner_moves::OwnerMoving};
@@ -265,7 +266,9 @@ pub struct AgentBrief {
     pub place: Option<AgentPlace>,
     /// Its role's job (a coordinator's), fixed when it was made.
     pub job: Option<String>,
+    pub steps: Option<String>,
     pub style: Option<String>,
+    pub effort: Option<EffortLevel>,
     /// The account it runs on (`None`: the agent's `default`). Whether the
     /// conversation may run on it is decided before the brief is made.
     pub account: Option<nessa_types::agents::accounts::AgentAccountId>,
@@ -275,6 +278,9 @@ pub struct AgentBrief {
 }
 
 impl AgentBrief {
+    pub fn tells_nothing(&self) -> bool {
+        self.job.is_none() && self.steps.is_none() && self.style.is_none() && self.effort.is_none()
+    }
     pub fn by(mut self, caller: &ConversationCaller) -> Self {
         self.initiator = caller.actor().ok();
         self
@@ -1318,13 +1324,23 @@ impl ConversationService {
                 initiator: None,
                 conversation: Some(id.clone()),
                 is_decision_helper: true,
+                steps: None,
+                effort: None,
             });
         }
-        let (job, style) = self.role_and_style(id).await?;
+        let (job, steps, style, effort) = match self.pinned_start(id).await? {
+            Some(start) => {
+                let style = start.style.instructions(start.role);
+                (start.job, start.steps, style, start.effort)
+            }
+            None => (None, None, None, None),
+        };
         Ok(AgentBrief {
             place: self.agent_place(id).await?,
             job,
+            steps,
             style,
+            effort,
             account: None,
             initiator: None,
             conversation: Some(id.clone()),

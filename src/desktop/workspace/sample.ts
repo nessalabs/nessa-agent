@@ -15,6 +15,7 @@ export type {
 export { sampleDecisions } from "./adapters/in-memory/sample-decisions"
 export { sampleDecisionInsights } from "./adapters/in-memory/sample-decision-insights"
 export { sampleDecisionsCall } from "./adapters/in-memory/sample-decisions-call"
+export { sampleStepAgents } from "./adapters/in-memory/sample-step-agents"
 export { sampleChanges } from "./adapters/in-memory/sample-changes"
 export {
   sampleArtifactDigest,

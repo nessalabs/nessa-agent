@@ -1466,6 +1466,18 @@
       "lane": "requests",
       "result": "ReplyStyles"
     },
+    "stepAgents.get": {
+      "params": "StepAgentsGetParams",
+      "grant": "projects.read",
+      "lane": "requests",
+      "result": "StepAgents"
+    },
+    "stepAgents.set": {
+      "params": "StepAgentsSetParams",
+      "grant": "projects.change",
+      "lane": "requests",
+      "result": "StepAgents"
+    },
     "sessions.follow": {
       "guest": true,
       "params": "SessionsFollowParams",

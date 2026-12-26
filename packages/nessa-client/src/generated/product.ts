@@ -5146,6 +5146,8 @@ export interface AgentModelOption {
   approvalModes: ApprovalModeChoice[]
   /** Reasoning effort levels the model catalogue verified, lowest first; empty when it has none. A session may offer fewer, as its agent advertises. */
   effortLevels: string[]
+  /** The effort levels a new conversation can start at, lowest first: those of effortLevels that an agent offers when it opens. */
+  startLevels: string[]
   /** Whether the model offers a fast mode. */
   fastMode: boolean
 }
@@ -8778,6 +8780,58 @@ export interface ReplyStyleEffective {
   coordinator: ReplyStyleChoice
   /** What a new thread here is told. */
   session: ReplyStyleChoice
+}
+/** One step of a piece of work. planning: works out the steps first. plan_review: looks for gaps in the plan. work: does the task. work_review: checks the result before it's done. docs: writes down what was done. */
+export const WorkStep = {
+  Planning: "planning",
+  PlanReview: "plan_review",
+  Work: "work",
+  WorkReview: "work_review",
+  Docs: "docs",
+} as const
+export type WorkStep = (typeof WorkStep)[keyof typeof WorkStep]
+/** An agent, one of its models and a thinking level. */
+export interface StepPick {
+  /** The agent that does it. */
+  agent: string
+  /** The model it runs on. */
+  model: string
+  /** The thinking level it works at, one the model lists; omitted leaves the agent's own. */
+  effort?: string
+}
+/** Read who does each step of a made project's work. A project the caller may not change, and the default project, are refused project_not_found. */
+export interface StepAgentsGetParams {
+  /** The made project. */
+  projectId: string
+}
+/** Choose who does steps of a made project's work, or go back to what is suggested. An agent, model or level that can't start here is refused invalid_request and nothing changes. The project's main agent is told with its next turn. Recorded in the settings audit. */
+export interface StepAgentsSetParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The made project. */
+  projectId: string
+  /** The steps that change, all of them or none. */
+  steps: WorkStep[]
+  /** Who does them; omitted takes their picks back, so each is suggested again. */
+  pick?: StepPick
+}
+/** One step and who does it. */
+export interface StepAgent {
+  /** Which step. */
+  step: WorkStep
+  /** Who Nessa suggests, from the agents that can start here; omitted when none can. */
+  suggested?: StepPick
+  /** Who a person picked; omitted when nobody did. */
+  picked?: StepPick
+  /** Who does it: the pick while it can start, else the suggestion. The project's main agent is told this. */
+  used?: StepPick
+}
+/** Who does each step of a project's work. */
+export interface StepAgents {
+  /** The made project. */
+  projectId: string
+  /** Every step, in the order the work goes. */
+  steps: StepAgent[]
 }
 /** The gateway's id for one terminal. */
 export type TerminalId = string
@@ -14046,6 +14100,8 @@ export const ProductMethod = {
   ProjectsWriteFolderPack: "projects.writeFolderPack",
   ReplyStylesGet: "replyStyles.get",
   ReplyStylesSet: "replyStyles.set",
+  StepAgentsGet: "stepAgents.get",
+  StepAgentsSet: "stepAgents.set",
   SessionsFollow: "sessions.follow",
   SessionsGetEarlier: "sessions.getEarlier",
   SessionsGetIdentity: "sessions.getIdentity",
@@ -14778,6 +14834,8 @@ export const productReadyMethods = [
   "projects.writeFolderPack",
   "replyStyles.get",
   "replyStyles.set",
+  "stepAgents.get",
+  "stepAgents.set",
   "sessions.follow",
   "sessions.getEarlier",
   "sessions.getIdentity",
@@ -15268,6 +15326,8 @@ export const productMethodGrants = {
   "projects.writeFolderPack": "projects.change",
   "replyStyles.get": "projects.read",
   "replyStyles.set": "projects.change",
+  "stepAgents.get": "projects.read",
+  "stepAgents.set": "projects.change",
   "sessions.follow": "sessions.read",
   "sessions.getEarlier": "sessions.read",
   "sessions.getIdentity": "sessions.history",

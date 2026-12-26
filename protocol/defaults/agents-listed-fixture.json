@@ -12,7 +12,19 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": false
+        },
+        {
+          "modelId": "claude-opus-5-5",
+          "displayName": "Claude Opus 5.5",
+          "maxContextWindowTokens": 1000000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
         },
         {
           "modelId": "claude-opus-5",
@@ -22,6 +34,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         },
         {
@@ -32,6 +45,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": false
         },
         {
@@ -42,6 +56,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         }
       ],
@@ -59,6 +74,18 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
+          "modelId": "gpt-6.1-sol",
+          "displayName": "GPT-6.1 Sol",
+          "maxContextWindowTokens": 1050000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         },
         {
@@ -69,6 +96,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         },
         {
@@ -79,6 +107,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         },
         {
@@ -89,6 +118,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
           "fastMode": true
         }
       ],
@@ -106,6 +136,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         },
         {
@@ -116,6 +147,7 @@
           "imageInput": false,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         },
         {
@@ -126,6 +158,7 @@
           "imageInput": false,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         },
         {
@@ -136,6 +169,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         }
       ],
@@ -153,6 +187,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         },
         {
@@ -163,6 +198,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         },
         {
@@ -173,6 +209,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": [],
+          "startLevels": [],
           "fastMode": false
         }
       ],
@@ -190,6 +227,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh"],
+          "startLevels": ["low", "medium", "high", "xhigh"],
           "fastMode": false
         },
         {
@@ -200,6 +238,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high"],
+          "startLevels": ["low", "medium", "high"],
           "fastMode": false
         },
         {
@@ -210,6 +249,7 @@
           "imageInput": true,
           "approvalModes": [],
           "effortLevels": ["low", "medium", "high", "xhigh"],
+          "startLevels": ["low", "medium", "high", "xhigh"],
           "fastMode": false
         }
       ],
@@ -229,6 +269,5 @@
     "overrideState": "none"
   },
   "snapshotId": 1,
-  "gatewayEpoch": "00000000000000000000000000000000",
-  "runtimes": []
+  "gatewayEpoch": "00000000000000000000000000000000"
 }

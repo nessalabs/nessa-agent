@@ -107,6 +107,7 @@ const offered = {
           reasoning: true,
           imageInput: true,
           effortLevels: [],
+          startLevels: [],
           fastMode: false,
           approvalModes: [
             {

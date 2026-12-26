@@ -311,6 +311,12 @@
       "area": "sessions",
       "client": "projects"
     },
+    "stepAgents": {
+      "one": "stepAgent",
+      "many": "stepAgents",
+      "area": "sessions",
+      "client": "projects"
+    },
     "voice": {
       "one": "voice",
       "many": "voice",
@@ -2118,6 +2124,18 @@
     "replyStyles.set": {
       "area": "sessions",
       "client": "projects.setReplyStyle",
+      "permission": "projects.change",
+      "right": null
+    },
+    "stepAgents.get": {
+      "area": "sessions",
+      "client": "projects.getStepAgent",
+      "permission": "projects.read",
+      "right": null
+    },
+    "stepAgents.set": {
+      "area": "sessions",
+      "client": "projects.setStepAgent",
       "permission": "projects.change",
       "right": null
     },

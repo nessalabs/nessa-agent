@@ -127,6 +127,8 @@ use nessa_sdk::session_storage::{InMemoryStorage, SqliteOwnershipStore};
 use nessa_sdk::subagents::{
     LiveCapacity, OwnershipCoordinator, OwnershipDependencies, OwnershipStore,
 };
+#[cfg(unix)]
+use nessa_sdk::EffortLevel;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_sync::replication::domain::Id as RecordId;
@@ -1481,6 +1483,7 @@ pub(super) async fn product_state(
         agents.shown.listing = Some(agents_catalog);
         agents.shown.native_hooks = Some(native_hooks);
         agents.shown.launch_sources = Some(launch_sources);
+        service.bind_startable_agents(Arc::new(agents.clone()));
         let review_audit = DurableReviewNoticeAudit::new(
             directory.join("audit").join("review-notices"),
             Arc::new(SystemClock),
@@ -2876,6 +2879,7 @@ async fn conversations(
         Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
     )));
     service.bind_reply_styles(channel_file.clone());
+    service.bind_step_agents(channel_file.clone());
     // Channels and which conversation is in which; a channel with no chosen
     // folder works in `<data>/channels/<id>`.
     service.bind_channels(
@@ -3214,6 +3218,11 @@ impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsLis
                     })
                     .map(|model| {
                         let modes = super::agent::offered_modes(agent, snapshot, &model.model_id);
+                        let effort_levels = model
+                            .reasoning
+                            .as_ref()
+                            .map(|reasoning| reasoning.effort_levels.clone())
+                            .unwrap_or_default();
                         AgentModelOption {
                             model_id: model.model_id.clone(),
                             display_name: model.display_name.clone(),
@@ -3226,11 +3235,15 @@ impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsLis
                             )
                             .is_some(),
                             approval_modes: modes.into_iter().map(wire_mode_choice).collect(),
-                            effort_levels: model
-                                .reasoning
-                                .as_ref()
-                                .map(|reasoning| reasoning.effort_levels.clone())
-                                .unwrap_or_default(),
+                            start_levels: effort_levels
+                                .iter()
+                                .filter(|level| {
+                                    EffortLevel::new((*level).clone())
+                                        .is_ok_and(|level| level.starts())
+                                })
+                                .cloned()
+                                .collect(),
+                            effort_levels,
                             fast_mode: model.fast_mode,
                         }
                     })

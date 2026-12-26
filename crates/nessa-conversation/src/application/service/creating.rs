@@ -7,6 +7,7 @@ mod other_machines;
 pub(super) mod owned_threads;
 pub(super) mod reply_styles;
 pub(super) mod sandboxes;
+pub(super) mod step_agents;
 
 use super::OpenPreparation;
 use crate::application::ConversationCreationAudit;
@@ -27,6 +28,7 @@ pub(super) struct CreatingState {
     ownership_preparations: Mutex<HashMap<SessionId, owned_threads::PendingPreparation>>,
     /// How agents talk; unbound, no agent is told a style.
     reply_styles: reply_styles::ReplyStyleBinding,
+    step_agents: step_agents::StepAgentBinding,
     /// Places held by creations between their capacity check and their slot:
     /// a creation writes its metadata and audit in between, so two creations
     /// of different conversations at the last place must not both pass the
@@ -47,6 +49,7 @@ impl CreatingState {
             before_open: OnceLock::new(),
             ownership_preparations: Mutex::new(HashMap::new()),
             reply_styles: Default::default(),
+            step_agents: Default::default(),
             creating: AtomicUsize::new(0),
         }
     }

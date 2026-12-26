@@ -18,6 +18,17 @@ impl ShownAgents {
             .map(|(agent, readiness)| (agent, name(readiness)))
             .collect())
     }
+
+    pub fn ready(&self, readings: Vec<(AgentId, Readiness)>) -> Vec<AgentId> {
+        let snapshot = self.gateway_catalog.current();
+        readings
+            .into_iter()
+            .filter(|(agent, readiness)| {
+                *readiness == Readiness::Ready && snapshot.agents().get(*agent).is_some()
+            })
+            .map(|(agent, _)| agent)
+            .collect()
+    }
 }
 
 fn name(readiness: Readiness) -> &'static str {

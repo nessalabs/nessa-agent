@@ -109,6 +109,11 @@ const project = {
 }
 const plain = { mode: "plain" }
 const styles = { nessa: {}, effective: { coordinator: plain, session: plain } }
+const everyStep = ["planning", "plan_review", "work", "work_review", "docs"].map(
+  (step) => ({
+    step,
+  }),
+)
 const app = {
   pluginId: "app",
   packageVersion: "1",
@@ -722,6 +727,15 @@ const cases: readonly Case[] = [
       "is plain with words": { nessa: { session: { mode: "plain", text: "t" } } },
     },
   ],
+  [
+    "stepAgents.get",
+    { projectId: "ch_bbbbbbbbbb" },
+    { projectId: "ch_bbbbbbbbbb", steps: everyStep },
+    {
+      "has its steps in another order": { steps: [...everyStep].reverse() },
+      "has a step twice": { steps: [...everyStep.slice(1), everyStep[1]] },
+    },
+  ],
   ["plugins.list", {}, { items: [app] }, { "is half counted": { items: [halfCounted] } }],
   [
     "plugins.install",
@@ -934,6 +948,7 @@ const alike: Partial<Record<keyof ProductMethods, readonly (keyof ProductMethods
     "projects.setHome",
   ],
   "replyStyles.get": ["replyStyles.set"],
+  "stepAgents.get": ["stepAgents.set"],
   "plugins.getPackage": ["plugins.createStarter"],
   "github.getStatus": [
     "github.connect",

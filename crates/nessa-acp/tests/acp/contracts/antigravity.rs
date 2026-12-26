@@ -35,6 +35,7 @@ fn request(mode: ApprovalMode) -> (tempfile::TempDir, BindingRequest) {
             audit: Arc::new(RecordingAudit::default()),
             prompt: None,
             approval_mode: mode,
+            effort: None,
             native_hooks: NativeHooksSwitch::off(),
             state_directory,
             sign_in_folder: None,

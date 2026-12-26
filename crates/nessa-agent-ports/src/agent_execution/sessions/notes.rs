@@ -156,6 +156,10 @@ impl HostMark {
     /// Longest key, in bytes.
     pub const MAX_KEY_BYTES: usize = NoteContext::MAX_ABOUT_KEY_BYTES;
 
+    /// The kind of a note Nessa itself leaves for the agent. It is nobody's
+    /// words, so a transcript never shows it as something a person said.
+    pub const NESSA: &str = "nessa";
+
     /// A mark of `kind` naming `key`: each not blank and within its bound;
     /// otherwise [`NoteValueError::Mark`].
     pub fn new(kind: impl Into<String>, key: impl Into<String>) -> Result<Self, NoteValueError> {
@@ -350,6 +354,13 @@ impl NoteRecord {
         self.accepted_at_ms
             .saturating_add(Self::PENDING_LIFETIME_MS)
             <= now_ms
+    }
+    /// Whether Nessa itself left it for the agent, rather than a person.
+    #[must_use]
+    pub fn from_nessa(&self) -> bool {
+        self.mark
+            .as_ref()
+            .is_some_and(|mark| mark.kind() == HostMark::NESSA)
     }
     /// Whether `retirement` is one this note can have: expired only once
     /// past its lifetime, and permission lost only for a grant's or a shared

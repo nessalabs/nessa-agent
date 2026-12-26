@@ -142,6 +142,8 @@ answered_by_areas! {
     AttachmentsWriteUpload
     ReplyStylesGet
     ReplyStylesSet
+    StepAgentsGet
+    StepAgentsSet
     VoiceGetStatus
     VoiceSetKey
     VoiceDeleteKey

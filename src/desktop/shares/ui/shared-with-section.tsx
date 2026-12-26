@@ -65,7 +65,7 @@ export function SharedWithSection({
           Share…
         </button>
       </div>
-      <div className="teams-card" data-flat>
+      <div className="teams-card">
         {read.kind === "failed" ? (
           <ReadFailure text="Who it’s shared with couldn’t be read." retry={read.retry} />
         ) : read.kind === "reading" ? null : read.value.shares.length === 0 ? (

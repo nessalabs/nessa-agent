@@ -22,7 +22,9 @@ use crate::wire::ErrorReading;
 use nessa_agent_domain::agent_execution::prompts::SystemPrompt;
 use nessa_agent_domain::common::value_objects::TokenLimits;
 use nessa_agent_domain::model_metadata::{
-    entities::ModelMetadata, value_objects::ImageInputLimits, MetadataError,
+    entities::ModelMetadata,
+    value_objects::{EffortLevel, ImageInputLimits},
+    MetadataError,
 };
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::executions::ExecutionAudit;
@@ -63,6 +65,9 @@ pub struct BindingRequest {
     /// The approval preset; one the binding has not verified for the model
     /// is refused.
     pub approval_mode: ApprovalMode,
+    /// The thinking level the sessions open at. One `model` does not list is
+    /// left out, and the agent keeps its own.
+    pub effort: Option<EffortLevel>,
     /// Whether a process start may let the agent run its own hooks.
     pub native_hooks: NativeHooksSwitch,
     /// A directory of this agent's own on this gateway, which composition
@@ -161,6 +166,7 @@ fn bind_standard(
         audit,
         prompt: _,
         approval_mode,
+        effort: _,
         native_hooks: _,
         state_directory,
         sign_in_folder,
@@ -296,17 +302,26 @@ fn bind_with<V: VendorWire<Facts = ()>>(
         audit,
         prompt,
         approval_mode,
+        effort,
         native_hooks,
         state_directory,
         sign_in_folder,
         admission,
         standard: _,
     } = request;
+    let effort = effort.filter(|level| {
+        model
+            .effort_levels()
+            .is_some_and(|levels| levels.contains(level))
+    });
     let mut binding = AcpBinding::<V>::new(config, &model, limits, audit)?
         .with_state_directory(state_directory)
         .with_sign_in_folder(sign_in_folder)
         .with_admission(admission)
         .with_approval_mode(approval_mode)?;
+    if let Some(level) = effort {
+        binding = binding.with_effort_level(level)?;
+    }
     if V::TAKES_INSTRUCTIONS {
         binding = binding.with_native_hooks(native_hooks);
         if let Some(prompt) = prompt {

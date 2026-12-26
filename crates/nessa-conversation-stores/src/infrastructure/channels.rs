@@ -2,19 +2,20 @@
 //! folder is checked before agents may work in it.
 use crate::application::{
     ChannelFolders, ChannelStore, ConversationError, ConversationFuture, FolderRefusal,
-    OwnerTransfer, PinnedStart, PlaceWrite, ReplyStyleStore,
+    OwnerTransfer, PinnedStart, PlaceWrite, ReplyStyleStore, StepAgentStore,
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelPlace, ChannelResources, ChannelTwin, PlaceBox, ReplyStyle, RoleStyles,
-    StyleRole, StyleText, TwinOf,
+    StepPick, StepPicks, StyleRole, StyleText, TwinOf,
 };
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_conversation_core::ConversationId;
+use nessa_conversation_core::{step_agents::Step, ConversationId};
 use nessa_data::local::{
     rusqlite::{params, Connection, OptionalExtension, Row},
-    OpenError, Schema,
+    OpenError, Schema, Upgrade,
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
@@ -27,10 +28,10 @@ use std::{
 
 const DEFINITION: &str = include_str!("channels.sql");
 
-/// The channels schema. An older file is not upgraded: the conversations
-/// folder starts again (`store_reset`).
+const UPGRADES: [Upgrade; 1] = [Upgrade::new(14, include_str!("channels_from_14.sql"))];
+
 pub(crate) fn schema() -> Result<Schema, OpenError> {
-    Schema::new(DEFINITION)
+    Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)
 }
 const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, twin_of, made_for";
 const COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, \
@@ -556,6 +557,7 @@ impl ChannelStore for LocalChannelStore {
                 "DELETE FROM channel_coordinator_replacements WHERE channel = ?1",
                 "DELETE FROM channel_places WHERE channel = ?1",
                 "DELETE FROM reply_styles WHERE channel = ?1",
+                "DELETE FROM channel_step_agents WHERE channel = ?1",
                 "DELETE FROM channels WHERE channel = ?1",
             ] {
                 transaction
@@ -966,9 +968,18 @@ impl ReplyStyleStore for LocalChannelStore {
             let (style, text) = style_columns(&start.style);
             connection
                 .execute(
-                    "INSERT INTO conversation_reply_styles (conversation, role, style, text, job) \
-                     VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
-                    params![conversation, start.role.as_str(), style, text, start.job],
+                    "INSERT INTO conversation_reply_styles \
+                     (conversation, role, style, text, job, steps, effort) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT DO NOTHING",
+                    params![
+                        conversation,
+                        start.role.as_str(),
+                        style,
+                        text,
+                        start.job,
+                        start.steps,
+                        start.effort.as_ref().map(EffortLevel::as_str)
+                    ],
                 )
                 .map_err(failed)?;
             Ok(())
@@ -980,7 +991,8 @@ impl ReplyStyleStore for LocalChannelStore {
         self.run(move |connection| {
             let found = connection
                 .query_row(
-                    "SELECT role, style, text, job FROM conversation_reply_styles WHERE conversation = ?1",
+                    "SELECT role, style, text, job, steps, effort \
+                     FROM conversation_reply_styles WHERE conversation = ?1",
                     [conversation],
                     |row| {
                         Ok((
@@ -988,21 +1000,100 @@ impl ReplyStyleStore for LocalChannelStore {
                             row.get::<_, String>(1)?,
                             row.get::<_, Option<String>>(2)?,
                             row.get::<_, Option<String>>(3)?,
+                            row.get::<_, Option<String>>(4)?,
+                            row.get::<_, Option<String>>(5)?,
                         ))
                     },
                 )
                 .optional()
                 .map_err(failed)?;
             found
-                .map(|(role, style, text, job)| {
+                .map(|(role, style, text, job, steps, effort)| {
                     let role = StyleRole::parse(&role).ok_or_else(|| unreadable("reply style"))?;
                     Ok(PinnedStart {
                         role,
                         style: style_of(&style, text)?,
                         job,
+                        steps,
+                        effort: effort.map(level).transpose()?,
                     })
                 })
                 .transpose()
+        })
+    }
+}
+
+fn level(name: String) -> Result<EffortLevel, ConversationError> {
+    EffortLevel::new(name).map_err(|_| unreadable("thinking level"))
+}
+
+impl StepAgentStore for LocalChannelStore {
+    fn picks(&self, channel: &ChannelId) -> ConversationFuture<'_, StepPicks> {
+        let channel = channel.as_str().to_owned();
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT step, agent, model, effort FROM channel_step_agents WHERE channel = ?1",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([channel], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                    ))
+                })
+                .map_err(failed)?;
+            let mut picks = StepPicks::default();
+            for row in rows {
+                let (step, agent, model, effort) = row.map_err(failed)?;
+                let step = Step::parse(&step).ok_or_else(|| unreadable("step"))?;
+                let pick = StepPick {
+                    agent: AgentId::parse(&agent).ok_or_else(|| unreadable("step agent"))?,
+                    model: ConversationModelId::new(&model)
+                        .map_err(|_| unreadable("step model"))?,
+                    effort: effort.map(level).transpose()?,
+                };
+                picks = picks.with(&[step], Some(&pick));
+            }
+            Ok(picks)
+        })
+    }
+
+    fn set_picks(
+        &self,
+        channel: &ChannelId,
+        steps: &[Step],
+        pick: Option<&StepPick>,
+    ) -> ConversationFuture<'_, ()> {
+        let (channel, steps, pick) = (channel.as_str().to_owned(), steps.to_vec(), pick.cloned());
+        self.run(move |connection| {
+            let transaction = connection.transaction().map_err(failed)?;
+            for step in steps {
+                match &pick {
+                    None => transaction.execute(
+                        "DELETE FROM channel_step_agents WHERE channel = ?1 AND step = ?2",
+                        params![channel, step.as_str()],
+                    ),
+                    Some(pick) => transaction.execute(
+                        "INSERT INTO channel_step_agents (channel, step, agent, model, effort) \
+                         VALUES (?1, ?2, ?3, ?4, ?5) \
+                         ON CONFLICT (channel, step) DO UPDATE SET \
+                         agent = excluded.agent, model = excluded.model, effort = excluded.effort",
+                        params![
+                            channel,
+                            step.as_str(),
+                            pick.agent.name(),
+                            pick.model.as_str(),
+                            pick.effort.as_ref().map(EffortLevel::as_str)
+                        ],
+                    ),
+                }
+                .map_err(failed)?;
+            }
+            transaction.commit().map_err(failed)
         })
     }
 }

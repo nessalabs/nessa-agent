@@ -191,6 +191,8 @@ export const productGroups = {
     writeFolderPack: "projects.writeFolderPack",
     getReplyStyle: "replyStyles.get",
     setReplyStyle: "replyStyles.set",
+    getStepAgent: "stepAgents.get",
+    setStepAgent: "stepAgents.set",
   },
   artifacts: {
     read: "artifacts.read",

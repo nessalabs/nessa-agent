@@ -8,7 +8,7 @@ use crate::application::{
     ConversationError, ConversationFuture, HomeAt, SettingsAudit, SettingsAuditRecord,
     SettingsChange, SettingsOutcome,
 };
-use crate::domain::ReplyStyle;
+use crate::domain::{ReplyStyle, StepPick};
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::create_directory;
 use nessa_telemetry::Fact;
@@ -36,6 +36,16 @@ fn style(choice: Option<&ReplyStyle>) -> Value {
         Some(ReplyStyle::Off) => json!({ "style": "off" }),
         Some(ReplyStyle::Custom(text)) => json!({ "style": "custom", "text": text.as_str() }),
     }
+}
+
+fn pick(pick: Option<&StepPick>) -> Value {
+    pick.map_or(Value::Null, |pick| {
+        json!({
+            "agent": pick.agent.name(),
+            "model": pick.model.as_str(),
+            "effort": pick.effort.as_ref().map(|level| level.as_str()),
+        })
+    })
 }
 
 fn home(at: &HomeAt) -> Value {
@@ -77,6 +87,25 @@ pub fn stored(record: &SettingsAuditRecord) -> Value {
             json!({
                 "before": { "agent": before.agent.name(), "model": before.model.as_str() },
                 "requested": { "agent": after.agent.name(), "model": after.model.as_str() },
+            }),
+        ),
+        SettingsChange::StepAgents {
+            channel,
+            steps,
+            before,
+            requested,
+        } => (
+            "step_agents",
+            json!({
+                "channelId": channel.as_str(),
+                "steps": steps.iter().map(|step| step.as_str()).collect::<Vec<_>>(),
+            }),
+            json!({
+                "before": steps
+                    .iter()
+                    .map(|step| (step.as_str().to_owned(), pick(before.get(*step))))
+                    .collect::<serde_json::Map<_, _>>(),
+                "requested": pick(requested.as_ref()),
             }),
         ),
         SettingsChange::ReplyStyle {
@@ -162,6 +191,7 @@ fn fact(record: &SettingsAuditRecord) -> Fact {
             ("channel_coordinator", Some(channel))
         }
         SettingsChange::ChannelDefaults { channel, .. } => ("channel_defaults", Some(channel)),
+        SettingsChange::StepAgents { channel, .. } => ("step_agents", Some(channel)),
         SettingsChange::ReplyStyle { channel, .. } => ("reply_style", channel.as_ref()),
         SettingsChange::ChannelMade { channel, .. } => ("channel_made", Some(channel)),
         SettingsChange::ChannelFolderCopied { channel } => ("channel_folder_copied", Some(channel)),
