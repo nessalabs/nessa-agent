@@ -3,7 +3,7 @@ id: gateway-project-notices
 title: Tell a lead what the person writes in other chats
 kind: operation
 status: implemented
-sourceRevision: "0eeaca4f2e951fc03a4a9805970b7fa4dd8fd47b"
+sourceRevision: "c0b68a3760f568732976205df9fc4378e2e0d533"
 parent: gateway
 summary: What the person writes in a chat of a project is saved for the
   project's lead, and told to it in one turn once it is free. A crash neither
@@ -32,9 +32,9 @@ model:
     Crash: The gateway restarts; what was saved stays.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "0eeaca4f2e951fc03a4a9805970b7fa4dd8fd47b"
+  sourceRevision: "c0b68a3760f568732976205df9fc4378e2e0d533"
   checker: tlc-1.7.4
-  date: 2026-12-26T20:47:39.075Z
+  date: 2026-12-26T21:13:37.128Z
   config: tla/services/gateway/ProjectNotices.cfg
   modelDigest: bd3384323951225bb4862a948a548d2c12445e6c8451978c76f2672c16f078c6
   states: 277
