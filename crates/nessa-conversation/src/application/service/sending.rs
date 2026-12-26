@@ -5,6 +5,7 @@ pub(super) mod mutation;
 pub(super) mod named_file_nudge;
 pub(super) mod notes;
 pub(super) mod plans;
+pub(super) mod posts;
 pub(super) mod resumption;
 pub(super) mod running;
 pub(super) mod scheduled_messages;

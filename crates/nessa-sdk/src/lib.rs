@@ -287,12 +287,13 @@ pub mod sessions {
         NoteDelivery, NoteId, NoteIdentity, NoteRecord, NoteRecordError, NoteRequest,
         NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, NoteText,
         NoteValueError, NoteWithdrawal, PlanRecord, PlanRecordError, PlanSteps, PlanValueError,
-        PublishedFile, QueueHistoryRecord, RuntimeMessageCommitClock, SessionChange, SessionLoad,
-        SessionLoadState, SessionManager, SessionSaveBackend, SessionSaveGeneration,
-        SessionSaveReceipt, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
-        ShownArtifacts, SteeringFailure, StorageError, StorageFuture, StorageShutdownFailure,
-        StreamIncarnation, SubmissionAcknowledgement, SubmissionEffect, TurnOutcomeError,
-        TurnOutcomeRecord, UnknownApp, UnreadablePart,
+        PostRecord, PostRecordError, PostText, PostValueError, PublishedFile, QueueHistoryRecord,
+        RuntimeMessageCommitClock, SessionChange, SessionLoad, SessionLoadState, SessionManager,
+        SessionSaveBackend, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
+        SessionSnapshot, SessionStorage, SessionStorageLease, ShownArtifacts, SteeringFailure,
+        StorageError, StorageFuture, StorageShutdownFailure, StreamIncarnation,
+        SubmissionAcknowledgement, SubmissionEffect, TurnOutcomeError, TurnOutcomeRecord,
+        UnknownApp, UnreadablePart,
     };
 }
 

@@ -358,6 +358,7 @@ async fn finalized_provider_and_local_recipes_survive_storage_reload_exactly() {
             plan: None,
             earlier_plans: Vec::new(),
             turn_outcomes: Vec::new(),
+            posts: None,
             notes: Vec::new(),
         };
         let storage = InMemoryStorage::new();

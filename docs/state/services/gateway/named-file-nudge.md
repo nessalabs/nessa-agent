@@ -169,7 +169,9 @@ All of these hold, or the chain is Done with no nudge:
    of its own, with origin `Continued`, and is not asked about. Not a person the chat is shared with (`Grant`), not
    an agent or a thread report (`Agent`), not an internal input such as a
    background command's outcome (`Internal`), not an event, auto-pick or app
-   input, and not a nudge (`Nudge`, new). The chain ended `Completed`, not
+   input, and not a nudge (`Nudge`, new). Not in a chat that shows only what
+   its agent posts ([turn posts](turn-posts.md)): the reply that names the file
+   may not show. The chain ended `Completed`, not
    stopped, failed or cut off by a limit. No question waits for the person.
    Everything else gets no nudge in v1.
 2. **A candidate.** The path is named in the final reply, or the chain's own

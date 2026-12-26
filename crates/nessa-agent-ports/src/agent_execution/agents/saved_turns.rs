@@ -573,6 +573,7 @@ mod tests {
             plan: None,
             earlier_plans: Vec::new(),
             turn_outcomes: Vec::new(),
+            posts: None,
         }
     }
 

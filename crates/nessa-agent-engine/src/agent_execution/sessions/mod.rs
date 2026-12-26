@@ -44,7 +44,7 @@ use nessa_agent_ports::agent_execution::sessions::{
 };
 #[doc(hidden)]
 pub use nessa_agent_ports::agent_execution::sessions::{
-    committed_changes, plans, records, storage, validation, CommittedTransactionState,
+    committed_changes, plans, posts, records, storage, validation, CommittedTransactionState,
 };
 pub use nessa_agent_ports::agent_execution::sessions::{
     is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, ArtifactValueError,
@@ -59,12 +59,13 @@ pub use nessa_agent_ports::agent_execution::sessions::{
     LeaseRecord, LeaseWrite, LeaseWriteRefusal, MessageCommitClock, MessageCommitSleep,
     NoteCandidates, NoteDelivery, NoteId, NoteIdentity, NoteRecord, NoteRequest, NoteRetiredRecord,
     NoteRetirement, NoteRetirementReason, NoteState, NoteText, NoteValueError, PlanRecord,
-    PlanRecordError, PlanSteps, PlanValueError, ProviderContext, PublishedFile, QueueHistoryRecord,
-    RuntimeMessageCommitClock, SessionChange, SessionLoad, SessionLoadState, SessionSaveBackend,
-    SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit, SessionSnapshot, SessionStorage,
-    SessionStorageLease, ShownArtifacts, SteeringFailure, StorageError, StorageFuture,
-    StorageShutdownFailure, StreamIncarnation, SubmissionAcknowledgement, SubmissionEffect,
-    TurnOutcomeError, TurnOutcomeRecord, UnknownApp, UnreadablePart,
+    PlanRecordError, PlanSteps, PlanValueError, PostRecord, PostRecordError, PostText,
+    PostValueError, ProviderContext, PublishedFile, QueueHistoryRecord, RuntimeMessageCommitClock,
+    SessionChange, SessionLoad, SessionLoadState, SessionSaveBackend, SessionSaveGeneration,
+    SessionSaveReceipt, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
+    ShownArtifacts, SteeringFailure, StorageError, StorageFuture, StorageShutdownFailure,
+    StreamIncarnation, SubmissionAcknowledgement, SubmissionEffect, TurnOutcomeError,
+    TurnOutcomeRecord, UnknownApp, UnreadablePart,
 };
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

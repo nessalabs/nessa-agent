@@ -248,6 +248,8 @@ enum WireChange<E = Event> {
     Handoff(WireHandoff),
     Plan(super::plans::WirePlan),
     TurnOutcome(super::turn_outcomes::WireTurnOutcome),
+    PostsOnly,
+    Post(super::posts::WirePost),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -395,6 +397,8 @@ impl<'a> From<&'a SessionChange> for WireChange<Event<&'a str>> {
             SessionChange::Handoff(record) => Self::Handoff(record.into()),
             SessionChange::Plan(record) => Self::Plan(record.into()),
             SessionChange::TurnOutcome(record) => Self::TurnOutcome(record.into()),
+            SessionChange::PostsOnly => Self::PostsOnly,
+            SessionChange::Post(record) => Self::Post(record.into()),
         }
     }
 }
@@ -528,6 +532,8 @@ impl TryFrom<WireChange> for SessionChange {
             WireChange::Handoff(record) => Self::Handoff(record.decode()?),
             WireChange::Plan(record) => Self::Plan(record.decode()?),
             WireChange::TurnOutcome(record) => Self::TurnOutcome(record.decode()?),
+            WireChange::PostsOnly => Self::PostsOnly,
+            WireChange::Post(record) => Self::Post(record.decode()?),
         })
     }
 }

@@ -228,6 +228,15 @@ impl ConversationService {
         store.pin(id, start).await
     }
 
+    pub(in crate::application::service) async fn shows_only_posts(
+        &self,
+        id: &ConversationId,
+    ) -> Result<bool, ConversationError> {
+        Ok(self.pinned_start(id).await?.is_some_and(|start| {
+            start.role == StyleRole::Coordinator && start.job.as_deref() == start.role.job()
+        }))
+    }
+
     pub(in crate::application::service) async fn pinned_steps(
         &self,
         id: &ConversationId,

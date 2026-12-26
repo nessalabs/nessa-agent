@@ -19,6 +19,8 @@ mod page_tools;
 #[cfg(unix)]
 mod plan_tool;
 #[cfg(unix)]
+mod post_tool;
+#[cfg(unix)]
 mod transcript_tools;
 
 #[cfg(all(test, unix))]
