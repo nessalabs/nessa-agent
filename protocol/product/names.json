@@ -98,6 +98,18 @@
       "area": "people",
       "client": "sharing"
     },
+    "folderAsks": {
+      "one": "folderAsk",
+      "many": "folderAsks",
+      "area": "people",
+      "client": "sharing"
+    },
+    "linkedFolders": {
+      "one": "linkedFolder",
+      "many": "linkedFolders",
+      "area": "people",
+      "client": "sharing"
+    },
     "folderGrants": {
       "one": "folderGrant",
       "many": "folderGrants",
@@ -227,6 +239,13 @@
     "sessionCopies": {
       "one": "sessionCopy",
       "many": "sessionCopies",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
+    "folderCalls": {
+      "one": "folderCall",
+      "many": "folderCalls",
       "area": "machines",
       "client": "machines",
       "permission": "machines"
@@ -569,6 +588,7 @@
     "stop": "End work that is running.",
     "suspend": "Shut out for now.",
     "sync": "Fetch what is new now.",
+    "take": "Get the next piece of work. Nobody else gets it.",
     "unarchive": "Bring back from the archive.",
     "uninstall": "Take a plugin and all it holds away.",
     "unlink": "Undo a link.",
@@ -1079,6 +1099,30 @@
       "permission": "sharing.manage",
       "right": null
     },
+    "linkedFolders.add": {
+      "area": "people",
+      "client": "sharing.addLinkedFolder",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "linkedFolders.remove": {
+      "area": "people",
+      "client": "sharing.removeLinkedFolder",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "linkedFolders.list": {
+      "area": "people",
+      "client": "sharing.listLinkedFolders",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "folderAsks.answer": {
+      "area": "people",
+      "client": "sharing.answerFolderAsk",
+      "permission": "sharing.manage",
+      "right": null
+    },
     "folderGrants.list": {
       "area": "people",
       "client": "sharing.listFolderGrants",
@@ -1514,6 +1558,18 @@
     "sessionCopies.delete": {
       "area": "machines",
       "client": "machines.deleteSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "folderCalls.take": {
+      "area": "machines",
+      "client": "machines.takeFolderCall",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "folderCalls.answer": {
+      "area": "machines",
+      "client": "machines.answerFolderCall",
       "permission": "machines.manage",
       "right": null
     },

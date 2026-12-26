@@ -429,6 +429,7 @@ fn the_largest_answers_fit_one_frame() {
             .map(|_| GroupMemberView {
                 membership_id: escaped.clone(),
                 principal_id: escaped.clone(),
+                role: nessa_contract_people::shapes::MembershipRole::Member,
                 display_name: Some("\u{1F600}".repeat(64)),
             })
             .collect(),

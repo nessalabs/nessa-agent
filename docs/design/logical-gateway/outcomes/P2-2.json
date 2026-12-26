@@ -1265,5 +1265,17 @@
     ],
     "text": "Leader-scoped",
     "note": "Which runs go on is read from the store when a leader starts, and a step's session has the same id wherever it is started, so a new leader starts with empty maps and loses nothing. See design/features/gateway/workflows.md."
+  },
+  {
+    "id": "A51",
+    "item": "Boxes whose Nessa has no `folderCalls` yet (in memory, `FolderRuns.too_old`)",
+    "sites": ["crates/nessa-away/src/application/folders/runs.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Linked folders are on a person's own computer, for chats on their own boxes. The memory only spares an older box a call it doesn't know for ten minutes; a restart asks again."
   }
 ]

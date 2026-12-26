@@ -73,7 +73,8 @@ import {
 } from "../../library"
 import { LibraryPlace } from "../../publish"
 import { SurfaceBoundary, lazySurface } from "../../lazy/lazy-surface"
-import { hasHome, homeOf, spaceOf } from "../model/space"
+import { hasHome, homeOf, projectOfPlace, spaceOf } from "../model/space"
+import { selectAppProjects, selectKeepsChats } from "../adapters/store/places-slice"
 import { keepFocusIn } from "./keep-focus"
 import { BrowserTab } from "./browser-tab"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
@@ -128,7 +129,11 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     ? null
     : (focusedPage ?? (front?.kind === "browser" ? front.id : paneDrawn))
   const bodyProject = parked ? parked.project : project
-  const stripless = isStripless(project, strip.length, parking.parked.length)
+  const bodyChannel = useIssuesSelector(
+    (root) => projectOfPlace(bodyProject, selectAppProjects(root)) ?? bodyProject,
+  )
+  const keepsChats = useIssuesSelector((root) => selectKeepsChats(root, project))
+  const stripless = isStripless(project, strip.length, parking.parked.length, keepsChats)
   useEffect(() => {
     const tabs = heldBrowsers(state.tabs, parking, pageDrawn)
     void publishBrowserTabs(project, tabs)
@@ -329,7 +334,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         ) : front.kind === "artifacts" ? (
           <SurfaceBoundary place="inline">
             <Suspense fallback={null}>
-              <projectArtifacts.Surface project={bodyProject} openAlone={openArtifact} />
+              <projectArtifacts.Surface project={bodyChannel} openAlone={openArtifact} />
             </Suspense>
           </SurfaceBoundary>
         ) : front.kind === "tasks" ? (

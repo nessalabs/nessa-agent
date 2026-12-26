@@ -2015,7 +2015,7 @@
     "GroupMemberView": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["membershipId", "principalId"],
+      "required": ["membershipId", "principalId", "role"],
       "properties": {
         "membershipId": {
           "type": "string",
@@ -2030,6 +2030,10 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The principal the membership belongs to."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "Their role in the organization, the same in every group."
         },
         "displayName": {
           "$ref": "#/$defs/PersonName",
@@ -11937,6 +11941,10 @@
           "minimum": 0,
           "description": "How many of the app's sessions are running a turn now. Absent when they could not be counted."
         },
+        "keepsSessions": {
+          "type": "boolean",
+          "description": "Whether the app's package asks to start or change chats, so the app keeps chats of its own in its project. Absent when it does not."
+        },
         "mountedSidebar": {
           "type": "boolean",
           "description": "Whether this app is pinned into the desktop sidebar."
@@ -15064,6 +15072,226 @@
       "enum": ["here", "going", "there", "returning"],
       "description": "Where a chat runs. here: on this gateway. going: it is on its way to a box, and takes no messages. there: on the box. returning: it is on its way back, and takes no messages."
     },
+    "FolderCallAction": {
+      "type": "string",
+      "enum": ["ask", "list", "read", "write", "edit"],
+      "description": "What a chat wants of a folder. ask: that the person links it. list: what is in it. read: a file's text. write: a new file, or new text for one it read. edit: one passage of a file it read."
+    },
+    "FolderCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One thing a chat that runs on this machine wants from a folder on the computer it came from. That computer decides whether it may.",
+      "properties": {
+        "callId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The call, for folderCalls.answer."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat that asks."
+        },
+        "action": {
+          "$ref": "#/$defs/FolderCallAction",
+          "description": "What it wants."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The file or folder on that computer."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "x-utf8MaxBytes": 2000,
+          "description": "What the chat needs the folder for. Only with ask."
+        },
+        "after": {
+          "type": "string",
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The last name of the part listed before. Only with list."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The byte to read from. Only with read."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "What the chat read, so that a file changed since then is left alone. With edit, and with write onto a file that is there."
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "description": "The file's new text. Only with write."
+        },
+        "oldText": {
+          "type": "string",
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "description": "The passage to replace. Only with edit."
+        },
+        "newText": {
+          "type": "string",
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "description": "What takes its place. Only with edit."
+        }
+      },
+      "required": ["callId", "sessionId", "action", "path"]
+    },
+    "FolderCallsTakeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Fetch the next thing that chats on this machine want from folders on the caller's computer (folderCalls.take). It waits for one as long as waitSeconds says. Each call is handed over once: when the answer is lost, its chat is told that the outcome isn't known.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionIds": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "description": "The chats that came from the caller's computer. Others are left out."
+        },
+        "workingCallIds": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "description": "The calls fetched before that the caller still works on. One that isn't named for a minute counts as lost."
+        },
+        "waitSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 25,
+          "description": "How long to wait for one, in seconds. 0 answers at once."
+        }
+      },
+      "required": ["requestId", "sessionIds", "workingCallIds", "waitSeconds"]
+    },
+    "FolderCallsTakeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The next call, when there is one.",
+      "properties": {
+        "call": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FolderCall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The call. Null when none came."
+        },
+        "endedCallIds": {
+          "type": "array",
+          "maxItems": 500,
+          "x-whole": "crates/nessa-away/src/presentation/folder_calls.rs#NAMED",
+          "items": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "description": "The calls named in workingCallIds that no chat waits for any more, because its turn was stopped or it gave up."
+        },
+        "atWork": {
+          "type": "boolean",
+          "description": "Whether any of the chats is at work, so that more may come."
+        }
+      },
+      "required": ["call", "endedCallIds", "atWork"]
+    },
+    "FolderCallsAnswerParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Say what came of a call (folderCalls.answer). A call nobody waits for any more is passed over.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The call, as folderCalls.take gave it."
+        },
+        "done": {
+          "type": "boolean",
+          "description": "Whether it was done."
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "description": "What the chat's agent reads: the answer, or why there is none."
+        }
+      },
+      "required": ["requestId", "callId", "done", "said"]
+    },
+    "SessionFolderAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A folder on this computer that a chat elsewhere waits for.",
+      "properties": {
+        "askId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The question, for folderAsks.answer."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "x-utf8MaxBytes": 2000,
+          "description": "What the chat needs it for, in its agent's words."
+        }
+      },
+      "required": ["askId", "path", "why"]
+    },
     "SessionPlace": {
       "type": "object",
       "additionalProperties": false,
@@ -15098,9 +15326,20 @@
           "minLength": 1,
           "maxLength": 2000,
           "description": "What the person should know of its last move, for example that its files couldn't be joined. Null when there is nothing to tell."
+        },
+        "folderAsk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionFolderAsk"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The folder on this computer that the chat waits for. Null when it waits for none."
         }
       },
-      "required": ["sessionId", "work", "boxId", "trouble", "told"]
+      "required": ["sessionId", "work", "boxId", "trouble", "told", "folderAsk"]
     },
     "SessionPlaceList": {
       "type": "object",
@@ -29645,6 +29884,146 @@
         "device_not_paired"
       ],
       "description": "Why a chat's grants were not changed or read. capabilities_refused: the policy does not let this party comment or drive; details.policies are the ids of the policies that refused. session_deleted: a deleted chat takes no new grant; one can still be taken away. session_not_found: the caller has no such chat. unavailable: the grants could not be read or saved; try again. not_supported: this gateway runs no chats. revision_moved: the grant is no longer at ifRevision. device_not_paired: the credential is no active paired device, peer gateway or registered webhook of the chat's owner that may read."
+    },
+    "LinkedFolder": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A folder on this computer that every chat of a project may read and change, also from another machine.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder's canonical path."
+        }
+      },
+      "required": ["path"]
+    },
+    "LinkedFolderList": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The folders linked to one project.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 49152,
+          "x-whole": "crates/nessa-conversation/src/application/linked_folders.rs#MAX_LINKED_FOLDERS_BYTES",
+          "items": {
+            "$ref": "#/$defs/LinkedFolder"
+          },
+          "description": "The folders, in the order of their paths."
+        }
+      },
+      "required": ["items"]
+    },
+    "LinkedFoldersListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the folders linked to a project (linkedFolders.list).",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The project."
+        }
+      },
+      "required": ["projectId"]
+    },
+    "LinkedFoldersAddParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Let every chat of a project read and change a folder on this computer, also from another machine (linkedFolders.add). Every use is decided by Cedar and recorded. Only who may change the project's settings links, and not from a paired device.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The project."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, as a whole path."
+        }
+      },
+      "required": ["requestId", "projectId", "path"]
+    },
+    "LinkedFoldersRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take a linked folder back from a project (linkedFolders.remove). A folder that isn't linked is passed over.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The project."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, as a whole path."
+        }
+      },
+      "required": ["requestId", "projectId", "path"]
+    },
+    "FolderAsksAnswerParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Say yes or no to a chat that waits for a folder (folderAsks.answer). Yes links the folder to the chat's project.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "askId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The question, as sessionPlaces.list shows it."
+        },
+        "allow": {
+          "type": "boolean",
+          "description": "Whether the project's chats may use the folder."
+        }
+      },
+      "required": ["requestId", "askId", "allow"]
+    },
+    "LinkedFolderErrorCode": {
+      "type": "string",
+      "enum": [
+        "folder_ask_gone",
+        "too_many_folders",
+        "not_a_folder",
+        "path_not_found",
+        "folder_not_supported",
+        "unavailable"
+      ],
+      "description": "Why a project's linked folders could not be read or changed. folder_ask_gone: the chat no longer waits for an answer. too_many_folders: the project's linked folders no longer fit in one list. path_not_found: there is no such folder. not_a_folder: the path is not a folder. folder_not_supported: the folder's path is not text. unavailable: they could not be read or saved, or the decision could not be recorded."
     },
     "FolderGrantErrorCode": {
       "type": "string",

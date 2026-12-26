@@ -1,6 +1,6 @@
 //! Source-bound agent conversation tools over the gateway's existing MCP relay.
 use crate::application::{
-    derived_id, error_code, event_error_code, project_events, validate_event_cursor,
+    answer_pages, derived_id, error_code, event_error_code, project_events, validate_event_cursor,
     AgentToolRequest, AgentToolSource, ConversationCaller, ConversationError,
     ConversationEventError, ConversationService, EventProgress, PaneConversation, PlaceRefused,
     ReportRegistration, RequestedAgent, RequestedConversation, SourcePermits, SubmissionMode,
@@ -560,6 +560,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .chain([
             super::plan_tool::definition(),
             super::post_tool::definition(),
+            super::linked_folder_tool::definition(),
             super::project_tools::definition(),
         ])
         .chain(super::change_tools::definitions())
@@ -603,6 +604,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 }
             } else if super::post_tool::is_post_tool(&tool) {
                 match super::post_tool::run(service, source, call, arguments, stop).await {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
+            } else if super::linked_folder_tool::is_linked_folder_tool(&tool) {
+                match super::linked_folder_tool::run(service, source, call, arguments, stop).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
@@ -2269,7 +2275,7 @@ fn cut_text(text: &str, most: usize) -> (String, bool) {
     (text[..end].to_owned(), true)
 }
 pub(super) fn fits(value: &Value) -> bool {
-    serde_json::to_string(value).is_ok_and(|text| text.len() <= MAX_ANSWER_BYTES)
+    answer_pages::fits_in(MAX_ANSWER_BYTES, value)
 }
 
 /// Where a directory answer starts: past an entry name, or at a byte.
@@ -2278,78 +2284,16 @@ enum Page {
     Offset(usize),
 }
 
-/// The largest `n` in `low..=high` for which `fits(n)`, given `fits(low)`
-/// and that a larger `n` never fits once a smaller one does not.
-pub(super) fn most_that_fits(
-    mut low: usize,
-    mut high: usize,
-    fits: impl Fn(usize) -> bool,
-) -> usize {
-    while low < high {
-        let middle = low + (high - low).div_ceil(2);
-        if fits(middle) {
-            low = middle;
-        } else {
-            high = middle - 1;
-        }
-    }
-    low
-}
-
-/// The entries named after `after`, as many as one answer holds once
-/// encoded; `after` names the last when more are left.
 fn listed_page(entries: &[crate::application::DirectoryEntry], after: Option<&str>) -> Value {
-    let start = after.map_or(0, |after| {
-        entries.partition_point(|entry| entry.name.as_str() <= after)
-    });
-    let rest = &entries[start..];
-    let page = |count: usize| {
-        json!({
-            "entries": rest[..count]
-                .iter()
-                .map(|entry| json!({
-                    "name": entry.name,
-                    "kind": if entry.directory { "folder" } else if entry.file { "file" } else { "other" },
-                }))
-                .collect::<Vec<_>>(),
-            "after": (count < rest.len()).then(|| {
-                rest[..count]
-                    .last()
-                    .map_or(after.unwrap_or_default(), |entry| entry.name.as_str())
-            }),
-        })
-    };
-    page(most_that_fits(0, rest.len(), |count| fits(&page(count))))
+    answer_pages::listed_page(MAX_ANSWER_BYTES, entries, after)
 }
 
-/// As much of `text` from byte `offset` as one answer holds once encoded,
-/// cut on a character; `next` is where the rest starts.
 pub(super) fn read_page(text: &str, offset: usize) -> Result<Value, String> {
     read_page_into(text, offset, &json!({}))
 }
 
 pub(super) fn read_page_into(text: &str, offset: usize, base: &Value) -> Result<Value, String> {
-    if !text.is_char_boundary(offset) {
-        return Err("bad_offset".to_owned());
-    }
-    let boundary = |mut end: usize| {
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        end
-    };
-    let page = |end: usize| {
-        let end = boundary(end);
-        let mut page = base.clone();
-        page["content"] = json!(&text[offset..end]);
-        page["offset"] = json!(offset);
-        page["bytes"] = json!(text.len());
-        page["next"] = json!((end < text.len()).then_some(end));
-        page
-    };
-    Ok(page(most_that_fits(offset, text.len(), |end| {
-        fits(&page(end))
-    })))
+    answer_pages::read_page(MAX_ANSWER_BYTES, text, offset, base)
 }
 
 /// `read_window`, as the agent reads it: every window, the most recently
@@ -3265,6 +3209,9 @@ mod tests {
                 "set_change_guide" => {
                     parse::<super::super::change_tools::SetGuide>(arguments).map(|_| ())
                 }
+                "linked_folder" => {
+                    parse::<super::super::linked_folder_tool::UseFolder>(arguments).map(|_| ())
+                }
                 "publish_page" => {
                     parse::<super::super::page_tools::PublishPage>(arguments).map(|_| ())
                 }
@@ -3754,6 +3701,7 @@ mod tests {
                 "close_thread",
                 "update_plan",
                 "post_message",
+                "linked_folder",
                 "list_threads",
                 "read_changes",
                 "set_change_guide",

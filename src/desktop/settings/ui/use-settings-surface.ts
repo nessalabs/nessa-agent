@@ -43,7 +43,7 @@ import {
   type EnvironmentPick,
 } from "../model/environment-reach"
 import { useEnvironments } from "./environment-context"
-import { placeOf } from "../model/belonging"
+import { organizationName, placeOf } from "../model/belonging"
 import { BelongingContext } from "./belonging-context"
 import { LimitsContext } from "./teams-context"
 import { useMockAgentsAvailable } from "./settings-wiring"
@@ -55,6 +55,7 @@ import {
   scopeOfCategory,
   settingsCategories,
   settingsCategoryKind,
+  scopeLabel,
   settingsScopes,
   searchSettings,
   setting,
@@ -101,7 +102,7 @@ export interface SettingsSurfaceModel {
   sidebarAction: string
   sidebarShortcut: string
   scope: SettingsScopeId
-  scopes: readonly (typeof settingsScopes)[number][]
+  scopes: readonly { readonly id: SettingsScopeId; readonly label: string }[]
   chooseScope: (id: SettingsScopeId) => void
   category: SettingsCategoryId
   pageKey: string
@@ -221,20 +222,23 @@ export function useSettingsSurface({
     },
     [belonging, featureSettings, gateOpen],
   )
+  const organization = organizationName(belonging, activeWorkspace)
   const scopes = useMemo(
     () =>
-      settingsScopes.filter((each) => {
-        const feature = scopeFeature(each.id)
-        if (feature !== undefined && !featureOn(featureSettings, feature)) return false
-        return settingsCategories.some(
-          ({ id }) => placeOf(id, belonging) === each.id && shows(id),
-        )
-      }),
-    [belonging, featureSettings, shows],
+      settingsScopes
+        .filter((each) => {
+          const feature = scopeFeature(each.id)
+          if (feature !== undefined && !featureOn(featureSettings, feature)) return false
+          return settingsCategories.some(
+            ({ id }) => placeOf(id, belonging) === each.id && shows(id),
+          )
+        })
+        .map(({ id }) => ({ id, label: scopeLabel(id, organization) })),
+    [belonging, featureSettings, organization, shows],
   )
   const category = shows(chosenCategory)
     ? chosenCategory
-    : chosenCategory === "teams" || chosenCategory === "enterprise"
+    : placeOf(chosenCategory, belonging) === undefined
       ? "people"
       : "appearance"
   const environments = useEnvironments()
@@ -250,7 +254,7 @@ export function useSettingsSurface({
   const reach = environmentReach(category)
   const environment = environmentPick(
     reach,
-    category === "teams" || category === "enterprise"
+    placeOf(category, "alone") === undefined
       ? environments.filter(
           ({ id }) => id !== LOCAL_GATEWAY_ID || id === activeWorkspaceId,
         )

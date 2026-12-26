@@ -32,6 +32,8 @@ import {
   sampleStepAgents,
   sampleTrips,
   sampleWidgetSession,
+  sampleAppProject,
+  sampleAppProjectScene,
   sampleWorkspaceIndex,
   type InMemoryArtifacts,
   type InMemorySource,
@@ -95,7 +97,8 @@ export function sampleWorkspaceFor(search: string): SampleWorkspace {
   const scene = sampleCloudScene(search)
   const docs = sampleDocScene(search)
   const moves = sampleChatPlaces(search)
-  return (timers) => sampleParts(timers, scene, docs, moves)
+  const appProject = sampleAppProjectScene(search)
+  return (timers) => sampleParts(timers, scene, docs, moves, appProject)
 }
 
 function sampleParts(
@@ -103,6 +106,7 @@ function sampleParts(
   scene: ReturnType<typeof sampleCloudScene>,
   docs: ReturnType<typeof sampleDocScene>,
   moves: SampleChatPlaces | undefined,
+  appProject: ReturnType<typeof sampleAppProjectScene>,
 ): SampleParts {
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
@@ -116,7 +120,10 @@ function sampleParts(
   const folders: InMemoryFolders | undefined = scene
     ? sampleFolders({ now, after, weather: () => scene.weather }, artifacts)
     : undefined
-  const plain = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
+  const plain = inMemorySource(
+    { now, after },
+    sampleWorkspaceIndex(now(), trips ?? appProject),
+  )
   const source = moves?.moved(plain) ?? plain
   return {
     source,
@@ -162,7 +169,8 @@ function sampleParts(
     terminals: inMemoryTerminals({ now }),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes", "side-chat"],
-      pinned: ["student-workspace"],
+      pinned: appProject?.pinned === false ? [] : ["student-workspace"],
+      ...(appProject ? { projects: { "student-workspace": sampleAppProject } } : {}),
     }),
     ...(scene
       ? {

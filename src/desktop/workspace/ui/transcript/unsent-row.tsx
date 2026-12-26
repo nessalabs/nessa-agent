@@ -92,7 +92,7 @@ export function UnsentRow({
           type="button"
           className="workspace-unsent-action"
           data-unsent-model-keys=""
-          onClick={() => openSettings("teams")}
+          onClick={() => openSettings("organization")}
         >
           Add a key
         </button>

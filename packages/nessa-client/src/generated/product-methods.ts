@@ -239,6 +239,10 @@ import type {
   EnterpriseSetIdentityParams,
   EnterpriseSetPolicyParams,
   EnterpriseTokenParams,
+  FolderAsksAnswerParams,
+  FolderCallsAnswerParams,
+  FolderCallsTakeParams,
+  FolderCallsTakeResult,
   FolderChangeResult,
   FolderGrantsListParams,
   FolderGrantsListResult,
@@ -348,6 +352,11 @@ import type {
   IssuesUpdateParams,
   IssuesUpdateResult,
   LibraryChangeResult,
+  LinkedFolder,
+  LinkedFolderList,
+  LinkedFoldersAddParams,
+  LinkedFoldersListParams,
+  LinkedFoldersRemoveParams,
   MachinesGetOverviewResult,
   McpAppsCallToolParams,
   McpAppsCallToolResult,
@@ -1882,6 +1891,18 @@ export interface ProductMethods {
     requestId: true
     errors: "audit_unavailable" | "copy_not_now"
   }
+  "folderCalls.take": {
+    params: Omit<FolderCallsTakeParams, "requestId">
+    result: FolderCallsTakeResult
+    requestId: true
+    errors: never
+  }
+  "folderCalls.answer": {
+    params: Omit<FolderCallsAnswerParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: never
+  }
   "sessionPlaces.list": {
     params: Record<string, never>
     result: SessionPlaceList
@@ -2694,6 +2715,35 @@ export interface ProductMethods {
     params: GrantsListParams
     result: GrantsListResult
     errors: "session_deleted" | "session_not_found"
+  }
+  "linkedFolders.add": {
+    params: Omit<LinkedFoldersAddParams, "requestId">
+    result: LinkedFolder
+    requestId: true
+    errors:
+      "too_many_folders" | "not_a_folder" | "path_not_found" | "folder_not_supported"
+  }
+  "linkedFolders.remove": {
+    params: Omit<LinkedFoldersRemoveParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: never
+  }
+  "linkedFolders.list": {
+    params: LinkedFoldersListParams
+    result: LinkedFolderList
+    errors: never
+  }
+  "folderAsks.answer": {
+    params: Omit<FolderAsksAnswerParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "too_many_folders"
+      | "folder_ask_gone"
+      | "not_a_folder"
+      | "path_not_found"
+      | "folder_not_supported"
   }
   "folderGrants.set": {
     params: Omit<FolderGrantsSetParams, "requestId">

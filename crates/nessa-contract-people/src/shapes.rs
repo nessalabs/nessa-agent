@@ -711,6 +711,7 @@ pub struct GroupView {
 pub struct GroupMemberView {
     pub membership_id: String,
     pub principal_id: String,
+    pub role: MembershipRole,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<PersonName>,
 }
@@ -2150,6 +2151,74 @@ impl DeviceGrantErrorCode {
     }
 }
 impl nessa_product_values::ErrorCode for DeviceGrantErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinkedFolder {
+    pub path: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinkedFolderList {
+    pub items: Vec<LinkedFolder>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinkedFoldersListParams {
+    pub project_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinkedFoldersAddParams {
+    pub request_id: String,
+    pub project_id: String,
+    pub path: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinkedFoldersRemoveParams {
+    pub request_id: String,
+    pub project_id: String,
+    pub path: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderAsksAnswerParams {
+    pub request_id: String,
+    pub ask_id: String,
+    pub allow: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum LinkedFolderErrorCode {
+    #[serde(rename = "folder_ask_gone")]
+    FolderAskGone,
+    #[serde(rename = "too_many_folders")]
+    TooManyFolders,
+    #[serde(rename = "not_a_folder")]
+    NotAFolder,
+    #[serde(rename = "path_not_found")]
+    PathNotFound,
+    #[serde(rename = "folder_not_supported")]
+    FolderNotSupported,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+}
+impl LinkedFolderErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::FolderAskGone => "folder_ask_gone",
+            Self::TooManyFolders => "too_many_folders",
+            Self::NotAFolder => "not_a_folder",
+            Self::PathNotFound => "path_not_found",
+            Self::FolderNotSupported => "folder_not_supported",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for LinkedFolderErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }

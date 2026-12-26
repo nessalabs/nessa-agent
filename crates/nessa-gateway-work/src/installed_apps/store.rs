@@ -292,6 +292,7 @@ fn listed(app: &InstalledApp) -> Installed {
         source: app.source().map(|source| source.as_str().to_owned()),
         views: app.views().to_vec(),
         commands: app.commands().to_vec(),
+        keeps_sessions: app.keeps_sessions(),
         mounted_sidebar: app.mounted_sidebar(),
     }
 }

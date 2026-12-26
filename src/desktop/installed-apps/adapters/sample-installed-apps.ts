@@ -125,11 +125,13 @@ export function sampleInstalledApps({
   pinned = before,
   unfinished = [],
   outdated = [],
+  projects = {},
 }: {
   readonly installed?: readonly string[]
   readonly pinned?: readonly string[]
   readonly unfinished?: readonly string[]
   readonly outdated?: readonly string[]
+  readonly projects?: Readonly<Record<string, string>>
 } = {}): InstalledAppsGateway {
   const installed = new Set(before)
   const mounted = new Set(pinned)
@@ -163,6 +165,7 @@ export function sampleInstalledApps({
   }
   const listed = async (appId: string): Promise<InstalledPlugin> => {
     const { review } = await packageOf(appId)
+    const project = Object.hasOwn(projects, appId) ? projects[appId] : undefined
     return {
       pluginId: appId,
       packageVersion: old.has(appId) ? "0.0.9" : review.packageVersion,
@@ -172,6 +175,12 @@ export function sampleInstalledApps({
       ...(outdated.includes(appId)
         ? { setup: { step: "live" as const, trust: "nessa" as const } }
         : {}),
+      ...(project === undefined
+        ? {}
+        : {
+            keepsSessions: true as const,
+            setup: { step: "live" as const, trust: "nessa" as const, projectId: project },
+          }),
       ...(mounted.has(appId) ? { mountedSidebar: true as const } : {}),
       ...(unfinished.includes(appId)
         ? { setup: { step: "row" as const, trust: "nessa" as const } }

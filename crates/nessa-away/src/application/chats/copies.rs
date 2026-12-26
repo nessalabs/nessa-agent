@@ -16,6 +16,13 @@ pub struct AddCopy {
     pub card: ChatCard,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Admitted {
+    Yes,
+    No,
+    NoCopy,
+}
+
 pub struct ChatCopies {
     here: Arc<dyn ChatsHere>,
     histories: Arc<dyn Histories>,
@@ -69,6 +76,13 @@ impl ChatCopies {
         Ok(wire::told(copy, self.agents().await))
     }
 
+    pub async fn is_at_work(&self, chat: &str) -> bool {
+        self.here.is_at_work(chat).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, chat, "whether a chat is at work can't be read");
+            false
+        })
+    }
+
     pub async fn none(&self) -> shapes::SessionCopy {
         wire::told(None, self.agents().await)
     }
@@ -116,12 +130,13 @@ impl ChatCopies {
         self.ledger.keep(record, event)
     }
 
-    pub async fn may_change(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
-        match self.record(chat)? {
-            Some((_, Some(_))) => self.here.may_move(chat, who).await,
-            Some((record, None)) => self.here.may_move_from(chat, &record.who, who).await,
-            None => Ok(true),
-        }
+    pub async fn admits(&self, chat: &str, who: &Asker<'_>) -> Result<Admitted, AwayError> {
+        let may = match self.record(chat)? {
+            Some((_, Some(_))) => self.here.may_move(chat, who).await?,
+            Some((record, None)) => self.here.may_move_from(chat, &record.who, who).await?,
+            None => return Ok(Admitted::NoCopy),
+        };
+        Ok(if may { Admitted::Yes } else { Admitted::No })
     }
 
     pub async fn add(&self, ask: &AddCopy, who: &str) -> Result<(), AwayError> {

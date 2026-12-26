@@ -156,6 +156,9 @@ function makeUsageGateway(): UsageGateway {
   }
 }
 
+const organizationScope = () =>
+  document.querySelector<HTMLButtonElement>('.settings-scope[data-scope="teams"]')
+
 describe("Settings This device vs Workspace split", () => {
   it("[WORKSP-004|test|settings-device-vs-workspace-split] reloads Workspace settings on switch while preserving Device settings", async () => {
     const controller = createActiveWorkspaceController({
@@ -193,10 +196,8 @@ describe("Settings This device vs Workspace split", () => {
 
     await act(async () => controller.switchWorkspace("org:acme"))
     await flush()
-    const teamsScope = [
-      ...document.querySelectorAll<HTMLButtonElement>(".settings-scope"),
-    ].find((each) => each.textContent?.trim() === "Teams")
-    expect(teamsScope).toBeDefined()
+    const teamsScope = organizationScope()
+    expect(teamsScope?.textContent).toBe("Acme")
     await act(async () => teamsScope?.click())
     await flush()
 
@@ -253,7 +254,7 @@ describe("Settings This device vs Workspace split", () => {
     activeWorkspaceId: string,
     membership: Membership,
     status: () => Promise<{ ofOne: boolean }>,
-    openedOn?: "teams" | "enterprise",
+    openedOn?: "teams" | "organization" | "enterprise",
   ) => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway, acmeGateway]),
@@ -327,29 +328,25 @@ describe("Settings This device vs Workspace split", () => {
   })
 
   it.each([
-    { ofOne: true, pages: ["People", "Teams", "Usage & limits"] },
-    { ofOne: false, pages: ["People", "Teams", "Enterprise", "Usage & limits"] },
+    { ofOne: true, pages: ["People", "Teams", "Organization", "Usage & limits"] },
+    {
+      ofOne: false,
+      pages: ["People", "Teams", "Organization", "Enterprise", "Usage & limits"],
+    },
   ])(
     "[WORKSP-005|test|enterprise-only-in-an-enterprise] lists $pages in an organization whose enterprise is of one: $ofOne",
     async ({ ofOne, pages }) => {
       await showSettings("org:acme", "gateway", async () => ({ ofOne }))
-      expect(scopeNames()).toEqual(["General", "Agents", "Teams"])
+      expect(scopeNames()).toEqual(["General", "Agents", "Acme"])
       expect(pageNames()).not.toContain("People")
-      const teams = [
-        ...document.querySelectorAll<HTMLButtonElement>(".settings-scope"),
-      ].find((each) => each.textContent?.trim() === "Teams")
-      await act(async () => teams?.click())
-      await flush()
+      await openTeamsScope()
       expect(pageNames()).toEqual(pages)
       expect(await search("enterprise")).toEqual(ofOne ? [] : ["Enterprise"])
     },
   )
 
   const openTeamsScope = async () => {
-    const teams = [
-      ...document.querySelectorAll<HTMLButtonElement>(".settings-scope"),
-    ].find((each) => each.textContent?.trim() === "Teams")
-    await act(async () => teams?.click())
+    await act(async () => organizationScope()?.click())
     await flush()
   }
 
@@ -367,14 +364,15 @@ describe("Settings This device vs Workspace split", () => {
     expect(pageNames()).toContain("Enterprise")
     ofOne = true
     await openPage("Enterprise")
-    expect(pageNames()).toEqual(["People", "Teams", "Usage & limits"])
+    expect(pageNames()).toEqual(["People", "Teams", "Organization", "Usage & limits"])
     expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
   })
 
   it("[WORKSP-005|test|member-is-not-alone] keeps the organization's pages for a member the gateway does not tell who keeps the people", async () => {
     await showSettings(LOCAL_GATEWAY_ID, "withheld", async () => ({ ofOne: true }))
+    expect(scopeNames()).toEqual(["General", "Agents", "Organization"])
     await openTeamsScope()
-    expect(pageNames()).toEqual(["People", "Teams", "Usage & limits"])
+    expect(pageNames()).toEqual(["People", "Teams", "Organization", "Usage & limits"])
     expect(document.querySelector("[data-people-alone]")).toBeNull()
   })
 
@@ -387,7 +385,7 @@ describe("Settings This device vs Workspace split", () => {
     expect(pageNames().includes("Enterprise")).toBe(listed)
   })
 
-  it.each(["teams", "enterprise"] as const)(
+  it.each(["teams", "organization", "enterprise"] as const)(
     "opens People for someone alone when asked for %s",
     async (openedOn) => {
       await showSettings(
@@ -445,7 +443,7 @@ describe("Settings This device vs Workspace split", () => {
     )
     await flush()
 
-    expect(document.body.textContent).toContain("Acme")
+    expect(document.body.textContent).not.toContain("Acme")
     expect(document.body.textContent).toContain("Engineering")
     const newTeamBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
       (btn) => btn.textContent?.trim() === "New team…",

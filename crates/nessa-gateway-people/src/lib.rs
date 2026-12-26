@@ -24,7 +24,7 @@ pub use credentials::{
     BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, StillKept, TunnelSecrets, Withdrawn,
 };
 pub use enterprise::EnterpriseArea;
-pub use folders::{FolderAsk, FolderGrants, FoldersArea};
+pub use folders::{FolderAsk, FolderGrants, FoldersArea, LinkedFolders};
 pub use groups::{GroupsArea, WhoReaches};
 pub use guest_session::{GuestSessionArea, GuestSessions};
 pub use linking::{

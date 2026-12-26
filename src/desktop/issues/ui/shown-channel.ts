@@ -6,9 +6,10 @@ type MaybeIssues = { issues?: IssuesState }
 
 export function useShownChannel(): string | null {
   return useWorkspaceSelector((state) => {
-    const shown = (state as unknown as MaybeIssues).issues?.places.shown
-    return shown?.kind === "project"
-      ? channelOfPlace(state.workspace, shown.project)
+    const { issues } = state as unknown as MaybeIssues
+    const shown = issues?.places.shown
+    return issues !== undefined && shown?.kind === "project"
+      ? channelOfPlace({ workspace: state.workspace, issues }, shown.project)
       : null
   })
 }

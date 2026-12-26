@@ -779,6 +779,18 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "folderCalls.take": {
+      "params": "FolderCallsTakeParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "FolderCallsTakeResult"
+    },
+    "folderCalls.answer": {
+      "params": "FolderCallsAnswerParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "sessionPlaces.list": {
       "params": null,
       "grant": "machines.manage",
@@ -1359,6 +1371,30 @@
       "grant": "sharing.manage",
       "lane": "requests",
       "result": "GrantsListResult"
+    },
+    "linkedFolders.add": {
+      "params": "LinkedFoldersAddParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "LinkedFolder"
+    },
+    "linkedFolders.remove": {
+      "params": "LinkedFoldersRemoveParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "linkedFolders.list": {
+      "params": "LinkedFoldersListParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "LinkedFolderList"
+    },
+    "folderAsks.answer": {
+      "params": "FolderAsksAnswerParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
     },
     "folderGrants.set": {
       "params": "FolderGrantsSetParams",

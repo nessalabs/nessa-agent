@@ -8,6 +8,7 @@ const at = (work: SessionPlace["work"]): SessionPlace => ({
   boxId: work === "here" ? null : "box-1",
   trouble: null,
   told: null,
+  folderAsk: null,
 })
 
 function setUp(

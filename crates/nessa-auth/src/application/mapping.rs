@@ -22,6 +22,14 @@ impl TryFrom<OrganizationInputDto> for Organization {
         Ok(Self::new(OrganizationId::new(dto.id)?))
     }
 }
+impl From<MembershipRoleDto> for MembershipRole {
+    fn from(dto: MembershipRoleDto) -> Self {
+        match dto {
+            MembershipRoleDto::Admin => Self::Admin,
+            MembershipRoleDto::Member => Self::Member,
+        }
+    }
+}
 impl TryFrom<MembershipInputDto> for Membership {
     type Error = DomainError;
     fn try_from(dto: MembershipInputDto) -> Result<Self, Self::Error> {
@@ -29,10 +37,7 @@ impl TryFrom<MembershipInputDto> for Membership {
             MembershipId::new(dto.id)?,
             PrincipalId::new(dto.principal_id)?,
             OrganizationId::new(dto.organization_id)?,
-            match dto.role {
-                MembershipRoleDto::Admin => MembershipRole::Admin,
-                MembershipRoleDto::Member => MembershipRole::Member,
-            },
+            dto.role.into(),
             match dto.state {
                 MembershipStateDto::Active => MembershipStatus::Active,
                 MembershipStateDto::Disabled => MembershipStatus::Disabled,

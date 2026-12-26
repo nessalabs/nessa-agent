@@ -97,7 +97,7 @@ const typeKey = async (value: string) => {
   })
 }
 
-it("[MACC-006|test|no-key-says-where-to-add-one] a member the gateway refuses is told only an admin manages teams", async () => {
+it("[MACC-006|test|no-key-says-where-to-add-one] a member the gateway refuses is told only an admin sees them", async () => {
   const forbidden = async (): Promise<never> => {
     throw new NessaRpcError("not_allowed", "admins only")
   }
@@ -114,7 +114,7 @@ it("[MACC-006|test|no-key-says-where-to-add-one] a member the gateway refuses is
     ),
   )
   await settle()
-  expect(host.textContent).toContain("Only an admin of this organization manages teams.")
+  expect(host.textContent).toContain("Only an admin of this organization can see this.")
   expect(host.querySelector("[data-model-keys]")).toBeNull()
 })
 

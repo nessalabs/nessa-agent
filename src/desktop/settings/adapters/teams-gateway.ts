@@ -92,11 +92,12 @@ export function teamsGateway({
           .catch(() => undefined),
       ])
       const you = reaching?.items.find((person) => person.you)?.principalId
-      return members.map(({ principalId, membershipId, displayName }) => ({
+      return members.map(({ principalId, membershipId, displayName, role }) => ({
         principalId,
         membershipId,
         name: personName({ displayName }),
         ...(displayName ? { displayName } : {}),
+        admin: role === "admin",
         ...(principalId === you ? { you: true } : {}),
         revision,
       }))

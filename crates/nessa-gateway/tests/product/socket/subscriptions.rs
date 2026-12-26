@@ -4116,6 +4116,7 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
     let devices = fixture.state.reads.passive_read.as_ref();
     let folders = nessa_gateway_people::FoldersArea {
         grants: Some(fixture.service.clone()),
+        links: Some(fixture.service.clone()),
         devices: devices.map(|(devices, _, _)| devices.clone()),
     };
     fixture.state = fixture.state.with_areas(folders.routes());

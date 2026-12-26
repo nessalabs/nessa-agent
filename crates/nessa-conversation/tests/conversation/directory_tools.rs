@@ -1,5 +1,7 @@
 use super::*;
-use crate::application::{DirectoryAnswerer, DirectoryApproval, DirectoryChange};
+use crate::application::{
+    DirectoryAnswerer, DirectoryApproval, DirectoryChange, DirectoryGrantStore,
+};
 use crate::domain::{
     DirectoryCapabilities, DirectoryCapability, DirectoryGrant, DirectoryResource,
     DirectorySubjectKind,
@@ -24,18 +26,31 @@ struct Shared {
     _dir: tempfile::TempDir,
 }
 
-fn shared(capabilities: &[DirectoryCapability]) -> Shared {
-    let dir = tempfile::tempdir().unwrap();
-    let base = std::fs::canonicalize(dir.path()).unwrap();
+pub(in crate::application::service::tools) const FILES: LocalDirectoryFiles = LocalDirectoryFiles;
+
+pub(in crate::application::service::tools) fn grants_in(
+    base: &std::path::Path,
+) -> impl DirectoryGrantStore {
     let store = base.join("store");
     std::fs::create_dir(&store).unwrap();
     std::fs::set_permissions(&store, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let grants = SqliteDirectoryGrants::open(
+    SqliteDirectoryGrants::open(
         &store.join("directory-grants.sqlite3"),
         Arc::new(Ticks(1.into())),
     )
-    .unwrap();
-    let access = DirectoryAccess::new(Arc::new(grants), Arc::new(CedarDirectoryPolicyEvaluator));
+    .unwrap()
+}
+
+pub(in crate::application::service::tools) fn access_over(
+    grants: Arc<dyn DirectoryGrantStore>,
+) -> DirectoryAccess {
+    DirectoryAccess::new(grants, Arc::new(CedarDirectoryPolicyEvaluator))
+}
+
+fn shared(capabilities: &[DirectoryCapability]) -> Shared {
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let access = access_over(Arc::new(grants_in(&base)));
     let root = base.join("shared");
     std::fs::create_dir(&root).unwrap();
     std::fs::write(root.join("a.txt"), b"inside").unwrap();

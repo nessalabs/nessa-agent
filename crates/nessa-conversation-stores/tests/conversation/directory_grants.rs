@@ -421,3 +421,49 @@ fn a_revoke_waits_for_a_decision_s_effect() {
     revoking.join().unwrap();
     assert!(done.load(Ordering::SeqCst));
 }
+
+#[test]
+fn a_file_from_before_projects_keeps_its_grants() {
+    let root = private();
+    let path = root.path().join("directory-grants.sqlite3");
+    drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
+    let before = Connection::open(&path).unwrap();
+    before
+        .execute_batch(include_str!("directory_grants_1.sql"))
+        .unwrap();
+    before
+        .execute_batch(
+            "INSERT INTO directory_resources VALUES (1, 'local', '/work');
+             INSERT INTO directory_grant_changes VALUES
+                 (1, 'receiver', 'phone', 'none', 'read', 'owner', 'desktop', 'r1', 1),
+                 (2, 'receiver', 'old', 'read', 'none', 'owner', 'desktop', 'r2', 2);
+             INSERT INTO directory_grants VALUES
+                 ('receiver', 'phone', 1, 1, '[]', 1),
+                 ('receiver', 'old', NULL, NULL, NULL, 2);",
+        )
+        .unwrap();
+    drop(before);
+    let store = store(root.path());
+    assert!(matches!(
+        store.constraint(&receiver("phone")).unwrap(),
+        Some(DirectoryConstraint::Live { resource, revision: 1, .. })
+            if resource.canonical_path() == "/work"
+    ));
+    assert_eq!(
+        store.constraint(&receiver("old")).unwrap(),
+        Some(DirectoryConstraint::Revoked { revision: 2 })
+    );
+    let project = DirectorySubject::new(DirectorySubjectKind::Project, "p:1".into()).unwrap();
+    store
+        .share(
+            &project,
+            &folder("/work"),
+            &grant(&[DirectoryCapability::Write], Vec::new()),
+            &change("link"),
+        )
+        .unwrap();
+    assert!(matches!(
+        store.constraint(&project).unwrap(),
+        Some(DirectoryConstraint::Live { revision: 3, .. })
+    ));
+}

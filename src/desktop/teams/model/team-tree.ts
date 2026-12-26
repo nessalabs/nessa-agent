@@ -93,15 +93,12 @@ export function visibleRows(
     if (unfolded)
       for (const child of childrenOf(tree, team.groupId)) walk(child, depth + 1)
   }
-  walk(tree.root, 0)
+  for (const team of childrenOf(tree, tree.root.groupId)) walk(team, 0)
   return rows
 }
 
 export function initiallyOpen(tree: TeamTree): ReadonlySet<string> {
-  return new Set([
-    tree.root.groupId,
-    ...childrenOf(tree, tree.root.groupId).map((team) => team.groupId),
-  ])
+  return new Set(childrenOf(tree, tree.root.groupId).map((team) => team.groupId))
 }
 
 export interface FoundTeam {
@@ -112,14 +109,13 @@ export interface FoundTeam {
 export function findTeams(tree: TeamTree, query: string): readonly FoundTeam[] {
   const wanted = query.trim().toLocaleLowerCase()
   if (wanted === "") return []
-  return subtreeOf(tree, tree.root.groupId)
-    .map((id) => tree.byId.get(id))
-    .filter((team): team is Team => team !== undefined)
+  return everyTeam(tree)
+    .map(({ team }) => team)
     .filter((team) => team.name.toLocaleLowerCase().includes(wanted))
     .map((team) => ({
       team,
       above: pathOf(tree, team.groupId)
-        .slice(0, -1)
+        .slice(1, -1)
         .map((each) => each.name),
     }))
 }

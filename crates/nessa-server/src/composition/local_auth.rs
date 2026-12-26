@@ -871,6 +871,8 @@ pub(super) async fn product_state(
                         "moved_chats",
                         Box::pin(moves.keep_looking(moving.copies.clone())),
                     );
+                    let folders = moving.folders.clone();
+                    scheduler.spawn("linked_folders", Box::pin(folders.keep_serving()));
                     moving_chats = Some(moving);
                 }
                 built

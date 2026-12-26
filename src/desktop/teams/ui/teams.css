@@ -37,8 +37,24 @@
   width: 220px;
 }
 
+.teams-list-head > :only-child {
+  margin-inline-start: auto;
+}
+
 .teams-section {
   margin-top: 22px;
+}
+
+.settings-teams > .teams-section:first-child {
+  margin-top: 0;
+}
+
+.teams-card[data-unnested] .teams-disclosure {
+  display: none;
+}
+
+.teams-card[data-unnested] .teams-row-main {
+  padding-inline-start: var(--teams-row-inset);
 }
 
 .teams-section-head h3 {

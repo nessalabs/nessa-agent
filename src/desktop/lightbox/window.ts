@@ -4,7 +4,6 @@ import {
   setting,
   settingsCategories,
   settingsCategory,
-  settingsScope,
   settingsTab,
 } from "../settings/model/settings-catalogue"
 import { workspaceShortcuts } from "../workspace/ui/layouts/shortcuts"
@@ -57,8 +56,7 @@ export async function openSettings(
   if (!has("#settings-panel")) await key("Mod+,")
   const match = settingsCategories.find((each) => each.label === category)
   if (match && match.scope !== "general") {
-    const scope = settingsScope(match.scope)
-    await click({ text: exactly(scope.label), among: ".settings-scope" })
+    await click(`.settings-scope[data-scope="${match.scope}"]`)
   }
   await click({
     text: exactly(category),

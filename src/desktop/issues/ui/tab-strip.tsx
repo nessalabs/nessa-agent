@@ -21,7 +21,7 @@ import { pageKeys } from "./tab-keys"
 import { noCard, shownTab, stepCard, tabCard } from "../model/tab-card"
 import type { TabPages } from "../model/tab-pages"
 import { AddButton } from "./general-tabs"
-import { selectMayOpen } from "../adapters/store/places-slice"
+import { selectKeepsChats, selectMayOpen } from "../adapters/store/places-slice"
 import { hasHome } from "../model/space"
 import { useHomeTab } from "./home-tab"
 import { useIssuesSelector } from "./issues-selector"
@@ -62,6 +62,7 @@ export function TabStrip({
   const dispatch = useWorkspaceDispatch()
   const home = useHomeTab(project)
   const mayAdd = useIssuesSelector((root) => selectMayOpen(root, project, "new"))
+  const keepsChats = useIssuesSelector((root) => selectKeepsChats(root, project))
   const choose = (tab: string) => dispatch(selectTab(project, tab))
   const list = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
@@ -149,7 +150,7 @@ export function TabStrip({
         </>
       }
     >
-      {tabs.length > 0 && hasHome(project) ? (
+      {(tabs.length > 0 || keepsChats) && hasHome(project) ? (
         <TabButton
           project={project}
           holdsPanes

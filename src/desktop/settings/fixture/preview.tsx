@@ -928,7 +928,10 @@ if (showPeoplePreview || view === "terminal-overflow") {
 }
 
 const workspacesFixture =
-  pluginsPreview && params.get("workspaces") === "two" ? environmentsFixture() : undefined
+  view === "people" || (pluginsPreview && params.get("workspaces") === "two")
+    ? environmentsFixture()
+    : undefined
+if (view === "people") workspacesFixture?.workspace.switchWorkspace("org:acme")
 const environments = view?.startsWith("environments")
   ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
   : undefined

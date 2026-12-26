@@ -4418,6 +4418,7 @@ dependencies = [
  "nessa-gateway-frame",
  "nessa-local-storage",
  "nessa-product-values",
+ "nessa-protocol",
  "nessa-session-store",
  "nessa-telemetry",
  "nessa-timer",

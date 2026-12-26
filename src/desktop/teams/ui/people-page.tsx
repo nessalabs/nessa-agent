@@ -5,19 +5,16 @@ import {
   SegmentedControl,
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
-import { DesktopIcon } from "../../ui/icons"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  MenuItem,
-} from "../../ui/menu"
 import type { TeamPerson } from "../model/owner"
+import type { TeamChange } from "../model/team-page"
 import type { Shown } from "../model/team-reads"
 import { peoplePageSize, shownOf } from "../model/team-tree"
 import { InvitesList, type InvitesController } from "./invites-section"
+import { PersonActions, PersonNameField } from "./person-actions"
 import { ReadFailure } from "./read-failure"
+import { refusalText } from "./refusal-text"
 import { PersonMark } from "./team-marks"
+import { useTeamChanges, withNameSent } from "./use-team-changes"
 import "./teams.css"
 
 type PeopleFilter = "all" | "invited"
@@ -29,67 +26,28 @@ function countLabel(count: number, partial = false): string {
   return partial ? `${formatted}+` : formatted
 }
 
-function PersonRowActions({
-  person,
-  onLimit,
-}: {
-  person: TeamPerson
-  onLimit: (anchor: HTMLElement) => void
-}) {
-  const limiting = useRef(false)
-  const trigger = useRef<HTMLButtonElement>(null)
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          ref={trigger}
-          variant="plain"
-          size="icon-sm"
-          className="teams-person-actions"
-          aria-label={`Actions for ${person.name}`}
-        >
-          <DesktopIcon name="moreHorizontal" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(event) => {
-          if (!limiting.current) return
-          limiting.current = false
-          event.preventDefault()
-        }}
-      >
-        <MenuItem
-          data-close-immediately
-          onSelect={() => {
-            limiting.current = true
-            if (trigger.current) onLimit(trigger.current)
-          }}
-        >
-          Set cost limit…
-        </MenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 export function PeoplePage({
   people,
   invites,
+  onChange,
   onPersonLimit,
 }: {
   people: Shown<readonly TeamPerson[]>
   invites: InvitesController
+  onChange: (change: TeamChange) => Promise<void>
   onPersonLimit?: (person: TeamPerson, anchor: HTMLElement) => void
 }) {
   const [filter, setFilter] = useState<PeopleFilter>("all")
   const [query, setQuery] = useState("")
   const [limit, setLimit] = useState(peoplePageSize)
+  const { state, dispatch, returnTo } = useTeamChanges({ onChange })
+  const nameRef = useRef<HTMLInputElement>(null)
 
   const managed = invites.status === "managed"
   const activeFilter: PeopleFilter = !managed ? "all" : filter
 
-  const allPeople = people.kind === "read" ? people.value : emptyPeople
+  const listed = people.kind === "read" ? people.value : emptyPeople
+  const allPeople = useMemo(() => withNameSent(listed, state), [listed, state])
   const needle = query.trim().toLowerCase()
 
   const filteredPeople = useMemo(() => {
@@ -172,6 +130,12 @@ export function PeoplePage({
         </div>
       ) : null}
 
+      {state.kind === "idle" && state.refusal ? (
+        <p className="teams-refusal" role="status">
+          {refusalText(state.refusal)}
+        </p>
+      ) : null}
+
       {activeFilter === "invited" ? (
         <div className="teams-section teams-people-list" data-team-invites="">
           {invites.refusal ? (
@@ -184,6 +148,12 @@ export function PeoplePage({
       ) : (
         <div className="teams-section teams-people-list">
           <div className="teams-card">
+            {people.kind === "read" && people.stale ? (
+              <ReadFailure
+                text="People couldn’t be read again."
+                retry={people.stale.retry}
+              />
+            ) : null}
             {people.kind === "failed" ? (
               <ReadFailure text="People couldn’t be read." retry={people.retry} />
             ) : people.kind === "reading" ? (
@@ -210,19 +180,49 @@ export function PeoplePage({
                   <div key={person.principalId} className="teams-item">
                     <PersonMark id={person.principalId} name={person.name} />
                     <span className="teams-row-text">
-                      <span className="teams-row-name">
-                        {person.name}
-                        {person.you ? <span className="teams-quiet"> (you)</span> : null}
-                      </span>
+                      {state.kind === "naming" &&
+                      state.principalId === person.principalId ? (
+                        <PersonNameField
+                          fieldRef={nameRef}
+                          draft={state.draft}
+                          onEdit={(draft) => dispatch({ type: "edit", draft })}
+                          onCommit={() => dispatch({ type: "commit" })}
+                          onCancel={() => dispatch({ type: "cancel" })}
+                        />
+                      ) : (
+                        <span className="teams-row-name">
+                          {person.name}
+                          {person.you ? (
+                            <span className="teams-quiet"> (you)</span>
+                          ) : null}
+                        </span>
+                      )}
                     </span>
                     <span className="teams-row-side">
                       {person.admin ? <span>Admin</span> : null}
-                      {onPersonLimit ? (
-                        <PersonRowActions
-                          person={person}
-                          onLimit={(anchor) => onPersonLimit(person, anchor)}
-                        />
-                      ) : null}
+                      <PersonActions
+                        person={person}
+                        disabled={state.kind !== "idle"}
+                        onRename={(revision, trigger) => {
+                          returnTo.current = trigger
+                          dispatch({
+                            type: "namePerson",
+                            principalId: person.principalId,
+                            revision,
+                            name: person.displayName,
+                          })
+                        }}
+                        {...(onPersonLimit
+                          ? {
+                              onLimit: (anchor: HTMLElement) =>
+                                onPersonLimit(person, anchor),
+                            }
+                          : {})}
+                        onClosed={() => {
+                          nameRef.current?.focus()
+                          nameRef.current?.select()
+                        }}
+                      />
                     </span>
                   </div>
                 ))}

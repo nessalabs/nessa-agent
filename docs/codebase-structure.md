@@ -3685,6 +3685,15 @@ what it tells that one was deleted, which `ChatMoves::forget` then finishes. The
 unpacks a history (`history_copy.rs`, `history_file.rs`). Its rules are
 [moving one chat to the cloud and back](../design/features/agents/chat-move.md).
 
+A chat on a box uses a folder on this computer through `application/folders/`:
+`calls.rs` on the box holds what its chats want, `runs.rs` here fetches it and answers,
+and `presentation/folder_calls.rs` is the call between them, `folderCalls.*`. What may
+be done is decided and done in `nessa-conversation`
+(`application/service/tools/linked_folders.rs`), over the same folder access that a
+paired peer's folder has. The agent's tool is `mcp_servers/linked_folder_tool.rs`, and a
+person links folders through `nessa-gateway-people`'s `folders/links.rs`. Its rules are
+[linked folders](../design/features/agents/linked-folders.md).
+
 In the window, `src/desktop/workspace/model/chat-place.ts` joins a chat and its copy into one
 row, `adapters/gateway/chat-places.ts` reads where chats are, `adapters/store/chat-move-commands.ts`
 moves one with the steps in `cloud-steps.ts`, which a project's switch uses too, and

@@ -95,6 +95,7 @@ import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as chatMove } from "./probes/chat-move.mjs"
+import { probes as linkedFolder } from "./probes/linked-folder.mjs"
 import { probes as awayThread } from "./probes/away-thread.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as browserPageCover } from "./probes/browser-page-cover.mjs"
@@ -309,6 +310,7 @@ const probes = [
   ...cloudBoxMachine,
   ...awayPlace,
   ...chatMove,
+  ...linkedFolder,
   ...awayThread,
   ...threadKey,
   ...browserTabPreview,

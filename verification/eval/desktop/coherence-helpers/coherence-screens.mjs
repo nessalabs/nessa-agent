@@ -401,6 +401,64 @@ async function appHome(page) {
   await page.waitForTimeout(400)
 }
 
+const appChatsSources = [
+  ...appHomeSources,
+  "src/desktop/issues/ui/new-tab.",
+  "src/desktop/issues/ui/own-chats.",
+  "src/desktop/issues/ui/project-chats.",
+  "src/desktop/issues/ui/projects-page.",
+  "src/desktop/issues/ui/tab-strip.",
+  "src/desktop/issues/ui/tab-faces.",
+  "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+]
+
+const appChats = (name, chats, open) => ({
+  name: `app-with-chats-${name}`,
+  page: `/desktop.html?appChats=${chats}`,
+  ready: css.workspace,
+  size: { width: 1280, height: 860 },
+  open,
+  sources: appChatsSources,
+})
+
+async function appNewTab(page) {
+  await appHome(page)
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await page.locator(".project-new-tab-tile").first().waitFor()
+}
+
+async function appChatsTab(page) {
+  await appNewTab(page)
+  await page.locator(".project-new-tab-tile", { hasText: "Chats" }).click()
+  await page.getByRole("heading", { name: "Chats", exact: true }).waitFor()
+}
+
+const appChatsScreens = [
+  appChats("page", "few", appHome),
+  appChats("new-tab", "few", appNewTab),
+  appChats("new-tab-many", "many", appNewTab),
+  appChats("list", "few", appChatsTab),
+  appChats("list-empty", "none", appChatsTab),
+  appChats("projects", "few", async (page) => {
+    await appHome(page)
+    await page
+      .locator(".issues-side")
+      .getByText("Projects", { exact: true })
+      .first()
+      .click()
+    await page.locator(".projects-page").waitFor()
+  }),
+  appChats("unpinned", "few&appPinned=no", async (page) => {
+    await issuesLayout(page)
+    await page
+      .locator(".issues-side")
+      .getByText("Projects", { exact: true })
+      .first()
+      .click()
+    await page.locator(".projects-page").getByText("Student workspace").waitFor()
+  }),
+]
+
 async function reloadedInTheme(page, ready = css.workspace) {
   const dark = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
@@ -833,6 +891,7 @@ export const screens = [
     ],
   },
   ...chatPlaceScreens,
+  ...appChatsScreens,
   {
     name: "chat-image-tile",
     page: "/desktop.html",
@@ -3001,6 +3060,53 @@ export const screens = [
     ],
   },
   {
+    name: "settings-people-rename",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .getByRole("button", { name: /^Actions for / })
+        .nth(1)
+        .click()
+      await page.getByRole("menuitem", { name: "Rename" }).click()
+      await page.getByRole("textbox", { name: "Person's name" }).waitFor()
+    },
+    sources: [
+      "src/desktop/teams/ui/people-page.tsx",
+      "src/desktop/teams/ui/person-actions.tsx",
+    ],
+  },
+  {
+    name: "settings-teams",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.locator(".teams-list").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/teams-tab.tsx",
+      "src/desktop/teams/ui/teams-list.tsx",
+    ],
+  },
+  {
+    name: "settings-organization",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Organization" }).click()
+      await page.locator("[data-model-keys] [data-model-key]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/organization-tab.tsx",
+      "src/desktop/settings/ui/use-team-accounts.tsx",
+      "src/desktop/teams/ui/owns-section.tsx",
+    ],
+  },
+  {
     name: "settings-teams-add-people",
     page: "/settings-preview.html?view=people",
     ready: "[data-people-page]",
@@ -4821,14 +4927,18 @@ export const screens = [
     },
   },
   {
-    ...teams("invites", ["team-page.tsx", "invites-section.tsx"]),
-    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+    ...teams("invites", ["people-page.tsx", "invites-section.tsx"]),
+    page: `${teamsPreview.page}?view=people&invites=waiting`,
+    open: async (page) => {
+      await page.getByText("Invited", { exact: false }).first().click()
+      await page.locator("[data-invite-row]").first().waitFor()
+    },
   },
   {
     ...teams("invite-dialog", ["invites-section.tsx"]),
-    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+    page: `${teamsPreview.page}?view=people&invites=waiting`,
     open: async (page) => {
-      await page.getByRole("button", { name: "Invite someone" }).click()
+      await page.getByRole("button", { name: "Invite…" }).click()
       await page.getByRole("dialog", { name: "Invite someone" }).waitFor()
     },
   },
@@ -5149,7 +5259,7 @@ async function usageTableFindings(page) {
 
 async function openTeamsTab(page, tab) {
   await page.keyboard.press(keys.settings)
-  await page.locator(".settings-scope", { hasText: names.teams }).click()
+  await page.locator('.settings-scope[data-scope="teams"]').click()
   const pageName = tab === "All teams" ? names.teams : tab
   await page
     .locator(".settings-nav-item:not(.settings-result)", { hasText: pageName })

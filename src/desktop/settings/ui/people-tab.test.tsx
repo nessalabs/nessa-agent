@@ -7,6 +7,7 @@ import { ClockProvider } from "../../../clock"
 import { testStore } from "../../workspace/testing"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { TeamsProvider } from "./teams-context"
+import { PeopleTab } from "./people-tab"
 import { TeamsTab } from "./teams-tab"
 
 let root: Root
@@ -27,6 +28,106 @@ afterEach(async () => {
 const flush = async () => {
   for (let i = 0; i < 10; i++) await act(async () => Promise.resolve())
 }
+
+it("[GROUP-011|test|people-renames] sends the name to the gateway, reads the people again before it settles, and says so when they cannot be read", async () => {
+  let read = 0
+  const people = vi.fn(async () => {
+    read += 1
+    if (read === 3) throw new Error("offline")
+    return [
+      {
+        principalId: "p_1",
+        membershipId: "m_1",
+        name: ["Mira", "Noor", "", "Kofi"][read - 1],
+        displayName: ["Mira", "Noor", "", "Kofi"][read - 1],
+        revision: read,
+      },
+    ]
+  })
+  const change = vi.fn(async () => {})
+  const gateway = {
+    list: async () => ({
+      revision: 1,
+      teams: [{ groupId: "org", parentId: null, name: "Everyone", memberCount: 1 }],
+    }),
+    people,
+    change,
+    membership: async () => "gateway" as const,
+    invited: async () => ({ managed: true, invites: [], whole: true }),
+  } as unknown as TeamsGateway
+  act(() =>
+    root.render(
+      <Provider store={testStore()}>
+        <ClockProvider now={() => 1000} elapsed={() => 1000}>
+          <TeamsProvider gateway={gateway}>
+            <PeopleTab />
+          </TeamsProvider>
+        </ClockProvider>
+      </Provider>,
+    ),
+  )
+  await flush()
+  const rename = async (from: string, to: string) => {
+    const trigger = document.querySelector<HTMLElement>(
+      `[aria-label="Actions for ${from}"]`,
+    )
+    await act(async () => {
+      trigger?.focus()
+      trigger?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      )
+    })
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((each) => each.textContent === "Rename")
+        ?.click(),
+    )
+    const field = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Person\'s name"]',
+    )
+    if (!field) throw new Error("no name field")
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        field,
+        to,
+      )
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    act(() => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    await flush()
+  }
+  const names = () =>
+    [...document.querySelectorAll(".teams-item .teams-row-name")].map(
+      (each) => each.textContent,
+    )
+
+  await rename("Mira", "Noor")
+  expect(change).toHaveBeenLastCalledWith(1, "org", {
+    kind: "name",
+    principalId: "p_1",
+    name: "Noor",
+    revision: 1,
+  })
+  expect(names()).toEqual(["Noor"])
+
+  await rename("Noor", "Kofi")
+  expect(change).toHaveBeenLastCalledWith(1, "org", {
+    kind: "name",
+    principalId: "p_1",
+    name: "Kofi",
+    revision: 2,
+  })
+  expect(document.body.textContent).toContain("People couldn’t be read again.")
+  const again = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (each) => each.textContent === "Try again",
+  )
+  act(() => again?.click())
+  await flush()
+  expect(names()).toEqual(["Kofi"])
+  expect(document.body.textContent).not.toContain("couldn’t be read")
+})
 
 it("opens AddPeopleDialog on the first click on a sub-team and reuses the gateway invites read for the Invite bridge", async () => {
   const invited = vi.fn(async () => ({
