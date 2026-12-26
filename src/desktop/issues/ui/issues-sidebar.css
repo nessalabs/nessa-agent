@@ -291,8 +291,11 @@
 }
 
 .issues-side-space-count[data-signs] {
+  width: 16px;
+  grid-auto-columns: 16px;
   grid-auto-flow: column;
-  gap: 4px;
+  justify-content: end;
+  gap: 2px;
 }
 
 [data-slot="sidebar-menu-item-row"]:not(:hover, :has(:focus-visible))
