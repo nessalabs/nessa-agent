@@ -64,12 +64,12 @@ primitive lives in the window.
 - **NAMEDSECRET-002**: Pressing Send with a key in the message sends nothing. A step above the composer names the key, with the name ready to be typed over, and offers to save it in the vault or to use it in this chat only. Escape goes back to the message as it was. A key that is not one is sent as typed.
   Required scenarios: the-step-opens, not-a-key, from-the-overview
 - **NAMEDSECRET-003**: In every order of presses and answers, a message goes at most once, and it goes only after every key in it is kept or was said not to be one. A key that could not be kept leaves the message in the composer, and the step says why. A message that was changed meanwhile is not sent.
-  Required scenarios: every-order
+  Required scenarios: every-order, typing-after-a-refusal
 - **NAMEDSECRET-004**: Saving to a vault that is locked or not set up asks for its password first, in the vault's own dialog, and then goes on by itself. Closing that dialog keeps the step open and sends nothing.
   Required scenarios: vault-dismissed
 - **NAMEDSECRET-005**: The message that is sent has `$NAME` where the key was, and a last line that tells the agent how to use it. The key is in no saved message, answer, record or log.
-  Required scenarios: only-the-name-is-sent, the-message-that-goes
-- **NAMEDSECRET-006**: A key for one chat is kept in the gateway's memory only and is gone after a day or when the gateway stops. A saved key is kept in the vault and nowhere else. No method answers a key, only its name, whose it is and its last four letters.
+  Required scenarios: only-the-name-is-sent, the-message-that-goes, no-part-of-the-key-is-left
+- **NAMEDSECRET-006**: A key for one chat is kept in the gateway's memory only and can't be used after a day. It leaves memory at the next call about keys, or when the gateway stops. A saved key is kept in the vault and nowhere else. No method answers a key, only its name, whose it is and its last four letters.
   Required scenarios: held-for-a-day, saved-in-the-vault, no-answer-holds-a-key
 - **NAMEDSECRET-007**: One person has one key under one name. The same name with the same key again only gives it to the chat. The same name with another key is refused, and nothing is replaced. One person never sees, uses or deletes another person's key.
   Required scenarios: same-again, name-taken, apart-by-person, the-one-shown-is-the-one-used
@@ -82,7 +82,7 @@ primitive lives in the window.
 - **NAMEDSECRET-011**: Settings lists the keys by name under Security and deletes one. A deleted key can't be used from then on.
   Required scenarios: listed-and-deleted
 - **NAMEDSECRET-013**: Typing `@vault` in the message lists the saved keys above the composer. Picking one puts its `$NAME` where `@vault` stood. A new key can be pasted there, named, and kept as in the step for a found key, and its `$NAME` takes the same place. Nothing is sent by it. Escape, or typing on, leaves `@vault` as text.
-  Required scenarios: opens-when-typed, picked, a-new-key, never-sends
+  Required scenarios: opens-when-typed, picked, a-new-key, never-sends, enter-picks
 - **NAMEDSECRET-012**: A person pastes a key into the window's composer, sets up the vault from there, and the agent uses the key it was only given the name of.
   Required scenarios: a-pasted-key-becomes-a-name
 

@@ -349,7 +349,7 @@ impl NamedSecrets {
             }
             let saved = rings.vault.as_ref();
             let saved = saved.is_some_and(|ring| ring.find(asked.by, &kept.name).is_some());
-            if new.keep_in == KeptIn::Memory && !saved {
+            if new.keep_in == KeptIn::Memory && (held.is_some() || !saved) {
                 kept.ends_at_ms = Some(ends_at_ms);
                 return Ok(rings.held.put(kept)?);
             }
@@ -459,7 +459,9 @@ impl NamedSecrets {
             if decision.allowed {
                 return Ok(kept.value);
             }
-            refused = SecretError::NotAllowed;
+            if rings.vault.is_some() {
+                refused = SecretError::NotAllowed;
+            }
         }
         Err(refused)
     }

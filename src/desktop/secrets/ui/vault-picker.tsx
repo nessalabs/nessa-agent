@@ -55,7 +55,8 @@ export function VaultPicker({
     latest.current = (event) => {
       if (
         !(event.target instanceof Element) ||
-        !event.target.closest(composerFieldSelector)
+        !event.target.closest(composerFieldSelector) ||
+        !box.current?.parentElement?.contains(event.target)
       )
         return
       if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
@@ -71,10 +72,9 @@ export function VaultPicker({
     }
   })
   useEffect(() => {
-    const dock = box.current?.parentElement
     const press = (event: KeyboardEvent) => latest.current?.(event)
-    dock?.addEventListener("keydown", press, { capture: true })
-    return () => dock?.removeEventListener("keydown", press, { capture: true })
+    document.addEventListener("keydown", press, { capture: true })
+    return () => document.removeEventListener("keydown", press, { capture: true })
   }, [])
   useEffect(() => {
     box.current

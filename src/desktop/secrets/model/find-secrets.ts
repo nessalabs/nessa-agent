@@ -112,9 +112,9 @@ const known = formats.map((format) => ({
 }))
 const plainOpenAi = new RegExp(boundary("sk-[A-Za-z0-9]{32,64}"), "g")
 const assigned =
-  /(?<![\w$-])([A-Za-z][\w-]{0,63})["']?[ \t]{0,3}[=:][ \t]{0,3}(?:\r?\n[ \t]{0,3}){0,2}["'`]?([\w.:+/=~-]{20,2048})/g
+  /(?<![\w$-])([A-Za-z][\w-]{0,63})["']?[ \t]{0,3}[=:][ \t]{0,3}(?:\r?\n[ \t]{0,3}){0,2}(?<![A-Za-z])["'`]?(?=([^\s"'`<>]{20,2048})(?![^\s"'`<>]))/g
 const said =
-  /\b(?:api[ _-]?key|secret|token|key)s?\b[ \t]{0,3}(?:for (?:[A-Za-z]+[ \t]?){1,3})?(?:(?:is|here)\b[ \t]{0,3})?(?:[:=]|-(?=[ \t]))?[ \t]{0,3}(?:\r?\n[ \t]{0,3}){0,2}["'`]?([\w.:+=~-]{20,2048})/gi
+  /\b(?:api[ _-]?key|secret|token|key)s?\b[ \t]{0,3}(?:for (?:[A-Za-z]+[ \t]?){1,3})?(?:(?:is|here)\b[ \t]{0,3})?(?:[:=]|-(?=[ \t]))?[ \t]{0,3}(?:\r?\n[ \t]{0,3}){0,2}(?<![A-Za-z])["'`]?(?=([^\s"'`<>]{20,2048})(?![^\s"'`<>]))/gi
 const assignedBefore =
   /(?<![\w$-])([A-Za-z][\w-]{0,63})["']?[ \t]{0,3}[=:][ \t]{0,3}["'`]?$/
 
@@ -131,7 +131,7 @@ const plainNames = new Set([
   "SECRET_KEY",
 ])
 const placeholder =
-  /your|example|placeholder|redacted|changeme|xxxx|\.\.\.|:\/\/|^process\.env|^import\.meta/i
+  /your|example|placeholder|redacted|changeme|xxxx|\.\.\.|:\/\/|^process\.env|^import\.meta|\$\{|^[a-z_][\w.]*\(/i
 
 function asName(written: string): string {
   return written
@@ -146,10 +146,14 @@ function namesASecret(name: string): boolean {
 }
 
 const notAKey =
-  /^(?:\/|\.{1,2}\/|~\/|arn:|sha\d{1,3}[:-]|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$)|\d{4}[.-]\d{2}[.-]\d{2}|\.[a-z]{2,4}$/i
+  /^(?:\.{1,2}\/|~\/|arn:|sha\d{1,3}[:-])|(?:^|\/)\.?[A-Za-z]?[a-z][a-z._-]+\/|\d{4}[.-]\d{2}[.-]\d{2}|\.[a-z]{2,4}$/i
 
-function looksRandom(value: string): boolean {
+const plainId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const saysKey = /(?:API_KEY|ACCESS_KEY|SECRET_KEY|SECRET|TOKEN|PASSWORD)$/
+
+function looksRandom(value: string, name = ""): boolean {
   if (notAKey.test(value)) return false
+  if (plainId.test(value) && !saysKey.test(name)) return false
   if (placeholder.test(value) || new Set(value).size < 10) return false
   if ((value.match(/\d/g)?.length ?? 0) < 3 || !/[A-Za-z]/.test(value)) return false
   const words = value.match(/[a-z]{5,}|[A-Z]{5,}/g)?.join("").length ?? 0
@@ -168,7 +172,10 @@ function serviceNear(text: string, start: number) {
 
 function serviceOfName(name: string): string | undefined {
   if (name === "HF_TOKEN") return "Hugging Face"
-  const found = services.find(([, prefix]) => name.startsWith(`${prefix}_`))
+  const found = services.find(
+    ([, prefix, words]) =>
+      name.startsWith(`${prefix}_`) || words.test(name.replaceAll("_", " ")),
+  )
   return found?.[0] ?? formats.find((format) => format.name === name)?.service
 }
 
@@ -230,12 +237,14 @@ export function findSecrets(text: string): readonly FoundSecret[] {
         name: named(match.index, name),
       })
     }
-  const trimmed = (value: string) => value.replace(/[.:]+$/, "")
   for (const match of text.matchAll(assigned)) {
     const name = asName(match[1] ?? "")
-    const value = trimmed(match[2] ?? "")
-    if (!namesASecret(name) || value.length < 20 || !looksRandom(value)) continue
-    const start = match.index + match[0].length - (match[2] ?? "").length
+    const inAddress = /[?&]/.test(text[match.index - 1] ?? "")
+    const value = (match[2] ?? "")
+      .replace(inAddress ? /[&#].*$/ : /[,;&][A-Za-z][\w-]*[:=].*$/, "")
+      .replace(/[.,:;)\]}]+$/, "")
+    if (!namesASecret(name) || value.length < 20 || !looksRandom(value, name)) continue
+    const start = match.index + match[0].length
     const near = plainNames.has(name) ? serviceNear(text, start) : undefined
     add({
       start,
@@ -245,9 +254,9 @@ export function findSecrets(text: string): readonly FoundSecret[] {
     })
   }
   for (const match of text.matchAll(said)) {
-    const value = trimmed(match[1] ?? "")
+    const value = (match[1] ?? "").replace(/[.,:;!?)\]}]+$/, "")
     if (value.length < 20 || !looksRandom(value)) continue
-    const start = match.index + match[0].length - (match[1] ?? "").length
+    const start = match.index + match[0].length
     const near = serviceNear(text, start)
     add({
       start,

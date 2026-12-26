@@ -21,6 +21,10 @@ export function SecretStepPanel({
   const focused = problem?.row ?? 0
   useEffect(() => {
     if (busy) return
+    const typing =
+      document.activeElement instanceof HTMLInputElement &&
+      form.current?.contains(document.activeElement)
+    if (typing && !problem) return
     const field = form.current?.querySelector<HTMLInputElement>(
       fresh && (!problem || problem.why === "key_missing")
         ? "[data-secret-key]"
@@ -66,6 +70,11 @@ export function SecretStepPanel({
         const wrong = problem?.row === row ? problem.why : undefined
         const keyless = wrong === "key_missing"
         const said = `${ids}-${row}`
+        const words = wrong ? (
+          <p id={said} role="alert" className="secret-step-problem">
+            {problemWords(wrong)}
+          </p>
+        ) : null
         return (
           <div
             key={fresh ? row : value}
@@ -90,6 +99,7 @@ export function SecretStepPanel({
                 }
               />
             ) : null}
+            {keyless ? words : null}
             <Input
               className="secret-step-name"
               placeholder="NAME"
@@ -119,11 +129,7 @@ export function SecretStepPanel({
                 </Button>
               </>
             )}
-            {wrong ? (
-              <p id={said} role="alert" className="secret-step-problem">
-                {problemWords(wrong)}
-              </p>
-            ) : null}
+            {keyless ? null : words}
           </div>
         )
       })}

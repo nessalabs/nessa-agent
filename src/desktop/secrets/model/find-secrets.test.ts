@@ -45,6 +45,7 @@ describe("[NAMEDSECRET-001|test|known-formats] keys that say whose they are", ()
 
 describe("[NAMEDSECRET-001|test|named-by-what-stands-before-it] keys without a mark", () => {
   const value = mixed.slice(0, 40)
+  const plainId = "0f3a9c11-d27b-4846-90aa-92cd71ef3b6c"
   it.each([
     [`HF_KEY="${value}:${hex.slice(0, 40)}"`, "Higgsfield", "HF_KEY"],
     [`my Higgsfield key is ${value}`, "Higgsfield", "HF_API_KEY"],
@@ -58,6 +59,7 @@ describe("[NAMEDSECRET-001|test|named-by-what-stands-before-it] keys without a m
     [`the key ${value} works`, undefined, "API_KEY"],
     [`MY_AI_KEY=sk-proj-${mixed}`, "OpenAI", "MY_AI_KEY"],
     [`api_key=sk-proj-${mixed}`, "OpenAI", "OPENAI_API_KEY"],
+    [`HIGGSFIELD_API_KEY=${plainId}`, "Higgsfield", "HIGGSFIELD_API_KEY"],
   ])("%s", (text, service, name) => {
     const found = findSecrets(text)
     expect(found.map((one) => [one.service, one.name])).toEqual([[service, name]])
@@ -82,6 +84,8 @@ it.each([
   "sk-short",
   "task-ant-api03-is-a-branch-name-with-many-words",
   "the idempotency key is 550e8400-e29b-41d4-a716-446655440000",
+  "the secret src/desktop12/v123/A1b2C3/panes/e5",
+  "const token = makeToken(user1,42,a7)",
   "SSH_KEY=/Users/me123/.ssh/id_ed25519",
   "cache key: build-2026-12-26-linux-x64",
   "s3 key: logs.2024.12.26.host-01.json.gz",
@@ -90,6 +94,23 @@ it.each([
   "the key 2026-12-26T10:15:30.123Z.log",
 ])("[NAMEDSECRET-001|test|what-is-not-a-key] %s", (text) => {
   expect(findSecrets(text)).toEqual([])
+})
+
+describe("[NAMEDSECRET-005|test|no-part-of-the-key-is-left]", () => {
+  const start = mixed.slice(0, 22)
+  const end = mixed.slice(30, 48)
+  it.each([
+    [`my aws secret is ${start}/${end}`, `${start}/${end}`],
+    [`AWS_SECRET_ACCESS_KEY=/${start}+${end}/x`, `/${start}+${end}/x`],
+    [`PASSWORD=${start}!${end}`, `${start}!${end}`],
+    [`DB_PASSWORD="${start}#%${end}&"`, `${start}#%${end}&`],
+    [`my key is ${start}!`, start],
+    [`{key:${start},next:1}`, start],
+    [`https://a.co/v1?api_key=${start}&page=2`, start],
+    [`call(api_key=${start}, 2)`, start],
+  ])("%s", (text, value) => {
+    expect(findSecrets(text).map((one) => one.value)).toEqual([value])
+  })
 })
 
 it("[NAMEDSECRET-001|test|one-key-twice] is one key, and two keys get two names", () => {

@@ -45,7 +45,8 @@
   box-shadow: none;
 }
 .vault-dialog input:not([type="checkbox"]):focus-visible {
-  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+  border-color: transparent;
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 .vault-dialog input + label {
   margin-top: 6px;

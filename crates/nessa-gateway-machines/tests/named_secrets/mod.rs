@@ -265,7 +265,10 @@ async fn spec_namedsecret_007_the_one_shown_is_the_one_used() {
     desk.set(KEY, CHAT, "vault").await.unwrap();
     desk.entry.turn(Some(SecretUnavailable::Locked));
     desk.set(NEXT, CHAT, "memory").await.unwrap();
+    let elsewhere = desk.takes("ada", OTHER).await;
+    assert_eq!(elsewhere, Err(SecretError::VaultLocked));
     desk.entry.turn(None);
+    desk.set(NEXT, CHAT, "memory").await.unwrap();
     let shown = |listed: Value| {
         let items = listed["items"].as_array().unwrap().clone();
         assert_eq!(items.len(), 1);
