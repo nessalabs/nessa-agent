@@ -56,8 +56,8 @@ export type TeamPageEvent =
   | { readonly type: "remove"; readonly membershipId: string }
   | {
       readonly type: "commit"
-      readonly currentName: string
-      readonly currentParent: string | null
+      readonly currentName?: string
+      readonly currentParent?: string | null
     }
   | { readonly type: "cancel" }
   | { readonly type: "settled"; readonly seq: number }
@@ -72,8 +72,8 @@ export function teamName(draft: string): string | undefined {
 
 function changeOf(
   state: TeamPageState,
-  currentName: string,
-  currentParent: string | null,
+  currentName: string | undefined,
+  currentParent: string | null | undefined,
 ): TeamChange | undefined {
   if (state.kind === "renaming") {
     const name = teamName(state.draft)

@@ -2015,7 +2015,7 @@
     "GroupMemberView": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["membershipId", "principalId"],
+      "required": ["membershipId", "principalId", "role"],
       "properties": {
         "membershipId": {
           "type": "string",
@@ -2030,6 +2030,10 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The principal the membership belongs to."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "Their role in the organization, the same in every group."
         },
         "displayName": {
           "$ref": "#/$defs/PersonName",

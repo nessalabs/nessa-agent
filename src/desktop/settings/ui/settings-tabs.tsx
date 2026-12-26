@@ -11,6 +11,7 @@ import { EnterpriseTab } from "../enterprise/ui/enterprise-tab"
 import { GatewaysTab } from "./gateways-tab"
 import { IntegrationsTab } from "./integrations-tab"
 import { LinkedDevicesTab } from "./linked-devices-tab"
+import { OrganizationTab } from "./organization-tab"
 import { PeopleTab } from "./people-tab"
 import { PluginsTab } from "./plugins-tab"
 import { PrivacyTab } from "./privacy-tab"
@@ -40,6 +41,7 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
   webhooks: WebhooksTab,
   people: PeopleTab,
   teams: TeamsTab,
+  organization: OrganizationTab,
   enterprise: EnterpriseTab,
   usage: UsageTab,
 }

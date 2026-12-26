@@ -16,6 +16,7 @@ import "../styles.css"
 import {
   ModelKeysSection,
   OwnerChoices,
+  PeoplePage,
   ProfilesSection,
   ProjectAccess,
   TeamPage,
@@ -215,7 +216,7 @@ function Preview() {
             teamId={teamId}
             people={{ kind: "read", value: { people, complete: true } }}
             owned={teamId === "design" ? owned : []}
-            onOpenTeam={(id) => setTeamId(id ?? "org")}
+            onOpenTeam={(id) => setTeamId(id ?? "design")}
             everyone={{ kind: "read", value: [...people, ...extra] }}
             onChange={(change) =>
               change.kind === "delete" && teamId === "design"
@@ -224,8 +225,6 @@ function Preview() {
                   })
                 : settle()
             }
-            inviteAction={invitesShown.action}
-            invites={invitesShown.section}
             profiles={
               <ProfilesSection
                 profiles={{
@@ -250,6 +249,13 @@ function Preview() {
                 onChange={settle}
               />
             }
+          />
+        ) : null}
+        {view === "people" ? (
+          <PeoplePage
+            people={{ kind: "read", value: people }}
+            invites={invitesShown}
+            onChange={settle}
           />
         ) : null}
         {view === "access" ? (

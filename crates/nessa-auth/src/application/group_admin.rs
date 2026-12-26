@@ -3,8 +3,8 @@
 //! keeping its own copy of who is in which group.
 use super::ports::{AccessError, PortFuture};
 use crate::domain::{
-    Group, GroupChange, GroupId, GroupName, GroupRefusal, MembershipId, OrganizationId, Owner,
-    PersonName, PrincipalId,
+    Group, GroupChange, GroupId, GroupName, GroupRefusal, MembershipId, MembershipRole,
+    OrganizationId, Owner, PersonName, PrincipalId,
 };
 
 /// One admin change, made from the registry revision the admin last read.
@@ -33,6 +33,7 @@ pub struct GroupMember {
     pub membership: MembershipId,
     pub principal: PrincipalId,
     pub name: Option<PersonName>,
+    pub role: MembershipRole,
 }
 
 /// An organization's live groups and their members at one revision.

@@ -10,6 +10,7 @@ import { devicesPage } from "./pages/devices"
 import { enterprisePage } from "./pages/enterprise"
 import { gatewaysPage } from "./pages/gateways"
 import { integrationsPage } from "./pages/integrations"
+import { organizationPage } from "./pages/organization"
 import { peoplePage } from "./pages/people"
 import { pluginsPage } from "./pages/plugins"
 import { privacyPage } from "./pages/privacy"
@@ -55,6 +56,7 @@ export const settingsCategories = [
   webhooksPage,
   peoplePage,
   teamsPage,
+  organizationPage,
   enterprisePage,
   usagePage,
 ] as const satisfies readonly SettingsPageShape[]
@@ -132,6 +134,15 @@ export function settingsScope(id: SettingsScopeId) {
     settingsScopes.find((scope) => scope.id === id),
     `scope ${id}`,
   )
+}
+
+export function scopeLabel(
+  id: SettingsScopeId,
+  organization: string | undefined,
+): string {
+  return id === "teams" && organization !== undefined
+    ? organization
+    : settingsScope(id).label
 }
 
 export function scopeOfCategory(id: SettingsCategoryId): SettingsScopeId {

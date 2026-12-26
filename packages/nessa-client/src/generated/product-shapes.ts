@@ -2030,7 +2030,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   GroupChangeResult:
     '{"type":["object"],"additionalProperties":false,"required":["revision","groupId"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"groupId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   GroupMemberView:
-    '{"type":["object"],"additionalProperties":false,"required":["membershipId","principalId"],"properties":{"membershipId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"principalId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"displayName":{"$ref":"PersonName"}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["membershipId","principalId","role"],"properties":{"membershipId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"principalId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"role":{"$ref":"MembershipRole"},"displayName":{"$ref":"PersonName"}}}',
   GroupView:
     '{"type":["object"],"additionalProperties":false,"required":["groupId","parentId","name","memberCount"],"properties":{"groupId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"parentId":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":80},"memberCount":{"type":["integer"],"minimum":0,"maximum":32}}}',
   GroupsListMembersResult:

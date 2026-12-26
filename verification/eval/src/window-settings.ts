@@ -23,14 +23,15 @@ export async function within<T>(look: Promise<T>, otherwise: T): Promise<T> {
 const SCOPE = ".settings-scope"
 
 const PAGE_SCOPE: Readonly<Record<string, string>> = {
-  "Installed agents": "Agents",
-  "MCP servers": "Agents",
-  Gateways: "Agents",
-  Webhooks: "Agents",
-  People: "Teams",
-  Teams: "Teams",
-  "Usage & limits": "Teams",
-  Enterprise: "Teams",
+  "Installed agents": "agents",
+  "MCP servers": "agents",
+  Gateways: "agents",
+  Webhooks: "agents",
+  People: "teams",
+  Teams: "teams",
+  Organization: "teams",
+  "Usage & limits": "teams",
+  Enterprise: "teams",
 }
 
 const TAB_PAGE: Readonly<Record<string, string>> = {
@@ -48,8 +49,8 @@ function category(page: Page, name: string): Locator {
   return page.locator(CATEGORY).filter({ hasText: exactly(name) })
 }
 
-function scopeButton(page: Page, name: string): Locator {
-  return page.locator(SCOPE).filter({ hasText: exactly(name) })
+function scopeButton(page: Page, id: string): Locator {
+  return page.locator(`${SCOPE}[data-scope="${id}"]`)
 }
 
 export async function openSettings(
@@ -57,7 +58,7 @@ export async function openSettings(
   abort: AbortSignal,
   name: string,
 ): Promise<void> {
-  const home = Object.hasOwn(PAGE_SCOPE, name) ? PAGE_SCOPE[name] : "General"
+  const home = Object.hasOwn(PAGE_SCOPE, name) ? PAGE_SCOPE[name] : "general"
   const item = category(page, name)
   await waitFor(
     async () => {
@@ -66,7 +67,7 @@ export async function openSettings(
           await page.keyboard.press(OPEN_KEY)
         }
         const listed = await within(scopeButton(page, home).isVisible(), false)
-        const targetScope = scopeButton(page, listed ? home : "General")
+        const targetScope = scopeButton(page, listed ? home : "general")
         if (await within(targetScope.isVisible(), false)) {
           const selected = await within(
             targetScope.getAttribute("aria-selected", { timeout: LOOK_MS }),

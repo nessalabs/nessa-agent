@@ -3001,6 +3001,53 @@ export const screens = [
     ],
   },
   {
+    name: "settings-people-rename",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .getByRole("button", { name: /^Actions for / })
+        .nth(1)
+        .click()
+      await page.getByRole("menuitem", { name: "Rename" }).click()
+      await page.getByRole("textbox", { name: "Person's name" }).waitFor()
+    },
+    sources: [
+      "src/desktop/teams/ui/people-page.tsx",
+      "src/desktop/teams/ui/person-actions.tsx",
+    ],
+  },
+  {
+    name: "settings-teams",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.locator(".teams-list").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/teams-tab.tsx",
+      "src/desktop/teams/ui/teams-list.tsx",
+    ],
+  },
+  {
+    name: "settings-organization",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Organization" }).click()
+      await page.locator("[data-model-keys] [data-model-key]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/organization-tab.tsx",
+      "src/desktop/settings/ui/use-team-accounts.tsx",
+      "src/desktop/teams/ui/owns-section.tsx",
+    ],
+  },
+  {
     name: "settings-teams-add-people",
     page: "/settings-preview.html?view=people",
     ready: "[data-people-page]",
@@ -4821,14 +4868,18 @@ export const screens = [
     },
   },
   {
-    ...teams("invites", ["team-page.tsx", "invites-section.tsx"]),
-    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+    ...teams("invites", ["people-page.tsx", "invites-section.tsx"]),
+    page: `${teamsPreview.page}?view=people&invites=waiting`,
+    open: async (page) => {
+      await page.getByText("Invited", { exact: false }).first().click()
+      await page.locator("[data-invite-row]").first().waitFor()
+    },
   },
   {
     ...teams("invite-dialog", ["invites-section.tsx"]),
-    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+    page: `${teamsPreview.page}?view=people&invites=waiting`,
     open: async (page) => {
-      await page.getByRole("button", { name: "Invite someone" }).click()
+      await page.getByRole("button", { name: "Invite…" }).click()
       await page.getByRole("dialog", { name: "Invite someone" }).waitFor()
     },
   },
@@ -5149,7 +5200,7 @@ async function usageTableFindings(page) {
 
 async function openTeamsTab(page, tab) {
   await page.keyboard.press(keys.settings)
-  await page.locator(".settings-scope", { hasText: names.teams }).click()
+  await page.locator('.settings-scope[data-scope="teams"]').click()
   const pageName = tab === "All teams" ? names.teams : tab
   await page
     .locator(".settings-nav-item:not(.settings-result)", { hasText: pageName })
