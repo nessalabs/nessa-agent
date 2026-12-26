@@ -158,7 +158,7 @@ function viewOf(summary: UsageSummary, known: KnownNames): UsageViewSummary {
       name: scopeName(subject, known),
       ...counts,
     }
-    if (isGone(subject, known)) return [base]
+    if (isGone(subject, known)) return [{ ...base, gone: true }]
     if (subject.kind === "team")
       return [
         {

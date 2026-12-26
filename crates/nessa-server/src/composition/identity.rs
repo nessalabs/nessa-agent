@@ -522,9 +522,6 @@ impl HostedSignIn {
                                     .display_name
                                     .as_deref()
                                     .and_then(|name| nessa_auth::domain::PersonName::new(name).ok())
-                                    .or_else(|| {
-                                        existing.as_ref().map(|person| person.display_name().clone())
-                                    })
                                     .unwrap_or_else(nessa_auth::domain::PersonName::unnamed);
                                 let next_cursor = EnterpriseCursor::new(fact.cursor.as_str()).ok();
                                 match sync
@@ -625,11 +622,6 @@ impl HostedSignIn {
                                             .as_deref()
                                             .and_then(|name| {
                                                 nessa_auth::domain::PersonName::new(name).ok()
-                                            })
-                                            .or_else(|| {
-                                                existing
-                                                    .as_ref()
-                                                    .map(|person| person.display_name().clone())
                                             })
                                             .unwrap_or_else(nessa_auth::domain::PersonName::unnamed);
                                         listed.push(DirectoryResyncPerson {

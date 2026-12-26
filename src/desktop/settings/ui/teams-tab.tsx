@@ -198,11 +198,17 @@ function Teams({
   const limits = useContext(LimitsContext)
   const limitNameOf = useCallback(
     (scope: LimitScope): string => {
-      const named = [everyone, people].find((read) => read.kind === "read")
-      return scopeName(scope, {
-        tree,
-        people: named?.kind === "read" ? named.value : undefined,
-      })
+      const here =
+        scope.kind === "person" && people.kind === "read"
+          ? people.value.find((each) => each.principalId === scope.id)
+          : undefined
+      return (
+        here?.name ??
+        scopeName(scope, {
+          tree,
+          people: everyone.kind === "read" ? everyone.value : undefined,
+        })
+      )
     },
     [tree, people, everyone],
   )

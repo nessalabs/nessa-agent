@@ -599,16 +599,10 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
                 } else {
                     false
                 };
-                Some((
-                    person.id().clone(),
-                    needs_profile_sync,
-                    person.display_name().clone(),
-                ))
+                Some((person.id().clone(), needs_profile_sync))
             });
-            let display_name = given_name
-                .or_else(|| bound.as_ref().map(|(_, _, held_name)| held_name.clone()))
-                .unwrap_or_else(nessa_auth::domain::PersonName::unnamed);
-            if let Some((person_id, false, _)) = bound.as_ref() {
+            let display_name = given_name.unwrap_or_else(nessa_auth::domain::PersonName::unnamed);
+            if let Some((person_id, false)) = bound.as_ref() {
                 match self.link.refresh().await {
                     Refreshed::Applied
                     | Refreshed::Kept
@@ -652,7 +646,7 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
                     Ok(EnterpriseSignInOutcome::Refused)
                 }
                 OrgBindAnswer::Busy | OrgBindAnswer::Unreachable => {
-                    if let (Some(view), Some((person_id, _, _))) = (held, bound) {
+                    if let (Some(view), Some((person_id, _))) = (held, bound) {
                         return Ok(Self::admit_from_view(&view, organization, &person_id));
                     }
                     Ok(EnterpriseSignInOutcome::Unavailable)
@@ -786,8 +780,11 @@ impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames
                                 })
                             })
                         });
-                    if let Some(person) = person {
-                        found.insert(principal.clone(), person.display_name().clone());
+                    let name = person
+                        .map(|person| person.display_name())
+                        .filter(|name| **name != nessa_auth::domain::PersonName::unnamed());
+                    if let Some(name) = name {
+                        found.insert(principal.clone(), name.clone());
                     } else {
                         missing.push(principal.clone());
                     }

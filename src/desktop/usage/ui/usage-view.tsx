@@ -22,6 +22,7 @@ export interface UsageViewRow extends UsageCounts {
   readonly id: string
   readonly name: string
   readonly you?: boolean
+  readonly gone?: boolean
   readonly limitScope?: LimitScope
   readonly opens?: boolean
 }
@@ -194,8 +195,11 @@ export function UsageView({
                     onClick={() => onOpenTeam(row.id)}
                   />
                 ) : null}
-                <span className="usage-name" role="cell">
-                  {row.kind === "team" ? (
+                <span
+                  className={row.gone ? "usage-name teams-quiet" : "usage-name"}
+                  role="cell"
+                >
+                  {row.gone ? null : row.kind === "team" ? (
                     <TeamMark name={row.name} />
                   ) : (
                     <PersonMark id={row.id} name={row.name} />
