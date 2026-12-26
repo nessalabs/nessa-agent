@@ -1,7 +1,7 @@
 import { css, names } from "./selectors.mjs"
 import { openPlace } from "./stress-conversation.mjs"
 
-export const awsSetupFixture = "verification/desktop/fixtures/aws-setup/index.html"
+export const awsSetupFixture = "verification/eval/desktop/fixtures/aws-setup/index.html"
 
 export const awsSetupStates = {
   cloud: { state: "profiles", stop: "add-cloud" },
@@ -15,14 +15,14 @@ export const awsSetupStates = {
     fill: { "gateway-address": "team.example.com", "admin-email": "sam@example.com" },
   },
   refused: { page: "create" },
-  review: { page: "review" },
+  confirm: { page: "create", confirm: true },
   working: { page: "working" },
   verifying: { page: "working", point: true },
   stopped: { page: "working" },
   ready: { page: "ready", address: true },
   update: { page: "update", address: true },
   "review-update": { page: "review" },
-  undone: { page: "undone" },
+  undone: { page: "undone", part: "network" },
   removable: { page: "removable" },
   "not-serving": { page: "not-serving", point: true },
 }
@@ -51,6 +51,12 @@ export async function openAwsSetup(page, name) {
     await page.locator("[data-aws-profile]").first().waitFor()
   for (const [field, value] of Object.entries(state.fill ?? {}))
     await page.locator(`[data-aws-field="${field}"]`).fill(value)
+  if (state.page === "create") await sheet.locator("[data-aws-total]").waitFor()
+  if (state.confirm) {
+    await page.locator("[data-aws-confirm]").waitFor()
+    return
+  }
+  if (state.part) await sheet.locator(`[data-aws-work-row="${state.part}"]`).click()
   if (state.address) await sheet.getByText("team.example.com").first().waitFor()
   if (state.point) await sheet.getByText("203.0.113.10").first().waitFor()
   await sheet.evaluate((node) => {

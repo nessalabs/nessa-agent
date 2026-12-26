@@ -12,6 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
     Router,
 };
+use nessa_aws::credentials::{expiration_text, wall_ms};
 use nessa_aws::sigv4::{self, Request, Signing};
 use nessa_aws::xml::escape;
 use std::collections::BTreeMap;
@@ -20,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 pub const ACCESS_KEY: &str = "AKIAFAKESTACKSFAKE00";
 pub const SECRET_KEY: &str = "fake-stacks-secret-never-shown";
-pub const REGION: &str = "us-test-1";
+pub const REGION: &str = "us-west-2";
 pub const ACCOUNT: &str = "000000000000";
 pub const PUBLIC_ADDRESS: &str = "203.0.113.10";
 const PAGE: usize = 25;
@@ -52,7 +53,20 @@ pub enum Outcome {
 }
 
 #[derive(Clone, Debug)]
+pub struct FakeEvent {
+    pub logical: String,
+    pub physical: String,
+    pub kind: String,
+    pub status: String,
+    pub reason: String,
+    pub token: String,
+    pub at_ms: u64,
+}
+
+#[derive(Clone, Debug)]
 pub struct FakeStack {
+    pub events: Vec<FakeEvent>,
+    pub token: String,
     pub id: String,
     pub name: String,
     pub status: String,
@@ -67,6 +81,8 @@ pub struct FakeStack {
 
 #[derive(Clone, Debug)]
 pub struct FakeSet {
+    pub template: String,
+    pub kept: Vec<String>,
     pub id: String,
     pub name: String,
     pub stack: String,
@@ -121,6 +137,7 @@ enum Needs {
 struct Sent {
     defaults: BTreeMap<String, Option<String>>,
     resources: BTreeMap<String, String>,
+    kept: Vec<String>,
     needs: Needs,
 }
 
@@ -143,6 +160,7 @@ fn sent(body: &str) -> Result<Sent, String> {
         defaults.insert(name, default);
     }
     let mut resources = BTreeMap::new();
+    let mut kept = Vec::new();
     let mut needs = Needs::Nothing;
     for (name, resource) in section("Resources") {
         let Some(kind) = resource.get("Type").and_then(serde_json::Value::as_str) else {
@@ -158,6 +176,13 @@ fn sent(body: &str) -> Result<Sent, String> {
                 needs = Needs::Iam;
             }
         }
+        if resource
+            .get("DeletionPolicy")
+            .and_then(serde_json::Value::as_str)
+            == Some("Retain")
+        {
+            kept.push(name.clone());
+        }
         resources.insert(name, kind.to_owned());
     }
     if resources.is_empty() {
@@ -166,6 +191,7 @@ fn sent(body: &str) -> Result<Sent, String> {
     Ok(Sent {
         defaults,
         resources,
+        kept,
         needs,
     })
 }
@@ -304,7 +330,152 @@ fn plain_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
+pub const NO_ROOM: &str = "there isn't enough capacity in this zone";
+
+fn action_word(action: &str) -> &'static str {
+    match action {
+        "Add" => "CREATE",
+        "Remove" => "DELETE",
+        _ => "UPDATE",
+    }
+}
+
+impl FakeStack {
+    fn happened(&mut self, logical: &str, kind: &str, status: &str, reason: &str) {
+        self.events.push(FakeEvent {
+            logical: logical.to_owned(),
+            physical: if logical == self.name {
+                self.id.clone()
+            } else {
+                format!("fake-{logical}")
+            },
+            kind: kind.to_owned(),
+            status: status.to_owned(),
+            reason: reason.to_owned(),
+            token: self.token.clone(),
+            at_ms: wall_ms(),
+        });
+    }
+
+    fn own(&mut self, status: &str) {
+        let name = self.name.clone();
+        self.happened(&name, "AWS::CloudFormation::Stack", status, "");
+    }
+
+    fn word(&self) -> &'static str {
+        if self.ever_created {
+            "UPDATE"
+        } else {
+            "CREATE"
+        }
+    }
+
+    fn started(&mut self, changes: &[(String, String, String)]) {
+        let word = self.word();
+        self.own(&format!("{word}_IN_PROGRESS"));
+        let (first, rest) = changes.split_at(changes.len() / 3);
+        for (action, logical, kind) in first {
+            let word = action_word(action);
+            self.happened(logical, kind, &format!("{word}_IN_PROGRESS"), "");
+            self.happened(logical, kind, &format!("{word}_COMPLETE"), "");
+        }
+        for (action, logical, kind) in &rest[..rest.len() / 2] {
+            let word = action_word(action);
+            self.happened(logical, kind, &format!("{word}_IN_PROGRESS"), "");
+        }
+    }
+
+    fn finished(&mut self, changes: &[(String, String, String)]) {
+        for (action, logical, kind) in &changes[changes.len() / 3..] {
+            let word = action_word(action);
+            self.happened(logical, kind, &format!("{word}_IN_PROGRESS"), "");
+            self.happened(logical, kind, &format!("{word}_COMPLETE"), "");
+        }
+        let word = self.word();
+        self.own(&format!("{word}_COMPLETE"));
+    }
+
+    fn undone(&mut self, changes: &[(String, String, String)], kept: &[String]) {
+        let begun = changes.len() / 3 + (changes.len() - changes.len() / 3) / 2;
+        let broken = changes
+            .iter()
+            .find(|(_, _, kind)| kind == "AWS::RDS::DBInstance")
+            .or(changes.last());
+        if let Some((action, logical, kind)) = broken {
+            let word = action_word(action);
+            self.happened(logical, kind, &format!("{word}_IN_PROGRESS"), "");
+            self.happened(logical, kind, &format!("{word}_FAILED"), NO_ROOM);
+        }
+        let word = self.word();
+        let rollback = if self.ever_created {
+            "UPDATE_ROLLBACK"
+        } else {
+            "ROLLBACK"
+        };
+        for (_, logical, kind) in &changes[changes.len() / 3..begun] {
+            self.happened(
+                logical,
+                kind,
+                &format!("{word}_FAILED"),
+                "Resource creation cancelled",
+            );
+        }
+        self.own(&format!("{rollback}_IN_PROGRESS"));
+        for (_, logical, kind) in &changes[..begun] {
+            let status = if self.ever_created {
+                "UPDATE_COMPLETE"
+            } else if kept.contains(logical) {
+                "DELETE_SKIPPED"
+            } else {
+                "DELETE_COMPLETE"
+            };
+            self.happened(logical, kind, status, "");
+        }
+        self.own(&format!("{rollback}_COMPLETE"));
+    }
+}
+
 impl Cloud {
+    fn describe_stack_events(&self, params: &Params) -> Response {
+        let name = params.get("StackName").cloned().unwrap_or_default();
+        let Some(at) = self.stack_at(&name) else {
+            return invalid(&format!("Stack [{name}] does not exist"));
+        };
+        let events = &self.stacks[at].events;
+        let from = params
+            .get("NextToken")
+            .and_then(|token| token.parse().ok())
+            .unwrap_or(0_usize);
+        let shown: String = events
+            .iter()
+            .rev()
+            .skip(from)
+            .take(PAGE)
+            .map(|event| {
+                format!(
+                    "<member><StackId>{}</StackId><LogicalResourceId>{}</LogicalResourceId><PhysicalResourceId>{}</PhysicalResourceId><ResourceType>{}</ResourceType><Timestamp>{}</Timestamp><ResourceStatus>{}</ResourceStatus><ResourceStatusReason>{}</ResourceStatusReason><ClientRequestToken>{}</ClientRequestToken></member>",
+                    escape(&self.stacks[at].id),
+                    escape(&event.logical),
+                    escape(&event.physical),
+                    escape(&event.kind),
+                    expiration_text(event.at_ms).unwrap_or_default(),
+                    event.status,
+                    escape(&event.reason),
+                    escape(&event.token),
+                )
+            })
+            .collect();
+        let next = if from + PAGE < events.len() {
+            format!("<NextToken>{}</NextToken>", from + PAGE)
+        } else {
+            String::new()
+        };
+        success(
+            "DescribeStackEvents",
+            &format!("<StackEvents>{shown}</StackEvents>{next}"),
+        )
+    }
+
     fn stack_at(&self, name: &str) -> Option<usize> {
         self.stacks
             .iter()
@@ -494,6 +665,8 @@ impl Cloud {
                 }
                 let id = self.id("stack", stack_name);
                 self.stacks.push(FakeStack {
+                    events: Vec::new(),
+                    token: String::new(),
                     id,
                     name: stack_name.to_owned(),
                     status: "REVIEW_IN_PROGRESS".to_owned(),
@@ -544,6 +717,8 @@ impl Cloud {
         let id = self.id("changeSet", name);
         self.plans += 1;
         self.sets.push(FakeSet {
+            template: body.to_owned(),
+            kept: template.kept.clone(),
             id: id.clone(),
             name: name.to_owned(),
             stack: stack.id.clone(),
@@ -692,6 +867,11 @@ impl Cloud {
         .to_owned();
         stack.change_set = Some(set.id.clone());
         stack.tags = set.tags.clone();
+        stack.token = params
+            .get("ClientRequestToken")
+            .cloned()
+            .unwrap_or_default();
+        stack.started(&set.changes);
         self.sets
             .retain(|other| other.stack != set.stack || other.id == set.id);
         if let Some(held) = self.sets.iter_mut().find(|held| held.id == set.id) {
@@ -758,8 +938,11 @@ impl Cloud {
             .clone()
             .and_then(|id| self.sets.iter().position(|set| set.id == id));
         let stack = &mut self.stacks[at];
+        let set = by.map(|by| self.sets[by].clone());
+        let (changes, kept) = set.map(|set| (set.changes, set.kept)).unwrap_or_default();
         match outcome {
             Outcome::Done { boots } => {
+                stack.finished(&changes);
                 stack.status = if stack.ever_created {
                     "UPDATE_COMPLETE"
                 } else {
@@ -778,6 +961,7 @@ impl Cloud {
                 }
             }
             Outcome::Undone => {
+                stack.undone(&changes, &kept);
                 stack.status = if stack.ever_created {
                     "UPDATE_ROLLBACK_COMPLETE"
                 } else {
@@ -1048,6 +1232,7 @@ async fn handle(
     }
     match action.as_str() {
         "DescribeStacks" => cloud.describe_stacks(&params),
+        "DescribeStackEvents" => cloud.describe_stack_events(&params),
         "CreateChangeSet" => cloud.create_change_set(&params),
         "DescribeChangeSet" => cloud.describe_change_set(&params),
         "DeleteChangeSet" => cloud.delete_change_set(&params),
@@ -1207,6 +1392,8 @@ impl FakeCloudFormation {
             cloud.serving = parameters.get("NessaVersion").cloned();
         }
         cloud.stacks.push(FakeStack {
+            events: Vec::new(),
+            token: String::new(),
             id: id.clone(),
             name: name.to_owned(),
             status: status.to_owned(),

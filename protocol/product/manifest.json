@@ -1732,6 +1732,12 @@
       "lane": "requests",
       "result": "AwsSetupGetGatewayResult"
     },
+    "awsSetup.getTemplate": {
+      "params": "AwsSetupGetTemplateParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupGetTemplateResult"
+    },
     "awsSignIn.begin": {
       "params": "AwsSignInBeginParams",
       "grant": "machines.manage",

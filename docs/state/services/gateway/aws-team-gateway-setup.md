@@ -17,6 +17,7 @@ sources:
   - deploy/aws/cdk/lib/nessa-stack.ts
   - crates/nessa-aws-setup/src/domain/setup.rs
   - crates/nessa-aws-setup/src/domain/desk.rs
+  - crates/nessa-aws-setup/src/domain/progress.rs
   - crates/nessa-aws-setup/src/domain/sign_in.rs
   - crates/nessa-aws-setup/src/infrastructure/cloudformation.rs
   - crates/nessa-aws-setup/src/infrastructure/gateway_release.rs
@@ -168,6 +169,21 @@ attempt ends no record. In the same way an apply is followed only when the
 flow takes its answer for the current attempt; one answered after the admin
 started over is recorded as not followed.
 
+## The file and the progress
+
+A first setup sends the released CloudFormation file with the sizes the admin
+picked written in as defaults. One function makes that text for the window and
+for the upload, so the page describes the file AWS gets
+([AWSDEP-020](../../../../design/features/gateway/aws-team-gateway.md)). The
+sizes travel with the form, so a change set is always planned for the sizes on
+screen (`ShownMatchesForm`).
+
+In Follow, the app also reads the stack's events and keeps, for each resource,
+where it stands and since when (`crates/nessa-aws-setup/src/domain/progress.rs`).
+Only events of the change being followed count. They are for the page alone:
+no step of the flow waits for them, and one that cannot be read changes
+nothing.
+
 ## Signing in first
 
 An admin without a usable profile signs in with the browser before the flow
@@ -247,7 +263,7 @@ begin meanwhile, and how the save ended is still recorded.
 
 ## What the model leaves out
 
-- **Progress.** The model makes no claim that a flow ends. CloudFormation may
+- **A flow that ends.** The model makes no claim that a flow ends. CloudFormation may
   take as long as it takes, and the admin may leave.
 - **The contents of a change.** A change set is one opaque thing. Which
   resources it replaces is CloudFormation's answer, shown to the admin as

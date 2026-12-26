@@ -1,17 +1,72 @@
 // @vitest-environment jsdom
 import {
   AwsSetupErrorCode,
+  type AwsMade,
   type AwsProfile,
+  type AwsSetupSizes,
   type AwsSetupView,
   type AwsSignInView,
 } from "@nessa/client/internal"
+import { readFileSync } from "node:fs"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
+import { saveFile } from "../../../host"
 import type { AwsAnswer, AwsSetupGateway } from "../adapters/aws-setup-gateway"
 import { AwsSetup } from "./aws-setup"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+vi.mock("../../../host", async (original) => ({
+  ...(await original<typeof import("../../../host")>()),
+  saveFile: vi.fn(async () => {}),
+}))
+
+const released = JSON.parse(
+  readFileSync("deploy/aws/cdk/template/nessa.template.json", "utf8"),
+)
+
+function stackWith(sizes: AwsSetupSizes | undefined): string {
+  if (sizes) {
+    released.Parameters.GatewayInstanceType.Default = sizes.gateway
+    released.Parameters.DatabaseInstanceClass.Default = sizes.database
+    released.Parameters.DatabaseMultiAz.Default = String(sizes.twoZones)
+  }
+  return JSON.stringify(released)
+}
+
+const small: AwsSetupSizes = {
+  gateway: "t3.small",
+  database: "db.t4g.micro",
+  twoZones: false,
+}
+const form = {
+  gatewayAddress: "team.example.com",
+  adminEmail: "admin@example.com",
+  sizes: small,
+}
+const adds = [
+  { action: "add", logicalId: "NetworkVpc", kind: "AWS::EC2::VPC", replaces: false },
+  {
+    action: "add",
+    logicalId: "SignInPeople",
+    kind: "AWS::Cognito::UserPool",
+    replaces: false,
+  },
+] as const
+
+const made = (
+  logicalId: string,
+  state: AwsMade["state"],
+  more: Partial<AwsMade> = {},
+): AwsMade => ({
+  logicalId,
+  kind: adds.find((each) => each.logicalId === logicalId)?.kind ?? "AWS::S3::Bucket",
+  state,
+  beganAtMs: 1_000,
+  ...more,
+})
 
 let root: Root
 let container: HTMLDivElement
@@ -47,6 +102,7 @@ function view(
     release: "1.2.0",
     step,
     changes: [],
+    made: [],
     truncated: false,
     ...more,
   }
@@ -61,6 +117,7 @@ function gatewayAt(open: AwsSetupView | undefined) {
     signIn: undefined,
   }
   const asked: string[] = []
+  const files: string[] = []
   const answer = (name: string, next: () => AwsSetupView) => async () => {
     asked.push(name)
     state.open = next()
@@ -102,6 +159,11 @@ function gatewayAt(open: AwsSetupView | undefined) {
       state.open = view("looking", { profile, region: region ?? "us-west-2" })
       return ok(state.open)
     },
+    template: async (sizes) => {
+      const picked = sizes ?? small
+      files.push(picked.gateway)
+      return ok(stackWith(picked))
+    },
     plan: async (seen, form) => {
       asked.push(`plan ${JSON.stringify(form ?? null)}`)
       state.open = { ...seen, step: "planning" }
@@ -119,7 +181,7 @@ function gatewayAt(open: AwsSetupView | undefined) {
       return ok(undefined)
     },
   }
-  return { gateway, state, asked }
+  return { gateway, state, asked, files }
 }
 
 async function settle(ms = 30) {
@@ -130,7 +192,11 @@ async function settle(ms = 30) {
 
 async function show(gateway: AwsSetupGateway, onConnect = vi.fn()) {
   await act(async () => {
-    root.render(<AwsSetup gateway={gateway} onBack={() => {}} onConnect={onConnect} />)
+    root.render(
+      <ClockProvider now={() => 61_000} elapsed={() => 0}>
+        <AwsSetup gateway={gateway} onBack={() => {}} onConnect={onConnect} />
+      </ClockProvider>,
+    )
   })
   await settle()
   return onConnect
@@ -140,7 +206,7 @@ const page = () =>
   container.querySelector("[data-aws-page]")?.getAttribute("data-aws-page")
 
 async function press(action: string) {
-  const button = container.querySelector<HTMLButtonElement>(
+  const button = document.querySelector<HTMLButtonElement>(
     `[data-aws-action="${action}"]`,
   )
   if (!button) throw new Error(`no ${action}`)
@@ -180,49 +246,50 @@ it("walks a first setup from the profile to a ready gateway", async () => {
   state.open = view("offering", { offer: "create" })
   await settle()
   expect(page()).toBe("create")
-  expect(
-    container.querySelectorAll("[data-aws-parts] [data-slot=settings-row]"),
-  ).toHaveLength(8)
-  expect(
-    container.querySelector<HTMLButtonElement>('[data-aws-action="plan"]')?.disabled,
-  ).toBe(true)
+  expect(textOf("[data-aws-total]")).toMatch(/^\$\d+$/)
+  expect(textOf("[data-aws-pill]")).toContain(textOf("[data-aws-total]"))
 
-  await type("gateway-address", "team.example.com")
-  await type("admin-email", "admin@example.com")
   await press("plan")
-  expect(asked.at(-1)).toBe(
-    'plan {"gatewayAddress":"team.example.com","adminEmail":"admin@example.com"}',
-  )
+  expect(document.activeElement?.getAttribute("data-aws-field")).toBe("gateway-address")
+  await type("gateway-address", "team.example.com")
+  await press("plan")
+  expect(document.activeElement?.getAttribute("data-aws-field")).toBe("admin-email")
+  await type("admin-email", "admin@example.com")
+  expect(asked.some((each) => each.startsWith("plan"))).toBe(false)
+  await press("plan")
+  expect(asked.at(-1)).toBe(`plan ${JSON.stringify(form)}`)
+  expect(confirming()).toBeNull()
 
-  state.open = view("shown", {
-    offer: "create",
-    changes: [
-      { action: "add", logicalId: "Vpc", kind: "AWS::EC2::VPC", replaces: false },
-      {
-        action: "add",
-        logicalId: "Pool",
-        kind: "AWS::Cognito::UserPool",
-        replaces: false,
-      },
-    ],
-  })
+  state.open = view("shown", { offer: "create", changes: [...adds], form })
   await settle()
-  expect(page()).toBe("review")
-  expect(
-    [...container.querySelectorAll("[data-aws-part]")].map((row) =>
-      row.getAttribute("data-aws-part"),
-    ),
-  ).toEqual(["network", "sign-in"])
+  expect(page()).toBe("create")
+  expect(confirming()?.textContent).toContain("Oregon")
+  expect(confirming()?.textContent).toContain("t3.small")
 
   await press("approve")
   expect(page()).toBe("working")
-  state.open = view("verifying")
+  expect(confirming()).toBeNull()
+  state.open = view("following", {
+    offer: "create",
+    changes: [...adds],
+    made: [
+      made("NetworkVpc", "done", { endedAtMs: 31_000 }),
+      made("SignInPeople", "working"),
+    ],
+  })
   await settle()
+  expect(textOf("[data-aws-made]")).toBe("1")
   expect(
-    [...container.querySelectorAll("[data-aws-work-row]")].map((row) =>
+    [...container.querySelectorAll("[data-aws-work-row]")].map((row) => [
+      row.getAttribute("data-aws-work-row"),
       row.getAttribute("data-state"),
-    ),
-  ).toEqual(["done", "done", "working"])
+    ]),
+  ).toEqual([
+    ["sign-in", "working"],
+    ["network", "done"],
+  ])
+  await click('[data-aws-work-row="sign-in"]')
+  expect(textOf('[data-aws-made-row="SignInPeople"]')).toContain("1:00")
 
   state.open = view("ready")
   await settle()
@@ -232,6 +299,214 @@ it("walks a first setup from the profile to a ready gateway", async () => {
   )
   await press("connect")
   expect(onConnect).toHaveBeenCalledWith("team.example.com")
+})
+
+const textOf = (selector: string) => container.querySelector(selector)?.textContent ?? ""
+const confirming = () => document.querySelector("[data-aws-confirm]")
+
+async function click(selector: string) {
+  const button = document.querySelector<HTMLElement>(selector)
+  if (!button) throw new Error(`no ${selector}`)
+  await act(async () => button.click())
+  await settle()
+}
+
+async function choose(field: string, label: string) {
+  const menu = container.querySelector<HTMLElement>(`[data-aws-field="${field}"]`)
+  if (!menu) throw new Error(`no ${field}`)
+  await act(async () => {
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  const option = [
+    ...document.querySelectorAll<HTMLElement>('[role^="menuitem"], [role="option"]'),
+  ].find((each) => each.textContent?.includes(label))
+  if (!option) throw new Error(`no ${label}`)
+  await act(async () => option.click())
+  await settle()
+}
+
+const offering = () => view("offering", { offer: "create" })
+const disabledField = (field: string) =>
+  container.querySelector<HTMLButtonElement>(`[data-aws-field="${field}"]`)?.disabled
+
+it("spec_awsdep_020_plans with exactly the sizes the file on screen was written with", async () => {
+  const { gateway, state, asked } = gatewayAt(offering())
+  await show(gateway)
+  await type("gateway-address", "team.example.com")
+  await type("admin-email", "admin@example.com")
+  const before = textOf("[data-aws-total]")
+  const template = gateway.template
+  let release = () => {}
+  gateway.template = async (sizes) => {
+    await new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return template(sizes)
+  }
+  await choose("gateway-size", "t3.large")
+  expect(disabled("plan")).toBe(true)
+  expect(disabled("save-stack")).toBe(true)
+  await act(async () => release())
+  await settle()
+  expect(disabled("plan")).toBe(false)
+  expect(textOf("[data-aws-total]")).not.toBe(before)
+  await press("save-stack")
+  const saved = vi.mocked(saveFile).mock.lastCall?.[0]
+  const text = await new Promise<string>((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.readAsText(saved as Blob)
+  })
+  expect(JSON.parse(text).Parameters.GatewayInstanceType.Default).toBe("t3.large")
+  await press("plan")
+  expect(asked.at(-1)).toContain('"gateway":"t3.large"')
+  state.open = view("shown", {
+    offer: "create",
+    changes: [...adds],
+    form: { ...form, sizes: { ...small, gateway: "t3.large" } },
+  })
+  await settle()
+  await click('[data-aws-confirm] [data-aws-action="back"]')
+  expect(asked.at(-1)).toBe("back")
+  expect(page()).toBe("create")
+  expect(confirming()).toBeNull()
+  expect(
+    container.querySelector<HTMLInputElement>('[data-aws-field="gateway-address"]')
+      ?.value,
+  ).toBe("team.example.com")
+  expect(textOf('[data-aws-field="gateway-size"]')).toContain("t3.large")
+})
+
+it("spec_awsdep_020_opens a part and shows what the file says about a resource", async () => {
+  const { gateway } = gatewayAt(offering())
+  await show(gateway)
+  await click('[data-aws-group="data"]')
+  const database = [...container.querySelectorAll("[data-aws-resource]")].find((row) =>
+    row.textContent?.includes("Postgres database"),
+  )
+  const id = database?.getAttribute("data-aws-resource")
+  await click(`[data-aws-resource="${id}"]`)
+  const properties = textOf(`[data-aws-properties="${id}"]`)
+  expect(properties).toContain("AWS::RDS::DBInstance")
+  expect(properties).toContain("StorageEncrypted")
+})
+
+it("spec_awsdep_020_says when the file could not be read, and creates nothing from it", async () => {
+  const { gateway } = gatewayAt(offering())
+  const template = gateway.template
+  gateway.template = async () => ok("not a stack")
+  await show(gateway)
+  expect(has("[data-aws-stack-unread]")).toBe(true)
+  expect(has("[data-aws-total]")).toBe(false)
+  expect(disabled("plan")).toBe(true)
+  gateway.template = template
+  await press("read-stack")
+  expect(has("[data-aws-stack-unread]")).toBe(false)
+  expect(disabled("plan")).toBe(false)
+})
+
+it("says when the file could not be saved", async () => {
+  const { gateway } = gatewayAt(offering())
+  await show(gateway)
+  vi.mocked(saveFile).mockRejectedValueOnce(new Error("full"))
+  await press("save-stack")
+  expect(textOf("[data-aws-message]")).toBe("Nessa could not save the file.")
+})
+
+it("spec_awsdep_022_changes the estimate with the use, and never the file", async () => {
+  const { gateway, files } = gatewayAt(offering())
+  await show(gateway)
+  const before = textOf("[data-aws-total]")
+  const reads = files.length
+  await type("traffic", "5000")
+  expect(textOf("[data-aws-total]")).not.toBe(before)
+  expect(files).toHaveLength(reads)
+  await click(".aws-star")
+  expect(textOf(".aws-cost-note")).toContain("public price list")
+})
+
+it("spec_awsdep_022_says when it has no prices for a region, and still creates", async () => {
+  const { gateway } = gatewayAt(
+    view("offering", { offer: "create", region: "us-gov-west-1" }),
+  )
+  await show(gateway)
+  expect(has("[data-aws-no-prices]")).toBe(true)
+  expect(has("[data-aws-total]")).toBe(false)
+  expect(textOf("[data-aws-pill]")).not.toContain("$")
+  expect(disabled("plan")).toBe(false)
+})
+
+it("spec_awsdep_020_moves to another region and keeps the page and what was typed", async () => {
+  const { gateway, state, asked } = gatewayAt(offering())
+  await show(gateway)
+  await type("gateway-address", "team.example.com")
+  await choose("region", "N. Virginia")
+  expect(asked.at(-1)).toBe("begin default us-east-1")
+  expect(page()).toBe("create")
+  expect(disabled("plan")).toBe(true)
+  expect(disabledField("gateway-size")).toBe(true)
+  state.open = view("offering", { offer: "create", region: "us-east-1", run: 2 })
+  await settle()
+  expect(disabled("plan")).toBe(false)
+  expect(
+    container.querySelector<HTMLInputElement>('[data-aws-field="gateway-address"]')
+      ?.value,
+  ).toBe("team.example.com")
+})
+
+it("shows what another region holds when it is no fresh start", async () => {
+  const { gateway, state } = gatewayAt(offering())
+  await show(gateway)
+  await choose("region", "N. Virginia")
+  state.open = view("foreign", { region: "us-east-1", run: 2 })
+  await settle()
+  expect(page()).toBe("foreign")
+})
+
+it("spec_awsdep_021_says why a first setup failed and starts over with what was typed", async () => {
+  const { gateway, state, asked } = gatewayAt(
+    view("undone", {
+      offer: "create",
+      form,
+      changes: [...adds],
+      made: [
+        made("NetworkVpc", "failed", { reason: "Limit of 5 VPCs reached." }),
+        made("DataFiles", "kept"),
+      ],
+      trouble: { code: "aws_stack_stuck", message: "Limit of 5 VPCs reached." },
+    }),
+  )
+  await show(gateway)
+  expect(page()).toBe("undone")
+  expect(textOf("[data-aws-why]")).toContain("Limit of 5 VPCs reached.")
+  expect(textOf("[data-aws-kept]")).toContain("bucket")
+  expect(has("[data-aws-trouble]")).toBe(false)
+  gateway.remove = async () => {
+    asked.push("remove")
+    state.open = view("removing", { run: 2 })
+    return ok(state.open)
+  }
+  await press("start-over")
+  expect(page()).toBe("create")
+  state.open = view("removable", { run: 2 })
+  await settle()
+  await settle()
+  expect(asked).toEqual(["again", "remove"])
+  expect(page()).toBe("create")
+  state.open = view("offering", { offer: "create", run: 3 })
+  await settle()
+  expect(disabled("plan")).toBe(false)
+  expect(
+    container.querySelector<HTMLInputElement>('[data-aws-field="gateway-address"]')
+      ?.value,
+  ).toBe("team.example.com")
+})
+
+it("shows the removal page when nobody here asked to start over", async () => {
+  const { gateway, asked } = gatewayAt(view("removable"))
+  await show(gateway)
+  expect(page()).toBe("removable")
+  expect(asked).toEqual([])
 })
 
 it("comes back to a setup that was left going", async () => {
@@ -581,7 +856,7 @@ it("shows what AWS said went wrong and offers another look", async () => {
   expect(container.querySelector("[data-aws-trouble]")?.textContent).toBe(
     "The bucket name is taken.",
   )
-  await press("again")
+  await press("start-over")
   expect(asked).toEqual(["again"])
 })
 

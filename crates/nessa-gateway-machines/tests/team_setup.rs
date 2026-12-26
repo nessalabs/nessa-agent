@@ -7,10 +7,10 @@ use nessa_aws_setup::application::{
     StackError, Stage, Write,
 };
 use nessa_aws_setup::domain::{Lifetime, Profile, ProfileKind};
-use nessa_aws_setup::infrastructure::MemoryCloud;
+use nessa_aws_setup::infrastructure::{MemoryCloud, Template};
 use nessa_contract_machines::methods::{
     AwsSetupApprove, AwsSetupBegin, AwsSetupClose, AwsSetupDelete, AwsSetupGet, AwsSetupGetGateway,
-    AwsSetupGoBack, AwsSetupListProfiles, AwsSetupPlan, AwsSetupRetry,
+    AwsSetupGetTemplate, AwsSetupGoBack, AwsSetupListProfiles, AwsSetupPlan, AwsSetupRetry,
 };
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
@@ -47,6 +47,7 @@ impl World {
         let desk = Desk::new(
             world.clone(),
             world.clone(),
+            Arc::new(Template::shipped().unwrap()),
             world,
             Duration::from_millis(1),
             Lifetime::new(1),
@@ -232,12 +233,15 @@ async fn a_setup_is_planned_by_who_pressed_and_shown_before_anything_is_applied(
     plan["form"] = json!({
         "gatewayAddress": "team.example.com",
         "adminEmail": "admin@example.com",
+        "sizes": { "gateway": "t3.medium", "database": "db.t4g.small", "twoZones": true },
     });
     let planning = ask::<AwsSetupPlan>(&area, &caller(), plan).await.unwrap();
     assert_eq!(planning["setup"]["step"], "planning");
     let shown = reaches(&area, "shown").await;
     assert_eq!(shown["changes"][0]["logicalId"], "GatewayInstance");
     assert_eq!(shown["changes"][0]["action"], "add");
+    assert_eq!(shown["form"]["sizes"]["gateway"], "t3.medium");
+    assert_eq!(shown["made"], json!([]));
     assert!(world.cloud.executions().is_empty());
     let back = ask::<AwsSetupGoBack>(&area, &caller(), names(&shown)).await;
     assert_eq!(back.unwrap()["setup"]["step"], "looking");
@@ -246,6 +250,25 @@ async fn a_setup_is_planned_by_who_pressed_and_shown_before_anything_is_applied(
     assert_eq!(kept[0].stage, Stage::Asked);
     assert!(matches!(kept[0].write, Write::Plan(_)));
     assert!(kept.iter().all(|kept| kept.by == "ada"));
+}
+
+#[tokio::test]
+async fn the_file_is_told_with_the_sizes_that_were_asked_for() {
+    let area = World::new().area();
+    let own = ask::<AwsSetupGetTemplate>(&area, &caller(), json!({})).await;
+    let own = own.unwrap()["template"].as_str().unwrap().to_owned();
+    assert_eq!(own, Template::shipped().unwrap().body());
+    let sizes = json!({ "gateway": "t3.large", "database": "db.t4g.small", "twoZones": true });
+    let sized = ask::<AwsSetupGetTemplate>(&area, &caller(), json!({ "sizes": sizes })).await;
+    let sized = sized.unwrap()["template"].as_str().unwrap().to_owned();
+    let read: serde_json::Value = serde_json::from_str(&sized).unwrap();
+    let parameters = &read["Parameters"];
+    assert_eq!(parameters["GatewayInstanceType"]["Default"], "t3.large");
+    assert_eq!(
+        parameters["DatabaseInstanceClass"]["Default"],
+        "db.t4g.small"
+    );
+    assert_eq!(parameters["DatabaseMultiAz"]["Default"], "true");
 }
 
 #[tokio::test]

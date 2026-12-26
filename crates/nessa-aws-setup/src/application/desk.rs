@@ -1,6 +1,7 @@
 use super::ledger::Audited;
 use super::ports::{
-    GatewayOrigin, Release, Releases, Served, SetupAudit, StackError, Stacks, Subject,
+    GatewayOrigin, Release, Releases, Served, SetupAudit, Sizes, StackError, StackFile, Stacks,
+    Subject,
 };
 use super::session::{Press, SetupSession, View};
 use crate::domain::{is_region, Admission, Lifetime, OpenSetup, Profile};
@@ -75,6 +76,7 @@ struct Held {
 pub struct Desk {
     accounts: Arc<dyn Accounts>,
     source: Arc<dyn ReleaseSource>,
+    file: Arc<dyn StackFile>,
     audit: Arc<dyn SetupAudit>,
     poll: Duration,
     held: Mutex<Held>,
@@ -84,6 +86,7 @@ impl Desk {
     pub fn new(
         accounts: Arc<dyn Accounts>,
         source: Arc<dyn ReleaseSource>,
+        file: Arc<dyn StackFile>,
         audit: Arc<dyn SetupAudit>,
         poll: Duration,
         life: Lifetime,
@@ -91,6 +94,7 @@ impl Desk {
         Self {
             accounts,
             source,
+            file,
             audit,
             poll,
             held: Mutex::new(Held {
@@ -108,6 +112,10 @@ impl Desk {
 
     pub async fn profiles(&self) -> Vec<Profile> {
         self.accounts.profiles().await
+    }
+
+    pub fn template(&self, sizes: Option<&Sizes>) -> Result<String, StackError> {
+        self.file.text(sizes)
     }
 
     pub async fn begin(

@@ -4,6 +4,7 @@ import {
   type AwsProfile,
   type AwsRegion,
   type AwsSetupForm,
+  type AwsSetupSizes,
   type AwsSetupView,
   type AwsSignInView,
   type ClientGroups,
@@ -48,6 +49,7 @@ export interface AwsSetupGateway {
   profiles(): Promise<AwsAnswer<AwsProfiles>>
   read(): Promise<AwsAnswer<AwsSetupView | undefined>>
   begin(profile: string, region?: string): Promise<AwsAnswer<AwsSetupView>>
+  template(sizes?: AwsSetupSizes): Promise<AwsAnswer<string>>
   plan(seen: AwsSetupView, form?: AwsSetupForm): Promise<AwsAnswer<AwsSetupView>>
   back(seen: AwsSetupView): Promise<AwsAnswer<AwsSetupView>>
   approve(seen: AwsSetupView): Promise<AwsAnswer<AwsSetupView>>
@@ -120,6 +122,12 @@ export function awsSetupGateway(options: {
     begin: (profile, region) =>
       press((machines) =>
         machines.beginAwsSetup({ profile, ...(region === undefined ? {} : { region }) }),
+      ),
+    template: (sizes) =>
+      answer(
+        async (machines) =>
+          (await machines.getAwsSetupTemplate(sizes === undefined ? {} : { sizes }))
+            .template,
       ),
     plan: (seen, form) =>
       press((machines) =>

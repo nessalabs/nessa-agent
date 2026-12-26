@@ -3,7 +3,7 @@ use nessa_aws::AwsCredentials as _;
 use nessa_aws_setup::application::{
     Access, Asker, BrowserReturn, BrowserReturns, CenterGrant, ConsoleGrant, Desk, Form, Picked,
     Press, ProfileStore, Release, ReleaseSource, SignIn, SignInAudit, SignInEnd, SignInError,
-    SignInEvidence, SignInView, StackError, Visit,
+    SignInEvidence, SignInView, Sizes, StackError, Visit,
 };
 use nessa_aws_setup::domain::{
     Lifetime, Offer, Profile, ProfileKind, SignInCause, SignInStage, SignedIn, Step,
@@ -846,6 +846,7 @@ async fn spec_awssign_008_a_sign_in_that_ends_in_the_middle_of_a_setup_is_said_t
     let desk = Desk::new(
         Arc::new(accounts),
         Arc::new(Shipped),
+        Arc::new(Template::shipped().unwrap()),
         Arc::new(MemoryAudit::default()),
         Duration::from_millis(5),
         Lifetime::new(1),
@@ -869,6 +870,11 @@ async fn spec_awssign_008_a_sign_in_that_ends_in_the_middle_of_a_setup_is_said_t
     let form = Form {
         gateway_address: "team.example.com".to_owned(),
         admin_email: "admin@example.com".to_owned(),
+        sizes: Sizes {
+            gateway: "t3.small".to_owned(),
+            database: "db.t4g.micro".to_owned(),
+            two_zones: false,
+        },
     };
     desk.press(
         offered.setup,

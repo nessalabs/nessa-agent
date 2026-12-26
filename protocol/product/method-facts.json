@@ -2569,6 +2569,11 @@
         "aws_stack_stuck"
       ]
     },
+    "awsSetup.getTemplate": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
     "awsSignIn.begin": {
       "changes": true,
       "repeat": "once",

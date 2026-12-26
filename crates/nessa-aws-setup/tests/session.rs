@@ -2,8 +2,9 @@ use async_trait::async_trait;
 use nessa_aws::{AwsCredentials, AwsKeys, SecretValue, StaticKeys};
 use nessa_aws_setup::application::{
     Answer, Audited, Change, Form, GatewayOrigin, HostImages, Plan, Release, Releases, Served,
-    SetupSession, StackError, Stacks, Stage, Subject, Write, Zones,
+    SetupSession, Sizes, StackError, StackFile, Stacks, Stage, Subject, Write, Zones,
 };
+use nessa_aws_setup::domain::{Made, MadeState};
 use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation, FakeZone};
 use nessa_aws_setup::infrastructure::{
     CloudFormationStacks, GatewayRelease, KeyExport, MemoryAudit, MemoryCloud, ProfileKeys,
@@ -75,6 +76,11 @@ fn form() -> Form {
     Form {
         gateway_address: "team.example.com".to_owned(),
         admin_email: "admin@example.com".to_owned(),
+        sizes: Sizes {
+            gateway: "t3.small".to_owned(),
+            database: "db.t4g.micro".to_owned(),
+            two_zones: false,
+        },
     }
 }
 
@@ -567,6 +573,10 @@ impl Stacks for SlowFirstPlan {
         self.cloud.settled().await
     }
 
+    async fn progress(&self) -> Result<Vec<Made>, StackError> {
+        self.cloud.progress().await
+    }
+
     async fn protect(&self) -> Result<(), StackError> {
         self.cloud.protect().await
     }
@@ -754,6 +764,11 @@ async fn spec_awsdep_013_an_update_keeps_every_earlier_value_but_the_release() {
     let other = Form {
         gateway_address: "elsewhere.example.com".to_owned(),
         admin_email: "someone@example.com".to_owned(),
+        sizes: Sizes {
+            gateway: "t3.small".to_owned(),
+            database: "db.t4g.micro".to_owned(),
+            two_zones: false,
+        },
     };
     let plan = planned(
         &stacks,
@@ -1311,6 +1326,11 @@ async fn zone_planned(held: Vec<FakeZone>, address: &str) -> (FakeCloudFormation
     let form = Form {
         gateway_address: address.to_owned(),
         admin_email: "admin@example.com".to_owned(),
+        sizes: Sizes {
+            gateway: "t3.small".to_owned(),
+            database: "db.t4g.micro".to_owned(),
+            two_zones: false,
+        },
     };
     planned(
         &client(&cloud),
@@ -1557,4 +1577,157 @@ async fn spec_awsdep_019_a_zone_that_does_not_say_it_is_public_is_not_counted() 
         [true, false]
     );
     assert!(nessa_aws_setup::infrastructure::zone_listing("<R></R>").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_020_the_file_that_is_shown_is_the_file_that_is_uploaded() {
+    let cloud = serve().await;
+    let picked = Sizes {
+        gateway: "t3.large".to_owned(),
+        database: "db.t4g.medium".to_owned(),
+        two_zones: true,
+    };
+    let form = Form {
+        sizes: picked.clone(),
+        ..form()
+    };
+    planned(
+        &client(&cloud),
+        Run::FIRST,
+        Offer::Create,
+        Some(&form),
+        &release("1.0.0"),
+    )
+    .await
+    .expect("the plan is made")
+    .expect("the stack takes a plan");
+    let set = cloud.lock().sets[0].clone();
+    let shown = template().text(Some(&picked)).expect("the file");
+    assert_eq!(set.template, shown);
+    let reads = |name: &str| set.parameters.get(name).cloned().unwrap_or_default();
+    assert_eq!(reads("GatewayInstanceType"), "t3.large");
+    assert_eq!(reads("DatabaseInstanceClass"), "db.t4g.medium");
+    assert_eq!(reads("DatabaseMultiAz"), "true");
+    assert_eq!(
+        template().text(None).expect("the file"),
+        TEMPLATE.trim_end()
+    );
+}
+
+#[test]
+fn spec_awsdep_020_only_the_chosen_sizes_differ_from_the_released_file() {
+    let read = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("JSON");
+    let sizes = Sizes {
+        gateway: "t3.large".to_owned(),
+        database: "db.t4g.medium".to_owned(),
+        two_zones: true,
+    };
+    let sized = template().text(Some(&sizes)).expect("the file");
+    let mut expected = read(TEMPLATE);
+    for (name, value) in [
+        ("GatewayInstanceType", "t3.large"),
+        ("DatabaseInstanceClass", "db.t4g.medium"),
+        ("DatabaseMultiAz", "true"),
+    ] {
+        expected["Parameters"][name]["Default"] = value.into();
+    }
+    assert_eq!(sized, expected.to_string());
+}
+
+async fn followed(session: &Session, there: impl Fn(&[Made]) -> bool) -> Vec<Made> {
+    for _ in 0..1000 {
+        let made = session.view().made;
+        if there(&made) {
+            return made;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    panic!("the progress never came");
+}
+
+fn counted(made: &[Made], state: MadeState) -> usize {
+    made.iter().filter(|made| made.state == state).count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_021_a_first_setup_is_followed_resource_by_resource() {
+    let cloud = Real::empty().await;
+    let session = session(&cloud, "1.0.0");
+    session.begin().await;
+    session.plan(Some(form())).await;
+    let all = session.view().changes.len();
+    let approving = tokio::spawn({
+        let session = session.clone();
+        async move { session.approve().await }
+    });
+    let part = followed(&session, |made| !made.is_empty()).await;
+    assert!(counted(&part, MadeState::Done) > 0);
+    assert!(counted(&part, MadeState::Working) > 0);
+    assert!(part.len() < all);
+    assert_eq!(session.view().changes.len(), all);
+    assert!(cloud.settle(Outcome::Done { boots: true }));
+    approving.await.expect("the setup ends");
+    let made = session.view().made;
+    assert_eq!(counted(&made, MadeState::Done), all);
+    assert_eq!(made.len(), all);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_021_a_failed_setup_says_what_failed_and_what_was_kept() {
+    let cloud = Real::empty().await;
+    let session = session(&cloud, "1.0.0");
+    session.begin().await;
+    session.plan(Some(form())).await;
+    approve_and_settle(&session, &cloud, Outcome::Undone).await;
+    let says = |made: &[Made]| {
+        let failed: Vec<_> = made
+            .iter()
+            .filter(|made| made.state == MadeState::Failed)
+            .collect();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].kind, "AWS::RDS::DBInstance");
+        assert_eq!(failed[0].reason.as_deref(), Some(fake::NO_ROOM));
+        assert!(counted(made, MadeState::Kept) > 0);
+        assert!(counted(made, MadeState::Undone) > 0);
+        assert_eq!(counted(made, MadeState::Working), 0);
+        assert_eq!(counted(made, MadeState::Undoing), 0);
+    };
+    says(&session.view().made);
+    session.again().await;
+    assert_eq!(session.view().step, Step::Removable);
+    says(&session.view().made);
+    session.remove().await;
+    assert!(session.view().made.is_empty());
+    assert_eq!(session.view().form, Some(form()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_021_an_earlier_change_is_not_counted_with_this_one() {
+    let cloud = Real::empty().await;
+    let first = session(&cloud, "1.0.0");
+    first.begin().await;
+    first.plan(Some(form())).await;
+    approve_and_settle(&first, &cloud, Outcome::Done { boots: true }).await;
+    let next = session(&cloud, "1.1.0");
+    next.begin().await;
+    next.plan(None).await;
+    let changed = next.view().changes.len();
+    approve_and_settle(&next, &cloud, Outcome::Done { boots: true }).await;
+    let made = next.view().made;
+    assert_eq!(made.len(), changed);
+    assert!(made.len() < first.view().made.len());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_021_a_setup_goes_on_when_its_progress_cannot_be_read() {
+    let cloud = Real::empty().await;
+    cloud.0.lock().denied.push("DescribeStackEvents".to_owned());
+    let session = session(&cloud, "1.0.0");
+    session.begin().await;
+    session.plan(Some(form())).await;
+    approve_and_settle(&session, &cloud, Outcome::Done { boots: true }).await;
+    let view = session.view();
+    assert_eq!(view.step, Step::Ready);
+    assert!(view.made.is_empty());
+    assert_eq!(view.trouble, None);
 }

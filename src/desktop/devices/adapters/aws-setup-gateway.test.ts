@@ -11,6 +11,7 @@ const setup: AwsSetupView = {
   release: "1",
   step: "offering",
   changes: [],
+  made: [],
   truncated: false,
 }
 
@@ -67,6 +68,14 @@ it("spec_awssign_002_names the sign-in a press was made on, and each press", asy
   ])
 })
 
+const sizes = {
+  gateway: "t3.large",
+  database: "db.t4g.small",
+  twoZones: true,
+} as const
+
+const form = { gatewayAddress: "team.example.com", adminEmail: "a@b.co", sizes }
+
 it("names the setup and the attempt a press was made on", async () => {
   const answered = () => ({ setup })
   const { gateway, asked } = aws({
@@ -83,6 +92,7 @@ it("names the setup and the attempt a press was made on", async () => {
     () => gateway.begin("work"),
     () => gateway.begin("work", "eu-west-1"),
     () => gateway.plan(setup),
+    () => gateway.plan(setup, form),
     () => gateway.back(setup),
     () => gateway.approve(setup),
     () => gateway.remove(setup),
@@ -96,12 +106,25 @@ it("names the setup and the attempt a press was made on", async () => {
     { method: "awsSetup.begin", params: { profile: "work" } },
     { method: "awsSetup.begin", params: { profile: "work", region: "eu-west-1" } },
     { method: "awsSetup.plan", params: seen },
+    { method: "awsSetup.plan", params: { ...seen, form } },
     { method: "awsSetup.goBack", params: seen },
     { method: "awsSetup.approve", params: seen },
     { method: "awsSetup.delete", params: seen },
     { method: "awsSetup.retry", params: seen },
     { method: "awsSetup.getGateway", params: { setup: 7 } },
     { method: "awsSetup.close", params: { setup: 7 } },
+  ])
+})
+
+it("spec_awsdep_020_asks for the file with the sizes picked, or as it is written", async () => {
+  const { gateway, asked } = aws({
+    "awsSetup.getTemplate": () => ({ template: "{}" }),
+  })
+  expect(await gateway.template()).toEqual({ ok: true, value: "{}" })
+  expect(await gateway.template(sizes)).toEqual({ ok: true, value: "{}" })
+  expect(asked).toEqual([
+    { method: "awsSetup.getTemplate", params: {} },
+    { method: "awsSetup.getTemplate", params: { sizes } },
   ])
 })
 

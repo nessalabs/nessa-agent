@@ -18,7 +18,8 @@ const STEP_TIMEOUT_MS = 20_000
 const FORM = {
   gatewayAddress: "team.stress.example.com",
   adminEmail: "admin@stress.example.com",
-}
+  sizes: { gateway: "t3.medium", database: "db.t4g.small", twoZones: false },
+} as const
 
 function readAuditEvidence(folder: string): readonly Record<string, unknown>[] {
   const file = readdirSync(folder, { recursive: true }).find((entry) =>
@@ -115,12 +116,22 @@ export default story(
       const offered = await reaches(["offering"], "the offer to create")
       assert.equal(offered.offer, "create")
 
+      const { template } = await aws.getAwsSetupTemplate({ sizes: FORM.sizes })
+      const { Parameters, Resources } = JSON.parse(template) as {
+        Parameters: Record<string, { Default?: unknown }>
+        Resources: Record<string, unknown>
+      }
+      assert.equal(Parameters.GatewayInstanceType?.Default, FORM.sizes.gateway)
+      assert.equal(Parameters.DatabaseInstanceClass?.Default, FORM.sizes.database)
+
       const planned = (await aws.planAwsSetup({ ...at(offered), form: FORM })).setup
       assert.equal(planned.step, "planning")
       const shown = await reaches(["shown"], "the change set")
       assert.ok(
         (shown.changes?.length ?? 0) > 0 &&
-          shown.changes!.every((each) => each.action === "add"),
+          shown.changes!.every(
+            (each) => each.action === "add" && Object.hasOwn(Resources, each.logicalId),
+          ),
       )
       assert.equal(
         await refusalOf(
@@ -236,14 +247,33 @@ export default story(
         await page.locator('[data-aws-field="gateway-address"]').fill(FORM.gatewayAddress)
         await page.locator('[data-aws-field="admin-email"]').fill(FORM.adminEmail)
 
+        assert.equal(await page.locator("[data-aws-group]").count(), 6)
+        const total = page.locator("[data-aws-total]")
+        const estimated = await total.innerText()
+        await page.locator('[data-aws-field="gateway-size"]').click()
+        await page
+          .locator('[role^="menuitem"], [role="option"]')
+          .filter({ hasText: "t3.large" })
+          .click()
+        await waitFor(
+          async () => (await total.innerText()) !== estimated,
+          (changed) => changed,
+          AbortSignal.any([abort, AbortSignal.timeout(STEP_TIMEOUT_MS)]),
+          "the estimate to follow the size",
+        )
+
         const executionsBefore = (await account.state()).executions
         await page.locator('[data-aws-action="plan"]').click()
-        await shows("review")
-        assert.ok((await page.locator("[data-aws-part]").count()) > 0)
+        const confirming = page.locator("[data-aws-confirm]")
+        await confirming.getByText("t3.large").waitFor({ timeout: STEP_TIMEOUT_MS })
         assert.equal((await account.state()).executions, executionsBefore)
 
-        await page.locator('[data-aws-action="approve"]').click()
+        await confirming.locator('[data-aws-action="approve"]').click()
         await shows("working")
+        await page
+          .locator('[data-aws-work-row][data-state="working"]')
+          .first()
+          .waitFor({ timeout: STEP_TIMEOUT_MS })
         await cloud(
           (state) => state.executions === executionsBefore + 1,
           "window execution",

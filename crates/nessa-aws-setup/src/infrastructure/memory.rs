@@ -1,7 +1,7 @@
 use crate::application::{
     Change, ChangeAction, Evidence, Form, Release, Releases, SetupAudit, StackError, Stacks,
 };
-use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Run, Seen, Settled};
+use crate::domain::{ChangeSetId, ExecuteAnswer, Made, MadeState, Offer, Run, Seen, Settled};
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -302,6 +302,24 @@ impl Stacks for MemoryCloud {
             Status::Created if cloud.last_held => Some(Settled::Applied(cloud.last.clone())),
             _ => Some(Settled::Undone(cloud.last.clone())),
         })
+    }
+
+    async fn progress(&self) -> Result<Vec<Made>, StackError> {
+        let cloud = self.cloud();
+        let state = match cloud.status {
+            Status::Changing { .. } => MadeState::Working,
+            Status::Created if cloud.last_held => MadeState::Done,
+            Status::Created | Status::FirstCreationFailed => MadeState::Failed,
+            Status::Missing | Status::Foreign | Status::InReview => return Ok(Vec::new()),
+        };
+        Ok(vec![Made {
+            logical_id: "GatewayInstance".to_owned(),
+            kind: "AWS::EC2::Instance".to_owned(),
+            state,
+            began_at_ms: 1,
+            ended_at_ms: (state != MadeState::Working).then_some(2),
+            reason: (state == MadeState::Failed).then(|| "no room in this zone".to_owned()),
+        }])
     }
 
     async fn protect(&self) -> Result<(), StackError> {

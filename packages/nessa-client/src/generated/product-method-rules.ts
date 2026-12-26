@@ -2746,6 +2746,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     ],
     answeredWithin: { ms: 60000 },
   },
+  "awsSetup.getTemplate": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+  },
   "awsSignIn.begin": {
     changes: true,
     repeat: "once",

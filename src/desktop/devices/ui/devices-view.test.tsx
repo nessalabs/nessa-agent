@@ -409,11 +409,13 @@ function awsAt(step: AwsSetupView["step"] | undefined, answers = true) {
           release: "1.2.0",
           step: state.step,
           changes: [],
+          made: [],
           truncated: false,
         },
       }
     },
     begin: never,
+    template: never,
     plan: never,
     back: never,
     approve: never,

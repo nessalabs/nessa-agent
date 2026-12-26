@@ -1,8 +1,11 @@
 use crate::application::{
-    Change, ChangeAction, Form, HostImages, Release, StackError, Stacks, Zones,
+    Change, ChangeAction, Form, HostImages, Release, Sizes, StackError, StackFile, Stacks, Zones,
 };
-use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Run, Seen, Settled};
+use crate::domain::{
+    progress, ChangeSetId, ExecuteAnswer, Happened, Made, Offer, Run, Seen, Settled,
+};
 use async_trait::async_trait;
+use nessa_aws::credentials::expiration_ms;
 use nessa_aws::query::{CallError, QueryApi};
 use nessa_aws::xml::Element;
 use nessa_aws::AwsCredentials;
@@ -166,6 +169,25 @@ impl Template {
         })
     }
 
+    pub fn sized(&self, sizes: &Sizes) -> Result<Self, String> {
+        let mut json: serde_json::Value =
+            serde_json::from_str(&self.body).map_err(|_| "the template is not JSON".to_owned())?;
+        let two_zones = sizes.two_zones.to_string();
+        for (name, value) in [
+            ("GatewayInstanceType", &sizes.gateway),
+            ("DatabaseInstanceClass", &sizes.database),
+            ("DatabaseMultiAz", &two_zones),
+        ] {
+            let default = json
+                .get_mut("Parameters")
+                .and_then(|parameters| parameters.get_mut(name))
+                .and_then(|parameter| parameter.get_mut("Default"))
+                .ok_or_else(|| format!("the template names no {name}"))?;
+            *default = serde_json::Value::String(value.clone());
+        }
+        Self::read(&json.to_string())
+    }
+
     pub fn body(&self) -> &str {
         &self.body
     }
@@ -187,6 +209,18 @@ impl Template {
             .get(name)
             .and_then(Option::as_deref)
             .ok_or_else(|| StackError::Unavailable(format!("the template names no {name}")))
+    }
+}
+
+impl StackFile for Template {
+    fn text(&self, sizes: Option<&Sizes>) -> Result<String, StackError> {
+        match sizes {
+            None => Ok(self.body.clone()),
+            Some(sizes) => self
+                .sized(sizes)
+                .map(|sized| sized.body)
+                .map_err(StackError::Unavailable),
+        }
     }
 }
 
@@ -530,6 +564,49 @@ impl CloudFormationStacks {
         }
     }
 
+    fn text_for(&self, stack: Option<&Found>, form: Option<&Form>) -> Result<String, StackError> {
+        let sizes = form.filter(|_| stack.is_none()).map(|form| &form.sizes);
+        self.template.text(sizes)
+    }
+
+    async fn happened(&self, stack: &Found, token: &str) -> Result<Vec<Happened>, StackError> {
+        let mut found = Vec::new();
+        let mut next: Option<String> = None;
+        for _ in 0..MAX_PAGES {
+            let mut pairs = vec![pair("StackName", stack.id.as_str())];
+            if let Some(next) = next.take() {
+                pairs.push(pair("NextToken", next));
+            }
+            let answer = self
+                .api
+                .call("DescribeStackEvents", pairs)
+                .await
+                .map_err(refused)?;
+            let result = answer
+                .child("DescribeStackEventsResult")
+                .ok_or_else(|| unreadable("DescribeStackEvents"))?;
+            for event in result.members("StackEvents") {
+                if event.text_of("ClientRequestToken") != token {
+                    return Ok(found);
+                }
+                found.push(Happened {
+                    stack: event.text_of("PhysicalResourceId") == stack.id,
+                    logical_id: event.text_of("LogicalResourceId").to_owned(),
+                    kind: event.text_of("ResourceType").to_owned(),
+                    status: event.text_of("ResourceStatus").to_owned(),
+                    at_ms: expiration_ms(event.text_of("Timestamp"))
+                        .ok_or_else(|| unreadable("DescribeStackEvents"))?,
+                    reason: event.text_of("ResourceStatusReason").to_owned(),
+                });
+            }
+            match result.text_of("NextToken") {
+                "" => return Ok(found),
+                more => next = Some(more.to_owned()),
+            }
+        }
+        Err(unreadable("DescribeStackEvents"))
+    }
+
     async fn named(&self, name: &str, stack: &str) -> Result<ChangeSetId, StackError> {
         let lost = || StackError::Unavailable("the change set's answer was lost".to_owned());
         let answer = self
@@ -715,6 +792,7 @@ impl Stacks for CloudFormationStacks {
             .as_ref()
             .map_or(STACK_NAME, |stack| stack.id.as_str())
             .to_owned();
+        let body = self.text_for(stack.as_ref(), form)?;
         let mut pairs = vec![
             pair("StackName", target.as_str()),
             pair("ChangeSetName", name.as_str()),
@@ -723,7 +801,7 @@ impl Stacks for CloudFormationStacks {
                 "ChangeSetType",
                 if stack.is_some() { "UPDATE" } else { "CREATE" },
             ),
-            pair("TemplateBody", self.template.body()),
+            pair("TemplateBody", body),
         ];
         if let Some(capability) = self.template.capability().name() {
             pairs.push(pair("Capabilities.member.1", capability));
@@ -776,6 +854,18 @@ impl Stacks for CloudFormationStacks {
             Standing::Created if stack.held() => Some(Settled::Applied(stack.change_set)),
             _ => Some(Settled::Undone(stack.change_set)),
         })
+    }
+
+    async fn progress(&self) -> Result<Vec<Made>, StackError> {
+        let Some(stack) = self.ours().await? else {
+            return Ok(Vec::new());
+        };
+        let Some(token) = stack.change_set.as_ref().and_then(execute_token) else {
+            return Ok(Vec::new());
+        };
+        let mut happened = self.happened(&stack, &token).await?;
+        happened.reverse();
+        Ok(progress(&happened))
     }
 
     async fn protect(&self) -> Result<(), StackError> {

@@ -131,6 +131,7 @@ pub(super) fn compose(releases: Arc<dyn BoxReleases>, audit_folder: PathBuf) -> 
         SIGN_IN_DEADLINE,
         lifetime().ok()?,
     );
+    let file = Arc::new(template.clone());
     let accounts = ProfileAccounts {
         files,
         doors,
@@ -139,7 +140,14 @@ pub(super) fn compose(releases: Arc<dyn BoxReleases>, audit_folder: PathBuf) -> 
         reach,
         timing,
     };
-    let desk = Desk::new(Arc::new(accounts), source, audit, poll, lifetime().ok()?);
+    let desk = Desk::new(
+        Arc::new(accounts),
+        source,
+        file,
+        audit,
+        poll,
+        lifetime().ok()?,
+    );
     Some(CloudAws {
         desk: Arc::new(desk),
         sign_in: Arc::new(sign_in),

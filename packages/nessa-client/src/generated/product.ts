@@ -8215,9 +8215,13 @@ export interface AwsSetupView {
   step: AwsSetupStep
   /** What is offered, planned or shown, when the step has one. */
   offer?: AwsSetupOffer
+  /** The form the change set was made from, for a first setup. */
+  form?: AwsSetupForm
   /** The changes of the change set being shown or applied. At most 256. */
   changes: AwsChange[]
-  /** True when the change set holds more changes than are listed. */
+  /** The resources AWS has begun on, in the order it began. At most 256. */
+  made: AwsMade[]
+  /** True when either list holds more than is listed. */
   truncated: boolean
   /** Why the last step did not finish, when it did not. */
   trouble?: AwsSetupTrouble
@@ -8245,6 +8249,69 @@ export interface AwsSetupForm {
   gatewayAddress: string
   /** The first admin's email address. */
   adminEmail: string
+  /** The sizes written into the CloudFormation file. */
+  sizes: AwsSetupSizes
+}
+/** The EC2 instance type the gateway runs on. */
+export const AwsGatewaySize = {
+  T3Micro: "t3.micro",
+  T3Small: "t3.small",
+  T3Medium: "t3.medium",
+  T3Large: "t3.large",
+} as const
+export type AwsGatewaySize = (typeof AwsGatewaySize)[keyof typeof AwsGatewaySize]
+/** The RDS instance class of the database. */
+export const AwsDatabaseSize = {
+  DbT4gMicro: "db.t4g.micro",
+  DbT4gSmall: "db.t4g.small",
+  DbT4gMedium: "db.t4g.medium",
+  DbT4gLarge: "db.t4g.large",
+} as const
+export type AwsDatabaseSize = (typeof AwsDatabaseSize)[keyof typeof AwsDatabaseSize]
+/** The sizes an admin picks for a first setup. */
+export interface AwsSetupSizes {
+  /** The gateway's instance type. */
+  gateway: AwsGatewaySize
+  /** The database's instance class. */
+  database: AwsDatabaseSize
+  /** Whether a standby database is kept in a second zone. */
+  twoZones: boolean
+}
+/** Ask for the CloudFormation file a first setup uploads. */
+export interface AwsSetupGetTemplateParams {
+  /** The sizes to write into the file; absent, it keeps its own. */
+  sizes?: AwsSetupSizes
+}
+/** The CloudFormation file. */
+export interface AwsSetupGetTemplateResult {
+  /** The CloudFormation file, exactly as it is uploaded. */
+  template: string
+}
+/** Where one resource stands in the change AWS is applying. Stopped: AWS gave up on it because another one failed. Undone: AWS put it back as it was. Kept: AWS left it in the account when it undid the rest. */
+export const AwsMadeState = {
+  Working: "working",
+  Done: "done",
+  Failed: "failed",
+  Stopped: "stopped",
+  Undoing: "undoing",
+  Undone: "undone",
+  Kept: "kept",
+} as const
+export type AwsMadeState = (typeof AwsMadeState)[keyof typeof AwsMadeState]
+/** One resource of the change AWS is applying. */
+export interface AwsMade {
+  /** The resource's name in the CloudFormation file. */
+  logicalId: string
+  /** The CloudFormation resource type. */
+  kind: string
+  /** Where it stands. */
+  state: AwsMadeState
+  /** When AWS began, in milliseconds since 1970. */
+  beganAtMs: number
+  /** When AWS ended, absent while it works. */
+  endedAtMs?: number
+  /** What AWS said, for one that failed or was kept. */
+  reason?: string
 }
 /** Ask AWS for the change set of what is offered. */
 export interface AwsSetupPlanParams {
@@ -14145,6 +14212,7 @@ export const ProductMethod = {
   AwsSetupRetry: "awsSetup.retry",
   AwsSetupClose: "awsSetup.close",
   AwsSetupGetGateway: "awsSetup.getGateway",
+  AwsSetupGetTemplate: "awsSetup.getTemplate",
   AwsSignInBegin: "awsSignIn.begin",
   AwsSignInRenew: "awsSignIn.renew",
   AwsSignInGet: "awsSignIn.get",
@@ -14879,6 +14947,7 @@ export const productReadyMethods = [
   "awsSetup.retry",
   "awsSetup.close",
   "awsSetup.getGateway",
+  "awsSetup.getTemplate",
   "awsSignIn.begin",
   "awsSignIn.renew",
   "awsSignIn.get",
@@ -15371,6 +15440,7 @@ export const productMethodGrants = {
   "awsSetup.retry": "machines.manage",
   "awsSetup.close": "machines.manage",
   "awsSetup.getGateway": "machines.manage",
+  "awsSetup.getTemplate": "machines.manage",
   "awsSignIn.begin": "machines.manage",
   "awsSignIn.renew": "machines.manage",
   "awsSignIn.get": "machines.manage",

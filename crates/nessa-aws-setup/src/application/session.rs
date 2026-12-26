@@ -1,6 +1,6 @@
 use super::ledger::{Asking, Audited, Ledger};
 use super::ports::{Answer, Change, Form, Plan, Release, Releases, StackError, Stacks, Write};
-use crate::domain::{ChangeSetId, Effect, Event, ExecuteAnswer, Run, Setup, Step};
+use crate::domain::{ChangeSetId, Effect, Event, ExecuteAnswer, Made, Run, Seen, Setup, Step};
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -11,7 +11,9 @@ const LOST_EXECUTE_ASKS: u32 = 5;
 pub struct View {
     pub run: Run,
     pub step: Step,
+    pub form: Option<Form>,
     pub changes: Vec<Change>,
+    pub made: Vec<Made>,
     pub trouble: Option<StackError>,
     pub unrecorded: Option<String>,
 }
@@ -56,6 +58,7 @@ struct Held {
     setup: Setup,
     form: Option<Form>,
     plan: Option<Plan>,
+    made: Vec<Made>,
     trouble: Option<StackError>,
     lost_executes: u32,
     left: bool,
@@ -104,6 +107,7 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                 setup,
                 form: None,
                 plan: None,
+                made: Vec::new(),
                 trouble: None,
                 lost_executes: 0,
                 left: false,
@@ -121,16 +125,16 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
 
     pub fn view(&self) -> View {
         let held = self.held();
-        let changes = match (held.setup.step(), &held.plan) {
-            (Step::Shown { set, .. } | Step::Executing { set }, Some(plan)) if plan.set == *set => {
-                plan.changes.clone()
-            }
-            _ => Vec::new(),
-        };
         View {
             run: held.setup.run(),
             step: held.setup.step().clone(),
-            changes,
+            form: held.form.clone(),
+            changes: held
+                .plan
+                .as_ref()
+                .map(|plan| plan.changes.clone())
+                .unwrap_or_default(),
+            made: held.made.clone(),
             trouble: held.trouble.clone(),
             unrecorded: held.ledger.unrecorded().cloned(),
         }
@@ -255,6 +259,10 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
             }
             held.trouble = None;
             held.lost_executes = 0;
+            if setup.run() != held.setup.run() {
+                held.plan = None;
+                held.made.clear();
+            }
             if let Some((_, by)) = seen {
                 held.ledger.pressed_by(by);
             }
@@ -321,6 +329,16 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         }
     }
 
+    async fn watch(&self, run: Run) {
+        let Ok(made) = self.stacks.progress().await else {
+            return;
+        };
+        let mut held = self.held();
+        if !held.left && held.setup.run() == run {
+            held.made = made;
+        }
+    }
+
     async fn perform(&self, mut queue: VecDeque<Due>) {
         while let Some(due) = queue.pop_front() {
             let Some(asking) = self.admits(&due) else {
@@ -380,6 +398,9 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
         match effect {
             Effect::Look => {
                 let seen = self.stacks.look(&self.release).await?;
+                if seen == Seen::FirstCreationFailed {
+                    self.watch(run).await;
+                }
                 plain(Event::Looked { run, seen })
             }
             Effect::Plan(offer) => {
@@ -433,7 +454,9 @@ impl<S: Stacks, R: Releases> SetupSession<S, R> {
                         return Ok(Did::Nothing);
                     }
                 }
-                if let Some(settled) = self.stacks.settled().await? {
+                let settled = self.stacks.settled().await?;
+                self.watch(run).await;
+                if let Some(settled) = settled {
                     return plain(Event::Settled { run, settled });
                 }
                 nessa_timer::clock::sleep(self.poll).await;

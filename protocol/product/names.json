@@ -1251,6 +1251,12 @@
       "permission": "machines.manage",
       "right": null
     },
+    "awsSetup.getTemplate": {
+      "area": "machines",
+      "client": "machines.getAwsSetupTemplate",
+      "permission": "machines.manage",
+      "right": null
+    },
     "awsSetup.goBack": {
       "area": "machines",
       "client": "machines.goBackAwsSetup",

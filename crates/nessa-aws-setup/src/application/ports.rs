@@ -1,10 +1,22 @@
-use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Run, Seen, Settled};
+use crate::domain::{ChangeSetId, ExecuteAnswer, Made, Offer, Run, Seen, Settled};
 use async_trait::async_trait;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Sizes {
+    pub gateway: String,
+    pub database: String,
+    pub two_zones: bool,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Form {
     pub gateway_address: String,
     pub admin_email: String,
+    pub sizes: Sizes,
+}
+
+pub trait StackFile: Send + Sync {
+    fn text(&self, sizes: Option<&Sizes>) -> Result<String, StackError>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -68,6 +80,7 @@ pub trait Stacks: Send + Sync {
     async fn discard(&self, set: &ChangeSetId) -> Result<(), StackError>;
     async fn execute(&self, set: &ChangeSetId) -> Result<ExecuteAnswer, StackError>;
     async fn settled(&self) -> Result<Option<Settled>, StackError>;
+    async fn progress(&self) -> Result<Vec<Made>, StackError>;
     async fn protect(&self) -> Result<(), StackError>;
     async fn remove(&self) -> Result<(), StackError>;
 }
@@ -136,6 +149,10 @@ impl<T: Stacks + ?Sized> Stacks for std::sync::Arc<T> {
 
     async fn settled(&self) -> Result<Option<Settled>, StackError> {
         (**self).settled().await
+    }
+
+    async fn progress(&self) -> Result<Vec<Made>, StackError> {
+        (**self).progress().await
     }
 
     async fn protect(&self) -> Result<(), StackError> {
