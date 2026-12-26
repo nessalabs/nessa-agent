@@ -17,6 +17,8 @@ import { durationToken, motionToken } from "./motion"
 /** The id every sideways slide carries, so the ones in flight can be found and answered. */
 export const slideAnimation = "desktop-slide"
 
+export const dockAnimation = "desktop-dock"
+
 /**
  * Slides `element` sideways into its place from `shift` pixels away, by
  * transform, on the window's slow token and curve — none under less motion —
@@ -37,6 +39,24 @@ export function slideFrom(element: HTMLElement, shift: number): Animation | null
   )
 }
 
+const held = new WeakMap<Animation, Set<Animation>>()
+
+export function startOnceDrawn(animations: readonly Animation[]): void {
+  const waiting = new Set(animations)
+  waiting.forEach((animation) => {
+    animation.playbackRate = 0
+    held.set(animation, waiting)
+  })
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() =>
+      waiting.forEach((animation) => {
+        held.delete(animation)
+        animation.playbackRate = 1
+      }),
+    ),
+  )
+}
+
 /** The x of a `translateX(…px)` keyframe; 0 for anything else. */
 function shiftOf(keyframe: Keyframe | undefined): number {
   const transform = typeof keyframe?.transform === "string" ? keyframe.transform : ""
@@ -50,7 +70,7 @@ function shiftOf(keyframe: Keyframe | undefined): number {
  * the same point in its run. Returns what it started.
  */
 export function holdStill(element: HTMLElement): Animation[] {
-  const held: Animation[] = []
+  const counters: Animation[] = []
   for (let above = element.parentElement; above; above = above.parentElement) {
     for (const slide of above.getAnimations()) {
       if (slide.id !== slideAnimation || !(slide.effect instanceof KeyframeEffect))
@@ -67,8 +87,13 @@ export function holdStill(element: HTMLElement): Animation[] {
         },
       )
       if (slide.currentTime !== null) counter.currentTime = slide.currentTime
-      held.push(counter)
+      const waiting = held.get(slide)
+      if (waiting) {
+        counter.playbackRate = 0
+        waiting.add(counter)
+      }
+      counters.push(counter)
     }
   }
-  return held
+  return counters
 }

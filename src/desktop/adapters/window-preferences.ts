@@ -14,8 +14,6 @@ import { storedPreference } from "./stored-preference"
  *   focused pane; off, it opens in its place;
  * - **running first** — the session list keeps running sessions in a group
  *   above the rest; off, they are listed with the rest, newest first;
- * - **picture in conversations** — a sliver of the header picture, or the
- *   night scene, at the top of each conversation pane (`HeaderSliver`);
  * - **subagents** — the panel of agents a conversation put to work, offered
  *   under Settings › Advanced › Experimental. Off, the widget says so; the
  *   source is unchanged.

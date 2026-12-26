@@ -204,8 +204,8 @@ export function PaneMenuItems({
       </MenuItem>
       {picture ? (
         <MenuItem onSelect={clearPicture}>
-          <DesktopIcon name="nightScene" />
-          Use Night Scene
+          <DesktopIcon name="delete" />
+          Remove Header Picture
         </MenuItem>
       ) : null}
       <MenuSeparator />

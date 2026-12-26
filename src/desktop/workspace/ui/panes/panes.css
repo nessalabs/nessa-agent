@@ -31,6 +31,7 @@
   min-width: 0;
   flex-direction: column;
   container: workspace-pane / size;
+  isolation: isolate;
   /* The top row's header is its titlebar row (below); a lower row's header
      is the pane's own top. */
   --workspace-pane-top: calc(max(0, 1 - var(--ri)) * var(--desktop-gutter));
@@ -244,13 +245,6 @@
   flex-direction: column;
 }
 
-/*
- * The home's room, under the title row, and only while a new session's home
- * is in it. The pane's box runs up behind that row, so a query on the pane
- * would count the row as room the scene can use (`conversation.css`). A
- * conversation or a widget's window has no home, and stays an ordinary flex
- * column.
- */
 .workspace-pane-body:has(> .workspace-pane-home) {
   container: workspace-pane-body / size;
 }

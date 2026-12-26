@@ -251,10 +251,6 @@ it("lifts a drag's copy without painting a shadow", () => {
     .slice(sheet.indexOf(".split-panes-ghost:not([data-drag-waiting]) {"))
     .split("}")[0]
   expect(shown).toMatch(/will-change:\s*transform/)
-  const scene = sheet
-    .slice(sheet.indexOf(".split-panes-ghost .desktop-night-scene {"))
-    .split("}")[0]
-  expect(scene).toMatch(/content-visibility:\s*hidden/)
   // The copy's box is the size `drag.ts` sets. The stylesheet only keeps
   // that box from laying anything out outside itself.
   const band = sheet.slice(sheet.indexOf(`${classes.ghost} {`)).split("}")[0]
@@ -500,26 +496,6 @@ it("places a pane with the formula paneBox computes", () => {
   expect(body).toContain("height: calc((100% - (var(--rn) - 1) * var(--g)) * var(--rh))")
 })
 
-it("lays night-scene text out on the frame after its box is measured", () => {
-  const waiting = styles
-    .slice(styles.indexOf(".desktop-night-scene:not([data-scene-ready])"))
-    .split("}")[0]
-  expect(waiting).toMatch(/content-visibility:\s*hidden/)
-  const dimOnly = styles
-    .slice(
-      styles.indexOf(".desktop-night-scene[data-scene-ready]:not([data-scene-complete])"),
-    )
-    .split("}")[0]
-  expect(dimOnly).toContain(".desktop-night-scene-rain")
-  expect(dimOnly).toContain(".desktop-night-scene-steam")
-  expect(dimOnly).toMatch(/content-visibility:\s*hidden/)
-  const layers = styles
-    .slice(styles.indexOf(".desktop-night-scene-layers {"))
-    .split("}")[0]
-  expect(layers).toMatch(/width:\s*max-content/)
-  expect(layers).toMatch(/contain:\s*layout paint style/)
-})
-
 // CSS comments neither hide the active rule nor count as an active rule.
 const shortHomeRuleKeepsSliver = (source: string) =>
   /@container \(max-height: 520px\) \{\s*\.desktop-header:not\(\[data-sliver\]\) \{\s*display:\s*none/.test(
@@ -532,10 +508,6 @@ it("keeps a conversation's sliver of the header still, beneath the text, and out
   // Beneath every word in the pane, and taking no pointer.
   expect(body(".desktop-header[data-sliver] {")).toMatch(/z-index:\s*-1/)
   expect(body(".desktop-header[data-sliver] {")).toMatch(/pointer-events:\s*none/)
-  // The night scene's rain and steam hold still in it: no per-frame work.
-  expect(styles).toMatch(
-    /\.desktop-night-scene\[data-still\] \.desktop-night-scene-rain > span,\s*\.desktop-night-scene\[data-still\] \.desktop-night-scene-steam > span \{\s*animation:\s*none/,
-  )
   // The general short-home rule must not hide this sliver at 520px.
   expect(shortHomeRuleKeepsSliver(styles)).toBe(true)
   // Gone from a pane shorter than 220px.

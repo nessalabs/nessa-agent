@@ -227,15 +227,11 @@ first (`model/window-fit.ts`, asking the same `columnsFit`); where even that
 cannot fit them, each pane's composer takes a compact, one-line form rather
 than be clipped.
 
-**The night scene's layout work stays with its visible representation** (#616).
-`ui/night-scene.tsx` takes its content height from ResizeObserver rather than
-forcing another computed-height read. It remains hidden until measured. A static
-conversation header renders only the rain rows inside its existing window clip
-and one steam pattern, at their resting offsets in either motion mode. Animated
-homes retain the full tiling copies. Browser comparisons of the original and
-compiled fixed headers hold identical pixels in both engines, layouts and motion
-modes; the static scene retains 30,998 rather than 108,814 characters. This bounds
-redundant text, not every source of frame delay.
+**Nessa draws no header art of its own.** The night scene, and the staged text
+layout it needed (#616), were removed on 2026-12-25: Saurav asked for plain
+headers by default, with a person's own picture kept as it was. Where this
+record says scene below, a home without a picture has an empty header in its
+place.
 
 The home's shape watcher is registered in the layout commit before paint and
 takes its initial CSS shape from the first resize observation. Initial appearance
@@ -257,8 +253,8 @@ the bottom right in either shape, clear of the window's controls
 the picture was chosen) — the greeting sits under it at the pane's left at a
 conversation title's size, and the composer docks at the pane's foot as a
 conversation's does, with the greeting turned off in Settings too. Every
-pane's "…" menu also offers Choose Header Picture… and, with a picture, Use
-Night Scene, through the same picker Customize uses. A home's picture, in
+pane's "…" menu also offers Choose Header Picture… and, with a picture, Remove
+Header Picture, through the same picker Customize uses. A home's picture, in
 either shape, reaches up behind the pane's title row to the window's top
 edge, in every pane — in the window's corner too, behind the window's
 controls, as a conversation's band does (the safe area below). The greeting follows the hour of the window's clock
