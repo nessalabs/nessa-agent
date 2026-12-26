@@ -365,7 +365,7 @@ fn a_file_under_a_linked_folder_is_left_behind() {
     std::os::unix::fs::symlink(outside.path(), folder.path().join("src")).unwrap();
     let listed = Carried {
         files: vec![PathBuf::from("kept.txt"), PathBuf::from("src/secret.txt")],
-        exclude: None,
+        ..Carried::default()
     };
     let (staged, size, digest) = write_pack(data.path(), folder.path(), &listed, false)
         .unwrap()
@@ -469,7 +469,7 @@ fn spec_projplace_004_a_copy_ignores_every_secret_it_holds() {
     let carried = copies.carried(at).unwrap();
     let packed = write_pack(data.path(), at, &carried, false).unwrap();
     let (staged, ..) = packed.unwrap();
-    unpack(staged.reopen().unwrap(), fresh).unwrap();
+    copies.unpack(staged.reopen().unwrap(), fresh).unwrap();
     assert!(!fresh.join(".git/HEAD").exists());
     assert!(fresh.join("a.key").exists());
     git(fresh, &["init", "-q"]);
@@ -482,7 +482,7 @@ fn spec_projplace_004_a_copy_ignores_every_secret_it_holds() {
     fs::create_dir_all(begun.join(".git/info")).unwrap();
     fs::write(begun.join(EXCLUDE), "*.mine").unwrap();
     for _ in 0..2 {
-        unpack(staged.reopen().unwrap(), begun).unwrap();
+        copies.unpack(staged.reopen().unwrap(), begun).unwrap();
     }
     let rules = fs::read_to_string(begun.join(EXCLUDE)).unwrap();
     assert!(rules.starts_with("*.mine\n"));
@@ -490,11 +490,38 @@ fn spec_projplace_004_a_copy_ignores_every_secret_it_holds() {
     git(begun, &["add", "-A"]);
     assert_eq!(git(begun, &["ls-files"]), ".gitignore\napp/.gitignore\n");
 
+    for starts in [true, false] {
+        let taken = tempfile::tempdir().unwrap();
+        let taken = taken.path();
+        if starts {
+            git(taken, &["init", "-q"]);
+        }
+        fs::create_dir_all(taken.join("app")).unwrap();
+        fs::write(taken.join(".gitignore"), "!.env\n").unwrap();
+        fs::write(taken.join("app/.gitignore"), "!.env.local\n").unwrap();
+        copies.unpack(staged.reopen().unwrap(), taken).unwrap();
+        assert!(!taken.join(".env").exists());
+        assert!(!taken.join("app/.env.local").exists());
+        assert!(taken.join("a.key").exists());
+        git(taken, &["init", "-q"]);
+        git(taken, &["add", "-A"]);
+        assert_eq!(git(taken, &["ls-files"]), ".gitignore\napp/.gitignore\n");
+    }
+
+    let inside = tempfile::tempdir().unwrap();
+    git(inside.path(), &["init", "-q"]);
+    fs::write(inside.path().join(".gitignore"), "*.key\n").unwrap();
+    let below = inside.path().join("project");
+    fs::create_dir(&below).unwrap();
+    copies.unpack(staged.reopen().unwrap(), &below).unwrap();
+    assert!(below.join("a.key").exists());
+    assert!(!below.join(".env").exists());
+
     let linked = tempfile::tempdir().unwrap();
     fs::create_dir_all(linked.path().join(".git/info")).unwrap();
     std::os::unix::fs::symlink(at.join("a.key"), linked.path().join(EXCLUDE)).unwrap();
     assert_eq!(
-        unpack(staged.reopen().unwrap(), linked.path()),
+        copies.unpack(staged.reopen().unwrap(), linked.path()),
         Err(CopyRefusal::Unavailable)
     );
     assert!(!linked.path().join("a.key").exists());
