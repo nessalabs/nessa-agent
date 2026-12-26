@@ -67,6 +67,7 @@ pub(super) fn sent(
     client: Option<&str>,
 ) -> Result<SubmittedMessage, Malformed> {
     Ok(SubmittedMessage {
+        person_words: Vec::new(),
         expected_ask_id: params.if_ask_id,
         returns_ask: params.returns_ask.unwrap_or(false),
         follow_up_of: params.follow_up_of,
@@ -89,6 +90,7 @@ pub(super) fn looked_up(params: SessionsGetReceiptParams) -> Result<SubmittedMes
         return Err(Malformed);
     }
     Ok(SubmittedMessage {
+        person_words: Vec::new(),
         expected_ask_id: params.if_ask_id,
         returns_ask: params.returns_ask.unwrap_or(false),
         follow_up_of: params.follow_up_of,

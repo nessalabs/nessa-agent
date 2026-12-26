@@ -25,7 +25,7 @@ model:
       thread made answers from the thread's history.
     Submit: The first message is sent under the request named by the call's request
       and its generation; a request already answered answers the same, and
-      refuses another text.
+      refuses another text or other attached words.
     Settle: A taken send is sent; one not settled is unconfirmed; a spent one is
       sent if its turn is in the thread's history, otherwise the call moves to
       the next generation.
@@ -114,7 +114,7 @@ stateDiagram-v2
     Sending --> Sending: spent with no turn / next generation
     Sending --> Unconfirmed: not settled, or spent past the last generation / sessionId and requestId in the answer
     Sending --> Gone: the thread is gone / nothing sent
-    Sending --> Conflict: same requestId, other text
+    Sending --> Conflict: same requestId, other text or attached words
     Unconfirmed --> Made: retry in the same turn, same requestId
     Checked --> Earlier: requestId made its thread in an earlier turn or with other arguments / history read
     Checked --> Refused: requestId was used by a creation that made no thread / request_reused
@@ -127,7 +127,7 @@ stateDiagram-v2
 | `first_message_not_sent: …` (not confirmed) | the thread exists; whether this call's first message is on record is not known (refused before a save, or the history could not be read) | in the same turn, call again with the same `requestId` and message, or `close_thread` it |
 | `command_unconfirmed` inside `first_message_not_sent` | every generation up to `LAST_FIRST_GENERATION` (in `conversation_tools.rs`) was spent without a turn on record | call again in the same turn; the retry reads the same history |
 | `first_message_not_sent: session_not_found` | the thread is gone; nothing was sent | nothing to retry |
-| `request_reused` (another first message) | the same `requestId` was used for another text, which the answer says is or is not on record | use a new `requestId`, or `send_message` the thread |
+| `request_reused` (another first message) | the same `requestId` was used for another text or other attached words, which the answer says is or is not on record | use a new `requestId`, or `send_message` the thread |
 | `request_reused` (earlier turn or other arguments) | the `requestId` made its thread in an earlier turn or with other arguments; the answer names the thread and whether a first message is on record, read from its history | use a new `requestId`, or `send_message` the thread |
 | `request_reused` (made no thread) | the `requestId` was used by a creation that made no thread | use a new `requestId` |
 | any other refusal | nothing was made | fix what it names |

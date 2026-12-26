@@ -130,6 +130,7 @@ async fn conversation() -> Fixture {
 
 fn message(text: &str, sent_from: Option<SentFrom>) -> SubmittedMessage {
     SubmittedMessage {
+        person_words: Vec::new(),
         returns_ask: false,
         follow_up_of: None,
         voice_grant_id: None,

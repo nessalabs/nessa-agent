@@ -999,6 +999,7 @@ async fn a_message_of_files_alone_is_titled_by_its_first_file() {
             owner(),
             "files".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,

@@ -411,6 +411,7 @@ async fn assert_terminal_failure_round_trip(
             caller("send"),
             "execution".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,
@@ -600,6 +601,7 @@ async fn a_message_after_the_agent_ended_its_own_session_opens_it_again() {
         .await
         .unwrap();
     let message = |text: &str| SubmittedMessage {
+        person_words: Vec::new(),
         returns_ask: false,
         follow_up_of: None,
         expected_ask_id: None,

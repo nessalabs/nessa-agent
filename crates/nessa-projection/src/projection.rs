@@ -10,8 +10,8 @@ use nessa_agent_domain::agent_execution::prompts::MessageSender;
 use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
 use nessa_agent_domain::agent_execution::{
     executions::{
-        ExecutionId, ExecutionOutcome, InvocationStage, MessageChunk, MessageKind, Resumption,
-        SubmissionMode,
+        ExecutionId, ExecutionOutcome, Initiator, InvocationStage, MessageChunk, MessageKind,
+        Resumption, SubmissionMode,
     },
     permissions::{
         PendingQuestion, PendingReview, PermissionCancellationReasonView, PermissionEffect,
@@ -1553,6 +1553,7 @@ impl Projection {
             files: Vec::new(),
             uploads: Vec::new(),
             artifact: None,
+            person_words: Vec::new(),
             app: None,
             agent: None,
             plugin: None,
@@ -2348,6 +2349,8 @@ impl Projection {
                 quote: ask.quote().map(str::to_owned),
                 comment_id: ask.comment(),
             });
+        self.view.messages[index].person_words =
+            records::person_words(&record.request.user_message);
         self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
         self.view.messages[index].app = records::message_app(&record.request.user_message);
         self.view.messages[index].agent = records::message_agent(&record.request.user_message);
@@ -2704,7 +2707,8 @@ pub fn bound_view_within(
                 && (!message.user_text.is_empty()
                     || !message.attachments.is_empty()
                     || !message.files.is_empty()
-                    || !message.uploads.is_empty())
+                    || !message.uploads.is_empty()
+                    || !message.person_words.is_empty())
         }) {
             // One turn left: its start gives way first, the person's message
             // with it, read again as an earlier turn. A message too long for a
@@ -2715,6 +2719,7 @@ pub fn bound_view_within(
             message.attachments.clear();
             message.files.clear();
             message.uploads.clear();
+            message.person_words.clear();
             if pageable {
                 message.starts_at = Some(ConversationPartPosition { part: 0, byte: 0 });
                 view.earlier = true;
@@ -3068,6 +3073,7 @@ fn cut_turn(
         message.attachments.clear();
         message.files.clear();
         message.uploads.clear();
+        message.person_words.clear();
         message.starts_at = Some(from);
     }
     message.retained_text = message.parts.iter().map(|part| part.text.len()).sum();
@@ -3168,6 +3174,7 @@ fn transcript_can_yield(view: &ConversationView) -> bool {
                 || !message.user_text.is_empty()
                 || !message.files.is_empty()
                 || !message.attachments.is_empty()
+                || !message.person_words.is_empty()
         })
 }
 
@@ -3237,6 +3244,12 @@ pub(crate) fn hidden_input(record: &InvocationRecord) -> bool {
 /// turn's message both read it here, so they never disagree.
 fn person_text(record: &InvocationRecord) -> &str {
     resumed_request(record).unwrap_or_else(|| record.request.user_message.text_str())
+}
+
+pub fn words_of_person(record: &InvocationRecord) -> Option<&str> {
+    let by_person = matches!(record.initiation.initiator(), Initiator::Owner)
+        && matches!(record.request.user_message.sender(), MessageSender::Person);
+    Some(person_text(record)).filter(|text| by_person && !text.trim().is_empty())
 }
 
 #[cfg(test)]

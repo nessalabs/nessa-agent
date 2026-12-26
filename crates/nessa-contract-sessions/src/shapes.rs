@@ -376,6 +376,12 @@ pub struct AttachmentsBeginUploadParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPersonWords {
+    pub turn_id: String,
+    pub text: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionArtifactReference {
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
@@ -750,6 +756,8 @@ pub struct SessionMessage {
     pub files: Vec<LinkedFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<SessionArtifactReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_words: Option<Vec<SessionPersonWords>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_app: Option<SessionMessageMcpApp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1140,6 +1148,8 @@ pub struct TranscriptTurn {
     pub tools: Option<Vec<TranscriptTool>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<TranscriptAttachment>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_words: Option<Vec<SessionPersonWords>>,
     pub clipped: bool,
 }
 #[derive(Deserialize, Serialize)]

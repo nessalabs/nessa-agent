@@ -1604,6 +1604,7 @@ pub struct SubmittedMessage {
     /// order. Nothing was uploaded for these.
     pub files: Vec<SubmittedFile>,
     pub artifact: Option<SubmittedArtifact>,
+    pub person_words: Vec<SubmittedPersonWords>,
     /// How the person's own client says it sent this, when a client sent
     /// it. Recorded with the turn's origin, and nothing more: it decides
     /// nothing, and is not part of what makes two sends the same message.
@@ -1625,6 +1626,12 @@ pub struct SentFrom {
     pub client: String,
     /// The words came from a voice call.
     pub spoken: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubmittedPersonWords {
+    pub turn: String,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

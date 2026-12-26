@@ -565,6 +565,8 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
     const agent = agentSourceKey(message.agent, "message agent")
     if (agent && message.mcpApp !== undefined)
       throw new Error("Conversation message names both an app and an agent")
+    if (message.personWords !== undefined && !agent)
+      throw new Error("Only an agent's message passes on the person's words")
     messageAgents.set(executionId, agent)
     messagePlugins.set(
       executionId,

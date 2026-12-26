@@ -3748,6 +3748,8 @@ async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_c
 
 #[path = "app_chats.rs"]
 mod app_chats;
+#[path = "person_words.rs"]
+mod person_words;
 #[path = "project_view.rs"]
 mod project_view;
 

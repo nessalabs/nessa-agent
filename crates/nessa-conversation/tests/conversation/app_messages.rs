@@ -2542,6 +2542,7 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
             fixture.caller("with-image"),
             "with-image".into(),
             SubmittedMessage {
+                person_words: Vec::new(),
                 returns_ask: false,
                 follow_up_of: None,
                 expected_ask_id: None,

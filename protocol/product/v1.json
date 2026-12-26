@@ -4102,6 +4102,25 @@
       },
       "required": ["requestId", "comment", "revision"]
     },
+    "SessionPersonWords": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A message the person wrote in the chat an agent sent from, copied word for word by the gateway when the agent attached it to its own message.",
+      "properties": {
+        "turnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The turn the person wrote it in, in the sending agent's chat."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 8192,
+          "description": "The person's words. Shortened only where the turn says it is clipped."
+        }
+      },
+      "required": ["turnId", "text"]
+    },
     "SessionArtifactReference": {
       "type": "object",
       "additionalProperties": false,
@@ -5264,6 +5283,13 @@
         "artifact": {
           "$ref": "#/$defs/SessionArtifactReference",
           "description": "The artifact the person asked the agent about with this turn (Ask agent), as sent. Absent when it named none."
+        },
+        "personWords": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SessionPersonWords" },
+          "minItems": 1,
+          "maxItems": 4,
+          "description": "What the person wrote in the sending agent's chat, attached to this message by the agent that wrote it. Absent when it attached nothing."
         },
         "mcpApp": {
           "$ref": "#/$defs/SessionMessageMcpApp",
@@ -6784,6 +6810,13 @@
           "items": { "$ref": "#/$defs/TranscriptAttachment" },
           "maxItems": 100,
           "description": "Uploads referenced by the user message in this turn, if any."
+        },
+        "personWords": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SessionPersonWords" },
+          "minItems": 1,
+          "maxItems": 4,
+          "description": "What the person wrote in the sending agent's chat, attached to this turn's message by that agent. Absent when it attached nothing."
         },
         "clipped": {
           "type": "boolean",

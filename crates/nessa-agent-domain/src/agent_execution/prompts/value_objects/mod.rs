@@ -41,6 +41,13 @@
 //! the conversation lists for it is read each time the turn is given.
 //!
 //! ```text
+//! PersonWords(turn, text)* --> UserMessage (what an agent passes on)
+//! ```
+//!
+//! An agent's message can carry messages the person wrote in the agent's own
+//! conversation, copied by the host.
+//!
+//! ```text
 //! CarriedTurn(said, reply, agent origin)* --> CarriedHistory --> UserMessage (what goes with it)
 //! ```
 //!
@@ -57,6 +64,9 @@ pub use app_message::{AppModelContext, McpAppSource, MessageSender};
 
 mod carried_history;
 pub use carried_history::{CarriedHistory, CarriedTurn};
+
+mod person_words;
+pub use person_words::PersonWords;
 
 mod artifact_ask;
 pub use artifact_ask::{ArtifactAsk, ArtifactId, ArtifactShown};

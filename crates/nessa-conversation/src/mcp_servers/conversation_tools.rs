@@ -4,9 +4,9 @@ use crate::application::{
     AgentToolRequest, AgentToolSource, ConversationCaller, ConversationError,
     ConversationEventError, ConversationService, EventProgress, PaneConversation, PlaceRefused,
     ReportRegistration, RequestedAgent, RequestedConversation, SourcePermits, SubmissionMode,
-    SubmissionSettled, SubmittedCommand, SubmittedMessage, ThreadEvent, ThreadReport, ThreadStart,
-    ThreadTurn, WindowControlError, WindowControlVia, WindowReading, WindowTarget, CREATE_STEP,
-    MAX_EVENT_READERS, PLACE_REFUSED,
+    SubmissionSettled, SubmittedCommand, SubmittedMessage, SubmittedPersonWords, ThreadEvent,
+    ThreadReport, ThreadStart, ThreadTurn, WindowControlError, WindowControlVia, WindowReading,
+    WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
 };
 use crate::application::{
     format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DecisionScreenInput,
@@ -24,7 +24,9 @@ use crate::mcp_servers::helper_answers;
 pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
 use crate::timer::clock;
-use nessa_agent_domain::agent_execution::{executions::Initiator, sessions::SessionId};
+use nessa_agent_domain::agent_execution::{
+    executions::Initiator, prompts::UserMessage, sessions::SessionId,
+};
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::{
     commands::{
@@ -164,14 +166,22 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             "type": "string",
             "description": "Optional stable request identity for intentional retries. Reuse it with the same arguments to recover the original receipt.",
         });
+        let attach = json!({
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": 256},
+            "minItems": 1,
+            "maxItems": UserMessage::MAX_PERSON_WORDS,
+            "description": "Messages the person wrote in this conversation, to pass on in their exact words: \"current\" for the one that started this turn, or a turnId from read_transcript. Nessa copies the text itself and gives it to the other agent beside your message, marked as the person's own; you cannot change it. Text only: say in your message what their files or images show. Use it whenever you hand on what they asked.",
+        });
         vec![
             json!({
                 "name": "create_thread",
-                "description": "Create a thread owned by the person whose turn is calling and send it its first message from you, in one call (a message the person types into the new thread first runs before it). Returns its threadId and the executionId of your message's turn; when the turn ends, its report wakes you as a new turn, as send_message's does, or wait for it with subscribe and the executionId. Uses the configured default agent/model unless you name them. It starts in Ask, or in a channel you made at your conversation's approval mode, unless you pass access (ask, auto or full): never above the access this conversation runs at (higher answers access_above_caller and makes nothing; ask the person with request_access first). In a channel you made it stays in your conversation's channel. It works in the project's folder on this computer unless you pass where: new gives it a machine of its own in the person's cloud, and the id of a cloud box they have uses that one. Its project files, uncommitted ones too, then go there before each turn and come back after it, into a branch and folder of its own on this computer, which the answer names under where; merge that branch's work yourself. Such a machine costs the person money while it runs: it stops when the thread is idle and is deleted when the thread is closed, so close_thread each one that is done. It needs access auto or full, since nobody can answer a review there, and a project folder that is a git repository; otherwise the answer is place_refused with the reason and nothing is made. Pass requestId to retry safely within this turn: the same requestId and arguments never make a second thread or send the message twice. If the thread is made but its first message is not confirmed, the answer is first_message_not_sent with the threadId and requestId: call again in this turn with the same requestId and message. From a later turn a used requestId makes nothing and answers request_conflict naming the thread and whether its first message is on record: then send_message it or close_thread it. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, close a thread, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
+                "description": "Create a thread owned by the person whose turn is calling and send it its first message from you, in one call (a message the person types into the new thread first runs before it). Returns its threadId and the executionId of your message's turn; when the turn ends, its report wakes you as a new turn, as send_message's does, or wait for it with subscribe and the executionId. Uses the configured default agent/model unless you name them. It starts in Ask, or in a channel you made at your conversation's approval mode, unless you pass access (ask, auto or full): never above the access this conversation runs at (higher answers access_above_caller and makes nothing; ask the person with request_access first). In a channel you made it stays in your conversation's channel. It works in the project's folder on this computer unless you pass where: new gives it a machine of its own in the person's cloud, and the id of a cloud box they have uses that one. Its project files, uncommitted ones too, then go there before each turn and come back after it, into a branch and folder of its own on this computer, which the answer names under where; merge that branch's work yourself. Such a machine costs the person money while it runs: it stops when the thread is idle and is deleted when the thread is closed, so close_thread each one that is done. It needs access auto or full, since nobody can answer a review there, and a project folder that is a git repository; otherwise the answer is place_refused with the reason and nothing is made. Pass requestId to retry safely within this turn: the same requestId and arguments never make a second thread or send the message twice. If the thread is made but its first message is not confirmed, the answer is first_message_not_sent with the threadId and requestId: call again in this turn with the same requestId, message and attach. From a later turn a used requestId makes nothing and answers request_conflict naming the thread and whether its first message is on record: then send_message it or close_thread it. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, close a thread, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
                         "message": {"type": "string", "description": "The thread's first message: the work you hand it, in plain text."},
+                        "attach": attach,
                         "requestId": identity,
                         "agent": {"type": "string", "enum": listed},
                         "model": {"type": "string"},
@@ -192,6 +202,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     "properties": {
                         "threadId": {"type": "string"},
                         "message": {"type": "string"},
+                        "attach": attach,
                         "mode": {"type": "string", "enum": ["queued", "steering", "passive"], "default": "queued"},
                         "requestId": identity,
                     },
@@ -690,6 +701,8 @@ struct DirectoryWrite {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Create {
     message: String,
+    #[serde(default)]
+    attach: Vec<String>,
     #[serde(default, deserialize_with = "supplied")]
     request_id: Option<String>,
     #[serde(default, deserialize_with = "supplied_agent")]
@@ -724,6 +737,8 @@ impl Create {
 struct Send {
     thread_id: String,
     message: String,
+    #[serde(default)]
+    attach: Vec<String>,
     #[serde(default)]
     mode: SendMode,
     #[serde(default, deserialize_with = "supplied")]
@@ -1023,13 +1038,19 @@ fn report_of(source: &AgentToolSource, ids: &SendIds) -> ThreadReport {
     }
 }
 
+#[derive(Clone)]
+struct Handed {
+    text: String,
+    words: Vec<SubmittedPersonWords>,
+}
+
 async fn queue_turn(
     service: &ConversationService,
     storage: Arc<dyn CreationStorage>,
     source: AgentToolSource,
     target: &ConversationId,
     ids: &SendIds,
-    text: String,
+    handed: Handed,
     mode: SubmissionMode,
 ) -> (
     Result<SubmittedCommand, MutationFailure<ConversationError>>,
@@ -1048,7 +1069,8 @@ async fn queue_turn(
             ids.execution.clone(),
             SubmittedMessage {
                 uploads: Vec::new(),
-                text,
+                text: handed.text,
+                person_words: handed.words,
                 ..Default::default()
             },
             mode,
@@ -1091,7 +1113,7 @@ async fn send_first(
     source: &AgentToolSource,
     target: &ConversationId,
     request: &str,
-    text: String,
+    handed: Handed,
 ) -> Result<FirstSent, FirstUnsent> {
     for generation in 0..=LAST_FIRST_GENERATION {
         let ids = SendIds::first(source.conversation(), request, generation);
@@ -1101,7 +1123,7 @@ async fn send_first(
             source.step(&format!("first-{generation}")),
             target,
             &ids,
-            text.clone(),
+            handed.clone(),
             SubmissionMode::Queue,
         )
         .await;
@@ -1157,7 +1179,7 @@ fn first_unsent(unsent: FirstUnsent, thread: &ConversationId, request: &str) -> 
         FirstUnsent::Unconfirmed(cause) => format!(
             "first_message_not_sent: {cause}; threadId {thread} was made under requestId \
              {request} and its first message is not confirmed: in this turn, call create_thread \
-             again with the same requestId and message (a retry never sends it twice), or \
+             again with the same requestId, message and attach (a retry never sends it twice), or \
              close_thread it"
         ),
     }
@@ -1227,6 +1249,7 @@ fn place_refused(why: &PlaceRefused) -> String {
 /// What `create_thread` answers when the agent already has as many threads
 /// at work as it may (`subagents.maxLiveThreads`).
 const NOT_YOUR_THREAD: &str = "not_your_thread: close_thread with a threadId closes only a thread this thread created; ask that thread to close itself";
+const NOTE_TAKES_NO_WORDS: &str = "invalid_request: a passive note takes no attach; send it queued or steering, or leave attach out";
 const THREAD_LIMIT: &str = "thread_limit_reached: this conversation already has as many threads at work as it may; threads made but not yet given work count too; inside this turn, close a thread, or wait with subscribe and its executionId until a busy thread finishes its turn, then create the next one; a turn a report starts cannot create threads";
 
 pub(super) fn code(error: ConversationError) -> String {
@@ -1324,6 +1347,10 @@ async fn run(
                     ConversationError::PlaceRefused(why) => place_refused(&why),
                     error => code(error),
                 })?;
+            let words = service
+                .person_words(&source, &args.attach)
+                .await
+                .map_err(|refused| refused.code())?;
             let storage = service.commands().ok_or("command_unavailable")?;
             let receipt = service
                 .create_owned_thread(
@@ -1361,9 +1388,19 @@ async fn run(
                     return Err(made_elsewhere(&service, &source, &target, &request).await)
                 }
             };
-            let first = send_first(&service, storage, &source, &target, &request, args.message)
-                .await
-                .map_err(|unsent| first_unsent(unsent, &target, &request))?;
+            let first = send_first(
+                &service,
+                storage,
+                &source,
+                &target,
+                &request,
+                Handed {
+                    text: args.message,
+                    words,
+                },
+            )
+            .await
+            .map_err(|unsent| first_unsent(unsent, &target, &request))?;
             let mut made = json!({
                 "threadId": target.to_string(),
                 "requestId": request,
@@ -1383,6 +1420,9 @@ async fn run(
         }
         "send_message" => {
             let args: Send = parse(arguments)?;
+            if matches!(args.mode, SendMode::Passive) && !args.attach.is_empty() {
+                return Err(NOTE_TAKES_NO_WORDS.into());
+            }
             let target = thread(&args.thread_id)?;
             let request = request(args.request_id, &call)?;
             let ids = SendIds::of(&source, &request, "");
@@ -1428,8 +1468,23 @@ async fn run(
                 }
             };
             let storage = service.commands().ok_or("command_unavailable")?;
-            let (submitted, reports) =
-                queue_turn(&service, storage, source, &target, &ids, args.message, mode).await;
+            let words = service
+                .person_words(&source, &args.attach)
+                .await
+                .map_err(|refused| refused.code())?;
+            let (submitted, reports) = queue_turn(
+                &service,
+                storage,
+                source,
+                &target,
+                &ids,
+                Handed {
+                    text: args.message,
+                    words,
+                },
+                mode,
+            )
+            .await;
             let submitted = submitted.map_err(mutation)?;
             Ok(
                 json!({"threadId":target.to_string(),"requestId":request,"mode":args.mode.name(),"executionId":ids.execution,"command":receipt_value(&submitted.progress),"reportsBack":reports}),

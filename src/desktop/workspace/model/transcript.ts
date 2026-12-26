@@ -235,6 +235,11 @@ export interface TranscriptUnread {
   readonly headStarts?: Readonly<Record<number, string>>
 }
 
+export interface PersonWords {
+  readonly turnId: string
+  readonly text: string
+}
+
 /** A message the person or the agent said in a turn. */
 export interface TurnMessage {
   readonly id: string
@@ -260,6 +265,7 @@ export interface TurnMessage {
    */
   readonly spoken?: true
   readonly artifact?: ArtifactAsk
+  readonly personWords?: readonly PersonWords[]
   readonly threadAsk?: ThreadAskTurn
   /**
    * Set on the agent's reply while its turn still runs or waits to, as the

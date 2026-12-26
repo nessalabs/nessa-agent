@@ -4,6 +4,7 @@ pub(super) mod host_notes;
 pub(super) mod mutation;
 pub(super) mod named_file_nudge;
 pub(super) mod notes;
+pub(super) mod person_words;
 pub(super) mod plans;
 pub(super) mod posts;
 pub(super) mod resumption;

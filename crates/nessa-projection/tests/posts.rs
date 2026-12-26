@@ -1,11 +1,14 @@
 use super::tests::{committed, completed_snapshot, projection, scheduled};
-use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
+use crate::projection::{bound_view, earlier_turns, words_of_person, Projection, MAX_VIEW_BYTES};
 use crate::reply_from;
 use crate::tool_uis::NoMcpToolUis;
 use nessa_agent_domain::agent_execution::executions::{
     AgentSource, ExecutionId, ExecutionOutcome, Initiation, InvocationStage, MessageChunk,
+    SharedInitiator,
 };
-use nessa_agent_domain::agent_execution::prompts::{MessageSender, PromptText, UserMessage};
+use nessa_agent_domain::agent_execution::prompts::{
+    MessageSender, PersonWords, PromptText, UserMessage,
+};
 use nessa_agent_domain::agent_execution::tools::{ToolCallId, ToolCallUpdate, ToolStatus};
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
@@ -441,4 +444,42 @@ fn posts_too_long_for_a_view_are_read_again_as_earlier_ones() {
         message = page.messages[0].clone();
     }
     assert_eq!(kept.concat(), long.concat());
+}
+
+#[test]
+fn spec_words_002_only_the_persons_own_turn_gives_their_words() {
+    let own = turn("own", MessageSender::Person);
+    assert_eq!(words_of_person(&own), Some("asked own"));
+    let mut shared = own.clone();
+    shared.initiation = Initiation::shared(SharedInitiator::new("kai").unwrap());
+    let internal = turn("nessa", MessageSender::Internal);
+    for not_theirs in [shared, internal] {
+        assert_eq!(words_of_person(&not_theirs), None);
+    }
+}
+
+#[test]
+fn spec_words_004_the_chat_shows_words_passed_on_and_not_in_a_hidden_turn() {
+    let MessageSender::Agent(lead) = source() else {
+        unreachable!()
+    };
+    let mut handed = turn("handed", source());
+    handed.initiation = Initiation::agent(lead);
+    let words = PersonWords::new(id("theirs"), PromptText::new("Keep it").unwrap()).unwrap();
+    handed.request.user_message = handed.request.user_message.passing_on(vec![words]).unwrap();
+    let mut shown = chat(vec![handed.clone()], &[]);
+    shown.posts = None;
+    let view = view_of(&shown, &[]);
+    let [passed] = view.messages[0].person_words.as_slice() else {
+        panic!("{:?}", view.messages[0].person_words);
+    };
+    assert_eq!(
+        (passed.execution_id.as_str(), passed.text.as_str()),
+        ("theirs", "Keep it")
+    );
+    let posted = view_of(&chat(vec![handed], &[("handed", 1, "Done.")]), &[]);
+    assert!(posted
+        .messages
+        .iter()
+        .all(|message| message.person_words.is_empty()));
 }

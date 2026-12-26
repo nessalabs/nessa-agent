@@ -12,7 +12,7 @@ use crate::agent_execution::{
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, ExecutionOutcome, Initiation, Initiator, QueueMutation},
     leases::{CommandTerms, EnvironmentRef, LeaseTerms, LeaseWork, PeerEnvironment},
-    prompts::{AppModelContext, MessageSender, ProjectRuleContext},
+    prompts::{AppModelContext, MessageSender, PersonWords, ProjectRuleContext},
 };
 use std::{collections::HashMap, mem::size_of};
 
@@ -401,6 +401,14 @@ pub(super) fn invocation(record: &InvocationRecord) -> usize {
         .saturating_add(message.artifact().map_or(0, |ask| {
             super::ArtifactId::TEXT_BYTES * 2 + ask.quote().map_or(0, str::len)
         }))
+        .saturating_add(std::mem::size_of_val(message.person_words()))
+        .saturating_add(
+            message
+                .person_words()
+                .iter()
+                .map(PersonWords::payload_bytes)
+                .fold(0usize, usize::saturating_add),
+        )
         .saturating_add(std::mem::size_of_val(message.app_model_context()))
         .saturating_add(
             message

@@ -7,8 +7,8 @@ use nessa_agent_domain::agent_execution::{
     permissions::PermissionOption,
     prompts::{
         AppModelContext as DomainAppModelContext, ArtifactAsk, CarriedHistory, CarriedTurn,
-        LinkedFile, McpAppSource, ProjectRuleContext as DomainProjectRuleContext,
-        UploadedFileReference, UserMessage,
+        LinkedFile, McpAppSource, PersonWords as DomainPersonWords,
+        ProjectRuleContext as DomainProjectRuleContext, UploadedFileReference, UserMessage,
     },
     questions::{
         MAX_KEY_BYTES as MAX_QUESTION_KEY_BYTES, MAX_OPTIONS as MAX_QUESTION_OPTIONS,
@@ -96,6 +96,8 @@ pub(super) enum Shape {
     Uploads,
     UploadedFile,
     UserArtifact,
+    PersonWordsList,
+    PersonWords,
     App,
     AppModelContexts,
     AppModelContext,
@@ -316,6 +318,9 @@ impl Shape {
             (UserArtifact, "artifact" | "comment") => Text(ArtifactId::TEXT_BYTES),
             (UserArtifact, "quote") => Text(ArtifactAsk::MAX_QUOTE_BYTES),
             (UserArtifact, "version") => Number,
+            (Metadata, "user_person_words") => PersonWordsList,
+            (PersonWords, "turn") => Text(ExecutionId::MAX_BYTES),
+            (PersonWords, "text") => Text(DomainPersonWords::MAX_TEXT_BYTES),
             (UploadedFile, "name") => Text(UploadedFileReference::MAX_NAME_BYTES),
             (UploadedFile, "digest") => Text(DIGEST_BYTES),
             (UploadedFile, "media_type") => Text(127),
@@ -426,6 +431,7 @@ impl Shape {
             FileLink => key == "path",
             UploadedFile => matches!(key, "digest" | "media_type" | "size" | "name"),
             UserArtifact => matches!(key, "artifact" | "version" | "quote" | "comment"),
+            PersonWords => matches!(key, "turn" | "text"),
             App => matches!(key, "execution_id" | "tool_id" | "server" | "tool"),
             AppModelContext => matches!(key, "app" | "update" | "text" | "structured_content"),
             ProjectRule => matches!(key, "id" | "rev" | "text"),
@@ -486,6 +492,7 @@ impl Shape {
             Self::Files => Self::FileLink,
             Self::Uploads => Self::UploadedFile,
             Self::AppModelContexts => Self::AppModelContext,
+            Self::PersonWordsList => Self::PersonWords,
             Self::ProjectRules => Self::ProjectRule,
             Self::SemanticChanges => Self::Semantic,
             Self::LeaseRecords => Self::LeaseRecord,
@@ -538,6 +545,7 @@ impl Shape {
             Self::Files | Self::Uploads => UserMessage::MAX_FILES,
             // And the apps' contexts it carries.
             Self::AppModelContexts => UserMessage::MAX_APP_MODEL_CONTEXTS,
+            Self::PersonWordsList => UserMessage::MAX_PERSON_WORDS,
             Self::ProjectRules => UserMessage::MAX_PROJECT_RULES,
             // Collection slots alone cannot exceed the live 32 MiB tool/review
             // budget, even when every element carries an empty payload.

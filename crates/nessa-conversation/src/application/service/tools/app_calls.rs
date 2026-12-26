@@ -718,6 +718,7 @@ impl ConversationService {
                 caller,
                 execution_id.clone(),
                 SubmittedMessage {
+                    person_words: Vec::new(),
                     expected_ask_id: None,
                     returns_ask: false,
                     follow_up_of: None,

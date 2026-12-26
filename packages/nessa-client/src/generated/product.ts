@@ -1647,6 +1647,13 @@ export interface ArtifactCommentResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
   revision: number
 }
+/** A message the person wrote in the chat an agent sent from, copied word for word by the gateway when the agent attached it to its own message. */
+export interface SessionPersonWords {
+  /** The turn the person wrote it in, in the sending agent's chat. */
+  turnId: string
+  /** The person's words. Shortened only where the turn says it is clipped. */
+  text: string
+}
 /** An artifact a message asks the agent about (Ask agent): stored with the turn and given to the agent each time the turn's prompt is built, never copied into the message's text. */
 export interface SessionArtifactReference {
   /** The artifact. */
@@ -2019,6 +2026,8 @@ export interface SessionMessage {
   files: LinkedFile[]
   /** The artifact the person asked the agent about with this turn (Ask agent), as sent. Absent when it named none. */
   artifact?: SessionArtifactReference
+  /** What the person wrote in the sending agent's chat, attached to this message by the agent that wrote it. Absent when it attached nothing. */
+  personWords?: SessionPersonWords[]
   /** The app that wrote this turn on the person's behalf; absent when the person wrote it. */
   mcpApp?: SessionMessageMcpApp
   /** The verified source turn whose agent wrote this input; absent for a person or app. */
@@ -2546,6 +2555,8 @@ export interface TranscriptTurn {
   tools?: TranscriptTool[]
   /** Uploads referenced by the user message in this turn, if any. */
   attachments?: TranscriptAttachment[]
+  /** What the person wrote in the sending agent's chat, attached to this turn's message by that agent. Absent when it attached nothing. */
+  personWords?: SessionPersonWords[]
   /** Whether message text, attachments, or tool activity were shortened to fit the page budget. */
   clipped: boolean
 }

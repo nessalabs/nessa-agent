@@ -213,6 +213,7 @@ impl Fixture {
                     caller(&action),
                     action.clone(),
                     SubmittedMessage {
+                        person_words: Vec::new(),
                         returns_ask: false,
                         follow_up_of: None,
                         expected_ask_id: None,
@@ -789,6 +790,7 @@ async fn desktop_stop_after_reopening(attachment_waits: bool) {
         caller("reopens"),
         "reopens".into(),
         SubmittedMessage {
+            person_words: Vec::new(),
             returns_ask: false,
             follow_up_of: None,
             expected_ask_id: None,

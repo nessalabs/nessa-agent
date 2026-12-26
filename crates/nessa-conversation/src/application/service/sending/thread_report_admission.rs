@@ -215,6 +215,7 @@ impl ConversationService {
                 continue;
             }
             let mut message = SubmittedMessage {
+                person_words: Vec::new(),
                 expected_ask_id: None,
                 returns_ask: false,
                 follow_up_of: None,

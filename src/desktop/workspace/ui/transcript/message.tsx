@@ -656,7 +656,10 @@ function SentBody({
       ? { part, quoted: quotedMessageOf(part.text) }
       : { part, quoted: null },
   )
-  const passages = parts.flatMap(({ quoted }) => quoted?.passages ?? [])
+  const passages = [
+    ...(message.personWords ?? []).map(({ text }) => ({ quote: text, comment: "" })),
+    ...parts.flatMap(({ quoted }) => quoted?.passages ?? []),
+  ]
   const shown = parts.some(({ part, quoted }) =>
     part.kind === "text"
       ? (quoted ? quoted.text : part.text) !== ""

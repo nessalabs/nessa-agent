@@ -218,7 +218,7 @@ pub mod prompts {
     pub use nessa_agent_domain::agent_execution::prompts::{
         AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory, CarriedTurn,
         ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext,
-        ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource,
+        PersonWords, ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource,
         PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder, UploadedFileReference,
         UserMessage,
     };

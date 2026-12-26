@@ -1067,6 +1067,17 @@ pub(in crate::application::service) fn submission_fingerprint(
             .ok_or(ConversationError::InvalidInput)?
             .push(artifact);
     }
+    if !message.person_words.is_empty() {
+        let words = message
+            .person_words
+            .iter()
+            .map(|words| (words.turn.as_str(), words.text.as_str()))
+            .collect::<Vec<_>>();
+        canonical
+            .as_array_mut()
+            .ok_or(ConversationError::InvalidInput)?
+            .push(serde_json::json!(["person_words", words]));
+    }
     if let Some(ask_id) = &message.expected_ask_id {
         if !is_interaction_key(ask_id) {
             return Err(ConversationError::InvalidInput);

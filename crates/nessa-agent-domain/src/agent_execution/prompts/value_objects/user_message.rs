@@ -2,7 +2,7 @@
 
 use super::{
     AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, MessageSender, NoteContext,
-    ProjectRuleContext, PromptText, UploadedFileReference,
+    PersonWords, ProjectRuleContext, PromptText, UploadedFileReference,
 };
 use crate::{
     agent_execution::ExecutionError,
@@ -218,6 +218,7 @@ pub struct UserMessage {
     history: Option<Box<CarriedHistory>>,
     artifact: Option<Box<ArtifactAsk>>,
     artifact_shown: Option<Box<ArtifactShown>>,
+    person_words: Box<[PersonWords]>,
 }
 impl UserMessage {
     /// Most images in one message.
@@ -253,6 +254,10 @@ impl UserMessage {
 
     /// Most confirmed project rules one message carries per turn.
     pub const MAX_PROJECT_RULES: usize = 64;
+
+    /// Most messages of the person's one agent message passes on: with
+    /// [`PersonWords::MAX_TEXT_BYTES`] each, at most 32 KiB of their words.
+    pub const MAX_PERSON_WORDS: usize = 4;
 
     /// Combine optional text with images, local paths and uploaded references,
     /// each in attachment order, carrying no app's context. All collections
@@ -309,6 +314,7 @@ impl UserMessage {
             history: None,
             artifact: None,
             artifact_shown: None,
+            person_words: Box::default(),
         })
     }
     /// A message of text alone, the person's, which cannot fail: the text is
@@ -326,6 +332,7 @@ impl UserMessage {
             history: None,
             artifact: None,
             artifact_shown: None,
+            person_words: Box::default(),
         }
     }
     /// This message, written by `sender`. A message is the person's until
@@ -459,6 +466,30 @@ impl UserMessage {
             artifact_shown: Some(Box::new(shown)),
             ..self
         }
+    }
+    /// This message, passing on `words` the person wrote, in the order given,
+    /// in place of any it carried. Only an agent's message may be saved with
+    /// any: the session refuses another sender's.
+    ///
+    /// # Errors
+    ///
+    /// [`ExecutionError::TooManyValues`] past [`Self::MAX_PERSON_WORDS`].
+    pub fn passing_on(self, words: Vec<PersonWords>) -> Result<Self, ExecutionError> {
+        if words.len() > Self::MAX_PERSON_WORDS {
+            return Err(ExecutionError::TooManyValues {
+                field: "person's words",
+                max: Self::MAX_PERSON_WORDS,
+            });
+        }
+        Ok(Self {
+            person_words: words.into_boxed_slice(),
+            ..self
+        })
+    }
+    /// What the person wrote that this message passes on; empty for every
+    /// message but an agent's that attached some.
+    pub fn person_words(&self) -> &[PersonWords] {
+        &self.person_words
     }
     /// The artifact this message asks about, when it asks about one.
     pub fn artifact(&self) -> Option<&ArtifactAsk> {
