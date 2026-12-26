@@ -13,7 +13,7 @@ use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::{step_agents::Step, ConversationId};
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{params, Connection, OptionalExtension, Row},
     OpenError, Schema, Upgrade,
 };
@@ -47,7 +47,7 @@ impl LocalChannelStore {
     /// Open the database at `path`, in a private directory owned by this OS
     /// user, creating it when absent.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let connection = nessa_local_database::open(path, &schema()?)?;
+        let connection = nessa_data::local::open(path, &schema()?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -98,7 +98,7 @@ impl nessa_auth::application::group_admin::GroupResources for LocalChannelStore 
     }
 }
 
-fn failed(error: nessa_local_database::rusqlite::Error) -> ConversationError {
+fn failed(error: nessa_data::local::rusqlite::Error) -> ConversationError {
     tracing::warn!(%error, "the channel store did not answer");
     ConversationError::Metadata
 }
@@ -132,7 +132,7 @@ type Stored = (
     Option<String>,
 );
 
-fn stored(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Stored> {
+fn stored(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<Stored> {
     Ok((
         row.get(0)?,
         row.get(1)?,
@@ -797,8 +797,8 @@ impl ChannelStore for LocalChannelStore {
                     ],
                 )
                 .map_err(|error| match error {
-                    nessa_local_database::rusqlite::Error::SqliteFailure(failure, _)
-                        if failure.code == nessa_local_database::rusqlite::ErrorCode::ConstraintViolation =>
+                    nessa_data::local::rusqlite::Error::SqliteFailure(failure, _)
+                        if failure.code == nessa_data::local::rusqlite::ErrorCode::ConstraintViolation =>
                     {
                         ConversationError::RequestConflict
                     }

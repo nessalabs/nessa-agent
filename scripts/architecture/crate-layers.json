@@ -424,9 +424,9 @@
     "nessa-https-archives": {
       "layer": "I/O tools"
     },
-    "nessa-local-database": {
+    "nessa-data": {
       "layer": "I/O tools",
-      "beside": ["nessa-local-storage"]
+      "beside": ["nessa-eval-control", "nessa-local-storage", "nessa-postgres"]
     },
     "nessa-local-storage": {
       "layer": "I/O tools"
@@ -439,15 +439,6 @@
     },
     "nessa-processes": {
       "layer": "I/O tools"
-    },
-    "nessa-sql": {
-      "layer": "I/O tools",
-      "beside": [
-        "nessa-eval-control",
-        "nessa-local-database",
-        "nessa-local-storage",
-        "nessa-postgres"
-      ]
     },
     "nessa-ssh-forward": {
       "layer": "I/O tools"
@@ -478,7 +469,7 @@
         "nessa-auth",
         "nessa-browser-sessions",
         "nessa-local-storage",
-        "nessa-sql",
+        "nessa-data",
         "nessa-telemetry"
       ]
     },
@@ -495,7 +486,7 @@
     },
     "nessa-machine-keys": {
       "layer": "adapters",
-      "only": ["nessa-sql", "nessa-telemetry"]
+      "only": ["nessa-data", "nessa-telemetry"]
     },
     "nessa-cognito-aws": {
       "layer": "adapters"
@@ -591,7 +582,7 @@
       "only": [
         "nessa-agent-domain",
         "nessa-agent-ports",
-        "nessa-local-database",
+        "nessa-data",
         "nessa-local-storage",
         "nessa-session-records",
         "nessa-timer"
@@ -777,7 +768,7 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-local-database",
+      "to": "nessa-data",
       "piece": "P"
     },
     {
@@ -818,11 +809,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-agent-ports",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-sql",
       "piece": "P"
     },
     {

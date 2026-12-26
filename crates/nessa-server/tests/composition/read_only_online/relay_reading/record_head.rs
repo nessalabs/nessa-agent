@@ -17,8 +17,8 @@ use nessa_contract_sessions::{
     limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
     shapes::SessionsGetRecordsHeadParams,
 };
+use nessa_data::local::rusqlite::{params, Connection, OpenFlags};
 use nessa_device_client::{JoinedRetainedRoute, NativeSession};
-use nessa_local_database::rusqlite::{params, Connection, OpenFlags};
 use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use nessa_protocol::{
     clock::Clock,

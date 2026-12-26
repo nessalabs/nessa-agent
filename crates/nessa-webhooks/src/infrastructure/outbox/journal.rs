@@ -7,7 +7,7 @@ use crate::application::{
 };
 use crate::domain::{Delivery, Phase};
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::rusqlite::{params, Connection, Result as SqlResult, Transaction};
+use nessa_data::local::rusqlite::{params, Connection, Result as SqlResult, Transaction};
 use nessa_timer::clock;
 use nessa_timer::clock::Instant;
 use std::path::Path;

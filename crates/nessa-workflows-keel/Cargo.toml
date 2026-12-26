@@ -7,7 +7,7 @@ publish = false
 description = "Workflows on keel-rt: the engine, the store and the script steps"
 
 [dependencies]
-nessa-local-database = { path = "../nessa-local-database" }
+nessa-data = { path = "../nessa-data" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-workflows = { path = "../nessa-workflows" }

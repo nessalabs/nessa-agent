@@ -10,7 +10,7 @@ use nessa_agent_ports::agent_execution::sessions::CommittedFreshness;
 use nessa_agent_ports::agent_execution::sessions::CommittedSession;
 use nessa_agent_ports::agent_execution::sessions::SessionStorageLease;
 use nessa_agent_ports::agent_execution::sessions::{CommittedStatus, StorageFuture};
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use nessa_session_view::domain::ConversationModelId;
 use nessa_session_view::view::ConversationDisposition;
 use std::collections::VecDeque;

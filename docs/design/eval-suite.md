@@ -616,7 +616,7 @@ cache has its own key (`eval-binary`). The world finds it at
 `target/eval-binary/debug/nessa`, or at `NESSA_EVAL_BINARY`. The `eval`
 feature of `nessa-server` turns on `nessa-eval-control/active`, which turns on
 `nessa-timer/sim-clock`; the crates that call `nessa-eval-control` (the store
-statements in `nessa-sql`, the agent environment in `nessa-server`'s
+statements in `nessa-data`, the agent environment in `nessa-server`'s
 composition) then run its active code. `nessa-mcp` is built in the same command, so it gets `sim-clock`
 too, but it starts no control reader and so runs on real time. The eval-world
 action builds it when its `eval-binary` input is set; the nightly and chaos
@@ -710,10 +710,10 @@ is clean only when none is left. T0 turns the same list into clippy entries.
 A crate that is neither marked nor explained fails `pnpm architecture:check`,
 which every push that touches a crate runs.
 
-**Slow store.** With `slowStore` set, every statement a `nessa_sql`
+**Slow store.** With `slowStore` set, every statement a `nessa_data`
 transaction runs first waits (on `clock::os`; callers run transactions on
 blocking threads) a delay drawn from the seed and the process's statement
-count, at most `maxMs`. It reaches the stores built on `nessa_sql`: secrets,
+count, at most `maxMs`. It reaches the stores built on `nessa_data`: secrets,
 the egress ledger, agent profiles, browser sessions, connector credentials,
 sandboxes, and the leader and cell stores. The conversation store uses
 `rusqlite` directly and is not slowed.
@@ -724,8 +724,8 @@ right where it decides. Each flag is one variant with its name; a name in
 `faults.json` that no variant has is listed in `refused`, and the world's
 `flags.set` fails with it. A `faults.json` that names an unknown flag is not
 applied at all (the flags, slow store and jitter already applied stay), and `flags.set` puts the previous flags back and waits for that
-before it fails. The first flag is `store-fence-off`: a `nessa_sql` write at a
-deposed epoch goes through; both engines ask one `nessa_sql` helper.
+before it fails. The first flag is `store-fence-off`: a `nessa_data` write at a
+deposed epoch goes through; both engines ask one `nessa_data` helper.
 
 **A world that can warp today.** `clock.warp.*` stays not reached until every
 crate `nessa-server` links is clean. `nessa-eval-control` also builds a small

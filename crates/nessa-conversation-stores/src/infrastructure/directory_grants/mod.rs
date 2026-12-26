@@ -10,10 +10,10 @@ use crate::domain::{
     DirectoryRuleEffect, DirectorySubject, DirectorySubjectKind,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior,
 };
-use nessa_local_database::{OpenError, Schema};
+use nessa_data::local::{OpenError, Schema};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -34,8 +34,7 @@ impl SqliteDirectoryGrants {
     /// Open or create the store. A file at another version is refused and
     /// left as it was.
     pub fn open(path: &Path, clock: Arc<dyn Clock>) -> Result<Self, OpenError> {
-        let connection =
-            nessa_local_database::open(path, &Schema::new(include_str!("schema.sql"))?)?;
+        let connection = nessa_data::local::open(path, &Schema::new(include_str!("schema.sql"))?)?;
         Ok(Self {
             connection: Mutex::new(connection),
             clock,

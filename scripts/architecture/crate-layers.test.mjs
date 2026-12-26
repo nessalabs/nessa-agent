@@ -579,14 +579,14 @@ test("[BORDER-001] in our own table the knots of the SDK build are refused once 
     ["nessa-conversation", "nessa-acp"],
     ["nessa-conversation", "nessa-device-pairing"],
     ["nessa-conversation", "nessa-sdk"],
-    ["nessa-conversation", "nessa-sql"],
+    ["nessa-conversation", "nessa-data"],
     ["nessa-agent-engine", "nessa-local-storage"],
     ["nessa-gateway", "nessa-conversation-stores"],
     ["nessa-gateway-people", "nessa-contract-work"],
     ["nessa-gateway-people", "nessa-gateway-work"],
     ["nessa-attachments", "nessa-protocol"],
     ["nessa-terminal-helper", "nessa-gateway"],
-    ["nessa-sdk", "nessa-local-database"],
+    ["nessa-sdk", "nessa-data"],
   ])
     only(
       crateLayerFailures(workspace({ [from]: [to] }, names), {

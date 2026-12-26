@@ -79,7 +79,7 @@ async fn an_unchanged_preset_recovers_its_exact_request_without_retiring() {
         .unwrap();
     let mode = before.0.selection.as_ref().unwrap().approval_mode;
     let actor = caller();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     raw.execute_batch("CREATE TRIGGER refuse_noop_terminal BEFORE UPDATE OF state ON mode_requests BEGIN SELECT RAISE(ABORT,'controlled terminal refusal'); END;").unwrap();
     assert!(matches!(
         service

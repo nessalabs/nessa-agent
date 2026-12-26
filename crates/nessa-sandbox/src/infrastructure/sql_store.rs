@@ -1,5 +1,5 @@
+use nessa_data::{params, SqlError, SqlSchema, SqlStore, Tx};
 use nessa_deployment_core::{Applied, Epoch, Fenced, Revision, StoreIncarnation};
-use nessa_sql::{params, SqlError, SqlSchema, SqlStore, Tx};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -28,6 +28,7 @@ CREATE TABLE sandbox_records(
     sandbox text PRIMARY KEY,
     revision bigint NOT NULL CHECK(revision > 0),
     body bytea NOT NULL);",
+    steps: &[],
 };
 
 #[derive(Clone)]
@@ -285,7 +286,7 @@ fn encode(record: &SandboxRecord) -> Result<Vec<u8>, SandboxStoreError> {
     serde_json::to_vec(&body).map_err(|error| SandboxStoreError::Corrupt(error.to_string()))
 }
 
-fn stored(row: &nessa_sql::Row) -> Result<Stored, SandboxStoreError> {
+fn stored(row: &nessa_data::Row) -> Result<Stored, SandboxStoreError> {
     let revision = Revision::new(row.get::<u64>(0).map_err(unavailable)?);
     let bytes: Vec<u8> = row.get(1).map_err(unavailable)?;
     Ok(Stored {

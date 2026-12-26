@@ -22,7 +22,7 @@ data-encoding = "2.11"
 event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite"] }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
-nessa-local-database = { path = "../nessa-local-database" }
+nessa-data = { path = "../nessa-data" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-session-records = { path = "../nessa-session-records" }
 nessa-sync.workspace = true

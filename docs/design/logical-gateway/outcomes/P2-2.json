@@ -1170,7 +1170,7 @@
     ],
     "parts": [{ "outcome": "disabled" }],
     "text": "Disabled hosted",
-    "note": "Building together needs a person's own Nessa Cloud sign-in, as publishing does (S22). The records are a `nessa-sql` store of the leader already, so nothing else has to change to lift this."
+    "note": "Building together needs a person's own Nessa Cloud sign-in, as publishing does (S22). The records are a `nessa-data` store of the leader already, so nothing else has to change to lift this."
   },
   {
     "id": "S24",
@@ -1181,7 +1181,7 @@
     ],
     "parts": [{ "outcome": "disabled" }],
     "text": "Disabled hosted",
-    "note": "Disabled hosted, as the Cloud Boxes that use it are (S18g). It is a `nessa-sql` store of the leader already, so team machines can use the same one."
+    "note": "Disabled hosted, as the Cloud Boxes that use it are (S18g). It is a `nessa-data` store of the leader already, so team machines can use the same one."
   },
   {
     "id": "A44",
@@ -1196,7 +1196,7 @@
       }
     ],
     "text": "Leader-scoped",
-    "note": "The session is the only writer of its document's change log, `live_docs` on `nessa-sql`. A new leader opens the log again, which raises the session number, and the log refuses the old one's writes. Nothing a person was told is saved is held only here."
+    "note": "The session is the only writer of its document's change log, `live_docs` on `nessa-data`. A new leader opens the log again, which raises the session number, and the log refuses the old one's writes. Nothing a person was told is saved is held only here."
   },
   {
     "id": "A45",
@@ -1212,7 +1212,7 @@
       }
     ],
     "text": "Leader-scoped",
-    "note": "What is on, owed and copied is in `cloud_copies` on `nessa-sql`, and a write for another run is refused. The memory holds only why it waits and for how long, and the copy last read for 10 seconds. A new leader starts by comparing with the cloud. Two at once could only refuse each other, because the cloud takes the newest attempt."
+    "note": "What is on, owed and copied is in `cloud_copies` on `nessa-data`, and a write for another run is refused. The memory holds only why it waits and for how long, and the copy last read for 10 seconds. A new leader starts by comparing with the cloud. Two at once could only refuse each other, because the cloud takes the newest attempt."
   },
   {
     "id": "A47",

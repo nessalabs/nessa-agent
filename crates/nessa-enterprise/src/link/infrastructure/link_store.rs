@@ -5,7 +5,7 @@ use crate::infrastructure::wire::{decode_response, encode_response, Response};
 use base64::Engine as _;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
-use nessa_sql::{params, SqlSchema, SqlStore};
+use nessa_data::{params, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 
 pub const SCHEMA: SqlSchema = SqlSchema {
@@ -17,6 +17,7 @@ CREATE TABLE enterprise_link(
     postgres: "CREATE TABLE enterprise_link(
     singleton bigint PRIMARY KEY CHECK(singleton = 1),
     body bytea NOT NULL);",
+    steps: &[],
 };
 
 #[derive(Clone)]
@@ -154,6 +155,6 @@ impl LinkStateStore for SqlLinkStore {
                 )?;
                 Ok(())
             })
-            .map_err(|error: nessa_sql::SqlError| format!("enterprise link write: {error}"))
+            .map_err(|error: nessa_data::SqlError| format!("enterprise link write: {error}"))
     }
 }

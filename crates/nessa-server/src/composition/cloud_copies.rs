@@ -5,6 +5,7 @@ use nessa_copies::{
     application::CopyPorts,
     infrastructure::{CloudCopies, SqlCopies, WallClock},
 };
+use nessa_data::SqlStore;
 use nessa_gateway_cloud::nessa_cloud::{
     application::{CloudConnectionWatcher, CloudDeparture, NessaCloudConnections},
     copies::{
@@ -12,7 +13,6 @@ use nessa_gateway_cloud::nessa_cloud::{
         infrastructure::{AccountCopyKeys, CloudCopyLocks, CopySignIns, StoredArtifacts},
     },
 };
-use nessa_sql::SqlStore;
 
 use super::account_key::AccountKey;
 

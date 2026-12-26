@@ -2,7 +2,7 @@
 //! a newer one (docs/state/services/storage/conversation-store-reset.md).
 use super::*;
 use crate::infrastructure::{LocalChannelStore, LocalConversationStore};
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 
 fn version(schema: Result<Schema, OpenError>) -> i64 {
     i64::from(schema.unwrap().version())
@@ -105,8 +105,18 @@ fn versions_25_and_26_reset_to_version_27() {
     }
 }
 
-#[tokio::test]
-async fn a_channels_file_an_upgrade_reaches_keeps_its_folder_and_its_rows() {
+const RETIRED_DEFAULTS: &str = "\
+    CREATE TABLE default_coordinators (coordinator TEXT PRIMARY KEY) STRICT;\
+    CREATE TABLE default_coordinator_replacements (retired TEXT PRIMARY KEY) STRICT;";
+
+#[test]
+fn a_channels_file_an_upgrade_reaches_keeps_its_folder_and_its_rows() {
+    for retired in ["", RETIRED_DEFAULTS] {
+        keeps_version_14(retired);
+    }
+}
+
+fn keeps_version_14(retired: &str) {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("conversations");
     nessa_local_storage::create_directory(&root).unwrap();
@@ -115,7 +125,7 @@ async fn a_channels_file_an_upgrade_reaches_keeps_its_folder_and_its_rows() {
     Connection::open(&path)
         .unwrap()
         .execute_batch(&format!(
-            "{}INSERT INTO conversation_reply_styles (conversation, role, style, job) \
+            "{}{retired}INSERT INTO conversation_reply_styles (conversation, role, style, job) \
              VALUES ('chat', 'coordinator', 'plain', 'its job');",
             include_str!("channels_14.sql")
         ))

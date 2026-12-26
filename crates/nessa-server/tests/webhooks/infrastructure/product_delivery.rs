@@ -396,7 +396,7 @@ async fn actual_response_survives_failed_publication_without_repeating_the_post(
     // A real complete response has ended; the private transition committed,
     // while publication cannot reach its actual directory. No extra POST is safe.
     let connection =
-        nessa_local_database::rusqlite::Connection::open(f._root.path().join("private/outbox.db"))
+        nessa_data::local::rusqlite::Connection::open(f._root.path().join("private/outbox.db"))
             .unwrap();
     let retries: i64 = connection
         .query_row(
@@ -557,7 +557,7 @@ async fn mounted_capability_refusal_creates_no_cursor_delivery_or_post() {
         .unwrap();
     f.runtime.shutdown().await.unwrap();
     let connection =
-        nessa_local_database::rusqlite::Connection::open(f._root.path().join("private/outbox.db"))
+        nessa_data::local::rusqlite::Connection::open(f._root.path().join("private/outbox.db"))
             .unwrap();
     for table in ["cursors", "deliveries"] {
         let count: i64 = connection
@@ -703,7 +703,7 @@ async fn canonical_scheduling_candidates_keep_principal_credential_budget_and_bo
             .len(),
         2
     );
-    let connection = nessa_local_database::rusqlite::Connection::open(
+    let connection = nessa_data::local::rusqlite::Connection::open(
         f._root
             .path()
             .join("private/conversations.db")
@@ -713,7 +713,7 @@ async fn canonical_scheduling_candidates_keep_principal_credential_budget_and_bo
     connection
         .execute(
             "UPDATE share_grants SET resource_id=?1 WHERE resource_id=?2",
-            nessa_local_database::rusqlite::params![
+            nessa_data::local::rusqlite::params![
                 "x".repeat(nessa_auth::domain::MAX_IDENTIFIER_BYTES + 1),
                 f.a.to_string()
             ],
@@ -859,7 +859,7 @@ async fn missing_sending_ack_commits_unposted_unknown_and_cold_recovery_never_re
         "Sending acknowledgement is required before polling the real TLS POST"
     );
     let connection =
-        nessa_local_database::rusqlite::Connection::open(root.path().join("private/outbox.db"))
+        nessa_data::local::rusqlite::Connection::open(root.path().join("private/outbox.db"))
             .unwrap();
     let sending: String = connection
         .query_row(
@@ -882,7 +882,7 @@ async fn missing_sending_ack_commits_unposted_unknown_and_cold_recovery_never_re
     );
     cold.runtime.shutdown().await.unwrap();
     let connection =
-        nessa_local_database::rusqlite::Connection::open(root.path().join("private/outbox.db"))
+        nessa_data::local::rusqlite::Connection::open(root.path().join("private/outbox.db"))
             .unwrap();
     let phase: String = connection
         .query_row(

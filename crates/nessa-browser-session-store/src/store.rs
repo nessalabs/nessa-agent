@@ -4,7 +4,7 @@ use nessa_browser_sessions::{
     application::SessionStore,
     domain::value_objects::{BrowserSessionOrigin, BrowserSessionState, RemovalReason},
 };
-use nessa_sql::{params, Dialect, SqlError, SqlSchema, SqlStore};
+use nessa_data::{params, Dialect, SqlError, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -28,6 +28,7 @@ CREATE TABLE records(
     postgres: "CREATE TABLE records(
     sequence bigint PRIMARY KEY CHECK(sequence > 0),
     record text NOT NULL);",
+    steps: &[],
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -201,7 +202,7 @@ struct State {
 
 #[derive(Debug)]
 pub enum JournalOpenError {
-    Open(nessa_sql::OpenError),
+    Open(nessa_data::OpenError),
     Unreadable {
         line: Option<u64>,
         problem: &'static str,
@@ -265,6 +266,10 @@ impl From<SqlError> for JournalOpenError {
             SqlError::SchemaMismatch { .. } => Self::Unreadable {
                 line: None,
                 problem: "is at a schema version this build does not read",
+            },
+            SqlError::Upgrade { .. } => Self::Unreadable {
+                line: None,
+                problem: "could not be brought forward from an older version",
             },
             SqlError::Conversion(_) => Self::Unreadable {
                 line: None,

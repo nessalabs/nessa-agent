@@ -106,9 +106,9 @@ use nessa_conversation_stores::infrastructure::{
     LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
     NessaRecordReadSource,
 };
+use nessa_data::local::OpenError;
 use nessa_gateway_cloud::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
 use nessa_gateway_cloud::ConnectedCloud;
-use nessa_local_database::OpenError;
 #[cfg(unix)]
 use nessa_product_values::shapes::{
     ApprovalMode as WireApprovalMode, ApprovalModeChoice as WireApprovalModeChoice,

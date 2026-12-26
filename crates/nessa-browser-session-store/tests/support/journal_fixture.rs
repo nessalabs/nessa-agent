@@ -1,5 +1,5 @@
 use super::SCHEMA;
-use nessa_sql::{params, SqlError, SqlStore};
+use nessa_data::{params, SqlError, SqlStore};
 
 pub struct PrivateDirectory {
     _root: tempfile::TempDir,
@@ -20,7 +20,7 @@ pub fn private_directory() -> PrivateDirectory {
 }
 
 pub fn journal(path: impl AsRef<std::path::Path>) -> SqlStore {
-    SqlStore::sqlite(path.as_ref(), SCHEMA, nessa_sql::Epoch::new(1).unwrap()).unwrap()
+    SqlStore::sqlite(path.as_ref(), SCHEMA, nessa_data::Epoch::new(1).unwrap()).unwrap()
 }
 pub fn opened_at(
     path: impl AsRef<std::path::Path>,
@@ -29,7 +29,7 @@ pub fn opened_at(
     Ok(SqlStore::sqlite(
         path.as_ref(),
         SCHEMA,
-        nessa_sql::Epoch::new(epoch).unwrap(),
+        nessa_data::Epoch::new(epoch).unwrap(),
     )?)
 }
 pub fn schema_mismatch() -> super::JournalOpenError {

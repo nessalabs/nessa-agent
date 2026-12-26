@@ -1,5 +1,5 @@
+use nessa_data::SqliteTenancy;
 use nessa_deployment::application::contract_tests::{tenancy_contract, tenancy_replay};
-use nessa_sql::SqliteTenancy;
 use std::path::PathBuf;
 
 fn private(directory: &tempfile::TempDir) -> PathBuf {

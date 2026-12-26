@@ -2,7 +2,7 @@
 use super::audit::{Record, AUDIT_BYTES};
 use super::{unavailable, uuid};
 use crate::application::OutboxError;
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Result as SqlResult, Row, Transaction,
 };
 use nessa_local_storage::{OpenMode, PrivateTempFile};

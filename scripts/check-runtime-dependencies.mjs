@@ -12,7 +12,10 @@ import {
   storeViolations,
 } from "./architecture/database-free-crates.mjs"
 import {
+  PACKAGE_DENYLISTS,
   PORTABLE_RUST_PACKAGES,
+  builtPackages,
+  builtTreeArguments,
   rustDependencyGraphViolations,
 } from "./architecture/rust-dependency-graphs.mjs"
 import { verifyRuntimeDependencyFixture } from "./architecture/runtime-dependencies-fixture.mjs"
@@ -41,6 +44,15 @@ for (const [configuration, arguments_] of configurations) {
   for (const violation of rustDependencyGraphViolations(
     metadata(arguments_),
     PORTABLE_RUST_PACKAGES,
+    PACKAGE_DENYLISTS,
+    (name) =>
+      builtPackages(
+        execFileSync("cargo", builtTreeArguments(name, arguments_), {
+          cwd: root,
+          encoding: "utf8",
+          maxBuffer: 64 * 1024 * 1024,
+        }),
+      ),
   ))
     failures.push(`${configuration}: ${violation}`)
   const treeOf = (name) =>

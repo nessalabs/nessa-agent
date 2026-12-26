@@ -1,5 +1,5 @@
 use nessa_apps_core::record::{Expected, HeldRecord, Resume, Shelf, MAX_RECORD_BYTES};
-use nessa_local_database::rusqlite::{self, params, Connection, OptionalExtension};
+use nessa_data::local::rusqlite::{self, params, Connection, OptionalExtension};
 use nessa_types::app_identity::ExtensionAppId;
 
 use super::installed_store::{InstalledAppStore, StoreError};

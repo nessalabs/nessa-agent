@@ -17,7 +17,7 @@ nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
-nessa-sql = { path = "../nessa-sql" }
+nessa-data = { path = "../nessa-data" }
 nessa-types = { path = "../nessa-types" }
 async-trait = "0.1"
 memchr = "2"
@@ -28,6 +28,7 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-artifacts = { path = ".", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 tempfile = "3"

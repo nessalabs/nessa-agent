@@ -19,7 +19,7 @@ use nessa_auth::{
     application::group_admin::GroupResources,
     domain::{AppNamespace, GroupRefusal, OrganizationId, Owner, PrincipalId},
 };
-use nessa_sql::Epoch;
+use nessa_data::Epoch;
 use nessa_timer::clock;
 use std::time::Duration;
 
@@ -1375,7 +1375,7 @@ async fn a_stored_row_that_makes_no_sense_reads_as_corrupt() {
         .write(|tx| {
             tx.execute(
                 "UPDATE versions SET digest = 'nonsense'",
-                nessa_sql::params![],
+                nessa_data::params![],
             )
         })
         .unwrap();
@@ -1401,7 +1401,7 @@ async fn a_database_keeps_only_the_newest_requests() {
         sql.write(|tx| {
             tx.execute(
                 "UPDATE receipts SET position = ? WHERE request = 'live-3'",
-                nessa_sql::params![MAX_RECEIPTS + 1],
+                nessa_data::params![MAX_RECEIPTS + 1],
             )
         })
         .unwrap();

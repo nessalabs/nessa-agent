@@ -22,7 +22,7 @@ sources:
   - packages/github-webhooks/migrations/0002_relay.sql
   - packages/github-webhooks/migrations/0003_fair_use.sql
   - packages/github-webhooks/src/relay/infrastructure/budget.ts
-  - crates/nessa-local-database/src/encryption.rs
+  - crates/nessa-data/src/local/encryption.rs
   - crates/nessa-keychain/src/keychain.rs
   - crates/nessa-keychain/src/macos.rs
   - crates/nessa-keychain/src/linux.rs

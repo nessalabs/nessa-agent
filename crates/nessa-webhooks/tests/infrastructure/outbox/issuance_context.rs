@@ -233,7 +233,7 @@ async fn genuine_initial_issue_lost_publication_ack_recovers_before_work() {
 
 #[tokio::test]
 async fn retained_progress_uses_registration_keys_at_retained_capacity() {
-    use nessa_local_database::rusqlite::StatementStatus;
+    use nessa_data::local::rusqlite::StatementStatus;
     let mut baseline = None;
     for count in [1, RETAINED_LIMIT] {
         let f = Fixture::new().await;
@@ -421,7 +421,7 @@ async fn two_published_initial_identities_are_also_contradictory() {
 
 #[tokio::test]
 async fn retained_audit_summary_reads_only_its_registration_at_real_limit() {
-    use nessa_local_database::rusqlite::StatementStatus;
+    use nessa_data::local::rusqlite::StatementStatus;
     let f = Fixture::new().await;
     let mut c = f.store.owner.connection.lock().unwrap();
     // Query-plan metadata only, not claimed as valid restorable evidence.

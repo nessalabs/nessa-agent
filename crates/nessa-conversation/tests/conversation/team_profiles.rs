@@ -202,10 +202,10 @@ fn team_over(
     let private = directory.path().join("team");
     nessa_local_storage::create_directory(&private).unwrap();
     let store = Arc::new(TeamProfileStore::new(
-        nessa_sql::SqlStore::sqlite(
+        nessa_data::SqlStore::sqlite(
             &private.join("team-profiles.sqlite3"),
             SCHEMA,
-            nessa_sql::Epoch::new(1).unwrap(),
+            nessa_data::Epoch::new(1).unwrap(),
         )
         .unwrap(),
     ));

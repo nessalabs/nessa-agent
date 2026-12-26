@@ -264,12 +264,12 @@
   },
   {
     "id": "N14",
-    "item": "Fenced SQL store (`nessa-sql`)",
+    "item": "Fenced SQL store (`nessa-data`)",
     "sites": [
       "crates/nessa-postgres/src/fence.rs",
-      "crates/nessa-sql/src/error.rs",
-      "crates/nessa-sql/src/sqlite.rs",
-      "crates/nessa-sql/src/postgres.rs"
+      "crates/nessa-data/src/sql/error.rs",
+      "crates/nessa-data/src/sql/sqlite.rs",
+      "crates/nessa-data/src/sql/postgres.rs"
     ],
     "parts": [
       {

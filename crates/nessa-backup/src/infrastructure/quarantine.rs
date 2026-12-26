@@ -4586,7 +4586,7 @@ fn a_renamed_ancestor_is_not_where_later_effects_land() {
 fn one_conversation(id: &str, payload: &[u8]) -> (Vec<u8>, Fingerprint) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("s.sqlite3");
-    let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -4618,21 +4618,21 @@ fn one_conversation(id: &str, payload: &[u8]) -> (Vec<u8>, Fingerprint) {
         .execute(
             "INSERT INTO event_streams(stream_key, public_id, incarnation, floor, tail)
              VALUES (1, ?1, ?2, ?3, ?3)",
-            nessa_local_database::rusqlite::params![id, incarnation.as_slice(), tail.as_slice()],
+            nessa_data::local::rusqlite::params![id, incarnation.as_slice(), tail.as_slice()],
         )
         .unwrap();
     database
         .execute(
             "INSERT INTO event_stream_names(public_id, latest_incarnation, active_stream_key)
              VALUES (?1, ?2, 1)",
-            nessa_local_database::rusqlite::params![id, incarnation.as_slice()],
+            nessa_data::local::rusqlite::params![id, incarnation.as_slice()],
         )
         .unwrap();
     database
         .execute(
             "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
              VALUES (1, ?1, 'event', 'nessa.record', 1, ?2)",
-            nessa_local_database::rusqlite::params![tail.as_slice(), payload],
+            nessa_data::local::rusqlite::params![tail.as_slice(), payload],
         )
         .unwrap();
     drop(database);

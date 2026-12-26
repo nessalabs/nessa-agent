@@ -1,20 +1,23 @@
-#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
-
 mod error;
+#[cfg(feature = "postgres")]
 mod placeholders;
+#[cfg(feature = "postgres")]
 mod postgres;
 mod sqlite;
 mod tenancy;
 mod value;
 
+pub use crate::local::OpenError;
 pub use error::SqlError;
 pub use nessa_deployment::Epoch;
-pub use nessa_local_database::OpenError;
+#[cfg(feature = "postgres")]
 pub use nessa_postgres::{BlockingDatabase, PoolOptions};
+#[cfg(feature = "postgres")]
 pub use postgres::{postgres_layout, PostgresTarget};
 pub use tenancy::SqliteTenancy;
 pub use value::{FromSql, Row, ToSql, Value};
 
+use crate::local::{Schema, Upgrade};
 use std::{path::Path, sync::Arc};
 
 pub trait Tx {
@@ -61,11 +64,25 @@ pub struct SqlSchema {
     pub name: &'static str,
     pub sqlite: &'static str,
     pub postgres: &'static str,
+    pub steps: &'static [SqlStep],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SqlStep {
+    pub from: u32,
+    pub sqlite: &'static str,
+    pub postgres: &'static str,
 }
 
 impl SqlSchema {
-    fn stated(&self) -> Result<nessa_local_database::Schema, SqlError> {
-        nessa_local_database::Schema::new(self.sqlite)
+    fn stated(&self) -> Result<Schema, SqlError> {
+        let steps: Vec<Upgrade> = self
+            .steps
+            .iter()
+            .map(|step| Upgrade::new(step.from, step.sqlite))
+            .collect();
+        Schema::new(self.sqlite)
+            .and_then(|schema| schema.with_upgrades(steps))
             .map_err(|error| SqlError::Invalid(format!("{}: {error}", self.name)))
     }
 }
@@ -101,6 +118,7 @@ impl SqlReader {
         })
     }
 
+    #[cfg(feature = "postgres")]
     pub fn postgres(target: &PostgresTarget, schema: SqlSchema) -> Result<Self, SqlError> {
         Ok(Self {
             engine: Arc::new(postgres::PostgresEngine::reader(target, schema)?),
@@ -123,23 +141,22 @@ pub struct SqlStore {
 
 impl SqlStore {
     pub fn sqlite(path: &Path, schema: SqlSchema, epoch: Epoch) -> Result<Self, SqlError> {
-        Self::raised(Arc::new(sqlite::SqliteEngine::open(path, schema)?), epoch)
+        Ok(Self {
+            engine: Arc::new(sqlite::SqliteEngine::open(path, schema, epoch)?),
+            epoch,
+        })
     }
 
+    #[cfg(feature = "postgres")]
     pub fn postgres(
         target: &PostgresTarget,
         schema: SqlSchema,
         epoch: Epoch,
     ) -> Result<Self, SqlError> {
-        Self::raised(
-            Arc::new(postgres::PostgresEngine::open(target, schema)?),
+        Ok(Self {
+            engine: Arc::new(postgres::PostgresEngine::open(target, schema, epoch)?),
             epoch,
-        )
-    }
-
-    fn raised(engine: Arc<dyn Engine>, epoch: Epoch) -> Result<Self, SqlError> {
-        engine.raise(epoch)?;
-        Ok(Self { engine, epoch })
+        })
     }
 
     pub fn sqlite_fence(path: &Path) -> Result<u64, SqlError> {

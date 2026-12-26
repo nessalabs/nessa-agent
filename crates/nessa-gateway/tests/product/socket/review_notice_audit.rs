@@ -2321,7 +2321,7 @@ async fn a_tombstone_on_another_connection_during_the_admission_read_does_not_pu
         .await
         .unwrap();
     let writer = LocalConversationStore::open(&path).unwrap();
-    nessa_local_database::rusqlite::Connection::open(&path)
+    nessa_data::local::rusqlite::Connection::open(&path)
         .unwrap()
         .execute_batch("PRAGMA journal_mode = WAL;")
         .unwrap();

@@ -8,7 +8,7 @@ use crate::domain::{
 };
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_conversation_core::ConversationId;
-use nessa_sql::{params, Row, Tx};
+use nessa_data::{params, Row, Tx};
 use std::collections::HashMap;
 
 const REPLY_COLUMNS: &str =
@@ -54,7 +54,7 @@ fn comment_text(text: String) -> Result<CommentText, RecordsError> {
 fn count(
     tx: &mut dyn Tx,
     sql: &str,
-    args: &[&dyn nessa_sql::ToSql],
+    args: &[&dyn nessa_data::ToSql],
 ) -> Result<usize, RecordsError> {
     let count: u64 = tx.query_one(sql, args)?.get(0)?;
     usize::try_from(count).map_err(|_| corrupt("a count"))

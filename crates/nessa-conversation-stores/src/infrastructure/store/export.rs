@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::failed;
 use crate::application::{ConversationError, ResourceKind};
-use nessa_local_database::rusqlite::{Connection, Error, OpenFlags, Row};
+use nessa_data::local::rusqlite::{Connection, Error, OpenFlags, Row};
 use serde_json::{json, Value};
 
 /// One party that no longer holds its grant: a revoke, or a receiver the

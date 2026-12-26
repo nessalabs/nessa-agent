@@ -6,8 +6,8 @@ use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, PermissionCaller, PermissionRules, RememberError, RememberRequest,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_local_database::rusqlite::Connection;
-use nessa_local_database::OpenError;
+use nessa_data::local::rusqlite::Connection;
+use nessa_data::local::OpenError;
 
 use super::{lock, PermissionMemory, RulesOpenError};
 use crate::application::{PermissionRuleCatalog, RulePrincipal};

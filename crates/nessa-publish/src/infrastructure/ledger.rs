@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
-use nessa_local_database::{
+use nessa_data::local::{
     open,
     rusqlite::{self, params, Connection, OptionalExtension, Row},
     OpenError, Schema,

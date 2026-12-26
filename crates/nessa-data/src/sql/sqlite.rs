@@ -1,11 +1,10 @@
-use crate::{
+use super::{
     value::{values, Value},
     Access, Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
 };
+use crate::local::rusqlite::{self, types::Value as SqliteValue, Connection, TransactionBehavior};
+use crate::local::OpenError;
 use nessa_deployment::Fenced;
-use nessa_local_database::rusqlite::{
-    self, types::Value as SqliteValue, Connection, TransactionBehavior,
-};
 use std::{
     io,
     path::{Path, PathBuf},
@@ -69,10 +68,11 @@ impl SqliteReader {
             }
             Err(error) => return Err(SqlError::Unavailable(error.to_string())),
         };
-        Ok(Connection::open_with_flags(
+        let connection = Connection::open_with_flags(
             &path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
-        )?)
+        )?;
+        Ok(connection)
     }
 
     fn opened(&self, transaction: &rusqlite::Transaction<'_>) -> Result<(), SqlError> {
@@ -122,12 +122,17 @@ impl Engine for SqliteReader {
 }
 
 impl SqliteEngine {
-    pub(crate) fn open(path: &Path, schema: SqlSchema) -> Result<Self, SqlError> {
-        let stated = schema.stated()?;
-        let connection = nessa_local_database::open(path, &stated).map_err(SqlError::Open)?;
-        connection.execute_batch(FENCE)?;
+    pub(crate) fn open(path: &Path, schema: SqlSchema, epoch: Epoch) -> Result<Self, SqlError> {
+        let mine = stored(epoch)?;
+        let stated = schema.stated()?.with_admission(move |file| {
+            file.execute_batch(FENCE)?;
+            match raised(file, epoch, mine)? {
+                Fenced::Holds => Ok(()),
+                Fenced::Deposed => Err(OpenError::Refused),
+            }
+        });
         Ok(Self {
-            connection: Mutex::new(connection),
+            connection: Mutex::new(crate::local::open(path, &stated)?),
             path: path.to_path_buf(),
             version: stated.version(),
         })
@@ -140,36 +145,53 @@ impl SqliteEngine {
     }
 }
 
+fn fence_in(connection: &Connection) -> rusqlite::Result<Option<u64>> {
+    let fenced: i64 = connection.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'nessa_store_fence'",
+        [],
+        |row| row.get(0),
+    )?;
+    if fenced == 0 {
+        return Ok(None);
+    }
+    fence(connection).map(Some)
+}
+
 pub(crate) fn stored_fence(path: &Path) -> Result<u64, SqlError> {
     if !path.is_file() {
         return Ok(0);
     }
-    let read = || -> rusqlite::Result<i64> {
+    let read = || -> rusqlite::Result<Option<u64>> {
         let connection =
             Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-        let fenced: i64 = connection.query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'nessa_store_fence'",
-            [],
-            |row| row.get(0),
-        )?;
-        if fenced == 0 {
-            return Ok(0);
-        }
-        connection.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))
+        fence_in(&connection)
     };
-    let epoch = read().map_err(|error| match error.sqlite_error_code() {
+    let held = read().map_err(|error| match error.sqlite_error_code() {
         Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt) => {
-            SqlError::Open(nessa_local_database::OpenError::Unreadable(error))
+            SqlError::Open(OpenError::Unreadable(error))
         }
         _ => SqlError::from(error),
     })?;
-    u64::try_from(epoch).map_err(|_| SqlError::Conversion(format!("fence {epoch}")))
+    Ok(held.unwrap_or(0))
 }
 
-fn fence(transaction: &rusqlite::Transaction<'_>) -> Result<u64, SqlError> {
-    let fence: i64 =
-        transaction.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))?;
-    u64::try_from(fence).map_err(|_| SqlError::Conversion(format!("fence {fence}")))
+fn fence(connection: &Connection) -> rusqlite::Result<u64> {
+    let held: i64 =
+        connection.query_row("SELECT epoch FROM nessa_store_fence", [], |row| row.get(0))?;
+    u64::try_from(held).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, held))
+}
+
+fn stored(epoch: Epoch) -> Result<i64, SqlError> {
+    i64::try_from(epoch.get())
+        .map_err(|_| SqlError::Invalid("epoch does not fit a stored integer".into()))
+}
+
+fn raised(connection: &Connection, epoch: Epoch, mine: i64) -> rusqlite::Result<Fenced> {
+    let answer = epoch.against(fence(connection)?);
+    if answer == Fenced::Holds {
+        connection.execute("UPDATE nessa_store_fence SET epoch = ?1", [mine])?;
+    }
+    Ok(answer)
 }
 
 impl Engine for SqliteEngine {
@@ -182,7 +204,7 @@ impl Engine for SqliteEngine {
         };
         let transaction = connection.transaction_with_behavior(behavior)?;
         if let Access::Fenced(epoch) = access {
-            if epoch.against(fence(&transaction)?) == Fenced::Deposed && !crate::fence_off() {
+            if epoch.against(fence(&transaction)?) == Fenced::Deposed && !super::fence_off() {
                 return Err(SqlError::Deposed);
             }
         }
@@ -196,12 +218,9 @@ impl Engine for SqliteEngine {
     fn raise(&self, epoch: Epoch) -> Result<(), SqlError> {
         let mut connection = self.connection()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let mine = i64::try_from(epoch.get())
-            .map_err(|_| SqlError::Invalid("epoch does not fit a stored integer".into()))?;
-        if epoch.against(fence(&transaction)?) == Fenced::Deposed {
+        if raised(&transaction, epoch, stored(epoch)?)? == Fenced::Deposed {
             return Err(SqlError::Deposed);
         }
-        transaction.execute("UPDATE nessa_store_fence SET epoch = ?1", [mine])?;
         transaction.commit()?;
         Ok(())
     }
@@ -243,7 +262,7 @@ impl Tx for SqliteTx<'_> {
 
     fn query(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, SqlError> {
         if self.1 {
-            crate::selects(sql)?;
+            super::selects(sql)?;
         }
         let params = bound(params)?;
         let mut statement = self.0.prepare(sql)?;

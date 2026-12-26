@@ -76,7 +76,7 @@ fn routes(directory: &tempfile::TempDir) -> (ModelKeys, Arc<FakeGateway>, std::p
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let store = Arc::new(TeamProfileStore::new(
-        nessa_sql::SqlStore::sqlite(&private.join("team-profiles.sqlite3"), SCHEMA, Epoch::FIRST)
+        nessa_data::SqlStore::sqlite(&private.join("team-profiles.sqlite3"), SCHEMA, Epoch::FIRST)
             .unwrap(),
     ));
     let keys = directory.path().join("egress").join("model-keys.json");
@@ -391,7 +391,7 @@ async fn spec_macc_001_a_failed_commit_puts_the_key_back() {
         .unwrap();
     let private = directory.path().join("private");
     let store = Arc::new(TeamProfileStore::new(
-        nessa_sql::SqlStore::sqlite(&private.join("team-profiles.sqlite3"), SCHEMA, Epoch::FIRST)
+        nessa_data::SqlStore::sqlite(&private.join("team-profiles.sqlite3"), SCHEMA, Epoch::FIRST)
             .unwrap(),
     ));
     let kept = ModelKeys {

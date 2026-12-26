@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore};
+use nessa_data::{params, Row, SqlError, SqlSchema, SqlStore};
 
 use crate::application::{KeptRequest, KeptRequests, ReleaseRecord, ReleaseRecords, TakenRecord};
 use crate::domain::BuildersProblem;
@@ -49,6 +49,7 @@ CREATE TABLE kept_requests(
     ask text NOT NULL,
     plan text NOT NULL,
     answer text);",
+    steps: &[],
 };
 
 #[derive(Clone)]
