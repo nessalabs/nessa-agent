@@ -2,12 +2,10 @@ use super::super::ConversationService;
 use super::turn_origins::TurnOrigin;
 use crate::application::{AgentToolSource, SubmittedPersonWords};
 use nessa_agent_domain::agent_execution::{
-    executions::{ExecutionId, Initiator},
+    executions::Initiator,
     prompts::{PersonWords, UserMessage},
 };
-use nessa_agent_ports::agent_execution::{
-    agents::saved_resumption::message_id, sessions::InvocationRecord,
-};
+use nessa_agent_ports::agent_execution::sessions::InvocationRecord;
 
 const THIS_TURN: &str = "current";
 
@@ -72,16 +70,11 @@ impl ConversationService {
             } else {
                 name
             };
-            let named = ExecutionId::new(named).map_err(|_| not_theirs())?;
-            let turn = message_id(&snapshot.invocations, &named);
-            if words.iter().any(|earlier| earlier.turn == turn.as_str()) {
+            let record = first_sent(&snapshot.invocations, named).ok_or_else(not_theirs)?;
+            let turn = record.request.execution_id.as_str();
+            if words.iter().any(|earlier| earlier.turn == turn) {
                 return Err(PersonWordsRefused::Repeated(name.clone()));
             }
-            let record = snapshot
-                .invocations
-                .iter()
-                .find(|record| &record.request.execution_id == turn)
-                .ok_or_else(not_theirs)?;
             if !self.wrote(source, record).await? {
                 return Err(not_theirs());
             }
@@ -90,7 +83,7 @@ impl ConversationService {
                 return Err(PersonWordsRefused::TooLong(name.clone()));
             }
             words.push(SubmittedPersonWords {
-                turn: turn.as_str().to_owned(),
+                turn: turn.to_owned(),
                 text: text.to_owned(),
             });
         }
@@ -113,4 +106,17 @@ impl ConversationService {
             .map(|origin| matches!(origin, TurnOrigin::Person { .. }))
             .map_err(|_| PersonWordsRefused::Unavailable)
     }
+}
+
+fn first_sent<'a>(history: &'a [InvocationRecord], turn: &str) -> Option<&'a InvocationRecord> {
+    let found = |turn: &str| {
+        history
+            .iter()
+            .find(|record| record.request.execution_id.as_str() == turn)
+    };
+    let mut record = found(turn)?;
+    while let Some(source) = &record.resumed_from {
+        record = found(source.as_str())?;
+    }
+    Some(record)
 }
