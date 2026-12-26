@@ -82,7 +82,17 @@ pub fn expiration_ms(text: &str) -> Option<u64> {
         )
         .ok()?
         .assume_utc();
-    u64::try_from(at.unix_timestamp()).ok()?.checked_mul(1000)
+    let rest = text.get(19..text.len() - 1)?;
+    let fraction = match rest.strip_prefix('.') {
+        Some(digits) if digits.bytes().all(|digit| digit.is_ascii_digit()) => digits,
+        None if rest.is_empty() => "",
+        _ => return None,
+    };
+    let millis = format!("{fraction:0<3}").get(..3)?.parse::<u64>().ok()?;
+    u64::try_from(at.unix_timestamp())
+        .ok()?
+        .checked_mul(1000)?
+        .checked_add(millis)
 }
 
 pub fn expiration_text(at_ms: u64) -> Option<String> {
@@ -229,6 +239,13 @@ mod tests {
             Some(1_440_938_160_000)
         );
         assert_eq!(expiration_ms("1970-01-01T00:00:00Z"), Some(0));
+        for (text, at) in [
+            ("1970-01-01T00:00:01.5Z", 1_500),
+            ("1970-01-01T00:00:01.042Z", 1_042),
+            ("1970-01-01T00:00:01.123456Z", 1_123),
+        ] {
+            assert_eq!(expiration_ms(text), Some(at), "{text}");
+        }
         for text in [
             "",
             "2015-08-30",
@@ -237,6 +254,8 @@ mod tests {
             "2015/08/30T12:36:00Z",
             "2015-08-30 12:36:00Z",
             "2015-08-30T25:36:00Z",
+            "2015-08-30T12:36:00.xZ",
+            "2015-08-30T12:36:00+01Z",
         ] {
             assert_eq!(expiration_ms(text), None, "{text}");
         }

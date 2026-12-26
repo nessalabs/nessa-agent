@@ -1,15 +1,23 @@
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import "./mark-tile.css"
 
 export function MarkTile({
   children,
   size = "md",
+  tint,
 }: {
   children: ReactNode
-  size?: "md" | "lg"
+  size?: "sm" | "md" | "lg"
+  tint?: string
 }) {
   return (
-    <span className="mark-tile" data-size={size} aria-hidden="true">
+    <span
+      className="mark-tile"
+      data-size={size}
+      data-tinted={tint === undefined ? undefined : ""}
+      style={tint === undefined ? undefined : ({ "--mark-tint": tint } as CSSProperties)}
+      aria-hidden="true"
+    >
       {children}
     </span>
   )

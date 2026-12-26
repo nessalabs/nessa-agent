@@ -186,6 +186,10 @@ impl DeploymentSecrets {
         .map_err(|error| failed("signing key")(&error))?
     }
 
+    pub(crate) fn model_keys(&self) -> StoredModelKeys {
+        StoredModelKeys(self.store.reader())
+    }
+
     pub(crate) fn sandbox_secrets(&self) -> Arc<dyn SandboxSecrets> {
         Arc::new(self.clone())
     }

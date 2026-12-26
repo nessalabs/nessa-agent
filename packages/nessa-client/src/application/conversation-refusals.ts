@@ -16,7 +16,7 @@ const REFUSALS: Partial<Record<SessionErrorCode, string>> = {
   agent_unavailable:
     "This conversation's agent is not offered on this gateway right now: it is not enabled here, its launch changed since it was enabled, the catalog stopped listing it, or its program is not installed. Nothing was sent.",
   model_not_offered_by_provider:
-    "The agent's account does not offer this conversation's model, so nothing was sent. Choose a model the picker offers.",
+    "The account this conversation runs on does not offer its model, so nothing was sent. Choose a model the picker offers, or another profile in a team's conversation.",
   context_not_restored:
     "The agent could not reopen this chat's saved session, so nothing was sent. Start fresh to carry the chat on in a new session that is given the earlier turns.",
   session_deleted:

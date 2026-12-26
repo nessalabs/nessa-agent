@@ -47,7 +47,7 @@ function teamsWith(
       ],
     }),
     people: async () => [],
-    profiles: async () => ({ revision: 1, profiles: [] }),
+    profiles: async () => ({ revision: 1, profiles: [], models: [] }),
     modelKeys,
     changeKey,
   } as unknown as TeamsGateway

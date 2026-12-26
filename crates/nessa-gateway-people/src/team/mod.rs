@@ -19,7 +19,6 @@ use nessa_contract_people::methods::{
 use nessa_conversation::application::{ConversationCaller, RegistryCaller};
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};
 
 pub use github::{OrganizationApp, RegisteredApp, TeamGithub};
@@ -27,15 +26,10 @@ use refusals::FromTeam;
 pub use registry::TeamRegistry;
 pub use sign_ins::ConnectorSignIns;
 
-pub trait OfferedModels: Send + Sync {
-    fn offers(&self, agent: AgentId, model: &str) -> Option<bool>;
-}
-
 pub struct TeamArea {
     pub registry: Option<Arc<dyn TeamRegistry>>,
     pub access: Arc<dyn AccessReader>,
     pub admission: Option<Arc<dyn AccessAdmission>>,
-    pub models: Arc<dyn OfferedModels>,
     pub sign_ins: Option<Arc<dyn ConnectorSignIns>>,
     pub github: Option<Arc<dyn TeamGithub>>,
     pub clock: Arc<dyn Clock>,

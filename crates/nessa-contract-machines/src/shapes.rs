@@ -1865,7 +1865,11 @@ pub struct AwsSetupView {
     pub step: AwsSetupStep,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offer: Option<AwsSetupOffer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<AwsSetupForm>,
     pub changes: Vec<AwsChange>,
+    pub made: Vec<AwsMade>,
+    pub undoing: bool,
     pub truncated: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trouble: Option<AwsSetupTrouble>,
@@ -1893,6 +1897,114 @@ pub struct AwsSetupBeginParams {
 pub struct AwsSetupForm {
     pub gateway_address: String,
     pub admin_email: String,
+    pub sizes: AwsSetupSizes,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwsGatewaySize {
+    #[serde(rename = "t3.micro")]
+    T3Micro,
+    #[serde(rename = "t3.small")]
+    T3Small,
+    #[serde(rename = "t3.medium")]
+    T3Medium,
+    #[serde(rename = "t3.large")]
+    T3Large,
+}
+impl AwsGatewaySize {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::T3Micro => "t3.micro",
+            Self::T3Small => "t3.small",
+            Self::T3Medium => "t3.medium",
+            Self::T3Large => "t3.large",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwsDatabaseSize {
+    #[serde(rename = "db.t4g.micro")]
+    DbT4gMicro,
+    #[serde(rename = "db.t4g.small")]
+    DbT4gSmall,
+    #[serde(rename = "db.t4g.medium")]
+    DbT4gMedium,
+    #[serde(rename = "db.t4g.large")]
+    DbT4gLarge,
+}
+impl AwsDatabaseSize {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DbT4gMicro => "db.t4g.micro",
+            Self::DbT4gSmall => "db.t4g.small",
+            Self::DbT4gMedium => "db.t4g.medium",
+            Self::DbT4gLarge => "db.t4g.large",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupSizes {
+    pub gateway: AwsGatewaySize,
+    pub database: AwsDatabaseSize,
+    pub two_zones: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupGetTemplateParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<AwsSetupSizes>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupGetTemplateResult {
+    pub template: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AwsMadeState {
+    #[serde(rename = "working")]
+    Working,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "stopped")]
+    Stopped,
+    #[serde(rename = "undoing")]
+    Undoing,
+    #[serde(rename = "undone")]
+    Undone,
+    #[serde(rename = "kept")]
+    Kept,
+    #[serde(rename = "notRemoved")]
+    NotRemoved,
+}
+impl AwsMadeState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Working => "working",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Stopped => "stopped",
+            Self::Undoing => "undoing",
+            Self::Undone => "undone",
+            Self::Kept => "kept",
+            Self::NotRemoved => "notRemoved",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsMade {
+    pub logical_id: String,
+    pub kind: String,
+    pub state: AwsMadeState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
+    pub began_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

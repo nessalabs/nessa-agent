@@ -184,6 +184,9 @@ impl ConversationService {
             initiator: caller.actor().ok(),
             conversation: Some(id.clone()),
             is_decision_helper: false,
+            team: channel
+                .as_ref()
+                .is_some_and(|channel| service.profiles_govern(channel.owner())),
             steps: None,
             effort: None,
         };

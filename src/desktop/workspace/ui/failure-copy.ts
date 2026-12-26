@@ -138,6 +138,8 @@ export function unsentLabel(
       return "Boat not connected"
     case "model_account_missing":
       return "No model key"
+    case "model_not_offered_by_provider":
+      return "Model not available"
   }
   if (setupFailed) return "Container didn’t start"
   switch (code) {

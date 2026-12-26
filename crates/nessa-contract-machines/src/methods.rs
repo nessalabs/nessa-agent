@@ -82,6 +82,7 @@ pub mod names {
     pub const AWS_SETUP_RETRY: &str = "awsSetup.retry";
     pub const AWS_SETUP_CLOSE: &str = "awsSetup.close";
     pub const AWS_SETUP_GET_GATEWAY: &str = "awsSetup.getGateway";
+    pub const AWS_SETUP_GET_TEMPLATE: &str = "awsSetup.getTemplate";
     pub const AWS_SIGN_IN_BEGIN: &str = "awsSignIn.begin";
     pub const AWS_SIGN_IN_RENEW: &str = "awsSignIn.renew";
     pub const AWS_SIGN_IN_GET: &str = "awsSignIn.get";
@@ -193,6 +194,7 @@ pub mod names {
         AWS_SETUP_RETRY,
         AWS_SETUP_CLOSE,
         AWS_SETUP_GET_GATEWAY,
+        AWS_SETUP_GET_TEMPLATE,
         AWS_SIGN_IN_BEGIN,
         AWS_SIGN_IN_RENEW,
         AWS_SIGN_IN_GET,
@@ -1383,6 +1385,14 @@ impl ErrorCode for AwsSetupGetGatewayError {
             Self::AwsUnavailable => "aws_unavailable",
             Self::AwsStackStuck => "aws_stack_stuck",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwsSetupGetTemplateError {}
+impl ErrorCode for AwsSetupGetTemplateError {
+    fn code(&self) -> &'static str {
+        match *self {}
     }
 }
 
@@ -3250,6 +3260,17 @@ impl Method for AwsSetupGetGateway {
     type Params = shapes::AwsSetupGetGatewayParams;
     type Answer = shapes::AwsSetupGetGatewayResult;
     type Error = AwsSetupGetGatewayError;
+}
+pub struct AwsSetupGetTemplate;
+impl Method for AwsSetupGetTemplate {
+    const NAME: &'static str = names::AWS_SETUP_GET_TEMPLATE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AwsSetupGetTemplateParams;
+    type Answer = shapes::AwsSetupGetTemplateResult;
+    type Error = AwsSetupGetTemplateError;
 }
 pub struct AwsSignInBegin;
 impl Method for AwsSignInBegin {

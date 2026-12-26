@@ -3,12 +3,13 @@ use nessa_auth::domain::GroupId;
 use nessa_conversation::application::agent_profiles::ProfileChange;
 use nessa_conversation::application::{
     ConversationProfiles, ConversationService, ListedConnector, ListedProfile, ProfileTarget,
-    RegistryApplied, RegistryCaller, TeamRegistryError,
+    RegistryApplied, RegistryCaller, TeamModel, TeamRegistryError,
 };
 use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorChange, ConnectorId, TeamConnector, GITHUB_APP_KIND,
 };
+use nessa_types::agents::AgentId;
 
 #[async_trait]
 pub trait TeamRegistry: Send + Sync {
@@ -23,6 +24,13 @@ pub trait TeamRegistry: Send + Sync {
         who: RegistryCaller<'_>,
         target: ProfileTarget<'_>,
     ) -> Result<ConversationProfiles, TeamRegistryError>;
+
+    async fn models(
+        &self,
+        who: RegistryCaller<'_>,
+        owner: &GroupId,
+        agent: Option<AgentId>,
+    ) -> Result<Option<Vec<TeamModel>>, TeamRegistryError>;
 
     async fn change_profile(
         &self,
@@ -88,6 +96,15 @@ impl TeamRegistry for ConversationService {
         target: ProfileTarget<'_>,
     ) -> Result<ConversationProfiles, TeamRegistryError> {
         ConversationService::profiles_for(self, who, target).await
+    }
+
+    async fn models(
+        &self,
+        who: RegistryCaller<'_>,
+        owner: &GroupId,
+        agent: Option<AgentId>,
+    ) -> Result<Option<Vec<TeamModel>>, TeamRegistryError> {
+        self.team_models(who, owner, agent).await
     }
 
     async fn change_profile(

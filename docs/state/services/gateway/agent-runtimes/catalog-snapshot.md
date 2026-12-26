@@ -117,7 +117,11 @@ account entitlement or which upstream model served a turn. A catalog refresh
 does not rewrite committed conversation IDs. A choice missing after restart
 can be unavailable until the first successful refresh. Registered launches use
 the configured entries before default-account discovery, including their
-original image limits. Team and sandbox gateways retain the configured catalog.
+original image limits. A gateway that hosts agents in sandboxes, or runs them on
+an account of its own, retains the configured catalog. A desktop gateway that can
+also run team turns reads only adapters that list their whole account (Codex);
+its team chats never use that list, because another key pays for them. What a
+team's key has is read separately (MACC-007).
 
 Configured entries win on the exact provider and model ID. Missing modality
 evidence retains their recorded image support. An explicit text-only native

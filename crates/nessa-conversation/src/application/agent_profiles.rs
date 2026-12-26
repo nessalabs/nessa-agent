@@ -292,6 +292,7 @@ pub struct TeamProfiles {
     pub roots: std::sync::Arc<dyn OrganizationRoot>,
     pub accounts: std::sync::Arc<dyn crate::application::model_accounts::ModelAccountStore>,
     pub prices: std::sync::Arc<dyn crate::application::TurnPriceStamp>,
+    pub models: std::sync::Arc<dyn crate::application::TeamModels>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

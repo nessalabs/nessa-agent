@@ -36,7 +36,7 @@ pub enum Seen {
     Missing,
     Foreign,
     InReview,
-    Changing,
+    Changing(Option<Offer>),
     FirstCreationFailed,
     Created {
         protected: bool,
@@ -52,7 +52,7 @@ pub enum Offer {
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Failure {
-    Undone,
+    Undone(Option<Offer>),
     NotServing,
 }
 
@@ -62,16 +62,49 @@ pub enum Step {
     Refused,
     Offering(Offer),
     Planning(Offer),
-    Shown { set: ChangeSetId, offer: Offer },
-    Executing { set: ChangeSetId },
-    Following { mine: Option<ChangeSetId> },
-    Protecting,
-    Repairing { on_this_release: bool },
-    Verifying,
+    Shown {
+        set: ChangeSetId,
+        offer: Offer,
+    },
+    Executing {
+        set: ChangeSetId,
+        offer: Offer,
+    },
+    Following {
+        mine: Option<ChangeSetId>,
+        offer: Option<Offer>,
+    },
+    Protecting(Option<Offer>),
+    Repairing {
+        on_this_release: bool,
+    },
+    Verifying(Option<Offer>),
     Removable,
     Removing,
     Ready,
     Failed(Failure),
+}
+
+impl Step {
+    pub fn offer(&self) -> Option<Offer> {
+        match self {
+            Self::Offering(offer)
+            | Self::Planning(offer)
+            | Self::Shown { offer, .. }
+            | Self::Executing { offer, .. } => Some(*offer),
+            Self::Following { offer, .. }
+            | Self::Protecting(offer)
+            | Self::Verifying(offer)
+            | Self::Failed(Failure::Undone(offer)) => *offer,
+            Self::Looking
+            | Self::Refused
+            | Self::Repairing { .. }
+            | Self::Removable
+            | Self::Removing
+            | Self::Ready
+            | Self::Failed(Failure::NotServing) => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -181,7 +214,7 @@ impl Setup {
 
     fn after_protection(&self, on_this_release: bool) -> (Self, Vec<Effect>) {
         if on_this_release {
-            (self.at(Step::Verifying), vec![Effect::AskRelease])
+            (self.at(Step::Verifying(None)), vec![Effect::AskRelease])
         } else {
             (self.at(Step::Offering(Offer::Update)), Vec::new())
         }
@@ -197,8 +230,8 @@ impl Setup {
                     (self.at(Step::Offering(Offer::Create)), Vec::new())
                 }
                 Seen::Foreign => (self.at(Step::Refused), Vec::new()),
-                Seen::Changing => (
-                    self.at(Step::Following { mine: None }),
+                Seen::Changing(offer) => (
+                    self.at(Step::Following { mine: None, offer }),
                     vec![Effect::Follow],
                 ),
                 Seen::FirstCreationFailed => (self.at(Step::Removable), Vec::new()),
@@ -229,33 +262,39 @@ impl Setup {
                 effects.insert(0, Effect::Discard { set: set.clone() });
                 (next, effects)
             }
-            (Step::Shown { set, .. }, Event::ApprovePressed) => (
-                self.at(Step::Executing { set: set.clone() }),
+            (Step::Shown { set, offer }, Event::ApprovePressed) => (
+                self.at(Step::Executing {
+                    set: set.clone(),
+                    offer: *offer,
+                }),
                 vec![Effect::Execute { set: set.clone() }],
             ),
-            (Step::Executing { set }, Event::Executed { answer, .. }) => match answer {
+            (Step::Executing { set, offer }, Event::Executed { answer, .. }) => match answer {
                 ExecuteAnswer::Started | ExecuteAnswer::AlreadyRan => (
                     self.at(Step::Following {
                         mine: Some(set.clone()),
+                        offer: Some(*offer),
                     }),
                     vec![Effect::Follow],
                 ),
                 ExecuteAnswer::NoLongerFits => self.look_again(),
                 ExecuteAnswer::Lost => (self.clone(), vec![Effect::Execute { set: set.clone() }]),
             },
-            (Step::Following { mine }, Event::Settled { settled, .. }) => match (mine, settled) {
-                (Some(mine), Settled::Applied(Some(last))) if *mine == last => {
-                    (self.at(Step::Protecting), vec![Effect::Protect])
+            (Step::Following { mine, offer }, Event::Settled { settled, .. }) => {
+                match (mine, settled) {
+                    (Some(mine), Settled::Applied(Some(last))) if *mine == last => {
+                        (self.at(Step::Protecting(*offer)), vec![Effect::Protect])
+                    }
+                    (Some(mine), Settled::Undone(Some(last))) if *mine == last => {
+                        (self.at(Step::Failed(Failure::Undone(*offer))), Vec::new())
+                    }
+                    _ => self.look_again(),
                 }
-                (Some(mine), Settled::Undone(Some(last))) if *mine == last => {
-                    (self.at(Step::Failed(Failure::Undone)), Vec::new())
-                }
-                _ => self.look_again(),
-            },
-            (Step::Protecting, Event::Protected { .. }) => {
-                (self.at(Step::Verifying), vec![Effect::AskRelease])
             }
-            (Step::Verifying, Event::Served { serves, .. }) => {
+            (Step::Protecting(offer), Event::Protected { .. }) => {
+                (self.at(Step::Verifying(*offer)), vec![Effect::AskRelease])
+            }
+            (Step::Verifying(_), Event::Served { serves, .. }) => {
                 if serves {
                     (self.at(Step::Ready), Vec::new())
                 } else {
@@ -272,9 +311,9 @@ impl Setup {
                 | Step::Planning(_)
                 | Step::Executing { .. }
                 | Step::Following { .. }
-                | Step::Protecting
+                | Step::Protecting(_)
                 | Step::Repairing { .. }
-                | Step::Verifying
+                | Step::Verifying(_)
                 | Step::Removable
                 | Step::Removing
                 | Step::Failed(_),
@@ -308,7 +347,9 @@ mod tests {
                 Seen::Missing,
                 Seen::Foreign,
                 Seen::InReview,
-                Seen::Changing,
+                Seen::Changing(None),
+                Seen::Changing(Some(Offer::Create)),
+                Seen::Changing(Some(Offer::Update)),
                 Seen::FirstCreationFailed,
                 Seen::Created {
                     protected: false,
@@ -447,7 +488,9 @@ mod tests {
                 if let Effect::Execute { set } = effect {
                     executed += 1;
                     assert_eq!(after.approved.as_ref(), Some(set));
-                    assert_eq!(after.setup.step, Step::Executing { set: set.clone() });
+                    assert!(
+                        matches!(&after.setup.step, Step::Executing { set: executing, .. } if executing == set)
+                    );
                 }
             }
         });
@@ -459,7 +502,10 @@ mod tests {
         let set = ChangeSetId::new("a");
         let executing = Setup {
             run: Run::FIRST,
-            step: Step::Executing { set: set.clone() },
+            step: Step::Executing {
+                set: set.clone(),
+                offer: Offer::Update,
+            },
         };
         let (after, effects) = executing.apply(Event::Executed {
             run: Run::FIRST,
@@ -471,7 +517,13 @@ mod tests {
             run: Run::FIRST,
             answer: ExecuteAnswer::AlreadyRan,
         });
-        assert_eq!(after.step, Step::Following { mine: Some(set) });
+        assert_eq!(
+            after.step,
+            Step::Following {
+                mine: Some(set),
+                offer: Some(Offer::Update)
+            }
+        );
         assert_eq!(effects, vec![Effect::Follow]);
     }
 
@@ -481,6 +533,7 @@ mod tests {
             run: Run::FIRST,
             step: Step::Executing {
                 set: ChangeSetId::new("a"),
+                offer: Offer::Create,
             },
         };
         let (after, effects) = executing.apply(Event::Executed {
@@ -558,7 +611,7 @@ mod tests {
                 ready += 1;
                 assert!(after.protected);
                 assert!(after.serves);
-                assert_eq!(before.setup.step, Step::Verifying);
+                assert!(matches!(before.setup.step, Step::Verifying(_)));
             }
         });
         assert!(ready > 0);
@@ -577,12 +630,59 @@ mod tests {
         });
         assert_eq!(effects, vec![Effect::Protect]);
         let (verifying, effects) = repairing.apply(Event::Protected { run: Run::FIRST });
-        assert_eq!(verifying.step, Step::Verifying);
+        assert_eq!(verifying.step, Step::Verifying(None));
         assert_eq!(effects, vec![Effect::AskRelease]);
         let (failed, _) = verifying.apply(Event::Served {
             run: Run::FIRST,
             serves: false,
         });
         assert_eq!(failed.step, Step::Failed(Failure::NotServing));
+    }
+
+    #[test]
+    fn spec_awsdep_021_what_was_approved_is_told_to_the_end() {
+        for offer in [Offer::Create, Offer::Update] {
+            let set = ChangeSetId::new("a");
+            let run = Run::FIRST;
+            let shown = Setup {
+                run,
+                step: Step::Shown {
+                    set: set.clone(),
+                    offer,
+                },
+            };
+            let (executing, _) = shown.apply(Event::ApprovePressed);
+            assert_eq!(executing.step.offer(), Some(offer));
+            let (following, _) = executing.apply(Event::Executed {
+                run,
+                answer: ExecuteAnswer::Started,
+            });
+            assert_eq!(following.step.offer(), Some(offer));
+            let (undone, _) = following.apply(Event::Settled {
+                run,
+                settled: Settled::Undone(Some(set.clone())),
+            });
+            assert_eq!(undone.step, Step::Failed(Failure::Undone(Some(offer))));
+            assert_eq!(undone.step.offer(), Some(offer));
+            let (protecting, _) = following.apply(Event::Settled {
+                run,
+                settled: Settled::Applied(Some(set)),
+            });
+            assert_eq!(protecting.step.offer(), Some(offer));
+            let (verifying, _) = protecting.apply(Event::Protected { run });
+            assert_eq!(verifying.step.offer(), Some(offer));
+        }
+    }
+
+    #[test]
+    fn spec_awsdep_021_a_change_found_under_way_is_told_as_what_aws_says_it_is() {
+        for offer in [None, Some(Offer::Create), Some(Offer::Update)] {
+            let (setup, _) = Setup::start();
+            let (following, _) = setup.apply(Event::Looked {
+                run: Run::FIRST,
+                seen: Seen::Changing(offer),
+            });
+            assert_eq!(following.step.offer(), offer);
+        }
     }
 }

@@ -16,16 +16,14 @@ use nessa_conversation::application::agent_profiles::{
 };
 use nessa_conversation::application::{
     ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
-    RegistryCaller, TeamRegistryError,
+    RegistryCaller, TeamModel, TeamRegistryError,
 };
 use nessa_conversation::domain::ProfileId;
 use nessa_deployment_core::Revision;
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::Handle;
-use nessa_gateway_people::{
-    ConnectorSignIns, OfferedModels, RegisteredApp, TeamArea, TeamGithub, TeamRegistry,
-};
+use nessa_gateway_people::{ConnectorSignIns, RegisteredApp, TeamArea, TeamGithub, TeamRegistry};
 use nessa_github_access::{Begun, Initiated, InstallationFailure, RegistryFailure};
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector,
@@ -69,16 +67,6 @@ impl AccessAdmission for Admission {
     }
 }
 
-struct Offered(Option<bool>);
-
-impl OfferedModels for Offered {
-    fn offers(&self, agent: AgentId, model: &str) -> Option<bool> {
-        assert_eq!(agent, AgentId::CLAUDE);
-        assert_eq!(model, "claude-model");
-        self.0
-    }
-}
-
 #[derive(Debug, PartialEq)]
 enum Asked {
     Profile {
@@ -115,6 +103,7 @@ impl Steps {
 struct Registry {
     fails: Option<TeamRegistryError>,
     made: Option<TeamConnector>,
+    models: Mutex<Result<Option<Vec<TeamModel>>, TeamRegistryError>>,
     steps: Arc<Steps>,
     asked: Mutex<Vec<Asked>>,
 }
@@ -132,6 +121,14 @@ fn applied() -> RegistryApplied {
     RegistryApplied {
         applied: true,
         revision: Revision::new(8),
+    }
+}
+
+fn offered(model: &str) -> TeamModel {
+    TeamModel {
+        agent: AgentId::CLAUDE,
+        model: ConversationModelId::new(model).unwrap(),
+        display_name: "Claude".to_owned(),
     }
 }
 
@@ -203,6 +200,16 @@ impl TeamRegistry for Registry {
             bound,
         };
         self.told(who, answer)
+    }
+
+    async fn models(
+        &self,
+        _: RegistryCaller<'_>,
+        owner: &GroupId,
+        _: Option<AgentId>,
+    ) -> Result<Option<Vec<TeamModel>>, TeamRegistryError> {
+        assert_eq!(owner.as_str(), "team");
+        self.models.lock().unwrap().clone()
     }
 
     async fn change_profile(
@@ -424,6 +431,7 @@ fn world_of(
     sign_ins.steps = steps.clone();
     let registry = Arc::new(Registry {
         fails,
+        models: Mutex::new(Ok(Some(vec![offered("claude-model")]))),
         made,
         steps: steps.clone(),
         asked: Mutex::default(),
@@ -432,7 +440,6 @@ fn world_of(
         registry: Some(registry.clone()),
         access: Arc::new(SignedIn::now("ada", "acme", MembershipRole::Admin)),
         admission: Some(Arc::new(Admission(Some(steps)))),
-        models: Arc::new(Offered(Some(true))),
         sign_ins: Some(Arc::new(sign_ins)),
         github: Some(Arc::new(github)),
         clock: Arc::new(At),
@@ -527,9 +534,11 @@ async fn profiles_are_listed_for_a_team_a_chat_or_a_project() {
         "boundSessions": 3,
     });
     let listed = json!({ "revision": 7, "items": [profile] });
+    let models = json!([{ "agent": "claude", "modelId": "claude-model", "displayName": "Claude" }]);
+    let of_the_team = with(listed.clone(), "models", models);
     let of_the_chat = with(listed.clone(), "sessionProfileId", json!(PROFILE));
     for (params, expected) in [
-        (json!({ "ownerId": "team" }), listed.clone()),
+        (json!({ "ownerId": "team" }), of_the_team),
         (json!({ "sessionId": CHAT }), of_the_chat),
         (json!({ "projectId": PROJECT }), listed),
     ] {
@@ -606,12 +615,18 @@ async fn saving_a_kept_profile_says_its_approval_mode() {
 
 #[tokio::test]
 async fn a_model_nobody_offers_is_left_for_the_registry_to_judge_after_a_repeat() {
-    for (offered, allowed_now) in [
-        (Some(false), TeamRegistryError::ModelUnknown),
-        (None, TeamRegistryError::Unavailable),
+    for (models, allowed_now) in [
+        (
+            Ok(Some(vec![offered("other")])),
+            TeamRegistryError::ModelUnknown,
+        ),
+        (
+            Err(TeamRegistryError::Unavailable),
+            TeamRegistryError::Unavailable,
+        ),
     ] {
-        let World { mut area, registry } = world();
-        area.models = Arc::new(Offered(offered));
+        let World { area, registry } = world();
+        *registry.models.lock().unwrap() = models;
         say::<AgentProfilesSave>(&area, saving()).await.unwrap();
         assert!(matches!(
             &registry.asked.lock().unwrap()[..],

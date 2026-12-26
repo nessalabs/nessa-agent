@@ -7,14 +7,19 @@ use crate::application::agent_profiles::{
 use crate::application::{ProfileTarget, RegistryApplied, RegistryCaller, TeamRegistryError};
 use crate::domain::ProfileId;
 use crate::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
+use nessa_agent_domain::agent_execution::executions::Initiation;
+use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_auth::domain::{GroupId, MembershipRole};
 use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorApplied, ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, ConnectorSet,
     TeamConnector, TeamConnectors, TeamStoreError,
 };
+use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
+
+const OFFERED: [&str; 3] = ["claude-model", "test", "second-model"];
 
 struct Groups;
 
@@ -43,6 +48,69 @@ impl crate::application::TurnPriceStamp for Priced {
         Ok(nessa_agent_launch::protocol::TurnPrices {
             digest: "ab".repeat(32),
         })
+    }
+}
+
+#[derive(Default)]
+struct Offered {
+    missing: std::sync::Mutex<Vec<String>>,
+    refused: std::sync::Mutex<Vec<String>>,
+    gone_after_a_check: std::sync::Mutex<Option<String>>,
+    unrecorded: std::sync::atomic::AtomicBool,
+}
+
+impl Offered {
+    fn has(&self, model: &str) -> bool {
+        !self
+            .missing
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|each| each == model)
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::application::TeamModels for Offered {
+    async fn list(
+        &self,
+        _: &OrganizationId,
+        agent: AgentId,
+        _: Option<&nessa_agent_launch::protocol::Payer>,
+    ) -> Result<Vec<crate::application::TeamModel>, TeamStoreError> {
+        Ok(OFFERED
+            .iter()
+            .filter(|model| self.has(model))
+            .map(|model| crate::application::TeamModel {
+                agent,
+                model: ConversationModelId::new(*model).unwrap(),
+                display_name: (*model).to_owned(),
+            })
+            .collect())
+    }
+
+    async fn offers(&self, paid: crate::application::PaidModel<'_>) -> bool {
+        let offered = self.has(paid.model.as_str());
+        let gone = self.gone_after_a_check.lock().unwrap().take();
+        self.missing.lock().unwrap().extend(gone);
+        offered
+    }
+
+    async fn record_refusal(
+        &self,
+        paid: crate::application::PaidModel<'_>,
+        conversation: &ConversationId,
+        initiator: &nessa_agent_ports::agent_execution::permissions::ActionContext,
+    ) -> Result<(), TeamStoreError> {
+        if self.unrecorded.load(Ordering::SeqCst) {
+            return Err(TeamStoreError::Unavailable("disk full".into()));
+        }
+        self.refused.lock().unwrap().push(format!(
+            "{} {conversation} {}",
+            paid.model.as_str(),
+            initiator.principal_id()
+        ));
+        Ok(())
     }
 }
 
@@ -183,6 +251,7 @@ fn team_binding(
         roots: Arc::new(Groups),
         accounts: store,
         prices: Arc::new(Priced),
+        models: Arc::new(Offered::default()),
     })
 }
 
@@ -592,6 +661,7 @@ async fn a_change_is_in_doubt_only_when_its_own_save_got_no_answer() {
                 roots: Arc::new(Groups),
                 accounts: store,
                 prices: Arc::new(Priced),
+                models: Arc::new(Offered::default()),
             }
         });
         let ours = profile(1, "team");
@@ -1531,3 +1601,268 @@ async fn spec_artstore_012_an_edit_by_the_artifacts_id_asks_the_new_owner_and_ho
     moving.await.unwrap();
     service.shutdown().await.unwrap();
 }
+
+fn profiles_with(
+    store: Arc<TeamProfileStore>,
+    models: Arc<dyn crate::application::TeamModels>,
+) -> TeamProfiles {
+    TeamProfiles {
+        profiles: store.clone(),
+        bindings: store.clone(),
+        connectors: store.clone(),
+        roots: Arc::new(Groups),
+        accounts: store,
+        prices: Arc::new(Priced),
+        models,
+    }
+}
+
+async fn team_key(team: &Team) {
+    use crate::application::model_accounts::{ModelAccountChange, ModelAccountStore};
+    ModelAccountStore::apply(
+        &*team.store,
+        &owner().organization_id,
+        Revision::new(0),
+        "key",
+        ModelAccountChange::KeySet {
+            group: GroupId::new("team").unwrap(),
+            provider: nessa_agent_launch::spec::EgressProvider::Anthropic,
+        },
+        &"ab".repeat(32),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn spec_macc_008_a_profile_whose_model_the_key_lacks_is_not_offered_to_a_chat() {
+    let offered = Arc::new(Offered::default());
+    let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
+    let team = team_over(policy, |store| profiles_with(store, offered.clone()));
+    let kept = profile(1, "team");
+    let missing = AgentProfile {
+        model: ConversationModelId::new("second-model").unwrap(),
+        ..profile(2, "root")
+    };
+    for each in [&kept, &missing] {
+        save(&team, MembershipRole::Admin, each).await.unwrap();
+    }
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    let caller = owner();
+    let who = RegistryCaller {
+        caller: &caller,
+        role: MembershipRole::Member,
+    };
+    let service = &team.stored.service;
+    let shown = || async {
+        let target = ProfileTarget::Conversation(&chat);
+        let listed = service.profiles_for(who, target).await.unwrap();
+        listed.profiles.len()
+    };
+    let ours = GroupId::new("team").unwrap();
+    let models = || async {
+        let listed = service
+            .team_models(who, &ours, None)
+            .await
+            .unwrap()
+            .unwrap();
+        listed
+            .into_iter()
+            .filter(|each| each.agent == AgentId::CLAUDE)
+            .map(|each| each.display_name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!((shown().await, models().await.len()), (2, 3));
+    offered.missing.lock().unwrap().push("second-model".into());
+    assert_eq!(shown().await, 1);
+    assert_eq!(models().await, ["claude-model", "test"]);
+    assert_eq!(listed(&team, MembershipRole::Admin).await.len(), 2);
+    let theirs = GroupId::new("other").unwrap();
+    assert_eq!(service.team_models(who, &theirs, None).await.unwrap(), None);
+    service.shutdown().await.unwrap();
+}
+
+struct OnTheKey {
+    team: Team,
+    offered: Arc<Offered>,
+    chat: ConversationId,
+    kept: AgentProfile,
+    missing: AgentProfile,
+}
+
+impl OnTheKey {
+    async fn new() -> Self {
+        let offered = Arc::new(Offered::default());
+        let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
+        let team = team_over(policy, |store| profiles_with(store, offered.clone()));
+        let kept = AgentProfile {
+            model: ConversationModelId::new("test").unwrap(),
+            ..profile(1, "team")
+        };
+        let missing = AgentProfile {
+            model: ConversationModelId::new("second-model").unwrap(),
+            ..profile(2, "team")
+        };
+        for each in [&kept, &missing] {
+            save(&team, MembershipRole::Admin, each).await.unwrap();
+        }
+        team_key(&team).await;
+        let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+            .pop()
+            .unwrap();
+        damage(
+            &team.stored,
+            "UPDATE conversations SET model = 'test' WHERE id = ?1",
+            &chat,
+        );
+        Self {
+            team,
+            offered,
+            chat,
+            kept,
+            missing,
+        }
+    }
+
+    fn acting(request: &str) -> ConversationCaller {
+        ConversationCaller {
+            action_id: request.to_owned(),
+            ..owner()
+        }
+    }
+
+    async fn bind(&self, request: &str, profile: &AgentProfile) {
+        self.team
+            .stored
+            .service
+            .set_profile(
+                self.chat.clone(),
+                Self::acting(request),
+                profile.id.clone(),
+                false,
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn send(&self, request: &str) -> Result<(), ConversationError> {
+        let message = SubmittedMessage {
+            text: request.to_owned(),
+            ..Default::default()
+        };
+        self.team
+            .stored
+            .service
+            .submit(
+                self.chat.clone(),
+                Self::acting(request),
+                request.to_owned(),
+                message,
+                SubmissionMode::Queue,
+            )
+            .await
+            .map(|_| ())
+    }
+
+    fn refusal(&self, model: &str) -> String {
+        let who = owner().principal_id;
+        format!("{model} {} {}", self.chat, who.as_str())
+    }
+
+    async fn nothing_sent(&self) {
+        let provider = &self.team.stored.provider;
+        assert!(provider.model_updates.lock().unwrap().is_empty());
+        assert!(provider.messages.lock().unwrap().is_empty());
+        let service = &self.team.stored.service;
+        let view = service.read(self.chat.clone(), owner()).await.unwrap();
+        assert!(view.messages.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn spec_macc_009_a_turn_on_a_model_the_key_lacks_is_refused_before_anything_is_sent() {
+    let on = OnTheKey::new().await;
+    on.offered
+        .missing
+        .lock()
+        .unwrap()
+        .push("second-model".into());
+    on.bind("bind", &on.missing).await;
+    assert!(matches!(
+        on.send("on-missing").await,
+        Err(ConversationError::ModelNotOfferedByProvider)
+    ));
+    let refused = [on.refusal("second-model")];
+    assert_eq!(*on.offered.refused.lock().unwrap(), refused);
+    on.nothing_sent().await;
+
+    on.offered.unrecorded.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        on.send("unrecorded").await,
+        Err(ConversationError::Audit)
+    ));
+    on.nothing_sent().await;
+
+    on.bind("again", &on.kept).await;
+    on.send("on-kept").await.unwrap();
+    assert_eq!(*on.offered.refused.lock().unwrap(), refused);
+    on.team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_macc_009_a_model_that_leaves_the_key_after_the_first_check_is_still_refused() {
+    let on = OnTheKey::new().await;
+    on.bind("bind", &on.kept).await;
+    *on.offered.gone_after_a_check.lock().unwrap() = Some("test".into());
+    assert!(matches!(
+        on.send("while-it-leaves").await,
+        Err(ConversationError::ModelNotOfferedByProvider)
+    ));
+    assert_eq!(*on.offered.refused.lock().unwrap(), [on.refusal("test")]);
+    assert!(on.team.stored.provider.messages.lock().unwrap().is_empty());
+    on.team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_macc_009_a_send_that_names_the_missing_model_is_refused_as_not_offered() {
+    let on = OnTheKey::new().await;
+    let commands = tempfile::tempdir().unwrap();
+    let receipts = Arc::new(RecordStorage::new(commands.path().join("receipts")).unwrap());
+    let service = &on.team.stored.service;
+    service.bind_commands(receipts.clone());
+    on.bind("bind", &on.missing).await;
+    on.offered
+        .missing
+        .lock()
+        .unwrap()
+        .push("second-model".into());
+    let sent = service
+        .submit_command(
+            receipts,
+            on.chat.clone(),
+            OnTheKey::acting("named"),
+            Initiation::owner(),
+            false,
+            "named".into(),
+            SubmittedMessage {
+                text: "named".into(),
+                expected_selection: Some((on.missing.agent, on.missing.model.clone())),
+                ..Default::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await;
+    assert!(matches!(
+        sent.err().unwrap(),
+        MutationFailure::Target(ConversationError::ModelNotOfferedByProvider)
+    ));
+    let refused = [on.refusal("second-model")];
+    assert_eq!(*on.offered.refused.lock().unwrap(), refused);
+    on.nothing_sent().await;
+    service.shutdown().await.unwrap();
+}
+
+#[path = "team_models.rs"]
+mod team_models;

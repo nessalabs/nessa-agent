@@ -128,11 +128,18 @@ export function teamsGateway({
     },
     async profiles(teamId) {
       const { organization } = await connected()
-      const { revision, items: profiles } = await organization.listAgentProfiles({
-        ownerId: teamId,
-      })
+      const {
+        revision,
+        items: profiles,
+        models = [],
+      } = await organization.listAgentProfiles({ ownerId: teamId })
       return {
         revision,
+        models: models.map(({ agent, modelId, displayName }) => ({
+          agent,
+          modelId,
+          displayName,
+        })),
         profiles: profiles
           .filter((profile) => profile.ownerId === teamId)
           .map((profile) => ({

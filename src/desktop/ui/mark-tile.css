@@ -22,3 +22,18 @@
   border-radius: var(--desktop-radius-md);
   font-size: 24px;
 }
+
+.mark-tile[data-size="sm"] {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--desktop-radius-xs);
+}
+
+.mark-tile[data-tinted] {
+  background: var(--mark-tint);
+  color: #fff;
+}
+
+.mark-tile[data-tinted][data-size="md"] {
+  font-size: 20px;
+}

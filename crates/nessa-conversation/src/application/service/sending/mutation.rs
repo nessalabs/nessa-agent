@@ -1,12 +1,13 @@
 //! Submit and exact-turn Stop consume the SDK mutation coordinator.
 use super::super::reviewing::decision_log::FollowUp;
+use super::super::sharing::team_models::Running;
 use super::super::{
     conversation_session, load_conversation, ConversationCaller, ConversationDisposition,
     ConversationError, ConversationId, ConversationService, SubmissionMode, SubmissionReceipt,
     SubmitFailure, SubmittedMessage, Writer,
 };
-use crate::application::error_code;
-use crate::domain::ConversationRefusal;
+use crate::application::{error_code, TeamTurnStart};
+use crate::domain::{Conversation, ConversationRefusal};
 use crate::timer::clock;
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::{
@@ -636,6 +637,29 @@ impl SubmitTarget {
             _ => Writer::Person(self.initiation.clone(), self.offers_remember),
         }
     }
+
+    async fn team_start(&self) -> Result<Option<(Conversation, TeamTurnStart)>, ConversationError> {
+        if self.service.team_profiles().is_none() {
+            return Ok(None);
+        }
+        let record = load_conversation(self.service.inner.metadata.as_ref(), &self.id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let start = self.service.turn_profile(&record).await?;
+        Ok(start.map(|start| (record, start)))
+    }
+
+    async fn admit_team_start(
+        &self,
+        record: &Conversation,
+        start: &TeamTurnStart,
+    ) -> Result<(), ConversationError> {
+        let running = Running::of(&start.profile, record.organization());
+        let asked_by = self.caller.acting_for(self.initiation.initiator())?;
+        self.service
+            .admit_team_model(start, running, &self.id, &asked_by)
+            .await
+    }
 }
 
 impl MutationTarget for SubmitTarget {
@@ -706,6 +730,13 @@ impl MutationTarget for SubmitTarget {
                 }
             }
             let Some(expected) = expected else {
+                let execution = ExecutionId::new(&self.execution_id)
+                    .map_err(|_| ConversationError::InvalidInput)?;
+                if !self.service.has_submission(&self.id, &execution).await? {
+                    if let Some((record, start)) = self.team_start().await? {
+                        self.admit_team_start(&record, &start).await?;
+                    }
+                }
                 return Ok(MutationPlan::Effect);
             };
             let permit = self
@@ -721,25 +752,21 @@ impl MutationTarget for SubmitTarget {
             if self.service.has_submission(&self.id, &execution).await? {
                 return Ok(MutationPlan::Effect);
             }
-            if self.service.team_profiles().is_some() {
-                let record = load_conversation(self.service.inner.metadata.as_ref(), &self.id)
-                    .await?
-                    .ok_or(ConversationError::NotFound)?;
-                if let Some(start) = self.service.turn_profile(&record).await? {
-                    if start.profile.agent != expected.0 {
-                        return Ok(MutationPlan::AgentChanged);
-                    }
-                    if start.profile.model != expected.1 {
-                        return Ok(MutationPlan::ModelChanged);
-                    }
-                    self.service
-                        .align_profile_held(held, &record, &self.caller, &execution, &start)
-                        .await?;
-                    permit
-                        .profile
-                        .set(start)
-                        .map_err(|_| ConversationError::RequestConflict)?;
+            if let Some((record, start)) = self.team_start().await? {
+                if start.profile.agent != expected.0 {
+                    return Ok(MutationPlan::AgentChanged);
                 }
+                if start.profile.model != expected.1 {
+                    return Ok(MutationPlan::ModelChanged);
+                }
+                self.admit_team_start(&record, &start).await?;
+                self.service
+                    .align_profile_held(held, &record, &self.caller, &execution, &start)
+                    .await?;
+                permit
+                    .profile
+                    .set(start)
+                    .map_err(|_| ConversationError::RequestConflict)?;
             }
             self.service.classify_selection(&self.id, &expected).await
         })

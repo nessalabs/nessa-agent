@@ -274,6 +274,25 @@ impl CatalogSnapshot {
         self.members.offered(provider, model_id)
     }
 
+    pub fn in_whole_list(
+        &self,
+        provider: &str,
+        model_id: &str,
+        lists: impl Fn(&str) -> bool,
+    ) -> bool {
+        let models = self.members.configured_models().models();
+        let knows_one = models
+            .iter()
+            .any(|each| each.provider == provider && lists(&each.model_id));
+        !nessa_catalog_core::enablement::classify_model_offer(
+            lists(model_id),
+            None::<()>,
+            knows_one,
+            self.added_by_override(provider, model_id),
+        )
+        .is_unoffered()
+    }
+
     pub fn account_default(&self, agent: AgentId) -> Option<&str> {
         self.members.account_default(agent)
     }

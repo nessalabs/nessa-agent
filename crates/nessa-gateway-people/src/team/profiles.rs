@@ -15,7 +15,7 @@ use nessa_contract_people::shapes::{
 use nessa_conversation::application::agent_profiles::{
     profile_id_from_entropy, team_agent, AgentProfile, ProfileChange, ProfileName,
 };
-use nessa_conversation::application::{ProfileTarget, TeamRegistryError};
+use nessa_conversation::application::{ProfileTarget, RegistryCaller, TeamRegistryError};
 use nessa_conversation::domain::{ChannelId, ProfileId};
 use nessa_deployment_core::Revision;
 use nessa_gateway_frame::{Caller, Handle, Refused};
@@ -24,15 +24,14 @@ use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, Conve
 use nessa_types::agents::AgentId;
 
 use super::refusals::FromTeam;
-use super::wire::{owner_filter, profile, stored_mode};
-use super::{id_entropy, well_formed, TeamArea};
+use super::wire::{owner_filter, profile, stored_mode, team_model};
+use super::{id_entropy, well_formed, TeamArea, TeamRegistry};
 
 struct Change {
     request: String,
     revision: u64,
     change: ProfileChange,
     creates: bool,
-    allowed_now: Result<(), TeamRegistryError>,
 }
 
 impl Change {
@@ -42,7 +41,6 @@ impl Change {
             revision,
             change,
             creates: false,
-            allowed_now: Ok(()),
         }
     }
 }
@@ -54,16 +52,23 @@ impl TeamArea {
         asked: Change,
     ) -> Result<ProfileChangeResult, Refused<E>> {
         let registry = self.registry()?;
+        let profile_id = asked.change.profile().as_str().to_owned();
+        let allowed_now = match &asked.change {
+            ProfileChange::Save(profile) => {
+                let asking = self.asking(caller).await?;
+                self.offered(registry, asking.who(), profile).await
+            }
+            _ => Ok(()),
+        };
         let _still_a_member = self.membership_held(caller).await?;
         let asking = self.asking(caller).await?;
-        let profile_id = asked.change.profile().as_str().to_owned();
         let applied = registry.change_profile(
             asking.who(),
             Revision::new(asked.revision),
             &asked.request,
             asked.change,
             asked.creates,
-            asked.allowed_now,
+            allowed_now,
         );
         let applied = applied.await.map_err(E::refused)?;
         Ok(ProfileChangeResult {
@@ -74,12 +79,23 @@ impl TeamArea {
         })
     }
 
-    fn offered(&self, agent: AgentId, model: &str) -> Result<(), TeamRegistryError> {
-        match self.models.offers(agent, model) {
-            Some(true) => Ok(()),
-            Some(false) => Err(TeamRegistryError::ModelUnknown),
-            None => Err(TeamRegistryError::Unavailable),
-        }
+    async fn offered(
+        &self,
+        registry: &dyn TeamRegistry,
+        who: RegistryCaller<'_>,
+        profile: &AgentProfile,
+    ) -> Result<(), TeamRegistryError> {
+        let Some(models) = registry
+            .models(who, &profile.owner, Some(profile.agent))
+            .await?
+        else {
+            return Ok(());
+        };
+        models
+            .iter()
+            .any(|each| each.agent == profile.agent && each.model == profile.model)
+            .then_some(())
+            .ok_or(TeamRegistryError::ModelUnknown)
     }
 }
 
@@ -129,14 +145,23 @@ impl Handle<AgentProfilesList> for TeamArea {
                 revision: listed.revision.get(),
                 items: listed.profiles.into_iter().map(profile).collect(),
                 session_profile_id: listed.bound.map(|bound| bound.as_str().to_owned()),
+                models: None,
             });
         }
         let listed = registry.profiles(asking.who(), owner.as_ref()).await;
         let (revision, listed) = listed.map_err(refused)?;
+        let models = match &owner {
+            Some(owner) => registry
+                .models(asking.who(), owner, None)
+                .await
+                .map_err(refused)?,
+            None => None,
+        };
         Ok(AgentProfilesListResult {
             revision: revision.get(),
             items: listed.into_iter().map(profile).collect(),
             session_profile_id: None,
+            models: models.map(|models| models.into_iter().map(team_model).collect()),
         })
     }
 }
@@ -154,7 +179,6 @@ impl Handle<AgentProfilesSave> for TeamArea {
                 AgentProfilesSaveError::ProfileAgentUnsupported,
             ));
         }
-        let allowed_now = self.offered(agent, &params.model);
         let creates = params.profile_id.is_none();
         let id = match params.profile_id {
             Some(id) => well_formed(ProfileId::new(id))?,
@@ -178,7 +202,6 @@ impl Handle<AgentProfilesSave> for TeamArea {
             revision: params.if_revision,
             change: ProfileChange::Save(profile),
             creates,
-            allowed_now,
         };
         self.change_profile(caller, change).await
     }

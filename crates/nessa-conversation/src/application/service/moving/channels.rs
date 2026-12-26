@@ -6,7 +6,7 @@ use crate::application::{
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace,
-    ChannelRequest, ChannelResources, ChannelTwin, PlaceBox, MAX_CHANNELS_PER_OWNER,
+    ChannelRequest, ChannelResources, ChannelTwin, Conversation, PlaceBox, MAX_CHANNELS_PER_OWNER,
 };
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
@@ -275,6 +275,7 @@ pub struct AgentBrief {
     pub initiator: Option<ActionContext>,
     pub conversation: Option<ConversationId>,
     pub is_decision_helper: bool,
+    pub team: bool,
 }
 
 impl AgentBrief {
@@ -895,6 +896,44 @@ impl ConversationService {
         Ok(changed)
     }
 
+    async fn channel_to_set(
+        &self,
+        caller: &ConversationCaller,
+        id: &ChannelId,
+    ) -> Result<Channel, ChannelError> {
+        let found = self
+            .channel_for_action(caller, id, AccessAction::ChannelSettings)
+            .await;
+        found.map_err(|error| match error {
+            ConversationError::Unavailable => ChannelError::Unavailable,
+            ConversationError::ChannelNotFound => ChannelError::Forbidden,
+            error => error.into(),
+        })
+    }
+
+    async fn team_admits_default(
+        &self,
+        channel: &Channel,
+        agent: AgentId,
+        model: &ConversationModelId,
+    ) -> Result<(), ChannelError> {
+        let owner = channel.owner();
+        let nessa_auth::domain::OwnerRef::Group(group) = owner.subject() else {
+            return Ok(());
+        };
+        if !self.profiles_govern(owner) {
+            return Ok(());
+        }
+        match self
+            .team_has(owner.organization(), group, agent, model)
+            .await
+        {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(ChannelError::InvalidInput),
+            Err(_) => Err(ChannelError::Unavailable),
+        }
+    }
+
     pub async fn set_channel_defaults(
         &self,
         caller: &ConversationCaller,
@@ -907,29 +946,31 @@ impl ConversationService {
             return Err(ChannelError::Forbidden);
         }
         let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
+        let asked = self.channel_to_set(caller, id).await?;
+        self.team_admits_default(&asked, agent, &model).await?;
         let _switch = self.inner.moving.channel_switches.lock().await;
-        let current = match self
-            .channel_for_action(caller, id, AccessAction::ChannelSettings)
-            .await
-        {
-            Ok(found) => found,
-            Err(ConversationError::Unavailable) => return Err(ChannelError::Unavailable),
-            Err(ConversationError::ChannelNotFound) => return Err(ChannelError::Forbidden),
-            Err(error) => return Err(error.into()),
-        };
+        let current = self.channel_to_set(caller, id).await?;
         if !self.inner.agents.offers(agent) {
             return Err(ChannelError::InvalidInput);
         }
         match self
             .inner
             .agents
-            .admit_model(agent, model.as_str(), &AgentBrief::default())
+            .admit_model(
+                agent,
+                model.as_str(),
+                &AgentBrief {
+                    team: self.profiles_govern(current.owner()),
+                    ..Default::default()
+                },
+            )
             .await
         {
             Ok(()) => {}
             Err(ConversationError::Unavailable) => return Err(ChannelError::Unavailable),
             Err(_) => return Err(ChannelError::InvalidInput),
         }
+        self.team_admits_default(&current, agent, &model).await?;
         let before = current.defaults().clone();
         if before.agent == agent && before.model == model {
             return Ok(current);
@@ -1309,9 +1350,13 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<AgentBrief, ConversationError> {
-        let is_decision_helper = super::super::load_conversation(self.inner.metadata.as_ref(), id)
-            .await?
-            .is_some_and(|record| record.is_decision_helper());
+        let record = super::super::load_conversation(self.inner.metadata.as_ref(), id).await?;
+        let is_decision_helper = record
+            .as_ref()
+            .is_some_and(Conversation::is_decision_helper);
+        let team = record
+            .as_ref()
+            .is_some_and(|record| self.profile_governs(record));
         if is_decision_helper {
             let place = self.helper_agent_place(id).await?;
             return Ok(AgentBrief {
@@ -1324,6 +1369,7 @@ impl ConversationService {
                 initiator: None,
                 conversation: Some(id.clone()),
                 is_decision_helper: true,
+                team,
                 steps: None,
                 effort: None,
             });
@@ -1345,6 +1391,7 @@ impl ConversationService {
             initiator: None,
             conversation: Some(id.clone()),
             is_decision_helper: false,
+            team,
         })
     }
 

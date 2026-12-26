@@ -96,6 +96,8 @@ import type {
   AwsSetupGetGatewayParams,
   AwsSetupGetGatewayResult,
   AwsSetupGetResult,
+  AwsSetupGetTemplateParams,
+  AwsSetupGetTemplateResult,
   AwsSetupListProfilesResult,
   AwsSetupPlanParams,
   AwsSetupPressParams,
@@ -3312,6 +3314,11 @@ export interface ProductMethods {
       | "aws_denied"
       | "aws_unavailable"
       | "aws_stack_stuck"
+  }
+  "awsSetup.getTemplate": {
+    params: AwsSetupGetTemplateParams
+    result: AwsSetupGetTemplateResult
+    errors: never
   }
   "awsSignIn.begin": {
     params: Omit<AwsSignInBeginParams, "requestId">

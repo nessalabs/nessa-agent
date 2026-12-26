@@ -6,6 +6,7 @@ import { Input } from "@nessa-ui/react/input"
 import { ComposerAccessMode } from "@nessa-ui/react/composer-access-mode"
 import { accessFor, shieldFor } from "../../ui/access-shield"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
+import { useDescribedAgents } from "../../../onboarding/ui/use-described-agents"
 import { CatalogueModelPicker } from "../../ui/catalogue-model-picker"
 import { shortModelName, type ComposerModel } from "../../model/composer-options"
 import { DesktopIcon } from "../../ui/icons"
@@ -21,13 +22,16 @@ import {
   draftReady,
   initialProfiles,
   modelsFor,
+  pickable,
   profileAgents,
   profilesReducer,
+  runnable,
   modelRefOf,
   withModel,
   type ProfileAgent,
   type ProfileChange,
   type ProfileDraft,
+  type TeamModel,
   type TeamProfile,
   type TeamProfiles,
 } from "../model/team-profiles"
@@ -35,6 +39,8 @@ import type { Shown } from "../model/team-reads"
 import { ReadFailure } from "./read-failure"
 import { profileRefusalText } from "./refusal-text"
 import "./teams.css"
+
+const noModels: readonly TeamModel[] = []
 
 function modelWord(
   agent: ProfileAgent,
@@ -83,13 +89,14 @@ function ProfileActions({
 
 export function ProfilesSection({
   profiles,
-  models,
+  catalogue,
   onChange,
 }: {
   profiles: Shown<TeamProfiles>
-  models: readonly ComposerModel[]
+  catalogue: readonly ComposerModel[]
   onChange: (change: ProfileChange) => Promise<void>
 }) {
+  useDescribedAgents()
   const [state, dispatch] = useReducer(profilesReducer, initialProfiles)
   const sent = useRef(0)
 
@@ -104,6 +111,8 @@ export function ProfilesSection({
   }, [state, onChange])
 
   const listed = profiles.kind === "read" ? profiles.value.profiles : undefined
+  const offered = profiles.kind === "read" ? profiles.value.models : noModels
+  const models = pickable(offered)
   const sending = state.kind === "sending"
   const editing =
     state.kind === "editing"
@@ -146,11 +155,15 @@ export function ProfilesSection({
               <span className="teams-row-name">{profile.name}</span>
             </span>
             <span className="teams-row-side">
-              <span>{modelWord(profile.agent, profile.model, models)}</span>
+              <span data-model-missing={runnable(profile, offered) ? undefined : ""}>
+                {runnable(profile, offered)
+                  ? modelWord(profile.agent, profile.model, models)
+                  : `${modelWord(profile.agent, profile.model, catalogue)} isn’t available`}
+              </span>
               <ProfileActions
                 profile={profile}
                 disabled={state.kind !== "idle"}
-                onEdit={() => dispatch({ type: "edit", profile })}
+                onEdit={() => dispatch({ type: "edit", profile, models: offered })}
                 onRemove={() => dispatch({ type: "remove", id: profile.id })}
               />
             </span>

@@ -10,7 +10,7 @@ use nessa_gateway_machines::agents::application::{
     AgentProbe, AgentProbeEvidence, UncapturedEnvironment,
 };
 use nessa_gateway_machines::agents::domain::SignInVersion;
-use nessa_sdk::acp::vendors::discovery::read_model_choices;
+use nessa_sdk::acp::vendors::discovery::{read_model_choices, supported};
 use nessa_sdk::models::ModelChoices;
 use nessa_types::agents::EnabledLaunch;
 use serde_json::json;
@@ -26,6 +26,15 @@ impl AgentProbe for SignIn {
     fn sign_in_version(&self, _: AgentId) -> Option<SignInVersion> {
         self.0.clone()
     }
+}
+
+#[test]
+fn spec_catalog_018_beside_team_turns_only_a_whole_account_list_is_read() {
+    let read = |beside_team_turns| {
+        [AgentId::CLAUDE, AgentId::CODEX].map(|agent| supported(agent, beside_team_turns))
+    };
+    assert_eq!(read(false), [true, true]);
+    assert_eq!(read(true), [false, true]);
 }
 
 #[tokio::test]
