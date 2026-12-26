@@ -6,7 +6,7 @@ use crate::{
 use async_trait::async_trait;
 use std::{
     ffi::{OsStr, OsString},
-    io::ErrorKind,
+    io::{ErrorKind, Seek, Write},
     path::{Path, PathBuf},
     process::Stdio,
 };
@@ -28,6 +28,12 @@ fn git_failed(error: impl ToString) -> AwayError {
     AwayError::Git(error.to_string())
 }
 
+fn refused(said: &[u8]) -> AwayError {
+    let said = String::from_utf8_lossy(said);
+    let last = said.lines().rfind(|line| !line.trim().is_empty());
+    AwayError::Git(last.unwrap_or("it failed").to_owned())
+}
+
 fn words<const N: usize>(words: [&str; N]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
 }
@@ -35,22 +41,14 @@ fn words<const N: usize>(words: [&str; N]) -> Vec<OsString> {
 const SEARCH_ENDS: &str = "GIT_CEILING_DIRECTORIES";
 
 impl GitWorktrees {
-    async fn run(
-        &self,
-        at: &Path,
-        index: Option<&Path>,
-        args: Vec<OsString>,
-    ) -> Result<String, AwayError> {
+    fn git(&self, at: &Path) -> tokio::process::Command {
         let mut command = tokio::process::Command::new(&self.program);
         for (name, _) in std::env::vars_os() {
             if name != SEARCH_ENDS && name.as_encoded_bytes().starts_with(b"GIT_") {
                 command.env_remove(name);
             }
         }
-        if let Some(index) = index {
-            command.env("GIT_INDEX_FILE", index);
-        }
-        let ran = command
+        command
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("LC_ALL", "C")
             .args([
@@ -59,22 +57,26 @@ impl GitWorktrees {
                 "-c",
                 "core.fsmonitor=false",
             ])
-            .args(args)
             .current_dir(at)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .output()
-            .await
-            .map_err(git_failed)?;
+            .stderr(Stdio::piped());
+        command
+    }
+
+    async fn run(
+        &self,
+        at: &Path,
+        index: Option<&Path>,
+        args: Vec<OsString>,
+    ) -> Result<String, AwayError> {
+        let mut command = self.git(at);
+        if let Some(index) = index {
+            command.env("GIT_INDEX_FILE", index);
+        }
+        let ran = command.args(args).output().await.map_err(git_failed)?;
         if !ran.status.success() {
-            let said = String::from_utf8_lossy(&ran.stderr);
-            return Err(AwayError::Git(
-                said.lines()
-                    .rfind(|line| !line.trim().is_empty())
-                    .unwrap_or("it failed")
-                    .to_owned(),
-            ));
+            return Err(refused(&ran.stderr));
         }
         Ok(String::from_utf8_lossy(&ran.stdout).trim_end().to_owned())
     }
@@ -98,6 +100,32 @@ impl GitWorktrees {
         self.run(project, Some(&index), words(["write-tree"])).await
     }
 
+    async fn ignored_there(
+        &self,
+        folder: &Path,
+        paths: &[String],
+    ) -> Result<Vec<String>, AwayError> {
+        let mut asked = tempfile::tempfile().map_err(git_failed)?;
+        for path in paths {
+            write!(asked, "{path}\0").map_err(git_failed)?;
+        }
+        asked.rewind().map_err(git_failed)?;
+        let ran = self
+            .git(folder)
+            .args(["-c", "core.excludesFile=/dev/null"])
+            .args(["check-ignore", "-z", "--stdin"])
+            .stdin(asked)
+            .output()
+            .await
+            .map_err(git_failed)?;
+        if !matches!(ran.status.code(), Some(0 | 1)) {
+            return Err(refused(&ran.stderr));
+        }
+        let ignored = String::from_utf8_lossy(&ran.stdout);
+        let ignored = ignored.split('\0').filter(|path| !path.is_empty());
+        Ok(ignored.map(str::to_owned).collect())
+    }
+
     async fn has_branch(&self, project: &Path, branch: &str) -> Result<bool, AwayError> {
         let known = self
             .run(project, None, words(["branch", "--list", branch]))
@@ -114,18 +142,25 @@ impl GitWorktrees {
     }
 }
 
-fn copy_ignored_secrets(project: &Path, folder: &Path) -> Result<(), AwayError> {
-    for path in ignored_secrets(project).map_err(git_failed)? {
-        let target = folder.join(&path);
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent).map_err(git_failed)?;
-        }
-        match std::fs::copy(project.join(&path), target) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(git_failed(error)),
-            _ => {}
+fn put_beside(project: &Path, folder: &Path, path: &str) -> Result<(), AwayError> {
+    let failed = |error: std::io::Error| AwayError::Files(format!("{path}: {error}"));
+    let mut target = folder.to_owned();
+    let mut parts = Path::new(path).components().peekable();
+    while let Some(part) = parts.next() {
+        target.push(part);
+        let is_folder = parts.peek().is_some();
+        match std::fs::symlink_metadata(&target) {
+            Ok(there) if is_folder && there.is_dir() => {}
+            Ok(_) => return Err(failed(ErrorKind::AlreadyExists.into())),
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(failed(error)),
+            Err(_) if is_folder => std::fs::create_dir(&target).map_err(failed)?,
+            Err(_) => {}
         }
     }
-    Ok(())
+    match std::fs::copy(project.join(path), target) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(failed(error)),
+        _ => Ok(()),
+    }
 }
 
 fn worktree(verb: &str, rest: &[&OsStr]) -> Vec<OsString> {
@@ -180,10 +215,15 @@ impl Worktrees for GitWorktrees {
         ];
         self.run(project, None, worktree("add", &new)).await?;
         self.fill(folder, &tree).await?;
-        let (project, folder) = (project.to_owned(), folder.to_owned());
-        tokio::task::spawn_blocking(move || copy_ignored_secrets(&project, &folder))
+        let from = project.to_owned();
+        let secrets = tokio::task::spawn_blocking(move || ignored_secrets(&from))
             .await
             .map_err(git_failed)?
+            .map_err(git_failed)?;
+        for path in self.ignored_there(folder, &secrets).await? {
+            put_beside(project, folder, &path)?;
+        }
+        Ok(())
     }
 
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError> {

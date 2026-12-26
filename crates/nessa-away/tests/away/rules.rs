@@ -752,6 +752,45 @@ async fn spec_away_010_a_changed_mode_or_model_is_passed_on() {
 }
 
 #[tokio::test]
+async fn spec_away_009_a_secret_the_new_folder_would_not_ignore_stays() {
+    use std::os::unix::fs::PermissionsExt;
+    let world = World::new();
+    let write = |path: &str, text: &str| {
+        let path = world.project.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("mine", ".env\nmine\n");
+    let mine = world.project.join("mine");
+    git(
+        &world.project,
+        &["config", "core.excludesFile", mine.to_str().unwrap()],
+    );
+    write(".env", "only this computer ignores it");
+    write("own/.gitignore", "*\n");
+    write("own/server.pem", "ignored by a rule that stays");
+    write("app/.env.local", "KEY=1");
+    write("kept/.env.local", "KEY=2");
+    write(".workspaceignore", "kept\n");
+    let private = std::fs::Permissions::from_mode(0o600);
+    std::fs::set_permissions(world.project.join("app/.env.local"), private).unwrap();
+    world
+        .aways
+        .admit(world.ask(THREAD, Place::New))
+        .await
+        .unwrap();
+    let home = world.home();
+    let copied = std::fs::metadata(home.join("app/.env.local")).unwrap();
+    assert_eq!(copied.permissions().mode() & 0o777, 0o600);
+    for stays in [".env", "own", "kept"] {
+        assert!(!home.join(stays).exists(), "{stays}");
+    }
+    git(&home, &["add", "-A"]);
+    let added = git(&home, &["diff", "--cached", "--name-only"]);
+    assert_eq!(added, ".workspaceignore");
+}
+
+#[tokio::test]
 async fn spec_away_012_a_secret_made_there_comes_home_but_not_into_the_project() {
     let world = World::new();
     std::fs::write(world.project.join("app/.env.local"), "KEY=1").unwrap();

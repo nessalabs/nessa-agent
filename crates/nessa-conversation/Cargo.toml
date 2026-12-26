@@ -90,6 +90,7 @@ tokio = { version = "1", features = ["test-util", "io-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [target.'cfg(unix)'.dev-dependencies]
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063", default-features = false, features = ["portability"] }
 libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 

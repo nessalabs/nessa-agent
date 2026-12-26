@@ -120,11 +120,11 @@ impl Copies {
         if !part.is_file() {
             clear_parts(&seeds);
         }
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&part)
-            .map_err(unavailable)?;
+        let mut options = fs::OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&part).map_err(unavailable)?;
         let staged = file.metadata().map_err(unavailable)?.len();
         if chunk.offset != staged || staged + chunk.data.len() as u64 > chunk.size {
             return Ok(SeedState::Receiving { received: staged });
@@ -159,13 +159,25 @@ impl Copies {
                 tracing::warn!("git could not list a project's files to copy");
                 CopyRefusal::Unavailable
             })?;
-            let secrets = ignored_secrets(root)?;
-            files.extend(secrets.iter().filter_map(|path| {
-                root.join(path)
-                    .strip_prefix(folder)
-                    .ok()
-                    .map(Path::to_owned)
-            }));
+            let mut secrets = Vec::new();
+            for path in ignored_secrets(root)? {
+                let full = root.join(path);
+                let Ok(path) = full.strip_prefix(folder) else {
+                    continue;
+                };
+                match File::open(&full) {
+                    Ok(_) => secrets.push(path.to_owned()),
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) => {
+                        tracing::warn!(path = %path.display(), "a project's secret file cannot be read");
+                        return Err(unavailable(error));
+                    }
+                }
+            }
+            if folder.join(".git").is_dir() {
+                secrets = self.ignored_in_a_copy(folder, &secrets, &files)?;
+            }
+            files.extend(secrets);
             return Ok(files);
         }
         let mut files = Vec::new();
@@ -173,8 +185,53 @@ impl Copies {
         Ok(files)
     }
 
+    fn ignored_in_a_copy(
+        &self,
+        folder: &Path,
+        secrets: &[PathBuf],
+        carried: &[PathBuf],
+    ) -> Result<Vec<PathBuf>, CopyRefusal> {
+        let mut asked = tempfile::tempfile().map_err(unavailable)?;
+        for path in secrets {
+            asked
+                .write_all(path.as_os_str().as_encoded_bytes())
+                .and_then(|()| asked.write_all(&[0]))
+                .map_err(unavailable)?;
+        }
+        asked.seek(SeekFrom::Start(0)).map_err(unavailable)?;
+        let answer = self
+            .git(folder)
+            .args(["-c", "core.excludesFile=/dev/null"])
+            .args(["check-ignore", "--verbose", "-z", "--stdin"])
+            .stdin(asked)
+            .output()
+            .map_err(unavailable)?;
+        if !matches!(answer.status.code(), Some(0 | 1)) {
+            tracing::warn!("git could not say which secrets a copy would ignore");
+            return Err(CopyRefusal::Unavailable);
+        }
+        let carried: std::collections::BTreeSet<&Path> =
+            carried.iter().map(PathBuf::as_path).collect();
+        let told: Vec<&str> = answer
+            .stdout
+            .split(|byte| *byte == 0)
+            .map(|word| std::str::from_utf8(word).unwrap_or_default())
+            .collect();
+        Ok(told
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|told| {
+                let (rules, rule) = (Path::new(told[0]), told[2]);
+                let goes_along = rules == Path::new(".git/info/exclude") || carried.contains(rules);
+                goes_along && !rule.starts_with('!')
+            })
+            .map(|told| PathBuf::from(told[3]))
+            .collect())
+    }
+
     #[allow(clippy::disallowed_types)]
-    fn git_files(&self, folder: &Path) -> Option<Vec<PathBuf>> {
+    fn git(&self, folder: &Path) -> std::process::Command {
         let mut command = std::process::Command::new(&self.git);
         for name in [
             "GIT_DIR",
@@ -185,11 +242,19 @@ impl Copies {
         ] {
             command.env_remove(name);
         }
-        let output = command
+        command
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("LC_ALL", "C")
             .current_dir(folder)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        command
+    }
+
+    fn git_files(&self, folder: &Path) -> Option<Vec<PathBuf>> {
+        let output = self
+            .git(folder)
             .args([
                 "ls-files",
                 "-z",
@@ -197,8 +262,6 @@ impl Copies {
                 "--others",
                 "--exclude-standard",
             ])
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
             .output()
             .ok()?;
         if !output.status.success() {

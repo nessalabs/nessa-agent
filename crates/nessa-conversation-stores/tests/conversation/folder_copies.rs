@@ -388,3 +388,85 @@ fn a_work_tree_git_cannot_list_is_not_copied_whole() {
         Err(CopyRefusal::Unavailable)
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn spec_projplace_004_a_secret_the_copy_would_not_ignore_stays() {
+    use std::os::unix::fs::PermissionsExt;
+    let git = |dir: &Path, args: &[&str]| {
+        #[allow(clippy::disallowed_types)]
+        let ran = std::process::Command::new("git")
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(ran.status.success(), "{ran:?}");
+        String::from_utf8(ran.stdout).unwrap()
+    };
+    let data = tempfile::tempdir().unwrap();
+    let project = tempfile::tempdir().unwrap();
+    let twin = tempfile::tempdir().unwrap();
+    let at = project.path();
+    git(at, &["init", "-q"]);
+    let write = |path: &str, text: &str| {
+        fs::create_dir_all(at.join(path).parent().unwrap()).unwrap();
+        fs::write(at.join(path), text).unwrap();
+    };
+    let first = [
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@example.com",
+        "commit",
+        "-qm",
+        "First",
+        "--allow-empty",
+    ];
+    git(at, &first);
+    write(".git/mine", ".env\n");
+    let mine = at.join(".git/mine");
+    git(at, &["config", "core.excludesFile", mine.to_str().unwrap()]);
+    write(".env", "only this computer ignores it");
+    write("own/.gitignore", "*\n");
+    write("own/server.pem", "ignored by a rule that stays");
+    write(".git/info/exclude", "*.key\n");
+    write("a.key", "ignored there too");
+    write("app/.gitignore", ".env.local\n");
+    write("app/.env.local", "KEY=1");
+    fs::set_permissions(at.join("app/.env.local"), fs::Permissions::from_mode(0o600)).unwrap();
+    let copies = Copies::new(data.path());
+    let pack = copies.pack("root", at).unwrap();
+    copy_all(&copies, "root", &pack, twin.path());
+    let there = twin.path();
+    let mode = fs::metadata(there.join("app/.env.local"))
+        .unwrap()
+        .permissions();
+    assert_eq!(mode.mode() & 0o777, 0o600);
+    assert!(there.join("a.key").exists());
+    assert!(!there.join(".env").exists());
+    assert!(!there.join("own").exists());
+    git(there, &["config", "--unset", "core.excludesFile"]);
+    git(there, &["add", "-A"]);
+    assert_eq!(git(there, &["ls-files"]), "app/.gitignore\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_projplace_004_nothing_is_copied_when_the_list_of_secrets_is_refused() {
+    let data = tempfile::tempdir().unwrap();
+    let project = tempfile::tempdir().unwrap();
+    #[allow(clippy::disallowed_types)]
+    let ran = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(project.path())
+        .status();
+    assert!(ran.unwrap().success());
+    fs::write(project.path().join("kept.txt"), "1").unwrap();
+    fs::create_dir(project.path().join(".workspaceignore")).unwrap();
+    assert_eq!(
+        Copies::new(data.path())
+            .pack("root", project.path())
+            .map(|_| ()),
+        Err(CopyRefusal::Unavailable)
+    );
+}
