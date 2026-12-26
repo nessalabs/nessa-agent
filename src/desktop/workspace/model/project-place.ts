@@ -9,6 +9,7 @@
  * made while a commit is out waits for that answer and then starts.
  */
 
+import type { CloudKind } from "./cloud-box"
 import { LOCAL_GATEWAY_ID } from "./gateway-id"
 
 export type Place = "here" | "cloud"
@@ -26,6 +27,7 @@ export interface WorkingElsewhere {
 export type PlaceFailure =
   | "signIn"
   | "locked"
+  | "notConnected"
   | "box"
   | "unreachable"
   | "twin"
@@ -47,11 +49,13 @@ export type PlaceSwitch =
       readonly v: number
       readonly target: Place
       readonly step: Exclude<PlaceStep, "commit">
+      readonly cloud?: CloudKind
     }
   | {
       readonly phase: "committing"
       readonly v: number
       readonly target: Place
+      readonly cloud?: CloudKind
       readonly queued?: Place
     }
   | {
@@ -59,6 +63,7 @@ export type PlaceSwitch =
       readonly v: number
       readonly target: Place
       readonly cause: PlaceFailure
+      readonly cloud?: CloudKind
       readonly said?: string
     }
 
@@ -69,6 +74,7 @@ export interface PlaceEffect {
   readonly step: PlaceStep
   readonly v: number
   readonly target: Place
+  readonly cloud?: CloudKind
 }
 
 export type PlaceEvent =
@@ -91,12 +97,14 @@ export type PlaceEvent =
       readonly kind: "done"
       readonly v: number
       readonly step: Exclude<PlaceStep, "commit">
+      readonly cloud?: CloudKind
     }
   | {
       readonly kind: "failed"
       readonly v: number
       readonly step: Exclude<PlaceStep, "commit">
       readonly cause: PlaceFailure
+      readonly cloud?: CloudKind
       readonly said?: string
     }
   /** The commit answered, or its answer was lost. */
@@ -118,8 +126,9 @@ export interface PlaceTransition {
 
 /**
  * The Mac needs only the commit. The cloud starts at the sign-in step, which
- * answers at once when Boat is already signed in: nothing is asked before a
- * pick is recorded, so no answer can arrive after a newer pick.
+ * answers with the person's default cloud, at once when it is connected:
+ * nothing is asked before a pick is recorded, so no answer can arrive after a
+ * newer pick. The later steps keep to that cloud.
  */
 const firstStep = (target: Place): PlaceStep => (target === "here" ? "commit" : "signIn")
 
@@ -140,6 +149,8 @@ function begin(target: Place, v: number): PlaceTransition {
     effect: { step, v, target },
   }
 }
+
+const on = (cloud: CloudKind | undefined) => (cloud === undefined ? {} : { cloud })
 
 const unchanged = (state: PlaceSwitch): PlaceTransition => ({ state })
 
@@ -181,12 +192,14 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
       if (state.phase !== "moving" || state.v !== event.v || state.step !== event.step)
         return unchanged(state)
       const step = nextStep[event.step]
+      const cloud = on(state.cloud ?? event.cloud)
+      const { v, target } = state
       return {
         state:
           step === "commit"
-            ? { phase: "committing", v: state.v, target: state.target }
-            : { ...state, step },
-        effect: { step, v: state.v, target: state.target },
+            ? { phase: "committing", v, target, ...cloud }
+            : { phase: "moving", v, target, step, ...cloud },
+        effect: { step, v, target, ...cloud },
       }
     }
     case "failed":
@@ -197,6 +210,7 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
         v: state.v,
         target: state.target,
         cause: event.cause,
+        ...on(state.cloud ?? event.cloud),
         ...(event.said === undefined ? {} : { said: event.said }),
       })
     case "committed": {
@@ -212,6 +226,7 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
         v: state.v,
         target: state.target,
         cause: event.outcome,
+        ...on(state.cloud),
       })
     }
   }

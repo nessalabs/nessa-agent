@@ -1,6 +1,6 @@
 import type { ClientGroups } from "@nessa/client/internal"
 import type { CloudPlaces } from "../../application/ports"
-import type { GatewayRegistryPort } from "../../application/gateway-registry"
+import type { CloudKind, GatewayRegistryPort } from "../../application/gateway-registry"
 import type { GatewaySnapshot } from "../../model/gateway-id"
 
 /** How long a sign-in in the browser, or a box waking, is waited for. */
@@ -25,17 +25,16 @@ export function cloudPlaces(options: {
 }): CloudPlaces {
   const pollMs = options.pollMs ?? 2000
   const wait = (ms: number) => new Promise<void>((done) => options.after(ms, done))
-  return {
-    async boat() {
-      const status = await (await options.connected()).machines.getBoatStatus()
-      return status.state === "connected"
-        ? "connected"
-        : status.state === "locked"
-          ? "locked"
-          : "signed-out"
+  type Connected = Awaited<ReturnType<CloudPlaces["connect"]>>
+  const connect: Readonly<Record<CloudKind, () => Promise<Connected>>> = {
+    async agent37() {
+      const { state } = await (await options.connected()).machines.getAgent37Status()
+      return state === "connected" || state === "locked" ? state : "not-connected"
     },
-    async signIn() {
+    async boat() {
       const { machines } = await options.connected()
+      const { state } = await machines.getBoatStatus()
+      if (state === "connected" || state === "locked") return state
       const started = await machines.signInBoat()
       if (started.state === "connected") return "connected"
       if (started.state === "locked") return "locked"
@@ -51,9 +50,15 @@ export function cloudPlaces(options: {
       }
       return "failed"
     },
-    async box() {
+  }
+  return {
+    async chosen() {
+      return (await (await options.connected()).machines.getBoxProvider()).cloud
+    },
+    connect: (cloud) => connect[cloud](),
+    async box(cloud) {
       if (!options.registry.ensureCloudBox) throw new Error("No cloud boxes here")
-      const box = await options.registry.ensureCloudBox("boat")
+      const box = await options.registry.ensureCloudBox(cloud)
       if (!box.cloudBox) throw new Error("The cloud box has no box id")
       return { gatewayId: box.gatewayId, boxId: box.cloudBox.boxId }
     },

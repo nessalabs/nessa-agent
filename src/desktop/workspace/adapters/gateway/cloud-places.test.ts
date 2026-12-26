@@ -8,6 +8,7 @@ type Status = { state: string; signIn?: { state: string; url?: string } }
 function setup(options: {
   statuses?: Status[]
   started?: Status
+  agent37?: string
   gateways?: GatewaySnapshot[]
 }) {
   const statuses = [...(options.statuses ?? [])]
@@ -34,7 +35,12 @@ function setup(options: {
   const opened: string[] = []
   const places = cloudPlaces({
     connected: async () => ({
-      machines: { getBoatStatus: boat.status, signInBoat: boat.signIn } as never,
+      machines: {
+        getBoatStatus: boat.status,
+        signInBoat: boat.signIn,
+        getAgent37Status: async () => ({ state: options.agent37 }),
+        getBoxProvider: async () => ({ cloud: "agent37" }),
+      } as never,
       productSession: { gatewayId: "mac-id" },
     }),
     registry,
@@ -64,14 +70,25 @@ const box = (status: string) =>
   ({ gatewayId: "gw-box", status }) as unknown as GatewaySnapshot
 
 describe("the cloud half of switching where a project runs", () => {
-  it("reads Boat's sign-in as one of three answers", async () => {
-    expect(await setup({ statuses: [{ state: "connected" }] }).places.boat()).toBe(
-      "connected",
-    )
-    expect(await setup({ statuses: [{ state: "locked" }] }).places.boat()).toBe("locked")
-    expect(await setup({ statuses: [{ state: "nope" }] }).places.boat()).toBe(
-      "signed-out",
-    )
+  it("asks for no sign-in when Boat is connected or its key is locked", async () => {
+    for (const state of ["connected", "locked"]) {
+      const { places, boat } = setup({ statuses: [{ state }] })
+      expect(await places.connect("boat")).toBe(state)
+      expect(boat.signIn).not.toHaveBeenCalled()
+    }
+  })
+
+  it("[PROJPLACE-002|test|a-cloud-with-no-sign-in-says-so] says that a cloud with a key isn't connected, and opens nothing", async () => {
+    for (const [state, answer] of [
+      ["connected", "connected"],
+      ["locked", "locked"],
+      ["disconnected", "not-connected"],
+    ] as const) {
+      const { places, boat, opened } = setup({ agent37: state })
+      expect(await places.connect("agent37")).toBe(answer)
+      expect(boat.signIn).not.toHaveBeenCalled()
+      expect(opened).toEqual([])
+    }
   })
 
   it("opens Boat's page and waits for the sign-in to come back", async () => {
@@ -81,20 +98,24 @@ describe("the cloud half of switching where a project runs", () => {
         signIn: { state: "waiting", url: "https://boat/x" },
       },
       statuses: [
+        { state: "signed-out" },
         { state: "signed-out", signIn: { state: "waiting" } },
         { state: "connected" },
       ],
     })
-    expect(await places.signIn()).toBe("connected")
+    expect(await places.connect("boat")).toBe("connected")
     expect(opened).toEqual(["https://boat/x"])
   })
 
   it("gives up on a sign-in that stops waiting, or that never finishes", async () => {
     const stopped = setup({
       started: { state: "signed-out", signIn: { state: "waiting", url: "u" } },
-      statuses: [{ state: "signed-out", signIn: { state: "failed" } }],
+      statuses: [
+        { state: "signed-out" },
+        { state: "signed-out", signIn: { state: "failed" } },
+      ],
     })
-    expect(await stopped.places.signIn()).toBe("failed")
+    expect(await stopped.places.connect("boat")).toBe("failed")
     const forever = setup({
       started: { state: "signed-out", signIn: { state: "waiting", url: "u" } },
       statuses: Array.from({ length: SIGN_IN_WAIT_MS / 1000 + 5 }, () => ({
@@ -102,13 +123,14 @@ describe("the cloud half of switching where a project runs", () => {
         signIn: { state: "waiting" },
       })),
     })
-    expect(await forever.places.signIn()).toBe("failed")
+    expect(await forever.places.connect("boat")).toBe("failed")
   })
 
   it("finds the person's box through the registry, and says who the Mac is", async () => {
     const { places, registry } = setup({})
-    expect(await places.box()).toEqual({ gatewayId: "gw-box", boxId: "box-1" })
-    expect(registry.ensureCloudBox).toHaveBeenCalledWith("boat")
+    expect(await places.chosen()).toBe("agent37")
+    expect(await places.box("agent37")).toEqual({ gatewayId: "gw-box", boxId: "box-1" })
+    expect(registry.ensureCloudBox).toHaveBeenCalledWith("agent37")
     expect(await places.identity()).toBe("mac-id")
   })
 

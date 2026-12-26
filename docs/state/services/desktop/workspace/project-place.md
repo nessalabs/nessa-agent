@@ -13,6 +13,7 @@ sources:
   - src/desktop/workspace/model/project-place.ts
   - src/desktop/workspace/model/project-place.test.ts
   - src/desktop/workspace/adapters/store/place-commands.ts
+  - src/desktop/workspace/adapters/gateway/cloud-places.ts
   - crates/nessa-conversation/src/application/service/moving/channels.rs
   - crates/nessa-conversation/src/application/service/moving/folder_copies.rs
   - crates/nessa-conversation-stores/src/infrastructure/folder_copies.rs
@@ -72,7 +73,8 @@ another place is not built yet.
 | Fact | Owner |
 | --- | --- |
 | Where a project's new sessions start (its home) and its twins | The root's `channel_places` row on the Mac's gateway, changed only by `projects.setHome` |
-| Which box is the person's | The Mac gateway's Cloud Box store (`boxes.ensure`) |
+| Which cloud a switch uses | The Mac gateway's cloud choice (`boxes.getProvider`), the default cloud in Settings. A switch reads it once, in its first step, and carries it to its end |
+| Which box is the person's, on each cloud | The Mac gateway's Cloud Box store (`boxes.ensure`) |
 | That a channel is a twin, and of which root | The twin's own record on the box (`twinOf`) |
 | What a new session starts with (agent, model, access) | The root channel; the twin keeps none of its own |
 | What every agent in the project is told (its notes) | The root channel, fixed when it is made; the twin is made with the same words, so the copy can never differ |
@@ -162,7 +164,7 @@ stateDiagram-v2
     state Moving {
         [*] --> SignIn: cloud
         [*] --> Commit: the Mac
-        SignIn --> Box: signed in, at once if it already was
+        SignIn --> Box: default cloud read and connected, at once if it already was
         Box --> Reach: box enrolled
         Reach --> Twin: box gateway connected
         Twin --> Commit: twin made
@@ -175,10 +177,17 @@ stateDiagram-v2
 
 - **Every pick has a version.** Each answer carries the version of the pick
   that sent it, and one from an older pick changes nothing. A pick is
-  recorded before anything is asked, even whether Boat is signed in: that
-  question is the first step, so its answer carries a version too. A pick made while
+  recorded before anything is asked, even which cloud is the default: that
+  question is the first step, so its answer carries a version too, and no
+  sign-in is opened for a pick that is no longer the newest. A pick made while
   the steps before the commit are out simply starts over; those steps only
   find or make the same box and twin, so nothing is undone.
+- **One cloud per switch.** The first step answers with the default cloud, and
+  the reducer hands that cloud to every step after it. A default changed on
+  the way counts for the next switch. Boat connects through its sign-in in the
+  browser; a cloud connected with a key, such as Agent37, has none, so the
+  switch stops and says to connect it. A project that already has a twin on
+  another cloud's box gets a second twin on this one; the first stays.
 - **One commit out per surface.** A pick made while a commit is out waits for
   its answer and then starts. Two commits from one surface could otherwise
   land in either order. That holds for a pick of the place the window still
@@ -219,6 +228,8 @@ sequenceDiagram
     P->>W: Where it runs: Cloud box
     W-->>P: 2 sessions are working on This Mac and will stay there
     P->>W: Switch
+    W->>M: boxes.getProvider
+    M-->>W: boat, the default cloud
     W->>M: boxes.ensure boat
     M-->>W: the box and its enrollment
     W->>B: projects.create home-ch_1 (twin)
@@ -240,7 +251,7 @@ sequenceDiagram
 
 | Rule | What it means |
 | --- | --- |
-| `OneBox` | However often a pick asks, the person has one box. |
+| `OneBox` | However often a pick asks, the person has one box on the switch's cloud. |
 | `OneTwin` | A project has at most one twin on a box. |
 | `HomeExists` | The home is always a channel that exists. |
 | `HomeHasFiles` | A project's home on a box always holds its copy of the files. |
@@ -253,5 +264,8 @@ sequenceDiagram
 With two places, an older pick's answer can only be for the same place as a
 newer one, so the model cannot show harm from taking it. The code still drops
 it by version, which the property test checks.
+
+The model has one cloud. That a switch keeps to the cloud its first step
+answered with is checked in the reducer's random-order test instead.
 
 The negative controls are in `scripts/state-docs/probes/project-place.mjs`.

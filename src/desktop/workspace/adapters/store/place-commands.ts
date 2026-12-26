@@ -65,14 +65,6 @@ function placeName(state: { gateways: Readonly<Record<string, { label: string }>
       : "your cloud box"
 }
 
-async function signedIn(boat: (() => Promise<string>) | undefined): Promise<boolean> {
-  try {
-    return (await boat?.()) === "connected"
-  } catch {
-    return false
-  }
-}
-
 /**
  * The person picks where a project runs. The place it already runs in lets
  * any switch go; another one asks first when sessions work elsewhere.
@@ -117,6 +109,12 @@ const refused = (error: unknown): PlaceFailure | undefined =>
         : undefined
     : undefined
 
+const notConnected = {
+  failed: "signIn",
+  locked: "locked",
+  "not-connected": "notConnected",
+} as const satisfies Record<string, PlaceFailure>
+
 /** Runs one step of a switch and hands its answer back to the reducer. */
 function runStep(
   channelId: string,
@@ -132,8 +130,8 @@ function runStep(
         const version = root.place?.revision ?? 0
         let home: { box: string; channel: string } | null = null
         if (target === "cloud") {
-          if (!cloudPlaces) throw new ChannelCreationError("unavailable")
-          const box = await cloudPlaces.box()
+          if (!cloudPlaces || !effect.cloud) throw new ChannelCreationError("unavailable")
+          const box = await cloudPlaces.box(effect.cloud)
           home = {
             box: box.boxId,
             channel: parseQualifiedId(await twinOn(box.gatewayId)).rawId,
@@ -163,27 +161,29 @@ function runStep(
       )
       return
     }
+    let asked = effect.cloud
     try {
       if (!cloudPlaces) throw new ChannelCreationError("unavailable")
       if (step === "signIn") {
-        const answer = (await signedIn(cloudPlaces.boat))
-          ? "connected"
-          : await cloudPlaces.signIn()
-        if (answer !== "connected") {
-          dispatch(
-            placeEvent(channelId, {
-              kind: "failed",
-              v,
-              step,
-              cause: answer === "locked" ? "locked" : "signIn",
-            }),
-          )
-          return
-        }
-      } else if (step === "box") await cloudPlaces.box()
-      else if (step === "reach")
-        await cloudPlaces.reach((await cloudPlaces.box()).gatewayId)
-      else await twinOn((await cloudPlaces.box()).gatewayId)
+        const cloud = await cloudPlaces.chosen()
+        asked = cloud
+        const now = getState().workspace.places[channelId]
+        if (now?.phase !== "moving" || now.v !== v) return
+        const answer = await cloudPlaces.connect(cloud)
+        dispatch(
+          placeEvent(
+            channelId,
+            answer === "connected"
+              ? { kind: "done", v, step, cloud }
+              : { kind: "failed", v, step, cloud, cause: notConnected[answer] },
+          ),
+        )
+        return
+      }
+      if (!effect.cloud) throw new ChannelCreationError("unavailable")
+      const box = await cloudPlaces.box(effect.cloud)
+      if (step === "reach") await cloudPlaces.reach(box.gatewayId)
+      else if (step === "twin") await twinOn(box.gatewayId)
       dispatch(placeEvent(channelId, { kind: "done", v, step }))
     } catch (error) {
       console.error(`Switching where a project runs failed at ${step}`, error)
@@ -200,7 +200,9 @@ function runStep(
               : "signIn"
       const said =
         step === "box" || step === "reach" ? cloudBoxRefusalWords(error) : undefined
-      dispatch(placeEvent(channelId, { kind: "failed", v, step, cause, said }))
+      dispatch(
+        placeEvent(channelId, { kind: "failed", v, step, cause, cloud: asked, said }),
+      )
     }
 
     async function twinOn(gatewayId: string): Promise<string> {
