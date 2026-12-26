@@ -666,6 +666,16 @@ button.teams-item,
   padding: 0 var(--teams-row-inset);
 }
 
+.teams-invite-field:first-child {
+  border-radius: calc(var(--desktop-radius-sm) - 0.5px)
+    calc(var(--desktop-radius-sm) - 0.5px) 0 0;
+}
+
+.teams-invite-field:last-child {
+  border-radius: 0 0 calc(var(--desktop-radius-sm) - 0.5px)
+    calc(var(--desktop-radius-sm) - 0.5px);
+}
+
 .teams-invite-field + .teams-invite-field {
   border-top: 0.5px solid var(--teams-line);
 }
@@ -694,7 +704,7 @@ button.teams-item,
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 26%, transparent);
 }
 
-.teams-invite-field > .choice-menu {
+.teams-invite-field > .choice-menu[data-tone="quiet"] {
   color: inherit;
   justify-self: start;
 }

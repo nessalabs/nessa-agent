@@ -307,10 +307,12 @@ describe("Settings This device vs Workspace split", () => {
 
       await openPage("People")
       const page = document.querySelector("[data-people-alone]")
-      expect(page?.textContent).toBe("Alice (you)Join an organization")
-      const buttons = page?.querySelectorAll<HTMLButtonElement>("button")
+      expect(page?.textContent).toBe("Alice (you)")
+      const buttons = document.querySelectorAll<HTMLButtonElement>(
+        ".settings-masthead [data-join-organization]",
+      )
       expect(buttons).toHaveLength(1)
-      act(() => buttons?.[0]?.click())
+      act(() => buttons[0]?.click())
       expect(joinListener).toHaveBeenCalledTimes(1)
 
       await openPage("Usage & limits")

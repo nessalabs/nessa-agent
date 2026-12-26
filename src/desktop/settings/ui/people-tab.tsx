@@ -20,6 +20,7 @@ import { DesktopIcon } from "../../ui/icons"
 import { useLimitEditor, type LimitScope } from "../../usage"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { BelongingContext } from "./belonging-context"
+import { SettingsHeaderAction } from "./settings-controls"
 import { LimitsContext, TeamsContext } from "./teams-context"
 
 function dispatchJoinOrganization() {
@@ -49,6 +50,16 @@ function OnlyYou({ gateway }: { gateway: TeamsGateway }) {
   const failed = [list, people].find((read) => read.kind === "failed")
   return (
     <div className="settings-teams teams-page" data-people-alone="">
+      <SettingsHeaderAction>
+        <Button
+          variant="inverse"
+          size="30"
+          data-join-organization=""
+          onClick={dispatchJoinOrganization}
+        >
+          Join an organization
+        </Button>
+      </SettingsHeaderAction>
       <div className="teams-card">
         {failed?.kind === "failed" ? (
           <ReadFailure text="People couldn’t be read." retry={failed.retry} />
@@ -70,15 +81,6 @@ function OnlyYou({ gateway }: { gateway: TeamsGateway }) {
           </p>
         )}
       </div>
-      <Button
-        variant="inverse"
-        size="30"
-        className="settings-join-organization"
-        data-join-organization=""
-        onClick={dispatchJoinOrganization}
-      >
-        Join an organization
-      </Button>
     </div>
   )
 }

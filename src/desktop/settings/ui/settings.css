@@ -565,9 +565,14 @@
   white-space: nowrap;
 }
 
-.settings-join-organization {
-  align-self: start;
-  margin-top: 12px;
+.settings-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-header-actions:empty {
+  display: none;
 }
 
 /*

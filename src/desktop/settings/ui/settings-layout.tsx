@@ -40,6 +40,7 @@ import {
   FoundSetting,
   SettingsGateOpen,
   SettingsGroupSurface,
+  SettingsHeaderPlace,
   SettingsOpenTab,
   SettingsOwnHeader,
   SettingsPageChosen,
@@ -459,12 +460,18 @@ function SettingsPage({
   onTab: (tab: SettingsTab) => void
   children: ReactNode
 }) {
+  const [headerPlace, setHeaderPlace] = useState<HTMLElement | null>(null)
   return (
     <div className="settings-column settings-page" data-settings-kind={kind}>
       {ownHeader ? null : (
         <SettingsMasthead
           title={title}
-          actions={environment}
+          actions={
+            <>
+              {environment}
+              <span ref={setHeaderPlace} className="settings-header-actions" />
+            </>
+          }
           headingId={settingsHeadingId}
         >
           {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
@@ -477,7 +484,9 @@ function SettingsPage({
         role={tabs ? "tabpanel" : undefined}
         aria-labelledby={tabs ? tabButtonId(tab) : undefined}
       >
-        {children}
+        <SettingsHeaderPlace.Provider value={headerPlace}>
+          {children}
+        </SettingsHeaderPlace.Provider>
       </div>
     </div>
   )

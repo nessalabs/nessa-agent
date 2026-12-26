@@ -2814,6 +2814,8 @@ export const screens = [
     size: { width: 1440, height: 900 },
     sources: [
       "src/desktop/settings/ui/people-tab.tsx",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings-controls.tsx",
       "src/desktop/settings/model/belonging.ts",
       "src/desktop/settings/ui/belonging-context.tsx",
       "src/desktop/settings/ui/settings.css",
