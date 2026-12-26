@@ -13,7 +13,7 @@ sources:
   - crates/nessa-conversation/src/application/linked_folders.rs
   - crates/nessa-conversation/src/application/service/tools/linked_folders.rs
   - crates/nessa-gateway-people/src/folders/links.rs
-sourceRevision: "3be85fc07593d7631c85ddda477b4b6264c0d2cc"
+sourceRevision: "147177f130ed2b24514bf340864b096ceb22d6bd"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LinkedFolder.tla
@@ -94,8 +94,8 @@ waits on this computer for ten minutes and is shown with the chat's place
 It links only the folder that was shown: when its path leads elsewhere by then, nothing is
 linked and the question stays. One answer is carried out at a time, and the question
 doesn't run out meanwhile. The box learns nothing
-about a path that can't be linked. Each try is noted, and so is a question that nobody
-answered or that was taken back.
+about a path that can't be linked. Each try is noted, and so is how each question
+ended: `FolderAsks` says which end it was, and the note repeats that.
 Nothing on the box can say yes: `folderAsks.answer` is a call to this computer by
 the person who may change the project's settings, and not by a paired device.
 
