@@ -249,6 +249,7 @@ impl ConversationError {
         matches!(
             self,
             Self::EnvironmentNotConfigured
+                | Self::PlaceRefused(_)
                 | Self::AgentNotConfigured
                 | Self::AgentUnavailable
                 | Self::ModelUnavailable

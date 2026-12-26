@@ -45,6 +45,7 @@ pub use moving::channels::{
 pub use moving::group_owners::{
     ChannelWork, ChannelWorkStore, ChannelWorkStores, OwnerTransferred, TransferredWork,
 };
+pub use moving::leaving::NotLeft;
 use nessa_agent_domain::agent_execution::permissions::{PendingQuestion, PendingReview};
 use nessa_agent_domain::agent_execution::{
     executions::{AgentSource, ExecutionId, Initiation, Initiator, InvocationStage},

@@ -17,7 +17,9 @@
 //! owes stays owed and its provider session id stays recorded. The submission
 //! lock is held until the slot is released, so a message that arrives meanwhile
 //! waits and then opens the conversation again rather than being refused.
-use super::super::{ConversationError, ConversationService, LiveConversation, Slot};
+use super::super::{
+    records::SelectionHeld, ConversationError, ConversationService, LiveConversation, Slot,
+};
 use crate::timer::clock;
 use futures_util::{stream, StreamExt};
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
@@ -27,7 +29,6 @@ use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_conversation_core::ConversationId;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
-use tokio::sync::OwnedMutexGuard;
 use uuid::Uuid;
 
 use super::super::super::{
@@ -279,8 +280,13 @@ impl ConversationService {
         // Held until the slot is released: what arrives meanwhile waits for
         // it, and opens the conversation again once it is gone.
         let submissions = self.inner.records.mode_changes().lock(id).await;
-        self.park_held(id, slot, ParkWhen::IdleFor(park_after), submissions)
-            .await
+        self.park_held(
+            id,
+            slot,
+            ParkWhen::IdleFor(park_after),
+            SelectionHeld::of_guard(&submissions),
+        )
+        .await
     }
 
     pub(in crate::application::service) async fn park_after_turn(
@@ -312,8 +318,13 @@ impl ConversationService {
         }
         drop(live);
         let slot = self.inner.conversations.lock().await.get(id).cloned()?;
-        self.park_held(id, slot, ParkWhen::TurnEnded, submissions)
-            .await;
+        self.park_held(
+            id,
+            slot,
+            ParkWhen::TurnEnded,
+            SelectionHeld::of_guard(&submissions),
+        )
+        .await;
         None
     }
 
@@ -325,7 +336,7 @@ impl ConversationService {
         id: &ConversationId,
         slot: Arc<Slot>,
         when: ParkWhen,
-        _submissions: OwnedMutexGuard<()>,
+        _submissions: SelectionHeld<'_>,
     ) -> bool {
         let owner = self.inner.conversations.lock().await.get(id).cloned();
         if !owner.is_some_and(|owner| Arc::ptr_eq(&owner, &slot)) {
@@ -356,6 +367,12 @@ impl ConversationService {
                     || running
                     || !self.could_park(&live).await
                 {
+                    return false;
+                }
+                None
+            }
+            ParkWhen::Leaves => {
+                if self.background_task_runs_for(id) || !self.could_release(&live).await {
                     return false;
                 }
                 None
@@ -395,6 +412,9 @@ impl ConversationService {
             }
             (None, ParkWhen::TurnEnded) => {
                 tracing::info!(conversation_id = %id, "parking an agent after its turn")
+            }
+            (None, ParkWhen::Leaves) => {
+                tracing::info!(conversation_id = %id, "stopping an idle agent whose chat moves")
             }
             (None, _) => {
                 tracing::info!(conversation_id = %id, "parking an idle agent to make room")
@@ -444,6 +464,7 @@ pub(in crate::application::service) enum ParkWhen {
     /// between the pick and the lock makes it used, and the next is tried.
     UnusedSince(u64),
     TurnEnded,
+    Leaves,
 }
 
 /// The live conversation `slot` holds, when it opened and nothing is

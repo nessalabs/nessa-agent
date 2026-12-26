@@ -238,6 +238,7 @@ impl ConversationService {
                                     .map_err(|cause| OpeningFailure { pending_diagnostic: None, cause, holds: false })?,
                             };
                             service.team_session_opened(&id).await;
+                            service.stays_for_now(&id).map_err(|cause| OpeningFailure { pending_diagnostic: None, cause, holds: false })?;
                             let environment = service
                                 .inner
                                 .environment

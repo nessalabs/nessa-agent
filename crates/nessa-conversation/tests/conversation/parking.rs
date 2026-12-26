@@ -32,6 +32,8 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
+mod leaving;
+
 /// Long enough for anything here that is not waiting on purpose.
 const BOUND: Duration = Duration::from_secs(5);
 
@@ -692,7 +694,7 @@ async fn a_close_cleared_before_the_park_takes_the_lock_keeps_the_thread() {
                 &fixture.id,
                 slot,
                 crate::application::service::ending::parking::ParkWhen::IdleFor(None),
-                submissions
+                crate::application::service::records::SelectionHeld::of_guard(&submissions)
             )
             .await
     );

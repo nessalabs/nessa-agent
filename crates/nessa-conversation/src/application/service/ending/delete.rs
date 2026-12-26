@@ -986,7 +986,7 @@ impl ConversationService {
         if self
             .inner
             .environment
-            .elsewhere(record.id())
+            .began_elsewhere(record.id())
             .await
             .map_err(AskFailure::Failed)?
         {

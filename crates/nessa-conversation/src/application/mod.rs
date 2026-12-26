@@ -438,7 +438,7 @@ pub use service::{
     ConversationService, CopyRefusal, DeletionsLeft, Drain, FailureBackoff, FailureRetry,
     FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes,
     HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage,
-    McpAppRead, McpAppResource, OwnerTransferred, PendingReport, PinnedStart, PlaceWrite,
+    McpAppRead, McpAppResource, NotLeft, OwnerTransferred, PendingReport, PinnedStart, PlaceWrite,
     PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
     PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
     RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,

@@ -16,9 +16,13 @@
 //! machine. It stays readable, and refuses to open its agent. A record this
 //! build cannot read refuses that conversation's opening alone (ADR 202,
 //! record scope).
-use super::{ConversationError, Environment, EnvironmentFuture, OrgSandboxes, OtherMachines};
+use super::{
+    ConversationError, Environment, EnvironmentFuture, OrgSandboxes, OtherMachines, PlaceRefused,
+};
 use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
+
+const MOVED: &str = "this chat runs on another machine now, so its agent isn't started here";
 
 /// Why a placement could not be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +37,7 @@ pub enum PlacementError {
     Unavailable,
     /// An earlier build placed the conversation away from this machine.
     Elsewhere,
+    Moved,
 }
 
 impl From<PlacementError> for ConversationError {
@@ -41,6 +46,7 @@ impl From<PlacementError> for ConversationError {
             PlacementError::Unreadable => Self::PlacementUnreadable,
             PlacementError::Unavailable => Self::Unavailable,
             PlacementError::Elsewhere => Self::EnvironmentNotConfigured,
+            PlacementError::Moved => Self::PlaceRefused(PlaceRefused(MOVED.into())),
         }
     }
 }
@@ -71,6 +77,7 @@ pub struct Environments {
     sandboxes: Option<(Arc<dyn OrgSandboxes>, Arc<dyn SandboxEnvironments>)>,
     team_here: Option<Arc<dyn SandboxEnvironments>>,
     other_machines: Option<Arc<dyn OtherMachines>>,
+    moved: Option<Arc<dyn ConversationPlaces>>,
 }
 
 pub trait SandboxEnvironments: Send + Sync {
@@ -120,6 +127,7 @@ impl Environments {
             sandboxes: None,
             team_here: None,
             other_machines: None,
+            moved: None,
         }
     }
 
@@ -142,6 +150,19 @@ impl Environments {
         self
     }
 
+    pub fn with_moved_chats(mut self, moved: Arc<dyn ConversationPlaces>) -> Self {
+        self.moved = Some(moved);
+        self
+    }
+
+    async fn runs_here(&self, conversation: &ConversationId) -> Result<(), PlacementError> {
+        self.places.read(conversation).await?;
+        match &self.moved {
+            Some(moved) => moved.read(conversation).await,
+            None => Ok(()),
+        }
+    }
+
     pub fn other_machines(&self) -> Option<&Arc<dyn OtherMachines>> {
         self.other_machines.as_ref()
     }
@@ -161,7 +182,7 @@ impl Environments {
         conversation: &ConversationId,
         initiator: Option<&str>,
     ) -> Result<Arc<dyn Environment>, ConversationError> {
-        self.places.read(conversation).await?;
+        self.runs_here(conversation).await?;
         if let Some(machines) = &self.other_machines {
             if let Some(there) = machines.environment(conversation)? {
                 return Ok(there);
@@ -175,12 +196,27 @@ impl Environments {
         })
     }
 
-    /// Whether an earlier build placed `conversation` on another machine,
-    /// where its agent's provider session and files are kept.
+    /// Whether `conversation`'s agent works on another machine now.
     ///
     /// # Errors
     /// The placement store's own failures, as [`PlacementError`] says.
     pub async fn elsewhere(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<bool, ConversationError> {
+        match self.runs_here(conversation).await {
+            Ok(()) => Ok(false),
+            Err(PlacementError::Elsewhere | PlacementError::Moved) => Ok(true),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Whether an earlier build placed `conversation` on another machine,
+    /// where its agent's provider session is kept.
+    ///
+    /// # Errors
+    /// The placement store's own failures, as [`PlacementError`] says.
+    pub async fn began_elsewhere(
         &self,
         conversation: &ConversationId,
     ) -> Result<bool, ConversationError> {
@@ -196,6 +232,9 @@ impl Environments {
     /// # Errors
     /// The placement store could not be used.
     pub async fn erase(&self, conversation: &ConversationId) -> Result<(), ConversationError> {
+        if let Some(moved) = &self.moved {
+            moved.erase(conversation).await?;
+        }
         self.places.erase(conversation).await.map_err(Into::into)
     }
 }

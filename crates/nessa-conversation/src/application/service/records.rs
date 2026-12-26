@@ -102,6 +102,7 @@ pub(super) struct ConversationRecord {
     /// made they are kept, deleted ones too, so a release or an opening
     /// racing a delete finds them deleted and cannot build them afresh.
     pub(super) apps: Option<Arc<AppReviews>>,
+    pub(super) leaves: bool,
 }
 
 impl ConversationRecord {
@@ -113,6 +114,7 @@ impl ConversationRecord {
             && self.fork.is_none()
             && self.restart.is_none()
             && self.apps.is_none()
+            && !self.leaves
     }
 }
 
