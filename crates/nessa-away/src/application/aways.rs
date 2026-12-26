@@ -1,10 +1,12 @@
 use super::{
     locks::Locks,
     steps::{Hand, Steps},
-    AskForSignIn, AsksFor, AwayAudit, AwayEvent, AwayRecords, Files, Machines, SignIns, Threads,
-    Told, Worktrees,
+    AskForSignIn, AsksFor, AwayAudit, AwayRecords, Files, Machines, SignIns, Threads, Told,
+    Worktrees,
 };
-use crate::domain::{branch_of, AwayError, AwayMachine, AwayRecord, KnownMachine, Placed};
+use crate::domain::{
+    branch_of, AwayError, AwayEvent, AwayMachine, AwayRecord, KnownMachine, Placed,
+};
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
 use nessa_away_core::{has_room, Away, Quiet, Seen, Site, SiteEvent, Step, Work};
 use nessa_timer::clock;
@@ -447,13 +449,14 @@ impl Aways {
         who: &str,
     ) -> Result<(), AwayError> {
         self.audit.record(&AwayEvent {
+            at_ms: now_ms(),
             thread: after.thread.clone(),
             machine: after.machine.id.clone(),
-            action,
+            action: action.into(),
             before: before.map_or_else(|| "none".into(), standing),
             after: standing(after),
             cause: cause.to_owned(),
-            failure,
+            failure: failure.map(Into::into),
             initiator: who.to_owned(),
         })
     }

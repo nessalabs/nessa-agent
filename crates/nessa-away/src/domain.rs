@@ -3,9 +3,22 @@ mod chats;
 pub use crate::LentKey;
 pub use chats::{ApprovalMode, BoxProject, ChatCard, ChatRecord, ChatRuns};
 use nessa_away_core::{Away, Machine, Site};
-use std::{fmt, path::PathBuf};
+use std::{borrow::Cow, fmt, path::PathBuf};
 
 const MOST_NOTICES: usize = 20;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AwayEvent {
+    pub at_ms: u64,
+    pub thread: String,
+    pub machine: String,
+    pub action: Cow<'static, str>,
+    pub before: String,
+    pub after: String,
+    pub cause: String,
+    pub failure: Option<Cow<'static, str>>,
+    pub initiator: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AwayMachine {

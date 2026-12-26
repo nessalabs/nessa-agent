@@ -4,8 +4,12 @@ use super::super::{
     records::{ConversationRecords, SelectionHeld},
     ConversationCaller, ConversationError, ConversationService,
 };
-use crate::application::{access_policy::AccessAction, PlaceRefused};
+use crate::application::{
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
+    PlaceRefused, RequestShape,
+};
 use nessa_agent_ports::agent_execution::sessions::HandoffKind;
+use nessa_auth::domain::{AppNamespace, Owner};
 use nessa_conversation_core::ConversationId;
 use std::{fmt, future::Future};
 
@@ -84,6 +88,31 @@ impl ConversationService {
                 &caller.principal_id,
             )
             .map_err(refused)
+    }
+
+    pub fn may_move_unarrived(
+        &self,
+        id: &ConversationId,
+        owner: &Owner,
+        caller: &ConversationCaller,
+    ) -> Result<bool, ConversationError> {
+        let decision = self.inner.access_policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &caller.organization_id,
+                principal: &caller.principal_id,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::Move,
+            resource: AccessResource::unarrived(id, owner),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        });
+        match decision {
+            AccessDecision::Allow { .. } => Ok(true),
+            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
+            AccessDecision::Deny(_) => Ok(false),
+        }
     }
 
     pub async fn may_leave(&self, id: &ConversationId) -> Result<(), NotLeft> {

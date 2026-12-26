@@ -6,11 +6,11 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
-        Ask, AskForSignIn, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways, FarMachine,
-        Files, Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands, Threads, Told,
-        Turn, Worktrees,
+        Ask, AskForSignIn, AwayAudit, AwayRecords, AwaySettings, Aways, CallsAs, FarMachine, Files,
+        Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands, Threads, Told, Turn,
+        Worktrees,
     },
-    domain::{AwayError, AwayRecord, KnownMachine, LentKey},
+    domain::{AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey},
     infrastructure::{Carrier, FileAwayRecords, GitWorktrees},
 };
 use nessa_away_core::{Stands, Work};
@@ -363,8 +363,10 @@ impl FarMachine for Reached {
         std::fs::create_dir_all(&at).unwrap();
         Ok(Arc::new(Folder::open(at).unwrap()))
     }
-    async fn call(&self, method: &str, params: Value) -> Result<Value, AwayError> {
+    async fn call(&self, who: CallsAs, method: &str, params: Value) -> Result<Value, AwayError> {
         let far = &self.0.far;
+        let is_a_chat = far.chats.lock().unwrap().contains_key(&self.1);
+        assert_eq!(who == CallsAs::Window, is_a_chat, "{method} as {who:?}");
         {
             let mut lost = far.lost.lock().unwrap();
             if *lost > 0 {

@@ -1,3 +1,4 @@
+use super::AwayEvent;
 use nessa_away_core::{ChatCopy, ChatPlace};
 pub use nessa_conversation_core::approval_mode::ApprovalMode;
 use std::collections::BTreeMap;
@@ -25,6 +26,7 @@ pub struct ChatRecord {
     pub failures: u32,
     pub waits_until_ms: u64,
     pub told: Option<String>,
+    pub untold: Vec<AwayEvent>,
 }
 
 impl ChatRecord {
@@ -39,6 +41,7 @@ impl ChatRecord {
             failures: 0,
             waits_until_ms: 0,
             told: None,
+            untold: Vec::new(),
         }
     }
 

@@ -1,10 +1,12 @@
-use super::{wire, Asker, ChatCopies, ChatRecords, ChatStands, ChatsHere, Handed, Histories};
+use super::{
+    ledger::Ledger, wire, Asker, ChatCopies, ChatRecords, ChatStands, ChatsHere, Handed, Histories,
+};
 use crate::{
     application::{
-        aways::now_ms, keeper::waits, locks::Locks, Ask, AwayAudit, AwayEvent, Aways, FarMachine,
+        aways::now_ms, keeper::waits, locks::Locks, Ask, AwayAudit, Aways, CallsAs, FarMachine,
         MoveFailure, Place,
     },
-    domain::{AwayError, BoxProject, ChatCard, ChatRecord, ChatRuns},
+    domain::{AwayError, AwayEvent, BoxProject, ChatCard, ChatRecord, ChatRuns},
 };
 use futures_util::{stream::FuturesUnordered, StreamExt};
 use nessa_away_core::{ChatEvent, ChatPlace, ChatStep, OnTheBox, Stands, Work};
@@ -34,8 +36,7 @@ pub struct ChatMoves {
     here: Arc<dyn ChatsHere>,
     histories: Arc<dyn Histories>,
     handed: Handed,
-    records: Arc<dyn ChatRecords>,
-    audit: Arc<dyn AwayAudit>,
+    ledger: Ledger,
     settings: MoveSettings,
     locks: Locks,
     called_off: CalledOff,
@@ -132,7 +133,11 @@ async fn call<T: DeserializeOwned>(
 ) -> Result<T, AwayError> {
     let params =
         serde_json::to_value(params).map_err(|error| AwayError::Record(error.to_string()))?;
-    answer(far.call(method, params).await.map_err(wire::refused)?)
+    answer(
+        far.call(CallsAs::Window, method, params)
+            .await
+            .map_err(wire::refused)?,
+    )
 }
 
 fn request() -> String {
@@ -189,8 +194,7 @@ impl ChatMoves {
             here,
             histories,
             handed,
-            records,
-            audit,
+            ledger: Ledger::new(records, audit),
             settings,
             locks: Locks::default(),
             called_off: CalledOff::default(),
@@ -199,11 +203,11 @@ impl ChatMoves {
     }
 
     pub fn read(&self, chat: &str) -> Result<Option<ChatRecord>, AwayError> {
-        self.records.read(chat)
+        self.ledger.read(chat)
     }
 
     pub fn list(&self) -> Result<(Vec<ChatRecord>, Vec<String>), AwayError> {
-        self.records.list()
+        self.ledger.list()
     }
 
     pub async fn may_move(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
@@ -213,7 +217,7 @@ impl ChatMoves {
     pub fn was_deleted(&self, chat: &str) {
         let moves = |kept: ChatRecord| matches!(kept.runs, ChatRuns::Ours { .. });
         if self
-            .records
+            .ledger
             .read(chat)
             .is_ok_and(|kept| kept.is_some_and(moves))
         {
@@ -223,7 +227,7 @@ impl ChatMoves {
     }
 
     fn journey(&self, chat: &str) -> Result<Journey, AwayError> {
-        Journey::of(self.records.read(chat)?.ok_or(AwayError::NotPlaced)?)
+        Journey::of(self.ledger.read(chat)?.ok_or(AwayError::NotPlaced)?)
     }
 
     async fn copy_there(
@@ -264,7 +268,7 @@ impl ChatMoves {
         who: &str,
     ) -> Result<ChatRecord, AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
-        let known = self.records.read(chat)?;
+        let known = self.ledger.read(chat)?;
         if known.is_none() && self.aways.placed(chat)?.is_some() {
             return Err(AwayError::Stays(
                 "this thread already works on a machine of its own".into(),
@@ -295,7 +299,7 @@ impl ChatMoves {
         journey.record.who = who.to_owned();
         if !journey.record.has_left_before() {
             self.aways.withdraw(chat).await?;
-            self.records.save(&journey.record)?;
+            self.ledger.save(&journey.record)?;
         }
         let left = self.sets_out(&mut journey, ask).await;
         if left.is_err() {
@@ -318,7 +322,7 @@ impl ChatMoves {
         let leaves = self.after(journey, ChatEvent::Leaves)?;
         self.here
             .leave(&chat, &|| {
-                self.saved(journey, &leaves, "chat_leaves", "asked", None)
+                self.saved(journey, &mut leaves.clone(), "chat_leaves", "asked", None)
             })
             .await?;
         Ok(leaves)
@@ -326,12 +330,12 @@ impl ChatMoves {
 
     async fn never_left(&self, chat: &str) {
         let undone = async {
-            let kept = self.records.read(chat)?;
+            let kept = self.ledger.read(chat)?;
             if kept.is_none_or(|kept| kept.has_left_before()) {
                 return Ok(());
             }
             self.aways.withdraw(chat).await?;
-            self.records.remove(chat)
+            self.ledger.remove(chat)
         };
         if let Err(error) = undone.await {
             tracing::warn!(%error, chat, "the folder of a chat that did not leave is cleared next time");
@@ -389,33 +393,23 @@ impl ChatMoves {
     fn saved(
         &self,
         before: &Journey,
-        after: &ChatRecord,
+        after: &mut ChatRecord,
         action: &'static str,
         cause: &str,
         failure: Option<&'static str>,
     ) -> Result<(), AwayError> {
-        self.records.save(after)?;
-        self.note(before, after, action, cause, failure)
-    }
-
-    fn note(
-        &self,
-        before: &Journey,
-        after: &ChatRecord,
-        action: &'static str,
-        cause: &str,
-        failure: Option<&'static str>,
-    ) -> Result<(), AwayError> {
-        self.audit.record(&AwayEvent {
+        let event = AwayEvent {
+            at_ms: now_ms(),
             thread: after.chat.clone(),
             machine: before.machine.clone(),
-            action,
+            action: action.into(),
             before: format!("{:?}", before.place),
             after: format!("{:?}", after.runs),
             cause: cause.to_owned(),
-            failure,
+            failure: failure.map(Into::into),
             initiator: after.who.clone(),
-        })
+        };
+        self.ledger.keep(after, event)
     }
 
     fn happens(
@@ -425,9 +419,11 @@ impl ChatMoves {
         action: &'static str,
         cause: &str,
     ) -> Result<(), AwayError> {
-        let record = self.after(journey, event)?;
-        self.records.save(&record)?;
-        let noted = self.note(journey, &record, action, cause, None);
+        let mut record = self.after(journey, event)?;
+        let noted = match self.saved(journey, &mut record, action, cause, None) {
+            Err(error) if !matches!(error, AwayError::Unrecorded(_)) => return Err(error),
+            noted => noted,
+        };
         *journey = Journey::of(record)?;
         if matches!(journey.place.work(), Work::Home | Work::There) {
             self.handed.clear(&journey.record.chat, None);
@@ -459,7 +455,7 @@ impl ChatMoves {
         let kept = if is_new {
             self.saved(journey, record, action, cause, Some(error.word()))
         } else {
-            self.records.save(record)
+            self.ledger.save(record)
         };
         if let Err(kept) = kept {
             tracing::warn!(%kept, %error, chat = record.chat, "a failed step of a chat's move was not recorded");
@@ -512,7 +508,7 @@ impl ChatMoves {
     pub async fn forget(&self, chat: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
         self.called_off.is_over(chat);
-        let Some(mut record) = self.records.read(chat)? else {
+        let Some(mut record) = self.ledger.read(chat)? else {
             return Ok(());
         };
         let journey = Journey::of(record.clone())?;
@@ -531,23 +527,24 @@ impl ChatMoves {
             self.puts_off(&journey, &mut record, "chat_forget_failed", &cause, &error);
             return Err(error);
         }
-        self.records.save(&record)?;
+        self.ledger.save(&record)?;
         if self.here.stands(chat).await? != ChatStands::Erased {
             return Ok(());
         }
         self.histories.erase(chat).await?;
         self.handed.clear(chat, None);
-        self.audit.record(&AwayEvent {
+        let event = AwayEvent {
+            at_ms: now_ms(),
             thread: chat.to_owned(),
             machine: journey.machine.clone(),
-            action: "chat_forgotten",
+            action: "chat_forgotten".into(),
             before: format!("{:?}", journey.place),
             after: "deleted".into(),
             cause: DELETED.into(),
             failure: None,
-            initiator: record.who,
-        })?;
-        self.records.remove(chat)
+            initiator: record.who.clone(),
+        };
+        self.ledger.end(record, &event)
     }
 
     pub async fn go_on(&self, chat: &str) -> Result<ChatRecord, AwayError> {
@@ -600,7 +597,7 @@ impl ChatMoves {
         record.trouble = None;
         record.failures = 0;
         record.waits_until_ms = 0;
-        self.saved(journey, &record, "chat_runs_there", OPENED, None)?;
+        self.saved(journey, &mut record, "chat_runs_there", OPENED, None)?;
         journey.record = record;
         Ok(())
     }
@@ -704,6 +701,7 @@ impl ChatMoves {
         }
         let made: Value = far
             .call(
+                CallsAs::Window,
                 "projects.create",
                 json!({
                     "requestId": format!("{}-{trip}", there.key),
@@ -722,7 +720,7 @@ impl ChatMoves {
             key: there.key,
             id: id.to_owned(),
         });
-        self.records.save(record)?;
+        self.ledger.save(record)?;
         Ok(id.to_owned())
     }
 
@@ -837,7 +835,7 @@ impl ChatMoves {
     }
 
     fn records(&self) -> Vec<ChatRecord> {
-        let (records, unreadable) = match self.records.list() {
+        let (records, unreadable) = match self.ledger.list() {
             Ok(list) => list,
             Err(error) => {
                 tracing::warn!(%error, "the chats on other machines can't be read");
@@ -865,11 +863,22 @@ impl ChatMoves {
             .await;
     }
 
+    async fn tells(&self, chat: &str) -> Result<(), AwayError> {
+        let _held = self.locks.of(chat).lock_owned().await;
+        let record = self.ledger.read(chat)?;
+        record.map_or(Ok(()), |mut record| self.ledger.tell(&mut record))
+    }
+
     async fn look_at(&self, record: &ChatRecord) -> Result<(), AwayError> {
         let waits = now_ms() < record.waits_until_ms;
         let is_first = self.called_off.has(&record.chat);
         if matches!(record.runs, ChatRuns::Visits(_)) || (waits && !is_first) {
             return Ok(());
+        }
+        if !record.untold.is_empty() {
+            if let Err(error) = self.tells(&record.chat).await {
+                tracing::warn!(%error, chat = record.chat, "a step of a chat's move is noted later");
+            }
         }
         if self.here.stands(&record.chat).await? != ChatStands::Kept {
             return self.forget(&record.chat).await;

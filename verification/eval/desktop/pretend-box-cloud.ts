@@ -78,7 +78,7 @@ export function pretendBoxCloud(
           "sh",
           [
             "-c",
-            '"$HOME/.nessa-box/bin/nessa-gateway-bootstrap" call "$1" <"$2"',
+            '"$HOME/.nessa-box/bin/nessa-gateway-bootstrap" call-as-window "$1" <"$2"',
             "sh",
             method,
             path("asked.json"),

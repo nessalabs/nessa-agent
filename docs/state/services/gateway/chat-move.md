@@ -95,6 +95,15 @@ then the chat is shown as on its way, and the order to open is sent again, also
 after a restart. While it is there, this computer looks now and then whether its
 box still exists.
 
+## A step that can't be noted
+
+A step is saved together with the note about it. The note then goes to the audit
+file, and leaves the record only once it is there. When the file can't be written,
+the step still counts and its note waits in the record, with the time when it
+happened. The next step, a repeated order and the look at moved chats each try
+again, oldest first. A stop between writing the note and saving that it was written
+writes it twice, with the same time.
+
 ## Carrying what was said
 
 The history travels as the units that were saved, in order, and the other gateway
@@ -117,6 +126,9 @@ histories would part.
 | What was said | the conversation's history in the place that runs it |
 | Which of the two folders may be worked in | the folder move's own ledger, as for [a thread on another machine](away-thread.md) |
 | Whether the box exists | `CloudBoxes` |
+| Who owns the chat on the box | the box's desktop surface, which a window signs in to the box as. This computer makes its calls for a chat as that surface (`call-as-window`), so whoever opens the box can open the chat. Those for a thread's turns stay the gateway's own |
+| Who may touch a copy that is still on its way | Cedar's `conversation.move`, asked about the person who sent it |
+| A step that is saved and not noted yet | the chat's record, in `untold` |
 | Which boxes may hold a copy | the chat's record on this computer |
 | Whether the chat was deleted | the conversation's own record |
 

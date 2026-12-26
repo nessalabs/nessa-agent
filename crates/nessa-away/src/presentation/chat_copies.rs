@@ -214,6 +214,9 @@ impl Handle<SessionCopiesDelete> for ChatCopiesArea {
     ) -> Result<EmptyResult, Refused<SessionCopiesDeleteError>> {
         let chat = chat_of(&params.request_id, &params.session_id)?;
         let forgotten = async {
+            if !self.copies.may_forget(&chat, &asker(caller)).await? {
+                return Err(AwayError::NoSession);
+            }
             let who = caller.principal().as_str();
             self.copies.forget(&chat, who).await
         };

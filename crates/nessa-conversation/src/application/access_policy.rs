@@ -496,6 +496,22 @@ impl<'a> AccessResource<'a> {
         }
     }
 
+    pub fn unarrived(id: &'a ConversationId, owner: &'a Owner) -> Self {
+        Self::Conversation {
+            id: Some(id),
+            owner,
+            app_namespace: &AppNamespace::DEFAULT,
+            deleted: false,
+            agent: None,
+            made_for: None,
+            full_access: false,
+            decision_helper: false,
+            created_by: None,
+            project_lead: None,
+            asked_of: None,
+        }
+    }
+
     pub fn in_project_of(conversation: &'a Conversation, lead: Option<&'a str>) -> Self {
         match Self::of(conversation) {
             Self::Conversation {

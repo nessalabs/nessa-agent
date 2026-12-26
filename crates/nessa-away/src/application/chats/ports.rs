@@ -33,6 +33,12 @@ pub trait ChatsHere: Send + Sync {
     async fn stands(&self, chat: &str) -> Result<ChatStands, AwayError>;
     async fn delete(&self, chat: &str, who: &str) -> Result<(), AwayError>;
     async fn may_move(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError>;
+    async fn may_move_from(
+        &self,
+        chat: &str,
+        sender: &str,
+        who: &Asker<'_>,
+    ) -> Result<bool, AwayError>;
     async fn may_leave(&self, chat: &str) -> Result<(), AwayError>;
     async fn leave(&self, chat: &str, saved: SaveLeaving<'_>) -> Result<(), AwayError>;
     async fn settle(

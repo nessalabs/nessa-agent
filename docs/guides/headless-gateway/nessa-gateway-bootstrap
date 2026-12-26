@@ -38,6 +38,10 @@
 #     from stdin, and prints the answer. Exits 75 when no gateway answers here,
 #     so that the caller can wake it and ask again.
 #
+#   nessa-gateway-bootstrap call-as-window METHOD
+#     The same, as the box's desktop surface. What it makes belongs to whoever
+#     opens the box in a window, such as a chat that moved here.
+#
 #   nessa-gateway-bootstrap --serve-folder ROOT
 #     Hands the folder ROOT, made when missing, to a move that the gateway
 #     which made the box drives over stdio
@@ -215,19 +219,21 @@ case "${cmd}" in
     reopen
     printf '{"reopened":true}\n'
     ;;
-  call)
+  call | call-as-window)
     if ! healthy; then
       echo "no gateway answers on ${host}:${port}" >&2
       exit 75
     fi
-    exec "${nessa}" call "${2:?a method}" --params - --credential-file "${owner_token}"
+    token="${owner_token}"
+    [[ "${cmd}" == call ]] || token="${desktop_token}"
+    exec "${nessa}" call "${2:?a method}" --params - --credential-file "${token}"
     ;;
   --serve-folder)
     mkdir -p "${2:?a folder}"
     exec "${nessa}" serve-folder "$2"
     ;;
   *)
-    echo "usage: $0 {create|status|drain|reopen|call METHOD|--serve-folder ROOT}" >&2
+    echo "usage: $0 {create|status|drain|reopen|call METHOD|call-as-window METHOD|--serve-folder ROOT}" >&2
     exit 2
     ;;
 esac

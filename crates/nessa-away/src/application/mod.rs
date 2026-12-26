@@ -14,7 +14,6 @@ pub use chats::{
     MoveSettings,
 };
 pub use ports::{
-    AskForSignIn, AsksFor, AwayAudit, AwayEvent, AwayList, AwayRecords, FarMachine, Files,
-    Machines, MoveFailure, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told,
-    Worktrees,
+    AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, FarMachine, Files, Machines,
+    MoveFailure, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told, Worktrees,
 };

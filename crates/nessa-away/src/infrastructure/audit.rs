@@ -1,16 +1,14 @@
 use crate::{
-    application::{AwayAudit, AwayEvent},
-    domain::AwayError,
+    application::AwayAudit,
+    domain::{AwayError, AwayEvent},
 };
 use nessa_local_storage::{create_directory, OpenMode, PrivateDirectory};
-use nessa_timer::clock;
 use serde::Serialize;
 use std::{
     ffi::OsStr,
     io::{Seek, SeekFrom, Write},
     path::PathBuf,
     sync::Mutex,
-    time::UNIX_EPOCH,
 };
 
 pub struct FileAwayAudit {
@@ -57,20 +55,15 @@ impl FileAwayAudit {
 
 impl AwayAudit for FileAwayAudit {
     fn record(&self, event: &AwayEvent) -> Result<(), AwayError> {
-        let at_ms = clock::wall_now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .and_then(|since| u64::try_from(since.as_millis()).ok())
-            .unwrap_or(0);
         self.append(&Line {
-            at_ms,
+            at_ms: event.at_ms,
             thread: &event.thread,
             machine: &event.machine,
-            action: event.action,
+            action: &event.action,
             before: &event.before,
             after: &event.after,
             cause: &event.cause,
-            failure: event.failure,
+            failure: event.failure.as_deref(),
             initiator: &event.initiator,
         })
         .map_err(|error| AwayError::Unrecorded(error.to_string()))

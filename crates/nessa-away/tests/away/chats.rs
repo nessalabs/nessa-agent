@@ -149,6 +149,14 @@ impl ChatsHere for Side {
         }
         Ok(who.principal == "owner" && !self.deleted.load(Ordering::SeqCst))
     }
+    async fn may_move_from(
+        &self,
+        _: &str,
+        sender: &str,
+        who: &Asker<'_>,
+    ) -> Result<bool, AwayError> {
+        Ok(who.principal == sender && who.organization == "org")
+    }
     async fn may_leave(&self, _: &str) -> Result<(), AwayError> {
         self.quiet()?;
         if self.starts_work.load(Ordering::SeqCst) {
@@ -335,6 +343,11 @@ impl Both {
 
     fn kept(&self) -> Option<ChatRecord> {
         ChatRecords::read(self.records.as_ref(), THREAD).unwrap()
+    }
+
+    fn noted(&self, action: &str) -> usize {
+        let notes = self.world.notes.0.lock().unwrap();
+        notes.iter().filter(|note| note.action == action).count()
     }
 
     async fn waits(&self) {
@@ -722,8 +735,42 @@ async fn spec_chatmove_011_a_step_that_could_not_be_noted_is_still_taken() {
     let went = both.moves.go_on(THREAD).await;
     assert!(matches!(went, Err(AwayError::Unrecorded(_))), "{went:?}");
     assert_eq!(both.work().0, Work::There);
+    assert_eq!(both.noted("chat_arrived"), 0);
+    *both.world.notes.1.lock().unwrap() = None;
     both.moves.go_on(THREAD).await.unwrap();
     assert_eq!(both.runs().await, (false, true));
+    assert_eq!(both.noted("chat_arrived"), 1);
+}
+
+#[tokio::test]
+async fn spec_chatmove_011_a_step_that_could_not_be_noted_is_noted_once_it_can_be() {
+    let both = Both::new().await;
+    both.goes().await;
+    both.comes_back().await;
+    let mut record = both.moves.read(THREAD).unwrap().unwrap();
+    let event = both.world.notes.0.lock().unwrap().last().unwrap().clone();
+    record.untold.push(event.clone());
+    ChatRecords::save(both.records.as_ref(), &record).unwrap();
+    both.moves.look().await;
+    assert_eq!(both.moves.read(THREAD).unwrap().unwrap().untold, []);
+    let notes = both.world.notes.0.lock().unwrap();
+    assert_eq!(notes.iter().filter(|note| **note == event).count(), 2);
+}
+
+#[tokio::test]
+async fn spec_chatmove_011_a_box_notes_a_step_once_it_can() {
+    for action in ["copy_held", "copy_opened"] {
+        let both = Both::new().await;
+        both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+        *both.world.notes.1.lock().unwrap() = Some(action);
+        both.moves.go_on(THREAD).await.unwrap_err();
+        assert_eq!(both.noted(action), 0);
+        *both.world.notes.1.lock().unwrap() = None;
+        both.moves.go_on(THREAD).await.unwrap();
+        both.there.area.copies.forget_deleted().await;
+        assert_eq!(both.noted(action), 1);
+        assert_eq!(both.runs().await, (false, true));
+    }
 }
 
 #[tokio::test]
@@ -758,8 +805,16 @@ async fn spec_chatmove_010_a_copy_on_its_way_is_only_for_who_sent_it() {
     let taken = both.there.asked(&other, "sessionCopies.add", order).await;
     assert_eq!(taken.unwrap_err().1, "copy_not_now");
     let chat = json!({ "requestId": "ask", "sessionId": THREAD });
-    let taken = both.there.asked(&other, "sessionCopies.delete", chat).await;
-    assert_eq!(taken.unwrap_err().1, "copy_not_now");
+    for other in [other, owner(person("owner", "another-org"))] {
+        let taken = both
+            .there
+            .asked(&other, "sessionCopies.delete", chat.clone());
+        assert_eq!(taken.await.unwrap_err().1, "copy_not_now");
+    }
+    both.there
+        .asked(&me, "sessionCopies.delete", chat)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -938,7 +993,7 @@ async fn spec_chatmove_011_each_step_is_recorded_also_when_it_fails() {
     let about: Vec<_> = notes
         .iter()
         .filter(|note| note.action.starts_with("chat_") || note.action.starts_with("copy_"))
-        .map(|note| (note.action, note.failure))
+        .map(|note| (note.action.as_ref(), note.failure.as_deref()))
         .collect();
     assert_eq!(
         about,

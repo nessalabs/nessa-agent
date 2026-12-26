@@ -317,6 +317,14 @@ async fn spec_chatmove_010_only_the_owner_moves_a_chat() {
         matches!(asked, Err(NotLeft::Failed(ConversationError::NotFound))),
         "{asked:?}"
     );
+    let sender = caller("move");
+    let owner = Owner::person(sender.organization_id.clone(), sender.principal_id.clone());
+    let mut elsewhere = caller("move");
+    elsewhere.organization_id = OrganizationId::new("another-organization").unwrap();
+    for (who, may) in [(&sender, true), (&other, false), (&elsewhere, false)] {
+        let asked = fixture.service.may_move_unarrived(&fixture.id, &owner, who);
+        assert_eq!(asked.unwrap(), may, "{who:?}");
+    }
     fixture.service.may_leave(&fixture.id).await.unwrap();
     fixture.service.shutdown().await.unwrap();
 }

@@ -1,4 +1,4 @@
-use crate::domain::{AwayError, AwayRecord, KnownMachine, LentKey};
+use crate::domain::{AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away_core::{Stands, Work};
@@ -53,11 +53,17 @@ pub trait SignIns: Send + Sync {
     ) -> Result<(), AwayError>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallsAs {
+    Gateway,
+    Window,
+}
+
 #[async_trait]
 pub trait FarMachine: Send + Sync {
     async fn home(&self) -> Result<String, AwayError>;
     async fn folder(&self, root: &str) -> Result<Arc<dyn IFolder>, AwayError>;
-    async fn call(&self, method: &str, params: Value) -> Result<Value, AwayError>;
+    async fn call(&self, who: CallsAs, method: &str, params: Value) -> Result<Value, AwayError>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,18 +133,6 @@ pub trait AwayRecords: Send + Sync {
     fn read(&self, thread: &str) -> Result<Option<AwayRecord>, AwayError>;
     fn save(&self, record: &AwayRecord) -> Result<(), AwayError>;
     fn remove(&self, thread: &str) -> Result<(), AwayError>;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AwayEvent {
-    pub thread: String,
-    pub machine: String,
-    pub action: &'static str,
-    pub before: String,
-    pub after: String,
-    pub cause: String,
-    pub failure: Option<&'static str>,
-    pub initiator: String,
 }
 
 pub trait AwayAudit: Send + Sync {

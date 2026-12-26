@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_away::{
-    application::{FarMachine, Machines},
+    application::{CallsAs, FarMachine, Machines},
     domain::{AwayError, KnownMachine},
 };
 use nessa_away_core::Stands;
@@ -213,14 +213,18 @@ impl FarMachine for BoxMachine {
         }
     }
 
-    async fn call(&self, method: &str, params: Value) -> Result<Value, AwayError> {
+    async fn call(&self, who: CallsAs, method: &str, params: Value) -> Result<Value, AwayError> {
         let input = if method == LEND {
             through_a_pipe(&params)
         } else {
             through_a_file(&params)
         }
         .map_err(|error| AwayError::Record(error.to_string()))?;
-        let command = format!("\"$HOME/{HELPER}\" call {method}");
+        let call = match who {
+            CallsAs::Gateway => "call",
+            CallsAs::Window => "call-as-window",
+        };
+        let command = format!("\"$HOME/{HELPER}\" {call} {method}");
         let answer = printed(self.connection.as_ref(), &command, Some(input)).await?;
         serde_json::from_str(answer.trim())
             .map_err(|error| AwayError::Unreadable(error.to_string()))

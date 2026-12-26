@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     application::ChatRecords,
-    domain::{AwayError, BoxProject, ChatRecord, ChatRuns},
+    domain::{AwayError, AwayEvent, BoxProject, ChatRecord, ChatRuns},
 };
 use nessa_away_core::{ChatCopy, ChatPlace, CopyStands};
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,50 @@ struct StoredProject {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct StoredEvent {
+    at_ms: u64,
+    machine: String,
+    action: String,
+    before: String,
+    after: String,
+    cause: String,
+    failure: Option<String>,
+    initiator: String,
+}
+
+impl From<&AwayEvent> for StoredEvent {
+    fn from(event: &AwayEvent) -> Self {
+        Self {
+            at_ms: event.at_ms,
+            machine: event.machine.clone(),
+            action: event.action.to_string(),
+            before: event.before.clone(),
+            after: event.after.clone(),
+            cause: event.cause.clone(),
+            failure: event.failure.as_deref().map(str::to_owned),
+            initiator: event.initiator.clone(),
+        }
+    }
+}
+
+impl StoredEvent {
+    fn of(self, chat: &str) -> AwayEvent {
+        AwayEvent {
+            at_ms: self.at_ms,
+            thread: chat.to_owned(),
+            machine: self.machine,
+            action: self.action.into(),
+            before: self.before,
+            after: self.after,
+            cause: self.cause,
+            failure: self.failure.map(Into::into),
+            initiator: self.initiator,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Stored {
     chat: String,
     runs: StoredRuns,
@@ -48,6 +92,7 @@ struct Stored {
     failures: u32,
     waits_until_ms: u64,
     told: Option<String>,
+    untold: Vec<StoredEvent>,
 }
 
 impl From<&ChatRecord> for Stored {
@@ -81,6 +126,7 @@ impl From<&ChatRecord> for Stored {
             failures: kept.failures,
             waits_until_ms: kept.waits_until_ms,
             told: kept.told.clone(),
+            untold: kept.untold.iter().map(Into::into).collect(),
         }
     }
 }
@@ -94,7 +140,10 @@ impl TryFrom<Stored> for ChatRecord {
                 .map(Some)
                 .ok_or_else(|| record("a copy came with no trip"))
         };
+        let untold = stored.untold.into_iter();
+        let untold = untold.map(|event| event.of(&stored.chat)).collect();
         Ok(Self {
+            untold,
             chat: stored.chat,
             runs: match stored.runs {
                 StoredRuns::Ours {

@@ -7,7 +7,7 @@ use crate::conversation::{
 };
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_away::{
     application::{chats::SaveLeaving, Asker, ChatStands, ChatsHere},
     domain::{ApprovalMode, AwayError, ChatCard},
@@ -180,6 +180,22 @@ impl ChatsHere for GatewayChats {
             }
             Err(why) => Err(stays(why)),
         }
+    }
+
+    async fn may_move_from(
+        &self,
+        chat: &str,
+        sender: &str,
+        who: &Asker<'_>,
+    ) -> Result<bool, AwayError> {
+        let organization =
+            OrganizationId::new(who.organization).map_err(|_| unknown("the organization"))?;
+        let who = caller(organization, who.principal, MOVES)?;
+        let sender = PrincipalId::new(sender).map_err(|_| unknown("who sent this chat"))?;
+        let owner = Owner::person(self.organization.clone(), sender);
+        self.service
+            .may_move_unarrived(&chat_id(chat)?, &owner, &who)
+            .map_err(unread)
     }
 
     async fn may_leave(&self, chat: &str) -> Result<(), AwayError> {
