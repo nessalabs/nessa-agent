@@ -44,7 +44,6 @@ pub(super) fn refused(error: AwayError) -> AwayError {
 impl From<ChatCard> for shapes::ChatCard {
     fn from(card: ChatCard) -> Self {
         Self {
-            title: card.title,
             agent: card.agent,
             model: card.model,
             approval_mode: match card.approval_mode {
@@ -59,7 +58,6 @@ impl From<ChatCard> for shapes::ChatCard {
 impl From<shapes::ChatCard> for ChatCard {
     fn from(card: shapes::ChatCard) -> Self {
         Self {
-            title: card.title,
             agent: card.agent,
             model: card.model,
             approval_mode: match card.approval_mode {

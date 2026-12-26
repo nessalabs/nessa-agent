@@ -41,7 +41,6 @@ impl ChatRecord {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatCard {
-    pub title: Option<String>,
     pub agent: String,
     pub model: String,
     pub approval_mode: ApprovalMode,

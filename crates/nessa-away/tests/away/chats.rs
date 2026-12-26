@@ -83,11 +83,10 @@ impl ChatsHere for Side {
     }
 }
 
-fn card(title: &str) -> ChatCard {
+fn card(model: &str) -> ChatCard {
     ChatCard {
-        title: Some(title.into()),
         agent: "claude".into(),
-        model: "a-model".into(),
+        model: model.into(),
         approval_mode: ApprovalMode::Full,
     }
 }
@@ -157,7 +156,7 @@ impl Both {
     async fn new() -> Self {
         let world = World::new();
         let at = world.dir.path().canonicalize().unwrap();
-        let mac = Side::new(Some(card("A chat")), Some(world.project.clone()));
+        let mac = Side::new(Some(card("a-model")), Some(world.project.clone()));
         let storage = Arc::new(RecordStorage::new(at.join("nessa/histories")).unwrap());
         let records = Arc::new(FileChatRecords::new(at.join("nessa/chats")));
         let there = {
@@ -325,15 +324,15 @@ async fn spec_chatmove_002_a_chat_goes_and_comes_back_whole() {
 
     both.says(false, "second").await;
     std::fs::write(there.join("app/made.txt"), "made there\n").unwrap();
-    *both.there.side.cards.lock().unwrap() = Some(card("Another title"));
+    *both.there.side.cards.lock().unwrap() = Some(card("another-model"));
     both.comes_back().await;
     assert_eq!(both.work(), (Work::Home, 2));
     assert_eq!(both.said(true).await, ["first", "second"]);
     let made = both.world.home().join("app/made.txt");
     assert_eq!(std::fs::read_to_string(made).unwrap(), "made there\n");
     assert!(!both.world.project.join("app/made.txt").exists());
-    let title = both.mac.cards.lock().unwrap().clone().unwrap().title;
-    assert_eq!(title.as_deref(), Some("Another title"));
+    let model = both.mac.cards.lock().unwrap().clone().unwrap().model;
+    assert_eq!(model, "another-model");
 
     both.says(true, "third").await;
     both.goes().await;

@@ -1705,7 +1705,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ChangesVersion:
     '{"type":["string"],"minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"}',
   ChatCard:
-    '{"type":["object"],"additionalProperties":false,"properties":{"title":{"type":["string","null"],"maxLength":2048,"x-utf8MaxBytes":2048},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalMode":{"$ref":"ApprovalMode"}},"required":["title","agent","model","approvalMode"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalMode":{"$ref":"ApprovalMode"}},"required":["agent","model","approvalMode"]}',
   ChatCopiesPackResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"card":{"$ref":"ChatCard"}},"required":["card"]}',
   ChatCopy:

@@ -5622,10 +5622,8 @@ export interface AwayKeyLendParams {
   /** The provider's API key: printable ASCII with no spaces. */
   key: string
 }
-/** What a chat is set to, sent along when it moves to another gateway. */
+/** What a chat is set to, sent along when it moves to another gateway. Its title stays with the gateway it began on. */
 export interface ChatCard {
-  /** The chat's title, or null when it has none. */
-  title: string | null
   /** The agent it runs on. */
   agent: string
   /** The model it uses. */

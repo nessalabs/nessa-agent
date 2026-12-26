@@ -566,8 +566,6 @@ pub struct AwayKeyLendParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChatCard {
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub title: Option<String>,
     pub agent: String,
     pub model: String,
     pub approval_mode: ApprovalMode,
