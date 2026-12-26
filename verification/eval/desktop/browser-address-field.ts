@@ -63,6 +63,17 @@ export async function openVisitedPage(page: Page): Promise<void> {
   await page.locator(`${BAR}[data-page-ink]`).waitFor()
 }
 
+const RESTS = [
+  "Back",
+  "Forward",
+  "Reload",
+  "Web address",
+  "Bookmark this page",
+  "Downloads",
+  "Private browsing",
+  "More",
+]
+
 const measure = (page: Page) =>
   page.evaluate(
     ([bar, surface, rows]) => {
@@ -86,7 +97,6 @@ const measure = (page: Page) =>
       }
       const ground = document.querySelector(surface)
       const field = rect(`${bar} input`)
-      const button = rect(`${bar} .workspace-browser-actions button:last-child`)
       const top = (box: { left: number; top: number; bottom: number } | null) =>
         box
           ? document
@@ -108,15 +118,19 @@ const measure = (page: Page) =>
       }
       const app = styleOf(".project-browser:not([hidden])")
       const inBox = styleOf(`${bar} .browser-address-box`)
+      const shown = Array.from(document.querySelectorAll(`${bar} button`))
+        .filter((each) => each.checkVisibility({ opacityProperty: true }))
+        .map((each) => each.getAttribute("aria-label") ?? "")
       const neighbours = Array.from(
         document.querySelectorAll(`${bar} > .desktop-icon-button`),
-      ).map((each) => each.getBoundingClientRect())
+      )
+        .filter((each) => each.checkVisibility({ opacityProperty: true }))
+        .map((each) => each.getBoundingClientRect())
       return {
         pageInks: inkNames.filter(
           (name) => app?.getPropertyValue(name) !== inBox?.getPropertyValue(name),
         ),
         glyph: rect(`${bar} .browser-address > .browser-address-row-icon`),
-        between: rect(`${bar} .workspace-browser-actions button:nth-child(2)`),
         neighbours: neighbours.map(({ left, right }) => ({ left, right })),
         bar: rect(bar),
         box: rect(`${bar} .browser-address-box`),
@@ -125,12 +139,11 @@ const measure = (page: Page) =>
         held: document.querySelector(rows)?.hasAttribute("data-browser-held") ?? false,
         ground: ground ? luma(getComputedStyle(ground).backgroundColor) : -1,
         text: luma(ink(`${bar} input`)),
-        icon: luma(ink(`${bar} .workspace-browser-actions button:last-child`)),
         row: luma(ink(`${rows} .browser-address-row-main`)),
         textLeft: field?.left ?? -1,
         titleLeft: rect(`${rows} .browser-address-row-main`)?.left ?? -2,
         fieldOnTop: top(field),
-        buttonOnTop: top(button),
+        shown,
         focused: document.activeElement?.getAttribute("aria-label") ?? "",
       }
     },
@@ -193,29 +206,57 @@ export async function addressFieldIsOneSurface(
       `the suggestions follow the address: ${said}`,
     )
     assert.ok(Math.abs(surface.bottom - rows.bottom) < 1, said)
-    assert.ok(open.neighbours.length >= 3, said)
     for (const { left, right } of open.neighbours)
       assert.ok(
         right <= surface.left || left >= surface.right,
         `the box covers no button beside it: ${said}`,
       )
     assert.deepEqual(open.pageInks, [], `the app's inks on the box: ${said}`)
-    for (const ink of [open.text, open.icon, open.row])
+    for (const ink of [open.text, open.row])
       assert.ok(Math.abs(ink - open.ground) > 0.35, `ink reads on the box: ${said}`)
     assert.ok(Math.abs(open.textLeft - open.titleLeft) < 1, `one text edge: ${said}`)
     assert.equal(open.fieldOnTop, "INPUT", said)
-    assert.equal(open.buttonOnTop, "BUTTON", said)
+    assert.deepEqual(
+      open.shown,
+      ["Back", "Forward"],
+      `only these stay beside the box: ${said}`,
+    )
     assert.ok(open.glyph, said)
     await page.mouse.click(open.glyph.left + 8, (open.glyph.top + open.glyph.bottom) / 2)
     assert.equal((await measure(page)).focused, "Web address", `${said}: the glyph`)
-    assert.ok(open.between, said)
-    await page.mouse.click(
-      open.between.left - 1,
-      (open.between.top + open.between.bottom) / 2,
-    )
-    assert.equal((await measure(page)).focused, "Web address", `${said}: the gap`)
     await page.mouse.click(surface.left + 2, rows.bottom - 2)
     assert.equal((await measure(page)).focused, "Web address", `${said}: keeps the caret`)
+    await page.keyboard.press("Escape")
+    await page.locator(SURFACE).waitFor({ state: "detached" })
+    await waitFor(
+      () => measure(page),
+      ({ shown }) =>
+        shown.map((each) => each.replace(/ \(.*/, "")).join() === RESTS.join(),
+      abort,
+      `${where}: every button to be back once the address is left`,
+    )
+
+    await page.keyboard.press("Enter")
+    await page.locator(SURFACE).waitFor()
+    await page.keyboard.press("Tab")
+    const tabbed = await waitFor(
+      () => measure(page),
+      (each) => each.surface === null,
+      abort,
+      `${where}: Tab to leave the address`,
+    )
+    assert.match(tabbed.focused, /^Bookmark this page/, `${where}: Tab goes on`)
+
+    await page.locator(`${BAR} .workspace-browser-more`).click()
+    await page.getByRole("menu").waitFor()
+    await page.keyboard.press("ControlOrMeta+l")
+    await page.getByRole("menu").waitFor({ state: "detached" })
+    await waitFor(
+      () => measure(page),
+      (each) => each.surface !== null && each.focused === "Web address",
+      abort,
+      `${where}: the address key to close More and edit the address`,
+    )
     await page.keyboard.press("Escape")
     await page.locator(SURFACE).waitFor({ state: "detached" })
   }

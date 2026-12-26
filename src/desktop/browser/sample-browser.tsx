@@ -118,7 +118,7 @@ export function SampleBrowser({
         <IconButton
           icon={<RotateCw />}
           label="Reload"
-          className="workspace-browser-travel"
+          className="workspace-browser-travel workspace-browser-reload"
           disabled={!here}
           onClick={() => undefined}
         />
