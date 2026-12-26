@@ -36,7 +36,10 @@
 
 .workspace-browser-toolbar:has(.browser-address[data-editing])
   :is(.workspace-browser-reload, .workspace-browser-actions, .workspace-browser-more) {
-  display: none;
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
 }
 
 .browser-address-box:has(> button.browser-address:focus-visible) {

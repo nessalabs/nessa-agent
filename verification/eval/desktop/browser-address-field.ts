@@ -119,13 +119,13 @@ const measure = (page: Page) =>
       const app = styleOf(".project-browser:not([hidden])")
       const inBox = styleOf(`${bar} .browser-address-box`)
       const shown = Array.from(document.querySelectorAll(`${bar} button`))
-        .filter((each) => each.getBoundingClientRect().width > 0)
+        .filter((each) => each.checkVisibility({ opacityProperty: true }))
         .map((each) => each.getAttribute("aria-label") ?? "")
       const neighbours = Array.from(
         document.querySelectorAll(`${bar} > .desktop-icon-button`),
       )
+        .filter((each) => each.checkVisibility({ opacityProperty: true }))
         .map((each) => each.getBoundingClientRect())
-        .filter(({ width }) => width > 0)
       return {
         pageInks: inkNames.filter(
           (name) => app?.getPropertyValue(name) !== inBox?.getPropertyValue(name),
@@ -228,10 +228,36 @@ export async function addressFieldIsOneSurface(
     assert.equal((await measure(page)).focused, "Web address", `${said}: keeps the caret`)
     await page.keyboard.press("Escape")
     await page.locator(SURFACE).waitFor({ state: "detached" })
-    assert.deepEqual(
-      (await measure(page)).shown.map((each) => each.replace(/ \(.*/, "")),
-      RESTS,
-      `${where}: every button is back once the address is left`,
+    await waitFor(
+      () => measure(page),
+      ({ shown }) =>
+        shown.map((each) => each.replace(/ \(.*/, "")).join() === RESTS.join(),
+      abort,
+      `${where}: every button to be back once the address is left`,
     )
+
+    await page.keyboard.press("Enter")
+    await page.locator(SURFACE).waitFor()
+    await page.keyboard.press("Tab")
+    const tabbed = await waitFor(
+      () => measure(page),
+      (each) => each.surface === null,
+      abort,
+      `${where}: Tab to leave the address`,
+    )
+    assert.match(tabbed.focused, /^Bookmark this page/, `${where}: Tab goes on`)
+
+    await page.locator(`${BAR} .workspace-browser-more`).click()
+    await page.getByRole("menu").waitFor()
+    await page.keyboard.press("ControlOrMeta+l")
+    await page.getByRole("menu").waitFor({ state: "detached" })
+    await waitFor(
+      () => measure(page),
+      (each) => each.surface !== null && each.focused === "Web address",
+      abort,
+      `${where}: the address key to close More and edit the address`,
+    )
+    await page.keyboard.press("Escape")
+    await page.locator(SURFACE).waitFor({ state: "detached" })
   }
 }

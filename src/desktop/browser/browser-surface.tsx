@@ -46,7 +46,7 @@ import {
 import { DownloadList } from "./browser-downloads"
 import { BookmarkButton, type BookmarkControls } from "./bookmark-button"
 import { isLoopback } from "./browser-forwards"
-import { BrowserMenu } from "./browser-menu"
+import { BrowserMenu, type BrowserMenuControls } from "./browser-menu"
 import { ClearBrowsingDialog } from "./clear-browsing"
 import { openSettings } from "../settings"
 import { AddressBar, type AddressControls } from "./address-bar"
@@ -205,6 +205,7 @@ export function BrowserSurface({
   const slot = useRef<HTMLDivElement>(null)
   const address = useRef<AddressControls>(null)
   const bookmark = useRef<BookmarkControls>(null)
+  const menu = useRef<BrowserMenuControls>(null)
   const owner = useRef<string | null>(null)
   const native = useRef(false)
   const navigation = useRef(0)
@@ -294,7 +295,9 @@ export function BrowserSurface({
     controlRef,
     () => ({
       focusAddress() {
-        address.current?.edit()
+        const edit = () => address.current?.edit()
+        if (menu.current) menu.current.leaveFor(edit)
+        else edit()
       },
       bookmark() {
         bookmark.current?.open()
@@ -934,6 +937,7 @@ export function BrowserSurface({
         </AddressBar>
         {peek ? null : (
           <BrowserMenu
+            controlRef={menu}
             url={here}
             bookmarkUrl={lasting}
             title={label.title}
