@@ -69,6 +69,10 @@ export function TeamsList({
         className="teams-card"
         role={(searching ? found : rows).length === 0 ? undefined : "list"}
         aria-label="Teams"
+        data-unnested={
+          (!searching && rows.every((row) => row.depth === 0 && row.inside === 0)) ||
+          undefined
+        }
       >
         {searching ? (
           found.length > 0 ? (
