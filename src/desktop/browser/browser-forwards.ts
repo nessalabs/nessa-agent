@@ -6,7 +6,12 @@ export interface BrowserForwardSource {
   ): Promise<{ localPort: number; closed: Promise<void>; release(): void }>
 }
 
-const loopback = (url: URL) => ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+export function isLoopback(address: string): boolean {
+  return (
+    URL.canParse(address) &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(new URL(address).hostname)
+  )
+}
 
 export class BrowserForwards {
   private readonly ports = new Map<number, Promise<number>>()
@@ -22,7 +27,7 @@ export class BrowserForwards {
   async resolve(address: string): Promise<string> {
     if (this.closed) throw Error("Browser tab closed")
     const url = new URL(address)
-    if (!loopback(url)) return address
+    if (!isLoopback(address)) return address
     if (url.protocol !== "http:") throw Error("Cloud port previews require HTTP")
     const entered = Number(url.port || 80)
     const port =
@@ -63,9 +68,8 @@ export class BrowserForwards {
   }
 
   cloudAddress(address: string): string | null {
-    if (!URL.canParse(address)) return null
+    if (!isLoopback(address)) return null
     const url = new URL(address)
-    if (!loopback(url)) return null
     const binding = this.remotePorts.get(Number(url.port || 80))
     if (url.hostname !== "127.0.0.1" || !binding) return url.href
     url.hostname = "localhost"

@@ -159,7 +159,9 @@ export function TabPanesMenu({
                 onDone()
               }}
             >
-              <PaneFace item={row.item} size={22} />
+              <span className="project-park-tile">
+                <PaneFace item={row.item} />
+              </span>
               <span className="project-park-row-text">
                 <span className="project-park-row-title">{row.title}</span>
                 {row.detail ? (

@@ -957,3 +957,16 @@ it("[BROWSERMARK-009] keeps a cloud page's own address known in the bar and once
     vi.useRealTimers()
   }
 })
+
+it("[BROWSERMARK-009] offers no bookmark of a cloud page while its port is still being opened", async () => {
+  invoke.mockResolvedValue(null)
+  await act(async () =>
+    show(
+      <BrowserView
+        initialUrl="http://localhost:3000/"
+        forwardSource={{ acquire: () => new Promise(() => {}) }}
+      />,
+    ),
+  )
+  expect(host.querySelector<HTMLButtonElement>(".browser-bookmark")?.disabled).toBe(true)
+})

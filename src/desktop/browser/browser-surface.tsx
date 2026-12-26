@@ -45,7 +45,7 @@ import {
 } from "./browser-everyday"
 import { DownloadList } from "./browser-downloads"
 import { BookmarkButton, type BookmarkControls } from "./bookmark-button"
-import { bookmarkAddress } from "./model/bookmarks"
+import { isLoopback } from "./browser-forwards"
 import { BrowserMenu } from "./browser-menu"
 import { ClearBrowsingDialog } from "./clear-browsing"
 import { openSettings } from "../settings"
@@ -114,7 +114,6 @@ export function BrowserSurface({
   onDetach,
   resolveAddress,
   cloud,
-  cloudOf,
   initialError,
   controlRef,
   className,
@@ -140,7 +139,6 @@ export function BrowserSurface({
   onPicture?: (picture: BrowserPicture) => void
   onPageGone?: () => void
   cloud: boolean
-  cloudOf: (url: string) => string | null
   initialError: string
   controlRef?: Ref<BrowserControls>
   resolveAddress: (url: string, stillMounted: () => boolean) => Promise<string>
@@ -843,7 +841,7 @@ export function BrowserSurface({
   }
   const openPopup = popups.at(-1)
   const here = draft === "" ? "" : label.url
-  const lasting = bookmarkAddress(here, cloudOf(here))
+  const lasting = cloud && isLoopback(here) ? "" : here
   return (
     <section
       className={["workspace-browser", className].filter(Boolean).join(" ")}

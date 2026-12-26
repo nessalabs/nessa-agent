@@ -191,17 +191,10 @@ function OwnedBrowser({
     listener.current = onLocationChange
   }, [onLocationChange])
   const [parked, setParked] = useState(!active)
-  const cloudOf = useCallback(
-    (url: string) => forwards.current?.cloudAddress(url) ?? null,
-    [],
-  )
-  const tell = useCallback(
-    (location: BrowserLocation) => {
-      const cloud = cloudOf(location.url)
-      listener.current?.(cloud === null ? location : { ...location, cloud })
-    },
-    [cloudOf],
-  )
+  const tell = useCallback((location: BrowserLocation) => {
+    const cloud = forwards.current?.cloudAddress(location.url) ?? null
+    listener.current?.(cloud === null ? location : { ...location, cloud })
+  }, [])
   const park = useCallback(() => {
     setParked(true)
     if (address.current)
@@ -242,7 +235,6 @@ function OwnedBrowser({
         <BrowserSurface
           {...region}
           cloud={!!forwardSource}
-          cloudOf={cloudOf}
           initialError={
             disconnect && !address.current
               ? "Cloud connection closed. Enter the cloud localhost address to reconnect."
