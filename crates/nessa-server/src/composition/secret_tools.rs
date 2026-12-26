@@ -328,7 +328,7 @@ impl BuiltInServer for SecretTools {
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "secrets": {"type": "array", "minItems": 1, "maxItems": MOST_AT_ONCE, "items": {"type": "string"}, "description": "The names the command needs, such as OPENAI_API_KEY."},
+                        "secrets": {"type": "array", "minItems": 1, "maxItems": MOST_AT_ONCE, "items": {"type": "string"}, "description": "The names the command needs, such as ELEVENLABS_API_KEY."},
                         "command": {"type": "string", "minLength": 1, "maxLength": BackgroundCommand::MAX_BYTES},
                         "seconds": {"type": "integer", "minimum": 1, "maximum": MOST_SECONDS, "description": "How long it may take; 120 when left out."},
                     },

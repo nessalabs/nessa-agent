@@ -8,5 +8,25 @@
     "path": "src-tauri/src/settings.rs",
     "line": "#[serde(rename = \"claude\")]",
     "reason": "Stored spelling (AGENT-003 e): the same settings key, as serde reads it."
+  },
+  {
+    "path": "src/desktop/secrets/model/find-secrets.ts",
+    "line": "name: \"ANTHROPIC_API_KEY\",",
+    "reason": "A service's key, not an agent (NAMEDSECRET-001): the usual name of the variable for a key of this shape. No agent is chosen by it."
+  },
+  {
+    "path": "src/desktop/secrets/model/find-secrets.ts",
+    "line": "name: \"OPENAI_API_KEY\",",
+    "reason": "A service's key, not an agent (NAMEDSECRET-001): the usual name of the variable for a key of this shape. No agent is chosen by it."
+  },
+  {
+    "path": "src/desktop/secrets/model/find-secrets.ts",
+    "line": "name: \"GEMINI_API_KEY\",",
+    "reason": "A service's key, not an agent (NAMEDSECRET-001): the usual name of the variable for a key of this shape. No agent is chosen by it."
+  },
+  {
+    "path": "src/desktop/secrets/model/find-secrets.ts",
+    "line": "[\"Anthropic\", \"ANTHROPIC\", /\\b(?:anthropic|claude)\\b/i],",
+    "reason": "A service's key, not an agent (NAMEDSECRET-001): the usual name of the variable for a key of this shape. No agent is chosen by it."
   }
 ]
