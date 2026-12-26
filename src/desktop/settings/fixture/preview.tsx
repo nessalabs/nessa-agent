@@ -828,7 +828,7 @@ const aloneUsage: UsageGateway = {
     days.map((day, at) => ({ day, costMicros: ((at * 7) % 5) * 100_000 })),
 }
 
-const alonePreview = view === "people-alone"
+const alonePreview = view === "people-alone" || view === "environments-people-alone"
 const showPeoplePreview = view === "people" || view === "people-idp" || alonePreview
 const teamsPreview = alonePreview
   ? aloneTeams
@@ -1020,9 +1020,12 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                     browserSurface
                                                     tab={
                                                       environments
-                                                        ? view === "environments-accounts"
-                                                          ? "accounts"
-                                                          : "decisions"
+                                                        ? alonePreview
+                                                          ? "people"
+                                                          : view ===
+                                                              "environments-accounts"
+                                                            ? "accounts"
+                                                            : "decisions"
                                                         : decisionsPreview
                                                           ? "decisions"
                                                           : showPeoplePreview

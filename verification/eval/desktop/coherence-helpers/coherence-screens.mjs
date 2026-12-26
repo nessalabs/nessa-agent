@@ -2823,6 +2823,18 @@ export const screens = [
     ],
   },
   {
+    name: "settings-people-alone-environments",
+    page: "/settings-preview.html?view=environments-people-alone",
+    ready: ".settings-environment",
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/people-tab.tsx",
+      "src/desktop/settings/ui/environment-picker.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
     name: "settings-usage-alone",
     page: "/settings-preview.html?view=people-alone",
     ready: "[data-people-alone]",

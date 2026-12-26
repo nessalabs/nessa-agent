@@ -571,6 +571,12 @@
   gap: 8px;
 }
 
+.settings-environment.choice-menu[data-tone="quiet"][data-align="end"]:has(
+    + .settings-header-actions:not(:empty)
+  ) {
+  margin-right: 0;
+}
+
 .settings-header-actions:empty {
   display: none;
 }
