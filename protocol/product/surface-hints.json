@@ -1123,6 +1123,14 @@
     "readOnly": false,
     "destructive": false
   },
+  "stepAgents.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "stepAgents.set": {
+    "readOnly": false,
+    "destructive": false
+  },
   "issues.create": {
     "readOnly": false,
     "destructive": false

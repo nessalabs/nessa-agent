@@ -2175,6 +2175,16 @@
       "changes": true,
       "repeat": "once"
     },
+    "stepAgents.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["project_not_found"]
+    },
+    "stepAgents.set": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["project_not_found"]
+    },
     "sessions.follow": {
       "changes": false,
       "repeat": "safe",

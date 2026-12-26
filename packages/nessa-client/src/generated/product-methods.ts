@@ -633,6 +633,9 @@ import type {
   SharesListSessionsResult,
   SharesRevokeParams,
   SharesSetParams,
+  StepAgents,
+  StepAgentsGetParams,
+  StepAgentsSetParams,
   TerminalResumeState,
   TerminalViewParams,
   TerminalsCloseParams,
@@ -2782,6 +2785,17 @@ export interface ProductMethods {
   }
   "replyStyles.get": { params: ReplyStylesGetParams; result: ReplyStyles }
   "replyStyles.set": { params: ReplyStylesSetParams; result: ReplyStyles }
+  "stepAgents.get": {
+    params: StepAgentsGetParams
+    result: StepAgents
+    errors: "project_not_found"
+  }
+  "stepAgents.set": {
+    params: Omit<StepAgentsSetParams, "requestId">
+    result: StepAgents
+    requestId: true
+    errors: "project_not_found"
+  }
   "sessions.follow": {
     params: SessionsFollowParams
     result: EmptyResult

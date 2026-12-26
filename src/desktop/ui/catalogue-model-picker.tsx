@@ -8,10 +8,12 @@ import { useDescribedAgents } from "../../onboarding/ui/use-described-agents"
 import { useStarredModels } from "../adapters/starred-models-preference"
 import {
   agentForProvider,
+  defaultThinkingLevel,
   groupByProvider,
   listedModel,
   offeredLevelIndex,
   shortModelName,
+  startLevelsFor,
   thinkingLevelsFor,
   type ComposerModel,
 } from "../model/composer-options"
@@ -69,6 +71,7 @@ function ProviderGlyph({ id, label }: { id: string; label: string }) {
 function levelPickerGroups(
   models: readonly ComposerModel[],
   mocked: ReadonlySet<string>,
+  levelsOf = thinkingLevelsFor,
 ): ModelLevelPickerGroup[] {
   return groupByProvider(models).map((provider) => {
     const agent = agentForProvider(provider.id)
@@ -86,7 +89,7 @@ function levelPickerGroups(
         shortLabel: mock
           ? `Mock ${shortModelName(model, models)}`
           : shortModelName(model, models),
-        levels: thinkingLevelsFor(model).map((level) => ({
+        levels: levelsOf(model).map((level) => ({
           value: level.value,
           label: level.label,
           ...(level.value === "none" ? { unlit: true } : {}),
@@ -184,11 +187,14 @@ export function ComposerModelPicker({
   )
 }
 
-function modelOnlyGroups(
+function catalogueGroups(
   models: readonly ComposerModel[],
   mocked: ReadonlySet<string>,
+  levelled: boolean,
 ): ModelLevelPickerGroup[] {
-  return levelPickerGroups(models, mocked).map((group) => ({
+  const groups = levelPickerGroups(models, mocked, startLevelsFor)
+  if (levelled) return groups
+  return groups.map((group) => ({
     ...group,
     models: group.models.map(({ levels: _levels, ...model }) => model),
   }))
@@ -200,33 +206,48 @@ export function CatalogueModelPicker({
   onChange,
   disabled,
   agents,
+  level,
   className,
 }: {
   models: readonly ComposerModel[]
   value: ModelRef | null | undefined
-  onChange?: (model: ModelRef) => void
+  onChange?: (model: ModelRef, level?: string) => void
   disabled?: boolean
   agents?: readonly AgentId[]
+  level?: string | null
   className: string
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
-  const all = modelOnlyGroups(models, useMockedAgents())
+  const levelled = level !== undefined
+  const all = catalogueGroups(models, useMockedAgents(), levelled)
   const groups = agents
     ? all.filter((group) => {
         const agent = agentForProvider(group.id)
         return agent !== undefined && agents.includes(agent)
       })
     : all
+  const levelFor = (providerId: string, modelId: string) => {
+    if (!levelled) return undefined
+    if (level === null && value?.provider === providerId && value.modelId === modelId)
+      return undefined
+    const levels = startLevelsFor(listedModel(models, providerId, modelId))
+    return levels[offeredLevelIndex(levels, level ?? defaultThinkingLevel)]?.value
+  }
   return (
     <ModelLevelPicker
       disabled={disabled || !onChange}
+      swipeLevels={levelled}
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
-      onValueChange={({ providerId, modelId }) => {
-        const next = listedModel(models, providerId, modelId)
+      levelFor={(model, group) => levelFor(group.id, model.id)}
+      onValueChange={(chosen) => {
+        const next = listedModel(models, chosen.providerId, chosen.modelId)
         if (!next) return
-        onChange?.({ provider: next.provider, modelId: next.modelId })
+        onChange?.(
+          { provider: next.provider, modelId: next.modelId },
+          chosen.level ?? levelFor(next.provider, next.modelId),
+        )
       }}
       starred={starred.map(({ provider, modelId }) => ({
         providerId: provider,

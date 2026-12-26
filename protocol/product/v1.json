@@ -13577,6 +13577,18 @@
           "maxItems": 16,
           "description": "Reasoning effort levels the model catalogue verified, lowest first; empty when it has none. A session may offer fewer, as its agent advertises."
         },
+        "startLevels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "x-utf8MaxBytes": 32,
+            "description": "A reasoning effort level a conversation can start at."
+          },
+          "maxItems": 16,
+          "description": "The effort levels a new conversation can start at, lowest first: those of effortLevels that an agent offers when it opens."
+        },
         "fastMode": {
           "type": "boolean",
           "description": "Whether the model offers a fast mode."
@@ -13590,6 +13602,7 @@
         "imageInput",
         "approvalModes",
         "effortLevels",
+        "startLevels",
         "fastMode"
       ]
     },
@@ -22279,6 +22292,140 @@
         }
       },
       "description": "The style each role's new sessions start with."
+    },
+    "WorkStep": {
+      "type": "string",
+      "enum": ["planning", "plan_review", "work", "work_review", "docs"],
+      "description": "One step of a piece of work. planning: works out the steps first. plan_review: looks for gaps in the plan. work: does the task. work_review: checks the result before it's done. docs: writes down what was done."
+    },
+    "StepPick": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "model"],
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent that does it."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The model it runs on."
+        },
+        "effort": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The thinking level it works at, one the model lists; omitted leaves the agent's own.",
+          "x-refuses-null": true
+        }
+      },
+      "description": "An agent, one of its models and a thinking level."
+    },
+    "StepAgentsGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The made project."
+        }
+      },
+      "description": "Read who does each step of a made project's work. A project the caller may not change, and the default project, are refused project_not_found."
+    },
+    "StepAgentsSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "projectId", "steps"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The made project."
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkStep"
+          },
+          "minItems": 1,
+          "maxItems": 5,
+          "description": "The steps that change, all of them or none."
+        },
+        "pick": {
+          "$ref": "#/$defs/StepPick",
+          "x-refuses-null": true,
+          "description": "Who does them; omitted takes their picks back, so each is suggested again."
+        }
+      },
+      "description": "Choose who does steps of a made project's work, or go back to what is suggested. An agent, model or level that can't start here is refused invalid_request and nothing changes. The project's main agent is told with its next turn. Recorded in the settings audit."
+    },
+    "StepAgent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step"],
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/WorkStep",
+          "description": "Which step."
+        },
+        "suggested": {
+          "$ref": "#/$defs/StepPick",
+          "description": "Who Nessa suggests, from the agents that can start here; omitted when none can."
+        },
+        "picked": {
+          "$ref": "#/$defs/StepPick",
+          "description": "Who a person picked; omitted when nobody did."
+        },
+        "used": {
+          "$ref": "#/$defs/StepPick",
+          "description": "Who does it: the pick while it can start, else the suggestion. The project's main agent is told this."
+        }
+      },
+      "description": "One step and who does it."
+    },
+    "StepAgents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "steps"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The made project."
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepAgent"
+          },
+          "minItems": 5,
+          "maxItems": 5,
+          "description": "Every step, in the order the work goes."
+        }
+      },
+      "description": "Who does each step of a project's work."
     },
     "TerminalId": {
       "type": "string",

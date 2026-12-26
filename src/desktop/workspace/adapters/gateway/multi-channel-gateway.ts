@@ -130,20 +130,6 @@ export function multiChannelGateway(backing: MultiGatewayChannelBacking): Channe
       await gateway.channels.transferOwner(rawId, to, requestId)
     },
 
-    async setCoordinator(
-      channelId: string,
-      on: boolean,
-      requestId: string,
-    ): Promise<Channel> {
-      const { gatewayId, rawId } = parseQualifiedId(channelId)
-      const gateway = resolveGateway(gatewayId)
-      if (!gateway.channels.setCoordinator) {
-        throw new ChannelCreationError("unavailable")
-      }
-      const updated = await gateway.channels.setCoordinator(rawId, on, requestId)
-      return qualifyChannel(gateway.gatewayId, updated)
-    },
-
     async setDefaults(
       channelId: string,
       model: ModelRef,
@@ -154,6 +140,20 @@ export function multiChannelGateway(backing: MultiGatewayChannelBacking): Channe
       if (!gateway.channels.setDefaults) throw new ChannelCreationError("unavailable")
       const updated = await gateway.channels.setDefaults(rawId, model, requestId)
       return qualifyChannel(gateway.gatewayId, updated)
+    },
+
+    async stepAgents(channelId) {
+      const { gatewayId, rawId } = parseQualifiedId(channelId)
+      const { channels } = resolveGateway(gatewayId)
+      if (!channels.stepAgents) throw new ChannelCreationError("unavailable")
+      return channels.stepAgents(rawId)
+    },
+
+    async setStepAgents(channelId, change, requestId) {
+      const { gatewayId, rawId } = parseQualifiedId(channelId)
+      const { channels } = resolveGateway(gatewayId)
+      if (!channels.setStepAgents) throw new ChannelCreationError("unavailable")
+      return channels.setStepAgents(rawId, change, requestId)
     },
   }
 }

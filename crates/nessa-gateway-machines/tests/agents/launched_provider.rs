@@ -158,6 +158,7 @@ fn request(
         audit,
         prompt: Some(prompt),
         approval_mode: ApprovalMode::Ask,
+        effort: None,
         native_hooks: NativeHooksSwitch::off(),
         state_directory: root.join("claude"),
         sign_in_folder: None,

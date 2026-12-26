@@ -115,6 +115,12 @@ impl Settings {
         }
     }
 
+    /// Whether the agent program is given the host's instructions. One that runs
+    /// under its own reads only what a message says.
+    pub fn instructed(&self) -> bool {
+        self.handle.engine().instructed()
+    }
+
     /// How hard the model thinks. `None` when that is up to the agent program.
     pub fn effort(&self) -> Option<EffortLevel> {
         self.handle.engine().effort_level()

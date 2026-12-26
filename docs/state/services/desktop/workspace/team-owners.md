@@ -53,8 +53,8 @@ Teams show only in Advanced mode. Three places use them:
 - **New project** asks "Who should own it?" after the name, when the person
   reaches at least one team. The answers are `owners.list`: you, then each
   team you reach, deepest first.
-- **Project settings › Access** shows the owner, **Change…** to move the
-  project to another owner (`owners.set`), and who can use it
+- **Project settings › Access** shows the owner; pressing the name moves
+  the project to another owner (`owners.set`), and who can use it
   (`owners.listPeople`).
 
 ## One owner for each fact

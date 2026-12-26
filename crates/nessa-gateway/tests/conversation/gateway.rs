@@ -166,7 +166,7 @@ mod gateway {
                         "displayName": "Test model",
                         "maxContextWindowTokens": 100000,
                         "reasoning": false,
-                        "imageInput": false, "effortLevels": [], "fastMode": false,
+                        "imageInput": false, "effortLevels": [], "startLevels": [], "fastMode": false,
                         "approvalModes": [{
                             "id": "ask",
                             "name": "Provider asks",

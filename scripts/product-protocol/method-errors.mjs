@@ -130,6 +130,7 @@ export const methodErrorEnums = {
   CloudUsageErrorCode: ["cloud.getUsage"],
   ConnectorErrorCode: ["connectors.", "githubApp."],
   SessionErrorCode: [
+    "stepAgents.",
     "artifacts.read",
     "artifacts.create",
     "mcpApps.",

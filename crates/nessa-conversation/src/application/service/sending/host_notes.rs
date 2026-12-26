@@ -202,7 +202,7 @@ fn host_note_error(error: NoteRecordError) -> HostNoteError {
     }
 }
 
-fn note_error(error: NoteRecordError) -> ConversationError {
+pub(in crate::application::service) fn note_error(error: NoteRecordError) -> ConversationError {
     match error {
         NoteRecordError::Conflict => ConversationError::IdempotencyConflict,
         NoteRecordError::Full | NoteRecordError::Busy | NoteRecordError::RateLimited => {

@@ -19,6 +19,7 @@ describe("the agent catalog", () => {
               reasoning: true,
               imageInput: true,
               effortLevels: [],
+              startLevels: [],
               fastMode: false,
               approvalModes: [{ id: "ask", name: "Ask", description: "Ask first." }],
             },

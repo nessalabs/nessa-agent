@@ -8,6 +8,7 @@ mod projects;
 mod reply_styles;
 mod running;
 mod sending;
+mod step_agents;
 mod upkeep;
 mod uploads;
 
@@ -21,5 +22,6 @@ pub use projects::{a_project, projects_contract, ProjectsHarness};
 pub use reply_styles::{reply_styles_contract, ReplyStylesHarness};
 pub use running::{running_contract, Chosen, RunningHarness, FIRST_MODEL, OTHER_MODEL};
 pub use sending::{sending_contract, SendingHarness};
+pub use step_agents::{step_agents_contract, StepAgentsHarness};
 pub use upkeep::{upkeep_contract, Listed, UpkeepHarness};
 pub use uploads::{uploads_contract, UploadsHarness};

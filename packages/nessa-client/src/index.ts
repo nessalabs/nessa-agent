@@ -695,6 +695,10 @@ export type {
   ReplyStyleRole,
   ReplyStyleRoles,
   ReplyStyles,
+  StepAgent,
+  StepAgents,
+  StepPick,
+  WorkStep,
 } from "./generated/product.js"
 export {
   Agent37ErrorCode,

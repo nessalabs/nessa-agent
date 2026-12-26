@@ -5,6 +5,7 @@ use crate::application::{
 use crate::domain::{
     Channel, ChannelId, ReplyStyle, ReplyStyleSettings, RoleStyles, SettingsScope, StyleRole,
 };
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 
@@ -46,6 +47,8 @@ pub struct PinnedStart {
     pub role: StyleRole,
     pub style: ReplyStyle,
     pub job: Option<String>,
+    pub steps: Option<String>,
+    pub effort: Option<EffortLevel>,
 }
 
 /// The store reply styles are kept in, bound once at startup.
@@ -193,6 +196,7 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
         channel: Option<&Channel>,
+        effort: Option<EffortLevel>,
     ) -> Result<(), ConversationError> {
         let Some(store) = self.reply_style_store() else {
             return Ok(());
@@ -210,23 +214,34 @@ impl ConversationService {
             .await?
             .effective(role);
         let job = role.job().map(str::to_owned);
-        store.pin(id, PinnedStart { role, style, job }).await
+        let steps = match channel {
+            Some(channel) if role == StyleRole::Coordinator => self.told_steps(channel).await,
+            _ => None,
+        };
+        let start = PinnedStart {
+            role,
+            style,
+            job,
+            steps,
+            effort,
+        };
+        store.pin(id, start).await
     }
 
-    /// What `id`'s agent is told of its job and how to write, from the role
-    /// and style it was started with. With no store bound, or for a
-    /// conversation from before styles were kept, nothing: nothing was
-    /// pinned, and telling it now would change its saved prompt.
-    pub(in crate::application::service) async fn role_and_style(
+    pub(in crate::application::service) async fn pinned_steps(
         &self,
         id: &ConversationId,
-    ) -> Result<(Option<String>, Option<String>), ConversationError> {
-        let Some(store) = self.reply_style_store() else {
-            return Ok((None, None));
-        };
-        Ok(match store.pinned(id).await? {
-            Some(start) => (start.job, start.style.instructions(start.role)),
-            None => (None, None),
-        })
+    ) -> Result<Option<String>, ConversationError> {
+        Ok(self.pinned_start(id).await?.and_then(|start| start.steps))
+    }
+
+    pub(in crate::application::service) async fn pinned_start(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<PinnedStart>, ConversationError> {
+        match self.reply_style_store() {
+            Some(store) => store.pinned(id).await,
+            None => Ok(None),
+        }
     }
 }

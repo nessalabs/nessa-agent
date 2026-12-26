@@ -1705,6 +1705,20 @@
       "destructive": false
     },
     {
+      "name": "stepAgents.get",
+      "params": "StepAgentsGetParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "stepAgents.set",
+      "params": "StepAgentsSetParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "sessions.getEarlier",
       "params": "SessionsGetEarlierParams",
       "grant": "sessions.read",

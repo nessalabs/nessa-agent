@@ -55,7 +55,7 @@ use nessa_agent_ports::agent_execution::providers::{HarnessHostIdentity, NativeE
 use nessa_agent_ports::agent_execution::sessions::SessionStorage;
 use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
-use nessa_agent_ports::dto::{ImageInputLimitsDto, ModalitiesDto, ModelMetadataDto};
+use nessa_agent_ports::dto::{ImageInputLimitsDto, ModalitiesDto, ModelMetadataDto, ReasoningDto};
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
@@ -1920,6 +1920,7 @@ pub struct ProviderFactory {
     pub permission_answers: Mutex<Vec<PermissionAnswer>>,
     /// Whether the agent's own hooks may answer a review first.
     pub native_hooks: AtomicBool,
+    pub uninstructed: AtomicBool,
     /// Offer "Reject once" beside "Allow once", so a refusal can be answered.
     pub offer_deny: AtomicBool,
     /// List a harness "Always allow" (kept past the request) before "Allow
@@ -2771,6 +2772,9 @@ impl AgentProvider for Provider {
     fn approval_mode(&self) -> Option<ApprovalMode> {
         Some(self.approval_mode)
     }
+    fn instructed(&self) -> bool {
+        !self.factory.uninstructed.load(Ordering::SeqCst)
+    }
     fn identity(&self) -> ProviderIdentity {
         ProviderIdentity::new(&self.name, &self.model, &self.context).unwrap()
     }
@@ -3449,6 +3453,7 @@ impl ProviderSessionBackend for Backend {
 pub fn capabilities(image_input: bool) -> EffectiveCapabilities {
     capabilities_for_model(image_input, "test")
 }
+pub const LEVELLED_MODEL: &str = "levelled-model";
 fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabilities {
     let text = ModalitiesDto {
         text: true,
@@ -3474,7 +3479,9 @@ fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabil
             }),
             output: text,
             tool_use: true,
-            reasoning: None,
+            reasoning: (model_id == LEVELLED_MODEL).then(|| ReasoningDto {
+                effort_levels: ["none", "low", "medium", "high"].map(String::from).into(),
+            }),
             fast_mode: false,
             max_context_window_tokens: 100_000,
             max_output_tokens: 4096,
@@ -3490,7 +3497,7 @@ fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabil
     EffectiveCapabilities::new(
         &model,
         BindingRestrictions::new(
-            ModelFeatures::new(input, output, true, false, false),
+            ModelFeatures::new(input, output, true, model_id == LEVELLED_MODEL, false),
             model.limits(),
         ),
         model.limits(),

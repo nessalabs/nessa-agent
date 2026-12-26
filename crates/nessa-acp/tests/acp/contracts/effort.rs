@@ -2,10 +2,13 @@
 //! read back from the agent's answer, and offered only where both the
 //! catalogue and the connected agent list it.
 use super::support::*;
+use crate::vendors::{bind, BindingRequest};
 use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, EffortLevels};
 use nessa_agent_engine::agent_execution::providers::ProviderSessionState;
 use nessa_agent_engine::agent_execution::sessions::SessionManager;
+use nessa_agent_ports::agent_execution::providers::NativeHooksSwitch;
 use nessa_session_store::InMemoryStorage;
+use nessa_types::agents::AgentId;
 
 const CLAUDE_LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 const GPT_LEVELS: &[&str] = &["none", "low", "medium", "high", "xhigh", "max"];
@@ -103,6 +106,44 @@ async fn claude_sends_the_selected_level_before_the_mode_and_offers_the_narrowed
         Ok(ExecutionOutcome::Completed)
     );
     agent.close(close_action()).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_whodoes_008_starts_at_the_level() {
+    let _slot = process_test_slot().await;
+    for (asked, sent) in [("high", true), ("none", false)] {
+        let (root, config, model) = test_acp_configuration("echo", 16);
+        let state_directory = root.path().join("state");
+        std::fs::create_dir(&state_directory).unwrap();
+        let bound = bind(
+            AgentId::CLAUDE,
+            BindingRequest {
+                config,
+                model: with_levels(&model, CLAUDE_LEVELS),
+                limits: TokenLimits::new(900, 100).unwrap(),
+                audit: Arc::new(RecordingAudit::default()),
+                prompt: None,
+                approval_mode: ApprovalMode::Ask,
+                effort: Some(level(asked)),
+                native_hooks: NativeHooksSwitch::off(),
+                state_directory,
+                sign_in_folder: None,
+                admission: None,
+                standard: None,
+            },
+        )
+        .unwrap();
+        let agent = agent(bound.provider).await;
+        let mode = serde_json::json!(["mode", "default", false]);
+        let steps = lines(&root, "effort-steps");
+        if sent {
+            assert_eq!(steps, [serde_json::json!(["effort", asked, false]), mode]);
+        } else {
+            assert_eq!(steps, [mode]);
+        }
+        assert_eq!(agent.effort_level(), sent.then(|| level(asked)));
+        agent.close(close_action()).await.unwrap();
+    }
 }
 
 #[tokio::test]

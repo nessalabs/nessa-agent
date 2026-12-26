@@ -431,6 +431,7 @@ impl Threads<'_> {
                 environment: None,
                 channel,
                 fork: false,
+                effort: None,
             },
         })
     }

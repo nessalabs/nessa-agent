@@ -29,6 +29,7 @@ pub struct AgentModelOption {
     pub image_input: bool,
     pub approval_modes: Vec<ApprovalModeChoice>,
     pub effort_levels: Vec<String>,
+    pub start_levels: Vec<String>,
     pub fast_mode: bool,
 }
 #[derive(Deserialize, Serialize)]
