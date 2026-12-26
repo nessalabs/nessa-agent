@@ -22,7 +22,7 @@ use crate::domain::{Delivery, Phase};
 use async_trait::async_trait;
 use fs2::FileExt;
 use nessa_auth::application::ports::Clock;
-use nessa_local_database::{
+use nessa_data::local::{
     rusqlite::{params, Connection, OptionalExtension},
     Schema,
 };
@@ -166,13 +166,12 @@ impl SqlOutbox {
             .map_err(unavailable)?;
         lock.try_lock_exclusive().map_err(unavailable)?;
         let schema = Schema::new(SCHEMA).map_err(unavailable)?;
-        let connection =
-            nessa_local_database::open(path, &schema).map_err(|error| match error {
-                nessa_local_database::OpenError::Unreadable(_)
-                | nessa_local_database::OpenError::Damaged(_)
-                | nessa_local_database::OpenError::Version { .. } => OutboxError::Invalid,
-                _ => OutboxError::Unavailable,
-            })?;
+        let connection = nessa_data::local::open(path, &schema).map_err(|error| match error {
+            nessa_data::local::OpenError::Unreadable(_)
+            | nessa_data::local::OpenError::Damaged(_)
+            | nessa_data::local::OpenError::Version { .. } => OutboxError::Invalid,
+            _ => OutboxError::Unavailable,
+        })?;
         super::schema::validate(&connection)?;
         super::intents::validate(&connection)?;
         source_reset::validate_all(&connection)?;

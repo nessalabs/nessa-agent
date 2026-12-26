@@ -524,7 +524,7 @@ async fn spec_follow_044_a_board_that_can_not_be_looked_up_is_no_denial() {
                 "channels",
             )
         };
-        nessa_local_database::rusqlite::Connection::open(database)
+        nessa_data::local::rusqlite::Connection::open(database)
             .unwrap()
             .execute_batch(&format!("ALTER TABLE {table} RENAME TO away"))
             .unwrap();

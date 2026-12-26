@@ -1,8 +1,8 @@
 use super::*;
 use crate::application::agent_profiles::{profile_id_from_entropy, ProfileRefusal};
 use nessa_auth::domain::PrincipalId;
+use nessa_data::Epoch;
 use nessa_mcp_authorization::application::team_connectors::ConnectorRefusal;
-use nessa_sql::Epoch;
 use std::path::Path;
 
 fn organization() -> OrganizationId {
@@ -306,8 +306,8 @@ async fn the_team_profile_store_holds_its_rules_on_postgres() {
     let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
         return;
     };
-    let target = nessa_sql::PostgresTarget {
-        database: nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default())
+    let target = nessa_data::PostgresTarget {
+        database: nessa_data::BlockingDatabase::open(&url, nessa_data::PoolOptions::default())
             .unwrap(),
         schema: format!("team_profiles_{}", std::process::id()),
     };
@@ -440,8 +440,8 @@ async fn spec_tprof_005_concurrent_saves_postgres() {
     let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
         return;
     };
-    let target = nessa_sql::PostgresTarget {
-        database: nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default())
+    let target = nessa_data::PostgresTarget {
+        database: nessa_data::BlockingDatabase::open(&url, nessa_data::PoolOptions::default())
             .unwrap(),
         schema: format!("team_profiles_race_{}", std::process::id()),
     };
@@ -580,8 +580,8 @@ async fn spec_macc_002_account_store_postgres() {
     let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
         return;
     };
-    let target = nessa_sql::PostgresTarget {
-        database: nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default())
+    let target = nessa_data::PostgresTarget {
+        database: nessa_data::BlockingDatabase::open(&url, nessa_data::PoolOptions::default())
             .unwrap(),
         schema: format!("team_profiles_accounts_{}", std::process::id()),
     };

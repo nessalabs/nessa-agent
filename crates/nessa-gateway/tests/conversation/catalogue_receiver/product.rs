@@ -26,7 +26,7 @@ use nessa_contract_sessions::shapes::{
     SessionsListCatalogResult,
 };
 use nessa_conversation_stores::infrastructure::{LocalConversationStore, NessaCatalogueReadSource};
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use nessa_product_codecs::catalogue_read;
 use nessa_protocol::product::passive_read;
 use nessa_session_store::InMemoryStorage;

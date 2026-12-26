@@ -9,7 +9,7 @@ use nessa_copies::stand_ins::{
     Faults, FaultyStore, ManualClock, MemorySource, SeededEntropy, StandInCloud, StandInKeys,
     StandInSignIns,
 };
-use nessa_sql::{Epoch, SqlStore};
+use nessa_data::{Epoch, SqlStore};
 use nessa_sync::publishing::application::Changed;
 use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;

@@ -1,4 +1,4 @@
-use nessa_local_database::rusqlite::{self, Row};
+use nessa_data::local::rusqlite::{self, Row};
 use serde_json::Value;
 
 use super::database::unavailable;

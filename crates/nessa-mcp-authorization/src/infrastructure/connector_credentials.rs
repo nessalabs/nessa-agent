@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth_core::OrganizationId;
-use nessa_sql::{params, SqlError, SqlSchema, SqlStore};
+use nessa_data::{params, SqlError, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, Semaphore};
 
@@ -73,6 +73,7 @@ CREATE TABLE requests(
     key text PRIMARY KEY,
     applied bigint NOT NULL,
     at_ms bigint NOT NULL);",
+    steps: &[],
 };
 
 pub trait RowSeal: Send + Sync {
@@ -492,7 +493,7 @@ impl SqlConnectorCredentials {
     }
 }
 
-fn memo(tx: &mut dyn nessa_sql::Tx, request: &RequestMemo, now_ms: u64) -> Result<(), Written> {
+fn memo(tx: &mut dyn nessa_data::Tx, request: &RequestMemo, now_ms: u64) -> Result<(), Written> {
     tx.execute(
         "DELETE FROM requests WHERE at_ms < ?",
         params![now_ms.saturating_sub(REQUEST_KEPT_MS)],
@@ -516,7 +517,7 @@ fn memo(tx: &mut dyn nessa_sql::Tx, request: &RequestMemo, now_ms: u64) -> Resul
 }
 
 fn insert_revocation(
-    tx: &mut dyn nessa_sql::Tx,
+    tx: &mut dyn nessa_data::Tx,
     id: &str,
     organization: &str,
     connector: &str,

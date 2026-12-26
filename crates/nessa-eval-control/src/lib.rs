@@ -19,7 +19,7 @@ use std::ffi::OsString;
 /// A guard an eval world can turn off, to show a check catches it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Flag {
-    /// A `nessa_sql` write at a deposed epoch goes through.
+    /// A `nessa_data` write at a deposed epoch goes through.
     StoreFenceOff,
     /// The access registry that product admission reads answers that it
     /// cannot answer now: a session store outage.

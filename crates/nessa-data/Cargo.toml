@@ -1,0 +1,51 @@
+[package]
+name = "nessa-data"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "Where every feature keeps its tables: one private SQLite file (`local`), and one fenced store written once for SQLite or Postgres (ADR 1705, contracts 2-4), at one stated version that older data is brought to."
+
+[package.metadata.nessa]
+adapter = true
+
+[features]
+encryption = ["rusqlite/bundled-sqlcipher-vendored-openssl", "dep:zeroize"]
+postgres = ["dep:bytes", "dep:nessa-postgres", "dep:tokio", "dep:tokio-postgres"]
+eval = ["nessa-eval-control/active"]
+
+[dependencies]
+async-trait = "0.1"
+bytes = { version = "1", optional = true }
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-eval-control = { path = "../nessa-eval-control" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-postgres = { path = "../nessa-postgres", optional = true }
+# `backup` and `serialize` copy an export read snapshot into memory after
+# admission has been released. The copy is not a file in the temp directory.
+rusqlite = { version = "0.40", default-features = false, features = [
+    "bundled",
+    "backup",
+    "cache",
+    "serialize",
+    # Hash a deferred session payload in chunks. The value is not one buffer.
+    "blob",
+] }
+tokio = { version = "1", features = ["sync", "rt", "rt-multi-thread"], optional = true }
+tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"], optional = true }
+zeroize = { version = "=1.9.0", optional = true }
+
+[dev-dependencies]
+nessa-data = { path = ".", features = ["encryption", "postgres"] }
+nessa-deployment = { path = "../nessa-deployment", features = ["contract-tests"] }
+nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-timer = { path = "../nessa-timer" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[[test]]
+name = "eval"
+path = "tests/eval.rs"
+required-features = ["eval"]
+
+[lints]
+workspace = true

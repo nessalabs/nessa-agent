@@ -43,7 +43,7 @@ in `crates/nessa-server/src/composition/stores/secrets.rs`. The write order is t
 
 - [x] `model` DeploymentSecrets: compare-and-set on the revision, the fence, fresh revisions, the signer adopted from the row; four negative controls and three witnesses.
 - [x] `ports` `KeyWrap` per scope class with `WrapContext`, `SecretStore`/`SecretReader` over `SealedRows`/`SealedReads`, `DeploymentSigner`/`SignerPublic` with `SigningDomain`.
-- [x] `adapters` SQL rows on SQLite and Postgres, memory rows, the key file wrap and a memory wrap; `SqlReader` in `nessa-sql`.
+- [x] `adapters` SQL rows on SQLite and Postgres, memory rows, the key file wrap and a memory wrap; `SqlReader` in `nessa-data`.
 - [x] `contract` Suites any adapter runs under the `contract-tests` feature: `key_wrap_contract`, `secret_store_contract`, `signer_race_contract`, `writer_race_contract`.
 - [x] `kms` `nessa-kms-aws` `KeyWrap` over KMS Encrypt/Decrypt with the wrap context as the encryption context; `nessa-aws` owns Signature Version 4 and AWS keys; a fake KMS that checks signatures, key ids and contexts.
 - [x] `compose` The leader opens the store; sandbox secrets, runner tokens and model keys move onto it; eval story `verification/eval/enterprise/stories/pair-secrets-failover.ts`.
@@ -130,7 +130,7 @@ key is missing. A model key saved in the old key file is not carried over.
 ## Verification
 
 - `spec_dsec_001_store_memory`, `spec_dsec_001_store_sqlite`, `spec_dsec_001_store_postgres`, `spec_dsec_001_racing_writers_memory`, `spec_dsec_001_racing_writers_sqlite`, `spec_dsec_002_key_wraps_memory`, `spec_dsec_002_key_wraps_file`, `spec_dsec_002_a_moved_row_does_not_open`, `spec_dsec_002_another_key_does_not_read_the_rows`, `spec_dsec_003_racing_signers_memory`, `spec_dsec_003_racing_signers_sqlite`, `spec_dsec_003_a_deposed_leader_makes_no_signing_key`, `spec_dsec_008_rotating_signer_memory`, `spec_dsec_008_rotating_signer_sqlite`, `spec_dsec_005_a_key_file_is_made_once`, `spec_dsec_005_racing_opens_share_one_key` in `crates/nessa-secrets/tests/contract.rs`. The Postgres store also runs the signer and writer races and the rotating signer contract when `NESSA_POSTGRES_URL` is set (the `store-contract` workflow).
-- `spec_dsec_004_a_reader_neither_writes_nor_opens_the_store` in `crates/nessa-sql/tests/contract.rs`.
+- `spec_dsec_004_a_reader_neither_writes_nor_opens_the_store` in `crates/nessa-data/tests/contract.rs`.
 - `spec_dsec_006_key_wraps_kms`, `spec_dsec_006_a_wrap_opens_only_under_the_key_that_made_it`, `spec_dsec_006_an_outage_and_a_refusal_are_told_apart`, `spec_dsec_006_a_verifier_grant_cannot_open_the_signing_key` in `crates/nessa-kms-aws/tests/kms.rs`; `spec_dsec_006_every_key_service_answer_reads_as_one_kind` in `crates/nessa-kms-aws/src/client.rs`; `spec_dsec_007_the_key_service_is_tried_before_standing_by` in `crates/nessa-kms-aws/tests/kms.rs`.
 - `spec_dsec_007_sandbox_secrets_and_runner_tokens_outlive_their_leader`, `spec_dsec_007_a_model_key_change_answers_the_key_it_replaced`, `spec_dsec_007_every_organization_and_team_has_a_key_row_of_its_own`, `spec_dsec_007_a_row_that_does_not_open_is_replaced_and_removed`, `spec_dsec_007_the_sandbox_root_is_made_once`, `spec_dsec_007_the_connector_row_key_is_made_once` in `crates/nessa-server/src/composition/stores/secrets.rs`.
 - Eval story `verification/eval/enterprise/stories/pair-secrets-failover.ts` (replacing `secretsFailover.mjs`).

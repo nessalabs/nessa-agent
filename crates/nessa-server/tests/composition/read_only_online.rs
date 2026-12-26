@@ -21,7 +21,7 @@ use nessa_contract_sessions::{
         SessionsGetRecordsHeadResult, SessionsListRecordsParams,
     },
 };
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use serde_json::{json, Value};
 use std::{

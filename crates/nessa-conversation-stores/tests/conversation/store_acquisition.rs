@@ -2,7 +2,7 @@
 use super::{conversation, summary, text};
 use crate::domain::Conversation;
 use nessa_auth::domain::MAX_IDENTIFIER_BYTES;
-use nessa_local_database::rusqlite::{params, types::Value, Connection};
+use nessa_data::local::rusqlite::{params, types::Value, Connection};
 use nessa_session_view::domain::{ConversationModelId, ConversationPreview, ConversationTitle};
 use nessa_sync::replication::domain::MAX_ID_BYTES;
 use nessa_types::agents::AgentId;

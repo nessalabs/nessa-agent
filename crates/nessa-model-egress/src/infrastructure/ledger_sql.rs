@@ -3,8 +3,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind};
 use nessa_agent_launch::spec::EgressProvider;
+use nessa_data::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
 use nessa_deployment_core::{Epoch, StoreIncarnation};
-use nessa_sql::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
 
 use crate::application::proxy::now_ms;
 use crate::application::{
@@ -36,6 +36,7 @@ pub const SCHEMA: SqlSchema = SqlSchema {
         include_str!("ledger.sql"),
         include_str!("provider_days.sql")
     ),
+    steps: &[],
 };
 
 const PROVIDER_DAYS: &str = include_str!("provider_days.sql");

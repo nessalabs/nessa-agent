@@ -823,7 +823,7 @@ impl Device {
     }
     /// Cached rows of any kind for `receiver`.
     fn cached_rows(&self, receiver: &str) -> i64 {
-        let database = nessa_local_database::rusqlite::Connection::open(&self.cache).unwrap();
+        let database = nessa_data::local::rusqlite::Connection::open(&self.cache).unwrap();
         [
             "transcript_records",
             "transcript_progress",

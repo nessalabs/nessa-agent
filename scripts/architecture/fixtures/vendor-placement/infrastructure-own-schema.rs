@@ -1,4 +1,4 @@
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 
 const SCHEMA: &str = include_str!("schema.sql");
 

@@ -1,7 +1,7 @@
 //! The one current private outbox schema.
 use super::{codec::check_row_bytes, cursor::row_error, unavailable};
 use crate::application::OutboxError;
-use nessa_local_database::rusqlite::{Connection, Result as SqlResult, Row};
+use nessa_data::local::rusqlite::{Connection, Result as SqlResult, Row};
 
 pub(super) const SCHEMA: &str = include_str!("schema.sql");
 

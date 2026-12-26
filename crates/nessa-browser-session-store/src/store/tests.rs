@@ -905,7 +905,7 @@ async fn expiry_and_failed_audit_writes_never_report_success_or_resurrect_sessio
             .insert(id.clone(), session(None).await, None, 100)
             .await
             .unwrap();
-        drop(SqlStore::sqlite(&path, SCHEMA, nessa_sql::Epoch::new(2).unwrap()).unwrap());
+        drop(SqlStore::sqlite(&path, SCHEMA, nessa_data::Epoch::new(2).unwrap()).unwrap());
         let result = match operation {
             "insert" => store
                 .insert("c".repeat(64), session(None).await, Some(id.clone()), 100)
@@ -1407,12 +1407,12 @@ async fn a_successor_on_the_shared_store_replays_and_its_zombie_is_refused() {
     let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
         return;
     };
-    let target = nessa_sql::PostgresTarget {
-        database: nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default())
+    let target = nessa_data::PostgresTarget {
+        database: nessa_data::BlockingDatabase::open(&url, nessa_data::PoolOptions::default())
             .unwrap(),
         schema: format!("browser_sessions_{}", std::process::id()),
     };
-    let at = |epoch| SqlStore::postgres(&target, SCHEMA, nessa_sql::Epoch::new(epoch).unwrap());
+    let at = |epoch| SqlStore::postgres(&target, SCHEMA, nessa_data::Epoch::new(epoch).unwrap());
     let zombie = PersistentSessions::open(at(1).unwrap(), REPLAY_NOW).unwrap();
     let kept = "a".repeat(64);
     zombie

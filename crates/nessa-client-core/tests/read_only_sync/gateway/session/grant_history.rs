@@ -91,7 +91,7 @@ async fn a_newer_grant_frame_removes_a_partial_history_before_copying_the_next()
 }
 
 async fn warm_grant_fixture(revoke: bool) {
-    use nessa_local_database::rusqlite::{Connection, OpenFlags};
+    use nessa_data::local::rusqlite::{Connection, OpenFlags};
 
     let root = tempfile::tempdir().unwrap();
     let (source, mut history) = source_records(root.path()).await;

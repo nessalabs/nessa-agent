@@ -1,4 +1,4 @@
-use nessa_sql::{
+use nessa_data::{
     params, BlockingDatabase, Dialect, Epoch, PoolOptions, PostgresTarget, SqlError, SqlReader,
     SqlSchema, SqlStore,
 };
@@ -8,6 +8,7 @@ const NEWER: SqlSchema = SqlSchema {
     sqlite: "PRAGMA user_version = 2;
 CREATE TABLE items(id TEXT PRIMARY KEY);",
     postgres: "CREATE TABLE items(id text PRIMARY KEY);",
+    steps: &[],
 };
 
 fn reader_contract(early: SqlReader, newer: SqlReader, open: &Open<'_>) {
@@ -47,7 +48,7 @@ fn reader_contract(early: SqlReader, newer: SqlReader, open: &Open<'_>) {
             "/* */ COMMIT",
             "BEGIN",
         ] {
-            let sneaked: Result<Vec<nessa_sql::Row>, SqlError> = reader.read(|tx| {
+            let sneaked: Result<Vec<nessa_data::Row>, SqlError> = reader.read(|tx| {
                 let left = tx.query(escape, params![]);
                 assert!(
                     matches!(left, Err(SqlError::Invalid(_))),
@@ -64,7 +65,7 @@ fn reader_contract(early: SqlReader, newer: SqlReader, open: &Open<'_>) {
             "SELECT",
             "select id into copied from items",
         ] {
-            let refused: Result<Vec<nessa_sql::Row>, SqlError> =
+            let refused: Result<Vec<nessa_data::Row>, SqlError> =
                 reader.read(|tx| tx.query(write, params![]));
             assert!(refused.is_err(), "{write}");
         }
@@ -100,6 +101,7 @@ const SCHEMA: SqlSchema = SqlSchema {
     sqlite: "PRAGMA user_version = 1;
 CREATE TABLE items(id TEXT PRIMARY KEY, n INTEGER NOT NULL, b BLOB, f INTEGER NOT NULL CHECK(f IN (0, 1)));",
     postgres: "CREATE TABLE items(id text PRIMARY KEY, n bigint NOT NULL, b bytea, f bigint NOT NULL CHECK(f IN (0, 1)));",
+    steps: &[],
 };
 
 fn epoch(value: u64) -> Epoch {
@@ -183,7 +185,7 @@ fn suite(open: &Open<'_>, dialect: Dialect) {
         matches!(open(epoch(1)).err(), Some(SqlError::Deposed)),
         "an older leader cannot raise"
     );
-    let count = |tx: &mut dyn nessa_sql::Tx| -> Result<i64, SqlError> {
+    let count = |tx: &mut dyn nessa_data::Tx| -> Result<i64, SqlError> {
         tx.query_one("SELECT COUNT(*) FROM items", params![])?
             .get(0)
     };
@@ -248,7 +250,7 @@ fn a_store_killed_part_way_through_a_write_gives_its_fence_and_opens_again() {
         })
         .unwrap();
     drop(store);
-    let writer = nessa_local_database::rusqlite::Connection::open(&live).unwrap();
+    let writer = nessa_data::local::rusqlite::Connection::open(&live).unwrap();
     writer
         .execute_batch(
             "PRAGMA cache_size = 1;
@@ -336,7 +338,7 @@ fn spec_dsec_004_a_reader_neither_writes_nor_opens_the_store() {
         SqlReader::sqlite(&fresh, NEWER).unwrap(),
         &|epoch| SqlStore::sqlite(&fresh, SCHEMA, epoch),
     );
-    let early = nessa_sql::SqlReader::sqlite(&path, SCHEMA).unwrap();
+    let early = nessa_data::SqlReader::sqlite(&path, SCHEMA).unwrap();
     let unopened: Result<i64, SqlError> =
         early.read(|tx| tx.query_one("SELECT n FROM items", params![])?.get(0));
     assert!(matches!(unopened, Err(SqlError::Unopened)), "{unopened:?}");
@@ -346,8 +348,8 @@ fn spec_dsec_004_a_reader_neither_writes_nor_opens_the_store() {
             tx.execute("INSERT INTO items(id, n, f) VALUES('r', 7, 0)", params![])
         })
         .unwrap();
-    let reader = nessa_sql::SqlReader::sqlite(&path, SCHEMA).unwrap();
-    let read = |reader: &nessa_sql::SqlReader| -> i64 {
+    let reader = nessa_data::SqlReader::sqlite(&path, SCHEMA).unwrap();
+    let read = |reader: &nessa_data::SqlReader| -> i64 {
         reader
             .read(|tx| -> Result<i64, SqlError> {
                 tx.query_one("SELECT n FROM items WHERE id = ?1", params!["r"])?
@@ -359,7 +361,7 @@ fn spec_dsec_004_a_reader_neither_writes_nor_opens_the_store() {
     let refused: Result<u64, SqlError> =
         reader.read(|tx| tx.execute("UPDATE items SET n = 8 WHERE id = 'r'", params![]));
     assert!(matches!(refused, Err(SqlError::Invalid(_))), "{refused:?}");
-    let sneaked: Result<Vec<nessa_sql::Row>, SqlError> = reader.read(|tx| {
+    let sneaked: Result<Vec<nessa_data::Row>, SqlError> = reader.read(|tx| {
         tx.query(
             "UPDATE items SET n = 8 WHERE id = 'r' RETURNING n",
             params![],

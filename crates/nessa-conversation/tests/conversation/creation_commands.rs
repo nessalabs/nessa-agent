@@ -253,7 +253,7 @@ async fn creation_waits_for_original_attachment_before_saving_ready() {
         assert!(!task.is_finished());
         assert_eq!(live.agent.state().phase(), Phase::Starting);
         let db =
-            nessa_local_database::rusqlite::Connection::open(root.join("records/records.sqlite3"))
+            nessa_data::local::rusqlite::Connection::open(root.join("records/records.sqlite3"))
                 .unwrap();
         let count: i64 = db
             .query_row(
@@ -505,7 +505,7 @@ async fn creation_commits_the_original_attempt_before_provider_open() {
     // Read the committed SQLite rows through a separate SQL observer while the
     // original request lease is still held; this observes durable event bytes,
     // rather than the coordinator's in-memory projection.
-    let db = nessa_local_database::rusqlite::Connection::open(
+    let db = nessa_data::local::rusqlite::Connection::open(
         directory.path().join("data/records/records.sqlite3"),
     )
     .unwrap();
@@ -956,7 +956,7 @@ async fn deletion_refuses_finished_creation_lookup_and_retry_after_reopen() {
 }
 
 fn creation_rows(root: &Path) -> i64 {
-    let db = nessa_local_database::rusqlite::Connection::open(root.join("records/records.sqlite3"))
+    let db = nessa_data::local::rusqlite::Connection::open(root.join("records/records.sqlite3"))
         .unwrap();
     db.query_row(
         "SELECT COUNT(*) FROM event_records WHERE schema_id = 'nessa.creation'",
@@ -2127,7 +2127,7 @@ async fn read_only_creation_refuses_a_conflicting_original_binding() {
         Some(ready)
     );
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
-    let db = nessa_local_database::rusqlite::Connection::open(root.join("records/records.sqlite3"))
+    let db = nessa_data::local::rusqlite::Connection::open(root.join("records/records.sqlite3"))
         .unwrap();
     let count: i64 = db
         .query_row(

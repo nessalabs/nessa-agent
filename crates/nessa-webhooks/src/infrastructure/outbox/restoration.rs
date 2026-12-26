@@ -11,7 +11,7 @@ use crate::{
     application::{OutboxError, MAX_REGISTRATIONS},
     domain::{Phase, RegistrationPhase},
 };
-use nessa_local_database::rusqlite::{Connection, OptionalExtension};
+use nessa_data::local::rusqlite::{Connection, OptionalExtension};
 use std::collections::BTreeSet;
 
 pub(super) mod progress;

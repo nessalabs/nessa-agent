@@ -7,7 +7,7 @@ use nessa_app_package::{
     VerifiedPackage,
 };
 use nessa_apps_core::source::AppSource;
-use nessa_local_database::rusqlite::{params, Connection};
+use nessa_data::local::rusqlite::{params, Connection};
 use nessa_types::app_identity::ExtensionAppId;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -427,7 +427,7 @@ fn inventory_and_load_refuse_oversized_stored_manifests() {
 
 #[test]
 fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
-    use nessa_local_database::OpenError;
+    use nessa_data::local::OpenError;
     for version in [1, 10] {
         let (_fixture, path) = private_database();
         let _private =
@@ -455,7 +455,7 @@ fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
             connection
                 .query_row(&format!("SELECT * FROM pragma_{pragma}"), [], |row| {
                     Ok(match row.get_ref(0)? {
-                        nessa_local_database::rusqlite::types::ValueRef::Integer(held) => {
+                        nessa_data::local::rusqlite::types::ValueRef::Integer(held) => {
                             held.to_string()
                         }
                         held => held.as_str().unwrap().to_owned(),

@@ -12,7 +12,7 @@ use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_conversation_core::decision_helper::{
     EasyChoices, ScreeningVerdictKind, ANSWERED_LISTED_MS, MAX_DECISION_CHANGES,
 };
-use nessa_local_database::rusqlite::{Connection, OptionalExtension};
+use nessa_data::local::rusqlite::{Connection, OptionalExtension};
 use nessa_session_store::RecordStorage;
 use nessa_session_view::view::{OwnerDecisionOutcome, SettleKind};
 use std::sync::atomic::Ordering;

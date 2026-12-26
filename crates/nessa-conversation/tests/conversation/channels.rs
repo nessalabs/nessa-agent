@@ -1935,7 +1935,7 @@ async fn a_home_switch_is_recorded_before_and_after_and_an_audit_failure_blocks_
         .path()
         .join("gateway")
         .join("channels.sqlite3");
-    nessa_local_database::rusqlite::Connection::open(&file)
+    nessa_data::local::rusqlite::Connection::open(&file)
         .unwrap()
         .execute_batch(
             "CREATE TRIGGER refuse_places BEFORE INSERT ON channel_places \

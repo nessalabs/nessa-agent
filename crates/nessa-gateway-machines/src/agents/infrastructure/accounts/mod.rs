@@ -2,8 +2,8 @@
 //! durable record of every process admitted on an account. The account
 //! registry is its only writer (docs/design/agent-accounts.md).
 
-use nessa_local_database::rusqlite::Connection;
-use nessa_local_database::{OpenError, Schema};
+use nessa_data::local::rusqlite::Connection;
+use nessa_data::local::{OpenError, Schema};
 use std::path::{Path, PathBuf};
 
 /// Beside the gateway's other local stores.
@@ -19,10 +19,10 @@ pub fn agent_accounts_path(namespace: &Path) -> PathBuf {
 /// or unknown version is refused and left as it was.
 pub fn open(path: &Path) -> Result<Connection, OpenError> {
     let schema = Schema::new(include_str!("schema.sql"))?;
-    match nessa_local_database::open(path, &schema) {
+    match nessa_data::local::open(path, &schema) {
         Err(OpenError::Version { found, expected }) if found > 0 && found < i64::from(expected) => {
             reset(path)?;
-            nessa_local_database::open(path, &schema)
+            nessa_data::local::open(path, &schema)
         }
         opened => opened,
     }

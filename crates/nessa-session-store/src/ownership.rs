@@ -20,7 +20,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use nessa_local_database::{open, rusqlite, OpenError, Schema};
+use nessa_data::local::{open, rusqlite, OpenError, Schema};
 use nessa_local_storage::physical_operation::Worker;
 use serde::{Deserialize, Serialize};
 

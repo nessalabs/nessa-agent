@@ -1,11 +1,11 @@
+use nessa_data::{
+    params, postgres_layout, BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlError,
+    SqlSchema, SqlStore,
+};
 use nessa_deployment::application::{DeploymentAdministration, DeploymentLease, RestoreSource};
 use nessa_deployment::{DeploymentId, SlotId};
 use nessa_postgres::{
     DeploymentSchemas, LeaseConnections, Pool, PostgresAdministration, PostgresLease,
-};
-use nessa_sql::{
-    params, postgres_layout, BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlError,
-    SqlSchema, SqlStore,
 };
 use std::time::Duration;
 
@@ -14,6 +14,7 @@ const SCHEMA: SqlSchema = SqlSchema {
     sqlite: "PRAGMA user_version = 1;
 CREATE TABLE items(id TEXT PRIMARY KEY);",
     postgres: "CREATE TABLE items(id text PRIMARY KEY);",
+    steps: &[],
 };
 const TTL: Duration = Duration::from_millis(400);
 

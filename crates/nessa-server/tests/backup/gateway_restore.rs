@@ -288,7 +288,7 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
         led,
         "a later start keeps the stores' name"
     );
-    let metadata = nessa_local_database::rusqlite::Connection::open(
+    let metadata = nessa_data::local::rusqlite::Connection::open(
         gateway.join("conversations/metadata.sqlite3"),
     )
     .unwrap();
@@ -346,7 +346,7 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
         told.in_run(&request),
         ["backup.conversation_restored conversation=conv-bulk"]
     );
-    let serving = nessa_local_database::rusqlite::Connection::open(
+    let serving = nessa_data::local::rusqlite::Connection::open(
         gateway.join("conversations/sessions/records.sqlite3"),
     )
     .unwrap();
@@ -645,7 +645,7 @@ fn the_first_session_database_is_absent_until_its_copy_finishes() {
     let serving = sessions.join("records.sqlite3");
     assert!(serving.is_file());
     assert!(!sessions.join("records.sqlite3.partial").exists());
-    let connection = nessa_local_database::rusqlite::Connection::open(&serving).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(&serving).unwrap();
     let payload: Vec<u8> = connection
         .query_row("SELECT payload FROM event_records", [], |row| row.get(0))
         .unwrap();
@@ -834,7 +834,7 @@ fn a_fenced_conversation_is_not_committed_into_the_serving_database() {
         Ok(Merged::Kept)
     );
     assert!(serving_lacks(&namespace, deleted));
-    let connection = nessa_local_database::rusqlite::Connection::open(
+    let connection = nessa_data::local::rusqlite::Connection::open(
         namespace.join("conversations/sessions/records.sqlite3"),
     )
     .unwrap();
@@ -861,7 +861,7 @@ fn a_stream_committed_after_erasure_is_removed_before_it_is_served() {
     let serving = namespace.join("conversations/sessions/records.sqlite3");
     nessa_local_storage::create_directory(serving.parent().unwrap()).unwrap();
     write_one_stream(&serving, deleted, b"deleted-history");
-    let connection = nessa_local_database::rusqlite::Connection::open(&serving).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(&serving).unwrap();
     let incarnation = [0x44u8; 16];
     let tail = [0u8, 0, 0, 0, 0, 0, 0, 1];
     let offset = [0u8, 0, 0, 0, 0, 0, 0, 2];
@@ -869,7 +869,7 @@ fn a_stream_committed_after_erasure_is_removed_before_it_is_served() {
         .execute(
             "INSERT INTO event_streams(stream_key, public_id, incarnation, floor, tail)
              VALUES (8, 'conv-kept', ?1, ?2, ?2)",
-            nessa_local_database::rusqlite::params![incarnation.as_slice(), tail.as_slice()],
+            nessa_data::local::rusqlite::params![incarnation.as_slice(), tail.as_slice()],
         )
         .unwrap();
     connection
@@ -883,13 +883,13 @@ fn a_stream_committed_after_erasure_is_removed_before_it_is_served() {
         .execute(
             "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
              VALUES (8, ?1, 'kept-event', 'nessa.record', 1, ?2)",
-            nessa_local_database::rusqlite::params![offset.as_slice(), b"kept-history".as_slice()],
+            nessa_data::local::rusqlite::params![offset.as_slice(), b"kept-history".as_slice()],
         )
         .unwrap();
     drop(connection);
     exclude_deleted_streams(&namespace).unwrap();
     assert!(serving_lacks(&namespace, deleted));
-    let connection = nessa_local_database::rusqlite::Connection::open(&serving).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(&serving).unwrap();
     let kept: Vec<u8> = connection
         .query_row(
             "SELECT payload FROM event_records WHERE stream_key = 8",
@@ -956,7 +956,7 @@ fn open_served(
 }
 
 fn serving_lacks(namespace: &std::path::Path, conversation_id: &str) -> bool {
-    let Ok(connection) = nessa_local_database::rusqlite::Connection::open(
+    let Ok(connection) = nessa_data::local::rusqlite::Connection::open(
         namespace.join("conversations/sessions/records.sqlite3"),
     ) else {
         return true;
@@ -995,7 +995,7 @@ fn write_session(database_path: &PathBuf, bulk_len: usize) {
     let bulk_incarnation = [0x22u8; 16];
     let tail = [0u8, 0, 0, 0, 0, 0, 0, 1];
     let offset = [0u8, 0, 0, 0, 0, 0, 0, 1];
-    let database = nessa_local_database::rusqlite::Connection::open(database_path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(database_path).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -1060,7 +1060,7 @@ fn write_session(database_path: &PathBuf, bulk_len: usize) {
         .execute(
             "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
              VALUES (2, ?1, 'bulk-event', 'nessa.record', 1, zeroblob(?2))",
-            nessa_local_database::rusqlite::params![offset.as_slice(), bulk_len as i64],
+            nessa_data::local::rusqlite::params![offset.as_slice(), bulk_len as i64],
         )
         .unwrap();
 }
@@ -1096,7 +1096,7 @@ fn a_summary_keeps_its_title_and_the_conversation_keeps_its_owner() {
     let namespace = root.path().join("gateway");
     fs::create_dir(&namespace).unwrap();
     install_serving_stores(&namespace, &live).unwrap();
-    let connection = nessa_local_database::rusqlite::Connection::open(
+    let connection = nessa_data::local::rusqlite::Connection::open(
         namespace.join("conversations/metadata.sqlite3"),
     )
     .unwrap();
@@ -1286,7 +1286,7 @@ fn a_fetched_stream_is_absent_until_its_records_are_written_with_it() {
     write_stream_without_records(&incomplete, "conv-new");
     let error = merge_published_session(&namespace, &live, "conv-new").unwrap_err();
     assert!(!error.is_empty());
-    let connection = nessa_local_database::rusqlite::Connection::open(&serving).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(&serving).unwrap();
     let stranded: i64 = connection
         .query_row(
             "SELECT COUNT(*) FROM event_streams WHERE public_id = 'conv-new'",
@@ -1308,7 +1308,7 @@ fn a_fetched_stream_is_absent_until_its_records_are_written_with_it() {
     write_one_stream(&incomplete, "conv-new", b"fetched-body");
     merge_published_session(&namespace, &live, "conv-new").unwrap();
     merge_published_session(&namespace, &live, "conv-new").unwrap();
-    let connection = nessa_local_database::rusqlite::Connection::open(&serving).unwrap();
+    let connection = nessa_data::local::rusqlite::Connection::open(&serving).unwrap();
     let streams: i64 = connection
         .query_row(
             "SELECT COUNT(*) FROM event_streams WHERE public_id = 'conv-new'",
@@ -1354,7 +1354,7 @@ fn two_first_fetches_both_land_in_one_serving_database() {
     for handle in handles {
         handle.join().unwrap();
     }
-    let connection = nessa_local_database::rusqlite::Connection::open(
+    let connection = nessa_data::local::rusqlite::Connection::open(
         namespace.join("conversations/sessions/records.sqlite3"),
     )
     .unwrap();
@@ -1374,7 +1374,7 @@ fn two_first_fetches_both_land_in_one_serving_database() {
 }
 
 fn write_stream_without_records(path: &PathBuf, conversation_id: &str) {
-    let database = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(path).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -1398,7 +1398,7 @@ fn write_stream_without_records(path: &PathBuf, conversation_id: &str) {
         .execute(
             "INSERT INTO event_streams(stream_key, public_id, incarnation, floor, tail)
              VALUES (7, ?1, ?2, ?3, ?3)",
-            nessa_local_database::rusqlite::params![
+            nessa_data::local::rusqlite::params![
                 conversation_id,
                 incarnation.as_slice(),
                 tail.as_slice()
@@ -1409,13 +1409,13 @@ fn write_stream_without_records(path: &PathBuf, conversation_id: &str) {
         .execute(
             "INSERT INTO event_stream_names(public_id, latest_incarnation, active_stream_key)
              VALUES (?1, ?2, 7)",
-            nessa_local_database::rusqlite::params![conversation_id, incarnation.as_slice()],
+            nessa_data::local::rusqlite::params![conversation_id, incarnation.as_slice()],
         )
         .unwrap();
 }
 
 fn write_one_stream(path: &PathBuf, conversation_id: &str, payload: &[u8]) {
-    let database = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(path).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -1448,7 +1448,7 @@ fn write_one_stream(path: &PathBuf, conversation_id: &str, payload: &[u8]) {
         .execute(
             "INSERT INTO event_streams(stream_key, public_id, incarnation, floor, tail)
              VALUES (7, ?1, ?2, ?3, ?3)",
-            nessa_local_database::rusqlite::params![
+            nessa_data::local::rusqlite::params![
                 conversation_id,
                 incarnation.as_slice(),
                 tail.as_slice()
@@ -1459,14 +1459,14 @@ fn write_one_stream(path: &PathBuf, conversation_id: &str, payload: &[u8]) {
         .execute(
             "INSERT INTO event_stream_names(public_id, latest_incarnation, active_stream_key)
              VALUES (?1, ?2, 7)",
-            nessa_local_database::rusqlite::params![conversation_id, incarnation.as_slice()],
+            nessa_data::local::rusqlite::params![conversation_id, incarnation.as_slice()],
         )
         .unwrap();
     database
         .execute(
             "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
              VALUES (7, ?1, 'fetched-event', 'nessa.record', 1, ?2)",
-            nessa_local_database::rusqlite::params![offset.as_slice(), payload],
+            nessa_data::local::rusqlite::params![offset.as_slice(), payload],
         )
         .unwrap();
 }
@@ -1547,7 +1547,7 @@ fn a_stress_restore_names_one_loaded_conversation_and_one_whose_source_can_move(
     assert!(deferred.contains(loaded), "{deferred}");
     assert!(deferred.contains(missing), "{deferred}");
     assert!(startup_authority(&namespace).unwrap().is_some());
-    let metadata = nessa_local_database::rusqlite::Connection::open(
+    let metadata = nessa_data::local::rusqlite::Connection::open(
         namespace.join("conversations/metadata.sqlite3"),
     )
     .unwrap();
@@ -1685,7 +1685,7 @@ async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_arti
                 nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap(),
             );
         }
-        let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+        let connection = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
         connection
             .execute_batch(&format!(
                 "CREATE TABLE kept (id TEXT NOT NULL); INSERT INTO kept VALUES ('{row}');"
@@ -1693,7 +1693,7 @@ async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_arti
             .unwrap();
     }
     let incarnation = |path: &std::path::Path| -> String {
-        nessa_local_database::rusqlite::Connection::open(path)
+        nessa_data::local::rusqlite::Connection::open(path)
             .unwrap()
             .query_row(
                 "SELECT value FROM store_meta WHERE key = 'incarnation'",
@@ -1710,7 +1710,7 @@ async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_arti
 
     for (directory, name, row) in stores {
         let served =
-            nessa_local_database::rusqlite::Connection::open(gateway.join(directory).join(name))
+            nessa_data::local::rusqlite::Connection::open(gateway.join(directory).join(name))
                 .unwrap();
         let kept: String = served
             .query_row("SELECT id FROM kept", [], |row| row.get(0))
@@ -1728,7 +1728,7 @@ async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_arti
 async fn spec_artstore_014_a_restore_goes_into_a_prepared_gateway_and_never_over_its_artifacts() {
     let source = tempfile::tempdir().unwrap();
     nessa_local_storage::create_directory(&source.path().join("auth")).unwrap();
-    nessa_local_database::rusqlite::Connection::open(source.path().join("auth/artifacts.sqlite3"))
+    nessa_data::local::rusqlite::Connection::open(source.path().join("auth/artifacts.sqlite3"))
         .unwrap()
         .execute_batch("CREATE TABLE kept (id TEXT NOT NULL);")
         .unwrap();
@@ -1744,8 +1744,7 @@ async fn spec_artstore_014_a_restore_goes_into_a_prepared_gateway_and_never_over
                 .unwrap(),
         );
         let database = || {
-            nessa_local_database::rusqlite::Connection::open(auth.join("artifacts.sqlite3"))
-                .unwrap()
+            nessa_data::local::rusqlite::Connection::open(auth.join("artifacts.sqlite3")).unwrap()
         };
         if used {
             database()
@@ -1801,10 +1800,10 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
     nessa_local_storage::create_directory(&root.join("auth")).unwrap();
     let records = |root: &std::path::Path| {
         SqlArtifactRecords::new(
-            nessa_sql::SqlStore::sqlite(
+            nessa_data::SqlStore::sqlite(
                 &root.join("auth").join("artifacts.sqlite3"),
                 SCHEMA,
-                nessa_sql::Epoch::new(1).unwrap(),
+                nessa_data::Epoch::new(1).unwrap(),
             )
             .unwrap(),
         )

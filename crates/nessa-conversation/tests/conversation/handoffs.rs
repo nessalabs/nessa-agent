@@ -30,7 +30,7 @@ use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationModelId;
@@ -1760,7 +1760,7 @@ async fn scheduled_delivery_recovers_pending_selection_before_fresh_classificati
     connection
         .execute(
             "UPDATE message SET due_at_ms = ?1 WHERE execution_id = ?2",
-            nessa_local_database::rusqlite::params![now, row.execution_id],
+            nessa_data::local::rusqlite::params![now, row.execution_id],
         )
         .unwrap();
     fixture.service.deliver_due_scheduled().await;
@@ -1843,7 +1843,7 @@ async fn pending_selection_recovery_retains_its_refusal_when_selection_matches_a
     connection
         .execute(
             "UPDATE message SET due_at_ms=?1, fence_until_ms=?1-1 WHERE execution_id=?2",
-            nessa_local_database::rusqlite::params![now, row.execution_id],
+            nessa_data::local::rusqlite::params![now, row.execution_id],
         )
         .unwrap();
     fixture.service.deliver_due_scheduled().await;
@@ -1888,7 +1888,7 @@ async fn an_unchanged_selection_admits_one_recovered_continuation() {
     connection
         .execute(
             "UPDATE message SET due_at_ms=?1, fence_until_ms=?1-1 WHERE execution_id=?2",
-            nessa_local_database::rusqlite::params![now, row.execution_id],
+            nessa_data::local::rusqlite::params![now, row.execution_id],
         )
         .unwrap();
     tokio::time::timeout(BOUND, fixture.service.deliver_due_scheduled())
@@ -2087,7 +2087,7 @@ async fn an_applied_pre_fix_selection_still_refuses_its_continuation_after_retur
         connection
             .execute(
                 "UPDATE message SET due_at_ms=?1, fence_until_ms=?1-1 WHERE execution_id=?2",
-                nessa_local_database::rusqlite::params![now, row.execution_id],
+                nessa_data::local::rusqlite::params![now, row.execution_id],
             )
             .unwrap();
         tokio::time::timeout(BOUND, fixture.service.deliver_due_scheduled())
@@ -2150,7 +2150,7 @@ async fn unread_retained_selection_evidence_holds_admission_for_bounded_retry() 
     connection
         .execute(
             "UPDATE message SET due_at_ms=?1, fence_until_ms=?1-1 WHERE execution_id=?2",
-            nessa_local_database::rusqlite::params![now, row.execution_id],
+            nessa_data::local::rusqlite::params![now, row.execution_id],
         )
         .unwrap();
     connection
@@ -2409,7 +2409,7 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
     connection
         .execute(
             "UPDATE message SET due_at_ms=?1, fence_until_ms=?1-1 WHERE execution_id=?2",
-            nessa_local_database::rusqlite::params![now, row.execution_id],
+            nessa_data::local::rusqlite::params![now, row.execution_id],
         )
         .unwrap();
     tokio::time::timeout(BOUND, fixture.service.deliver_due_scheduled())
@@ -2913,7 +2913,7 @@ async fn recover_scheduled_fallback(transferred: bool) {
     let db = Connection::open(fixture._directory.path().join("gateway/scheduled.sqlite3")).unwrap();
     db.execute(
         "UPDATE message SET due_at_ms = ?1 WHERE execution_id = ?2",
-        nessa_local_database::rusqlite::params![
+        nessa_data::local::rusqlite::params![
             i64::try_from(TestClock.unix_milliseconds()).unwrap(),
             row.execution_id
         ],
@@ -3198,7 +3198,7 @@ async fn spec_model_060_prior_stop_audit_blocks_opening_across_reopen_and_delive
     assert_eq!(
         db.execute(
             "UPDATE message SET due_at_ms = ?1 WHERE execution_id = ?2",
-            nessa_local_database::rusqlite::params![
+            nessa_data::local::rusqlite::params![
                 i64::try_from(TestClock.unix_milliseconds()).unwrap(),
                 row.execution_id
             ]

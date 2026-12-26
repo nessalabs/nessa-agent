@@ -11,8 +11,8 @@ use nessa_builders::infrastructure::stand_in::{
 };
 use nessa_builders::infrastructure::{SqlReleaseRecords, SCHEMA};
 use nessa_cloud_contract::{PageKind, PageRecord as Page, PageRole};
+use nessa_data::SqlStore;
 use nessa_deployment::Epoch;
-use nessa_sql::SqlStore;
 use tempfile::TempDir;
 use tokio::sync::Barrier;
 

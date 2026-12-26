@@ -218,7 +218,7 @@ async fn prepare_stopped(control: Control) -> PreparedStop {
         .await
         .unwrap();
     service.read(id.clone(), caller()).await.unwrap();
-    let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let raw = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     let table = match control {
         Control::Model => "model_requests",
         Control::Preset => "mode_requests",

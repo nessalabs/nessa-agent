@@ -2,7 +2,7 @@
 
 use std::fs::TryLockError;
 
-use nessa_local_database::rusqlite::Connection;
+use nessa_data::local::rusqlite::Connection;
 
 use super::*;
 

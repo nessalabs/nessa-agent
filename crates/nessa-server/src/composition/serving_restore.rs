@@ -15,7 +15,7 @@ use nessa_artifacts::{
     infrastructure::SqlArtifactRecords,
 };
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
-use nessa_local_database::rusqlite::{params, Connection, TransactionBehavior};
+use nessa_data::local::rusqlite::{params, Connection, TransactionBehavior};
 use nessa_local_storage::create_directory;
 use nessa_sdk::permissions::ActionContext;
 use nessa_session_view::domain::ConversationId;
@@ -118,7 +118,7 @@ fn holds_rows(database: &Path, tables: &[&str]) -> bool {
     };
     !Connection::open_with_flags(
         database,
-        nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        nessa_data::local::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .is_ok_and(empty)
 }
@@ -501,7 +501,7 @@ pub(crate) fn deletion_fenced(namespace: &Path, conversation_id: &str) -> Result
     }
     let connection = Connection::open_with_flags(
         &path,
-        nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        nessa_data::local::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .map_err(|error| error.to_string())?;
     let count: i64 = connection
@@ -548,7 +548,7 @@ pub(crate) fn exclude_deleted_streams(namespace: &Path) -> Result<(), String> {
     }
     let connection = Connection::open_with_flags(
         &metadata,
-        nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        nessa_data::local::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .map_err(|error| error.to_string())?;
     let mut statement = connection
@@ -588,7 +588,7 @@ fn delete_stream(connection: &Connection, conversation_id: &str) -> Result<(), S
         |row| row.get(0),
     ) {
         Ok(key) => Some(key),
-        Err(nessa_local_database::rusqlite::Error::QueryReturnedNoRows) => None,
+        Err(nessa_data::local::rusqlite::Error::QueryReturnedNoRows) => None,
         Err(error) => return Err(error.to_string()),
     };
     let Some(key) = key else {
@@ -623,7 +623,7 @@ pub(crate) fn serving_has_stream(namespace: &Path, conversation_id: &str) -> boo
     }
     let Ok(connection) = Connection::open_with_flags(
         &path,
-        nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        nessa_data::local::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     ) else {
         return false;
     };

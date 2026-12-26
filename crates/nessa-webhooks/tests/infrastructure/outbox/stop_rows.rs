@@ -5,7 +5,7 @@ use crate::infrastructure::outbox::{
 };
 use crate::{application::RegistrationStop, domain::ExpiryObserver};
 use nessa_auth::domain::CredentialId;
-use nessa_local_database::rusqlite::{Error, StatementStatus};
+use nessa_data::local::rusqlite::{Error, StatementStatus};
 
 #[test]
 fn stop_rows_are_bounded_before_owned_allocation() {

@@ -2436,7 +2436,7 @@ async fn an_unaudited_deferred_session_is_not_copied_into_the_serving_store() {
     )
     .unwrap();
     install_serving_stores_audited(&served, &place.live, &servable).unwrap();
-    let connection = nessa_local_database::rusqlite::Connection::open(
+    let connection = nessa_data::local::rusqlite::Connection::open(
         served.join("conversations/sessions/records.sqlite3"),
     )
     .unwrap();
@@ -3344,7 +3344,7 @@ async fn a_session_over_64_mib_is_restored_when_opened() {
     let offset = [0u8, 0, 0, 0, 0, 0, 0, 1];
     let bulk_len = usize::try_from(SESSION_EXPORT_LIMIT).unwrap() + 4096;
     let database_path = sessions.join("records.sqlite3");
-    let database = nessa_local_database::rusqlite::Connection::open(&database_path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(&database_path).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -3402,7 +3402,7 @@ async fn a_session_over_64_mib_is_restored_when_opened() {
         .execute(
             "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
              VALUES (2, ?1, 'bulk-event', 'nessa.record', 1, zeroblob(?2))",
-            nessa_local_database::rusqlite::params![offset.as_slice(), bulk_len as i64],
+            nessa_data::local::rusqlite::params![offset.as_slice(), bulk_len as i64],
         )
         .unwrap();
     drop(database);
@@ -3592,7 +3592,7 @@ async fn a_fenced_conversation_inside_the_session_is_not_restored() {
 fn session_database(rows: &[(&str, &[u8])]) -> Vec<u8> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("records.sqlite3");
-    let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     database
         .execute_batch(
             "CREATE TABLE event_streams(
@@ -3626,7 +3626,7 @@ fn session_database(rows: &[(&str, &[u8])]) -> Vec<u8> {
             .execute(
                 "INSERT INTO event_streams(stream_key, public_id, incarnation, floor, tail)
                  VALUES (?1, ?2, ?3, ?4, ?4)",
-                nessa_local_database::rusqlite::params![
+                nessa_data::local::rusqlite::params![
                     key,
                     id,
                     incarnation.as_slice(),
@@ -3638,14 +3638,14 @@ fn session_database(rows: &[(&str, &[u8])]) -> Vec<u8> {
             .execute(
                 "INSERT INTO event_stream_names(public_id, latest_incarnation, active_stream_key)
                  VALUES (?1, ?2, ?3)",
-                nessa_local_database::rusqlite::params![id, incarnation.as_slice(), key],
+                nessa_data::local::rusqlite::params![id, incarnation.as_slice(), key],
             )
             .unwrap();
         database
             .execute(
                 "INSERT INTO event_records(stream_key, offset, event_id, schema_id, schema_version, payload)
                  VALUES (?1, ?2, 'event', 'nessa.record', 1, ?3)",
-                nessa_local_database::rusqlite::params![key, tail.as_slice(), payload],
+                nessa_data::local::rusqlite::params![key, tail.as_slice(), payload],
             )
             .unwrap();
     }
@@ -6799,7 +6799,7 @@ async fn a_deferred_source_cannot_publish_an_additional_conversation() {
             let keep = tempfile::tempdir().unwrap();
             let path = keep.path().join("source.sqlite3");
             fs::write(&path, &source.bytes).unwrap();
-            let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+            let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
             database.execute("INSERT INTO event_records(stream_key,offset,event_id,schema_id,schema_version,payload) SELECT 999,offset,'unrequested-event',schema_id,schema_version,?1 FROM event_records LIMIT 1",[b"orphan-private-record".as_slice()]).unwrap();
             drop(database);
             source.bytes = fs::read(path).unwrap();
@@ -6821,7 +6821,7 @@ async fn a_deferred_source_cannot_publish_an_additional_conversation() {
         );
         assert_eq!(*matching.writes.lock().unwrap(), 1);
         let path = place.live.join("sessions/conv-bulk.sqlite3");
-        let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+        let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
         assert_eq!(
             database
                 .query_row("SELECT count(*) FROM event_streams", [], |row| row
@@ -6859,7 +6859,7 @@ async fn a_deferred_source_side_data_is_excluded_from_the_published_image() {
     fs::write(&path, &source.bytes).unwrap();
     let marker = b"PR1066-unrequested-private-side-data-7e40f56bd9c145d5";
     let secret = marker.repeat(128);
-    let database = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(&path).unwrap();
     database.execute_batch("CREATE TABLE private_side_data(payload BLOB); ALTER TABLE event_records ADD COLUMN unrelated BLOB;").unwrap();
     database
         .execute(
@@ -6884,7 +6884,7 @@ async fn a_deferred_source_side_data_is_excluded_from_the_published_image() {
     let published = place.live.join("sessions/conv-bulk.sqlite3");
     let bytes = fs::read(&published).unwrap();
     assert!(!bytes.windows(marker.len()).any(|bytes| bytes == marker));
-    let database = nessa_local_database::rusqlite::Connection::open(published).unwrap();
+    let database = nessa_data::local::rusqlite::Connection::open(published).unwrap();
     assert_eq!(
         database
             .query_row(

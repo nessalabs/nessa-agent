@@ -10,9 +10,9 @@ use std::{
     time::Duration,
 };
 
+use nessa_data::{Epoch, PostgresTarget, SqlStore};
 use nessa_machine_keys::{SqlRetiredKeys, SCHEMA};
 use nessa_postgres::{BlockingDatabase, PoolOptions};
-use nessa_sql::{Epoch, PostgresTarget, SqlStore};
 use workspace_sdk::{
     domain::machines::{Applied, Labels, MachineError, MachineKey, MachineRef, Removal},
     ports::{IMachines, IRetiredKeys},

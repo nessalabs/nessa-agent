@@ -8,7 +8,7 @@ use crate::read_only_sync::application::{
     CacheError,
 };
 use nessa_auth::domain::ResourceId;
-use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 impl CachePurges for ReadOnlyCache {
     fn purge_receiver(&mut self, receiver: &ResourceId) -> Result<PurgeReceipt, CacheError> {

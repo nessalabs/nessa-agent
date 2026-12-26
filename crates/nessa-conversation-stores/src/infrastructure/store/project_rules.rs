@@ -10,7 +10,7 @@ use nessa_conversation_core::project_rules::{
     MAX_PROJECT_RULES, MAX_RULE_HISTORY_PER_RULE, MAX_RULE_PROPOSALS,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_local_database::rusqlite::{
+use nessa_data::local::rusqlite::{
     params, Connection, Error as SqliteError, ErrorCode, OptionalExtension, Row,
     TransactionBehavior,
 };
