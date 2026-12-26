@@ -497,6 +497,7 @@
 
   .aws-tree .desktop-list-row-description {
     white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .aws-branch {

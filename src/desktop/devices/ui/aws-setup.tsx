@@ -435,6 +435,15 @@ export function AwsSetup({
         : trouble?.message
   const told = page === "working" || page === "undone"
 
+  const waiting =
+    page !== "create" || stopped
+      ? undefined
+      : pressed === "plan" || view?.step === "planning"
+        ? "Asking AWS"
+        : staying
+          ? "Looking at your account"
+          : undefined
+
   let body: ReactNode
   let after: ReactNode = null
   if (setup.state === "unread") {
@@ -685,7 +694,7 @@ export function AwsSetup({
             disabled={held || busy || !current}
             data-aws-action="plan"
           >
-            {planning ? "Asking AWS…" : staying ? "Getting ready…" : "Create"}
+            Create
           </Button>
         )}
       </AwsPill>
@@ -1022,7 +1031,8 @@ export function AwsSetup({
         {body}
       </div>
       <div className="aws-said" role="status">
-        {troubleWords && !told && <p data-aws-trouble>{troubleWords}</p>}
+        {troubleWords && !told && !busy && <p data-aws-trouble>{troubleWords}</p>}
+        {waiting !== undefined && <LoadingText>{waiting}</LoadingText>}
         {message && <p data-aws-message>{message}</p>}
         {signing.problem && !signing.open && (
           <p data-aws-sign-in-problem>{signing.problem}</p>
