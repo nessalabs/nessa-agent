@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import nessaIcon from "../../../../src-tauri/icons/nessa-icon.svg"
 import { tileOf } from "../../../agents/vendors/tiles"
-import { MARKS } from "../../../agents/vendors/marks"
+import { MARKS, OPENAI_MARK } from "../../../agents/vendors/marks"
 import { agentMarkId } from "../../../onboarding/ui/agent-mark"
 import { agentName } from "../../workspace/model/workspace-index"
 import { CloudFigure } from "../../clouds/ui/cloud-figure"
@@ -38,7 +38,7 @@ function agentArt(agent: string): Art {
 const arts: Readonly<Record<OwnMark, Art>> = {
   "nessa-cloud": { art: <img src={nessaIcon} alt="" /> },
   github: { tint: "#181717", art: <GithubMark /> },
-  openai: { tint: DARK, art: <Mark path={markPath("codex")} /> },
+  openai: { tint: DARK, art: <Mark path={OPENAI_MARK.path} /> },
   boat: { art: <CloudFigure cloud="boat" /> },
   agent37: { art: <CloudFigure cloud="agent37" /> },
   modal: {
