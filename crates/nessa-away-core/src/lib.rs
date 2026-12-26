@@ -3,6 +3,12 @@
 #[cfg(kani)]
 #[path = "away_proofs.rs"]
 mod away_proofs;
+mod chat;
+#[cfg(kani)]
+#[path = "chat_proofs.rs"]
+mod chat_proofs;
+
+pub use chat::{ChatCopy, ChatEvent, ChatPlace, ChatStep, CopyStands, OnTheBox};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Work {

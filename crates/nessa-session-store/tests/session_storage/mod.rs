@@ -16,6 +16,7 @@ mod contract;
 mod discovery;
 mod events;
 mod fixtures;
+mod history_copy;
 mod memory;
 mod message_commits;
 mod ownership_settlement;
