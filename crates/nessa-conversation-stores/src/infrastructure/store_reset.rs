@@ -1,7 +1,3 @@
-//! Start the conversations folder again when a store is older than any this
-//! build can carry forward, and leave it alone when any is newer
-//! (docs/state/services/storage/conversation-store-reset.md).
-
 use nessa_data::local::rusqlite::{Connection, OpenFlags};
 use nessa_data::local::{OpenError, Schema};
 use std::io::{self, ErrorKind};
@@ -19,11 +15,6 @@ enum Found {
     Newer,
 }
 
-/// Whether the conversations folder at `root` was started again: every file
-/// in it moved aside in one rename and removed, because a store is older than
-/// its upgrades reach and none is newer. A newer store leaves the folder as it is; opening it
-/// then refuses with the version it found. A folder moved aside by an
-/// earlier start that stopped part way is removed first.
 pub fn reset_older_stores(root: &Path) -> io::Result<bool> {
     let aside = aside(root)?;
     remove_if_present(&aside)?;
