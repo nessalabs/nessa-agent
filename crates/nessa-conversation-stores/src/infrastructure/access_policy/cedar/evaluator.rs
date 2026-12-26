@@ -1108,19 +1108,20 @@ const SHARED_ACTIONS: [AccessAction; 7] = [
 /// The Nessa tools a turn a share started may call, each decided by the
 /// share of the person who started it (`share.turn_tools`), never by the
 /// name the chat was opened in.
-const SHARED_TURN_ACTIONS: [AccessAction; 9] = [
+const SHARED_TURN_ACTIONS: [AccessAction; 10] = [
     AccessAction::ReadTurns,
     AccessAction::AskOwner,
     AccessAction::PublishFile,
     AccessAction::ChangesRead,
     AccessAction::ChangesGuideWrite,
     AccessAction::PlanWrite,
+    AccessAction::Post,
     AccessAction::ProjectRulesRead,
     AccessAction::DecisionScreen,
     AccessAction::HelperContextRead,
 ];
 
-const BILLED_ACTIONS: [AccessAction; 10] = [
+const BILLED_ACTIONS: [AccessAction; 11] = [
     AccessAction::Drive,
     AccessAction::Settle,
     AccessAction::ReadTurns,
@@ -1129,6 +1130,7 @@ const BILLED_ACTIONS: [AccessAction; 10] = [
     AccessAction::ChangesRead,
     AccessAction::ChangesGuideWrite,
     AccessAction::PlanWrite,
+    AccessAction::Post,
     AccessAction::ProjectRulesRead,
     AccessAction::DecisionScreen,
 ];

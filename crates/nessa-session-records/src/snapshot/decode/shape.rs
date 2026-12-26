@@ -26,7 +26,7 @@ use nessa_agent_ports::agent_execution::executions::{
 };
 use nessa_agent_ports::agent_execution::sessions::{
     ArtifactId, CurrentLease, HandoffId, HandoffRecord, HostMark, HostTurnOutcome,
-    LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps,
+    LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps, PostText,
 };
 use nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES;
 use std::mem::size_of;
@@ -79,6 +79,8 @@ pub(super) enum Shape {
     EarlierPlans,
     TurnOutcomes,
     TurnOutcome,
+    Posts,
+    Post,
     HandoffKind,
     HandoffFork,
     HandoffSwitch,
@@ -224,6 +226,11 @@ impl Shape {
             (Semantic, "TurnOutcome") => TurnOutcome,
             (TurnOutcome, "turn") => Text(ExecutionId::MAX_BYTES),
             (TurnOutcome, "outcome") => Text(HostTurnOutcome::MAX_BYTES.div_ceil(3) * 4),
+            (Snapshot, "posts") => Posts,
+            (Semantic, "Post") => Post,
+            (Post, "turn") => Text(ExecutionId::MAX_BYTES),
+            (Post, "after_events") => Number,
+            (Post, "text") => Text(PostText::MAX_BYTES),
             (Snapshot, "handoffs") => Handoffs,
             (Semantic, "Handoff") => Handoff,
             (Handoff, "id") => Text(HandoffId::MAX_BYTES),
@@ -442,6 +449,7 @@ impl Shape {
             HandoffKind => matches!(key, "Switch" | "Restart" | "Fork"),
             Plan => matches!(key, "turn" | "sequence" | "steps"),
             TurnOutcome => matches!(key, "turn" | "outcome"),
+            Post => matches!(key, "turn" | "after_events" | "text"),
             HandoffFork => matches!(key, "source" | "root" | "history" | "side"),
             Carried => matches!(key, "turns" | "omitted"),
             HandoffSwitch => matches!(key, "before" | "after"),
@@ -484,6 +492,7 @@ impl Shape {
             Self::Handoffs => Self::Handoff,
             Self::TurnOutcomes => Self::TurnOutcome,
             Self::EarlierPlans => Self::Plan,
+            Self::Posts => Self::Post,
             Self::CarriedTurns => Self::CarriedTurn,
             Self::NoteIds => Self::Text(NoteId::MAX_BYTES),
             Self::FinalizedComponents => Self::FinalizedComponent,
@@ -506,9 +515,11 @@ impl Shape {
         match self {
             Self::FixedBytes(length) => length,
             Self::Number | Self::GroupCheckpoint | Self::SaveIdentity => 0,
-            Self::Invocations | Self::QueueHistory | Self::TurnOutcomes | Self::EarlierPlans => {
-                usize::MAX
-            }
+            Self::Invocations
+            | Self::QueueHistory
+            | Self::TurnOutcomes
+            | Self::EarlierPlans
+            | Self::Posts => usize::MAX,
             Self::Events => MAX_RETAINED_OUTPUT_EVENTS,
             Self::SemanticChanges => 262_144 + 16 * 1024,
             Self::Hooks => 128,

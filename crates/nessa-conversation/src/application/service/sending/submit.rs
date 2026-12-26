@@ -73,6 +73,7 @@ async fn mode_holds(live: &LiveConversation) -> bool {
 /// finished, not what it said it was about to do. Only text is read, never a
 /// thought, and no more of it than a preview could use.
 fn completed_reply(snapshot: Option<&SessionSnapshot>, execution: &str) -> Option<String> {
+    let start = nessa_projection::reply_from(snapshot?, execution)?;
     let record = snapshot?
         .invocations
         .iter()
@@ -82,7 +83,7 @@ fn completed_reply(snapshot: Option<&SessionSnapshot>, execution: &str) -> Optio
     }
     let mut reply = String::new();
     let mut after_tool = false;
-    for event in &record.events {
+    for event in record.events.iter().skip(start) {
         match event.update() {
             ExecutionUpdate::Message(chunk) if chunk.kind() == MessageKind::Text => {
                 if after_tool {
@@ -1370,7 +1371,10 @@ impl ConversationService {
             // retry of a message the agent already had says nothing new.
             // The same write takes down the question the message answered:
             // the list never shows the message and the question still up.
-            if !known && !writer.is_internal() {
+            let shows = answered.is_some()
+                || nessa_projection::message_shows(&message)
+                || !live.agent.session().shows_only_posts().await;
+            if !known && !writer.is_internal() && shows {
                 service
                     .summarize_message(
                         &id,

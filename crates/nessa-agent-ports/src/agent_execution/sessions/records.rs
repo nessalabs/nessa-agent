@@ -310,6 +310,10 @@ pub(super) enum ChangeUndo {
     Handoff(Option<Box<SwitchUndo>>),
     /// A turn's outcome appended.
     TurnOutcome,
+    /// The conversation was set to show only posts.
+    PostsOnly,
+    /// A post appended.
+    Post,
     /// What a newer plan replaced.
     Plan(super::plans::PlanFold),
 }
@@ -584,6 +588,7 @@ impl continuation::Continuation {
                     plan: None,
                     earlier_plans: Vec::new(),
                     turn_outcomes: Vec::new(),
+                    posts: None,
                 });
             }
             SessionChange::InputAccepted(record) => {
@@ -1170,6 +1175,31 @@ impl continuation::Continuation {
                 snapshot.turn_outcomes.push(record.clone());
                 undo.push(ChangeUndo::TurnOutcome);
             }
+            SessionChange::PostsOnly => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("posts-only record precedes session open"))?;
+                if !super::posts::may_show_only_posts(snapshot) {
+                    return Err(corrupt("posts-only record follows a turn or another one"));
+                }
+                snapshot.posts = Some(Vec::new());
+                undo.push(ChangeUndo::PostsOnly);
+            }
+            SessionChange::Post(record) => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("post record precedes session open"))?;
+                let turn = positions
+                    .get(&record.turn)
+                    .and_then(|index| snapshot.invocations.get(*index));
+                super::posts::admit_saved(snapshot, turn, record)?;
+                snapshot
+                    .posts
+                    .as_mut()
+                    .expect("admitted")
+                    .push(record.clone());
+                undo.push(ChangeUndo::Post);
+            }
         }
 
         Ok(())
@@ -1417,6 +1447,18 @@ impl continuation::Continuation {
                     .turn_outcomes
                     .pop()
                     .expect("turn outcome record");
+            }
+            ChangeUndo::PostsOnly => {
+                self.snapshot.as_mut().expect("open").posts = None;
+            }
+            ChangeUndo::Post => {
+                self.snapshot
+                    .as_mut()
+                    .expect("open")
+                    .posts
+                    .as_mut()
+                    .and_then(Vec::pop)
+                    .expect("post record");
             }
             ChangeUndo::Handoff(replaced) => {
                 let snapshot = self.snapshot.as_mut().expect("open");

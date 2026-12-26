@@ -77,6 +77,9 @@ fn custom_text_is_trimmed_and_bounded() {
 fn a_coordinator_answers_itself_continues_a_thread_or_starts_one() {
     let job = StyleRole::Coordinator.job().unwrap();
     for rule in [
+        "shows the person only what you post with post_message",
+        "When the person writes, answer with a post",
+        "post nothing",
         "answer yourself, and start no thread",
         "continue that thread with send_message",
         "do not do it yourself: start a thread with create_thread",

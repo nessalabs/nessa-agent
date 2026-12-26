@@ -465,6 +465,9 @@ pub struct SessionSnapshot {
     /// Why turns ended, as their host recorded it, oldest first: at most one
     /// per turn, never replaced.
     pub turn_outcomes: Vec<super::TurnOutcomeRecord>,
+    /// What the agent chose to show, oldest first, in a conversation that
+    /// shows only that; `None` in one that shows everything it says.
+    pub posts: Option<Vec<super::PostRecord>>,
 }
 
 /// One SDK decision retained for an atomic semantic-record save.
@@ -619,6 +622,12 @@ pub enum SessionChange {
     /// before it is committed and again when it is read back: its turn is
     /// held and has no outcome yet.
     TurnOutcome(super::TurnOutcomeRecord),
+    /// From here on the conversation shows only what its agent posts.
+    /// Recorded once, before the conversation's first turn.
+    PostsOnly,
+    /// A message the agent chose to show. Checked against the snapshot
+    /// before it is committed and again when it is read back.
+    Post(super::PostRecord),
 }
 /// What the scheduler knows about a failed native steering attempt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1529,6 +1538,7 @@ mod committed_tests {
             plan: None,
             earlier_plans: Vec::new(),
             turn_outcomes: Vec::new(),
+            posts: None,
             notes: Vec::new(),
         };
         let before = super::super::retained::snapshot(&snapshot);

@@ -21,6 +21,7 @@ use nessa_agent_engine::handles::{Agent, AgentParts, Phase, StartFault};
 use nessa_agent_ports::agent_execution::agents::OwnedLifetime;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::OperationCapabilities;
+use nessa_agent_ports::agent_execution::sessions::PostRecordError;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::{IntoView, Projection};
 use nessa_session_view::view::{
@@ -354,6 +355,9 @@ impl ConversationService {
                                     return Err(ConversationError::LeaseRefused(refusal));
                                 }
                                 saved.map_err(LeaseIssueError::Record)?;
+                                if service.shows_only_posts(&id).await? {
+                                    show_only_posts(&agent).await?;
+                                }
                                 if let Some(switch) = &plan.switch {
                                     service.audit_switch(switch, SwitchAuditPhase::Opened).await?;
                                     if agent.settings().approval_mode() != Some(provider_approval_mode(plan.approval_mode))
@@ -763,5 +767,13 @@ impl ConversationService {
         operation_capabilities
             .negotiated()
             .then_some(operation_capabilities.image_input())
+    }
+}
+
+async fn show_only_posts(agent: &Agent) -> Result<(), ConversationError> {
+    match agent.session().show_only_posts().await {
+        Ok(_) => Ok(()),
+        Err(PostRecordError::Storage(error)) => Err(ConversationError::Storage(error)),
+        Err(_) => Err(ConversationError::Unavailable),
     }
 }

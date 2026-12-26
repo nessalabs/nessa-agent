@@ -62,6 +62,9 @@ struct SnapshotCodec<I, Q> {
     /// Absent before a host recorded why a turn ended.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     turn_outcomes: Vec<super::turn_outcomes::WireTurnOutcome>,
+    /// Absent in a conversation that shows everything its agent says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    posts: Option<Vec<super::posts::WirePost>>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -100,6 +103,10 @@ impl Serialize for SnapshotRef<'_> {
                 .iter()
                 .map(super::turn_outcomes::WireTurnOutcome::from)
                 .collect(),
+            posts: value
+                .posts
+                .as_ref()
+                .map(|posts| posts.iter().map(super::posts::WirePost::from).collect()),
         }
         .serialize(serializer)
     }
@@ -212,6 +219,15 @@ impl Snapshot {
                 .into_iter()
                 .map(super::turn_outcomes::WireTurnOutcome::decode)
                 .collect::<Result<_, _>>()?,
+            posts: value
+                .posts
+                .map(|posts| {
+                    posts
+                        .into_iter()
+                        .map(super::posts::WirePost::decode)
+                        .collect::<Result<_, _>>()
+                })
+                .transpose()?,
         };
         super::validate(&snapshot)?;
         Ok(snapshot)
@@ -265,6 +281,7 @@ pub fn history_fixture(count: usize) -> SessionSnapshot {
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
+        posts: None,
     }
 }
 

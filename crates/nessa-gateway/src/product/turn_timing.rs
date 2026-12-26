@@ -123,7 +123,7 @@ impl TurnTimings {
     /// The file write is not done here. A blocking thread asks the store, so
     /// a slow disk does not hold the conversation read.
     pub fn observe(&self, view: &ConversationView, now_ms: u64) {
-        if !self.store.available() {
+        if !self.store.available() || view.posts_only == Some(true) {
             return;
         }
         let ready: Vec<&str> = view

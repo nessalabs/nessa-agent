@@ -374,6 +374,14 @@ async fn manager_asked(
     previous_turns: usize,
     message: Option<UserMessage>,
 ) -> (SessionManager, Arc<FaultLease>, ExecutionId) {
+    manager_showing(previous_turns, message, false).await
+}
+
+async fn manager_showing(
+    previous_turns: usize,
+    message: Option<UserMessage>,
+    posts_only: bool,
+) -> (SessionManager, Arc<FaultLease>, ExecutionId) {
     let id = SessionId::new("validation-count").unwrap();
     let storage = InMemoryStorage::new();
     let lease = Arc::new(FaultLease {
@@ -400,6 +408,7 @@ async fn manager_asked(
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
+        posts: posts_only.then(Vec::new),
         notes: Vec::new(),
         id: id.clone(),
         provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
@@ -416,6 +425,9 @@ async fn manager_asked(
         provider: snapshot.provider.clone(),
         context: snapshot.provider_context.clone(),
     }];
+    if posts_only {
+        setup.push(SessionChange::PostsOnly);
+    }
     for record in &snapshot.invocations {
         let mut input = record.clone();
         input.events.clear();
@@ -1197,6 +1209,7 @@ fn a_restored_tool_call_that_changes_its_mcp_identity_is_corrupt() {
             plan: None,
             earlier_plans: Vec::new(),
             turn_outcomes: Vec::new(),
+            posts: None,
             notes: Vec::new(),
         }
     };
@@ -2637,6 +2650,75 @@ mod plan_records {
         assert_eq!(next.sequence, 2);
         let saved = lease.load().await.unwrap();
         assert_eq!(saved.snapshot().unwrap().plan, Some(next));
+    }
+}
+
+mod post_records {
+    use super::*;
+    use crate::agent_execution::sessions::{PostRecordError, PostText};
+
+    fn text(value: &str) -> PostText {
+        PostText::new(value).unwrap()
+    }
+
+    async fn posting() -> (SessionManager, Arc<FaultLease>, ExecutionId) {
+        manager_showing(1, None, true).await
+    }
+
+    #[tokio::test]
+    async fn a_post_is_saved_with_its_turn_and_the_same_one_again_is_not() {
+        let (manager, lease, active) = posting().await;
+        let saves = lease.changes.lock().unwrap().len();
+        for _ in 0..2 {
+            manager
+                .record_post(active.clone(), text("Done."))
+                .await
+                .unwrap();
+        }
+        let posts = manager.snapshot().await.unwrap().posts.unwrap();
+        assert_eq!(
+            lease.load().await.unwrap().snapshot().unwrap().posts,
+            Some(posts.clone())
+        );
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].turn, active);
+        let saved = lease.changes.lock().unwrap();
+        assert_eq!(saved.len(), saves + 1);
+        assert_eq!(
+            saved.last().unwrap(),
+            &vec![SessionChange::Post(posts[0].clone())]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_conversation_with_a_turn_keeps_showing_everything() {
+        let (manager, lease, active) = manager(1).await;
+        let saves = lease.changes.lock().unwrap().len();
+        assert!(!manager.show_only_posts().await.unwrap());
+        assert!(matches!(
+            manager.record_post(active, text("Done.")).await,
+            Err(PostRecordError::ShowsEverything)
+        ));
+        assert_eq!(lease.changes.lock().unwrap().len(), saves);
+        assert_eq!(manager.snapshot().await.unwrap().posts, None);
+    }
+
+    /// The agent is told it was not saved; the same post again saves it once.
+    #[tokio::test]
+    async fn a_post_whose_write_failed_is_saved_by_the_same_call_again() {
+        let (manager, lease, active) = posting().await;
+        lease.fail_save.store(true, Ordering::SeqCst);
+        assert!(matches!(
+            manager.record_post(active.clone(), text("Done.")).await,
+            Err(PostRecordError::Storage(_))
+        ));
+        lease.fail_save.store(false, Ordering::SeqCst);
+        manager.record_post(active, text("Done.")).await.unwrap();
+        assert_eq!(manager.snapshot().await.unwrap().posts.unwrap().len(), 1);
+        assert!(matches!(
+            lease.changes.lock().unwrap().last().unwrap().as_slice(),
+            [SessionChange::Post(_)]
+        ));
     }
 }
 

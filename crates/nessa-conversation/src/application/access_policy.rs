@@ -198,6 +198,7 @@ pub enum AccessAction {
     /// Record the agent's plan for its own conversation (`update_plan`):
     /// any turn of the owner's agent. A person never writes it.
     PlanWrite,
+    Post,
     AppRecordsRead,
     AppRecordsChange,
     AppMachinesRead,
@@ -240,7 +241,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 75] = [
+    pub const ALL: [Self; 76] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -285,6 +286,7 @@ impl AccessAction {
         Self::ChangesRead,
         Self::ChangesGuideWrite,
         Self::PlanWrite,
+        Self::Post,
         Self::AppRecordsRead,
         Self::AppRecordsChange,
         Self::AppMachinesRead,
@@ -365,6 +367,7 @@ impl AccessAction {
             Self::ChangesRead => "changes.read",
             Self::ChangesGuideWrite => "changes.guide_write",
             Self::PlanWrite => "plan.write",
+            Self::Post => "conversation.post",
             Self::AppRecordsRead => "app.records.read",
             Self::AppRecordsChange => "app.records.change",
             Self::AppMachinesRead => "app.machines.read",
