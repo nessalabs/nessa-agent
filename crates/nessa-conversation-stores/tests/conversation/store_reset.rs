@@ -78,6 +78,12 @@ fn current_or_absent_files_are_kept() {
 }
 
 #[test]
+fn spec_saved_004_the_first_kept_versions_are_never_started_again() {
+    assert!(!super::super::store::schema().unwrap().starts_again(27));
+    assert!(!super::super::channels::schema().unwrap().starts_again(14));
+}
+
+#[test]
 fn a_folder_left_aside_by_a_stopped_start_is_removed() {
     let (_directory, root) = folder();
     let left = aside(&root).unwrap();

@@ -60,9 +60,10 @@ pub enum StorageError {
     /// can no longer name. This is not a failure to decode one conversation's
     /// saved bytes. A later attempt can succeed once the database is usable.
     Store(String),
-    /// The record's `schemaVersion` is missing or is not [`Self::SCHEMA_VERSION`].
+    /// The record's `schemaVersion` is missing, or is one this build neither
+    /// writes nor converts from.
     ///
-    /// The reader does not decode the rest of that record. `found` is the
+    /// None of that record's changes apply. `found` is the
     /// integer when the field is present. `None` means the field was absent.
     AnotherVersion {
         /// The `schemaVersion` integer in the record, when the field is present.

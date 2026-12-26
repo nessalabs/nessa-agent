@@ -41,9 +41,9 @@ pub(super) fn to_current<'a>(
         }) => found,
         Err(unread) => return Err(unread),
     };
-    let converted = convert(bytes, found, steps).ok_or(Unread {
+    let converted = convert(bytes, found, steps).map_err(|lease| Unread {
         error: StorageError::AnotherVersion { found: Some(found) },
-        lease: false,
+        lease,
     })?;
     check(&converted)?;
     Ok(Cow::Owned(converted))
@@ -55,17 +55,20 @@ fn check(bytes: &[u8]) -> Result<(), Unread> {
     walk.result.map_err(|error| Unread { error, lease })
 }
 
-fn convert(bytes: &[u8], found: u64, steps: &[RecordStep]) -> Option<Vec<u8>> {
-    let first = steps.iter().position(|step| step.from == found)?;
-    let mut record = json_without_duplicate_keys(bytes).ok()?;
-    let changes = record.get_mut("changes")?.as_array_mut()?;
-    for step in &steps[first..] {
-        for change in changes.iter_mut() {
-            (step.change)(change).ok()?;
+fn convert(bytes: &[u8], found: u64, steps: &[RecordStep]) -> Result<Vec<u8>, bool> {
+    let first = (steps.iter())
+        .position(|step| step.from == found)
+        .ok_or(false)?;
+    let mut record = json_without_duplicate_keys(bytes, decode::CHANGE_BYTES)?;
+    let changes = record.get_mut("changes").and_then(Value::as_array_mut);
+    for change in changes.ok_or(false)? {
+        let lease = change.get("Lease").is_some();
+        for step in &steps[first..] {
+            (step.change)(change).map_err(|_| lease)?;
         }
     }
-    record["schemaVersion"] = steps.last()?.from.checked_add(1)?.into();
-    serde_json::to_vec(&record).ok()
+    record["schemaVersion"] = (found + (steps.len() - first) as u64).into();
+    serde_json::to_vec(&record).map_err(|_| false)
 }
 
 #[cfg(test)]
@@ -119,6 +122,11 @@ mod tests {
         record
     }
 
+    fn written(record: &Value) -> Vec<u8> {
+        let (version, changes) = (&record["schemaVersion"], &record["changes"]);
+        format!(r#"{{"schemaVersion":{version},"changes":{changes}}}"#).into_bytes()
+    }
+
     fn continued(bytes: &[u8]) -> Result<Vec<SessionChange>, StorageError> {
         decode_batch_with(bytes, &ProviderContext::Absent, STEPS)
     }
@@ -137,13 +145,17 @@ mod tests {
     }
 
     fn refused(bytes: &[u8], found: u64) {
+        refused_with(bytes, found, false);
+    }
+
+    fn refused_with(bytes: &[u8], found: u64, lost_lease: bool) {
         assert_eq!(
             continued(bytes),
             Err(StorageError::AnotherVersion { found: Some(found) })
         );
         assert!(matches!(
             read_batch_with(bytes, &ProviderContext::Absent, STEPS),
-            BatchRead::Whole { lease: false }
+            BatchRead::Whole { lease } if lease == lost_lease
         ));
     }
 
@@ -152,7 +164,7 @@ mod tests {
         let changes = [opened("first"), opened("second")];
         let current = encode_batch(&changes).unwrap();
         for (version, name) in [(CURRENT - 2, "session"), (CURRENT - 1, "chat")] {
-            let bytes = serde_json::to_vec(&older(&changes, version, name)).unwrap();
+            let bytes = written(&older(&changes, version, name));
             assert_eq!(continued(&bytes), continued(&current));
             assert_eq!(shown(&bytes).as_deref(), Some(&changes[..]));
         }
@@ -173,7 +185,6 @@ mod tests {
 
     #[test]
     fn spec_saved_002_a_record_a_step_cannot_convert_is_another_version() {
-        let bytes = |record: &Value| serde_json::to_vec(record).unwrap();
         let old = CURRENT - 1;
         let good = older(&[opened("first"), opened("second")], old, "chat");
 
@@ -182,34 +193,50 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("chat");
-        refused(&bytes(&second_refused), old);
+        refused(&written(&second_refused), old);
 
         for found in [CURRENT - 3, CURRENT + 1] {
             let mut unreached = good.clone();
             unreached["schemaVersion"] = found.into();
-            refused(&bytes(&unreached), found);
+            refused(&written(&unreached), found);
         }
 
-        let repeated = String::from_utf8(bytes(&good)).unwrap().replacen(
+        let repeated = String::from_utf8(written(&good)).unwrap().replacen(
             r#""chat":"first""#,
             r#""chat":"first","chat":"other""#,
             1,
         );
         assert!(repeated.contains("other"));
         refused(repeated.as_bytes(), old);
+
+        let lease = |body: &str, version: u64| {
+            format!(r#"{{"schemaVersion":{version},"changes":[{{"Lease":{body}}}]}}"#)
+        };
+        for body in [r#"{"kind":"Held"}"#, r#"{"kind":"Held","kind":"Held"}"#] {
+            refused_with(lease(body, old).as_bytes(), old, true);
+            refused(lease(body, CURRENT + 1).as_bytes(), CURRENT + 1);
+        }
+    }
+
+    #[test]
+    fn spec_saved_002_a_record_too_large_to_hold_is_not_converted() {
+        let read = |budget| json_without_duplicate_keys(br#"{"ab":["c",0]}"#, budget);
+        assert!(read(43).is_ok());
+        assert_eq!(read(42), Err(false));
     }
 
     #[test]
     fn spec_saved_003_a_converted_record_is_checked_like_a_current_one() {
         let mut wrong = older(&[opened("first")], CURRENT - 1, "chat");
-        wrong["changes"][0]["Opened"]["notInThisShape"] = json!([{"deep": true}]);
+        wrong["changes"][0]["Opened"]["notInThisShape"] = json!({"x".repeat(129): true});
         let mut current = wrong.clone();
         current["schemaVersion"] = CURRENT.into();
         assert!(rename(&mut current["changes"][0], "chat", "id").is_ok());
-        let wrong = serde_json::to_vec(&wrong).unwrap();
-        let current = serde_json::to_vec(&current).unwrap();
-        assert!(matches!(continued(&wrong), Err(StorageError::Corrupt(_))));
-        assert_eq!(continued(&wrong), continued(&current));
+        let wrong = written(&wrong);
+        let current = written(&current);
+        let refusal = to_current(&wrong, STEPS).err().map(|unread| unread.error);
+        assert!(matches!(refusal, Some(StorageError::Corrupt(_))));
+        assert!(matches!(continued(&current), Err(StorageError::Corrupt(_))));
         assert_eq!(shown(&wrong), None);
     }
 }

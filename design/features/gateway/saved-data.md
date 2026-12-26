@@ -16,8 +16,8 @@ build's and no step started there, so forgetting a step deleted chats.
 
 - **SAVED-001**: A chat record written at an earlier version that steps reach reads the same on both ways in, to continue the chat and to show it, beside records of the current version in the same chat. What is stored does not change.
   Required scenarios: an-older-record-reads-on-both-ways-in, a-current-record-meets-no-step
-- **SAVED-002**: A step sees one change of a record at a time, so a record keeps how many changes it holds and their order. A record no step starts from, a newer one, one that repeats a JSON name, or one holding a change a step refuses is another version, and none of its changes apply.
-  Required scenarios: a-record-a-step-cannot-convert-is-another-version
+- **SAVED-002**: A step sees one change of a record at a time, so a record keeps how many changes it holds and their order. A record no step starts from, a newer one, one that repeats a JSON name, one larger in memory than a current record may be, or one holding a change a step refuses is another version, and none of its changes apply. When what it could not convert is a lease, the chat no longer shows an earlier lease as held.
+  Required scenarios: a-record-a-step-cannot-convert-is-another-version, a-record-too-large-to-hold-is-not-converted
 - **SAVED-003**: A converted record is held to every check a current one is.
   Required scenarios: a-converted-record-is-checked-like-a-current-one
 - **SAVED-004**: A store that starts again on old data does so only below one version stated beside its schema. That version does not move when the schema's does. A schema that no unbroken steps reach from there does not open anything, fresh or old.
@@ -64,7 +64,7 @@ its age.
 
 - [x] `records` Steps for chat records, on both ways in.
 - [x] `floors` A fixed first version for each store that starts again.
-- [ ] `first-step` The first record step, 5 to 6, with the removal of the immediate message mode ([#2558](https://github.com/nessalabs/nessa-agent/issues/2558)). It is tested on a chat saved by an earlier build.
+- [ ] `first-step` The first record step, 5 to 6, with the removal of the immediate message mode ([#2558](https://github.com/nessalabs/nessa-agent/issues/2558)). It is tested on a chat saved by an earlier build, continued and shown with records of both versions in it.
 - [ ] `launch` At launch: remove the four resets, and keep one saved sample of every store so a changed table without a new version fails a test.
 
 Not built, each with what would call for it:

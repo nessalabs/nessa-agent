@@ -13,8 +13,12 @@ pub fn agent_accounts_path(namespace: &Path) -> PathBuf {
         .join("agent-accounts.sqlite3")
 }
 
+fn schema() -> Result<Schema, OpenError> {
+    Schema::new(include_str!("schema.sql"))?.starting_again_before(3)
+}
+
 pub fn open(path: &Path) -> Result<Connection, OpenError> {
-    let schema = Schema::new(include_str!("schema.sql"))?.starting_again_before(3)?;
+    let schema = schema()?;
     match nessa_data::local::open(path, &schema) {
         Err(OpenError::Version { found, .. }) if schema.starts_again(found) => {
             reset(path)?;
