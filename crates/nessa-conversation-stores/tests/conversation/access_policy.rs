@@ -363,6 +363,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::ProjectRulesRead
             | AccessAction::DecisionScreen
             | AccessAction::HelperContextRead
+            | AccessAction::ReadProject
             | AccessAction::HelperNotesWrite => AccessSubject::AgentTurn {
                 organization: &org,
                 principal: &owner,
@@ -1392,6 +1393,7 @@ fn spec_workflow_024_an_agent_reaches_no_workflows_from_a_groups_chat() {
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
+                project_lead: None,
                 asked_of: None,
                 agent: None,
                 made_for,
@@ -2650,6 +2652,88 @@ fn a_turn_closes_only_a_thread_its_own_thread_created() {
 }
 
 #[test]
+fn only_the_lead_reads_its_projects_chats() {
+    let policy = policy();
+    let (org, elsewhere) = (organization("org"), organization("elsewhere"));
+    let (owner, someone) = (principal("owner"), principal("someone"));
+    let live = conversation("org", "owner", false);
+    let ask = |chat: &Conversation, lead, organization, principal, owner_initiated, is_helper| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization,
+                principal,
+                owner_initiated,
+                conversation: "lead",
+                is_helper,
+            },
+            action: AccessAction::ReadProject,
+            resource: AccessResource::in_project_of(chat, lead),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    for owner_initiated in [true, false] {
+        assert_eq!(
+            allowed_by(&ask(
+                &live,
+                Some("lead"),
+                &org,
+                &owner,
+                owner_initiated,
+                false
+            )),
+            Some(&["owner.read_project".to_owned()][..])
+        );
+        for (chat, lead, organization, principal, is_helper) in [
+            (&live, Some("another"), &org, &owner, false),
+            (&live, None, &org, &owner, false),
+            (&live, Some("lead"), &org, &someone, false),
+            (&live, Some("lead"), &elsewhere, &owner, false),
+            (&live, Some("lead"), &org, &owner, true),
+            (
+                &conversation("org", "owner", true),
+                Some("lead"),
+                &org,
+                &owner,
+                false,
+            ),
+            (
+                &conversation("org", "someone", false),
+                Some("lead"),
+                &org,
+                &owner,
+                false,
+            ),
+            (
+                &conversation("org", "owner", false)
+                    .with_role(nessa_conversation::domain::ConversationRole::DecisionHelper),
+                Some("lead"),
+                &org,
+                &owner,
+                false,
+            ),
+        ] {
+            assert!(!allowed(&ask(
+                chat,
+                lead,
+                organization,
+                principal,
+                owner_initiated,
+                is_helper
+            )));
+        }
+    }
+    assert!(!allowed(&person(
+        &policy,
+        AccessAction::ReadProject,
+        &live,
+        "org",
+        "owner"
+    )));
+}
+
+#[test]
 fn a_turn_starts_a_thread_at_most_at_its_own_access() {
     let policy = policy();
     let (org, owner) = (organization("org"), principal("owner"));
@@ -3139,6 +3223,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
+                project_lead: None,
                 asked_of: None,
                 agent: None,
                 made_for: None,
@@ -3151,6 +3236,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: true,
                 created_by: None,
+                project_lead: None,
                 asked_of: None,
                 agent: None,
                 made_for: None,
@@ -3262,6 +3348,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
+                project_lead: None,
                 asked_of: None,
                 agent: None,
                 made_for: None,
@@ -3330,6 +3417,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
+                project_lead: None,
                 asked_of: None,
                 agent: None,
                 made_for: None,
@@ -3361,6 +3449,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 app_namespace: &AppNamespace::DEFAULT,
                 deleted: false,
                 created_by: None,
+                project_lead: None,
                 asked_of,
                 agent: None,
                 made_for: None,
@@ -3544,6 +3633,7 @@ fn share_rows_are_read_only_for_a_persons_read_of_one_resource() {
             app_namespace: &AppNamespace::DEFAULT,
             deleted: false,
             created_by: None,
+            project_lead: None,
             asked_of: None,
             agent: None,
             made_for: None,

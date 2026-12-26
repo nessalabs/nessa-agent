@@ -237,11 +237,12 @@ pub enum AccessAction {
     DecisionScreen,
     HelperContextRead,
     HelperNotesWrite,
+    ReadProject,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 76] = [
+    pub const ALL: [Self; 77] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -318,6 +319,7 @@ impl AccessAction {
         Self::DecisionScreen,
         Self::HelperContextRead,
         Self::HelperNotesWrite,
+        Self::ReadProject,
     ];
 
     /// The action's name, as the policy spells it.
@@ -399,6 +401,7 @@ impl AccessAction {
             Self::DecisionScreen => "decision.screen",
             Self::HelperContextRead => "helper.context_read",
             Self::HelperNotesWrite => "helper.notes_write",
+            Self::ReadProject => "conversation.read_project",
         }
     }
 }
@@ -417,6 +420,7 @@ pub enum AccessResource<'a> {
         /// SDK's record of the spawn says; `None` when no agent did, or the
         /// ask is not about who created it.
         created_by: Option<&'a str>,
+        project_lead: Option<&'a str>,
         /// The person a question on it was asked of; `None` when the ask is
         /// not about a question.
         asked_of: Option<&'a str>,
@@ -484,7 +488,39 @@ impl<'a> AccessResource<'a> {
             full_access: conversation.approval_mode() == ConversationApprovalMode::Full,
             decision_helper: conversation.is_decision_helper(),
             created_by: None,
+            project_lead: None,
             asked_of: None,
+        }
+    }
+
+    pub fn in_project_of(conversation: &'a Conversation, lead: Option<&'a str>) -> Self {
+        match Self::of(conversation) {
+            Self::Conversation {
+                id,
+                owner,
+                app_namespace,
+                deleted,
+                created_by,
+                project_lead: _,
+                asked_of,
+                agent,
+                made_for,
+                full_access,
+                decision_helper,
+            } => Self::Conversation {
+                id,
+                owner,
+                app_namespace,
+                deleted,
+                created_by,
+                project_lead: lead,
+                asked_of,
+                agent,
+                made_for,
+                full_access,
+                decision_helper,
+            },
+            other => other,
         }
     }
 
@@ -500,6 +536,7 @@ impl<'a> AccessResource<'a> {
             full_access: conversation.approval_mode() == ConversationApprovalMode::Full,
             decision_helper: conversation.is_decision_helper(),
             created_by,
+            project_lead: None,
             asked_of: None,
         }
     }
@@ -517,6 +554,7 @@ impl<'a> AccessResource<'a> {
             full_access: conversation.approval_mode() == ConversationApprovalMode::Full,
             decision_helper: conversation.is_decision_helper(),
             created_by: None,
+            project_lead: None,
             asked_of,
         }
     }
@@ -528,6 +566,7 @@ impl<'a> AccessResource<'a> {
                 app_namespace,
                 deleted,
                 created_by,
+                project_lead,
                 asked_of,
                 agent,
                 made_for,
@@ -540,6 +579,7 @@ impl<'a> AccessResource<'a> {
                 app_namespace,
                 deleted,
                 created_by,
+                project_lead,
                 asked_of,
                 agent,
                 made_for,
