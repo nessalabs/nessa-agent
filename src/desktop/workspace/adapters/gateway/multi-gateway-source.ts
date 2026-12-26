@@ -16,6 +16,7 @@ import {
   listedPlaces,
   type ChatPlace,
 } from "../../model/chat-place"
+import { forgotten, remembered, removedAt, type Removal } from "../../model/retention"
 import { joinProjects, type JoinContext } from "../../model/project-join"
 import {
   LOCAL_GATEWAY_ID,
@@ -184,20 +185,23 @@ export function multiGatewaySource(
   const lastKnownIndexByGateway = new Map<string, WorkspaceIndex>()
   let summaries = new Map<string, SessionSummary>()
   let copies: ReadonlySet<string> = new Set()
+  let removals: readonly Removal[] = []
+
+  function isRemoved(session: SessionSummary): boolean {
+    const at = removedAt(removals, session.id)
+    return at !== undefined && at >= session.revision
+  }
 
   const placedAt = (rawId: string): ChatPlace | undefined =>
     chatPlaces?.current().find((place) => place.sessionId === rawId)
 
-  let placesAsked = 0
+  let indexesAwaitingPlaces = 0
   async function readPlaces(): Promise<void> {
     if (!chatPlaces) return
-    placesAsked += 1
     try {
       await chatPlaces.read()
     } catch {
       return
-    } finally {
-      placesAsked -= 1
     }
   }
 
@@ -211,8 +215,14 @@ export function multiGatewaySource(
     const id = update.kind === "session" ? update.session.id : update.sessionId
     const { gatewayId, rawId } = parseQualifiedId(id)
     const isHere = gatewayId === LOCAL_GATEWAY_ID
-    if (update.kind === "session") summaries.set(id, update.session)
-    else if (isHere) summaries.delete(id)
+    if (update.kind === "session") {
+      if (isRemoved(update.session)) return null
+      removals = forgotten(removals, id)
+      summaries.set(id, update.session)
+    } else if (isHere) {
+      removals = remembered(removals, { sessionId: id, revision: update.revision })
+      summaries.delete(id)
+    }
     const place = placedAt(rawId)
     if (!place) return copies.has(id) ? null : update
     const shown = listedAs(place, boxGatewaysOf(backing))
@@ -278,6 +288,7 @@ export function multiGatewaySource(
         return { sections: [], channels: [], sessions: [] }
       }
       const multi = entries.length > 1
+      indexesAwaitingPlaces += 1
       const asked = readPlaces()
       const settled = await Promise.allSettled(
         entries.map(async (gateway) => {
@@ -290,6 +301,13 @@ export function multiGatewaySource(
           return { gateway, idx }
         }),
       )
+
+      const isHomeRead = settled.some(
+        ({ status }, at) =>
+          status === "fulfilled" && entries[at].gatewayId === LOCAL_GATEWAY_ID,
+      )
+      if (isHomeRead) await asked
+      indexesAwaitingPlaces -= 1
 
       const sections: Section[] = []
       const channels: Channel[] = []
@@ -341,15 +359,11 @@ export function multiGatewaySource(
       if (succeeded === 0 && firstError !== null) {
         throw firstError
       }
-      const isHomeRead = settled.some(
-        ({ status }, at) =>
-          status === "fulfilled" && entries[at].gatewayId === LOCAL_GATEWAY_ID,
-      )
-      if (isHomeRead) await asked
       const context = await joinContext(backing)
       const places = chatPlaces?.current() ?? []
       const joined = joinProjects(channels, sessions, context)
-      const latest = joined.sessions.map((session) => {
+      const present = joined.sessions.filter((session) => !isRemoved(session))
+      const latest = present.map((session) => {
         const heard = summaries.get(session.id)
         return heard && heard.revision > session.revision
           ? { ...heard, channelId: session.channelId }
@@ -429,7 +443,7 @@ export function multiGatewaySource(
         const moved = Object.keys({ ...before, ...listed }).some(
           (id) => listedNow(before, id) !== listedNow(listed, id),
         )
-        if (moved && placesAsked === 0) listener({ kind: "resync" })
+        if (moved && indexesAwaitingPlaces === 0) listener({ kind: "resync" })
       })
 
       return () => {

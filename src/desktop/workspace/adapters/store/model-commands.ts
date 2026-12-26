@@ -23,6 +23,7 @@ import {
   type ModelSelection,
 } from "../../model/model-choice"
 import type { Transcript, TurnMessage } from "../../model/transcript"
+import { listedNow } from "../../model/chat-place"
 import { sameModel, type ModelRef } from "../../model/workspace-index"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
@@ -134,26 +135,29 @@ export function acceptSelection(
 }
 
 export function retryModelRefresh(
-  sessionId: string,
+  givenId: string,
   message?: TurnMessage,
 ): WorkspaceCommand<Promise<boolean>> {
   return async (dispatch, getState, { workspace }) => {
-    const choice = () => entry(getState().workspace.modelChoices, sessionId)
+    const now = () => listedNow(getState().workspace.listedAs, givenId)
+    const choice = () => entry(getState().workspace.modelChoices, now())
     if (choice()?.state !== "refresh-required") return false
-    dispatch(workspaceActions.modelRefreshChanged({ sessionId, state: "refreshing" }))
+    dispatch(
+      workspaceActions.modelRefreshChanged({ sessionId: now(), state: "refreshing" }),
+    )
     const active = choice()
     if (active?.state !== "refreshing") return false
     const held = () =>
       choice() === active &&
-      (!message || holdsOutboxEntry(getState().workspace, sessionId, message))
+      (!message || holdsOutboxEntry(getState().workspace, givenId, message))
     try {
-      const transcript = await workspace.transcript(sessionId, "fresh")
+      const transcript = await workspace.transcript(now(), "fresh")
       if (!held()) return false
-      dispatch(acceptSelection(sessionId, transcript))
+      dispatch(acceptSelection(now(), transcript))
       if (!held()) return false
       dispatch(
         workspaceActions.modelChoiceCleared({
-          sessionId,
+          sessionId: now(),
           messageId: active.messageId,
           requestId: active.attempt.requestId,
         }),
@@ -164,7 +168,10 @@ export function retryModelRefresh(
     } finally {
       if (choice() === active)
         dispatch(
-          workspaceActions.modelRefreshChanged({ sessionId, state: "refresh-required" }),
+          workspaceActions.modelRefreshChanged({
+            sessionId: now(),
+            state: "refresh-required",
+          }),
         )
     }
   }
@@ -180,21 +187,23 @@ type StagedModelOutcome =
     }
 
 export function applyStagedModel(
-  sessionId: string,
+  givenId: string,
   message: TurnMessage,
   model: ModelRef,
   initiator: Initiator,
 ): WorkspaceCommand<Promise<StagedModelOutcome | null>> {
   return async (dispatch, getState, { workspace, newId }) => {
+    const now = () => listedNow(getState().workspace.listedAs, givenId)
     const state = getState().workspace
+    const sessionId = now()
     const session = sessionOf(state, sessionId)
     const selection = message.selection
     if (!session || !holdsOutboxEntry(state, sessionId, message)) return null
     if (!selection) return { state: "ready" }
     const pick = entry(state.stagedModels, sessionId)
     const settlePick = () => {
-      if (pick === model && entry(getState().workspace.stagedModels, sessionId) === pick)
-        dispatch(workspaceActions.stagedModelSettled({ sessionId, model }))
+      if (pick === model && entry(getState().workspace.stagedModels, now()) === pick)
+        dispatch(workspaceActions.stagedModelSettled({ sessionId: now(), model }))
     }
     const priorChoice = entry(state.modelChoices, sessionId)
     const current = viewSelection(state, sessionId)
@@ -241,10 +250,10 @@ export function applyStagedModel(
     const choice = { messageId, model, selection, attempt, state: "asking" as const }
     const stillHeld = () => {
       const current = getState().workspace
-      const asking = entry(current.modelChoices, sessionId)
+      const asking = entry(current.modelChoices, now())
       return (
         asking === choice &&
-        entry(current.outbox, sessionId)?.some(
+        entry(current.outbox, now())?.some(
           (row) =>
             row.id === messageId &&
             row.selection === selection &&
@@ -254,8 +263,10 @@ export function applyStagedModel(
       )
     }
     const retire = () => {
-      if (entry(getState().workspace.modelChoices, sessionId) === choice)
-        dispatch(workspaceActions.modelChoiceCleared({ sessionId, requestId, messageId }))
+      if (entry(getState().workspace.modelChoices, now()) === choice)
+        dispatch(
+          workspaceActions.modelChoiceCleared({ sessionId: now(), requestId, messageId }),
+        )
       return null
     }
     dispatch(
@@ -271,7 +282,7 @@ export function applyStagedModel(
       if (receipt.requestId !== requestId || receipt.model !== selection.modelId)
         throw new WorkspaceSourceError("unavailable")
       if (prior && prior !== "ask" && receipt.approvalMode === "ask")
-        dispatch(workspaceActions.askConfirmed({ sessionId }))
+        dispatch(workspaceActions.askConfirmed({ sessionId: now() }))
     } catch (error) {
       if (!stillHeld()) return retire()
       const reason = failureReason(error)
@@ -283,7 +294,7 @@ export function applyStagedModel(
       if (refused) settlePick()
       dispatch(
         workspaceActions.modelChoiceSettled({
-          sessionId,
+          sessionId: now(),
           choice: {
             ...choice,
             state: refused ? "refused" : "unknown",
@@ -297,15 +308,15 @@ export function applyStagedModel(
     }
     if (!stillHeld()) return retire()
     try {
-      const transcript = await workspace.transcript(sessionId, "fresh")
+      const transcript = await workspace.transcript(now(), "fresh")
       if (!stillHeld()) return retire()
-      dispatch(acceptSelection(sessionId, transcript))
+      dispatch(acceptSelection(now(), transcript))
     } catch (error) {
       if (!stillHeld()) return retire()
       settlePick()
       dispatch(
         workspaceActions.modelChoiceSettled({
-          sessionId,
+          sessionId: now(),
           choice: { ...choice, state: "refresh-required" },
         }),
       )
@@ -322,7 +333,7 @@ export function applyStagedModel(
     settlePick()
     dispatch(
       workspaceActions.modelChoiceSettled({
-        sessionId,
+        sessionId: now(),
         choice: { ...choice, state: "confirmed" },
       }),
     )

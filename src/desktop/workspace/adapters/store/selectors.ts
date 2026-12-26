@@ -16,7 +16,7 @@ import { canChange, formHeld, waitingOn } from "../../application/usecases/shari
 import { createSelector } from "@reduxjs/toolkit"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
 import { LOCAL_GATEWAY_ID, parseQualifiedId, readsFrom } from "../../model/gateway-id"
-import { isMoving, placeOfChat, type ChatPlace } from "../../model/chat-place"
+import { placeOfChat, type ChatPlace } from "../../model/chat-place"
 import type { CloudKind } from "../../model/cloud-box"
 import {
   type Channel,
@@ -73,6 +73,7 @@ import {
   paneShowingItem,
   windowWidget,
   contentKind,
+  isChatMoving,
   isDefaultChannel,
   answerOf,
   type Answer,
@@ -239,8 +240,7 @@ export const selectMovesAway = (state: Root, sessionId: string): boolean => {
 }
 
 export const selectChatMoving = (state: Root, sessionId: string): boolean => {
-  const place = selectChatPlace(state, sessionId)
-  return place !== undefined && isMoving(place)
+  return isChatMoving(state.workspace, sessionId)
 }
 
 const cloudItIsListedOn = (state: Root, sessionId: string): CloudKind | undefined =>

@@ -870,4 +870,27 @@ describe("a chat that moved to a cloud machine", () => {
     expect(tabs().front).toBe(`chat:${there}`)
     expect(selectFocusedSessionId(store.getState())).toBe(there)
   })
+
+  it("CHATMOVE-009: stays open over the list of chats", async () => {
+    const index = testIndex()
+    const source = fakeSource(index)
+    const there = qualifyEntityId("gw-box", "a")
+    const store = testStore(source)
+    await store.dispatch(loadWorkspace())
+    store.dispatch(showProject("desktop"))
+    fromNewTab(store, "desktop", { kind: "chats" })
+    store.dispatch(peekChat("desktop", "a"))
+    source.index = async () => ({
+      ...index,
+      sessions: index.sessions.map((each) =>
+        each.id === "a" ? { ...each, id: there } : each,
+      ),
+      listedAs: { a: there },
+    })
+    await store.dispatch(loadWorkspace())
+    await settle()
+    expect(tabsOf(store.getState().issues.places, "desktop").tabs).toEqual([
+      { kind: "chats", id: "chats", peek: there },
+    ])
+  })
 })

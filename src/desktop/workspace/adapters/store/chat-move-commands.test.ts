@@ -1,12 +1,25 @@
 import { describe, expect, it, vi } from "vitest"
 import { makeDesktopStore } from "../../../store"
-import type { ChatPlaces, CloudPlaces, WorkspaceSource } from "../../application/ports"
+import {
+  WorkspaceSourceError,
+  type ChatPlaces,
+  type CloudPlaces,
+  type WorkspaceSource,
+} from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ChatPlace } from "../../model/chat-place"
 import { qualifyEntityId } from "../../model/gateway-id"
-import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import { emptyTranscript } from "../../model/transcript"
+import { fakeSource, keptFilter, opus, roomyGrid, settle, testIndex } from "../../testing"
 import { chatHeadsFor, chatMoveOf, moveChat, retryChatMove } from "./chat-move-commands"
-import { loadWorkspace, resendMessage, sendMessage, sendWaits } from "./commands"
+import {
+  changeModel,
+  chooseAccess,
+  loadWorkspace,
+  resendMessage,
+  sendMessage,
+  sendWaits,
+} from "./commands"
 import { workspaceActions } from "./slice"
 
 const BOX = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40"
@@ -78,7 +91,7 @@ async function setUp(
   await settle()
   const now = () => chatMoveOf(store.getState().workspace, sessionId)
   const heads = () => chatHeadsFor(store.getState().workspace, sessionId)
-  return { store, sessionId, asked, now, heads }
+  return { store, sessionId, asked, now, heads, source }
 }
 
 describe("CHATMOVE-013: moving one chat from the window", () => {
@@ -164,6 +177,83 @@ describe("CHATMOVE-013: moving one chat from the window", () => {
     error.mockRestore()
   })
 
+  it.each(["taken", "refused"] as const)(
+    "a model asked for as the chat is listed anew is %s, and the message goes on",
+    async (answer) => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {})
+      const sent = vi.fn(async () => {})
+      const { store, sessionId, source } = await setUp({ send: sent })
+      const there = qualifyEntityId("gw-box", sessionId)
+      let settleModel = () => {}
+      source.setModel = (_, model, { requestId }) =>
+        new Promise((resolve, reject) => {
+          settleModel = () =>
+            answer === "taken"
+              ? resolve({
+                  requestId,
+                  model: model.modelId,
+                  approvalMode: "ask",
+                  effect: "nextTurn",
+                })
+              : reject(new WorkspaceSourceError("unavailable"))
+        })
+      const model = { provider: opus.provider, modelId: "claude-sonnet-5" }
+      store.dispatch(changeModel({ sessionId, model }))
+      const send = store.dispatch(
+        sendMessage({ sessionId, text: "hello", initiator: "person" }),
+      )
+      await settle()
+      expect(store.getState().workspace.modelChoices[sessionId]?.state).toBe("asking")
+      store.dispatch(
+        workspaceActions.chatPlacesHeard({
+          places: [{ sessionId, work: "there", boxId: BOX, trouble: null, told: null }],
+          listedAs: { [sessionId]: there },
+        }),
+      )
+      source.transcript = async (id) => ({
+        ...emptyTranscript(id),
+        revision: 9,
+        agent: "claude",
+        model,
+      })
+      settleModel()
+      await send
+      await settle()
+      const { modelChoices, outbox } = store.getState().workspace
+      expect(modelChoices[sessionId]).toBeUndefined()
+      expect(modelChoices[there]?.state).not.toBe("asking")
+      expect(outbox[there]?.[0]?.delivery?.state).not.toBe("sending")
+      expect(sent).toHaveBeenCalledTimes(answer === "taken" ? 1 : 0)
+      error.mockRestore()
+    },
+  )
+
+  it("an access change asked for as the chat is listed anew settles under its new id", async () => {
+    const { store, sessionId, source } = await setUp()
+    const there = qualifyEntityId("gw-box", sessionId)
+    let refuse = () => {}
+    source.setAccess = () =>
+      new Promise((_, reject) => {
+        refuse = () => reject(new WorkspaceSourceError("unavailable"))
+      })
+    const chosen = store.dispatch(
+      chooseAccess({ sessionId, mode: "full", initiator: "person" }),
+    )
+    await settle()
+    expect(store.getState().workspace.accessChoices[sessionId]?.state).toBe("changing")
+    store.dispatch(
+      workspaceActions.chatPlacesHeard({
+        places: [{ sessionId, work: "there", boxId: BOX, trouble: null, told: null }],
+        listedAs: { [sessionId]: there },
+      }),
+    )
+    refuse()
+    expect(await chosen).toBe("refused")
+    const { accessChoices } = store.getState().workspace
+    expect(accessChoices[sessionId]).toBeUndefined()
+    expect(accessChoices[there]?.state).not.toBe("changing")
+  })
+
   it("a lost answer is no failure when the chat did move", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     let put = (_: readonly ChatPlace[]) => {}
@@ -193,6 +283,30 @@ describe("CHATMOVE-013: moving one chat from the window", () => {
     await vi.waitFor(() =>
       expect(now()).toMatchObject({ phase: "failed", cause: "lost" }),
     )
+    error.mockRestore()
+  })
+
+  it("keeps the way back asked for when it is not known whether the chat left", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const asked: (string | null)[] = []
+    let lose = () => {}
+    const { store, sessionId, now } = await setUp({
+      move: (_, boxId) => {
+        asked.push(boxId)
+        return boxId === null
+          ? Promise.resolve(null)
+          : new Promise((_, reject) => (lose = () => reject(new Error("gone"))))
+      },
+    })
+    store.dispatch(moveChat({ sessionId, to: "cloud" }))
+    await vi.waitFor(() => expect(now().phase).toBe("committing"))
+    await vi.waitFor(() => expect(asked).toEqual([BOX]))
+    expect(sendWaits(store.getState().workspace, sessionId)).toBe(true)
+    store.dispatch(moveChat({ sessionId, to: "here" }))
+    lose()
+    await vi.waitFor(() => expect(asked).toEqual([BOX, null]))
+    await vi.waitFor(() => expect(now().phase).toBe("settled"))
+    expect(sendWaits(store.getState().workspace, sessionId)).toBe(false)
     error.mockRestore()
   })
 })

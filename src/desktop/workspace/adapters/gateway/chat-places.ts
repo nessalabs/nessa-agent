@@ -81,7 +81,9 @@ export function chatPlaces({
     },
     async move(sessionId, boxId) {
       const { machines } = await connected()
-      const { stays } = await machines.moveSessionPlace({ sessionId, boxId })
+      const { place, stays } = await machines.moveSessionPlace({ sessionId, boxId })
+      if (place)
+        hear([...held.filter((each) => each.sessionId !== sessionId), placeFrom(place)])
       await read().catch(() => held)
       return stays
     },

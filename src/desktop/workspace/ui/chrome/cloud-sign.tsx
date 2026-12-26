@@ -16,6 +16,7 @@ export function CloudSign({
       size={13}
       className={className}
       role="img"
+      aria-hidden={false}
       aria-label="In the cloud"
       data-cloud-sign=""
     />

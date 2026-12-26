@@ -487,7 +487,7 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
       places = [at(next)]
       for (const listener of listeners) listener(places)
     }
-    return { local, cloud, source, heard, go }
+    return { local, cloud, source, heard, go, chatPlaces }
   }
 
   it("lists it once, in its own project and under its own name", async () => {
@@ -540,6 +540,26 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
     expect(heard).toEqual([])
   })
 
+  it("a list read before home removed the chat does not bring it back", async () => {
+    const { source, local, cloud, heard } = setUp("there")
+    const { sessions } = await source.index()
+    const raw = { ...sessions[0]!, id: "sess-1", gatewayId: undefined }
+    const { index } = local.source
+    const before = await index()
+    let answer = () => {}
+    const waits = new Promise<void>((resolve) => (answer = resolve))
+    local.source.index = async () => waits.then(() => before)
+    const listed = source.index()
+    local.emit({ kind: "session-removed", sessionId: "sess-1", revision: 3 })
+    answer()
+    expect((await listed).sessions).toEqual([])
+    heard.length = 0
+    cloud.emit({ kind: "session", session: { ...raw, revision: 9 } })
+    expect(heard).toEqual([])
+    local.emit({ kind: "session", session: { ...raw, title: "Restored", revision: 4 } })
+    expect(heard).toMatchObject([{ session: { id: MOVED, title: "Restored" } }])
+  })
+
   it("keeps the newest it heard when a list is older than that", async () => {
     const { source, local, cloud, heard } = setUp("there")
     const { sessions } = await source.index()
@@ -572,6 +592,26 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
     await source.delete(MOVED, "person")
     expect(local.source.delete).toHaveBeenCalledWith("sess-1", "person")
     expect(cloud.source.delete).not.toHaveBeenCalled()
+  })
+
+  it("reads the list again for a place heard after a list that could not wait for it", async () => {
+    const { source, local, heard, go, chatPlaces } = setUp("going")
+    let answer = () => {}
+    const waits = new Promise<void>((resolve) => (answer = resolve))
+    chatPlaces.read = async () => {
+      await waits
+      go("there")
+      return []
+    }
+    local.source.index = async () => {
+      throw new Error("offline")
+    }
+    await source.index()
+    heard.length = 0
+    answer()
+    await vi.waitFor(() =>
+      expect(heard.map((each) => each.kind)).toEqual(["chat-places", "resync"]),
+    )
   })
 
   it("says the new id with the place, before anything is heard under it", () => {

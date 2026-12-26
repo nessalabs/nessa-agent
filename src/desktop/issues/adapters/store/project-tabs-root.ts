@@ -31,7 +31,13 @@ import {
   type HeldPages,
   type PaneHomes,
 } from "../../model/page-panes"
-import { chatSessions, hasNewChat, leadTab, terminalTabs } from "../../model/project-tabs"
+import {
+  chatSessions,
+  hasNewChat,
+  leadTab,
+  sessionsNamed,
+  terminalTabs,
+} from "../../model/project-tabs"
 import type { ArtifactAsk } from "../../../workspace/model/artifacts"
 import {
   paneCount,
@@ -353,7 +359,10 @@ function forgetGone(before: Root, after: Root): Root {
     if (renamed.size > 0) places = sessionsRenamed(places, renamed)
   }
   if (workspace.listedAs !== before.workspace.listedAs) {
-    const moved = chatsIn(places)
+    const moved = [
+      ...Object.values(places.projects).flatMap(sessionsNamed),
+      ...parkedSessions(places),
+    ]
       .map((id) => [id, listedNow(workspace.listedAs, id)] as const)
       .filter(([from, to]) => from !== to)
     if (moved.length > 0) places = sessionsRenamed(places, new Map(moved))

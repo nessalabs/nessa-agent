@@ -153,6 +153,9 @@ export function ChatPlaceRow({
           ))}
         </div>
       ) : null}
+      <span className="sr-only" role="status">
+        {doing}
+      </span>
       <p className="chat-place-note" role="status" data-chat-place-note="">
         {note ? <span>{note}</span> : null}
         {hasFailed(move, place) ? (

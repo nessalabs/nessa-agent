@@ -91,6 +91,14 @@ describe("CHATMOVE-013: hearing where chats are", () => {
     expect(listSessionPlaces).toHaveBeenCalledTimes(2)
   })
 
+  it("holds an accepted move when the list can't be read after it", async () => {
+    const { places, listSessionPlaces } = setUp({ items: [at("here")] })
+    await places.read()
+    listSessionPlaces.mockRejectedValue(new Error("gone"))
+    expect(await places.move("c1", "box-1")).toBeNull()
+    expect(places.current()).toEqual([at("going")])
+  })
+
   it("answers a move with why the chat stays, once the new places are read", async () => {
     const { places, moveSessionPlace } = setUp({ items: [at("here")] }, "It is working.")
     expect(await places.move("c1", "box-1")).toBe("It is working.")

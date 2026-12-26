@@ -283,6 +283,7 @@ export function workspaceEffects(
       current.workspace.sessions !== previous.workspace.sessions ||
       current.workspace.outbox !== previous.workspace.outbox ||
       current.workspace.chatPlaces !== previous.workspace.chatPlaces ||
+      current.workspace.chatMoves !== previous.workspace.chatMoves ||
       current.workspace.accessChoices !== previous.workspace.accessChoices ||
       current.workspace.modelChoices !== previous.workspace.modelChoices,
     effect: (_action, api) => {

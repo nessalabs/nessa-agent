@@ -21,7 +21,7 @@ import {
   type TurnMessage,
   type QuestionChoice,
 } from "../../model/transcript"
-import { isMoving, listedNow, placeOfChat } from "../../model/chat-place"
+import { listedNow } from "../../model/chat-place"
 import { differentFlight } from "../../application/question-flights"
 import {
   failureReason,
@@ -67,6 +67,7 @@ import {
   draftOf,
   entry,
   holdsOutboxEntry,
+  isChatMoving,
   modelForNextTurn,
   viewSelection,
   onScreen,
@@ -110,14 +111,9 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
   return !local || Boolean(channelOf(state, local.channelId))
 }
 
-function chatMoving(state: WorkspaceState, sessionId: string): boolean {
-  const place = placeOfChat(state.chatPlaces, sessionId)
-  return place !== undefined && isMoving(place)
-}
-
 export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
   const model = modelForNextTurn(state, sessionId)
-  if (chatMoving(state, sessionId)) return true
+  if (isChatMoving(state, sessionId)) return true
   if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
     return true
   const session = sessionOf(state, sessionId)
@@ -662,7 +658,7 @@ export function sendWaitingMessage(sessionId: string): WorkspaceCommand {
     )
       return
     if (
-      chatMoving(state, sessionId) ||
+      isChatMoving(state, sessionId) ||
       turnBusy(state, sessionId) ||
       modelChanging(state, sessionId) ||
       entry(state.accessChoices, sessionId)?.state === "changing"
@@ -781,7 +777,7 @@ export function resendMessage({
     const refused = entry(state.outbox, sessionId)?.find(
       (message) => message.id === messageId,
     )
-    if (refused?.delivery?.state !== "failed" || chatMoving(state, sessionId))
+    if (refused?.delivery?.state !== "failed" || isChatMoving(state, sessionId))
       return "not-asked"
     if (refused.delivery.answerUnconfirmed) return "unknown"
     if (

@@ -56,7 +56,7 @@ import { inGroup, type AgentsGroup } from "../model/overview/agents-glance"
 import { drawn, type SideColumn } from "../../model/side-column"
 import type { WindowArrangement } from "../model/shown-window"
 import type { SessionView } from "../model/session-groups"
-import { listedNow, type ChatPlace } from "../model/chat-place"
+import { isMoving, listedNow, placeOfChat, type ChatPlace } from "../model/chat-place"
 import { keepShownDrafts, type Draft } from "../model/session-lifecycle"
 import type { ChatPanel } from "../model/chat-panel"
 import { noChatDetails, type ChatDetails } from "../model/chat-details"
@@ -153,6 +153,15 @@ export function holdsOutboxEntry(
   return (
     entry(state.outbox, listedNow(state.listedAs, sessionId))?.includes(message) === true
   )
+}
+
+export function isChatMoving(
+  state: Pick<WorkspaceState, "chatPlaces" | "chatMoves">,
+  sessionId: string,
+): boolean {
+  const place = placeOfChat(state.chatPlaces, sessionId)
+  const move = entry(state.chatMoves, parseQualifiedId(sessionId).rawId)
+  return move?.phase === "committing" || (place !== undefined && isMoving(place))
 }
 
 export interface WorkspaceState {

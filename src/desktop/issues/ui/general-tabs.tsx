@@ -287,7 +287,13 @@ function GeneralRow({
             <span className="issues-side-space-count" data-signs="">
               {chat ? <CloudSign sessionId={chat} /> : null}
               {pinned ? (
-                <DesktopIcon name="pin" size={13} role="img" aria-label="Pinned" />
+                <DesktopIcon
+                  name="pin"
+                  size={13}
+                  role="img"
+                  aria-hidden={false}
+                  aria-label="Pinned"
+                />
               ) : null}
             </span>
           ) : null}

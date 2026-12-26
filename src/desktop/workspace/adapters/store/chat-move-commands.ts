@@ -99,8 +99,9 @@ function runStep(chat: string, effect: PlaceEffect): WorkspaceCommand<Promise<vo
       console.error("Moving a chat failed", error)
     }
     await dispatch(loadWorkspace())
-    const home = chatHeadsFor(getState().workspace, chat)
-    if (outcome === "lost" && home === target) outcome = "ok"
+    const heads = chatHeadsFor(getState().workspace, chat)
+    if (outcome === "lost" && heads === target) outcome = "ok"
+    const home = outcome === "lost" ? undefined : heads
     dispatch(moveEvent(chat, { kind: "committed", v, outcome, home, said }))
   }
 }
