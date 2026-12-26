@@ -144,10 +144,7 @@ test("a shell, Packer, or Cedar comment on an added line is found, and a directi
   )
   const packer =
     "# Runs as root on the AMI build instance (sandbox.pkr.hcl). The scratch volume\n"
-  assert.deepEqual(
-    addedProse(packer, "deploy/aws/ami/sandbox.pkr.hcl", new Set([1])),
-    [1],
-  )
+  assert.deepEqual(addedProse(packer, "deploy/aws/example.pkr.hcl", new Set([1])), [1])
   const cedar =
     "// Who may see, rename and choose an agent account. The owner and the role\npermit(\n"
   assert.deepEqual(
@@ -168,7 +165,7 @@ test("a shell, Packer, or Cedar comment on an added line is found, and a directi
     "",
   ].join("\n")
   assert.deepEqual(
-    addedProse(packerBlock, "deploy/aws/ami/sandbox.pkr.hcl", new Set([1, 2, 4, 6])),
+    addedProse(packerBlock, "deploy/aws/example.pkr.hcl", new Set([1, 2, 4, 6])),
     [1, 2],
   )
   const shellInline = [
@@ -207,7 +204,7 @@ test("a shell, Packer, or Cedar comment on an added line is found, and a directi
     "",
   ].join("\n")
   assert.deepEqual(
-    addedProse(packerHeredoc, "deploy/aws/ami/sandbox.pkr.hcl", new Set([2, 3, 5])),
+    addedProse(packerHeredoc, "deploy/aws/example.pkr.hcl", new Set([2, 3, 5])),
     [5],
   )
   const shellWord = [

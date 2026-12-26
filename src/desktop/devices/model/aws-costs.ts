@@ -4,6 +4,7 @@ import {
   groupOf,
   hasPublicAddress,
   property,
+  storedIn,
   type AwsGlyph,
   type AwsGroupId,
   type AwsHue,
@@ -13,6 +14,8 @@ import {
 
 export interface AwsPrices {
   readonly servers: Readonly<Record<string, number>>
+  readonly sandbox: number | null
+  readonly snapshot: number
   readonly database: Readonly<Record<string, number>>
   readonly databaseTwoZones: Readonly<Record<string, number>>
   readonly databaseStorage: number
@@ -40,15 +43,16 @@ export const FREE_TRAFFIC_GB = 100
 export interface AwsUse {
   readonly files: number
   readonly traffic: number
+  readonly sandboxHours: number
 }
 
-export const firstUse: AwsUse = { files: 20, traffic: 50 }
+export const firstUse: AwsUse = { files: 20, traffic: 50, sandboxHours: 100 }
 
-export const MOST_GB = 50_000
+export const MOST_COUNT = 50_000
 
-export function gigabytes(typed: string): number {
+export function counted(typed: string): number {
   const digits = typed.replace(/\D/g, "")
-  return Math.min(MOST_GB, digits === "" ? 0 : Number(digits))
+  return Math.min(MOST_COUNT, digits === "" ? 0 : Number(digits))
 }
 
 export interface AwsCost {
@@ -129,6 +133,13 @@ function charges(
         })),
         ...(hasPublicAddress(resource) ? [hourly("Public address", prices.address)] : []),
       ]
+    case "AWS::ImageBuilder::Image":
+      return storedIn(stack, resource).map(({ gigabytes }) => ({
+        what: "Stored image",
+        units: gigabytes,
+        unit: "GB",
+        price: prices.snapshot,
+      }))
     case "AWS::EC2::EIP":
       return [hourly("Address", prices.address)]
     case "AWS::RDS::DBInstance": {
@@ -186,6 +197,21 @@ export function estimate(
         amount: units * price,
       })
     }
+  const startsSandboxes = stack.resources.some(({ id }) => groupOf(id) === "sandboxes")
+  if (startsSandboxes && use.sandboxHours > 0) {
+    if (prices.sandbox === null) {
+      unpriced.push("Servers for chats")
+      otherSizes = false
+    } else
+      costs.push({
+        group: "sandboxes",
+        what: "Servers for chats",
+        how: `${use.sandboxHours} h × ${rate(prices.sandbox)}`,
+        amount: use.sandboxHours * prices.sandbox,
+        glyph: "server",
+        hue: "sandbox",
+      })
+  }
   const paid = Math.max(0, use.traffic - FREE_TRAFFIC_GB)
   costs.push(
     {

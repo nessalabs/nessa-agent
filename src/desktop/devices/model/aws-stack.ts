@@ -293,6 +293,30 @@ const kinds: Readonly<Record<string, AwsKind>> = {
     "lock",
     "security",
   ),
+  "AWS::ImageBuilder::Image": kind(
+    "Sandbox image",
+    "box",
+    "sandbox",
+    "What a chat’s own server starts from.",
+  ),
+  "AWS::ImageBuilder::ImageRecipe": kind(
+    "Image recipe",
+    "template",
+    "sandbox",
+    "Ubuntu, and what Nessa adds to it.",
+  ),
+  "AWS::ImageBuilder::Component": kind(
+    "Image step",
+    "template",
+    "sandbox",
+    "Downloads this release’s sandbox and installs it.",
+  ),
+  "AWS::ImageBuilder::InfrastructureConfiguration": kind(
+    "Build server",
+    "server",
+    "sandbox",
+    "A small server that makes the image, and is then deleted.",
+  ),
   "AWS::IAM::Role": kind("Role", "role", "security"),
   "AWS::IAM::InstanceProfile": kind("Role on a server", "role", "security"),
   "AWS::Cognito::UserPool": kind("Sign-in directory", "person", "security"),
@@ -327,6 +351,11 @@ export function disksOf(resource: AwsResource): readonly AwsDisk[] {
       : undefined
     return typeof size === "number" ? [{ gigabytes: size }] : []
   })
+}
+
+export function storedIn(stack: AwsStack, image: AwsResource): readonly AwsDisk[] {
+  const [recipe] = listIn(objectIn(image.properties, "ImageRecipeArn"), "Fn::GetAtt")
+  return stack.resources.filter(({ id }) => id === recipe).flatMap(disksOf)
 }
 
 export function hasPublicAddress(resource: AwsResource): boolean {

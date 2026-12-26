@@ -140,10 +140,10 @@ const counts = { undoing: false, left: false }
 it("spec_awsdep_021_says what AWS is doing to a new gateway and to an update", () => {
   const create = workWords(view("following", "create"), counts)
   expect(create.title).toBe("Creating Nessa in AWS")
-  expect(create.says).toContain("15 minutes")
+  expect(create.says).toContain("half an hour")
   const update = workWords(view("following", "update"), counts)
   expect(update.title).toBe("Updating Nessa to 1.2.0")
-  expect(update.says).not.toContain("15 minutes")
+  expect(update.says).not.toContain("half an hour")
   for (const step of ["protecting", "verifying"] as const) {
     expect(workWords(view(step, "create"), counts).says).toBe(
       "AWS is done. Waiting for the gateway to answer.",

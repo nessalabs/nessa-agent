@@ -696,7 +696,7 @@ test("apt installs and every CI job are bounded", () => {
       "host-bundle": "host-bundle.yml",
       release: 15,
     },
-    "host-bundle.yml": { build: 120, manifest: 30 },
+    "host-bundle.yml": { build: 120, sandbox: 60, manifest: 30 },
   }
   for (const [file, expected] of Object.entries(bounds)) {
     const original = readFileSync(`.github/workflows/${file}`, "utf8")

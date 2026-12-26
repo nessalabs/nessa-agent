@@ -1,6 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
-import { gigabytes } from "../model/aws-costs"
+import { counted } from "../model/aws-costs"
 
 const STEP = 10
 
@@ -17,7 +17,7 @@ export function AwsCount({
   onChange: (value: number) => void
   field: string
 }) {
-  const by = (change: number) => onChange(gigabytes(String(Math.max(0, value + change))))
+  const by = (change: number) => onChange(counted(String(Math.max(0, value + change))))
   return (
     <span className="aws-count" role="group" data-slot="stepper" aria-label={label}>
       <Button
@@ -34,7 +34,7 @@ export function AwsCount({
         inputMode="numeric"
         autoComplete="off"
         aria-label={`${label}, in ${unit}`}
-        onChange={(event) => onChange(gigabytes(event.target.value))}
+        onChange={(event) => onChange(counted(event.target.value))}
         data-aws-field={field}
       />
       <span className="devices-muted">{unit}</span>

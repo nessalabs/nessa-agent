@@ -12,6 +12,7 @@ sources:
   - .github/workflows/host-bundle.yml
   - .github/workflows/release.yml
   - scripts/desktop/host-bundle.mjs
+  - scripts/desktop/sandbox-archive.mjs
   - scripts/desktop/host-runtime-container.sh
   - scripts/desktop/elf-requirements.mjs
   - scripts/desktop/minisign.mjs
@@ -118,6 +119,17 @@ then `schema`, `version`, every target present under its published name and
 no others, and each archive's size and sha256. A pull request that changes
 how the bundle is built runs the whole job, signing with a key made for that
 run so the release key never reaches pull-request code.
+
+## The sandbox archive beside it
+
+The same workflow packs `nessa-sandbox-<version>-linux-aarch64.tar.gz`, which a
+team gateway's stack in AWS builds its sandbox image from
+([rules](../../../../design/features/gateway/aws-sandbox-image.md)). It takes
+the same steps: described from its own bytes in `sandbox-manifest.json`, signed
+with the updater key, checked by `sandbox-archive.mjs verify` before and after
+the upload. It has a manifest of its own, because an installed app refuses a
+host manifest with a field it does not know, and no app carries it. The model
+below describes the host set only.
 
 ## Rules the model checks
 

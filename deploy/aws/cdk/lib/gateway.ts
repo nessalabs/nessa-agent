@@ -147,7 +147,7 @@ export class Gateway extends Construct {
       "Resource::arn:<AWS::Partition>:ec2:<AWS::Region>::snapshot/*":
         "RunInstances reads the snapshot behind whichever sandbox image is launched.",
       "Resource::arn:<AWS::Partition>:ec2:<AWS::Region>::image/*":
-        "Sandbox images are built after the stack. The statement requires this deployment's tag on the image.",
+        "The statement requires this deployment's tag on the image.",
       [`Resource::<${props.blobBucketLogicalId}.Arn>/d_<DeploymentId>/*`]:
         "The gateway reads and writes every blob under its own deployment prefix and nothing outside it.",
     }

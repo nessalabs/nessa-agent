@@ -42,9 +42,9 @@ provides a cell in AWS, and the gateway role's permissions, are in
 - [x] `model` SandboxEc2Key with negative controls for the client token, the read of the answered instance and the check after the create.
 - [x] `client` EC2 Query API client with Signature Version 4, instance-role credentials and a strict XML reader; no AWS SDK.
 - [x] `adapter` `Ec2SandboxProvider`, `FakeEc2`, the provider contract.
-- [x] `boot` `ec2/boot.rs` owns the user data; `deploy/aws/ami` builds the arm64 AMI and its boot unit.
+- [x] `boot` `ec2/boot.rs` owns the user data; the stack builds the arm64 AMI with its boot unit ([aws-sandbox-image](aws-sandbox-image.md)).
 - [x] `stress` step `sandboxEc2` on `local_sandbox_host --ec2-fake`.
-- [ ] `stack` The cell's AWS resources as a CDK app (its own change).
+- [x] `stack` The cell's AWS resources as a CDK app (`deploy/aws/cdk`).
 - [x] `archives` The hosted composition implements `RunnerArchives` from what the runner hub recorded for the upload (`hosted-composition.md`, HCMP-003).
 - [ ] `live` A run against a real account: a dry-run launch under the gateway role, and a repeated client token after its instance is terminated.
 

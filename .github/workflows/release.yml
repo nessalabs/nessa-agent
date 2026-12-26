@@ -449,10 +449,13 @@ jobs:
       # trusts, then every archive's size and sha256.
       - name: Add the AWS stack template
         run: cp deploy/aws/cdk/template/nessa.template.json release-assets/nessa-aws.template.json
-      - name: Check the host bundle the way a client will
+      - name: Check the host bundle and the sandbox archive the way a client will
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: node scripts/desktop/host-bundle.mjs verify --directory release-assets --version "$VERSION"
+        run: |
+          set -euo pipefail
+          node scripts/desktop/host-bundle.mjs verify --directory release-assets --version "$VERSION"
+          node scripts/desktop/sandbox-archive.mjs verify --directory release-assets --version "$VERSION"
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -483,6 +486,10 @@ jobs:
           glibc 2.28 or later, installed on a host by
           `nessa host add`. `host-manifest.json` lists each one's sha256 and is
           signed with the updater key (`host-manifest.json.sig`).
+
+          `nessa-sandbox-<version>-linux-aarch64.tar.gz` is what a team gateway
+          in AWS builds its sandbox image from, inside that AWS account.
+          `sandbox-manifest.json` holds its sha256 and is signed the same way.
 
           `nessa-aws.template.json` is the CloudFormation template of a team
           gateway in your own AWS account (deploy/aws/cdk). The app deploys

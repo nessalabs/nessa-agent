@@ -1,15 +1,16 @@
 import { aws_ec2 as ec2 } from "aws-cdk-lib"
 import { Construct } from "constructs"
 import { IMDS_V2_ONLY } from "./host-image.ts"
+import { SandboxImage, type SandboxImageProps } from "./sandbox-image.ts"
 
-export interface SandboxesProps {
-  readonly vpc: ec2.IVpc
+export interface SandboxesProps extends Omit<SandboxImageProps, "securityGroup"> {
   readonly cidr: string
 }
 
 export class Sandboxes extends Construct {
   readonly securityGroup: ec2.SecurityGroup
   readonly launchTemplate: ec2.CfnLaunchTemplate
+  readonly built: SandboxImage
 
   constructor(scope: Construct, id: string, props: SandboxesProps) {
     super(scope, id)
@@ -17,7 +18,7 @@ export class Sandboxes extends Construct {
     this.securityGroup = new ec2.SecurityGroup(this, "SecurityGroup", {
       vpc: props.vpc,
       description:
-        "The sandbox of a team chat: nothing reaches in, it reaches out on 443 and DNS only.",
+        "The sandbox of a team chat, and the build of its image: nothing reaches in, 443 and DNS go out.",
       allowAllOutbound: false,
     })
     this.securityGroup.addEgressRule(
@@ -35,6 +36,11 @@ export class Sandboxes extends Construct {
       ec2.Port.tcp(53),
       "The VPC resolver",
     )
+
+    this.built = new SandboxImage(this, "Image", {
+      ...props,
+      securityGroup: this.securityGroup,
+    })
 
     this.launchTemplate = new ec2.CfnLaunchTemplate(this, "LaunchTemplate", {
       versionDescription:

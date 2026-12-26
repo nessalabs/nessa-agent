@@ -7,6 +7,10 @@ import { fileURLToPath } from "node:url"
 const LISTS = "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws"
 const CONTRACT = new URL("../protocol/product/v1.json", import.meta.url)
 const REGIONS = new URL("../crates/nessa-aws-setup/src/domain/region.rs", import.meta.url)
+const SANDBOXES = new URL(
+  "../crates/nessa-sandbox/src/infrastructure/ec2.rs",
+  import.meta.url,
+)
 const OUT = new URL("../src/desktop/devices/model/aws-prices.json", import.meta.url)
 const AT_ONCE = 4
 
@@ -96,14 +100,21 @@ async function list(service, region, wanted) {
 
 const sizesOf = (contract, name) => contract.$defs[name].enum
 
+export function smallestSandbox(source) {
+  const sizes = [...source.matchAll(/\((\d+), (\d+), "([a-z0-9.]+)"\)/g)]
+  if (sizes.length === 0) throw new Error("no sandbox sizes found")
+  return sizes.sort((a, b) => a[1] - b[1] || a[2] - b[2])[0][3]
+}
+
 async function region(id, sizes, shared) {
   const ec2 = await list(
     "AmazonEC2",
     id,
     (line) =>
       line.includes("EBS:VolumeUsage.gp3") ||
+      line.includes('EBS:SnapshotUsage"') ||
       (line.includes('"Linux"') &&
-        sizes.gateway.some((size) => line.includes(`"${size}"`))),
+        [...sizes.gateway, sizes.sandbox].some((size) => line.includes(`"${size}"`))),
   )
   const rds = await list(
     "AmazonRDS",
@@ -130,6 +141,8 @@ async function region(id, sizes, shared) {
   const own = (found) => found.filter((row) => row["Region Code"] === id)
   return {
     servers: servers(ec2, sizes.gateway),
+    sandbox: servers(ec2, [sizes.sandbox])[sizes.sandbox] ?? null,
+    snapshot: one(ec2.filter(ends("EBS:SnapshotUsage")), `${id} snapshot`),
     database: databases(rds, sizes.database, "Single-AZ"),
     databaseTwoZones: databases(rds, sizes.database, "Multi-AZ"),
     databaseStorage: storage("Single-AZ"),
@@ -171,6 +184,7 @@ async function main() {
   const sizes = {
     gateway: sizesOf(contract, "AwsGatewaySize"),
     database: sizesOf(contract, "AwsDatabaseSize"),
+    sandbox: smallestSandbox(readFileSync(SANDBOXES, "utf8")),
   }
   const ids = [...readFileSync(REGIONS, "utf8").matchAll(/"([a-z]+-[a-z]+-\d)"/g)].map(
     (match) => match[1],

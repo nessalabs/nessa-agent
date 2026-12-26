@@ -1,10 +1,12 @@
 import {
+  Aws,
   aws_ec2 as ec2,
   type CfnElement,
   CfnOutput,
   Fn,
   Stack,
   type StackProps,
+  Tags,
 } from "aws-cdk-lib"
 import type { Construct } from "constructs"
 import { Audit } from "./audit.ts"
@@ -41,6 +43,10 @@ export class NessaStack extends Stack {
     const sandboxes = new Sandboxes(this, "Sandboxes", {
       vpc: network.vpc,
       cidr: network.cidr,
+      deploymentId: parameters.deploymentId,
+      archiveUrl: parameters.sandboxArchiveUrl,
+      archiveSha256: parameters.sandboxArchiveSha256,
+      builtHere: parameters.buildsSandboxImage,
     })
     const data = new Data(this, "Data", {
       vpc: network.vpc,
@@ -100,10 +106,26 @@ export class NessaStack extends Stack {
         sandboxLaunchTemplateVersion: sandboxes.launchTemplate.attrLatestVersionNumber,
         sandboxSubnets,
         sandboxInstanceTypes: parameters.sandboxInstanceTypes,
-        sandboxImage: parameters.sandboxImage,
+        sandboxImage: Fn.conditionIf(
+          parameters.buildsSandboxImage.logicalId,
+          sandboxes.built.name,
+          parameters.givenImage,
+        ).toString(),
         sandboxProvider: parameters.sandboxProvider,
       }),
     })
+
+    gateway.instance.instance.addMetadata(
+      "SandboxImage",
+      Fn.conditionIf(
+        parameters.buildsSandboxImage.logicalId,
+        sandboxes.built.image.ref,
+        Aws.NO_VALUE,
+      ),
+    )
+    for (const tag of ["aws-cdk:subnet-name", "aws-cdk:subnet-type"]) {
+      Tags.of(this).remove(tag)
+    }
 
     gateway.securityGroup.addIngressRule(
       sandboxes.securityGroup,
@@ -117,7 +139,6 @@ export class NessaStack extends Stack {
     )
 
     const outputs: Record<string, [string, string]> = {
-      GatewayVersion: [parameters.nessaVersion, "The Nessa release the gateway runs."],
       GatewayDeployment: [parameters.deploymentId, "The deployment id."],
       GatewayName: [parameters.gatewayAddress, "The name people reach the gateway at."],
       GatewayPublicAddress: [
@@ -129,7 +150,6 @@ export class NessaStack extends Stack {
         "What sandbox runners dial.",
       ],
       GatewayInstanceId: [gateway.instance.instanceId, "The gateway instance."],
-      GatewayRoleArn: [gateway.role.roleArn, "The only role that acts for Nessa."],
       Region: [this.region, "Ec2Config.region"],
       SandboxLaunchTemplateId: [
         sandboxes.launchTemplate.ref,

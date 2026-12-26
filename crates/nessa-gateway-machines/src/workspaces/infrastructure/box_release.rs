@@ -4,7 +4,10 @@
 //! signature and version were checked here.
 use crate::workspaces::application::BoxFuture;
 use crate::workspaces::domain::CloudBoxError;
-use nessa_host_release::{checked_host_release, host_manifest_url, release_identity};
+use nessa_host_release::{
+    checked_host_release, checked_sandbox_archive, host_manifest_url, release_identity,
+    SandboxArchive, SANDBOX_MANIFEST,
+};
 use serde::Deserialize;
 use std::{ffi::OsStr, num::NonZeroU32, path::Path, time::Duration};
 use workspace_sdk::domain::machines::Lifetime;
@@ -16,6 +19,7 @@ const TUNNEL_PINS: &str =
 const BOX_TARGET: &str = "linux-x86_64";
 /// The most of a manifest or signature that is read.
 const MAX_ASSET_BYTES: usize = 64 * 1024;
+const HOST_MANIFEST: &str = "host-manifest.json";
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// One release's bundle and the pinned tunnel, as the VM's installer takes
@@ -64,6 +68,13 @@ impl BoxRelease {
 /// Where a new box's release comes from.
 pub trait BoxReleases: Send + Sync {
     fn release(&self) -> BoxFuture<'_, Result<BoxRelease, CloudBoxError>>;
+
+    fn sandbox_archive<'a>(
+        &'a self,
+        _version: &'a str,
+    ) -> BoxFuture<'a, Result<Option<SandboxArchive>, CloudBoxError>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 #[derive(Deserialize)]
@@ -164,6 +175,15 @@ impl Default for GitHubBoxReleases {
     }
 }
 
+fn client() -> Result<reqwest::Client, CloudBoxError> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    reqwest::Client::builder()
+        .timeout(CALL_TIMEOUT)
+        .user_agent("Nessa")
+        .build()
+        .map_err(|_| refused("no HTTP client could be made"))
+}
+
 impl GitHubBoxReleases {
     /// `None` when the release does not exist (404): this build was never
     /// published. Any other failure is an error, never a reason to look
@@ -199,15 +219,16 @@ impl GitHubBoxReleases {
         &self,
         client: &reqwest::Client,
         version: Option<&str>,
+        name: &str,
     ) -> Result<Option<(Vec<u8>, String)>, CloudBoxError> {
-        let Some(manifest) = self.asset(client, version, "host-manifest.json").await? else {
+        let Some(manifest) = self.asset(client, version, name).await? else {
             return Ok(None);
         };
         let signature = self
-            .asset(client, version, "host-manifest.json.sig")
+            .asset(client, version, &format!("{name}.sig"))
             .await?
             .and_then(|bytes| String::from_utf8(bytes).ok())
-            .ok_or_else(|| refused("the host manifest has no readable signature"))?;
+            .ok_or_else(|| refused(format!("{name} has no readable signature")))?;
         Ok(Some((manifest, signature)))
     }
 }
@@ -215,25 +236,38 @@ impl GitHubBoxReleases {
 impl BoxReleases for GitHubBoxReleases {
     fn release(&self) -> BoxFuture<'_, Result<BoxRelease, CloudBoxError>> {
         Box::pin(async move {
-            let _ = rustls::crypto::ring::default_provider().install_default();
-            let client = reqwest::Client::builder()
-                .timeout(CALL_TIMEOUT)
-                .user_agent("Nessa")
-                .build()
-                .map_err(|_| refused("no HTTP client could be made"))?;
+            let client = client()?;
             // This build's own release when it was published; otherwise (a
             // local or unreleased build) the latest published one.
             let own = Some(self.version.as_str());
-            if let Some((manifest, signature)) = self.signed(&client, own).await? {
+            if let Some((manifest, signature)) = self.signed(&client, own, HOST_MANIFEST).await? {
                 return checked_release(own, &self.public_key, &manifest, &signature);
             }
-            let (manifest, signature) = self.signed(&client, None).await?.ok_or_else(|| {
-                refused(format!(
-                    "neither v{} nor any later release is published",
-                    self.version
-                ))
-            })?;
+            let (manifest, signature) = self
+                .signed(&client, None, HOST_MANIFEST)
+                .await?
+                .ok_or_else(|| {
+                    refused(format!(
+                        "neither v{} nor any later release is published",
+                        self.version
+                    ))
+                })?;
             checked_release(None, &self.public_key, &manifest, &signature)
+        })
+    }
+
+    fn sandbox_archive<'a>(
+        &'a self,
+        version: &'a str,
+    ) -> BoxFuture<'a, Result<Option<SandboxArchive>, CloudBoxError>> {
+        Box::pin(async move {
+            self.signed(&client()?, Some(version), SANDBOX_MANIFEST)
+                .await?
+                .map(|(manifest, signature)| {
+                    checked_sandbox_archive(version, &self.public_key, &manifest, &signature)
+                        .map_err(refused)
+                })
+                .transpose()
         })
     }
 }

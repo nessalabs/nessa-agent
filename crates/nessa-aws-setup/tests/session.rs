@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use nessa_aws::{AwsCredentials, AwsKeys, SecretValue, StaticKeys};
 use nessa_aws_setup::application::{
-    Answer, Audited, Change, Form, GatewayOrigin, HostImages, Release, Releases, Served,
-    SetupSession, Sizes, StackError, StackFile, Stacks, Stage, Subject, Write, Zones,
+    Answer, Audited, Change, Form, GatewayOrigin, HostImages, Release, Releases, SandboxArchive,
+    Served, SetupSession, Sizes, StackError, StackFile, Stacks, Stage, Subject, Write, Zones,
 };
 use nessa_aws_setup::domain::{Made, MadeState, Progress};
 use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation, FakeZone};
@@ -69,7 +69,15 @@ fn release(version: &str) -> Release {
         version: version.to_owned(),
         bundle_url: format!("https://example.invalid/{version}.tar.zst"),
         bundle_sha256: "0".repeat(64),
+        sandbox: sandbox(version),
     }
+}
+
+fn sandbox(version: &str) -> Option<SandboxArchive> {
+    Some(SandboxArchive {
+        url: format!("https://example.invalid/sandbox-{version}.tar.gz"),
+        sha256: "5".repeat(64),
+    })
 }
 
 fn form() -> Form {
@@ -249,6 +257,11 @@ fn put_created(cloud: &FakeCloudFormation, version: &str, protected: bool) {
                 ("NessaVersion", version),
                 ("BundleUrl", "https://example.invalid/earlier.tar.zst"),
                 ("BundleSha256", &"0".repeat(64)),
+                (
+                    "SandboxArchiveUrl",
+                    "https://example.invalid/sandbox-earlier.tar.gz",
+                ),
+                ("SandboxArchiveSha256", &"5".repeat(64)),
                 ("HostImageId", "ami-0aaaaaaaaaaaaaaaa"),
                 ("GatewayInstanceType", "t3.medium"),
                 ("MonthlyBudgetUsd", "400"),
@@ -767,6 +780,11 @@ async fn spec_awsdep_013_a_first_plan_carries_the_form_the_release_and_the_deplo
     assert_eq!(reads("NessaVersion"), "1.0.0");
     assert_eq!(reads("BundleUrl"), "https://example.invalid/1.0.0.tar.zst");
     assert_eq!(reads("BundleSha256"), "0".repeat(64));
+    assert_eq!(
+        reads("SandboxArchiveUrl"),
+        "https://example.invalid/sandbox-1.0.0.tar.gz"
+    );
+    assert_eq!(reads("SandboxArchiveSha256"), "5".repeat(64));
     assert_eq!(reads("HostImageId"), IMAGE);
     assert_eq!(reads("DeploymentId"), "nessa");
     assert_eq!(cloud.lock().refused_signatures, 0);
@@ -803,6 +821,7 @@ async fn spec_awsdep_013_an_update_keeps_every_earlier_value_but_the_release() {
         let expected = match name.as_str() {
             "NessaVersion" => "1.1.0",
             "BundleUrl" => "https://example.invalid/1.1.0.tar.zst",
+            "SandboxArchiveUrl" => "https://example.invalid/sandbox-1.1.0.tar.gz",
             _ => before.get(name).map(String::as_str).unwrap_or_default(),
         };
         assert_eq!(value, expected, "{name}");
@@ -812,6 +831,34 @@ async fn spec_awsdep_013_an_update_keeps_every_earlier_value_but_the_release() {
         Some("ami-0aaaaaaaaaaaaaaaa")
     );
     assert_eq!(set.tags, cloud.stack(STACK_NAME).expect("the stack").tags);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsimg_007_a_release_with_another_sandbox_archive_or_none_is_another_release() {
+    let cloud = serve().await;
+    put_created(&cloud, "1.0.0", true);
+    let stacks = client(&cloud);
+    let on = |sandbox: Option<SandboxArchive>| Release {
+        sandbox,
+        ..release("1.0.0")
+    };
+    let other = SandboxArchive {
+        sha256: "6".repeat(64),
+        ..sandbox("1.0.0").expect("an archive")
+    };
+    for (release, same) in [
+        (on(sandbox("1.0.0")), true),
+        (on(Some(other)), false),
+        (on(None), false),
+    ] {
+        assert_eq!(
+            stacks.look(&release).await,
+            Ok(Seen::Created {
+                protected: true,
+                on_this_release: same
+            })
+        );
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -890,6 +937,7 @@ async fn spec_awsdep_013_a_change_set_that_fails_leaves_nothing_behind() {
         version: "1.0.0".to_owned(),
         bundle_url: "https://example.invalid/earlier.tar.zst".to_owned(),
         bundle_sha256: "0".repeat(64),
+        sandbox: sandbox("earlier"),
     };
     let stacks = client(&cloud);
     let set = stacks

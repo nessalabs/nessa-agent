@@ -1026,7 +1026,7 @@ async fn spec_esbx_007_the_boot_script_hands_the_environment_unchanged() {
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
     let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../deploy/aws/ami/nessa-sandbox-boot");
+        .join("../../deploy/aws/sandbox/nessa-sandbox-boot");
     let output = tokio::process::Command::new("sh")
         .arg(&script)
         .arg("-0")
