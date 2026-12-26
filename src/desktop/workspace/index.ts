@@ -228,6 +228,7 @@ export {
 } from "./adapters/gateway/gateway-registry-adapter"
 export {
   multiGatewaySource,
+  routesOf,
   type ManagedWorkspaceGateway,
   type MultiGatewayWorkspaceBacking,
 } from "./adapters/gateway/multi-gateway-source"

@@ -24,6 +24,8 @@ import type {
   SessionSummary,
 } from "./model/workspace-index"
 import type { Transcript } from "./model/transcript"
+import type { ArtifactKey } from "./model/artifacts"
+import { parseQualifiedId } from "./model/gateway-id"
 import { atWork, emptyTranscript } from "./model/transcript"
 import { panesOf, type Pane, type PaneLayout } from "../split-panes/model/pane-layout"
 import { paneItemOf } from "./model/pane-item"
@@ -39,6 +41,10 @@ import { LOCAL_GATEWAY_ID } from "./model/gateway-id"
  * `widget <plugin>/<id>` — read through the one codec, as every reader is.
  */
 export { sampleIssuesDashboard }
+
+export function artifactIn(sessionId: string, artifactId: string): ArtifactKey {
+  return { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId, sessionId }
+}
 
 export function shownBy(pane: Pane): string {
   const item = paneItemOf(pane.item)

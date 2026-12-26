@@ -1,3 +1,4 @@
+import { chatsStay } from "../../model/chat-place"
 import { describe, expect, it, vi } from "vitest"
 import {
   SessionErrorCode,
@@ -162,7 +163,10 @@ describe("decisionInsightsGateway", () => {
   it("reads decisions.getOverview and exposes live helper flags", async () => {
     const getDecisionOverview = vi.fn().mockResolvedValue(makeOverview())
     const client = makeClient({ getDecisionOverview })
-    const gateway = decisionInsightsGateway({ connected: async () => client })
+    const gateway = decisionInsightsGateway({
+      chats: chatsStay,
+      connected: async () => client,
+    })
     const insights = await gateway.read(null)
     expect(getDecisionOverview).toHaveBeenCalledWith({})
     expect(insights.projectId).toBeNull()
@@ -185,7 +189,10 @@ describe("decisionInsightsGateway", () => {
       .mockRejectedValueOnce(new NessaRpcError("ask_not_settled", "not settled"))
       .mockRejectedValueOnce(new Error("network down"))
     const client = makeClient({ explainDecision })
-    const gateway = decisionInsightsGateway({ connected: async () => client })
+    const gateway = decisionInsightsGateway({
+      chats: chatsStay,
+      connected: async () => client,
+    })
     const notified = vi.fn()
     gateway.subscribe(notified)
 
@@ -244,6 +251,7 @@ describe("decisionInsightsGateway", () => {
     let active = "org-acme"
     const wsListeners = new Set<() => void>()
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async (gatewayId) => clients[gatewayId]!,
       activeWorkspaceId: () => active,
       subscribeWorkspace: (listener) => {
@@ -319,7 +327,10 @@ describe("decisionInsightsGateway", () => {
       .mockResolvedValueOnce(makeOverview({ projectId: "payments" }))
 
     const client = makeClient({ getDecisionOverview })
-    const gateway = decisionInsightsGateway({ connected: async () => client })
+    const gateway = decisionInsightsGateway({
+      chats: chatsStay,
+      connected: async () => client,
+    })
 
     const all = await gateway.read(null)
     expect(getDecisionOverview).toHaveBeenNthCalledWith(1, {})
@@ -397,6 +408,7 @@ describe("decisionInsightsGateway", () => {
       },
     )
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected,
       activeWorkspaceId: () => "org-acme",
     })
@@ -447,6 +459,7 @@ describe("decisionInsightsGateway", () => {
       }
     })
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       subscribeChanges,
     })
@@ -485,6 +498,7 @@ describe("decisionInsightsGateway", () => {
       changeListeners.forEach((listener) => listener(update))
     }
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       activeWorkspaceId: () => "local",
       subscribeChanges: (listener) => {
@@ -632,6 +646,7 @@ describe("decisionInsightsGateway", () => {
       changeListeners.forEach((listener) => listener(update))
     }
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       activeWorkspaceId: () => "local",
       subscribeChanges: (listener) => {
@@ -718,6 +733,7 @@ describe("decisionInsightsGateway", () => {
     })
 
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       subscribeWorkspace,
       subscribeChanges,
@@ -771,6 +787,7 @@ describe("decisionInsightsGateway", () => {
       }
     })
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       subscribeChanges,
     })
@@ -803,6 +820,7 @@ describe("decisionInsightsGateway", () => {
     const client = makeClient({ explainDecision })
     const changeListeners = new Set<(update: WorkspaceUpdate) => void>()
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       subscribeChanges: (listener) => {
         changeListeners.add(listener)
@@ -863,6 +881,7 @@ describe("decisionInsightsGateway", () => {
       changeListeners.forEach((listener) => listener(update))
     }
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       activeWorkspaceId: () => active,
       subscribeWorkspace: (listener) => {
@@ -1064,6 +1083,7 @@ describe("decisionInsightsGateway", () => {
     )
     const changeListeners = new Set<(update: WorkspaceUpdate) => void>()
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       activeWorkspaceId: () => "org-acme",
       subscribeChanges: (listener) => {
@@ -1247,6 +1267,7 @@ describe("decisionInsightsGateway", () => {
       }),
     )
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async (workspaceId) =>
         workspaceId === "gw-b" ? remoteClient : localClient,
       activeWorkspaceId: () => "local",
@@ -1296,6 +1317,7 @@ describe("decisionInsightsGateway", () => {
       })
     const client = makeClient({ listRules })
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       activeWorkspaceId: () => "org-acme",
     })
@@ -1374,6 +1396,7 @@ describe("decisionInsightsGateway", () => {
       getDecisionOverview,
     })
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       activeWorkspaceId: () => "org-acme",
     })
@@ -1469,6 +1492,7 @@ describe("decisionInsightsGateway", () => {
     const client = makeClient({ getDecisionHelper, setDecisionHelper })
     const reached: string[] = []
     const insights = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async (gatewayId) => {
         reached.push(gatewayId)
         return client
@@ -1528,6 +1552,7 @@ describe("decisionInsightsGateway", () => {
       changeListeners.forEach((listener) => listener(update))
     }
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => client,
       activeWorkspaceId: () => "local",
       subscribeChanges: (listener) => {
@@ -1622,6 +1647,7 @@ describe("decisionInsightsGateway", () => {
     const wsListeners = new Set<() => void>()
     let local = ["local", "ssh"]
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async (gatewayId) => queues[gatewayId]!,
       activeWorkspaceId: () => active,
       workspaceGatewayIds: () => (active === "local" ? local : [active]),
@@ -1667,6 +1693,7 @@ describe("decisionInsightsGateway", () => {
         }),
     )
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => makeClient({ getDecisionHelperQueue }),
     })
     const unsub = gateway.subscribe(() => undefined)
@@ -1694,6 +1721,7 @@ describe("decisionInsightsGateway", () => {
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(queueOf("Kept?"))
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async () => makeClient({ getDecisionHelperQueue }),
     })
     const notified = vi.fn()
@@ -1728,6 +1756,7 @@ describe("decisionInsightsGateway", () => {
       [new Error("offline"), "unavailable"],
     ] as const) {
       const gateway = decisionInsightsGateway({
+        chats: chatsStay,
         connected: async () =>
           makeClient({ showDecisionAnyway: vi.fn().mockRejectedValue(error) }),
       })
@@ -1743,6 +1772,7 @@ describe("decisionInsightsGateway", () => {
     }
     const note = { noteId: "note_1", text: "Prefers small steps.", source: "3 decisions" }
     const gateway = decisionInsightsGateway({
+      chats: chatsStay,
       connected: async (gatewayId) =>
         makeClient({
           deleteDecisionHelperNote: forgets[gatewayId]!,

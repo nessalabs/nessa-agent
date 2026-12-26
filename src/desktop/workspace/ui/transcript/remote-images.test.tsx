@@ -10,11 +10,17 @@ import { ClockProvider } from "../../../../clock"
 import { GithubMarkdown } from "../../../github-issues/ui/github-activity"
 import { IssueMarkdown } from "../../../issues/ui/issue-markdown"
 import { mergeArtifact } from "../../model/artifact-merge"
-import { artifactIn } from "../../model/artifacts"
 import type { ArtifactSource } from "../../application/ports"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
-import { fakeSource, keptFilter, roomyGrid, testIndex, testStore } from "../../testing"
+import {
+  artifactIn,
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  testIndex,
+  testStore,
+} from "../../testing"
 import { HeldFilesProvider } from "../../../../conversation"
 import { firstArtifactChoices } from "../../model/chat-details"
 import { ArtifactDocument } from "../artifacts/artifact-document"

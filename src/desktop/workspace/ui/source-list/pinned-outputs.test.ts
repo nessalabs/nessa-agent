@@ -21,13 +21,13 @@ describe("a pinned output", () => {
     ]
     for (const published of listings)
       for (const { file: listed, key } of publishedKeys(published)) {
-        const [pin] = pinOutput([], "s", listed)
+        const [pin] = pinOutput([], "s", "local", listed)
         expect(pinKey(pin)).toBe(key)
       }
   })
 
   it("never opens another artifact published later under the same name", () => {
-    const [pin] = pinOutput([], "s", file("a1", "a.html", "1"))
+    const [pin] = pinOutput([], "s", "local", file("a1", "a.html", "1"))
     const keys = publishedKeys([file("a9", "a.html", "4")]).map(({ key }) => key)
     expect(keys).not.toContain(pinKey(pin))
   })

@@ -1,8 +1,9 @@
+import { outputsAt } from "../../application/workspace-state"
 import { IconButton } from "../../../ui/icon-button"
-import { openView, unpinOutput } from "../../adapters/store/commands"
+import { openArtifact, openView, unpinOutput } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectOutputPins } from "../../adapters/store/selectors"
-import type { OutputPin } from "../../model/output-pins"
+import { pinGateway, type OutputPin } from "../../model/output-pins"
 import { SidebarRow } from "./sidebar-row"
 
 export function PinnedOutputs() {
@@ -23,12 +24,15 @@ function PinnedOutput({ pin }: { pin: OutputPin }) {
   const key = pinKey(pin)
   const shown = useWorkspaceSelector((state) => {
     const view = state.workspace.chatDetails.view
-    return (
-      view?.kind === "outputs" &&
-      view.sessionId === pin.sessionId &&
-      view.tabs.active === key
-    )
+    if (view?.sessionId !== pin.sessionId) return false
+    return view.kind === "outputs"
+      ? view.tabs.active === key
+      : view.kind === "artifact" && view.artifactId === key
   })
+  const gatewayId = pinGateway(pin)
+  const isListed = useWorkspaceSelector(
+    (state) => outputsAt(state.workspace, pin.sessionId) === gatewayId,
+  )
   const title = useWorkspaceSelector((state) =>
     Object.hasOwn(state.workspace.sessions, pin.sessionId)
       ? state.workspace.sessions[pin.sessionId].title
@@ -55,7 +59,12 @@ function PinnedOutput({ pin }: { pin: OutputPin }) {
           />
         }
         onClick={() => {
-          dispatch(openView({ kind: "outputs", sessionId: pin.sessionId, file: key }))
+          const { sessionId } = pin
+          dispatch(
+            isListed
+              ? openView({ kind: "outputs", sessionId, file: key })
+              : openArtifact({ sessionId, gatewayId, artifactId: key }),
+          )
         }}
       />
     </div>

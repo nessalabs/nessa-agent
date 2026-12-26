@@ -43,8 +43,8 @@ computer.
   Required scenarios: the-projects-folder-stays-as-it-is, work-from-there-is-on-the-chats-branch
 - **CHATMOVE-008**: The whole history goes, under the same id. The box takes it only when it follows exactly from what it has. The agent there starts a new session and is given the earlier turns, and the chat shows one line where it moved.
   Required scenarios: the-history-there-is-the-history-here, a-history-that-does-not-follow-is-refused, the-agent-there-knows-the-earlier-turns
-- **CHATMOVE-009**: The chat keeps its place in its project's list, once, with a sign that it runs in the cloud. Opening it opens the one that runs. A message sent during a move waits in the composer.
-  Required scenarios: one-row-per-chat, a-message-waits-for-the-move
+- **CHATMOVE-009**: The chat keeps its id and its place in its project's list, once, with a sign that it runs in the cloud. Opening it opens the one that runs. What the machine it left still says changes nothing. A message sent during a move waits in the composer.
+  Required scenarios: one-row-per-chat, one-id-for-life, a-late-word-from-the-machine-it-left, a-message-waits-for-the-move
 - **CHATMOVE-010**: Whether a chat may move is Cedar's decision. The person who owns it may. An agent and an installed app may not.
   Required scenarios: only-the-owner-moves-a-chat
 - **CHATMOVE-011**: Every step is recorded with where the chat was, where it is, why, and who began it, also when it fails.
@@ -77,20 +77,36 @@ sides and sends what is new since the last trip. The files are sent the same way
 ## In the window
 
 The window reads where chats are from this computer only, and asks often while one
-moves. A chat is listed under the gateway that runs it: under its own id here, and
-under its box's id there. When that changes, the panes, the tabs and what is typed go
-along, so an open chat stays open.
-They go in the same step that hears the new
-place, before anything is heard from the box under the new id. A message waits while
-the chat moves, wherever it is written.
+moves. A chat has one id in the window, the one it got when it began, and keeps it
+wherever it runs. Its row says which gateway runs it. So a move changes one field of one
+row, and the panes, the tabs, the open page and what is typed stay as they are.
+
+```mermaid
+flowchart LR
+  Home[Row from this computer] --> Rows[One row per chat]
+  Box[Row from the box] --> Rows
+  Places[Where each chat runs] --> Rows
+  Rows --> Store[The window's state]
+  Store -->|asks by the chat's id| Route[Which gateway runs it now]
+  Places --> Route
+  Route --> Home2[This computer]
+  Route --> Box2[The box]
+```
+
+`model/chat-rows.ts` puts the two rows and the two conversations of a chat into one of
+each. It numbers what it gives out, so the newest always wins, also after the chat came
+home and its older counts go on. A row or an answer that comes late from the machine
+the chat left is let go. `model/chat-place.ts` says where a chat runs, and every call for
+a chat asks it, so no other code reads a gateway out of a chat's id. A message waits
+while the chat moves, wherever it is written.
 
 The window looks again when the person comes back to it, so a move made in another
 window shows at once.
 
 Its name, its pin and its project stay the ones kept here. So naming, pinning,
 archiving and deleting always go here, and reading and sending go where it runs.
-A file it made stays on the computer it was made on, so a pinned file keeps pointing
-there and opens from there while the chat is away.
+A file it made stays on the computer it was made on. A pinned file and an open file
+remember that computer, so they open from there while the chat is away.
 
 The move uses the same steps as [a project's switch](../desktop/project-place.md),
 without the project's copy there. The box makes a project just for this chat. It says

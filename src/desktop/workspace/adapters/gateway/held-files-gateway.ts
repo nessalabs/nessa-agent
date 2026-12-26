@@ -9,7 +9,7 @@ import {
   type HeldFileReader,
 } from "../../../../conversation"
 import { artifactHeldBy } from "../../model/artifacts"
-import { parseQualifiedId } from "../../model/gateway-id"
+import type { ChatIds } from "../../model/chat-place"
 import { withOrWithoutChat } from "./without-chat"
 
 const notThroughThisChat: readonly SessionErrorCode[] = [
@@ -20,11 +20,12 @@ const notThroughThisChat: readonly SessionErrorCode[] = [
 
 export function heldFilesGateway(
   files: (gatewayId: string) => Promise<Pick<ClientFiles, "read">>,
+  { runsOn }: Pick<ChatIds, "runsOn">,
 ): HeldFileReader {
   return (holder, file, signal) => {
     const key = artifactHeldBy(holder)
     if (!key) {
-      const { gatewayId, rawId } = parseQualifiedId(holder)
+      const { gatewayId, rawId } = runsOn(holder)
       return heldFileReader(() => files(gatewayId))(rawId, file, signal)
     }
     const through = (held: string | { readonly artifactId: string }) =>

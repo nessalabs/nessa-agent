@@ -8,7 +8,6 @@
  * show, and what opening it does, is decided here per kind of item.
  */
 import type { ArtifactAsk } from "../../model/artifacts"
-import { listedNow } from "../../model/chat-place"
 import { homeGateway } from "../../model/project-join"
 import { fitted as fittedColumn } from "../../../model/side-column"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
@@ -70,6 +69,7 @@ import {
   toggled,
   withPanes,
   type WorkspaceState,
+  chatNamed,
 } from "../workspace-state"
 
 /**
@@ -149,7 +149,7 @@ function openItem(
 }
 
 function listedChat(state: WorkspaceState, sessionId: string): PaneItem {
-  return sessionItem(listedNow(state.listedAs, sessionId))
+  return sessionItem(chatNamed(state, sessionId))
 }
 
 /**

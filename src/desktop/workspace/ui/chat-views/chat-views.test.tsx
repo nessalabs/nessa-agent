@@ -133,7 +133,7 @@ it("shows the chat beside a view with one draft, one read and focus kept in the 
 
 it("[DOCAWAY-001|test|opened-while-away] offers no chat beside a document whose chat isn't listed", async () => {
   const { store } = await render()
-  const artifact = { kind: "artifact", artifactId: "trip" } as const
+  const artifact = { kind: "artifact", gatewayId: "local", artifactId: "trip" } as const
   await act(async () => void store.dispatch(openView({ ...artifact, sessionId: "a" })))
   await frames()
   expect(sideChat()).not.toBeNull()
@@ -151,7 +151,12 @@ it("shows an artifact without a chat beside it until its chat reaches the window
   await act(
     async () =>
       void store.dispatch(
-        openView({ kind: "artifact", sessionId: "late", artifactId: "a1" }),
+        openView({
+          kind: "artifact",
+          sessionId: "late",
+          gatewayId: "local",
+          artifactId: "a1",
+        }),
       ),
   )
   await settle()

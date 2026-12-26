@@ -1,3 +1,4 @@
+import type { ChatIds } from "../../model/chat-place"
 import {
   SessionErrorCode,
   refusalCode,
@@ -98,11 +99,12 @@ interface HeldQueue {
 function queueFromWire(
   gatewayId: string,
   result: DecisionsGetHelperQueueResult,
+  knownAs: ChatIds["knownAs"],
 ): HelperQueue {
   return {
     screening: result.screening,
     answered: result.answered.map((item) => ({
-      sessionId: qualifyEntityId(gatewayId, item.sessionId),
+      sessionId: knownAs(gatewayId, item.sessionId),
       askId: item.askId,
       question: item.question,
       answer: item.choice,
@@ -110,7 +112,7 @@ function queueFromWire(
       atMs: item.atMs,
     })),
     returned: result.returned.map((item) => ({
-      sessionId: qualifyEntityId(gatewayId, item.sessionId),
+      sessionId: knownAs(gatewayId, item.sessionId),
       askId: item.askId,
       question: item.question,
       why: item.why,
@@ -154,12 +156,14 @@ export function decisionInsightsGateway({
   workspaceGatewayIds = () => [activeWorkspaceId()],
   subscribeWorkspace,
   subscribeChanges,
+  chats,
 }: {
   connected: (gatewayId: string) => Promise<DecisionInsightsClient>
   activeWorkspaceId?: () => string
   workspaceGatewayIds?: () => readonly string[]
   subscribeWorkspace?: (listener: () => void) => () => void
   subscribeChanges?: (listener: (update: WorkspaceUpdate) => void) => () => void
+  chats: ChatIds
 }): GatewayDecisionInsights {
   const listeners = new Map<() => void, number>()
   const notify = () => {
@@ -214,7 +218,7 @@ export function decisionInsightsGateway({
     void connected(gatewayId)
       .then((calls) => calls.sessions.getDecisionHelperQueue({}))
       .then(
-        (result) => settle(queueFromWire(gatewayId, result)),
+        (result) => settle(queueFromWire(gatewayId, result, chats.knownAs)),
         (error: unknown) => {
           console.error("Reading the decision helper's queue failed", error)
           settle({ ...held.queue, screening: 0, failed: true })
@@ -300,7 +304,7 @@ export function decisionInsightsGateway({
     switch (update.kind) {
       case "session": {
         const gatewayId =
-          update.session.gatewayId ?? parseQualifiedId(update.session.id).gatewayId
+          update.session.gatewayId ?? chats.runsOn(update.session.id).gatewayId
         if (!matchesWorkspace(gatewayId)) return
         const nextAskId = update.session.ask?.askId
         const nextShownAtMs = update.session.ask?.shownAtMs
@@ -327,7 +331,7 @@ export function decisionInsightsGateway({
         return
       }
       case "session-removed": {
-        const gatewayId = parseQualifiedId(update.sessionId).gatewayId
+        const gatewayId = chats.runsOn(update.sessionId).gatewayId
         seenSessions.delete(update.sessionId)
         if (!matchesWorkspace(gatewayId)) return
         refreshQueue(gatewayId)
@@ -335,6 +339,7 @@ export function decisionInsightsGateway({
         return
       }
       case "chat-places":
+        refreshQueues()
         return
       case "resync":
         seenSessions.clear()
@@ -443,7 +448,7 @@ export function decisionInsightsGateway({
           ? {}
           : {
               nextQuestion: {
-                sessionId: qualifyEntityId(
+                sessionId: chats.knownAs(
                   target.gatewayId,
                   overview.nextQuestion.sessionId,
                 ),
@@ -455,7 +460,7 @@ export function decisionInsightsGateway({
           askId: row.askId,
           ...(row.sessionId === undefined
             ? {}
-            : { sessionId: qualifyEntityId(target.gatewayId, row.sessionId) }),
+            : { sessionId: chats.knownAs(target.gatewayId, row.sessionId) }),
           question: row.question,
           answer: row.answer,
           by: row.by,
@@ -491,7 +496,7 @@ export function decisionInsightsGateway({
     readQueueAgain: refreshQueues,
 
     async explain(sessionId, askId, reason): Promise<ReasonAnswer> {
-      const { gatewayId, rawId } = parseQualifiedId(sessionId)
+      const { gatewayId, rawId } = chats.runsOn(sessionId)
       try {
         const calls = await connected(gatewayId)
         await calls.sessions.explainDecision({
@@ -656,7 +661,7 @@ export function decisionInsightsGateway({
     },
 
     async showAnyway(sessionId, askId): Promise<ShownAnyway> {
-      const { gatewayId, rawId } = parseQualifiedId(sessionId)
+      const { gatewayId, rawId } = chats.runsOn(sessionId)
       try {
         const calls = await connected(gatewayId)
         const { ask } = await calls.sessions.showDecisionAnyway({

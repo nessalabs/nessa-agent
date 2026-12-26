@@ -756,6 +756,19 @@ export const Transcript = memo(function Transcript({
     [sessionId, view, refusalCard],
   )
 
+  const unreadNote = failure ? (
+    <div className="workspace-transcript-note" role="status">
+      <p>{readFailureCopy(failure, "conversation")}</p>
+      <button
+        type="button"
+        className="workspace-button"
+        onClick={() => dispatch(retryTranscript({ sessionId }))}
+      >
+        Try Again
+      </button>
+    </div>
+  ) : null
+
   return (
     // The way back to the latest sits on the scroller's foot, half over the composer.
     <div className="workspace-transcript-frame" data-split-through>
@@ -777,18 +790,7 @@ export const Transcript = memo(function Transcript({
             lease={transcript?.lease}
             hidden={edge !== null}
           />
-          {failure && !loaded ? (
-            <div className="workspace-transcript-note" role="status">
-              <p>{readFailureCopy(failure, "conversation")}</p>
-              <button
-                type="button"
-                className="workspace-button"
-                onClick={() => dispatch(retryTranscript({ sessionId }))}
-              >
-                Try Again
-              </button>
-            </div>
-          ) : null}
+          {loaded ? null : unreadNote}
           {historyNotices(transcript?.history, { pagesEarlier: true }).map((notice) => (
             <div
               key={notice.kind}
@@ -837,6 +839,7 @@ export const Transcript = memo(function Transcript({
           >
             {drawRow}
           </VirtualStack>
+          {loaded ? unreadNote : null}
           {own && usageLimit?.usageLimit ? (
             <UsageLimitCard
               limit={usageLimit.usageLimit}
