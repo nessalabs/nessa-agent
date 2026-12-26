@@ -3,7 +3,7 @@ id: desktop-workspace-browser-tab-preview
 title: Show a browser tab's card and its sound
 kind: statechart
 status: implemented
-sourceRevision: "876fa6ab4f7606539193681bed0b3ba4634575cd"
+sourceRevision: "1a52bb919a16d19d03c6976fd2439319911fac50"
 parent: desktop-workspace
 summary: Resting the pointer on a browser tab behind the front one shows a card
   with the page's title, its host and a picture of the page, and a tab whose
@@ -16,6 +16,7 @@ sources:
   - src/desktop/issues/model/tab-pages.ts
   - src/desktop/issues/ui/browser-tab.tsx
   - src/desktop/issues/ui/browser-tab-card.tsx
+  - src/desktop/issues/ui/page-row-card.tsx
   - src/desktop/issues/ui/tab-strip.tsx
   - src/desktop/browser/browser-surface.tsx
   - src/desktop/browser/browser-viewport.ts
@@ -99,6 +100,14 @@ picture of the page; only its contents fade in, over 140ms. Once one card has sh
 once and without motion, the same as tooltips. `tab-card.test.ts` drives
 random runs of every event and checks that a card only ever names an open tab
 behind the front one.
+
+A row in the sidebar's Recents that is one web page alone has a card of its own
+(`src/desktop/issues/ui/page-row-card.tsx`). It follows the same `stepCard` with
+no front row, so every row can have one, and waits 1.5 seconds instead of 500ms.
+Its card has buttons the pointer must reach, so a row or a card that loses the
+pointer sends `leave` only after 160ms, and not while the card's bookmark card is
+open. Its rules are in
+[bookmarks](../../../../../design/features/desktop/browser-bookmarks.md).
 
 ## The picture
 

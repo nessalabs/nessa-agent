@@ -1,5 +1,6 @@
 import type { Binding } from "../../adapters/key-bindings"
 import type { Chord } from "../../model/keyboard"
+import { bookmarkChord } from "../../browser/bookmarks"
 import type { ProjectTab } from "../model/project-tabs"
 
 export type TabKind = ProjectTab["kind"] | "lead"
@@ -8,11 +9,13 @@ const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 
 type NumberedTab = `goToTab${(typeof numbers)[number]}`
 
-export type TabCommand = "newTab" | "focusAddress" | "closeTab" | "parkTab" | NumberedTab
+export type TabCommand =
+  "newTab" | "focusAddress" | "bookmarkPage" | "closeTab" | "parkTab" | NumberedTab
 
 export const tabKeyNames: Readonly<Record<TabCommand, string>> = {
   newTab: "New tab",
   focusAddress: "Go to the address",
+  bookmarkPage: "Bookmark this page",
   closeTab: "Close tab",
   parkTab: "Park tab",
   goToTab1: "Go to tab 1",
@@ -77,7 +80,10 @@ export const tabKeys: Readonly<Record<TabKind, readonly Binding<TabCommand>[]>> 
   history: [],
   chat: [],
   terminal: [],
-  browser: [bind({ code: "KeyL", command: true }, "focusAddress")],
+  browser: [
+    bind({ code: "KeyL", command: true }, "focusAddress"),
+    bind(bookmarkChord, "bookmarkPage"),
+  ],
   new: [bind({ code: "KeyL", command: true }, "focusAddress")],
 }
 

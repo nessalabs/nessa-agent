@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat, runTurn } from "../artifacts.ts"
-import { chatRow } from "../pages/rows.ts"
 
 async function reloadWithout(
   page: Page,
@@ -52,25 +51,6 @@ export default story(
       await page.locator("[data-surface-place]").count(),
       1,
       "only the part that was opened says it did not load",
-    )
-
-    const failures: string[] = []
-    page.on("console", (message) => failures.push(message.text()))
-    await reloadWithout(page, (file) => file.startsWith("night-scene-"), abort)
-    await chatRow(page, chat).first().click()
-    await waitFor(
-      () => failures.filter((text) => text.includes("Night scene did not load")),
-      (logged) => logged.length > 0,
-      abort,
-      "the background picture's failure to be handled",
-    )
-    await page
-      .locator(".workspace-conversation .workspace-dock [data-composer-field]")
-      .waitFor()
-    assert.equal(
-      await page.locator("[data-surface-place]").count(),
-      0,
-      "a background picture that does not load says nothing",
     )
   },
 )

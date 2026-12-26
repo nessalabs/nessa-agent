@@ -1,8 +1,3 @@
-/**
- * What the home header shows: the night scene, or a picture the person chose.
- * A picture is any image the webview can draw, animated GIFs included, up to
- * `headerImageMaxBytes`; anything else is refused with a typed reason.
- */
 export const headerImageMaxBytes = 25 * 1024 * 1024
 
 export type HeaderImageRefusal = "not-an-image" | "too-large"

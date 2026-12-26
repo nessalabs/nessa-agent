@@ -23,6 +23,7 @@ pub const MENU_SHORTCUT: &str = "nessa://menu-shortcut";
 pub struct MenuShortcut {
     pub code: &'static str,
     pub key: &'static str,
+    pub shift: bool,
 }
 /// Raised whenever the panel is summoned, so the composer takes the caret
 /// without the reader having to click into it first.

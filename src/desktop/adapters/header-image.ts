@@ -115,12 +115,6 @@ function drawStill(picture: Held) {
     .catch(() => {})
 }
 
-/**
- * The header picture, remembered in this webview's IndexedDB, which holds
- * files as they are and has room for a large GIF. Storage can be missing or
- * refuse access; the header then shows the night scene, and a picture chosen
- * still shows in this window but is not remembered.
- */
 export function useHeaderImage() {
   const image = useSyncExternalStore(subscribe, () => held?.blob ?? null)
 
@@ -139,10 +133,6 @@ export function useHeaderImage() {
   return [image, choose, clear] as const
 }
 
-/**
- * Where the header picture can be drawn from, or null for the night scene:
- * as it is, or — `still` — a GIF's first frame, which is null until drawn.
- */
 export function useHeaderPictureUrl(still = false): string | null {
   return useSyncExternalStore(subscribe, () => {
     if (!held) return null

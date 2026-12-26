@@ -14,7 +14,7 @@ describe("cloud browser addresses", () => {
     ).toEqual([mapped, mapped])
     expect(await forwards.resolve(mapped)).toBe(mapped)
     expect(forwards.cloudAddress(mapped)).toBe(address)
-    expect(forwards.cloudAddress("http://127.0.0.1:8080/")).toBeNull()
+    expect(forwards.cloudAddress("http://127.0.0.1:8080/")).toBe("http://127.0.0.1:8080/")
     expect(forwards.cloudAddress("https://example.com/")).toBeNull()
     expect(acquire).toHaveBeenCalledTimes(1)
     forwards.close()

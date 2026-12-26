@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A conversation pane carries a sliver of the header — the night scene held
- * still, or the picture — which moves only in the focused pane, and which
- * Settings › Appearance › Header turns off. A new session's home has the
- * header itself, so no sliver. Any pane's menu chooses the picture, and
- * offers the scene back once there is one.
- */
 import { act, Profiler } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -59,7 +52,7 @@ const placed = (store: ReturnType<typeof testStore>) => {
   return panes ? placementsOf(panes.columns).panes : []
 }
 
-async function panes(withHome = false, onCommit?: () => void) {
+async function panes(withHome = false, onCommit?: () => void, multi = true) {
   const store = testStore(fakeSource())
   await store.dispatch(loadWorkspace())
   store.dispatch(openBeside({ sessionId: "c" }))
@@ -76,7 +69,7 @@ async function panes(withHome = false, onCommit?: () => void) {
                 key={placement.key}
                 placement={placement}
                 frame={paneFrame(placement)}
-                multi
+                multi={multi}
               />
             ))}
           </Profiler>
@@ -112,32 +105,63 @@ it("registers home observation in the layout commit, before a paint can interven
   }
 })
 
-it("draws the night scene, still, at the top of every conversation pane", async () => {
+async function withPicture(check: () => Promise<void>) {
+  URL.createObjectURL = () => "blob:picture"
+  URL.revokeObjectURL = () => {}
+  const extra = createRoot(document.createElement("div"))
+  await act(async () => extra.render(<PictureChooser />))
+  await act(async () => choosePicture(new Blob(["png"], { type: "image/png" })))
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+  await check()
+  await act(async () => clearPicture())
+  await act(async () => extra.unmount())
+}
+
+it("draws nothing over a conversation until a person chooses a picture", async () => {
   await panes()
-  expect(slivers()).toHaveLength(2)
-  for (const sliver of slivers()) {
-    expect(sliver.getAttribute("aria-hidden")).toBe("true")
-    expect(sliver.querySelector(".desktop-night-scene")?.hasAttribute("data-still")).toBe(
-      true,
-    )
-  }
+  expect(slivers()).toHaveLength(0)
+  await withPicture(async () => {
+    expect(slivers()).toHaveLength(2)
+    for (const sliver of slivers()) {
+      expect(sliver.getAttribute("aria-hidden")).toBe("true")
+      expect(sliver.querySelector("img")?.getAttribute("src")).toBe("blob:picture")
+    }
+  })
+  expect(slivers()).toHaveLength(0)
+})
+
+it("keeps a new session's home plain, with Customize there to add a picture", async () => {
+  await panes(true, undefined, false)
+  const header = host.querySelector(".workspace-pane-home .desktop-header")
+  expect(header?.querySelector("img, pre, svg:not(button svg)")).toBeNull()
+  expect(header?.querySelector(".desktop-header-customize")).not.toBeNull()
+  await withPicture(async () => {
+    expect(header?.querySelector("img")?.getAttribute("src")).toBe("blob:picture")
+  })
+  expect(header?.querySelector("img")).toBeNull()
 })
 
 it("leaves a new session's home to its own header", async () => {
   await panes(true)
-  const home = host.querySelector(".workspace-pane-home")?.closest(".workspace-pane")
-  expect(home).not.toBeNull()
-  expect(home?.querySelector("[data-sliver]")).toBeNull()
+  await withPicture(async () => {
+    const home = host.querySelector(".workspace-pane-home")?.closest(".workspace-pane")
+    expect(home).not.toBeNull()
+    expect(home?.querySelector("[data-sliver]")).toBeNull()
+    expect(slivers()).not.toHaveLength(0)
+  })
 })
 
 it("goes when Settings turns the picture in conversations off", async () => {
   await panes()
-  await act(async () => {
-    window.dispatchEvent(
-      new CustomEvent("nessa:desktop-picture-in-conversations", { detail: "off" }),
-    )
+  await withPicture(async () => {
+    expect(slivers()).toHaveLength(2)
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent("nessa:desktop-picture-in-conversations", { detail: "off" }),
+      )
+    })
+    expect(slivers()).toHaveLength(0)
   })
-  expect(slivers()).toHaveLength(0)
 })
 
 it("moves a GIF only in the focused pane; the others show its first frame", async () => {
@@ -218,19 +242,17 @@ const menuItem = (label: string) =>
     (item) => item.textContent?.trim() === label,
   )
 
-it("offers the header picture in a pane's menu, and the scene back once there is one", async () => {
+it("offers the header picture in a pane's menu, and removes it once there is one", async () => {
   const store = await panes()
   let asked = 0
   const close = await openPaneMenu(store, () => asked++)
-  // The window's one picture outlives a test; this one starts from the scene.
   await act(async () => clearPicture())
   await act(async () => menuItem("Choose Header Picture…")?.click())
   expect(asked).toBe(1)
-  // No picture yet: nothing to go back from.
-  expect(menuItem("Use Night Scene")).toBeUndefined()
+  expect(menuItem("Remove Header Picture")).toBeUndefined()
   await act(async () => choosePicture(new Blob(["png"], { type: "image/png" })))
-  expect(menuItem("Use Night Scene")).toBeDefined()
-  await act(async () => menuItem("Use Night Scene")?.click())
-  expect(menuItem("Use Night Scene")).toBeUndefined()
+  expect(menuItem("Remove Header Picture")).toBeDefined()
+  await act(async () => menuItem("Remove Header Picture")?.click())
+  expect(menuItem("Remove Header Picture")).toBeUndefined()
   await close()
 })

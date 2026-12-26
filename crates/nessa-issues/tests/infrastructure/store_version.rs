@@ -20,6 +20,11 @@ fn kept(path: &Path) -> String {
 }
 
 #[test]
+fn spec_saved_004_version_4_is_never_started_again() {
+    assert!(!super::schema().unwrap().starts_again(4));
+}
+
+#[test]
 fn an_older_store_is_started_again() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("conversations");

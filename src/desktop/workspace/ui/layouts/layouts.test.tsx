@@ -1735,9 +1735,6 @@ describe("a spare sidebar fold paints before the boxes, and the list keeps its m
         expect(list()?.hasAttribute("inert")).toBe(false)
         expect(sidebar()?.hasAttribute("data-list-held")).toBe(true)
         await act(async () => frames.runFrame())
-        // Scene text returns on the frame after the boxes. The list's measure
-        // is still the one it had. With no slide in a test DOM, the sidebar
-        // parks on this frame.
         expect(sidebar()?.hasAttribute("data-spare-held")).toBe(false)
         expect(list()?.hasAttribute("inert")).toBe(true)
         expect(list()?.hasAttribute("data-parked")).toBe(true)

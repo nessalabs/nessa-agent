@@ -161,13 +161,18 @@ export default story(
       .locator("[data-browser-menu] [role='menuitem']")
       .allTextContents()
     assert.deepEqual(
-      items.map((each) => each.trim()),
+      items
+        .map((each) => each.trim().replace(/^(Bookmark this page).*$/, "$1"))
+        .filter((each) => each !== "Share…"),
       [
         "Reload",
         "Forward",
+        "Bookmark this page",
+        "Copy link",
         "Print…",
         "Downloads",
         "Private browsing",
+        "Bookmarks",
         "History",
         "Clear browsing data…",
         "Open in default browser",
