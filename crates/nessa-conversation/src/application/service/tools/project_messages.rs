@@ -1,8 +1,11 @@
 use super::super::sending::project_notices::is_notice;
 use super::super::sending::turn_origins::owner_wrote;
 use super::super::{ConversationError, ConversationService};
+use crate::application::AgentToolSource;
 use nessa_agent_domain::agent_execution::executions::{Initiator, InvocationStage};
-use nessa_agent_ports::agent_execution::sessions::InvocationRecord;
+use nessa_agent_ports::agent_execution::sessions::{
+    InvocationRecord, NoteDelivery, NoteRecord, NoteState,
+};
 use nessa_conversation_core::ConversationId;
 
 pub const MOST_TURNS_WITHOUT_PERSON: usize = 10;
@@ -19,6 +22,25 @@ pub(super) fn messages_its_project(
 }
 
 impl ConversationService {
+    pub async fn leave_agent_note(
+        &self,
+        source: &AgentToolSource,
+        target: ConversationId,
+        text: String,
+    ) -> Result<(NoteRecord, NoteState), ConversationError> {
+        if !source.owner_initiated() {
+            self.check_project_message(source, &target).await?;
+        }
+        self.leave_note(
+            target,
+            source.caller(),
+            Initiator::Agent(source.author()?),
+            text,
+            NoteDelivery::RecordOnly,
+        )
+        .await
+    }
+
     pub(super) async fn waits_for_person(
         &self,
         lead: &ConversationId,

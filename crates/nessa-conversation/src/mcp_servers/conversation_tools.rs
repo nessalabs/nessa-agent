@@ -25,9 +25,7 @@ use crate::mcp_servers::helper_answers;
 pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
 use crate::timer::clock;
-use nessa_agent_domain::agent_execution::{
-    executions::Initiator, prompts::UserMessage, sessions::SessionId,
-};
+use nessa_agent_domain::agent_execution::{prompts::UserMessage, sessions::SessionId};
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::{
     commands::{
@@ -36,7 +34,7 @@ use nessa_agent_ports::agent_execution::{
     },
     sessions::{
         ArtifactId, CommittedEventCursor, EventRead, EventReadError, EventReadLimits, EventStart,
-        NoteDelivery, NoteState,
+        NoteState,
     },
 };
 use nessa_conversation_core::decision_helper::{
@@ -1476,19 +1474,12 @@ async fn run(
                     ConversationError::OwnWordsOnly => own_words_only(),
                     error => code(error),
                 })?;
-            let author = source.author().map_err(code)?;
             let mode = match args.mode {
                 SendMode::Queued => SubmissionMode::Queue,
                 SendMode::Steering => SubmissionMode::Steer,
                 SendMode::Passive => {
                     let (note, state) = service
-                        .leave_note(
-                            target.clone(),
-                            source.caller(),
-                            Initiator::Agent(author),
-                            args.message,
-                            NoteDelivery::RecordOnly,
-                        )
+                        .leave_agent_note(&source, target.clone(), args.message)
                         .await
                         .map_err(code)?;
                     let state = match state {

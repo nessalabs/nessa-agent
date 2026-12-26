@@ -180,6 +180,10 @@ async fn spec_steer_002_a_lead_switched_off_during_its_call_sends_nothing() {
         .await
         .unwrap();
     let before = project.received(&page).await.len();
+    let noted = service
+        .leave_agent_note(&source, page.clone(), "too late".into())
+        .await;
+    assert!(matches!(noted, Err(ConversationError::NotFound)));
     let sent = service
         .submit_agent_command(
             service.commands().unwrap(),
