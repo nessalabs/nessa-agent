@@ -711,6 +711,7 @@ pub struct GroupView {
 pub struct GroupMemberView {
     pub membership_id: String,
     pub principal_id: String,
+    pub role: MembershipRole,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<PersonName>,
 }

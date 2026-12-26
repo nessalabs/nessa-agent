@@ -79,11 +79,7 @@ export default story(
 
     await unsent.locator("[data-unsent-model-keys]").click({ timeout: STEP_MS })
     const settings = page.locator(settingsPanel)
-    await settings
-      .locator(".teams-list")
-      .getByRole("button", { name: root.name })
-      .first()
-      .click({ timeout: STEP_MS })
+    await settings.locator("[data-settings-organization]").waitFor({ timeout: STEP_MS })
     const row = settings.locator('[data-model-keys] [data-model-key="openai"]')
     const shown = await waitFor(
       async () => ({

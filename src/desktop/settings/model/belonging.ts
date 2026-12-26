@@ -21,6 +21,15 @@ export function belongingOf({
   return inEnterprise ? "enterprise" : "organization"
 }
 
+export function organizationName(
+  belonging: Belonging,
+  workspace: { readonly isLocal: boolean; readonly activeLabel: string } | undefined,
+): string | undefined {
+  return belonging === "alone" || !workspace || workspace.isLocal
+    ? undefined
+    : workspace.activeLabel
+}
+
 export function placeOf(
   category: SettingsCategoryId,
   belonging: Belonging,
@@ -30,6 +39,7 @@ export function placeOf(
     case "usage":
       return belonging === "alone" ? "general" : settingsCategory(category).scope
     case "teams":
+    case "organization":
       return belonging === "alone" ? undefined : settingsCategory(category).scope
     case "enterprise":
       return belonging === "enterprise" ? settingsCategory(category).scope : undefined

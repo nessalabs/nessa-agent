@@ -46,14 +46,16 @@ export function TeamsList({
   return (
     <div className="teams-list">
       <div className="teams-list-head">
-        <SearchField
-          size="sm"
-          className="teams-find"
-          placeholder="Find a team"
-          aria-label="Find a team"
-          value={query}
-          onValueChange={setQuery}
-        />
+        {tree.byId.size > 1 ? (
+          <SearchField
+            size="sm"
+            className="teams-find"
+            placeholder="Find a team"
+            aria-label="Find a team"
+            value={query}
+            onValueChange={setQuery}
+          />
+        ) : null}
         {onNewTeam ? (
           <button type="button" className="teams-text-button" onClick={onNewTeam}>
             New team…
@@ -65,7 +67,7 @@ export function TeamsList({
       </p>
       <div
         className="teams-card"
-        role={searching && found.length === 0 ? undefined : "list"}
+        role={(searching ? found : rows).length === 0 ? undefined : "list"}
         aria-label="Teams"
       >
         {searching ? (
@@ -91,6 +93,8 @@ export function TeamsList({
           ) : (
             <p className="teams-empty">No team called that</p>
           )
+        ) : rows.length === 0 ? (
+          <p className="teams-empty">No teams yet</p>
         ) : (
           rows.map((row) => (
             <div

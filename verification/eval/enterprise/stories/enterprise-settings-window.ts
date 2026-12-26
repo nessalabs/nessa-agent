@@ -32,7 +32,7 @@ export default story(
       assert.deepEqual(
         await window.page.locator(".settings-scope").allTextContents(),
         ["General", "Agents"],
-        "someone alone has no Teams tab",
+        "someone alone has no organization tab",
       )
       await window.page.getByLabel("Search settings").fill("enterprise")
       await window.page.locator(".settings-nav-empty").waitFor({ timeout: 15_000 })

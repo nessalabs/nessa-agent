@@ -36,14 +36,14 @@ function useOrganizationPeople(gateway: TeamsGateway) {
   const listed = list.kind === "read" ? list.value : undefined
   const tree = useMemo(() => (listed ? teamTree(listed.teams) : undefined), [listed])
   const rootId = tree?.root.groupId
-  const [people] = useTeamRead(
+  const [people, rereadPeople] = useTeamRead(
     useCallback(
       () => (rootId ? gateway.people(rootId) : Promise.resolve([])),
       [gateway, rootId],
     ),
     rootId ?? "",
   )
-  return { list, tree, people }
+  return { list, tree, people, rereadPeople }
 }
 
 function OnlyYou({ gateway }: { gateway: TeamsGateway }) {
@@ -103,7 +103,7 @@ export function PeopleTab() {
 }
 
 function People({ gateway }: { gateway: TeamsGateway }) {
-  const { list, tree, people } = useOrganizationPeople(gateway)
+  const { list, tree, people, rereadPeople } = useOrganizationPeople(gateway)
   const readInvites = useCallback((after?: string) => gateway.invited(after), [gateway])
   const sendInvite = useCallback(
     (sent: InviteSent) => gateway.sendInvite(sent),
@@ -129,13 +129,21 @@ function People({ gateway }: { gateway: TeamsGateway }) {
 
   if (list.kind === "failed")
     return <ReadFailure text={listRefusalText(list.error)} retry={list.retry} />
-  if (!tree) return <p className="settings-empty-line" role="status" />
+  if (list.kind !== "read" || !tree)
+    return <p className="settings-empty-line" role="status" />
 
   return (
     <div className="settings-teams" data-settings-people="">
       <PeoplePage
         people={people}
         invites={invites}
+        onChange={async (change) => {
+          try {
+            await gateway.change(list.value.revision, tree.root.groupId, change)
+          } finally {
+            rereadPeople()
+          }
+        }}
         {...(limits.known
           ? {
               onPersonLimit: (person, anchor) =>

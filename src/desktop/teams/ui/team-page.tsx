@@ -1,5 +1,4 @@
-import { useEffect, useReducer, useRef, type ReactNode } from "react"
-import { groupRefusal, personRefusal } from "@nessa/client/internal"
+import { useEffect, useRef, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import {
   DropdownMenu,
@@ -10,22 +9,19 @@ import {
 } from "../../ui/menu"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
-import { personName } from "../../../conversation"
-import { countOf, type OwnedWork, type TeamPerson } from "../model/owner"
-import {
-  initialTeamPage,
-  teamPageReducer,
-  type TeamChange,
-  type TeamPageState,
-} from "../model/team-page"
+import type { OwnedWork, TeamPerson } from "../model/owner"
+import type { TeamChange } from "../model/team-page"
 import type { Shown } from "../model/team-reads"
 import { childrenOf, pathOf, type TeamTree } from "../model/team-tree"
 import { AddPeopleDialog, type AddPeopleInvite } from "./add-people-dialog"
 import { DeleteTeamDialog } from "./delete-team-dialog"
 import { MoveIntoDialog } from "./move-into-dialog"
 import { refusalText } from "./refusal-text"
+import { OwnsSection } from "./owns-section"
 import { PeopleSection, type PeopleList } from "./people-section"
+import { PersonActions, PersonNameField } from "./person-actions"
 import { TeamMark } from "./team-marks"
+import { useTeamChanges, withNameSent } from "./use-team-changes"
 import "./teams.css"
 import { composing } from "../../ui/composing"
 
@@ -41,113 +37,11 @@ type TeamPageProps = {
   onChange: (change: TeamChange) => Promise<void>
   startRenaming?: boolean
   profiles?: ReactNode
-  inviteAction?: ReactNode
-  invites?: ReactNode
   costLimit?: ReactNode
   modelKeys?: ReactNode
   onPersonLimit?: (person: TeamPerson, anchor: HTMLElement) => void
   onAddingPeople?: () => void
   addPeopleInvite?: AddPeopleInvite
-}
-
-function PersonActions({
-  person,
-  disabled,
-  removable,
-  onRename,
-  onRemove,
-  onLimit,
-  onClosed,
-}: {
-  person: TeamPerson
-  disabled: boolean
-  removable: boolean
-  onRename: (revision: number, trigger: HTMLElement | null) => void
-  onRemove: (membershipId: string) => void
-  onLimit?: (anchor: HTMLElement) => void
-  onClosed: () => void
-}) {
-  const renaming = useRef(false)
-  const limiting = useRef(false)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const { revision, membershipId } = person
-  const canRemove = removable && membershipId !== undefined
-  if (revision === undefined && !canRemove && !onLimit) return null
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          ref={trigger}
-          variant="plain"
-          size="icon-sm"
-          className="teams-person-actions"
-          aria-label={`Actions for ${person.name}`}
-          disabled={disabled}
-        >
-          <DesktopIcon name="moreHorizontal" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(event) => {
-          if (limiting.current) {
-            limiting.current = false
-            event.preventDefault()
-            return
-          }
-          if (!renaming.current) return
-          renaming.current = false
-          event.preventDefault()
-          onClosed()
-        }}
-      >
-        {revision === undefined ? null : (
-          <MenuItem
-            data-close-immediately
-            onSelect={() => {
-              renaming.current = true
-              onRename(revision, trigger.current)
-            }}
-          >
-            Rename
-          </MenuItem>
-        )}
-        {onLimit ? (
-          <MenuItem
-            data-close-immediately
-            onSelect={() => {
-              limiting.current = true
-              if (trigger.current) onLimit(trigger.current)
-            }}
-          >
-            Set cost limit…
-          </MenuItem>
-        ) : null}
-        {canRemove ? (
-          <MenuItem data-close-immediately onSelect={() => onRemove(membershipId)}>
-            Remove from team
-          </MenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function pendingName(people: Shown<PeopleList>, state: TeamPageState): Shown<PeopleList> {
-  if (people.kind !== "read" || state.kind !== "sending" || state.change.kind !== "name")
-    return people
-  const { principalId, name } = state.change
-  return {
-    ...people,
-    value: {
-      ...people.value,
-      people: people.value.people.map((person) =>
-        person.principalId === principalId
-          ? { ...person, name: personName({ displayName: name }), displayName: name }
-          : person,
-      ),
-    },
-  }
 }
 
 export function TeamPage(props: TeamPageProps) {
@@ -166,8 +60,6 @@ function OneTeamPage({
   onChange,
   startRenaming,
   profiles,
-  inviteAction,
-  invites,
   costLimit,
   modelKeys,
   onPersonLimit,
@@ -175,58 +67,20 @@ function OneTeamPage({
   addPeopleInvite,
 }: TeamPageProps) {
   const team = tree.byId.get(teamId)
-  const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage, (initial) =>
-    startRenaming && team
-      ? teamPageReducer(initial, { type: "rename", name: team.name })
-      : initial,
-  )
+  const menuRef = useRef<HTMLButtonElement>(null)
+  const { state, stateRef, dispatch, returnTo } = useTeamChanges({
+    onChange,
+    restingFocus: menuRef,
+    ...(startRenaming && team ? { renaming: team.name } : {}),
+  })
   const renameRef = useRef<HTMLInputElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
-  const sent = useRef(0)
-  const stateRef = useRef(state)
-  stateRef.current = state
-  const menuRef = useRef<HTMLButtonElement>(null)
-  const returnTo = useRef<HTMLElement | null>(null)
-
-  const wasIdle = useRef(true)
-
   const renameOnOpen = useRef(startRenaming)
   useEffect(() => {
     if (!renameOnOpen.current) return
     renameRef.current?.focus()
     renameRef.current?.select()
   }, [])
-
-  useEffect(() => {
-    const idle = state.kind === "idle"
-    const settledBack = idle && !wasIdle.current
-    wasIdle.current = idle
-    if (!settledBack) return
-    const timer = setTimeout(() => {
-      const back = returnTo.current
-      returnTo.current = null
-      const at = document.activeElement
-      if (at !== null && at !== document.body) return
-      if (back?.isConnected) back.focus()
-      else menuRef.current?.focus()
-    }, 0)
-    return () => clearTimeout(timer)
-  }, [state.kind])
-
-  useEffect(() => {
-    if (state.kind !== "sending" || sent.current === state.seq) return
-    sent.current = state.seq
-    const seq = state.seq
-    onChange(state.change).then(
-      () => dispatch({ type: "settled", seq }),
-      (error: unknown) =>
-        dispatch({
-          type: "refused",
-          seq,
-          code: groupRefusal(error) ?? personRefusal(error),
-        }),
-    )
-  }, [state, onChange])
 
   if (!team) return null
   const above = pathOf(tree, teamId).slice(0, -1)
@@ -328,48 +182,40 @@ function OneTeamPage({
 
       <PeopleSection
         title="People"
-        people={pendingName(people, state)}
+        people={
+          people.kind === "read"
+            ? {
+                ...people,
+                value: {
+                  ...people.value,
+                  people: withNameSent(people.value.people, state),
+                },
+              }
+            : people
+        }
         empty="Nobody yet"
         action={
-          team.parentId === null ? (
-            (inviteAction ?? undefined)
-          ) : (
-            <IconButton
-              icon="add"
-              label="Add people"
-              size="sm"
-              tone="muted"
-              disabled={sending}
-              onClick={() => {
-                onAddingPeople?.()
-                dispatch({ type: "addPeople" })
-              }}
-            />
-          )
+          <IconButton
+            icon="add"
+            label="Add people"
+            size="sm"
+            tone="muted"
+            disabled={sending}
+            onClick={() => {
+              onAddingPeople?.()
+              dispatch({ type: "addPeople" })
+            }}
+          />
         }
         nameOf={(person) => {
           if (state.kind === "naming" && state.principalId === person.principalId)
             return (
-              <input
-                ref={nameRef}
-                className="teams-rename"
-                data-person
-                aria-label="Person's name"
-                value={state.draft}
-                onChange={(event) =>
-                  dispatch({ type: "edit", draft: event.target.value })
-                }
-                onBlur={() => {
-                  if (document.hasFocus()) commit()
-                }}
-                onKeyDown={(event) => {
-                  if (composing(event)) return
-                  if (event.key === "Enter") commit()
-                  if (event.key === "Escape") {
-                    event.preventDefault()
-                    dispatch({ type: "cancel" })
-                  }
-                }}
+              <PersonNameField
+                fieldRef={nameRef}
+                draft={state.draft}
+                onEdit={(draft) => dispatch({ type: "edit", draft })}
+                onCommit={commit}
+                onCancel={() => dispatch({ type: "cancel" })}
               />
             )
           return undefined
@@ -380,7 +226,6 @@ function OneTeamPage({
             <PersonActions
               person={person}
               disabled={state.kind !== "idle"}
-              removable={team.parentId !== null}
               onRename={(revision, trigger) => {
                 returnTo.current = trigger
                 dispatch({
@@ -402,8 +247,6 @@ function OneTeamPage({
           </>
         )}
       />
-
-      {team.parentId === null ? invites : null}
 
       {costLimit}
 
@@ -435,48 +278,7 @@ function OneTeamPage({
         </div>
       ) : null}
 
-      <div className="teams-section">
-        <div className="teams-section-head">
-          <h3>Owns</h3>
-        </div>
-        <div className="teams-card">
-          {owned.length === 0 ? (
-            <p className="teams-empty">Nothing yet</p>
-          ) : (
-            owned.map((work) => {
-              const body = (
-                <>
-                  <DesktopIcon name="folder" className="teams-item-icon" />
-                  <span className="teams-row-text">
-                    <span className="teams-row-name">{work.name}</span>
-                  </span>
-                  <span className="teams-row-side">
-                    <span>{countOf(work.chats, "chat")}</span>
-                    {work.issues > 0 ? (
-                      <span>{countOf(work.issues, "issue")}</span>
-                    ) : null}
-                  </span>
-                </>
-              )
-              return onOpenWork ? (
-                <button
-                  key={work.id}
-                  type="button"
-                  className="teams-item"
-                  onClick={() => onOpenWork(work.id)}
-                >
-                  {body}
-                  <DesktopIcon name="chevronRight" className="teams-chevron" />
-                </button>
-              ) : (
-                <div key={work.id} className="teams-item">
-                  {body}
-                </div>
-              )
-            })
-          )}
-        </div>
-      </div>
+      <OwnsSection owned={owned} onOpenWork={onOpenWork} />
 
       {state.kind === "moving" ||
       (state.kind === "sending" && state.change.kind === "move") ? (

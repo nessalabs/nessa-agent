@@ -43,6 +43,11 @@ export default story(
     try {
       await advancedMode(page, abort)
       await openTeams(page, abort)
+      assert.equal(
+        await page.locator(teamsUi.list).getByText(root.name, { exact: true }).count(),
+        0,
+        "the organization itself is not listed as a team",
+      )
       await page.locator(teamsUi.list).getByRole("button", { name: "New team…" }).click()
 
       const rename = page.getByRole("textbox", { name: "Team name" })

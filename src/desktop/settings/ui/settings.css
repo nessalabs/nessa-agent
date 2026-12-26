@@ -241,7 +241,7 @@
 
 .settings-scope {
   height: 28px;
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   padding: 0 8px;
   border: 0;
   border-radius: 6px;
@@ -256,6 +256,17 @@
   transition:
     background-color 120ms ease,
     color 120ms ease;
+}
+
+.settings-scope[data-scope="teams"] {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.settings-scope-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .settings-scope:hover {

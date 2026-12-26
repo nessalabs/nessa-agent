@@ -728,6 +728,8 @@ export interface GroupMemberView {
   membershipId: string
   /** The principal the membership belongs to. */
   principalId: string
+  /** Their role in the organization, the same in every group. */
+  role: MembershipRole
   /** Absent for a person registered before people had names, until an admin names them. */
   displayName?: PersonName
 }

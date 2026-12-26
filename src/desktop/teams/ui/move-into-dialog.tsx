@@ -54,22 +54,34 @@ export function MoveIntoDialog({
       <RadioList
         label="Teams"
         disabled={sending}
-        items={targets.map((target) => ({
-          key: target.team.groupId,
-          checked: chosen === target.team.groupId,
-          onPick: () => onPick(target.team.groupId),
-          style: {
-            paddingInlineStart: `calc(var(--teams-row-inset) + ${target.depth} * var(--teams-indent))`,
-          },
-          content: (
-            <>
-              <TeamMark name={target.team.name} small />
+        items={[
+          {
+            key: tree.root.groupId,
+            checked: chosen === tree.root.groupId,
+            onPick: () => onPick(tree.root.groupId),
+            content: (
               <span className="teams-row-text">
-                <span className="teams-row-name">{target.team.name}</span>
+                <span className="teams-row-name">Top level</span>
               </span>
-            </>
-          ),
-        }))}
+            ),
+          },
+          ...targets.map((target) => ({
+            key: target.team.groupId,
+            checked: chosen === target.team.groupId,
+            onPick: () => onPick(target.team.groupId),
+            style: {
+              paddingInlineStart: `calc(var(--teams-row-inset) + ${target.depth} * var(--teams-indent))`,
+            },
+            content: (
+              <>
+                <TeamMark name={target.team.name} small />
+                <span className="teams-row-text">
+                  <span className="teams-row-name">{target.team.name}</span>
+                </span>
+              </>
+            ),
+          })),
+        ]}
       />
     </Dialog>
   )
