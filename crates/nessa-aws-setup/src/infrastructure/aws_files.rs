@@ -370,7 +370,12 @@ impl ProfileStore for AwsFiles {
             .await
     }
 
-    async fn renew_center(&self, grant: &CenterGrant, profile: &str) -> Result<String, String> {
+    async fn renew_center(
+        &self,
+        grant: &CenterGrant,
+        profile: &str,
+        access: (&str, &str),
+    ) -> Result<String, String> {
         let _writing = self.writing.lock().await;
         let known = self.listed().await;
         let signed_in = known
@@ -378,8 +383,10 @@ impl ProfileStore for AwsFiles {
             .find(|known| known.name == profile)
             .and_then(|known| known.signed_in)
             .filter(|held| {
-                matches!(held, SignedIn::IdentityCenter { start_url, region, .. }
-                    if *start_url == grant.start_url && *region == grant.region)
+                matches!(held, SignedIn::IdentityCenter { start_url, region, account, role, .. }
+                    if *start_url == grant.start_url
+                        && *region == grant.region
+                        && (account.as_str(), role.as_str()) == access)
             })
             .ok_or_else(|| "the profile changed while it was signing in".to_owned())?;
         self.renewing()

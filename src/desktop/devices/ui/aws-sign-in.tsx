@@ -11,12 +11,7 @@ import { useVisibilityPoll } from "../../../clock"
 import { ChoiceMenu } from "../../ui/choice-menu"
 import type { AwsAnswer, AwsSignInGateway } from "../adapters/aws-setup-gateway"
 import { laterAnswer } from "../model/aws-setup"
-import {
-  awsAccountsNamed,
-  awsSignInFailure,
-  awsSignInMoving,
-  awsSignInOpen,
-} from "../model/aws-sign-in"
+import { awsAccountsNamed, awsSignInFailure, awsSignInOpen } from "../model/aws-sign-in"
 import { AwsField } from "./aws-field"
 import { AwsRows } from "./aws-row"
 
@@ -134,7 +129,7 @@ export function useAwsSignIn(
   }, [ask, gateway])
 
   useVisibilityPoll({
-    enabled: (awsSignInMoving(view) || lost) && !busy,
+    enabled: (awsSignInOpen(view) || lost) && !busy,
     intervalMs: view?.step === "opening" ? gateway.openingPollMs : gateway.pollMs,
     onPoll: () => ask(() => gateway.read(), "read"),
     mode: "after-settle",

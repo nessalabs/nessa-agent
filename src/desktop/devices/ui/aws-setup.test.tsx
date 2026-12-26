@@ -343,6 +343,43 @@ it("spec_awssign_002_leaves a sign-in without calling it a failure, and says a r
   )
 })
 
+it("spec_awssign_002_a question goes away when its sign-in ends", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  await press("add-account")
+  await press("sign-in")
+  state.signIn = {
+    attempt: 1,
+    step: "account",
+    accounts: [{ id: "000000000001", name: "Sandbox" }],
+  }
+  await settle()
+  expect(has("[data-aws-account]")).toBe(true)
+  state.signIn = { attempt: 1, step: "failed", cause: "expired" }
+  await settle()
+  expect(has("[data-aws-account]")).toBe(false)
+  expect(container.querySelector("[data-aws-sign-in-problem]")?.textContent).toContain(
+    "ran out of time",
+  )
+})
+
+it("spec_awssign_007_lists the saved account when its sign-in was not recorded", async () => {
+  const { gateway, state } = gatewayAt(undefined)
+  await show(gateway)
+  await press("add-account")
+  await press("sign-in")
+  gateway.profiles = async () =>
+    ok({
+      items: [...profiles, { name: "ada", region: "us-west-2", kind: "console" }],
+      truncated: false,
+      regions,
+    })
+  state.signIn = { attempt: 1, step: "failed", cause: "notRecorded" }
+  await settle()
+  expect(has('[data-aws-profile="ada"]')).toBe(true)
+  expect(page()).toBe("profiles")
+})
+
 it("does not go on with a sign-in that ended before this page opened", async () => {
   const { gateway, state, asked } = gatewayAt(undefined)
   state.signIn = { attempt: 1, step: "done", profile: "default" }

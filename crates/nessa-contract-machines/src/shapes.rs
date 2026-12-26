@@ -1902,6 +1902,8 @@ pub enum AwsSignInCause {
     NoAccess,
     #[serde(rename = "notSaved")]
     NotSaved,
+    #[serde(rename = "notRecorded")]
+    NotRecorded,
 }
 impl AwsSignInCause {
     pub fn as_str(self) -> &'static str {
@@ -1914,6 +1916,7 @@ impl AwsSignInCause {
             Self::UnknownAddress => "unknownAddress",
             Self::NoAccess => "noAccess",
             Self::NotSaved => "notSaved",
+            Self::NotRecorded => "notRecorded",
         }
     }
 }

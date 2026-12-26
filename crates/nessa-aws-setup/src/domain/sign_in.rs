@@ -10,6 +10,7 @@ pub enum SignInCause {
     UnknownAddress,
     NoAccess,
     NotSaved,
+    NotRecorded,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -48,7 +49,9 @@ impl SignInStage {
 
     fn leads_to(&self, next: &Self) -> bool {
         match (self, next) {
-            (Self::Saving, Self::Failed(cause)) => *cause == SignInCause::NotSaved,
+            (Self::Saving, Self::Failed(cause)) => {
+                matches!(cause, SignInCause::NotSaved | SignInCause::NotRecorded)
+            }
             (Self::Done { .. } | Self::Failed(_), _) => false,
             (_, Self::Failed(_))
             | (Self::Opening, Self::Waiting { .. })
@@ -161,6 +164,7 @@ mod tests {
             },
             SignInStage::Failed(SignInCause::Cancelled),
             SignInStage::Failed(SignInCause::NotSaved),
+            SignInStage::Failed(SignInCause::NotRecorded),
         ]
     }
 

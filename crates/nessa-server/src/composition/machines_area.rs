@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use nessa_aws_setup::application::{Desk, SignIn};
+
 use nessa_device_pairing::application::NativeLinking;
 #[cfg(unix)]
 use nessa_gateway::core::self_restart::{RestartEnd, Scheduled, SelfRestart};
@@ -27,7 +29,6 @@ use nessa_gateway_machines::{
     CloudAccountsArea, CloudBoxesArea,
 };
 
-use super::cloud_aws::CloudAws;
 use super::shown_agents::GatewayAgents;
 
 #[cfg(unix)]
@@ -85,8 +86,7 @@ pub(super) fn model_spending(
     budgets.routes().join(usage.routes()).join(keys.routes())
 }
 
-pub(super) fn aws_setup(aws: Option<CloudAws>) -> Routes {
-    let (desk, sign_in) = aws.map(|aws| (aws.desk, aws.sign_in)).unzip();
+pub(super) fn aws_setup(desk: Option<Arc<Desk>>, sign_in: Option<Arc<SignIn>>) -> Routes {
     let sign_in = AwsSignInArea { sign_in };
     TeamSetupArea { desk }.routes().join(sign_in.routes())
 }

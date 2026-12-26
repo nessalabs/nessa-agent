@@ -417,6 +417,36 @@ async fn spec_awssign_007_nothing_is_saved_that_was_not_recorded_first() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_007_a_saved_sign_in_that_was_not_recorded_is_said_and_recorded_later() {
+    let rig = rig().await;
+    let saved = SignInEnd::Saved {
+        profile: format!("nessa-{ACCOUNT}"),
+    };
+    *rig.kept.refuses.lock().unwrap() = Some(saved.clone());
+    assert_eq!(
+        rig.signs_in(None).await,
+        SignInStage::Failed(SignInCause::NotRecorded)
+    );
+    assert!(rig.config().contains(ACCOUNT));
+    assert_eq!(rig.ends(), [SignInEnd::Asked, SignInEnd::Saving(ada())]);
+    assert!(matches!(
+        rig.sign_in.begin("us-west-2", None, &asker()),
+        Err(SignInError::Unrecorded(_))
+    ));
+    *rig.kept.refuses.lock().unwrap() = None;
+    rig.sign_in.begin("us-west-2", None, &asker()).unwrap();
+    assert_eq!(
+        rig.ends(),
+        [
+            SignInEnd::Asked,
+            SignInEnd::Saving(ada()),
+            saved,
+            SignInEnd::Asked
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_awssign_007_a_file_that_cannot_be_written_is_said_and_recorded() {
     let rig = rig().await;
     std::fs::write(rig.folder.path().join(".aws"), "a file").unwrap();
@@ -625,6 +655,25 @@ async fn spec_awssign_008_a_company_sign_in_that_cannot_reach_the_profile_saves_
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_awssign_008_a_profile_that_changed_while_signing_in_again_saves_nothing() {
+    let rig = rig().await;
+    let profile = rig.signs_in_to_the_sandbox().await;
+    let before = std::fs::read(rig.cache("sso")).unwrap();
+    rig.sign_in.renew(&profile, &asker()).await.unwrap();
+    let query = rig.approves().await;
+    let config = rig.config();
+    let role = config
+        .lines()
+        .find(|line| line.starts_with("sso_role_name"))
+        .unwrap();
+    let changed = config.replace(role, "sso_role_name = Other");
+    std::fs::write(rig.folder.path().join(".aws/config"), changed).unwrap();
+    rig.browser.comes_back(&query).await;
+    assert_eq!(rig.over().await, SignInStage::Failed(SignInCause::NotSaved));
+    assert_eq!(std::fs::read(rig.cache("sso")).unwrap(), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_awssign_008_signing_in_again_names_no_region_of_its_own() {
     let rig = rig().await;
     rig.signs_in(None).await;
@@ -705,8 +754,13 @@ impl ProfileStore for Slow {
         self.files.keep_center(grant, picked).await
     }
 
-    async fn renew_center(&self, grant: &CenterGrant, profile: &str) -> Result<String, String> {
-        self.files.renew_center(grant, profile).await
+    async fn renew_center(
+        &self,
+        grant: &CenterGrant,
+        profile: &str,
+        access: (&str, &str),
+    ) -> Result<String, String> {
+        self.files.renew_center(grant, profile, access).await
     }
 }
 

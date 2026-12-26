@@ -21323,9 +21323,10 @@
         "unreachable",
         "unknownAddress",
         "noAccess",
-        "notSaved"
+        "notSaved",
+        "notRecorded"
       ],
-      "description": "Why signing in to AWS ended without a profile."
+      "description": "Why signing in to AWS failed. Not recorded: the profile was saved, but the record of it was not."
     },
     "AwsSignInAccount": {
       "type": "object",

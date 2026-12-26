@@ -8292,7 +8292,7 @@ export const AwsSignInStep = {
   Failed: "failed",
 } as const
 export type AwsSignInStep = (typeof AwsSignInStep)[keyof typeof AwsSignInStep]
-/** Why signing in to AWS ended without a profile. */
+/** Why signing in to AWS failed. Not recorded: the profile was saved, but the record of it was not. */
 export const AwsSignInCause = {
   Cancelled: "cancelled",
   Expired: "expired",
@@ -8302,6 +8302,7 @@ export const AwsSignInCause = {
   UnknownAddress: "unknownAddress",
   NoAccess: "noAccess",
   NotSaved: "notSaved",
+  NotRecorded: "notRecorded",
 } as const
 export type AwsSignInCause = (typeof AwsSignInCause)[keyof typeof AwsSignInCause]
 /** One AWS account a company sign-in reaches. */

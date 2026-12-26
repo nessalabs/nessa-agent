@@ -11,7 +11,11 @@ import { Input } from "@nessa-ui/react/input"
 import { LoadingText } from "@nessa-ui/react/loading-text"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
-import { AwsSetupErrorCode, type AwsSetupView } from "@nessa/client/internal"
+import {
+  AwsSetupErrorCode,
+  AwsSignInCause,
+  type AwsSetupView,
+} from "@nessa/client/internal"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useVisibilityPoll } from "../../../clock"
 import { CloudFigure } from "../../clouds/ui/cloud-figure"
@@ -265,6 +269,12 @@ export function AwsSetup({
         `You signed in as someone else, saved as ${profile}. This setup belongs to ${view.profile}.`,
       )
   })
+  const unrecorded =
+    signing.view?.cause === AwsSignInCause.NotRecorded ? signing.view.attempt : undefined
+  useEffect(() => {
+    if (unrecorded === undefined) return
+    setTries((was) => ({ ...was, profiles: was.profiles + 1 }))
+  }, [unrecorded])
   const signedOut = view?.trouble?.code === AwsSetupErrorCode.AwsSignedOut
   const renews = signedOut ? view?.profile : ended
   const signInAgain = renews !== undefined && (

@@ -131,7 +131,12 @@ pub trait ProfileStore: Send + Sync {
         region: Option<&str>,
     ) -> Result<String, String>;
     async fn keep_center(&self, grant: &CenterGrant, picked: &Picked) -> Result<String, String>;
-    async fn renew_center(&self, grant: &CenterGrant, profile: &str) -> Result<String, String>;
+    async fn renew_center(
+        &self,
+        grant: &CenterGrant,
+        profile: &str,
+        access: (&str, &str),
+    ) -> Result<String, String>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -236,9 +241,18 @@ struct Held {
     asked: Option<Asked>,
     task: Option<AbortHandle>,
     pick: Option<oneshot::Sender<String>>,
+    unrecorded: Vec<SignInEvidence>,
 }
 
 impl Held {
+    fn record(&mut self, audit: &dyn SignInAudit, evidence: &SignInEvidence) -> Result<(), String> {
+        while let Some(owed) = self.unrecorded.first() {
+            audit.record_sign_in(owed)?;
+            self.unrecorded.remove(0);
+        }
+        audit.record_sign_in(evidence)
+    }
+
     fn view(&self) -> Option<SignInView> {
         self.signs.current().map(|(attempt, stage)| SignInView {
             attempt,
@@ -306,6 +320,7 @@ impl SignIn {
                 asked: None,
                 task: None,
                 pick: None,
+                unrecorded: Vec::new(),
             }),
         }))
     }
@@ -386,9 +401,8 @@ impl SignIn {
                 .map_err(SignInError::Unrecorded)?;
         }
         let (signs, attempt) = held.signs.clone().begin();
-        self.0
-            .audit
-            .record_sign_in(&asked.evidence(attempt, &asked.asker, SignInEnd::Asked))
+        let begun = asked.evidence(attempt, &asked.asker, SignInEnd::Asked);
+        held.record(&*self.0.audit, &begun)
             .map_err(SignInError::Unrecorded)?;
         held.signs = signs;
         held.asked = Some(asked.clone());
@@ -412,14 +426,12 @@ impl SignIn {
             return Err(SignInError::MovedOn);
         }
         let picked = role.unwrap_or(account).to_owned();
-        if let Some(asked) = &held.asked {
+        if let Some(asked) = held.asked.clone() {
             let chose = SignInEnd::Chose {
                 account: account.to_owned(),
                 role: role.map(str::to_owned),
             };
-            self.0
-                .audit
-                .record_sign_in(&asked.evidence(attempt, asker, chose))
+            held.record(&*self.0.audit, &asked.evidence(attempt, asker, chose))
                 .map_err(SignInError::Unrecorded)?;
         }
         let pick = held.pick.take().ok_or(SignInError::MovedOn)?;
@@ -503,12 +515,13 @@ impl Inner {
             return Ok(());
         }
         held.stop();
-        match &held.asked {
-            Some(asked) => self.audit.record_sign_in(&asked.evidence(
-                attempt,
-                asker,
-                SignInEnd::Failed(SignInCause::Cancelled),
-            )),
+        match held.asked.clone() {
+            Some(asked) => {
+                let left = SignInEnd::Failed(SignInCause::Cancelled);
+                let evidence = asked.evidence(attempt, asker, left);
+                held.record(&*self.audit, &evidence)
+                    .inspect_err(|_| held.unrecorded.push(evidence))
+            }
             None => Ok(()),
         }
     }
@@ -536,23 +549,27 @@ impl Inner {
             SignInEnd::Saved { .. } | SignInEnd::Failed(SignInCause::NotSaved)
         );
         let mut held = self.held();
-        let ours = held.go(attempt, stage);
-        if ours {
-            held.task = None;
-            held.pick = None;
-        }
+        let ours = matches!(held.named(attempt), Ok(now) if !now.is_over());
         if !(ours || was_saving) {
             return;
         }
-        let recorded = self
-            .audit
-            .record_sign_in(&asked.evidence(attempt, &asked.asker, end));
+        let evidence = asked.evidence(attempt, &asked.asker, end);
+        let recorded = held.record(&*self.audit, &evidence);
+        let stage = match (&recorded, stage) {
+            (Err(_), SignInStage::Done { .. }) => SignInStage::Failed(SignInCause::NotRecorded),
+            (_, stage) => stage,
+        };
         if let Err(problem) = recorded {
             tracing::error!(
                 attempt,
                 problem,
-                "how an AWS sign-in ended was not recorded"
+                "how an AWS sign-in ended is not recorded yet"
             );
+            held.unrecorded.push(evidence);
+        }
+        if held.go(attempt, stage) {
+            held.task = None;
+            held.pick = None;
         }
     }
 
@@ -567,7 +584,16 @@ impl Inner {
                 self.store.keep_console(&grant, region.as_deref()).await
             }
             Save::Center { grant, picked } => self.store.keep_center(&grant, &picked).await,
-            Save::Renewed { grant, profile, .. } => self.store.renew_center(&grant, &profile).await,
+            Save::Renewed {
+                grant,
+                profile,
+                account,
+                role,
+            } => {
+                self.store
+                    .renew_center(&grant, &profile, (&account, &role))
+                    .await
+            }
         })
     }
 
@@ -727,8 +753,8 @@ impl Inner {
             return Err(Halt::MovedOn);
         }
         held.task = None;
-        self.audit
-            .record_sign_in(&asked.evidence(attempt, &asked.asker, SignInEnd::Saving(access)))
+        let saving = asked.evidence(attempt, &asked.asker, SignInEnd::Saving(access));
+        held.record(&*self.audit, &saving)
             .map_err(|_| Halt::Failed(SignInCause::NotSaved))
     }
 

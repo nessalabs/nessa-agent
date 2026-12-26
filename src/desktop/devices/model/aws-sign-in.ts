@@ -31,6 +31,7 @@ export type AwsSignInCause =
   | "unknownAddress"
   | "noAccess"
   | "notSaved"
+  | "notRecorded"
 
 export interface AwsSignInView {
   readonly attempt: number
@@ -45,13 +46,9 @@ export interface AwsSignInView {
 }
 
 const settled: ReadonlySet<AwsSignInView["step"]> = new Set(["done", "failed"])
-const answered: ReadonlySet<AwsSignInView["step"]> = new Set(["account", "role"])
 
 export const awsSignInOpen = (view: AwsSignInView | undefined): boolean =>
   view !== undefined && !settled.has(view.step)
-
-export const awsSignInMoving = (view: AwsSignInView | undefined): boolean =>
-  view !== undefined && awsSignInOpen(view) && !answered.has(view.step)
 
 const failures: Readonly<Record<AwsSignInCause, string | undefined>> = {
   cancelled: undefined,
@@ -65,6 +62,8 @@ const failures: Readonly<Record<AwsSignInCause, string | undefined>> = {
     "This sign-in has no access to an AWS account here. Ask your AWS admin for it.",
   notSaved:
     "You signed in, but Nessa could not save it on this computer. Check the disk.",
+  notRecorded:
+    "Your account is saved, but Nessa could not keep its record of the sign-in. Check the disk, then pick the account.",
 }
 
 export function awsSignInFailure(view: AwsSignInView | undefined): string | undefined {

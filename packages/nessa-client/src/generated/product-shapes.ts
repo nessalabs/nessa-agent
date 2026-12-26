@@ -1592,7 +1592,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AwsSignInAccount:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":12,"maxLength":12},"name":{"type":["string"],"minLength":1,"maxLength":128}},"required":["id","name"]}',
   AwsSignInCause:
-    '{"type":["string"],"enum":["cancelled","expired","notAllowed","refused","unreachable","unknownAddress","noAccess","notSaved"]}',
+    '{"type":["string"],"enum":["cancelled","expired","notAllowed","refused","unreachable","unknownAddress","noAccess","notSaved","notRecorded"]}',
   AwsSignInGetResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"signIn":{"$ref":"AwsSignInView"}},"required":[]}',
   AwsSignInResult:

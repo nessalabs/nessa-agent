@@ -208,6 +208,7 @@ const fn cause_word(cause: SignInCause) -> &'static str {
         SignInCause::UnknownAddress => "unknown_address",
         SignInCause::NoAccess => "no_access",
         SignInCause::NotSaved => "not_saved",
+        SignInCause::NotRecorded => "not_recorded",
     }
 }
 

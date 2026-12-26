@@ -5,7 +5,6 @@ import {
   awsProfileDetail,
   awsRegionHere,
   awsSignInFailure,
-  awsSignInMoving,
   awsSignInOpen,
 } from "./aws-sign-in"
 
@@ -15,11 +14,10 @@ const regions: AwsRegion[] = [
   { id: "ca-central-1", name: "Canada" },
 ]
 
-it("spec_awssign_002_reads a sign-in again only while AWS or the browser has the next move", () => {
+it("spec_awssign_002_follows a sign-in until it is over", () => {
   const steps = Object.values(AwsSignInStep)
   const those = (which: typeof awsSignInOpen) =>
     steps.filter((step) => which({ attempt: 1, step }))
-  expect(those(awsSignInMoving)).toEqual(["opening", "waiting", "finishing"])
   expect(those(awsSignInOpen)).toEqual([
     "opening",
     "waiting",

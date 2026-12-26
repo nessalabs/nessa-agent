@@ -1111,9 +1111,11 @@ pub(super) async fn product_state(
             .with_areas(super::machines_area::cloud_boxes(cloud_boxes_service))
             .with_areas(super::machines_area::cloud_accounts(&workspace_service));
     }
+    #[cfg(unix)]
+    let (aws_desk, aws_sign_in) = cloud_aws_service.map(|aws| (aws.desk, aws.sign_in)).unzip();
     #[cfg(not(unix))]
-    let cloud_aws_service = None;
-    product = product.with_areas(super::machines_area::aws_setup(cloud_aws_service));
+    let (aws_desk, aws_sign_in) = (None, None);
+    product = product.with_areas(super::machines_area::aws_setup(aws_desk, aws_sign_in));
     #[cfg(unix)]
     let github_live = github.as_ref().and_then(|github| github.live.clone());
     #[cfg(unix)]
