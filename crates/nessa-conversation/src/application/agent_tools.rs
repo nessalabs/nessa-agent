@@ -23,6 +23,7 @@ pub struct AgentToolSource {
     pub(super) asked_of: PrincipalId,
     pub(super) made_for: Option<PrincipalId>,
     pub(super) owned_by: Option<PrincipalId>,
+    pub(super) owner_initiated: bool,
 }
 impl AgentToolSource {
     pub fn conversation(&self) -> &ConversationId {
@@ -50,6 +51,9 @@ impl AgentToolSource {
     pub fn owned_by(&self) -> Option<&PrincipalId> {
         self.owned_by.as_ref()
     }
+    pub fn owner_initiated(&self) -> bool {
+        self.owner_initiated
+    }
     pub fn step_action(action_id: &str, step: &str) -> String {
         derived_id(&(action_id, step))
     }
@@ -66,6 +70,7 @@ impl AgentToolSource {
             asked_of: self.asked_of.clone(),
             made_for: self.made_for.clone(),
             owned_by: self.owned_by.clone(),
+            owner_initiated: self.owner_initiated,
         }
     }
 }

@@ -224,6 +224,7 @@ impl CatalogueEntryAdmission<'_> {
                 app_namespace: &entry.app_namespace,
                 deleted: entry.deleted,
                 created_by: None,
+                project_lead: None,
                 asked_of: None,
                 agent: None,
                 made_for: None,

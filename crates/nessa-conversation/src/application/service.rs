@@ -101,6 +101,9 @@ pub use publishing::publish_file::{
 };
 pub use reading::changes::{ChangesFailure, ConversationChanges};
 pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope};
+pub use reading::project_view::{
+    ProjectThread, ProjectThreads, ProjectThreadsAsked, MAX_PROJECT_THREADS,
+};
 pub use reviewing::decision_helper::{
     DecisionScreenInput, DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput,
     DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,
@@ -169,8 +172,8 @@ use std::{
 };
 pub use tools::agent_tools::{
     AccessRequestOutcome, ThreadStart, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL,
-    LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, PLACE_REFUSED, POST_MESSAGE_TOOL,
-    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
+    LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL, PLACE_REFUSED,
+    POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
     REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use tools::directory_tools::{
@@ -1829,6 +1832,7 @@ impl ConversationService {
                 // A replica is not a local thread, so who created it is not
                 // what this read asks.
                 created_by: None,
+                project_lead: None,
                 asked_of: None,
                 agent: None,
                 made_for: None,
@@ -2406,6 +2410,7 @@ struct LiveTurn {
     since_ms: Option<u64>,
     plan: Option<ListedPlan>,
     questions: Vec<ConversationQuestionEntry>,
+    reviewed: bool,
     /// Who started that turn: whom its questions are for.
     initiator: Option<String>,
 }

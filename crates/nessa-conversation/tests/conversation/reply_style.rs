@@ -81,10 +81,12 @@ fn a_coordinator_answers_itself_continues_a_thread_or_starts_one() {
         "When the person writes, answer with a post",
         "post nothing",
         "answer yourself, and start no thread",
+        "look first: list_threads shows this project's threads",
+        "read_transcript with a threadId",
         "continue that thread with send_message",
         "do not do it yourself: start a thread with create_thread",
         "Give it the person's own words, quoted exactly",
-        "Only in a turn the person started can you start, message, check or close threads",
+        "Only in a turn the person started can you start, message, wait for or close threads",
     ] {
         assert!(job.contains(rule), "missing: {rule}");
     }

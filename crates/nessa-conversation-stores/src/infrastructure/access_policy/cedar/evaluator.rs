@@ -650,6 +650,7 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             agent: _,
             deleted,
             created_by,
+            project_lead,
             asked_of,
             made_for,
             full_access,
@@ -667,6 +668,9 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             ]);
             if let Some(created_by) = created_by {
                 attributes.push(("createdBy", string(created_by)));
+            }
+            if let Some(lead) = project_lead {
+                attributes.push(("projectLead", string(lead)));
             }
             if let Some(asked_of) = asked_of {
                 attributes.push(("askedOf", string(asked_of)));
