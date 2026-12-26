@@ -1,6 +1,6 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::shapes::{
-    ApprovalModeChoice, BudgetPeriod, FollowId, NativeHooksChoice, ProductGrant,
+    ApprovalMode, ApprovalModeChoice, BudgetPeriod, FollowId, NativeHooksChoice, ProductGrant,
 };
 use serde::{Deserialize, Serialize};
 
@@ -562,6 +562,110 @@ pub struct AwayKeyLendParams {
     pub request_id: String,
     pub agent: String,
     pub key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatCard {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub title: Option<String>,
+    pub agent: String,
+    pub model: String,
+    pub approval_mode: ApprovalMode,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ChatCopyStands {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "held")]
+    Held,
+    #[serde(rename = "open")]
+    Open,
+}
+impl ChatCopyStands {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Held => "held",
+            Self::Open => "open",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatCopy {
+    pub stands: ChatCopyStands,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub trip: Option<u64>,
+    pub agents: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatCopiesGetParams {
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatCopiesAddParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub trip: u64,
+    pub project_id: String,
+    pub card: ChatCard,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatCopiesOpenParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub trip: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatCopiesCloseParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub trip: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatCopiesPackParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub trip: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatCopiesPackResult {
+    pub card: ChatCard,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ChatCopyErrorCode {
+    #[serde(rename = "copy_at_work")]
+    CopyAtWork,
+    #[serde(rename = "copy_not_now")]
+    CopyNotNow,
+    #[serde(rename = "copy_unfit")]
+    CopyUnfit,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl ChatCopyErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CopyAtWork => "copy_at_work",
+            Self::CopyNotNow => "copy_not_now",
+            Self::CopyUnfit => "copy_unfit",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ChatCopyErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwayKeyErrorCode {

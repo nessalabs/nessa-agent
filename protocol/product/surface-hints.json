@@ -527,6 +527,26 @@
     "readOnly": false,
     "destructive": false
   },
+  "chatCopies.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "chatCopies.add": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "chatCopies.open": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "chatCopies.close": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "chatCopies.pack": {
+    "readOnly": false,
+    "destructive": false
+  },
   "agents.list": {
     "readOnly": true,
     "destructive": false

@@ -149,6 +149,10 @@ export type ProductShapeName =
   | "ChangesSetGuideResult"
   | "ChangesTotals"
   | "ChangesVersion"
+  | "ChatCard"
+  | "ChatCopiesPackResult"
+  | "ChatCopy"
+  | "ChatCopyStands"
   | "Cloud"
   | "CloudBoxCreateResult"
   | "CloudBoxRefusedFor"
@@ -986,6 +990,11 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "awayKeys.set": ["AwayKeys"],
   "awayKeys.delete": ["AwayKeys"],
   "awayKeys.lend": ["EmptyResult"],
+  "chatCopies.get": ["ChatCopy"],
+  "chatCopies.add": ["EmptyResult"],
+  "chatCopies.open": ["EmptyResult"],
+  "chatCopies.close": ["EmptyResult"],
+  "chatCopies.pack": ["ChatCopiesPackResult"],
   "agents.list": ["AgentsListResult"],
   "agents.listDetails": ["AgentsListDetailsResult"],
   "agents.applyLaunchSources": ["AgentsApplyLaunchSourcesResult"],
@@ -1695,6 +1704,13 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"files":{"type":["integer"],"minimum":0},"additions":{"type":["integer"],"minimum":0},"deletions":{"type":["integer"],"minimum":0}},"required":["files","additions","deletions"]}',
   ChangesVersion:
     '{"type":["string"],"minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"}',
+  ChatCard:
+    '{"type":["object"],"additionalProperties":false,"properties":{"title":{"type":["string","null"],"maxLength":2048,"x-utf8MaxBytes":2048},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalMode":{"$ref":"ApprovalMode"}},"required":["title","agent","model","approvalMode"]}',
+  ChatCopiesPackResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"card":{"$ref":"ChatCard"}},"required":["card"]}',
+  ChatCopy:
+    '{"type":["object"],"additionalProperties":false,"properties":{"stands":{"$ref":"ChatCopyStands"},"trip":{"type":["integer","null"],"minimum":1,"maximum":4294967295},"agents":{"type":["array"],"items":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"maxItems":64}},"required":["stands","trip","agents"]}',
+  ChatCopyStands: '{"type":["string"],"enum":["none","held","open"]}',
   Cloud: '{"type":["string"],"enum":["boat","agent37"]}',
   CloudBoxCreateResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"cloudBox":{"$ref":"CloudBoxSummary"},"credential":{"type":["string"]}},"required":["cloudBox","credential"]}',

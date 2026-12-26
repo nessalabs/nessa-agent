@@ -22,7 +22,8 @@ pub struct HistoryMark {
     pub digest: [u8; 32],
 }
 impl HistoryMark {
-    fn and(self, unit: &[u8]) -> Self {
+    /// The mark of the same history with `unit` after it.
+    pub fn and(self, unit: &[u8]) -> Self {
         let mut digest = Sha256::new();
         digest.update(b"nessa.history-copy\0");
         digest.update(self.digest);

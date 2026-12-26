@@ -14815,6 +14815,233 @@
       },
       "required": ["requestId", "agent", "key"]
     },
+    "ChatCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a chat is set to, sent along when it moves to another gateway.",
+      "properties": {
+        "title": {
+          "type": ["string", "null"],
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 2048,
+          "description": "The chat's title, or null when it has none."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent it runs on."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The model it uses."
+        },
+        "approvalMode": {
+          "$ref": "#/$defs/ApprovalMode",
+          "description": "What its agent may do without asking."
+        }
+      },
+      "required": ["title", "agent", "model", "approvalMode"]
+    },
+    "ChatCopyStands": {
+      "type": "string",
+      "enum": ["none", "held", "open"],
+      "description": "How this gateway's copy of a chat stands. none: it has no whole copy. held: it has one, which takes no messages. open: the chat runs here."
+    },
+    "ChatCopy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "This gateway's copy of a chat that began on another one (chatCopies.get), and which agents could go on with it here.",
+      "properties": {
+        "stands": {
+          "$ref": "#/$defs/ChatCopyStands",
+          "description": "How the copy stands."
+        },
+        "trip": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The move that brought it to this standing, or null when there is no copy."
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "x-utf8MaxBytes": 32
+          },
+          "maxItems": 64,
+          "description": "The agents set up on this gateway."
+        }
+      },
+      "required": ["stands", "trip", "agents"]
+    },
+    "ChatCopiesGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ask how this gateway's copy of a chat stands (chatCopies.get).",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "ChatCopiesAddParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take a chat's history from the folder it was carried to, and hold the copy (chatCopies.add). The Nessa that the chat began on carries the history to this machine first, then calls this. The copy takes no messages until chatCopies.open. A history that does not begin with what is here is refused copy_unfit.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        },
+        "trip": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The project here that the chat's files belong to."
+        },
+        "card": {
+          "$ref": "#/$defs/ChatCard",
+          "description": "What the chat is set to."
+        }
+      },
+      "required": ["requestId", "sessionId", "trip", "projectId", "card"]
+    },
+    "ChatCopiesOpenParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Let the chat run here (chatCopies.open). Called once its own gateway has saved that it no longer runs there.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        },
+        "trip": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused."
+        }
+      },
+      "required": ["requestId", "sessionId", "trip"]
+    },
+    "ChatCopiesCloseParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Stop the chat here, so that it can go home (chatCopies.close). Refused copy_at_work while its agent works. From then on it takes no messages here.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        },
+        "trip": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused."
+        }
+      },
+      "required": ["requestId", "sessionId", "trip"]
+    },
+    "ChatCopiesPackParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Write the history of a closed copy into the folder it is carried home from (chatCopies.pack).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat. It keeps its id wherever it runs."
+        },
+        "trip": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused."
+        }
+      },
+      "required": ["requestId", "sessionId", "trip"]
+    },
+    "ChatCopiesPackResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The history is ready to be carried, and this is what the chat is set to now (chatCopies.pack).",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/ChatCard",
+          "description": "What the chat is set to."
+        }
+      },
+      "required": ["card"]
+    },
+    "ChatCopyErrorCode": {
+      "type": "string",
+      "enum": [
+        "copy_at_work",
+        "copy_not_now",
+        "copy_unfit",
+        "unavailable",
+        "audit_unavailable"
+      ],
+      "description": "Why a step of a chat's move was refused. copy_at_work: its agent works here. copy_not_now: it doesn't fit how the copy stands, for example a call of an earlier move. copy_unfit: the history can't be read, or does not begin with what is here. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded."
+    },
     "AwayKeyErrorCode": {
       "type": "string",
       "enum": ["away_key_not_taken", "unavailable", "audit_unavailable", "vault_locked"],

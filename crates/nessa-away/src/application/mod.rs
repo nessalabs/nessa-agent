@@ -9,7 +9,9 @@ mod ports;
 mod steps;
 
 pub use aways::{Ask, AwaySettings, Aways, Place, Turn};
-pub use chats::{ChatCopies, ChatMoves, ChatRecords, ChatsHere, Histories, MoveSettings};
+pub use chats::{
+    AddCopy, ChatCopies, ChatMoves, ChatRecords, ChatsHere, Handed, Histories, MoveSettings,
+};
 pub use ports::{
     AskForSignIn, AsksFor, AwayAudit, AwayEvent, AwayList, AwayRecords, FarMachine, Files,
     Machines, MoveFailure, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told,

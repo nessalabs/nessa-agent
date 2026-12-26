@@ -5622,6 +5622,88 @@ export interface AwayKeyLendParams {
   /** The provider's API key: printable ASCII with no spaces. */
   key: string
 }
+/** What a chat is set to, sent along when it moves to another gateway. */
+export interface ChatCard {
+  /** The chat's title, or null when it has none. */
+  title: string | null
+  /** The agent it runs on. */
+  agent: string
+  /** The model it uses. */
+  model: string
+  /** What its agent may do without asking. */
+  approvalMode: ApprovalMode
+}
+/** How this gateway's copy of a chat stands. none: it has no whole copy. held: it has one, which takes no messages. open: the chat runs here. */
+export const ChatCopyStands = { None: "none", Held: "held", Open: "open" } as const
+export type ChatCopyStands = (typeof ChatCopyStands)[keyof typeof ChatCopyStands]
+/** This gateway's copy of a chat that began on another one (chatCopies.get), and which agents could go on with it here. */
+export interface ChatCopy {
+  /** How the copy stands. */
+  stands: ChatCopyStands
+  /** The move that brought it to this standing, or null when there is no copy. */
+  trip: number | null
+  /** The agents set up on this gateway. */
+  agents: string[]
+}
+/** Ask how this gateway's copy of a chat stands (chatCopies.get). */
+export interface ChatCopiesGetParams {
+  /** The chat. It keeps its id wherever it runs. */
+  sessionId: string
+}
+/** Take a chat's history from the folder it was carried to, and hold the copy (chatCopies.add). The Nessa that the chat began on carries the history to this machine first, then calls this. The copy takes no messages until chatCopies.open. A history that does not begin with what is here is refused copy_unfit. */
+export interface ChatCopiesAddParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat. It keeps its id wherever it runs. */
+  sessionId: string
+  /** Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused. */
+  trip: number
+  /** The project here that the chat's files belong to. */
+  projectId: string
+  /** What the chat is set to. */
+  card: ChatCard
+}
+/** Let the chat run here (chatCopies.open). Called once its own gateway has saved that it no longer runs there. */
+export interface ChatCopiesOpenParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat. It keeps its id wherever it runs. */
+  sessionId: string
+  /** Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused. */
+  trip: number
+}
+/** Stop the chat here, so that it can go home (chatCopies.close). Refused copy_at_work while its agent works. From then on it takes no messages here. */
+export interface ChatCopiesCloseParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat. It keeps its id wherever it runs. */
+  sessionId: string
+  /** Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused. */
+  trip: number
+}
+/** Write the history of a closed copy into the folder it is carried home from (chatCopies.pack). */
+export interface ChatCopiesPackParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat. It keeps its id wherever it runs. */
+  sessionId: string
+  /** Which move this belongs to. Each time the chat sets out or turns back it gets the next number, so a late call of an earlier move is refused. */
+  trip: number
+}
+/** The history is ready to be carried, and this is what the chat is set to now (chatCopies.pack). */
+export interface ChatCopiesPackResult {
+  /** What the chat is set to. */
+  card: ChatCard
+}
+/** Why a step of a chat's move was refused. copy_at_work: its agent works here. copy_not_now: it doesn't fit how the copy stands, for example a call of an earlier move. copy_unfit: the history can't be read, or does not begin with what is here. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded. */
+export const ChatCopyErrorCode = {
+  CopyAtWork: "copy_at_work",
+  CopyNotNow: "copy_not_now",
+  CopyUnfit: "copy_unfit",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type ChatCopyErrorCode = (typeof ChatCopyErrorCode)[keyof typeof ChatCopyErrorCode]
 /** Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. unavailable: the vault could not be read or written. audit_unavailable: it could not be recorded. Nothing was done, unless the answer says that the outcome is unknown: then list the keys. vault_locked: unlock the vault first. */
 export const AwayKeyErrorCode = {
   AwayKeyNotTaken: "away_key_not_taken",
@@ -14143,6 +14225,11 @@ export const ProductMethod = {
   AwayKeysSet: "awayKeys.set",
   AwayKeysDelete: "awayKeys.delete",
   AwayKeysLend: "awayKeys.lend",
+  ChatCopiesGet: "chatCopies.get",
+  ChatCopiesAdd: "chatCopies.add",
+  ChatCopiesOpen: "chatCopies.open",
+  ChatCopiesClose: "chatCopies.close",
+  ChatCopiesPack: "chatCopies.pack",
   AgentsList: "agents.list",
   AgentsListDetails: "agents.listDetails",
   AgentsApplyLaunchSources: "agents.applyLaunchSources",
@@ -14882,6 +14969,11 @@ export const productReadyMethods = [
   "awayKeys.set",
   "awayKeys.delete",
   "awayKeys.lend",
+  "chatCopies.get",
+  "chatCopies.add",
+  "chatCopies.open",
+  "chatCopies.close",
+  "chatCopies.pack",
   "agents.list",
   "agents.listDetails",
   "agents.applyLaunchSources",
@@ -15379,6 +15471,11 @@ export const productMethodGrants = {
   "awayKeys.set": "machines.manage",
   "awayKeys.delete": "machines.manage",
   "awayKeys.lend": "machines.manage",
+  "chatCopies.get": "machines.manage",
+  "chatCopies.add": "machines.manage",
+  "chatCopies.open": "machines.manage",
+  "chatCopies.close": "machines.manage",
+  "chatCopies.pack": "machines.manage",
   "agents.list": "agents.read",
   "agents.listDetails": "agents.read",
   "agents.applyLaunchSources": "agents.manage",

@@ -99,6 +99,11 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "awayKeys.set",
     "awayKeys.delete",
     "awayKeys.lend",
+    "chatCopies.get",
+    "chatCopies.add",
+    "chatCopies.open",
+    "chatCopies.close",
+    "chatCopies.pack",
     "agents.list",
     "agents.listDetails",
     "agents.applyLaunchSources",
@@ -600,6 +605,11 @@ pub enum ProductMethod {
     AwayKeysSet,
     AwayKeysDelete,
     AwayKeysLend,
+    ChatCopiesGet,
+    ChatCopiesAdd,
+    ChatCopiesOpen,
+    ChatCopiesClose,
+    ChatCopiesPack,
     AgentsList,
     AgentsListDetails,
     AgentsApplyLaunchSources,
@@ -1098,6 +1108,11 @@ impl ProductMethod {
         ProductMethod::AwayKeysSet,
         ProductMethod::AwayKeysDelete,
         ProductMethod::AwayKeysLend,
+        ProductMethod::ChatCopiesGet,
+        ProductMethod::ChatCopiesAdd,
+        ProductMethod::ChatCopiesOpen,
+        ProductMethod::ChatCopiesClose,
+        ProductMethod::ChatCopiesPack,
         ProductMethod::AgentsList,
         ProductMethod::AgentsListDetails,
         ProductMethod::AgentsApplyLaunchSources,
@@ -1598,6 +1613,11 @@ impl ProductMethod {
             "awayKeys.set" => Some(ProductMethod::AwayKeysSet),
             "awayKeys.delete" => Some(ProductMethod::AwayKeysDelete),
             "awayKeys.lend" => Some(ProductMethod::AwayKeysLend),
+            "chatCopies.get" => Some(ProductMethod::ChatCopiesGet),
+            "chatCopies.add" => Some(ProductMethod::ChatCopiesAdd),
+            "chatCopies.open" => Some(ProductMethod::ChatCopiesOpen),
+            "chatCopies.close" => Some(ProductMethod::ChatCopiesClose),
+            "chatCopies.pack" => Some(ProductMethod::ChatCopiesPack),
             "agents.list" => Some(ProductMethod::AgentsList),
             "agents.listDetails" => Some(ProductMethod::AgentsListDetails),
             "agents.applyLaunchSources" => Some(ProductMethod::AgentsApplyLaunchSources),
@@ -2098,6 +2118,11 @@ impl ProductMethod {
             ProductMethod::AwayKeysSet => "awayKeys.set",
             ProductMethod::AwayKeysDelete => "awayKeys.delete",
             ProductMethod::AwayKeysLend => "awayKeys.lend",
+            ProductMethod::ChatCopiesGet => "chatCopies.get",
+            ProductMethod::ChatCopiesAdd => "chatCopies.add",
+            ProductMethod::ChatCopiesOpen => "chatCopies.open",
+            ProductMethod::ChatCopiesClose => "chatCopies.close",
+            ProductMethod::ChatCopiesPack => "chatCopies.pack",
             ProductMethod::AgentsList => "agents.list",
             ProductMethod::AgentsListDetails => "agents.listDetails",
             ProductMethod::AgentsApplyLaunchSources => "agents.applyLaunchSources",
@@ -2597,6 +2622,11 @@ impl ProductMethod {
             ProductMethod::AwayKeysSet => Some("machines.manage"),
             ProductMethod::AwayKeysDelete => Some("machines.manage"),
             ProductMethod::AwayKeysLend => Some("machines.manage"),
+            ProductMethod::ChatCopiesGet => Some("machines.manage"),
+            ProductMethod::ChatCopiesAdd => Some("machines.manage"),
+            ProductMethod::ChatCopiesOpen => Some("machines.manage"),
+            ProductMethod::ChatCopiesClose => Some("machines.manage"),
+            ProductMethod::ChatCopiesPack => Some("machines.manage"),
             ProductMethod::AgentsList => Some("agents.read"),
             ProductMethod::AgentsListDetails => Some("agents.read"),
             ProductMethod::AgentsApplyLaunchSources => Some("agents.manage"),
@@ -3250,6 +3280,11 @@ impl ProductMethod {
             ProductMethod::AwayKeysSet => None,
             ProductMethod::AwayKeysDelete => None,
             ProductMethod::AwayKeysLend => None,
+            ProductMethod::ChatCopiesGet => None,
+            ProductMethod::ChatCopiesAdd => None,
+            ProductMethod::ChatCopiesOpen => None,
+            ProductMethod::ChatCopiesClose => None,
+            ProductMethod::ChatCopiesPack => None,
             ProductMethod::AgentsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Agents,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4189,6 +4224,11 @@ impl ProductMethod {
             ProductMethod::AwayKeysSet => false,
             ProductMethod::AwayKeysDelete => false,
             ProductMethod::AwayKeysLend => false,
+            ProductMethod::ChatCopiesGet => false,
+            ProductMethod::ChatCopiesAdd => false,
+            ProductMethod::ChatCopiesOpen => false,
+            ProductMethod::ChatCopiesClose => false,
+            ProductMethod::ChatCopiesPack => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => false,
@@ -4688,6 +4728,11 @@ impl ProductMethod {
             ProductMethod::AwayKeysSet => false,
             ProductMethod::AwayKeysDelete => false,
             ProductMethod::AwayKeysLend => false,
+            ProductMethod::ChatCopiesGet => false,
+            ProductMethod::ChatCopiesAdd => false,
+            ProductMethod::ChatCopiesOpen => false,
+            ProductMethod::ChatCopiesClose => false,
+            ProductMethod::ChatCopiesPack => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => false,
@@ -5187,6 +5232,11 @@ impl ProductMethod {
             ProductMethod::AwayKeysSet => true,
             ProductMethod::AwayKeysDelete => true,
             ProductMethod::AwayKeysLend => true,
+            ProductMethod::ChatCopiesGet => false,
+            ProductMethod::ChatCopiesAdd => true,
+            ProductMethod::ChatCopiesOpen => true,
+            ProductMethod::ChatCopiesClose => true,
+            ProductMethod::ChatCopiesPack => true,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => true,
@@ -5686,6 +5736,11 @@ impl ProductMethod {
             ProductMethod::AwayKeysSet => ProductLane::Requests,
             ProductMethod::AwayKeysDelete => ProductLane::Requests,
             ProductMethod::AwayKeysLend => ProductLane::Requests,
+            ProductMethod::ChatCopiesGet => ProductLane::Requests,
+            ProductMethod::ChatCopiesAdd => ProductLane::Requests,
+            ProductMethod::ChatCopiesOpen => ProductLane::Requests,
+            ProductMethod::ChatCopiesClose => ProductLane::Requests,
+            ProductMethod::ChatCopiesPack => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
             ProductMethod::AgentsListDetails => ProductLane::Requests,
             ProductMethod::AgentsApplyLaunchSources => ProductLane::Requests,
@@ -6132,6 +6187,15 @@ impl ProductMethod {
             }
             ProductMethod::AttachmentsWriteUpload => {
                 within::<nessa_contract_sessions::methods::AttachmentsWriteUpload>()
+            }
+            ProductMethod::ChatCopiesAdd => {
+                within::<nessa_contract_machines::methods::ChatCopiesAdd>()
+            }
+            ProductMethod::ChatCopiesClose => {
+                within::<nessa_contract_machines::methods::ChatCopiesClose>()
+            }
+            ProductMethod::ChatCopiesPack => {
+                within::<nessa_contract_machines::methods::ChatCopiesPack>()
             }
             ProductMethod::SessionsSetApprovalMode => {
                 within::<nessa_contract_sessions::methods::SessionsSetApprovalMode>()
@@ -6706,6 +6770,21 @@ impl ProductMethod {
             }
             ProductMethod::AwayKeysLend => {
                 decodes::<nessa_contract_machines::methods::AwayKeysLend>(params)
+            }
+            ProductMethod::ChatCopiesGet => {
+                decodes::<nessa_contract_machines::methods::ChatCopiesGet>(params)
+            }
+            ProductMethod::ChatCopiesAdd => {
+                decodes::<nessa_contract_machines::methods::ChatCopiesAdd>(params)
+            }
+            ProductMethod::ChatCopiesOpen => {
+                decodes::<nessa_contract_machines::methods::ChatCopiesOpen>(params)
+            }
+            ProductMethod::ChatCopiesClose => {
+                decodes::<nessa_contract_machines::methods::ChatCopiesClose>(params)
+            }
+            ProductMethod::ChatCopiesPack => {
+                decodes::<nessa_contract_machines::methods::ChatCopiesPack>(params)
             }
             ProductMethod::AgentsList => {
                 decodes::<nessa_contract_machines::methods::AgentsList>(params)

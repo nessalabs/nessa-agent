@@ -131,6 +131,13 @@ import type {
   ChangesReadFileResult,
   ChangesSetGuideParams,
   ChangesSetGuideResult,
+  ChatCopiesAddParams,
+  ChatCopiesCloseParams,
+  ChatCopiesGetParams,
+  ChatCopiesOpenParams,
+  ChatCopiesPackParams,
+  ChatCopiesPackResult,
+  ChatCopy,
   CloudBoxCreateResult,
   CloudBoxIdParams,
   CloudBoxResult,
@@ -1835,6 +1842,31 @@ export interface ProductMethods {
     result: EmptyResult
     requestId: true
     errors: "audit_unavailable" | "away_key_not_taken"
+  }
+  "chatCopies.get": { params: ChatCopiesGetParams; result: ChatCopy; errors: never }
+  "chatCopies.add": {
+    params: Omit<ChatCopiesAddParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "audit_unavailable" | "copy_not_now" | "copy_unfit"
+  }
+  "chatCopies.open": {
+    params: Omit<ChatCopiesOpenParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "audit_unavailable" | "copy_not_now"
+  }
+  "chatCopies.close": {
+    params: Omit<ChatCopiesCloseParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "audit_unavailable" | "copy_at_work" | "copy_not_now"
+  }
+  "chatCopies.pack": {
+    params: Omit<ChatCopiesPackParams, "requestId">
+    result: ChatCopiesPackResult
+    requestId: true
+    errors: "copy_not_now" | "copy_unfit"
   }
   "agents.list": {
     params: Record<string, never>

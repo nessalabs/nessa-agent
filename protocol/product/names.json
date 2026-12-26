@@ -224,6 +224,13 @@
       "client": "agents",
       "permission": "machines"
     },
+    "chatCopies": {
+      "one": "chatCopy",
+      "many": "chatCopies",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
     "budgets": {
       "one": "budget",
       "many": "budgets",
@@ -1465,6 +1472,36 @@
       "area": "desk",
       "client": "connection.stopFollow",
       "permission": null,
+      "right": null
+    },
+    "chatCopies.get": {
+      "area": "machines",
+      "client": "machines.getChatCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "chatCopies.add": {
+      "area": "machines",
+      "client": "machines.addChatCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "chatCopies.open": {
+      "area": "machines",
+      "client": "machines.openChatCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "chatCopies.close": {
+      "area": "machines",
+      "client": "machines.closeChatCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "chatCopies.pack": {
+      "area": "machines",
+      "client": "machines.packChatCopy",
+      "permission": "machines.manage",
       "right": null
     },
     "agents.list": {

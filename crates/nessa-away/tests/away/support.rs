@@ -6,14 +6,15 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
-        chats, Ask, AskForSignIn, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways,
-        FarMachine, Files, Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands,
-        Threads, Told, Turn, Worktrees,
+        Ask, AskForSignIn, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways, FarMachine,
+        Files, Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands, Threads, Told,
+        Turn, Worktrees,
     },
     domain::{AwayError, AwayRecord, KnownMachine, LentKey},
     infrastructure::{Carrier, FileAwayRecords, GitWorktrees},
 };
 use nessa_away_core::{Stands, Work};
+use nessa_contract_machines::shapes as machines;
 use nessa_contract_sessions::shapes;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -387,7 +388,11 @@ impl FarMachine for Reached {
 }
 
 fn as_told(error: AwayError) -> AwayError {
-    AwayError::Refused(error.word().into())
+    match error {
+        AwayError::AtWork => AwayError::Refused("copy_at_work".into()),
+        AwayError::History(_) => AwayError::Refused("copy_unfit".into()),
+        _ => AwayError::Refused("copy_not_now".into()),
+    }
 }
 
 fn is<T: DeserializeOwned>(value: &Value) -> Result<(), String> {
@@ -407,11 +412,12 @@ fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
         "sessions.get" => is::<shapes::SessionsGetParams>(params),
         "reviews.read" => is::<shapes::ReviewsReadParams>(params),
         "reviews.answer" => is::<shapes::ReviewsAnswerParams>(params),
-        "awayKeys.lend" => is::<nessa_contract_machines::shapes::AwayKeyLendParams>(params),
-        "chatCopies.get" => is::<shapes::SessionsGetParams>(params),
-        "chatCopies.take" => is::<chats::CopyTake>(params),
-        "chatCopies.open" | "chatCopies.hold" => is::<chats::CopyOrder>(params),
-        "chatCopies.read" => is::<chats::CopyRead>(params),
+        "awayKeys.lend" => is::<machines::AwayKeyLendParams>(params),
+        "chatCopies.get" => is::<machines::ChatCopiesGetParams>(params),
+        "chatCopies.add" => is::<machines::ChatCopiesAddParams>(params),
+        "chatCopies.open" => is::<machines::ChatCopiesOpenParams>(params),
+        "chatCopies.close" => is::<machines::ChatCopiesCloseParams>(params),
+        "chatCopies.pack" => is::<machines::ChatCopiesPackParams>(params),
         other => Err(format!("{other} isn't agreed")),
     }
 }

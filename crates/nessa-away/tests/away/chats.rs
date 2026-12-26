@@ -10,13 +10,15 @@ use nessa_agent_ports::agent_execution::sessions::{
 };
 use nessa_away::{
     application::{
-        chats::{CopyOrder, CopyPiece, CopyRead, CopyTake, CopyTaken, SaveLeaving, TakeCopy},
-        AwayRecords, ChatCopies, ChatMoves, ChatRecords, ChatsHere, MoveSettings,
+        chats::SaveLeaving, AddCopy, AwayRecords, ChatCopies, ChatMoves, ChatRecords, ChatsHere,
+        Handed, MoveSettings,
     },
     domain::{AwayError, ChatCard, ChatRecord, ChatRuns},
     infrastructure::{FileChatRecords, StoredHistories},
 };
 use nessa_away_core::Work;
+use nessa_contract_machines::shapes;
+use nessa_conversation_core::approval_mode::ApprovalMode;
 use nessa_session_store::RecordStorage;
 use serde_json::{json, Value};
 use std::{
@@ -86,7 +88,7 @@ fn card(title: &str) -> ChatCard {
         title: Some(title.into()),
         agent: "claude".into(),
         model: "a-model".into(),
-        approval_mode: "full".into(),
+        approval_mode: ApprovalMode::Full,
     }
 }
 
@@ -108,36 +110,35 @@ impl FarChats for TheirBox {
                 let chat = params["sessionId"].as_str().unwrap();
                 serde_json::to_value(self.copies.state(chat).await?)
             }
-            "chatCopies.take" => {
-                let ask: CopyTake = sent(params);
-                let ask = TakeCopy {
+            "chatCopies.add" => {
+                let ask: shapes::ChatCopiesAddParams = sent(params);
+                let ask = AddCopy {
                     chat: ask.session_id,
-                    trip: ask.trip,
+                    trip: ask.trip as u32,
                     project: ask.project_id,
                     card: ask.card.into(),
-                    piece: ask.piece.try_into()?,
                 };
-                let holds = self.copies.take(&ask, "owner").await?.into();
-                serde_json::to_value(CopyTaken { holds })
+                self.copies.add(&ask, "owner").await?;
+                Ok(json!({}))
             }
-            "chatCopies.read" => {
-                let ask: CopyRead = sent(params);
-                let after = ask.after.try_into()?;
-                let (piece, card) = self.copies.read(&ask.session_id, ask.trip, after).await?;
-                serde_json::to_value(CopyPiece {
-                    piece: piece.into(),
-                    card: card.into(),
-                })
+            "chatCopies.open" => {
+                let ask: shapes::ChatCopiesOpenParams = sent(params);
+                let trip = ask.trip as u32;
+                self.copies.open(&ask.session_id, trip, "owner").await?;
+                Ok(json!({}))
             }
-            order => {
-                let ask: CopyOrder = sent(params);
-                let done = match order {
-                    "chatCopies.open" => self.copies.open(&ask.session_id, ask.trip, "owner").await,
-                    "chatCopies.hold" => self.copies.hold(&ask.session_id, ask.trip, "owner").await,
-                    other => panic!("{other} isn't a method of a box"),
-                };
-                done.map(|()| Ok(json!({})))?
+            "chatCopies.close" => {
+                let ask: shapes::ChatCopiesCloseParams = sent(params);
+                let trip = ask.trip as u32;
+                self.copies.close(&ask.session_id, trip, "owner").await?;
+                Ok(json!({}))
             }
+            "chatCopies.pack" => {
+                let ask: shapes::ChatCopiesPackParams = sent(params);
+                let card = self.copies.pack(&ask.session_id, ask.trip as u32).await?;
+                serde_json::to_value(shapes::ChatCopiesPackResult { card: card.into() })
+            }
+            other => panic!("{other} isn't a method of a box"),
         };
         Ok(answer.unwrap())
     }
@@ -166,6 +167,7 @@ impl Both {
                 copies: ChatCopies::new(
                     side.clone(),
                     Arc::new(StoredHistories::new(storage.clone())),
+                    Handed::on_a_box(&world.cloud.root.join(THEIRS)),
                     Arc::new(FileChatRecords::new(at.join("cloud/chats"))),
                     world.notes.clone(),
                 ),
@@ -223,8 +225,8 @@ impl Both {
     }
 
     async fn runs(&self) -> (bool, bool) {
-        let there = self.there.copies.state(THREAD).await.unwrap();
-        let there = there.copy().unwrap().is_some_and(|copy| copy.may_run());
+        let there = self.there.copies.state(THREAD).await.unwrap().stands;
+        let there = there == shapes::ChatCopyStands::Open;
         (self.record().may_run_here(), there)
     }
 
@@ -300,6 +302,7 @@ fn moves(
         world.aways.clone(),
         mac.clone(),
         Arc::new(StoredHistories::new(storage.clone())),
+        Handed::new(world.dir.path().join("nessa/chat-histories")),
         records.clone(),
         world.notes.clone(),
         MoveSettings {
@@ -344,10 +347,10 @@ async fn spec_chatmove_003_a_restart_at_every_step_carries_on() {
     for method in [
         "projects.create",
         "chatCopies.get",
-        "chatCopies.take",
+        "chatCopies.add",
         "chatCopies.open",
-        "chatCopies.hold",
-        "chatCopies.read",
+        "chatCopies.close",
+        "chatCopies.pack",
     ] {
         for after in [false, true] {
             let mut both = Both::new().await;
@@ -389,7 +392,7 @@ async fn spec_chatmove_003_a_late_order_changes_nothing() {
     assert!(copies.open(THREAD, 1, "owner").await.is_err());
     assert_eq!(both.runs().await, (true, false));
     both.goes().await;
-    assert!(copies.hold(THREAD, 2, "owner").await.is_err());
+    assert!(copies.close(THREAD, 2, "owner").await.is_err());
     assert_eq!(both.runs().await, (false, true));
     copies.open(THREAD, 3, "owner").await.unwrap();
 }
@@ -465,7 +468,7 @@ async fn spec_chatmove_013_a_move_can_be_called_off_until_the_chat_is_there() {
     let both = Both::new().await;
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
     let far = &both.world.cloud.far;
-    far.loses.lock().unwrap().push("chatCopies.take");
+    far.loses.lock().unwrap().push("chatCopies.add");
     assert!(both.moves.go_on(THREAD, "owner").await.is_err());
     let back = both.moves.call_off(THREAD, "owner").await.unwrap();
     assert!(back.may_run_here());
@@ -479,7 +482,7 @@ async fn spec_chatmove_011_each_step_is_recorded_also_when_it_fails() {
     let both = Both::new().await;
     both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
     let far = &both.world.cloud.far;
-    far.loses.lock().unwrap().push("chatCopies.take");
+    far.loses.lock().unwrap().push("chatCopies.add");
     assert!(both.moves.go_on(THREAD, "owner").await.is_err());
     both.moves.go_on(THREAD, "owner").await.unwrap();
     both.comes_back().await;
@@ -499,7 +502,7 @@ async fn spec_chatmove_011_each_step_is_recorded_also_when_it_fails() {
             ("chat_arrived", None),
             ("copy_opened", None),
             ("chat_turns_back", None),
-            ("copy_held", None),
+            ("copy_closed", None),
             ("chat_came_home", None),
         ]
     );

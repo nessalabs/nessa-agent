@@ -1,6 +1,6 @@
-use crate::domain::{AwayError, ChatCard, ChatRecord, HistoryMark, HistoryPiece};
+use crate::domain::{AwayError, ChatCard, ChatRecord};
 use async_trait::async_trait;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub trait ChatRecords: Send + Sync {
     fn list(&self) -> Result<(Vec<ChatRecord>, Vec<String>), AwayError>;
@@ -29,12 +29,6 @@ pub trait ChatsHere: Send + Sync {
 
 #[async_trait]
 pub trait Histories: Send + Sync {
-    async fn mark(&self, chat: &str) -> Result<HistoryMark, AwayError>;
-    async fn read(
-        &self,
-        chat: &str,
-        after: HistoryMark,
-        max_bytes: usize,
-    ) -> Result<HistoryPiece, AwayError>;
-    async fn add(&self, chat: &str, piece: &HistoryPiece) -> Result<HistoryMark, AwayError>;
+    async fn pack(&self, chat: &str, folder: &Path) -> Result<(), AwayError>;
+    async fn unpack(&self, chat: &str, folder: &Path) -> Result<(), AwayError>;
 }

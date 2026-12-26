@@ -743,6 +743,36 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "chatCopies.get": {
+      "params": "ChatCopiesGetParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "ChatCopy"
+    },
+    "chatCopies.add": {
+      "params": "ChatCopiesAddParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "chatCopies.open": {
+      "params": "ChatCopiesOpenParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "chatCopies.close": {
+      "params": "ChatCopiesCloseParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "chatCopies.pack": {
+      "params": "ChatCopiesPackParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "ChatCopiesPackResult"
+    },
     "agents.list": {
       "params": null,
       "grant": "agents.read",

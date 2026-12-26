@@ -1,25 +1,24 @@
-use super::{ChatRecords, ChatsHere, CopyState, Histories};
+use super::{wire, ChatRecords, ChatsHere, Handed, Histories};
 use crate::{
     application::{locks::Locks, AwayAudit, AwayEvent},
-    domain::{AwayError, ChatCard, ChatRecord, ChatRuns, HistoryMark, HistoryPiece},
+    domain::{AwayError, ChatCard, ChatRecord, ChatRuns},
 };
 use nessa_away_core::{ChatCopy, CopyStands};
+use nessa_contract_machines::shapes;
 use std::sync::Arc;
 
-const LARGEST_PIECE: usize = 4 * 1024 * 1024;
-
 #[derive(Clone, Debug)]
-pub struct TakeCopy {
+pub struct AddCopy {
     pub chat: String,
     pub trip: u32,
     pub project: String,
     pub card: ChatCard,
-    pub piece: HistoryPiece,
 }
 
 pub struct ChatCopies {
     here: Arc<dyn ChatsHere>,
     histories: Arc<dyn Histories>,
+    handed: Handed,
     records: Arc<dyn ChatRecords>,
     audit: Arc<dyn AwayAudit>,
     locks: Locks,
@@ -33,12 +32,14 @@ impl ChatCopies {
     pub fn new(
         here: Arc<dyn ChatsHere>,
         histories: Arc<dyn Histories>,
+        handed: Handed,
         records: Arc<dyn ChatRecords>,
         audit: Arc<dyn AwayAudit>,
     ) -> Self {
         Self {
             here,
             histories,
+            handed,
             records,
             audit,
             locks: Locks::default(),
@@ -64,9 +65,9 @@ impl ChatCopies {
         }
     }
 
-    pub async fn state(&self, chat: &str) -> Result<CopyState, AwayError> {
+    pub async fn state(&self, chat: &str) -> Result<shapes::ChatCopy, AwayError> {
         let copy = self.record(chat)?.and_then(|(_, copy)| copy);
-        Ok(CopyState::new(copy, self.here.agents().await?))
+        Ok(wire::told(copy, self.here.agents().await?))
     }
 
     fn save(
@@ -111,41 +112,32 @@ impl ChatCopies {
         })
     }
 
-    pub async fn take(&self, ask: &TakeCopy, who: &str) -> Result<HistoryMark, AwayError> {
+    pub async fn add(&self, ask: &AddCopy, who: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(&ask.chat).lock_owned().await;
         let known = self.record(&ask.chat)?;
         let had = known.as_ref().and_then(|(_, copy)| *copy);
         if had.is_some_and(|had| had.stands() == CopyStands::Held && had.trip() == ask.trip) {
-            return self.histories.mark(&ask.chat).await;
+            return Ok(());
         }
-        let taken = ChatCopy::takes(had, ask.trip).map_err(|_| not_now("taken", had))?;
+        let held = ChatCopy::takes(had, ask.trip).map_err(|_| not_now("added", had))?;
         let mut record = match known {
             Some((record, _)) => record,
             None => {
                 let mut record = ChatRecord::new(&ask.chat, ChatRuns::Visits(None), who);
-                self.save(
-                    &mut record,
-                    None,
-                    "copy_arrives",
-                    "the chat moves here",
-                    who,
-                )?;
+                let cause = "the chat moves here";
+                self.save(&mut record, None, "copy_arrives", cause, who)?;
                 record
             }
         };
-        let mark = self.histories.mark(&ask.chat).await?;
-        if mark != ask.piece.after {
-            return Ok(mark);
-        }
-        let mark = self.histories.add(&ask.chat, &ask.piece).await?;
-        if ask.piece.last {
-            self.here
-                .settle(&ask.chat, &ask.card, Some(&ask.project), who)
-                .await?;
-            let cause = "its whole history is here";
-            self.save(&mut record, Some(taken), "copy_held", cause, who)?;
-        }
-        Ok(mark)
+        let name = Handed::name(&ask.chat, ask.trip);
+        self.histories
+            .unpack(&ask.chat, &self.handed.folder(&name))
+            .await?;
+        self.here
+            .settle(&ask.chat, &ask.card, Some(&ask.project), who)
+            .await?;
+        let cause = "its whole history is here";
+        self.save(&mut record, Some(held), "copy_held", cause, who)
     }
 
     pub async fn open(&self, chat: &str, trip: u32, who: &str) -> Result<(), AwayError> {
@@ -158,10 +150,12 @@ impl ChatCopies {
             .opens(trip)
             .map_err(|_| not_now("opened", Some(copy)))?;
         let cause = "the chat's own computer saved that it runs here";
-        self.save(&mut record, Some(open), "copy_opened", cause, who)
+        self.save(&mut record, Some(open), "copy_opened", cause, who)?;
+        self.handed.clear(chat, None);
+        Ok(())
     }
 
-    pub async fn hold(&self, chat: &str, trip: u32, who: &str) -> Result<(), AwayError> {
+    pub async fn close(&self, chat: &str, trip: u32, who: &str) -> Result<(), AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
         let (record, copy) = self.kept(chat)?;
         if !copy.may_run() && copy.trip() == trip {
@@ -169,36 +163,35 @@ impl ChatCopies {
         }
         let held = copy
             .holds(trip, false)
-            .map_err(|_| not_now("held", Some(copy)))?;
+            .map_err(|_| not_now("closed", Some(copy)))?;
         let left = self
             .here
             .leave(chat, &|| {
                 let mut record = record.clone();
                 let cause = "the chat's own computer takes it back";
-                self.save(&mut record, Some(held), "copy_held", cause, who)
+                self.save(&mut record, Some(held), "copy_closed", cause, who)
             })
             .await;
         if let Err(error) = &left {
             let word = Some(error.word());
             let states = (format!("{:?}", record.runs), &record.runs);
             let states = (states.0.as_str(), states.1);
-            self.note(chat, states, "copy_held", &error.to_string(), word, who)?;
+            self.note(chat, states, "copy_closed", &error.to_string(), word, who)?;
         }
         left
     }
 
-    pub async fn read(
-        &self,
-        chat: &str,
-        trip: u32,
-        after: HistoryMark,
-    ) -> Result<(HistoryPiece, ChatCard), AwayError> {
+    pub async fn pack(&self, chat: &str, trip: u32) -> Result<ChatCard, AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
         let (_, copy) = self.kept(chat)?;
         if copy.may_run() || copy.trip() != trip {
-            return Err(not_now("read", Some(copy)));
+            return Err(not_now("packed", Some(copy)));
         }
-        let piece = self.histories.read(chat, after, LARGEST_PIECE).await?;
-        Ok((piece, self.here.card(chat).await?))
+        let name = Handed::name(chat, trip);
+        self.handed.clear(chat, Some(&name));
+        self.histories
+            .pack(chat, &self.handed.folder(&name))
+            .await?;
+        self.here.card(chat).await
     }
 }

@@ -18,6 +18,11 @@ pub mod names {
     pub const AWAY_KEYS_SET: &str = "awayKeys.set";
     pub const AWAY_KEYS_DELETE: &str = "awayKeys.delete";
     pub const AWAY_KEYS_LEND: &str = "awayKeys.lend";
+    pub const CHAT_COPIES_GET: &str = "chatCopies.get";
+    pub const CHAT_COPIES_ADD: &str = "chatCopies.add";
+    pub const CHAT_COPIES_OPEN: &str = "chatCopies.open";
+    pub const CHAT_COPIES_CLOSE: &str = "chatCopies.close";
+    pub const CHAT_COPIES_PACK: &str = "chatCopies.pack";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_LIST_DETAILS: &str = "agents.listDetails";
     pub const AGENTS_APPLY_LAUNCH_SOURCES: &str = "agents.applyLaunchSources";
@@ -130,6 +135,11 @@ pub mod names {
         AWAY_KEYS_SET,
         AWAY_KEYS_DELETE,
         AWAY_KEYS_LEND,
+        CHAT_COPIES_GET,
+        CHAT_COPIES_ADD,
+        CHAT_COPIES_OPEN,
+        CHAT_COPIES_CLOSE,
+        CHAT_COPIES_PACK,
         AGENTS_LIST,
         AGENTS_LIST_DETAILS,
         AGENTS_APPLY_LAUNCH_SOURCES,
@@ -388,6 +398,74 @@ impl ErrorCode for AwayKeysLendError {
         match *self {
             Self::AuditUnavailable => "audit_unavailable",
             Self::AwayKeyNotTaken => "away_key_not_taken",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatCopiesGetError {}
+impl ErrorCode for ChatCopiesGetError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatCopiesAddError {
+    AuditUnavailable,
+    CopyNotNow,
+    CopyUnfit,
+}
+impl ErrorCode for ChatCopiesAddError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CopyNotNow => "copy_not_now",
+            Self::CopyUnfit => "copy_unfit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatCopiesOpenError {
+    AuditUnavailable,
+    CopyNotNow,
+}
+impl ErrorCode for ChatCopiesOpenError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CopyNotNow => "copy_not_now",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatCopiesCloseError {
+    AuditUnavailable,
+    CopyAtWork,
+    CopyNotNow,
+}
+impl ErrorCode for ChatCopiesCloseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CopyAtWork => "copy_at_work",
+            Self::CopyNotNow => "copy_not_now",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatCopiesPackError {
+    CopyNotNow,
+    CopyUnfit,
+}
+impl ErrorCode for ChatCopiesPackError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CopyNotNow => "copy_not_now",
+            Self::CopyUnfit => "copy_unfit",
         }
     }
 }
@@ -2556,6 +2634,61 @@ impl Method for AwayKeysLend {
     type Params = shapes::AwayKeyLendParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = AwayKeysLendError;
+}
+pub struct ChatCopiesGet;
+impl Method for ChatCopiesGet {
+    const NAME: &'static str = names::CHAT_COPIES_GET;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChatCopiesGetParams;
+    type Answer = shapes::ChatCopy;
+    type Error = ChatCopiesGetError;
+}
+pub struct ChatCopiesAdd;
+impl Method for ChatCopiesAdd {
+    const NAME: &'static str = names::CHAT_COPIES_ADD;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::ChatCopiesAddParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ChatCopiesAddError;
+}
+pub struct ChatCopiesOpen;
+impl Method for ChatCopiesOpen {
+    const NAME: &'static str = names::CHAT_COPIES_OPEN;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChatCopiesOpenParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ChatCopiesOpenError;
+}
+pub struct ChatCopiesClose;
+impl Method for ChatCopiesClose {
+    const NAME: &'static str = names::CHAT_COPIES_CLOSE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::ChatCopiesCloseParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ChatCopiesCloseError;
+}
+pub struct ChatCopiesPack;
+impl Method for ChatCopiesPack {
+    const NAME: &'static str = names::CHAT_COPIES_PACK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::ChatCopiesPackParams;
+    type Answer = shapes::ChatCopiesPackResult;
+    type Error = ChatCopiesPackError;
 }
 pub struct AgentsList;
 impl Method for AgentsList {

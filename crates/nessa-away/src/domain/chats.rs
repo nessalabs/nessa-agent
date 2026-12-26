@@ -1,5 +1,5 @@
 use nessa_away_core::{ChatCopy, ChatPlace};
-pub use nessa_session_store::{HistoryMark, HistoryPiece};
+use nessa_conversation_core::approval_mode::ApprovalMode;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChatRuns {
@@ -44,5 +44,5 @@ pub struct ChatCard {
     pub title: Option<String>,
     pub agent: String,
     pub model: String,
-    pub approval_mode: String,
+    pub approval_mode: ApprovalMode,
 }

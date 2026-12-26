@@ -1,23 +1,20 @@
-use super::{
-    ChatRecords, ChatsHere, CopyOrder, CopyPiece, CopyRead, CopyState, CopyTake, CopyTaken,
-    Histories,
-};
+use super::{wire, ChatRecords, ChatsHere, Handed, Histories};
 use crate::{
     application::{
         aways::{now_ms, NESSA},
         keeper::waits,
         locks::Locks,
-        Ask, AwayAudit, AwayEvent, Aways, FarMachine, Place,
+        Ask, AwayAudit, AwayEvent, Aways, FarMachine, MoveFailure, Place,
     },
-    domain::{AwayError, ChatRecord, ChatRuns, HistoryMark, HistoryPiece},
+    domain::{AwayError, ChatRecord, ChatRuns},
 };
 use nessa_away_core::{ChatEvent, ChatPlace, ChatStep, OnTheBox, Stands, Work};
+use nessa_contract_machines::shapes;
 use nessa_timer::clock;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use std::{sync::Arc, time::Duration};
 
-const PIECE: usize = 1024 * 1024;
 const STEPS: usize = 32;
 const LOST: &str = "The machine this chat ran on is gone, and with it what was said and made there. The chat goes on as it was when it left.";
 
@@ -31,6 +28,7 @@ pub struct ChatMoves {
     aways: Arc<Aways>,
     here: Arc<dyn ChatsHere>,
     histories: Arc<dyn Histories>,
+    handed: Handed,
     records: Arc<dyn ChatRecords>,
     audit: Arc<dyn AwayAudit>,
     settings: MoveSettings,
@@ -71,7 +69,20 @@ async fn call<T: DeserializeOwned>(
 ) -> Result<T, AwayError> {
     let params =
         serde_json::to_value(params).map_err(|error| AwayError::Record(error.to_string()))?;
-    answer(far.call(method, params).await?)
+    answer(far.call(method, params).await.map_err(wire::refused)?)
+}
+
+fn request() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+fn not_carried(failure: MoveFailure) -> AwayError {
+    match failure {
+        MoveFailure::AskAgain(why) => AwayError::Lost(why),
+        MoveFailure::Stuck(why) | MoveFailure::Occupied(why) | MoveFailure::GiveUp(why) => {
+            AwayError::Files(why)
+        }
+    }
 }
 
 fn may_pass(error: &AwayError) -> bool {
@@ -86,6 +97,7 @@ impl ChatMoves {
         aways: Arc<Aways>,
         here: Arc<dyn ChatsHere>,
         histories: Arc<dyn Histories>,
+        handed: Handed,
         records: Arc<dyn ChatRecords>,
         audit: Arc<dyn AwayAudit>,
         settings: MoveSettings,
@@ -94,6 +106,7 @@ impl ChatMoves {
             aways,
             here,
             histories,
+            handed,
             records,
             audit,
             settings,
@@ -110,7 +123,11 @@ impl ChatMoves {
         Journey::of(record, who)
     }
 
-    async fn copy_there(&self, far: &dyn FarMachine, chat: &str) -> Result<CopyState, AwayError> {
+    async fn copy_there(
+        &self,
+        far: &dyn FarMachine,
+        chat: &str,
+    ) -> Result<shapes::ChatCopy, AwayError> {
         call(far, "chatCopies.get", json!({ "sessionId": chat })).await
     }
 
@@ -262,6 +279,9 @@ impl ChatMoves {
         let record = self.after(journey, event)?;
         self.saved(journey, &record, action, cause, None)?;
         *journey = Journey::of(record, &journey.who)?;
+        if matches!(journey.place.work(), Work::Home | Work::There) {
+            self.handed.clear(&journey.record.chat, None);
+        }
         Ok(())
     }
 
@@ -315,7 +335,7 @@ impl ChatMoves {
             far => far?,
         };
         let copy = self.copy_there(far.as_ref(), &journey.record.chat).await?;
-        let copy = match copy.copy()? {
+        let copy = match wire::heard(&copy)? {
             None => OnTheBox::NoCopy,
             Some(copy) => OnTheBox::Copy(copy),
         };
@@ -365,11 +385,6 @@ impl ChatMoves {
     ) -> Result<(), AwayError> {
         let chat = journey.record.chat.clone();
         let far = || far.ok_or(AwayError::MachineGone);
-        let order = |trip| CopyOrder {
-            request_id: uuid::Uuid::new_v4().to_string(),
-            session_id: chat.clone(),
-            trip,
-        };
         let trip = journey.place.trips();
         match step {
             ChatStep::Rest => Ok(()),
@@ -378,18 +393,28 @@ impl ChatMoves {
                 let cause = "its files and its history are there";
                 self.happens(journey, ChatEvent::Arrived, "chat_arrived", cause)
             }
-            ChatStep::OpenThere => call::<Value>(far()?, "chatCopies.open", order(trip))
-                .await
-                .map(drop),
+            ChatStep::OpenThere => {
+                let order = shapes::ChatCopiesOpenParams {
+                    request_id: request(),
+                    session_id: chat,
+                    trip: trip.into(),
+                };
+                let opened = call::<Value>(far()?, "chatCopies.open", order).await;
+                opened.map(drop)
+            }
             ChatStep::HoldThere => {
-                let held = call::<Value>(far()?, "chatCopies.hold", order(trip)).await;
-                match held {
-                    Err(AwayError::Refused(code)) if code == AwayError::AtWork.word() => {
+                let order = shapes::ChatCopiesCloseParams {
+                    request_id: request(),
+                    session_id: chat,
+                    trip: trip.into(),
+                };
+                match call::<Value>(far()?, "chatCopies.close", order).await {
+                    Err(AwayError::AtWork) => {
                         journey.record.told = Some(AwayError::AtWork.to_string());
                         let cause = "it is at work there";
                         self.happens(journey, ChatEvent::StaysThere, "chat_stays_there", cause)
                     }
-                    held => held.map(drop),
+                    closed => closed.map(drop),
                 }
             }
             ChatStep::SaveHere => self.bring(journey, far()?).await,
@@ -410,7 +435,7 @@ impl ChatMoves {
     async fn send(&self, journey: &Journey, far: &dyn FarMachine) -> Result<(), AwayError> {
         let chat = &journey.record.chat;
         let there = self.aways.files_there(chat, &journey.who).await?;
-        let card = self.here.card(chat).await?;
+        let card = shapes::ChatCard::from(self.here.card(chat).await?);
         let made: Value = far
             .call(
                 "projects.create",
@@ -427,66 +452,56 @@ impl ChatMoves {
         let project = made["project"]["projectId"]
             .as_str()
             .ok_or_else(|| AwayError::Unreadable("its project has no id".into()))?;
-        let mut piece = HistoryPiece {
-            after: HistoryMark::default(),
-            units: Vec::new(),
-            last: false,
-        };
-        let mut before = None;
-        loop {
-            let last = piece.last;
-            let taken: CopyTaken = call(
-                far,
-                "chatCopies.take",
-                CopyTake {
-                    request_id: uuid::Uuid::new_v4().to_string(),
-                    session_id: chat.clone(),
-                    trip: journey.place.trips(),
-                    project_id: project.to_owned(),
-                    card: card.clone().into(),
-                    piece: piece.into(),
-                },
-            )
-            .await?;
-            let holds: HistoryMark = taken.holds.try_into()?;
-            if last {
-                return Ok(());
-            }
-            if before == Some(holds) {
-                return Err(AwayError::History("the copy there doesn't grow".into()));
-            }
-            before = Some(holds);
-            piece = self.histories.read(chat, holds, PIECE).await?;
-        }
+        let trip = journey.place.trips();
+        let name = Handed::name(chat, trip);
+        let folder = self.handed.folder(&name);
+        self.handed.clear(chat, Some(&name));
+        self.histories.pack(chat, &folder).await?;
+        let to = far.folder(&Handed::there(&name)).await?;
+        let key = Handed::key(&name);
+        let carried = self.aways.files.carry_out(&key, &folder, to.as_ref());
+        carried.await.map_err(not_carried)?;
+        call::<Value>(
+            far,
+            "chatCopies.add",
+            shapes::ChatCopiesAddParams {
+                request_id: request(),
+                session_id: chat.clone(),
+                trip: trip.into(),
+                project_id: project.to_owned(),
+                card,
+            },
+        )
+        .await
+        .map(drop)
     }
 
     async fn bring(&self, journey: &mut Journey, far: &dyn FarMachine) -> Result<(), AwayError> {
         let chat = journey.record.chat.clone();
-        let mut holds = self.histories.mark(&chat).await?;
-        loop {
-            let read: CopyPiece = call(
-                far,
-                "chatCopies.read",
-                CopyRead {
-                    session_id: chat.clone(),
-                    trip: journey.place.trips(),
-                    after: holds.into(),
-                },
-            )
+        let trip = journey.place.trips();
+        let packed: shapes::ChatCopiesPackResult = call(
+            far,
+            "chatCopies.pack",
+            shapes::ChatCopiesPackParams {
+                request_id: request(),
+                session_id: chat.clone(),
+                trip: trip.into(),
+            },
+        )
+        .await?;
+        let name = Handed::name(&chat, trip);
+        let folder = self.handed.folder(&name);
+        self.handed.clear(&chat, Some(&name));
+        std::fs::create_dir_all(&folder).map_err(|error| AwayError::Record(error.to_string()))?;
+        let from = far.folder(&Handed::there(&name)).await?;
+        let files = &self.aways.files;
+        let key = Handed::key(&name);
+        let carried = files.carry_home(&key, &key, from.as_ref(), &folder);
+        carried.await.map_err(not_carried)?;
+        self.histories.unpack(&chat, &folder).await?;
+        self.here
+            .settle(&chat, &packed.card.into(), None, &journey.who)
             .await?;
-            let piece: HistoryPiece = read.piece.try_into()?;
-            let now = self.histories.add(&chat, &piece).await?;
-            if piece.last {
-                self.here
-                    .settle(&chat, &read.card.into(), None, &journey.who)
-                    .await?;
-                break;
-            }
-            if now == holds {
-                return Err(AwayError::History("the history here doesn't grow".into()));
-            }
-            holds = now;
-        }
         if !self.aways.files_home(&chat).await? {
             let told = self.aways.take_notices(&chat)?.join("\n");
             journey.record.told = Some(format!(

@@ -3,18 +3,14 @@ use super::{
     saved_files::{record, SavedFiles},
 };
 use crate::{
-    application::{ChatRecords, Histories},
-    domain::{AwayError, ChatRecord, ChatRuns, HistoryMark, HistoryPiece},
+    application::ChatRecords,
+    domain::{AwayError, ChatRecord, ChatRuns},
 };
-use async_trait::async_trait;
-use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_ports::agent_execution::sessions::SessionStorage;
 use nessa_away_core::{ChatCopy, ChatPlace, CopyStands};
 use nessa_conversation::application::{ConversationPlaces, EnvironmentFuture, PlacementError};
 use nessa_conversation_core::ConversationId;
-use nessa_session_store::{HistoryCopyError, HistoryReader, HistoryWriter};
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, sync::Arc};
+use std::path::PathBuf;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -172,53 +168,5 @@ impl ConversationPlaces for FileChatRecords {
             self.remove(&conversation.to_string())
                 .map_err(|_| PlacementError::Unavailable)
         })
-    }
-}
-
-pub struct StoredHistories {
-    storage: Arc<dyn SessionStorage>,
-}
-
-impl StoredHistories {
-    pub fn new(storage: Arc<dyn SessionStorage>) -> Self {
-        Self { storage }
-    }
-}
-
-fn session(chat: &str) -> Result<SessionId, AwayError> {
-    SessionId::new(chat).map_err(|error| AwayError::History(format!("{error:?}")))
-}
-
-fn history(error: HistoryCopyError) -> AwayError {
-    AwayError::History(error.to_string())
-}
-
-#[async_trait]
-impl Histories for StoredHistories {
-    async fn mark(&self, chat: &str) -> Result<HistoryMark, AwayError> {
-        let mut reader = HistoryReader::open(self.storage.as_ref(), session(chat)?)
-            .await
-            .map_err(history)?;
-        reader.end().await.map_err(history)
-    }
-
-    async fn read(
-        &self,
-        chat: &str,
-        after: HistoryMark,
-        max_bytes: usize,
-    ) -> Result<HistoryPiece, AwayError> {
-        let mut reader = HistoryReader::open(self.storage.as_ref(), session(chat)?)
-            .await
-            .map_err(history)?;
-        reader.skip_to(after).await.map_err(history)?;
-        reader.next_piece(max_bytes).await.map_err(history)
-    }
-
-    async fn add(&self, chat: &str, piece: &HistoryPiece) -> Result<HistoryMark, AwayError> {
-        let mut writer = HistoryWriter::open(self.storage.as_ref(), session(chat)?)
-            .await
-            .map_err(history)?;
-        writer.add(piece).await.map_err(history)
     }
 }

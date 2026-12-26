@@ -2,6 +2,7 @@ mod audit;
 mod carrier;
 mod chat_records;
 mod environment;
+mod histories;
 mod leftovers;
 mod provider;
 mod records;
@@ -11,8 +12,9 @@ mod worktrees;
 
 pub use audit::FileAwayAudit;
 pub use carrier::Carrier;
-pub use chat_records::{FileChatRecords, StoredHistories};
+pub use chat_records::FileChatRecords;
 pub use environment::AwayThreads;
+pub use histories::StoredHistories;
 pub use provider::AwayProvider;
 pub use records::FileAwayRecords;
 pub use serve_folder::serve_folder;
