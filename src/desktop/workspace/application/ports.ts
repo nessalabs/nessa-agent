@@ -1,3 +1,4 @@
+import type { CloudKind } from "../model/cloud-box"
 import type { ChatFate } from "../model/session-lifecycle"
 import type { LibraryAsk, LibraryPage } from "../model/artifact-library"
 import type { AgentRuntimeStatus } from "@nessa/client/internal"
@@ -592,18 +593,13 @@ export interface FolderPiece extends FolderPack {
   readonly data: Uint8Array
 }
 
-/**
- * What switching a project to the cloud needs besides its channels
- * (project-place.md): Boat's sign-in on the Mac's gateway, the person's box
- * and its gateway, and the Mac gateway's own identity for a twin's root.
- */
 export interface CloudPlaces {
-  /** Whether Boat is signed in on the Mac's gateway. */
-  boat(): Promise<"connected" | "signed-out" | "locked">
-  /** Opens Boat's sign-in in the browser and waits for how it ended. */
-  signIn(): Promise<"connected" | "failed" | "locked">
-  /** The person's Boat box, enrolled: never enrolled again while it works. */
-  box(): Promise<{ readonly gatewayId: string; readonly boxId: string }>
+  chosen(): Promise<CloudKind>
+  connect(
+    cloud: CloudKind,
+    wanted: () => boolean,
+  ): Promise<"connected" | "failed" | "locked" | "not-connected">
+  box(cloud: CloudKind): Promise<{ readonly gatewayId: string; readonly boxId: string }>
   /** Resolves once the box's gateway answers, waking it when it sleeps. */
   reach(gatewayId: string): Promise<void>
   /** The Mac gateway's own identity. */

@@ -22,8 +22,12 @@ afterEach(async () => {
 })
 const choice = () => host.querySelector<HTMLElement>("[data-cloud-choice]")
 
-function gateways(boat: BoatStatus["state"], agent37: Agent37Status["state"]) {
-  let cloud: Cloud = "boat"
+function gateways(
+  boat: BoatStatus["state"],
+  agent37: Agent37Status["state"],
+  chosen: Cloud,
+) {
+  let cloud = chosen
   const boatGateway = { read: async () => ({ state: boat }) } as unknown as BoatGateway
   const agent37Gateway: Agent37Gateway = {
     read: async () => ({ state: agent37 }),
@@ -38,8 +42,12 @@ function gateways(boat: BoatStatus["state"], agent37: Agent37Status["state"]) {
   return { boatGateway, agent37Gateway }
 }
 
-async function render(boat: BoatStatus["state"], agent37: Agent37Status["state"]) {
-  const { boatGateway, agent37Gateway } = gateways(boat, agent37)
+async function render(
+  boat: BoatStatus["state"],
+  agent37: Agent37Status["state"],
+  chosen: Cloud = "boat",
+) {
+  const { boatGateway, agent37Gateway } = gateways(boat, agent37, chosen)
   await act(async () =>
     root.render(
       <BoatProvider gateway={boatGateway}>
@@ -53,10 +61,27 @@ async function render(boat: BoatStatus["state"], agent37: Agent37Status["state"]
 }
 
 it("is not offered while only one cloud is connected", async () => {
-  await render("disconnected", "connected")
+  await render("disconnected", "connected", "agent37")
   expect(choice()).toBeNull()
   await render("connected", "disconnected")
   expect(choice()).toBeNull()
+})
+
+it("[PROJPLACE-003|test|a-lost-default-can-be-changed] offers another cloud when the chosen one lost its connection", async () => {
+  await render("disconnected", "connected")
+  expect(choice()?.dataset.cloudChoice).toBe("boat")
+  const trigger = host.querySelector<HTMLElement>("[data-cloud-choice] button")
+  await act(async () => {
+    trigger?.focus()
+    trigger?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  const option = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+  ].find((each) => each.textContent?.includes("Agent37"))
+  await act(async () => option?.click())
+  expect(choice()?.dataset.cloudChoice).toBe("agent37")
 })
 
 it("offers the default cloud once two are connected", async () => {

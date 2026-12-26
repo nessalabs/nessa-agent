@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
+import type { CloudKind } from "./cloud-box"
 import {
+  placeFailureWords,
   placeTransition,
   settledPlace,
   shownPlace,
@@ -24,6 +26,14 @@ function run(events: readonly PlaceEvent[], from: PlaceSwitch = settledPlace) {
 }
 
 describe("project place", () => {
+  it("[PROJPLACE-002|test|a-failure-names-its-cloud] names the cloud a switch stopped on", () => {
+    for (const cause of ["signIn", "notConnected", "cloud", "box"] as const) {
+      expect(placeFailureWords(cause, "Agent37")).toContain("Agent37")
+      expect(placeFailureWords(cause, "Agent37")).not.toContain("Boat")
+    }
+    expect(placeFailureWords("cloud")).toBe("Nessa couldn’t connect to your cloud.")
+  })
+
   it("goes to the cloud step by step when nothing works elsewhere", () => {
     const { state, effects } = run([
       { kind: "pick", target: "cloud", home: "here", working: none },
@@ -154,13 +164,7 @@ describe("project place", () => {
   })
 })
 
-/**
- * The model's rules replayed against the reducer in random orders: answers
- * come late, out of order or never, and a pick can come at any time. The
- * checks are the model's OneCommit and LastPickWins, and that an answer from
- * an older pick never moves the switch.
- */
-describe("project place, in random orders", () => {
+describe("[PROJPLACE-002|test|one-cloud-per-switch-in-any-order] project place, in random orders", () => {
   /** mulberry32: a small seeded generator whose low bits are usable. */
   function random(seed: number) {
     let value = seed >>> 0
@@ -176,10 +180,16 @@ describe("project place, in random orders", () => {
   for (let seed = 1; seed <= 300; seed++) {
     it(`seed ${seed}`, () => {
       const pickAt = random(seed)
+      const cloudNow = (): CloudKind => (pickAt(2) === 0 ? "boat" : "agent37")
       let state: PlaceSwitch = settledPlace
       let home: Place = "here"
       let lastCommitted: Place | undefined
       const out: PlaceEffect[] = []
+      const pinned = new Map<number, CloudKind>()
+      const keepsItsCloud = (effect: PlaceEffect) => {
+        const cloud = effect.step === "signIn" ? undefined : pinned.get(effect.v)
+        expect(effect.cloud).toBe(cloud)
+      }
       for (let turn = 0; turn < 40; turn++) {
         const choice = pickAt(7)
         let event: PlaceEvent
@@ -207,12 +217,23 @@ describe("project place, in random orders", () => {
             event =
               pickAt(4) === 0
                 ? { kind: "failed", v: job.v, step: job.step, cause: "box" }
-                : { kind: "done", v: job.v, step: job.step }
+                : { kind: "done", v: job.v, step: job.step, cloud: cloudNow() }
         }
+        if (
+          event.kind === "done" &&
+          event.step === "signIn" &&
+          event.cloud &&
+          state.phase === "moving" &&
+          state.v === event.v
+        )
+          pinned.set(event.v, event.cloud)
         const before = state
         const next = placeTransition(state, event)
         state = next.state
-        if (next.effect) out.push(next.effect)
+        if (next.effect) {
+          keepsItsCloud(next.effect)
+          out.push(next.effect)
+        }
 
         if (
           (event.kind === "done" || event.kind === "failed") &&
