@@ -1,0 +1,21 @@
+[package]
+name = "nessa-chat-ports"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Contracts between conversation orchestration and extracted chat parts: ChatFacts and ChatParts"
+
+[dependencies]
+async-trait = "0.1"
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-auth-core = { path = "../nessa-auth-core" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-types = { path = "../nessa-types" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+
+[lints]
+workspace = true

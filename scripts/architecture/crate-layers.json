@@ -170,6 +170,16 @@
       "layer": "ports",
       "only": ["nessa-agent-core", "nessa-agent-domain", "nessa-timer", "nessa-types"]
     },
+    "nessa-chat-ports": {
+      "layer": "ports",
+      "only": [
+        "nessa-agent-ports",
+        "nessa-auth-core",
+        "nessa-conversation-core",
+        "nessa-session-view",
+        "nessa-types"
+      ]
+    },
     "nessa-deployment": {
       "layer": "ports",
       "beside": ["nessa-timer"]
