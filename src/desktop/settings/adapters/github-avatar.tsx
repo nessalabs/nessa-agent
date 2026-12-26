@@ -1,12 +1,8 @@
 import { ContactAvatar } from "@nessa-ui/react/message-actions/contact-avatar"
 import type { GithubAvatar } from "../ui/settings-wiring"
 
-/**
- * Where GitHub serves an account's picture, by its numeric id, which never
- * changes (a login can): at twice the row's 28px, for a sharp edge.
- */
 export function githubAvatarUrl(id: number): string {
-  return `https://avatars.githubusercontent.com/u/${id}?s=56&v=4`
+  return `https://avatars.githubusercontent.com/u/${id}?s=64&v=4`
 }
 
 /**

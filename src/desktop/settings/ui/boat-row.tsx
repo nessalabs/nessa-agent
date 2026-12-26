@@ -5,6 +5,7 @@ import { useVisibilityPoll } from "../../../clock"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
+import { ServiceMark } from "./service-mark"
 import { useBoatGateway } from "./settings-wiring"
 /** What the Boat connection reads and does: its status, signing in, and disconnecting. */
 export interface BoatConnection {
@@ -254,6 +255,7 @@ export function BoatRow({
       unavailable={!connection.gateway}
       setting="boat"
       found={found}
+      leading={<ServiceMark service="boat" />}
       label={entry.label}
       data-boat-state={state ?? (connection.unread ? "unread" : "reading")}
       data-boat-sign-in={waiting ? "waiting" : undefined}
@@ -272,7 +274,7 @@ export function BoatRow({
                   : "Loading…"
                 : waiting
                   ? "Finish in your browser"
-                  : "Not connected"
+                  : entry.detail
       }
       control={
         state === "connected" ? (

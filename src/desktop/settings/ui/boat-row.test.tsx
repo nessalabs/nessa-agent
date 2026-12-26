@@ -84,7 +84,7 @@ it("signs in with one click, opens Boat, follows the browser, then disconnects",
   )
   // No token field anywhere: Sign in with Boat is the one way in.
   expect(host.querySelector("input")).toBeNull()
-  expect(row()).toContain("Not connected")
+  expect(row()).toContain("Cloud workspaces using your connected agent subscriptions.")
   await act(async () => button("Sign in with Boat")?.click())
   expect(calls).toEqual(["read", "signIn", `open ${URL_}`])
   expect(row()).toContain("Finish in your browser")
@@ -104,7 +104,7 @@ it("signs in with one click, opens Boat, follows the browser, then disconnects",
   gateway.read = read
   await act(async () => button("Disconnect")?.click())
   expect(calls).toContain("disconnect")
-  expect(row()).toContain("Not connected")
+  expect(row()).toContain("Cloud workspaces using your connected agent subscriptions.")
 })
 
 it("cancels a sign-in still waiting for the browser", async () => {

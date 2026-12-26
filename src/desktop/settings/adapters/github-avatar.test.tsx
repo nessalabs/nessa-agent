@@ -28,7 +28,7 @@ const Avatar = githubAvatar
 
 it("asks GitHub for the account's picture by its id", async () => {
   expect(githubAvatarUrl(27861809)).toBe(
-    "https://avatars.githubusercontent.com/u/27861809?s=56&v=4",
+    "https://avatars.githubusercontent.com/u/27861809?s=64&v=4",
   )
   await act(async () => root.render(<Avatar id={7} login="octo" />))
   expect(host.querySelector("img")?.getAttribute("src")).toBe(githubAvatarUrl(7))

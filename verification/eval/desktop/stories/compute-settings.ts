@@ -40,7 +40,7 @@ export default story(
       await row.getByRole("button", { name: "Connect…", exact: true }).click()
       const dialog = page.locator('[data-compute-dialog="lambda"]')
       const warning = await dialog.locator("[data-compute-warning]").textContent()
-      assert.match(warning ?? "", /asleep or locked.*costs money/)
+      assert.match(warning ?? "", /asleep or locked.*cost money/)
       const key = dialog.getByLabel("API key")
       const connect = dialog.getByRole("button", { name: "Connect Lambda", exact: true })
       assert.equal(await connect.isDisabled(), true)

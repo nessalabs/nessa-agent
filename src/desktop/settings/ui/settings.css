@@ -1542,9 +1542,7 @@ html
 :root[data-motion="reduced"] .settings-tabs[data-placed]::before,
 :root[data-motion="reduced"] .settings-bar::after,
 :root[data-motion="reduced"] .settings-bar-title,
-:root[data-motion="reduced"] .settings-switch [data-slot="switch-thumb"],
-:root[data-motion="reduced"] .settings-github-status,
-:root[data-motion="reduced"] .settings-github-actions {
+:root[data-motion="reduced"] .settings-switch [data-slot="switch-thumb"] {
   transition: none;
 }
 
@@ -1604,67 +1602,24 @@ html
   justify-content: flex-end;
 }
 
-/*
- * Accounts › GitHub, signed in: the account's picture, round where an agent's
- * mark is a tile, at the tile's size. "Connected" and the actions share one
- * cell, so the room is the wider of the two and the swap moves nothing; the
- * actions take its place under the pointer or keyboard focus, and stay out
- * while an action is in flight or after one failed, and wherever a finger
- * can reach them.
- */
 .settings-github-avatar {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
 }
 
-.settings-github-control {
-  display: grid;
-  justify-items: end;
-  align-items: center;
+.settings-group-even
+  [data-slot="settings-row-control"]
+  :is(.settings-button, .choice-menu):not(.github-live-help-panel *) {
+  width: 136px;
+  height: 32px;
+  box-sizing: border-box;
 }
 
-.settings-github-status,
-.settings-github-actions {
-  grid-area: 1 / 1;
-  transition: opacity var(--desktop-fast) ease;
-}
-
-.settings-github-actions {
-  display: flex;
-  gap: 2px;
-}
-
-.settings-github-status {
-  pointer-events: none;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
-}
-
-/* Out of sight is out of reach of the pointer too: a tap on "Connected" is not a Disconnect. */
-.settings-row[data-github-settled] .settings-github-actions {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.settings-row[data-github-settled]:is(:hover, :focus-within) .settings-github-actions,
-.settings-row:not([data-github-settled]) .settings-github-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.settings-row[data-github-settled]:is(:hover, :focus-within) .settings-github-status,
-.settings-row:not([data-github-settled]) .settings-github-status {
-  opacity: 0;
-}
-
-@media (hover: none), (any-pointer: coarse) {
-  .settings-row[data-github-settled] .settings-github-actions {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .settings-row[data-github-settled] .settings-github-status {
-    opacity: 0;
-  }
+.settings-group-even
+  [data-slot="settings-row-control"]
+  .settings-boat-status
+  .settings-button {
+  width: auto;
 }
 
 /* Boat connection setup uses the same field and action controls as other accounts. */
@@ -1760,10 +1715,6 @@ html
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-[data-compute-dialog] .settings-boat-fields .settings-input,
-[data-away-key-dialog] .settings-boat-fields .settings-input {
-  flex: 1 1 0;
-}
 .settings-boat-note.settings-decisions-problem {
   color: var(--destructive);
 }
@@ -1772,9 +1723,7 @@ html
     align-items: stretch;
     flex-direction: column;
   }
-  .settings-boat-fields .settings-input,
-  [data-compute-dialog] .settings-boat-fields .settings-input,
-  [data-away-key-dialog] .settings-boat-fields .settings-input {
+  .settings-boat-fields .settings-input {
     flex: none;
   }
 }

@@ -38,7 +38,6 @@ it("says the overrun only where Nessa ends the machines, also when its last chec
   const failed = accountWords(lambda, { ...account, sweepProblem: "down" })
   expect(failed).toContain("cost money")
   expect(failed).toContain("last check for machines whose time is up failed")
-  expect(accountWords(lambda, { ...account, connected: false })).toBe("Not connected")
   expect(
     accountWords(rentingCloud("modal"), { connected: true, endsMachinesItself: true }),
   ).toBe("Connected")

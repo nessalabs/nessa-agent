@@ -1,5 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState } from "react"
-import { Dialog } from "@nessa-ui/react/dialog"
+import { useContext, useEffect, useRef, useState } from "react"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { agentName } from "../../workspace/model/workspace-index"
 import type { AwayKeysGateway } from "../adapters/away-keys-gateway"
@@ -11,6 +10,8 @@ import {
 } from "../model/away-keys"
 import { keyPage } from "../../../agents/vendors/key-pages"
 import { setting } from "../model/settings-catalogue"
+import { ConnectDialog } from "./connect-dialog"
+import { GlyphMark, ServiceMark } from "./service-mark"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
 import { AwayKeysContext } from "./settings-wiring"
 
@@ -105,6 +106,7 @@ export function AwayKeyRows() {
       unavailable={!gateway}
       setting={SETTING}
       found={found}
+      leading={<GlyphMark icon="server" />}
       label={setting(SETTING).label}
       data-away-key={locked ? "locked" : keys.refusal ? "unread" : "reading"}
       detail={
@@ -147,6 +149,7 @@ function AwayKeyRow({
     <ItemRow
       setting={SETTING}
       found={found}
+      leading={<ServiceMark service={{ agent }} />}
       label={label}
       data-away-key={saved ? "saved" : "missing"}
       detail={
@@ -154,7 +157,7 @@ function AwayKeyRow({
           ? awayKeyWords(keys.refusal)
           : saved
             ? "Connected"
-            : "Not connected"
+            : setting(SETTING).detail
       }
       control={
         saved ? (
@@ -194,73 +197,34 @@ function AwayKeyDialog({
   onClose: () => void
 }) {
   const [key, setKey] = useState("")
-  const id = useId()
   const page = keyPage(agent)
   return (
-    <Dialog
-      open
-      size="sm"
-      title={`Connect ${agentName(agent)} on new machines`}
+    <ConnectDialog
+      service={{ agent }}
+      title={`Connect ${agentName(agent)}`}
+      description="Used only on machines Nessa makes for your threads."
+      facts={[
+        { icon: "privacy", says: "Your key is kept in your vault." },
+        { icon: "tag", says: "That work is billed to this key." },
+      ]}
       data-away-key-dialog=""
-      onOpenChange={(open) => {
-        if (open) return
+      keysPage={page?.at}
+      keysFrom={page?.name}
+      fields={[{ label: "API key", hint: page?.hint, value: key, onChange: setKey }]}
+      confirm={`Connect ${agentName(agent)}`}
+      busy={keys.busy}
+      problem={keys.refusal && awayKeyWords(keys.refusal)}
+      onConnect={() =>
+        void keys
+          .act((gateway) => gateway.save(agent, key.trim()))
+          .then((saved) => {
+            if (saved) onClose()
+          })
+      }
+      onClose={() => {
         keys.clear()
         onClose()
       }}
-    >
-      <form
-        className="settings-surface settings-boat"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const typed = key.trim()
-          if (!typed) return
-          void keys
-            .act((gateway) => gateway.save(agent, typed))
-            .then((saved) => {
-              if (saved) onClose()
-            })
-        }}
-      >
-        <label htmlFor={id}>API key</label>
-        <div className="settings-boat-fields">
-          <input
-            id={id}
-            className="settings-input"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={page?.hint}
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-            disabled={keys.busy}
-          />
-          <button
-            className="settings-button"
-            type="submit"
-            disabled={!key.trim() || keys.busy}
-          >
-            {keys.busy ? "Connecting…" : "Connect"}
-          </button>
-        </div>
-        <p className="settings-boat-note">
-          {page ? (
-            <>
-              Make one in{" "}
-              <a href={page.at} target="_blank" rel="noreferrer">
-                {page.name}
-              </a>
-              .{" "}
-            </>
-          ) : null}
-          Nessa keeps it in your vault and uses it only on machines it makes for your
-          threads. That work is billed to this key.
-        </p>
-        {keys.refusal ? (
-          <p role="alert" className="settings-boat-note settings-decisions-problem">
-            {awayKeyWords(keys.refusal)}
-          </p>
-        ) : null}
-      </form>
-    </Dialog>
+    />
   )
 }

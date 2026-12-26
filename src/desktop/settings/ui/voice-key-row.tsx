@@ -9,6 +9,7 @@ import type { VoiceKeyOutcome } from "../../voice/adapters/voice-gateway"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
+import { ServiceMark } from "./service-mark"
 import { VoiceKeyContext } from "./settings-wiring"
 import { VoiceKeyDialog } from "./voice-key-button"
 
@@ -69,12 +70,13 @@ export function VoiceKeyRow() {
         unavailable={!gateway}
         setting="voice"
         found={found}
+        leading={<ServiceMark service="openai" />}
         label={entry.label}
         detail={
           locked
             ? "Locked"
             : (error ??
-              (saved === undefined ? undefined : saved ? "Connected" : "Not connected"))
+              (saved === undefined ? undefined : saved ? "Connected" : entry.detail))
         }
         data-voice-key={saved ? "saved" : undefined}
         control={

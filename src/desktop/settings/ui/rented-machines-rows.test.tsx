@@ -121,7 +121,7 @@ it("[COMPUTE-021|test|each-state-has-its-words-and-one-button] never offers to c
       "retry",
       "Only someone who manages",
     ],
-    [fake(), "disconnected", "connect", "Not connected"],
+    [fake(), "disconnected", "connect", "GPU machines on your own"],
     [
       fake({ accounts: async () => ok(accounts(true, true)) }),
       "connected",
@@ -246,7 +246,7 @@ it("[COMPUTE-022|test|the-overrun-is-said-before-and-after-connecting] warns whe
   await escape()
   await press(row("lambda"), "connect")
   expect(document.querySelector("[data-compute-warning]")?.textContent).toContain(
-    "costs money",
+    "cost money",
   )
   await render(fake({ accounts: async () => ok(accounts(true, true)) }))
   expect(row("lambda").textContent).toContain("cost money")
@@ -323,7 +323,9 @@ it("[COMPUTE-023|test|a-refused-key-is-given-up-only-when-told] says machines ma
     cloud: "lambda",
     leaveMachines: true,
   })
-  expect(row("lambda").textContent).toBe("LambdaNot connectedConnect…")
+  expect(row("lambda").textContent).toBe(
+    "LambdaGPU machines on your own Lambda account.Connect…",
+  )
 })
 
 it("[COMPUTE-022|test|closing-the-dialog-does-not-hide-the-outcome] says on the row how a connect ended", async () => {

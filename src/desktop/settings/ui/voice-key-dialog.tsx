@@ -1,6 +1,7 @@
-import { useContext, useId, useState } from "react"
-import { Dialog } from "@nessa-ui/react/dialog"
+import { useContext, useState } from "react"
 import { useVaultUnlock } from "../../../vault"
+import { setting } from "../model/settings-catalogue"
+import { ConnectDialog } from "./connect-dialog"
 import { VoiceKeyContext } from "./settings-wiring"
 
 export default function VoiceKeyDialog({
@@ -12,7 +13,6 @@ export default function VoiceKeyDialog({
 }) {
   const gateway = useContext(VoiceKeyContext)
   const ensure = useVaultUnlock()
-  const keyId = useId()
   const [key, setKey] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -32,57 +32,35 @@ export default function VoiceKeyDialog({
     }
   }
   return (
-    <Dialog
-      open
-      size="sm"
+    <ConnectDialog
+      service="openai"
+      title={forCall ? "Add your OpenAI key" : "Connect OpenAI"}
+      description={setting("voice").detail}
+      facts={[
+        { icon: "privacy", says: "Your key is kept in your vault." },
+        { icon: "voice", says: "Your voice goes to OpenAI, whichever agent you use." },
+        { icon: "tag", says: "OpenAI bills you for the calls." },
+      ]}
       data-voice-key="dialog"
-      onOpenChange={(open) => {
-        if (!open) onClose(false)
-      }}
-      title={forCall ? "Add your OpenAI key" : "OpenAI API key"}
-      description={
-        forCall
-          ? "Voice talks through OpenAI, whichever agent runs this chat. The key stays in your vault."
-          : undefined
-      }
-    >
-      <form
-        className="settings-surface settings-key-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const typed = key.trim()
-          if (typed) void save(typed)
-        }}
-      >
-        <div className="settings-boat-fields">
-          <input
-            id={keyId}
-            aria-label="OpenAI API key"
-            className="settings-input"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="sk-…"
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-            disabled={busy || !gateway}
-            data-voice-key="input"
-          />
-          <button
-            className="settings-button"
-            type="submit"
-            disabled={!key.trim() || busy || !gateway}
-            data-voice-key="save"
-          >
-            {busy ? "Saving…" : forCall ? "Save and talk" : "Save"}
-          </button>
-        </div>
-        {error && (
-          <p role="alert" className="settings-boat-note">
-            {error}
-          </p>
-        )}
-      </form>
-    </Dialog>
+      keysPage="https://platform.openai.com/api-keys"
+      keysFrom="OpenAI"
+      fields={[
+        {
+          label: "API key",
+          hint: "sk-…",
+          value: key,
+          onChange: setKey,
+          data: { "data-voice-key": "input" },
+        },
+      ]}
+      confirm={forCall ? "Save and talk" : "Connect OpenAI"}
+      confirming={forCall ? "Saving…" : "Connecting…"}
+      confirmData={{ "data-voice-key": "save" }}
+      busy={busy}
+      resting={!gateway}
+      problem={error ?? undefined}
+      onConnect={() => void save(key.trim())}
+      onClose={() => onClose(false)}
+    />
   )
 }

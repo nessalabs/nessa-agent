@@ -24,6 +24,7 @@ import {
 } from "./cloud-usage"
 import { NessaCloudSignInDialog } from "./nessa-cloud-sign-in-dialog"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
+import { ServiceMark } from "./service-mark"
 import { NessaCloudContext } from "./settings-wiring"
 
 export interface NessaCloudConnection {
@@ -325,6 +326,7 @@ export function NessaCloudRow({
       <ItemRow
         unavailable={!gateway}
         setting="nessa-cloud"
+        leading={<ServiceMark service="nessa-cloud" />}
         label={entry.label}
         detail={detail}
         found={found}

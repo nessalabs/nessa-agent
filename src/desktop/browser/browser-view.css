@@ -11,6 +11,12 @@
   color: var(--foreground);
   --browser-app-ink: var(--foreground);
   --browser-app-muted: var(--desktop-muted);
+  --browser-app-faint: var(--desktop-faint);
+  --browser-app-hover-strong: var(--desktop-hover-strong);
+  --browser-app-press: var(--desktop-press);
+  --browser-app-focus-ring: var(--desktop-focus-ring);
+  --browser-app-focus-outline: var(--desktop-focus-outline);
+  --browser-app-private-ink: var(--desktop-private-ink);
 }
 .workspace-browser-toolbar {
   display: flex;

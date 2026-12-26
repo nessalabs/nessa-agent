@@ -1,5 +1,4 @@
 import { Button } from "@nessa-ui/react/button"
-import { Dialog } from "@nessa-ui/react/dialog"
 import type { NessaCloudStatus } from "@nessa/client/internal"
 import {
   nessaCloudSignInElsewhere,
@@ -7,6 +6,8 @@ import {
 } from "../adapters/nessa-cloud-gateway"
 import { ErrorCode } from "../../cloud"
 import "./nessa-cloud-row.css"
+import { setting } from "../model/settings-catalogue"
+import { ServiceDialog } from "./connect-dialog"
 import { DialogAlert } from "../../ui/dialog-alert"
 
 export function NessaCloudSignInDialog({
@@ -33,63 +34,61 @@ export function NessaCloudSignInDialog({
   const waiting = status?.signIn?.state === "waiting" ? status.signIn : undefined
 
   return (
-    <Dialog
-      open
-      size="sm"
+    <ServiceDialog
+      service="nessa-cloud"
       data-nessa-cloud="dialog"
-      onOpenChange={onOpenChange}
-      title="Sign in to Nessa Cloud"
-      description="Opens in your browser so passkeys and saved accounts work."
+      onClose={() => onOpenChange(false)}
+      title={
+        !waiting
+          ? "Sign in to Nessa Cloud"
+          : waiting.url === undefined
+            ? nessaCloudSignInElsewhere
+            : "Finish in your browser"
+      }
+      description={
+        !waiting
+          ? setting("nessa-cloud").detail
+          : waiting.url === undefined
+            ? "It ends in the browser where it began. Cancel it to sign in here."
+            : "Nessa connects when you’re done."
+      }
     >
-      <div className="nessa-cloud-dialog">
-        {error.text ? (
-          <DialogAlert data-nessa-cloud="dialog-error">{error.text}</DialogAlert>
-        ) : null}
-        <ErrorCode runId={error.runId} />
-
-        {waiting ? (
-          <div className="nessa-cloud-waiting" data-nessa-cloud="waiting">
-            <p className="nessa-cloud-waiting-title">
-              {waiting.url === undefined
-                ? nessaCloudSignInElsewhere
-                : "Finish in your browser"}
-            </p>
-            <p className="nessa-cloud-waiting-copy">
-              {waiting.url === undefined
-                ? "It ends in the browser where it began. Cancel it to sign in here."
-                : "Nessa connects when you’re done."}
-            </p>
-            <div className="nessa-cloud-waiting-actions">
-              {waiting.url ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="28"
-                  disabled={busy}
-                  data-nessa-cloud="reopen"
-                  onClick={onReopenBrowser}
-                >
-                  Open browser again
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant={waiting.url ? "ghost" : "secondary"}
-                size="28"
-                disabled={busy}
-                data-nessa-cloud="cancel-sign-in"
-                onClick={() => {
-                  void onCancelSignIn()
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        ) : (
+      {error.text ? (
+        <DialogAlert data-nessa-cloud="dialog-error">{error.text}</DialogAlert>
+      ) : null}
+      <ErrorCode runId={error.runId} />
+      {waiting ? (
+        <div className="service-dialog-actions" data-nessa-cloud="waiting">
+          {waiting.url ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              disabled={busy}
+              data-nessa-cloud="reopen"
+              onClick={onReopenBrowser}
+            >
+              Open browser again
+            </Button>
+          ) : null}
           <Button
             type="button"
-            size="30"
+            variant={waiting.url ? "ghost" : "secondary"}
+            size="lg"
+            disabled={busy}
+            data-nessa-cloud="cancel-sign-in"
+            onClick={() => {
+              void onCancelSignIn()
+            }}
+          >
+            Cancel sign-in
+          </Button>
+        </div>
+      ) : (
+        <div className="service-dialog-actions">
+          <Button
+            type="button"
+            size="lg"
             disabled={busy}
             data-nessa-cloud="continue"
             onClick={() => {
@@ -98,12 +97,8 @@ export function NessaCloudSignInDialog({
           >
             Continue in browser
           </Button>
-        )}
-
-        <p className="nessa-cloud-note">
-          Webhooks and relay stay sealed to this Mac&apos;s keys.
-        </p>
-      </div>
-    </Dialog>
+        </div>
+      )}
+    </ServiceDialog>
   )
 }

@@ -7,6 +7,7 @@ import type { GithubOutcome, GithubView } from "../model/github"
 import { setting } from "../model/settings-catalogue"
 import { GithubLiveHelp } from "./github-live-help"
 import { FoundSetting, ItemRow, RowAction, RowLink, Toggle } from "./settings-controls"
+import { GlyphMark, ServiceMark } from "./service-mark"
 import { GithubContext } from "./settings-wiring"
 
 /**
@@ -16,12 +17,6 @@ import { GithubContext } from "./settings-wiring"
  * every `pollMs` while a code is shown, and when the window regains focus or
  * becomes visible. Signed in, the row names the account and links to
  * choosing which repositories the app may reach. With no gateway it rests.
- *
- * Signed in, the row is the account's picture, its login and "Connected";
- * its actions, as icon buttons, take that word's place while the pointer is over the row or
- * focus is in it, so they are always one Tab away. The picture is GitHub's,
- * fetched outside the process, so it comes through the composed
- * `GithubAvatar`; without one the account's initial stands in.
  *
  * ```text
  *   signed out ──Connect──▶ connecting ──entered on GitHub──▶ connected
@@ -155,6 +150,7 @@ export function GithubRow() {
       <ItemRow
         setting="github"
         found={found}
+        leading={<ServiceMark service="github" />}
         label={entry.label}
         detail={gateway ? "Loading…" : entry.detail}
         unavailable
@@ -166,6 +162,7 @@ export function GithubRow() {
       <ItemRow
         setting="github"
         found={found}
+        leading={<ServiceMark service="github" />}
         label={entry.label}
         detail={phase.sentence}
         data-github-state="unread"
@@ -180,6 +177,7 @@ export function GithubRow() {
         <ItemRow
           setting="github"
           found={found}
+          leading={<ServiceMark service="github" />}
           label={entry.label}
           detail={failed ?? view.ended ?? entry.detail}
           data-github-state="signed-out"
@@ -195,6 +193,7 @@ export function GithubRow() {
         <ItemRow
           setting="github"
           found={found}
+          leading={<ServiceMark service="github" />}
           label={entry.label}
           detail={failed ?? "Enter this code on GitHub."}
           data-github-state="connecting"
@@ -232,35 +231,25 @@ export function GithubRow() {
               </>
             }
             data-github-state="connected"
-            // An action that failed keeps its buttons out, so trying again is where it was.
-            data-github-settled={failed === undefined && !busy ? "" : undefined}
             control={
-              // Keyed: the kit's row copies these to name its controls by the row.
-              <span className="settings-github-control">
-                <span key="status" className="settings-github-status">
-                  Connected
-                </span>
-                <span key="actions" className="settings-github-actions">
-                  <RowLink
-                    href={view.installUrl}
-                    icon="repositories"
-                    data-github-repositories
-                  >
-                    Choose repositories
-                  </RowLink>
-                  <RowAction
-                    disabled={busy}
-                    icon="disconnect"
-                    onClick={() => act((each) => each.disconnect())}
-                  >
-                    Disconnect
-                  </RowAction>
-                </span>
-              </span>
+              <RowAction disabled={busy} onClick={() => act((each) => each.disconnect())}>
+                Disconnect
+              </RowAction>
+            }
+          />
+          <ItemRow
+            leading={<GlyphMark icon="repositories" />}
+            label="Repositories"
+            detail="The ones Nessa can open on GitHub."
+            control={
+              <RowLink href={view.installUrl} data-github-repositories>
+                Choose<span className="sr-only"> repositories</span>…
+              </RowLink>
             }
           />
           <ItemRow
             data-github-live
+            leading={<GlyphMark icon="refresh" />}
             label="Live GitHub events"
             detail={
               view.liveEvents
