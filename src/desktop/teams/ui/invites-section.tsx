@@ -21,7 +21,6 @@ import {
   type InviteDraft,
   type InviteFault,
   type InviteFits,
-  type InviteKeeper,
   type InviteRole,
   type InviteToSend,
   type Invited,
@@ -68,7 +67,6 @@ export interface InvitesController {
   readonly inviteActionRef: RefObject<HTMLButtonElement | null>
   readonly status: "reading" | "failed" | "unmanaged" | "managed"
   readonly reason?: UnmanagedReason
-  readonly keeper?: InviteKeeper
   readonly invites: readonly WaitingInvite[]
   readonly whole: boolean
   readonly hasMore: boolean
@@ -355,7 +353,6 @@ export function useInvites({
     dialog,
     inviteActionRef: add,
     status: "managed",
-    keeper: listed.keeper,
     invites: waiting,
     whole,
     hasMore,

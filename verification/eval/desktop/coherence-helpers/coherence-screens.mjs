@@ -2815,8 +2815,22 @@ export const screens = [
     sources: [
       "src/desktop/settings/ui/people-tab.tsx",
       "src/desktop/settings/model/belonging.ts",
-      "src/desktop/settings/ui/use-belonging.ts",
+      "src/desktop/settings/ui/belonging-context.tsx",
       "src/desktop/settings/ui/settings.css",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
+    name: "settings-usage-alone",
+    page: "/settings-preview.html?view=people-alone",
+    ready: "[data-people-alone]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Usage & limits" }).click()
+      await page.locator("[data-usage-total]").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/usage-tab.tsx",
       "src/desktop/settings/fixture/preview.tsx",
     ],
   },
@@ -4644,7 +4658,7 @@ export const screens = [
     page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
   },
   {
-    ...teams("invite-dialog", ["invites-section.tsx", "radio-list.tsx"]),
+    ...teams("invite-dialog", ["invites-section.tsx"]),
     page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
     open: async (page) => {
       await page.getByRole("button", { name: "Invite someone" }).click()

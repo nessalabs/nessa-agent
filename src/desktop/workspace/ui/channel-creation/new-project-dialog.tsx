@@ -4,7 +4,7 @@ import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { isMac } from "../../../adapters/platform"
-import { useFeature } from "../../../app-mode"
+import { useOffersTeams } from "../../../settings"
 import { NewProjectIssueSource } from "../../../issues/ui/issue-source"
 import { OwnerChoices, type OwnerChoice } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
@@ -67,7 +67,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
   const { draft, creating } = flow
   const [link, setLink] = useState("")
   const nameField = useRef<HTMLInputElement>(null)
-  const teams = useFeature("teams")
+  const teams = useOffersTeams()
   useEffect(() => {
     if (teams) void dispatch(readChannelOwners())
   }, [dispatch, teams, flow.opening])

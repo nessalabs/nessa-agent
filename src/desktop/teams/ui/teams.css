@@ -690,11 +690,12 @@ button.teams-item,
   opacity: 0.7;
 }
 
-.teams-invite-field:focus-within:has(> input) {
-  background: var(--desktop-hover);
+.teams-invite-field:focus-within:has(> input:focus) {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 26%, transparent);
 }
 
 .teams-invite-field > .choice-menu {
+  color: inherit;
   justify-self: start;
 }
 
@@ -761,6 +762,6 @@ button.teams-item,
 }
 
 .teams-dialog .teams-picker-list {
-  max-height: 340px;
+  max-height: 308px;
   overflow-y: auto;
 }

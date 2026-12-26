@@ -1,4 +1,4 @@
-import type { InvitesListResult } from "@nessa/client/internal"
+import { NessaRpcError, type InvitesListResult } from "@nessa/client/internal"
 import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it } from "vitest"
 import { teamsGateway } from "./teams-gateway"
@@ -42,7 +42,33 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
     expect(local.sent("invites.list")).toEqual([])
   })
 
-  it("reads one cursor page at a time and says who keeps the invites", async () => {
+  it.each([
+    [{ managed: false }, "nobody"],
+    [{ source: "token" as const, managed: false }, "provider"],
+    [{ source: "roster" as const, managed: true }, "gateway"],
+  ])("reads who keeps the people from %o as %s", async (answer, membership) => {
+    const { gateway } = over({ "organization.getMembershipSource": () => answer })
+    expect(await gateway.membership()).toBe(membership)
+  })
+
+  it("tells a refusal to say who keeps the people from an answer that never came", async () => {
+    const refused = over({
+      "organization.getMembershipSource": () => {
+        throw new NessaRpcError("not_allowed", "admins only")
+      },
+    })
+    expect(await refused.gateway.membership()).toBe("withheld")
+
+    const lost = teamsGateway({
+      connected: async () => {
+        throw new Error("closed")
+      },
+      newId: () => "id",
+    })
+    await expect(lost.membership()).rejects.toThrow("closed")
+  })
+
+  it("reads one cursor page at a time", async () => {
     const roster = over({
       "organization.getMembershipSource": () => ({ source: "roster", managed: true }),
       "invites.list": ({ after }) =>
@@ -52,7 +78,6 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
     })
     expect(await roster.gateway.invited()).toEqual({
       managed: true,
-      keeper: "gateway",
       whole: false,
       next: "inv_1",
       invites: [
@@ -68,7 +93,6 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
     })
     expect(await roster.gateway.invited("inv_1")).toEqual({
       managed: true,
-      keeper: "gateway",
       whole: true,
       invites: [
         {
@@ -86,7 +110,6 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
       "invites.list": () => ({ items: [] }),
     })
     expect(await listing.gateway.invited()).toMatchObject({
-      keeper: "provider",
       whole: true,
     })
   })

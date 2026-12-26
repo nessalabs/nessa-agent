@@ -20,12 +20,8 @@ import { DesktopIcon } from "../../ui/icons"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
-import {
-  BelongingContext,
-  LimitsContext,
-  TeamsContext,
-  UsageContext,
-} from "./teams-context"
+import { BelongingContext } from "./belonging-context"
+import { LimitsContext, TeamsContext, UsageContext } from "./teams-context"
 import { recoverable } from "./use-limits"
 
 const minute = 60_000

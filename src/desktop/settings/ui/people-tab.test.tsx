@@ -31,7 +31,6 @@ const flush = async () => {
 it("opens AddPeopleDialog on the first click on a sub-team and reuses the gateway invites read for the Invite bridge", async () => {
   const invited = vi.fn(async () => ({
     managed: true as const,
-    keeper: "gateway" as const,
     invites: [],
     whole: true as const,
   }))
@@ -92,18 +91,9 @@ it("opens AddPeopleDialog on the first click on a sub-team and reuses the gatewa
   expect(document.body.textContent).toContain("Invite someone")
 })
 
-it.each([
-  {
-    reason: "local" as const,
-    expected: "No match.",
-  },
-  {
-    reason: "provider" as const,
-    expected: "Add people at your identity provider.",
-  },
-])(
-  "waits for invites to resolve without flashing and then explains $reason unmanaged membership on No match",
-  async ({ reason, expected }) => {
+it.each([{ reason: "local" as const }, { reason: "provider" as const }])(
+  "waits for invites to resolve without flashing and offers no invite where the $reason keeps the people",
+  async ({ reason }) => {
     let resolveInvites!: (value: { managed: false; reason: "local" | "provider" }) => void
     const invited = vi.fn(
       () =>
@@ -197,7 +187,7 @@ it.each([
     resolveInvites({ managed: false, reason })
     await flush()
 
-    expect(document.body.textContent).toContain(expected)
+    expect(document.body.textContent).toContain("No match.")
     expect(
       [...document.querySelectorAll<HTMLButtonElement>("button")].filter((each) =>
         each.textContent?.includes("Invite"),

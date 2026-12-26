@@ -108,18 +108,12 @@ describe("AddPeopleDialog invite states", () => {
     expect(onInvite).toHaveBeenCalledWith("bob@acme.test")
   })
 
-  it.each([
-    { reason: "local" as const, noMatch: "No match." },
-    {
-      reason: "provider" as const,
-      noMatch: "Add people at your identity provider.",
-    },
-  ])(
+  it.each([{ reason: "local" as const }, { reason: "provider" as const }])(
     "says one line and offers no invite where the $reason decides who is here",
-    ({ reason, noMatch }) => {
+    ({ reason }) => {
       renderDialog({ invite: { status: "unmanaged", reason } })
       typeSearch("bob@acme.test")
-      expect(document.querySelector(".teams-picker-empty")?.textContent).toBe(noMatch)
+      expect(document.querySelector(".teams-picker-empty")?.textContent).toBe("No match.")
       expect(inviteButtons()).toHaveLength(0)
     },
   )

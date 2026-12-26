@@ -71,12 +71,11 @@ export function AddPeopleDialog({
   const remaining = paged?.hidden ?? 0
   const trimmed = query.trim()
   const nobodyLeft = outside?.length === 0
-  const emptyText =
-    invite?.status === "unmanaged" && invite.reason === "provider"
+  const emptyText = needle
+    ? "No match."
+    : invite?.status === "unmanaged" && invite.reason === "provider"
       ? "Add people at your identity provider."
-      : needle
-        ? "No match."
-        : "Everyone is already in this team."
+      : "Everyone is already in this team."
 
   const handleVisiblePick = (visiblePicks: readonly string[]) => {
     const visibleIds = new Set(

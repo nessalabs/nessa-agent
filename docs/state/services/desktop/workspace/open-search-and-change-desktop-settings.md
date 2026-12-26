@@ -16,7 +16,7 @@ sources:
   - "src/desktop/settings/model/settings-catalogue.ts"
   - "src/desktop/settings/model/settings-shape.ts"
   - "src/desktop/settings/model/belonging.ts"
-  - "src/desktop/settings/ui/use-belonging.ts"
+  - "src/desktop/settings/ui/belonging-context.tsx"
   - "src/desktop/settings/ui/settings-tabs.tsx"
   - "src/desktop/settings/ui/environment-context.tsx"
   - "src/desktop/settings/ui/environments-provider.tsx"

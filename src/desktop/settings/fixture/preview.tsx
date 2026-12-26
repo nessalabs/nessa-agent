@@ -449,7 +449,6 @@ function previewTeamsGateway(managed: boolean): TeamsGateway {
       const hasMore = start + PAGE_SIZE < invites.length
       return {
         managed: true,
-        keeper: "gateway",
         invites: slice,
         ...(hasMore && slice.length > 0
           ? { whole: false as const, next: slice[slice.length - 1]?.id }

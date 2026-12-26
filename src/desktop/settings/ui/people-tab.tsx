@@ -19,7 +19,8 @@ import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { useLimitEditor, type LimitScope } from "../../usage"
 import type { TeamsGateway } from "../adapters/teams-gateway"
-import { BelongingContext, LimitsContext, TeamsContext } from "./teams-context"
+import { BelongingContext } from "./belonging-context"
+import { LimitsContext, TeamsContext } from "./teams-context"
 
 function dispatchJoinOrganization() {
   window.dispatchEvent(new CustomEvent(JOIN_ORGANIZATION_EVENT))
@@ -58,7 +59,7 @@ function OnlyYou({ gateway }: { gateway: TeamsGateway }) {
               <span className="teams-row-text">
                 <span className="teams-row-name">
                   {person.name}
-                  <span className="teams-quiet"> (you)</span>
+                  {person.you ? <span className="teams-quiet"> (you)</span> : null}
                 </span>
               </span>
             </div>

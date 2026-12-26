@@ -44,7 +44,8 @@ import {
 } from "../model/environment-reach"
 import { useEnvironments } from "./environment-context"
 import { placeOf } from "../model/belonging"
-import { BelongingContext, LimitsContext } from "./teams-context"
+import { BelongingContext } from "./belonging-context"
+import { LimitsContext } from "./teams-context"
 import { useMockAgentsAvailable } from "./settings-wiring"
 import {
   categoryFeature,
@@ -249,7 +250,11 @@ export function useSettingsSurface({
   const reach = environmentReach(category)
   const environment = environmentPick(
     reach,
-    environments,
+    category === "teams" || category === "enterprise"
+      ? environments.filter(
+          ({ id }) => id !== LOCAL_GATEWAY_ID || id === activeWorkspaceId,
+        )
+      : environments,
     visitingLocal ? { kind: "one", id: LOCAL_GATEWAY_ID } : environmentChoice,
     activeWorkspaceId,
   )

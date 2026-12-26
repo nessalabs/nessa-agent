@@ -54,7 +54,6 @@ function Harness({
 
 const managed = (invites: readonly WaitingInvite[], whole = true): Invited => ({
   managed: true,
-  keeper: "gateway",
   invites,
   whole,
 })

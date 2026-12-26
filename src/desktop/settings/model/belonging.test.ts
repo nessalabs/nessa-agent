@@ -7,6 +7,7 @@ const memberships: readonly (Membership | undefined)[] = [
   "nobody",
   "gateway",
   "provider",
+  "withheld",
 ]
 const belongings: readonly Belonging[] = ["alone", "organization", "enterprise"]
 

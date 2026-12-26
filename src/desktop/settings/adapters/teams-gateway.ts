@@ -2,6 +2,7 @@ import { personName } from "../../../conversation"
 import {
   groupRefusal,
   personRefusal,
+  refusalCode,
   type ClientGroups,
   ModelProviderName,
 } from "@nessa/client/internal"
@@ -53,10 +54,12 @@ function wireProvider(provider: string): ModelProviderName {
   return provider as ModelProviderName
 }
 
-async function membershipOf(organization: TeamsCalls["organization"]) {
+async function membershipOf(
+  organization: TeamsCalls["organization"],
+): Promise<Exclude<Membership, "withheld">> {
   const { managed, source } = await organization.getMembershipSource()
-  const membership: Membership = managed ? "gateway" : source ? "provider" : "nobody"
-  return { membership, listing: source === "listing" }
+  if (managed) return "gateway"
+  return source ? "provider" : "nobody"
 }
 
 export function teamsGateway({
@@ -181,11 +184,17 @@ export function teamsGateway({
         .revision
     },
     async membership() {
-      return (await membershipOf((await connected()).organization)).membership
+      const { organization } = await connected()
+      try {
+        return await membershipOf(organization)
+      } catch (error) {
+        if (refusalCode(error) === "not_allowed") return "withheld"
+        throw error
+      }
     },
     async invited(after) {
       const { organization } = await connected()
-      const { membership, listing } = await membershipOf(organization)
+      const membership = await membershipOf(organization)
       if (membership !== "gateway")
         return {
           managed: false,
@@ -203,7 +212,6 @@ export function teamsGateway({
       )
       return {
         managed: true,
-        keeper: listing ? "provider" : "gateway",
         invites,
         ...(read.next === undefined
           ? { whole: true as const }

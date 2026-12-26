@@ -4,7 +4,7 @@ import type { SettingsScopeId } from "./settings-shape"
 
 export type Belonging = "alone" | "organization" | "enterprise"
 
-export type Membership = "nobody" | "gateway" | "provider"
+export type Membership = "nobody" | "gateway" | "provider" | "withheld"
 
 export interface BelongingReads {
   readonly onThisDevice: boolean

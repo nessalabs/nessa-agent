@@ -20,6 +20,7 @@ import type { EnterpriseGateway } from "../enterprise/adapters/enterprise-gatewa
 import type { Membership } from "../model/belonging"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
+import { NessaRpcError } from "@nessa/client/internal"
 import { useAgentRuntimesSource } from "./agent-runtimes-provider"
 import { PeopleTab } from "./people-tab"
 import { SettingsHost } from "./settings-view"
@@ -129,7 +130,6 @@ function makeTeamsGateway(
     })),
     invited: vi.fn(async () => ({
       managed: true as const,
-      keeper: "gateway" as const,
       invites: [],
       whole: true as const,
     })),
@@ -252,7 +252,8 @@ describe("Settings This device vs Workspace split", () => {
   const showSettings = async (
     activeWorkspaceId: string,
     membership: Membership,
-    ofOne: boolean,
+    status: () => Promise<{ ofOne: boolean }>,
+    openedOn?: "teams" | "enterprise",
   ) => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway, acmeGateway]),
@@ -260,7 +261,7 @@ describe("Settings This device vs Workspace split", () => {
       initialChosen: true,
     })
     const enterprise = {
-      status: async () => ({ ofOne }),
+      status,
     } as unknown as EnterpriseGateway
     const people = [
       { principalId: "p_1", membershipId: "m_1", name: "Alice", revision: 1, you: true },
@@ -278,7 +279,13 @@ describe("Settings This device vs Workspace split", () => {
                 usage={makeUsageGateway()}
                 enterprise={enterprise}
               >
-                <SettingsHost hostKind="browser" browserSurface open onClose={() => {}} />
+                <SettingsHost
+                  hostKind="browser"
+                  browserSurface
+                  open
+                  {...(openedOn ? { tab: openedOn } : {})}
+                  onClose={() => {}}
+                />
               </TeamsProvider>
             </ActiveWorkspaceProvider>
           </ClockProvider>
@@ -292,7 +299,7 @@ describe("Settings This device vs Workspace split", () => {
     const joinListener = vi.fn()
     window.addEventListener(JOIN_ORGANIZATION_EVENT, joinListener)
     try {
-      await showSettings(LOCAL_GATEWAY_ID, "nobody", true)
+      await showSettings(LOCAL_GATEWAY_ID, "nobody", async () => ({ ofOne: true }))
       expect(scopeNames()).toEqual(["General", "Agents"])
       expect(pageNames()).toEqual(expect.arrayContaining(["People", "Usage & limits"]))
       expect(pageNames()).not.toContain("Teams")
@@ -323,7 +330,7 @@ describe("Settings This device vs Workspace split", () => {
   ])(
     "[WORKSP-005|test|enterprise-only-in-an-enterprise] lists $pages in an organization whose enterprise is of one: $ofOne",
     async ({ ofOne, pages }) => {
-      await showSettings("org:acme", "gateway", ofOne)
+      await showSettings("org:acme", "gateway", async () => ({ ofOne }))
       expect(scopeNames()).toEqual(["General", "Agents", "Teams"])
       expect(pageNames()).not.toContain("People")
       const teams = [
@@ -333,6 +340,61 @@ describe("Settings This device vs Workspace split", () => {
       await flush()
       expect(pageNames()).toEqual(pages)
       expect(await search("enterprise")).toEqual(ofOne ? [] : ["Enterprise"])
+    },
+  )
+
+  const openTeamsScope = async () => {
+    const teams = [
+      ...document.querySelectorAll<HTMLButtonElement>(".settings-scope"),
+    ].find((each) => each.textContent?.trim() === "Teams")
+    await act(async () => teams?.click())
+    await flush()
+  }
+
+  it("[WORKSP-005|test|leaving-takes-the-page-away] stops listing Enterprise once the page itself reads that it is over", async () => {
+    let ofOne = false
+    await showSettings("org:acme", "gateway", async () => ({
+      name: "Acme Group",
+      organizations: [],
+      role: null,
+      complete: true,
+      view: { revision: 1, ageMs: 0, fresh: true },
+      ofOne,
+    }))
+    await openTeamsScope()
+    expect(pageNames()).toContain("Enterprise")
+    ofOne = true
+    await openPage("Enterprise")
+    expect(pageNames()).toEqual(["People", "Teams", "Usage & limits"])
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
+  })
+
+  it("[WORKSP-005|test|member-is-not-alone] keeps the organization's pages for a member the gateway does not tell who keeps the people", async () => {
+    await showSettings(LOCAL_GATEWAY_ID, "withheld", async () => ({ ofOne: true }))
+    await openTeamsScope()
+    expect(pageNames()).toEqual(["People", "Teams", "Usage & limits"])
+    expect(document.querySelector("[data-people-alone]")).toBeNull()
+  })
+
+  it.each([
+    { error: new NessaRpcError("unavailable", "no view"), listed: true },
+    { error: new Error("closed"), listed: false },
+  ])("lists Enterprise after $error: $listed", async ({ error, listed }) => {
+    await showSettings("org:acme", "gateway", () => Promise.reject(error))
+    await openTeamsScope()
+    expect(pageNames().includes("Enterprise")).toBe(listed)
+  })
+
+  it.each(["teams", "enterprise"] as const)(
+    "opens People for someone alone when asked for %s",
+    async (openedOn) => {
+      await showSettings(
+        LOCAL_GATEWAY_ID,
+        "nobody",
+        async () => ({ ofOne: true }),
+        openedOn,
+      )
+      expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
     },
   )
 
