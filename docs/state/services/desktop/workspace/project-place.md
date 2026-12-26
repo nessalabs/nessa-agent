@@ -3,7 +3,7 @@ id: desktop-workspace-project-place
 title: Switch where a project runs without moving running work
 kind: statechart
 status: implemented
-sourceRevision: "810410047db6e7ab75b5b60b155306e64b2cdfa5"
+sourceRevision: "c4fb135ce0cc2a57e737def0f74198852965c2b6"
 parent: desktop-workspace
 summary: A project's root channel owns where its new sessions start. Picking the
   cloud finds or makes the person's box, makes the project's twin channel on it
@@ -140,7 +140,8 @@ gateway talks to the other.
    part way goes on from there.
 4. With the last piece, when the staged bytes have the digest the pack named,
    the box unpacks them into the twin's folder, never over a file it holds,
-   and marks the copy landed. Each file is written whole beside its place and
+   and marks the copy landed. Only the list of excluded files is added to when
+   the twin has one. When that isn't a plain file, nothing lands. Each file is written whole beside its place and
    only then put there, so a copy cut off part way never leaves a half file
    that a later copy would take as the twin's own. Nothing is written
    through a link the twin's folder holds, and a pack that would unpack past
