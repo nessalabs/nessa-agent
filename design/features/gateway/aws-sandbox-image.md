@@ -15,8 +15,8 @@ launches sandboxes is [the EC2 provider](ec2-sandbox-provider.md).
 
 - **AWSIMG-001**: The stack builds the sandbox image in the account it is made in, with EC2 Image Builder, from Canonical's current Ubuntu 24.04 for arm64 and the archive of the release the gateway runs. The build checks the archive's sha256 before it opens it. Only a stack whose sandboxes run on EC2 and that was given an archive has these resources; without one it makes no image, and its gateway runs sandboxes on EC2 only from an AMI someone tagged and named to the stack by hand.
   Required scenarios: built-in-the-account, the-archive-installs-on-ubuntu
-- **AWSIMG-002**: An image has one name, `nessa/sandbox@sha256:<sha256 of the archive>`. The AMI carries it as the tag the provider looks for, and the gateway is told the same name.
-  Required scenarios: named-by-its-archive
+- **AWSIMG-002**: An image has one name, `nessa/sandbox@sha256:<sha256 of the archive>`. The AMI carries it and its deployment as the tags the provider looks for, and the gateway is told the same name. Two teams on one release in one account have two images of that name, and each gateway starts only its own.
+  Required scenarios: named-by-its-archive, each-deployment-starts-its-own-image-of-one-release
 - **AWSIMG-003**: A release with another archive, or a stack that builds images another way, makes (under a name no other stack or recipe has) a new image beside the old one. The old one is deleted once nothing in the stack names it. The gateway always starts sandboxes from the current image, so no chat needs an older one.
   Required scenarios: a-new-archive-builds-beside-the-old-image
 - **AWSIMG-004**: The gateway starts, and changes to another release, only after its image is there.
@@ -47,7 +47,7 @@ sequenceDiagram
     Builder->>Builder: check its sha256, install it
     Builder-->>Stack: AMI, tagged with its name
     Stack->>Gateway: start, with that name
-    Gateway->>Stack: a chat needs a sandbox: launch the AMI with that tag
+    Gateway->>Stack: a chat needs a sandbox: launch its own AMI with that name
 ```
 
 The parent is Ubuntu because Image Builder supports it on arm64 and not
@@ -70,6 +70,7 @@ CloudFormation refuses a condition inside `DependsOn`.
 
 - AWSIMG-001 to AWSIMG-005: `deploy/aws/cdk/test/stack.test.ts` reads the released template.
 - AWSIMG-001, the install itself: `deploy/sandbox-image/install-test.sh` installs a packed archive on Ubuntu 24.04, for arm64 in `.github/workflows/host-bundle.yml`.
+- AWSIMG-002, each deployment's own image: `crates/nessa-sandbox/tests/ec2.rs`.
 - AWSIMG-006: `scripts/desktop/sandbox-archive.test.mjs` and `crates/nessa-host-release/tests/release.rs`.
 - AWSIMG-007: `crates/nessa-aws-setup/tests/session.rs`.
 - AWSIMG-008: `scripts/aws-prices.test.mjs`, `src/desktop/devices/model/aws-costs.test.ts` and `aws-stack.test.ts`.

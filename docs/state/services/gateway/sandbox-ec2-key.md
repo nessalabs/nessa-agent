@@ -129,8 +129,8 @@ against it.
   Running, `stopping` Stopping, `stopped` Stopped, `shutting-down` and
   `terminated` Gone.
 - **Every spec field reaches the instance, or the create is refused.** The
-  image is found by the tag `nessa_image` on an AMI the account owns, written
-  by the stack's image build (`deploy/aws/cdk/lib/sandbox-image.ts`); none is `ImageNotAdmitted`. The size is
+  image is found by the tags `nessa_image` and `nessa_deployment` on an AMI the
+  account owns, written by the stack's image build (`deploy/aws/cdk/lib/sandbox-image.ts`); none is `ImageNotAdmitted`. The size is
   looked up in `Ec2Config.sizes`, a table of instance types, and the disk is
   the root volume's size, written to the root device the AMI names; a size
   not in the table, a disk above `max_disk_gib` or a disk smaller than the

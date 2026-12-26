@@ -306,7 +306,10 @@ impl Ec2SandboxProvider {
         let instance_type = self.admitted(key, spec)?.to_owned();
         let image = self
             .api
-            .images(IMAGE_TAG, &image_tag(&spec.image))
+            .images(&[
+                (IMAGE_TAG, &image_tag(&spec.image)),
+                (DEPLOYMENT, spec.labels.deployment.as_str()),
+            ])
             .await
             .map_err(read_error)?
             .pop()

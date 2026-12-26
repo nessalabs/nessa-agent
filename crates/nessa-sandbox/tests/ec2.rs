@@ -851,8 +851,39 @@ async fn the_ami_is_found_by_its_image_tag() {
     assert_eq!(
         ec2.instances[0].launch.get("ImageId"),
         ec2.images
-            .get(&format!("nessa/sandbox@sha256:{}", "ab".repeat(32)))
+            .iter()
+            .find(|image| image.name == format!("nessa/sandbox@sha256:{}", "ab".repeat(32)))
+            .map(|image| &image.id)
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsimg_002_each_deployment_starts_its_own_image_of_one_release() {
+    let setup = setup().await;
+    setup.ec2.lock().images.clear();
+    let fixture = Fixture::new();
+    let name = image_tag(&image());
+    let ours = setup.ec2.admit_image_of(fixture.deployment.as_str(), &name);
+    let key = fixture.key(A, 1);
+    let theirs = fixture.key(A, 2);
+    let mut their_spec = spec_for(&theirs);
+    their_spec.labels.deployment = fixture.other_deployment.clone();
+    assert_eq!(
+        setup.provider.create(&theirs, &their_spec).await,
+        Err(SandboxError::Refused(SandboxRefusal::ImageNotAdmitted))
+    );
+    let newer = setup
+        .ec2
+        .admit_image_of(fixture.other_deployment.as_str(), &name);
+    setup.provider.create(&key, &spec_for(&key)).await.unwrap();
+    setup.provider.create(&theirs, &their_spec).await.unwrap();
+    let ec2 = setup.ec2.lock();
+    let started: Vec<_> = ec2
+        .instances
+        .iter()
+        .map(|instance| instance.launch.get("ImageId"))
+        .collect();
+    assert_eq!(started, vec![Some(&ours), Some(&newer)]);
 }
 
 #[derive(Clone, Default)]
