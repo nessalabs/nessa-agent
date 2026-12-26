@@ -59,6 +59,9 @@ pub struct PostRecord {
     pub turn: ExecutionId,
     /// How many events the turn had when it was posted.
     pub after_events: usize,
+    /// The last message sent into the turn before it, if any was. Posts and
+    /// messages at one place are told apart by it.
+    pub after_message: Option<ExecutionId>,
     /// What it says.
     pub text: PostText,
 }
@@ -116,10 +119,11 @@ pub fn next(
         .ok_or(PostRecordError::ShowsEverything)?;
     let turn = turn.ok_or(PostRecordError::UnknownTurn)?;
     let id = &turn.request.execution_id;
+    let after_message = last_message_into(snapshot, id);
     let mut own = posts.iter().rev().filter(|post| post.turn == *id);
     if own
         .next()
-        .is_some_and(|last| last.text == text && !steered_since(snapshot, last))
+        .is_some_and(|last| last.text == text && last.after_message.as_ref() == after_message)
     {
         return Ok(None);
     }
@@ -129,21 +133,44 @@ pub fn next(
     Ok(Some(PostRecord {
         turn: id.clone(),
         after_events: turn.events.len(),
+        after_message: after_message.cloned(),
         text,
     }))
 }
 
-/// Whether an input was sent into `post`'s turn at its place or after it.
-fn steered_since(snapshot: &SessionSnapshot, post: &PostRecord) -> bool {
-    snapshot.invocations.iter().rev().any(|record| {
-        record
-            .target_event_offset
-            .is_some_and(|offset| offset >= post.after_events)
-            && record
-                .scheduling
-                .iter()
-                .any(|event| event.target.as_ref() == Some(&post.turn))
-    })
+/// The last message sent into `turn`.
+fn last_message_into<'a>(
+    snapshot: &'a SessionSnapshot,
+    turn: &ExecutionId,
+) -> Option<&'a ExecutionId> {
+    let sent = |record: &&InvocationRecord| sent_into(record, turn);
+    let record = snapshot.invocations.iter().rev().find(sent)?;
+    Some(&record.request.execution_id)
+}
+
+fn sent_into(message: &InvocationRecord, turn: &ExecutionId) -> bool {
+    let mut scheduling = message.scheduling.iter();
+    scheduling.any(|event| event.target.as_ref() == Some(turn))
+}
+
+/// The newest post made since `message` was taken, in the turn it started or
+/// was sent into. A later message into that turn does not hide a post.
+#[doc(hidden)]
+pub fn last_since<'a>(
+    snapshot: &'a SessionSnapshot,
+    message: &ExecutionId,
+) -> Option<&'a PostRecord> {
+    let place = |id: &ExecutionId| {
+        let mut held = snapshot.invocations.iter();
+        held.position(|record| record.request.execution_id == *id)
+    };
+    let from = place(message)?;
+    let since = |post: &&PostRecord| {
+        post.turn == *message
+            || (sent_into(&snapshot.invocations[from], &post.turn)
+                && post.after_message.as_ref().and_then(place) >= Some(from))
+    };
+    snapshot.posts.as_ref()?.iter().rev().find(since)
 }
 
 /// Whether `snapshot` may still be set to show only posts: it has no turn.
@@ -170,8 +197,19 @@ pub fn admit_saved(
         .iter()
         .filter(|post| post.turn == record.turn)
         .fold((0, 0), |(count, _), post| (count + 1, post.after_events));
+    let held = |id: &ExecutionId| {
+        snapshot
+            .invocations
+            .iter()
+            .any(|record| record.request.execution_id == *id)
+    };
+    if !record.after_message.as_ref().is_none_or(held) {
+        return Err(corrupt(UNKNOWN_MESSAGE));
+    }
     admit(count, last, turn.events.len(), record)
 }
+
+const UNKNOWN_MESSAGE: &str = "a post follows a message the conversation does not hold";
 
 fn admit(
     count: usize,
@@ -204,6 +242,13 @@ pub fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageError> {
         let events = *held
             .get(&record.turn)
             .ok_or_else(|| corrupt("a post names a turn the conversation does not hold"))?;
+        if record
+            .after_message
+            .as_ref()
+            .is_some_and(|id| !held.contains_key(id))
+        {
+            return Err(corrupt(UNKNOWN_MESSAGE));
+        }
         let (count, last) = made.entry(&record.turn).or_default();
         admit(*count, *last, events, record)?;
         *count += 1;

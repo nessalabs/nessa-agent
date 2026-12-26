@@ -210,7 +210,7 @@ fn a_summary_keeps_its_first_title_and_follows_what_was_said_last() {
 
     // A clock stepped backwards does not make a conversation older.
     let stepped = ConversationSummary::after_message(Some(&reply), "again", None, 1);
-    assert_eq!(stepped.updated_at_ms(), 30);
+    assert_eq!(stepped.updated_at_ms(), 31);
 }
 
 #[test]
@@ -661,4 +661,13 @@ fn a_fork_is_listed_from_its_source_or_the_title_it_was_given() {
         ConversationSummary::after_forking(None, None, true, 60),
         None
     );
+}
+
+#[test]
+fn everything_said_has_a_later_time_than_what_was_said_before() {
+    let asked = ConversationSummary::after_message(None, "again", None, 5);
+    let repeated = ConversationSummary::after_message(Some(&asked), "again", None, 5);
+    let answered = ConversationSummary::after_reply(Some(&repeated), "On it", 3).unwrap();
+    let times = [&asked, &repeated, &answered].map(ConversationSummary::updated_at_ms);
+    assert_eq!(times, [5, 6, 7]);
 }

@@ -11,10 +11,14 @@ use nessa_session_view::view::{
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct PostedTurns(HashMap<String, TurnFacts>);
+pub(crate) struct PostedTurns {
+    turns: HashMap<String, TurnFacts>,
+    posts: usize,
+}
 
 #[derive(Clone, Debug, Default)]
 struct TurnFacts {
+    sent: usize,
     shown: bool,
     by_person: bool,
     wrote_at: Option<usize>,
@@ -46,7 +50,7 @@ impl PostedTurns {
     pub(crate) fn of(snapshot: &SessionSnapshot) -> Option<Self> {
         let posts = snapshot.posts.as_ref()?;
         let mut turns: HashMap<String, TurnFacts> = HashMap::new();
-        for record in &snapshot.invocations {
+        for (sent, record) in snapshot.invocations.iter().enumerate() {
             let id = record.request.execution_id.as_str();
             let shown = message_shows(&record.request.user_message);
             let by_person = shown
@@ -63,6 +67,7 @@ impl PostedTurns {
             turns.insert(
                 id.to_owned(),
                 TurnFacts {
+                    sent,
                     shown,
                     by_person,
                     ..TurnFacts::default()
@@ -82,11 +87,15 @@ impl PostedTurns {
                 turn.reply_at = reply_at(&record.events, wrote_at, !turn.posts.is_empty());
             }
         }
-        Some(Self(turns))
+        Some(Self {
+            turns,
+            posts: posts.len(),
+        })
     }
 
     pub(crate) fn cut_view(&self, view: &mut ConversationView) {
         view.posts_only = Some(true);
+        view.revision = format!("{}:posts:{}", view.revision, self.posts);
         for message in &mut view.messages {
             self.cut(message);
         }
@@ -111,7 +120,31 @@ impl PostedTurns {
     }
 
     fn shown(&self, execution: &str) -> bool {
-        self.0.get(execution).is_none_or(|turn| turn.shown)
+        self.turns.get(execution).is_none_or(|turn| turn.shown)
+    }
+
+    fn move_past_posts(&self, message: &mut ConversationMessage, sent: usize) {
+        let (Some(target), Some(offset)) = (&message.steering_target, message.steering_offset)
+        else {
+            return;
+        };
+        let Some(turn) = self.turns.get(target) else {
+            return;
+        };
+        let before = |post: &PostRecord| {
+            post.after_events <= offset
+                && post
+                    .after_message
+                    .as_ref()
+                    .and_then(|id| self.turns.get(id.as_str()))
+                    .is_none_or(|last| last.sent < sent)
+        };
+        let past = places(&turn.posts)
+            .zip(&turn.posts)
+            .filter(|(_, post)| before(post))
+            .map(|(place, _)| place + 1)
+            .max();
+        message.steering_offset = past.max(Some(offset));
     }
 
     fn cut(&self, message: &mut ConversationMessage) {
@@ -120,7 +153,7 @@ impl PostedTurns {
             by_person: true,
             ..TurnFacts::default()
         };
-        let facts = self.0.get(&message.execution_id).unwrap_or(&unknown);
+        let facts = self.turns.get(&message.execution_id).unwrap_or(&unknown);
         if !facts.shown {
             message.user_text.clear();
             message.attachments.clear();
@@ -132,6 +165,7 @@ impl PostedTurns {
             message.plugin = None;
         }
         if message.status == ConversationMessageStatus::Injected {
+            self.move_past_posts(message, facts.sent);
             return;
         }
         message.plan = None;
@@ -140,17 +174,17 @@ impl PostedTurns {
             ConversationMessageStatus::Running | ConversationMessageStatus::Queued
         );
         let mut parts: Vec<ConversationPart> = Vec::new();
-        for (index, post) in facts.posts.iter().enumerate() {
+        for (index, (post, offset)) in facts.posts.iter().zip(places(&facts.posts)).enumerate() {
             let part = ConversationPart {
                 message_id: Some(format!("post-{index}")),
-                offset: post.after_events,
+                offset,
                 kind: "text".into(),
                 text: post.text.as_str().to_owned(),
                 tool_id: String::new(),
                 notice_id: String::new(),
                 notice_kind: String::new(),
             };
-            push_after(&mut parts, vec![part]);
+            parts.push(part);
         }
         if facts.shows(ended) == TurnShows::Reply {
             let from = |at: usize| {
@@ -209,6 +243,14 @@ fn reply_at(events: &[ExecutionEvent], wrote_at: usize, posted: bool) -> usize {
     wrote_at - before
 }
 
+fn places(posts: &[PostRecord]) -> impl Iterator<Item = usize> + '_ {
+    posts.iter().scan(0, |next, post| {
+        let offset = post.after_events.max(*next);
+        *next = offset + 1;
+        Some(offset)
+    })
+}
+
 fn blank(pending: &mut ConversationPending) {
     pending.text.clear();
     pending.attachments.clear();
@@ -249,6 +291,6 @@ pub fn reply_from(snapshot: &SessionSnapshot, execution: &str) -> Option<usize> 
     let Some(turns) = PostedTurns::of(snapshot) else {
         return Some(0);
     };
-    let turn = turns.0.get(execution)?;
+    let turn = turns.turns.get(execution)?;
     (turn.shows(true) == TurnShows::Reply).then_some(turn.reply_at)
 }

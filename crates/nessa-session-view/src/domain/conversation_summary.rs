@@ -351,12 +351,11 @@ impl ConversationSummary {
     }
 }
 
-/// When something said at `at_ms` is recorded as said: never before what was
-/// said already, and never past [`LATEST_TIME_MS`], so no summary built here
-/// holds a time a list could not carry.
 fn later(previous: Option<&ConversationSummary>, at_ms: u64) -> u64 {
     previous
-        .map_or(at_ms, |summary| summary.updated_at_ms.max(at_ms))
+        .map_or(at_ms, |summary| {
+            summary.updated_at_ms.saturating_add(1).max(at_ms)
+        })
         .min(LATEST_TIME_MS)
 }
 

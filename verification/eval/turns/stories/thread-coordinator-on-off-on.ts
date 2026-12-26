@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import {
   COORDINATOR_JOB,
+  COORDINATOR_RULES,
   NEW_SESSION_KEY,
   assertCoordinatorPinned,
   makeChannel,
@@ -82,6 +83,8 @@ export default story(
       replyText(firstTurn.turn).includes(COORDINATOR_JOB),
       "the coordinator was not told its job",
     )
+    for (const rule of COORDINATOR_RULES)
+      assert.ok(replyText(firstTurn.turn).includes(rule), `it was not told: ${rule}`)
     assert.equal(await startRow.count(), 0)
 
     await switchCoordinator(client, made, false, abort)

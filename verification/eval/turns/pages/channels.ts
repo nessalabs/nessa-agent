@@ -9,6 +9,11 @@ import { everyProject } from "../../src/client-steps.ts"
 export const NEW_SESSION_KEY = process.platform === "darwin" ? "Meta+n" : "Control+n"
 
 export const COORDINATOR_JOB = "You are this channel's coordinator."
+export const COORDINATOR_RULES = [
+  "This chat shows the person only what you post with post_message.",
+  "answer yourself, and start no thread to find the answer",
+  "continue that thread with send_message",
+]
 
 export type ListedChannel = Awaited<
   ReturnType<PersonClient["projects"]["list"]>
