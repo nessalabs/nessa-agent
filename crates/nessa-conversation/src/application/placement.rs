@@ -206,7 +206,6 @@ impl Environments {
         })
     }
 
-    ///
     /// # Errors
     /// The placement store's own failures, as [`PlacementError`] says.
     pub async fn elsewhere(
