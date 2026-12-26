@@ -152,6 +152,12 @@ impl PackageManifest {
         &self.requested_capabilities
     }
 
+    pub fn keeps_sessions(&self) -> bool {
+        self.requested_capabilities
+            .iter()
+            .any(|right| right.included().contains(&PluginRight::SessionsChange))
+    }
+
     /// What the package asks for on this computer: notifications, a tray
     /// item, and running its program when it has a server. Asking grants
     /// nothing (`DesktopGrants`).

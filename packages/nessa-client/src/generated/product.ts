@@ -4454,6 +4454,8 @@ export interface InstalledPlugin {
   sessions?: number
   /** How many of the app's sessions are running a turn now. Absent when they could not be counted. */
   running?: number
+  /** Whether the app's package asks to start or change chats, so the app keeps chats of its own in its project. Absent when it does not. */
+  keepsSessions?: boolean
   /** Whether this app is pinned into the desktop sidebar. */
   mountedSidebar?: boolean
   /** Where its setup stands. Absent when it could not be read. */

@@ -1,22 +1,22 @@
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { useMemo } from "react"
+import { useContext, useMemo } from "react"
+import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { ProjectFolder } from "../../ui/folder/project-folder"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useSidebarView } from "../../workspace"
 import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
-import {
-  useWorkspaceDispatch,
-  useWorkspaceSelector,
-} from "../../workspace/adapters/store/hooks"
-import { selectProjects } from "../../workspace/adapters/store/selectors"
+import { useWorkspaceDispatch } from "../../workspace/adapters/store/hooks"
+import { useAsideApps, useOwnProjects } from "./own-projects"
 import { showProject } from "../adapters/store/project-tabs-commands"
 import { usePinnedProjects } from "./pinned-projects"
 import { ProjectContextMenu } from "./project-menu"
 import "./projects-page.css"
 
 export function ProjectsPage() {
-  const channels = useWorkspaceSelector(selectProjects)
+  const channels = useOwnProjects()
+  const apps = useAsideApps()
+  const { setMounted } = useContext(InstalledAppsContext)
   const dispatch = useWorkspaceDispatch()
   const ids = useMemo(() => channels.map((channel) => channel.id), [channels])
   const { pinnedNow, toggle } = usePinnedProjects(ids)
@@ -34,7 +34,7 @@ export function ProjectsPage() {
             New project
           </Button>
         </div>
-        {channels.length === 0 ? (
+        {channels.length + apps.length === 0 ? (
           <EmptyState className="projects-page-empty" title="No projects yet" />
         ) : (
           <ul className="projects-grid" aria-label="Projects">
@@ -45,6 +45,15 @@ export function ProjectsPage() {
                 name={channel.name}
                 pinned={pinnedNow(channel.id)}
                 onPin={() => toggle(channel.id)}
+              />
+            ))}
+            {apps.map(({ appId, project, name }) => (
+              <ProjectCard
+                key={project}
+                id={project}
+                name={name}
+                pinned={false}
+                onPin={() => void setMounted(appId, true)}
               />
             ))}
           </ul>

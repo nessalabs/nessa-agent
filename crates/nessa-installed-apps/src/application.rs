@@ -400,6 +400,7 @@ pub struct Installed {
     pub source: Option<String>,
     pub views: Vec<AppView>,
     pub commands: Vec<AppCommand>,
+    pub keeps_sessions: bool,
     pub mounted_sidebar: bool,
 }
 
@@ -1796,6 +1797,7 @@ impl InstalledApps {
             source: review.source.clone(),
             views: review.views.clone(),
             commands: review.commands.clone(),
+            keeps_sessions: verified.manifest().keeps_sessions(),
             mounted_sidebar: choice.sidebar,
         };
         // The same bytes already installed: a retry, answered as it was.
@@ -1880,6 +1882,7 @@ impl InstalledApps {
             source: review.source.clone(),
             views: review.views.clone(),
             commands: review.commands.clone(),
+            keeps_sessions: verified.manifest().keeps_sessions(),
             mounted_sidebar: true,
         });
         if !(self.listing_fits)(&listed) {

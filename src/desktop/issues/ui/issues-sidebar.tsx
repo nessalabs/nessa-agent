@@ -21,10 +21,8 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
-import {
-  selectProjects,
-  selectWaitingDecisionCount,
-} from "../../workspace/adapters/store/selectors"
+import { selectWaitingDecisionCount } from "../../workspace/adapters/store/selectors"
+import { useOwnProjects } from "./own-projects"
 import { useRowFocusKept } from "../../workspace/ui/row-focus"
 import { ChannelSettingsButton } from "../../workspace/ui/channel-settings/channel-settings"
 import { projectCounts } from "../model/every-project"
@@ -88,7 +86,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const shown = useWorkspaceSelector((state) =>
     selectIssuesShown(state as unknown as { issues: IssuesState }),
   )
-  const channels = useWorkspaceSelector(selectProjects)
+  const channels = useOwnProjects()
   const needs = useWorkspaceSelector(selectWaitingDecisionCount)
   const every = useEveryCopies()
   const { computers, filter, choose } = useComputers()

@@ -3,7 +3,7 @@ import type { Action } from "@reduxjs/toolkit"
 import { checkReachable } from "../../../model/check-reachable"
 import { generalSpaceOf } from "../../model/general-tabs"
 import { leadTab, type ArrivingTab, type NewTabChoice } from "../../model/project-tabs"
-import { appSpaceOf, librarySpace, mayOpen } from "../../model/space"
+import { appSpaceOf, appWasAllowed, librarySpace, mayOpen } from "../../model/space"
 import {
   followed,
   frontsUnheld,
@@ -131,7 +131,7 @@ function stepWith(reduce: Reduce) {
         ),
       )
       return tabsOf(after, space).tabs.some(
-        (tab) => !held.has(tab.id) && !mayOpen(space, tab.kind, before.apps),
+        (tab) => !held.has(tab.id) && !mayOpen(space, tab.kind, before),
       )
     })
     return {
@@ -150,12 +150,15 @@ function refused(places: PlacesState, action: Action): boolean {
         ? each.kind === "browser" && each.url === tab.url
         : each.kind === "chat" && each.sessionId === tab.sessionId,
     )
-    return arrives && !mayOpen(app, tab.kind === "page" ? "browser" : "chat", places.apps)
+    return (
+      arrives &&
+      !appWasAllowed("notes", tab.kind === "page" ? "browser" : "chat", places.apps)
+    )
   }
   if (placesActions.spaceMerged.match(action)) {
     const { from, into } = action.payload
     const { tabs } = tabsOf(places, from)
-    return tabs.length > 0 && tabs.every((tab) => !mayOpen(into, tab.kind, places.apps))
+    return tabs.length > 0 && tabs.every((tab) => !mayOpen(into, tab.kind, places))
   }
   if (placesActions.parkedUnparked.match(action)) {
     const at = places.parking.parked.find(({ key }) => key === action.payload.key)
@@ -163,7 +166,7 @@ function refused(places: PlacesState, action: Action): boolean {
     const stays = at.tab.kind === "chat" || at.tab.kind === "terminal"
     const into = stays ? at.project : action.payload.project
     const held = tabsOf(places, into).tabs.some(({ id }) => id === at.tab.id)
-    return !held && into !== at.project && !mayOpen(into, at.tab.kind, places.apps)
+    return !held && into !== at.project && !mayOpen(into, at.tab.kind, places)
   }
   const kind = placesActions.newTabAdded.match(action)
     ? "new"
@@ -184,20 +187,24 @@ function refused(places: PlacesState, action: Action): boolean {
   if (kind === null) return false
   const space = (action as Action & { payload: { project: string } }).payload.project
   const arrives = !tabsOf(places, space).tabs.some((tab) => tab.kind === kind)
-  return arrives && !mayOpen(space, kind, places.apps)
+  return arrives && !mayOpen(space, kind, places)
 }
 
-function start(): PlacesState {
+const ownChats = placesActions.appsListed({
+  apps: [{ appId: "notes", project: "notes-project", keepsChats: true }],
+})
+
+function start(first: Action = { type: "@@init" }): PlacesState {
   return spaces.reduce(
     (state, each) =>
       placesReducer(state, placesActions.projectShown({ project: each, draftId })),
-    placesReducer(undefined, { type: "@@init" }),
+    placesReducer(undefined, first),
   )
 }
 
-function explore(space: string, reduce: Reduce) {
+function explore(space: string, reduce: Reduce, first?: Action) {
   return checkReachable<World, Action>({
-    initial: { places: start(), strayed: false, refusedMoved: false },
+    initial: { places: start(first), strayed: false, refusedMoved: false },
     actions: actionsIn(space, 2),
     step: stepWith(reduce),
     key: ({ places, ...flags }) => {
@@ -256,6 +263,13 @@ describe("[SPACE-002|property] [SPACE-003|property] every Space on one tab model
     },
     20_000,
   )
+
+  it("[SPACE-006|property] holds in every state of an app that keeps chats", () => {
+    const result = explore(app, placesReducer, ownChats)
+    expect(result.violation).toBeUndefined()
+    expect(result.truncated).toBe(false)
+    expect(result.visited).toBeGreaterThan(1_000)
+  }, 20_000)
 
   it("catches a store that forgets what an app was allowed", () => {
     const lax: Reduce = (state, action) => {
@@ -551,8 +565,10 @@ describe("[SPACE-005|property] where a new chat is filed", () => {
     ].reduce<PlacesState>(placesReducer, start())
     const drawn = drawnConversation(opened)
     expect(drawn).toEqual({ kind: "chat", project: librarySpace, sessionId })
-    expect(channelOfDraft(librarySpace, sessionId)).toBe("gw:box:gateway-conversations")
-    expect(channelOfDraft(librarySpace, "s-1")).toBe("gateway-conversations")
-    expect(channelOfDraft(project, sessionId)).toBe(project)
+    expect(channelOfDraft(opened, librarySpace, sessionId)).toBe(
+      "gw:box:gateway-conversations",
+    )
+    expect(channelOfDraft(opened, librarySpace, "s-1")).toBe("gateway-conversations")
+    expect(channelOfDraft(opened, project, sessionId)).toBe(project)
   })
 })
