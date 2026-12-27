@@ -30,7 +30,7 @@ Sources, each quoted where a rule below rests on it:
 
 - **RUNBLK-001**: Shell and console fenced blocks execute inline with prompt, command, output, exit status, non-scroll-hijacking wheel behavior, fitted foldable output, Stop interruption, Run again, and Open Beside into a terminal pane that hides inline output.
   Required scenarios: run-shell-and-console-fences-inline-stop-and-beside
-- **RUNBLK-002**: While the pointer is anywhere in a chat, a run ending there moves no button: Open Beside keeps its place, and so do the buttons of every other Run block, so a click still lands. The box stops at its printed rows once the pointer leaves the chat. Run again gives the box its full height at once, as the answer to that press.
+- **RUNBLK-002**: While the pointer is anywhere in a chat, a run ending there moves no button: Open Beside keeps its place, and so do the buttons of every other Run block, so a click still lands. The box stops at its printed rows once the pointer leaves the chat. The peek in the Agents overview is a chat here too. Run again gives the box its full height at once, as the answer to that press.
   Required scenarios: open-beside-stays-under-the-pointer-as-a-run-ends, open-beside-stays-under-the-pointer-as-a-run-ends-webkit
 
 ## Plan
@@ -54,4 +54,5 @@ happens once, in answer to the press, and the output has to be seen.
 - `verification/eval/desktop/stories/run-block-buttons-stay.ts`
 - `verification/eval/desktop/stories/run-block-buttons-stay-webkit.ts`
 - `src/desktop/workspace/model/run-block.test.ts`
+- Vitest `[RUNBLK-002|test|box-waits-for-the-pointer-to-leave-the-chat]` in `src/desktop/workspace/ui/transcript/run-block.test.tsx`, in a chat and in the peek
 - `verification/eval/desktop/coherence-helpers/coherence-screens.mjs`, screen `run-blocks`

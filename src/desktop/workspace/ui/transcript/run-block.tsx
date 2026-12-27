@@ -234,13 +234,15 @@ function usePrintedHeight(
   return height
 }
 
+const chatSurfaces = ".workspace-transcript, .agents-peek"
+
 function usePointerInChat(
   block: React.RefObject<HTMLElement | null>,
   watching: boolean,
 ): boolean {
   const [inside, setInside] = useState(false)
   useLayoutEffect(() => {
-    const chat = block.current?.closest(".workspace-transcript")
+    const chat = block.current?.closest(chatSurfaces)
     if (!watching || !chat) return
     const isIn = (at: EventTarget | null) => at instanceof Node && chat.contains(at)
     const moved = (event: PointerEvent) => setInside(isIn(event.target))
