@@ -19,7 +19,7 @@ use nessa_auth::application::identity_verifier::{
 use nessa_auth::application::managed_people::ManagedPeople;
 use nessa_auth::application::ports::{AccessError, Clock, CredentialVerifier, PortFuture};
 use nessa_auth::domain::NormalizedEmail;
-use nessa_auth_adapters::local::LocalCredentialStore;
+use nessa_auth_adapters::local::PeopleStore;
 use nessa_cognito_aws::{CognitoConfig, CognitoUsers};
 use nessa_deployment::application::Scheduler;
 use nessa_gateway_host::env::{
@@ -77,7 +77,7 @@ pub(super) struct HostedSignIn {
     first_admin: Option<NormalizedEmail>,
     organization: String,
     client_id: String,
-    members: Arc<LocalCredentialStore>,
+    members: Arc<PeopleStore>,
     epoch: u64,
     caught_up: Arc<AtomicBool>,
 }
@@ -248,7 +248,7 @@ impl HostedSignIn {
         settings: &HostedIdentity,
         audience: &str,
         own: Arc<dyn CredentialVerifier>,
-        members: Arc<LocalCredentialStore>,
+        members: Arc<PeopleStore>,
         clock: Arc<dyn Clock>,
         epoch: u64,
     ) -> Result<Self, String> {
@@ -267,7 +267,7 @@ impl HostedSignIn {
         settings: &HostedIdentity,
         audience: &str,
         own: Arc<dyn CredentialVerifier>,
-        members: Arc<LocalCredentialStore>,
+        members: Arc<PeopleStore>,
         clock: Arc<dyn Clock>,
         epoch: u64,
         pool_people: &PoolPeopleOf,

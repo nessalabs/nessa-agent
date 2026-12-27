@@ -83,6 +83,7 @@ mod pairing;
 pub use app_credentials::AppStore;
 pub use groups::GroupStore;
 pub use org_rules::OrganizationStore;
+pub use people::PeopleStore;
 use app_credentials::{
     approved_app_binding, check_app_registration, AppIssueCommit, AppProof, StoredAppScope,
 };
@@ -1825,12 +1826,6 @@ impl LocalCredentialStore {
         standings: Arc<dyn nessa_auth::application::ports::PersonStandings>,
     ) {
         self.file.set_person_standings(standings);
-    }
-
-    pub(crate) fn current_standings(
-        &self,
-    ) -> Option<Arc<dyn nessa_auth::application::ports::PersonStandings>> {
-        self.file.current_standings()
     }
 }
 
@@ -3774,8 +3769,9 @@ mod tests {
 
         let next = open_shared(root, &shared, 2).unwrap();
         assert_eq!(next.identity().unwrap(), identity);
-        let admitted = ready(<LocalCredentialStore as ExternalMembers>::admit(
-            &next,
+        let next_people = PeopleStore::new(Arc::clone(next.file()));
+        let admitted = ready(<PeopleStore as ExternalMembers>::admit(
+            &next_people,
             &ExternalIdentity {
                 issuer: "https://idp.example".into(),
                 subject: "alice-sub".into(),

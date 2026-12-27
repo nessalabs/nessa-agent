@@ -85,7 +85,7 @@ use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{
         AppStore, GroupStore, HostedBootstrapRequest, LocalCredentialStore, OrganizationStore,
-        RegistryFile,
+        PeopleStore, RegistryFile,
     },
 };
 use nessa_browser_session_store::PersistentSessions;
@@ -291,6 +291,7 @@ pub(super) async fn product_state(
     )?);
     let app_store = Arc::new(AppStore::new(Arc::clone(store.file())));
     let group_store = Arc::new(GroupStore::new(Arc::clone(store.file())));
+    let people_store = Arc::new(PeopleStore::new(Arc::clone(store.file())));
     let org_registry = Arc::new(OrganizationStore::new(Arc::clone(store.file())));
     let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = org_registry.clone();
     let identity = match store.identity() {
@@ -1012,7 +1013,7 @@ pub(super) async fn product_state(
     .await?;
     let caller_kinds = super::machines_area::caller_kinds(store.clone());
     let groups = group_store.clone();
-    let people = store.clone();
+    let people = people_store.clone();
     let group_admission = store.clone();
     let catalogue_owner = store
         .catalogue_owner()
@@ -1030,7 +1031,7 @@ pub(super) async fn product_state(
                 settings,
                 audience.as_str(),
                 store.clone(),
-                store.clone(),
+                people_store.clone(),
                 Arc::new(SystemClock),
                 leader.epoch().get(),
             )

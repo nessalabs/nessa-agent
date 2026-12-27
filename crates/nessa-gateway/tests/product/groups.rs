@@ -197,9 +197,12 @@ pub(crate) async fn session_without_areas(
     let groups = Arc::new(nessa_auth_adapters::local::GroupStore::new(Arc::clone(
         store.file(),
     )));
+    let people = Arc::new(nessa_auth_adapters::local::PeopleStore::new(Arc::clone(
+        store.file(),
+    )));
     let state = state
         .with_groups(groups, store.clone())
-        .with_people(store);
+        .with_people(people);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),

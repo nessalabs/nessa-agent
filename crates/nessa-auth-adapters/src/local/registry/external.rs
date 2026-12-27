@@ -683,17 +683,17 @@ fn enterprise_standing_active(
     )
 }
 
-impl LocalCredentialStore {
+impl PeopleStore {
     fn commit_external(
         &self,
         slot: &mut RegistrySlot<'_>,
         next: Registry,
     ) -> Result<(), LocalStoreError> {
-        self.persist(&next)?;
+        self.file.persist(&next)?;
         let revision = next.revision;
         **slot = Some(next.clone());
-        self.publish_snapshot(next)?;
-        self.publish_revision(revision);
+        self.file.publish_snapshot(next)?;
+        self.file.publish_revision(revision);
         Ok(())
     }
 
@@ -804,7 +804,7 @@ impl LocalCredentialStore {
         admission: &Admission,
         enterprise_person: &nessa_auth::application::identity_verifier::EnterprisePerson,
     ) -> Result<Admitted, AccessError> {
-        let mut slot = self.slot().map_err(access)?;
+        let mut slot = self.file.slot().map_err(access)?;
         let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
         if current.gateway_id != audience.as_str() {
             return Err(AccessError::InvalidCredential);
@@ -870,7 +870,7 @@ impl LocalCredentialStore {
                         if member.role == MembershipRoleDto::Admin
                             && next_role != MembershipRoleDto::Admin
                         {
-                            let standings = self.current_standings();
+                            let standings = self.file.current_standings();
                             let other_admin = current.memberships.iter().any(|other| {
                                 other.principal_id != principal_id
                                     && other.state == MembershipStateDto::Active
@@ -1060,7 +1060,7 @@ impl LocalCredentialStore {
         epoch: u64,
         at: u64,
     ) -> Result<usize, AccessError> {
-        let mut slot = self.slot().map_err(access)?;
+        let mut slot = self.file.slot().map_err(access)?;
         let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
         let mut pending: Vec<(String, MembershipRoleDto, Standing, Standing)> = Vec::new();
         for (person_id, role) in roles {
@@ -1096,7 +1096,7 @@ impl LocalCredentialStore {
         if !fenced(&mut next, epoch) {
             return Err(AccessError::Unavailable);
         }
-        let standings = self.current_standings();
+        let standings = self.file.current_standings();
         let mut applied = 0usize;
         for (principal_id, desired, before, after) in pending {
             if desired == MembershipRoleDto::Member
@@ -1169,7 +1169,7 @@ impl LocalCredentialStore {
         if let Some(enterprise_person) = &admission.enterprise_person {
             return self.admit_enterprise_person(identity, audience, admission, enterprise_person);
         }
-        let mut slot = self.slot().map_err(access)?;
+        let mut slot = self.file.slot().map_err(access)?;
         let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
         if current.gateway_id != audience.as_str() {
             return Err(AccessError::InvalidCredential);
@@ -1261,7 +1261,7 @@ impl LocalCredentialStore {
         epoch: u64,
         at: u64,
     ) -> Result<ApplyOutcome, LocalStoreError> {
-        let mut slot = self.slot()?;
+        let mut slot = self.file.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
         if deposed(epoch, current.external.fence) {
             return Ok(ApplyOutcome::Deposed);
@@ -1306,7 +1306,7 @@ impl LocalCredentialStore {
         snapshot: &DirectorySnapshot,
         epoch: u64,
     ) -> Result<ApplyOutcome, LocalStoreError> {
-        let mut slot = self.slot()?;
+        let mut slot = self.file.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
         if deposed(epoch, current.external.fence) {
             return Ok(ApplyOutcome::Deposed);
@@ -1380,7 +1380,7 @@ impl LocalCredentialStore {
     }
 }
 
-impl ExternalMembers for LocalCredentialStore {
+impl ExternalMembers for PeopleStore {
     fn admit<'a>(
         &'a self,
         identity: &'a ExternalIdentity,
@@ -1392,7 +1392,7 @@ impl ExternalMembers for LocalCredentialStore {
 
     fn feed_state(&self) -> PortFuture<'_, FeedState> {
         Box::pin(async move {
-            let slot = self.registry().map_err(access)?;
+            let slot = self.file.registry().map_err(access)?;
             let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
             Ok(FeedState {
                 cursor: current

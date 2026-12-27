@@ -1,3 +1,7 @@
+fn people_store(store: &crate::local::LocalCredentialStore) -> PeopleStore {
+    PeopleStore::new(Arc::clone(store.file()))
+}
+
 use super::super::tests::{bootstrap, open_store, ready};
 use super::*;
 use nessa_auth::application::directory_feed::DirectoryMember;
@@ -66,7 +70,7 @@ fn admit_at(
     source: MembershipSource,
     at: u64,
 ) -> Result<Admitted, AccessError> {
-    ready(store.admit(
+    ready(people_store(&store).admit(
         who,
         &audience(),
         &Admission {
@@ -96,7 +100,7 @@ fn apply(
     epoch: u64,
 ) -> ApplyOutcome {
     let expected = expected.map(|at| FeedCursor::new(at).unwrap());
-    ready(store.apply(expected.as_ref(), fact, ORG, epoch, 8_000)).unwrap()
+    ready(people_store(&store).apply(expected.as_ref(), fact, ORG, epoch, 8_000)).unwrap()
 }
 
 fn membership(store: &LocalCredentialStore, credential: &CredentialId) -> Membership {
@@ -116,7 +120,7 @@ fn a_first_sign_in_creates_the_person_once_with_the_tokens_role() {
     assert!(member.is_active());
     assert_eq!(member.role(), MembershipRole::Admin);
     assert_eq!(
-        ready(store.admit(
+        ready(people_store(&store).admit(
             &identity("user_2", ExternalRole::Member, 100),
             &AudienceId::new("gateway-2").unwrap(),
             &Admission {
@@ -210,7 +214,7 @@ fn another_organizations_fact_moves_only_the_cursor() {
     let other = fact("user_1", "org_other", MembershipChange::Removed, "e1");
     assert_eq!(apply(&store, None, &other, 1), ApplyOutcome::Applied);
     assert!(admit(&store, &identity("user_1", ExternalRole::Member, 100), 1).is_ok());
-    let state = ready(store.feed_state()).unwrap();
+    let state = ready(people_store(&store).feed_state()).unwrap();
     assert_eq!(state.cursor.unwrap().as_str(), "e1");
 }
 
@@ -249,12 +253,12 @@ fn a_resync_reconciles_with_the_list_and_refuses_older_tokens_of_strangers() {
         taken_at: 1_000,
     };
     assert_eq!(
-        ready(store.resync(None, &snapshot, 1)).unwrap(),
+        ready(people_store(&store).resync(None, &snapshot, 1)).unwrap(),
         ApplyOutcome::Applied
     );
     assert_eq!(membership(&store, &kept).role(), MembershipRole::Admin);
     assert!(!membership(&store, &dropped).is_active());
-    assert_eq!(ready(store.feed_state()).unwrap().resynced_at, Some(1_000));
+    assert_eq!(ready(people_store(&store).feed_state()).unwrap().resynced_at, Some(1_000));
     assert_eq!(
         admit(&store, &identity("user_3", ExternalRole::Member, 1_050), 1),
         Err(AccessError::Unavailable)
@@ -313,7 +317,7 @@ fn every_change_of_standing_is_recorded_with_its_cause_initiator_and_time() {
     let listed = snapshot(&[("user_2", ExternalRole::Member)], "e9", 9_000);
     let expected = FeedCursor::new("e2").unwrap();
     assert_eq!(
-        ready(store.resync(Some(&expected), &listed, 1)).unwrap(),
+        ready(people_store(&store).resync(Some(&expected), &listed, 1)).unwrap(),
         ApplyOutcome::Applied
     );
     assert_eq!(
@@ -551,7 +555,7 @@ fn the_recorded_changes_replay_to_every_persons_standing_whatever_the_order() {
                     let at = format!("e{position}");
                     let expected = cursor.as_deref().map(|at| FeedCursor::new(at).unwrap());
                     assert_eq!(
-                        ready(store.resync(
+                        ready(people_store(&store).resync(
                             expected.as_ref(),
                             &snapshot(&listed, &at, position),
                             1
@@ -634,7 +638,7 @@ fn under_a_listing_a_sign_in_never_creates_standing_and_a_listed_row_admits_with
         6_000,
     );
     assert_eq!(
-        ready(store.resync(None, &list, 1)).unwrap(),
+        ready(people_store(&store).resync(None, &list, 1)).unwrap(),
         ApplyOutcome::Applied
     );
     let credential = admit_as(
@@ -676,7 +680,7 @@ fn under_a_listing_a_sign_in_never_creates_standing_and_a_listed_row_admits_with
         6_500,
     );
     assert_eq!(
-        ready(store.resync(Some(&expected), &shorter, 1)).unwrap(),
+        ready(people_store(&store).resync(Some(&expected), &shorter, 1)).unwrap(),
         ApplyOutcome::Applied
     );
     assert_eq!(
@@ -765,13 +769,13 @@ fn a_resync_of_many_people_indexes_the_rows_once() {
         .map(|at| listed(&format!("user_{at}"), ExternalRole::Member, None))
         .collect();
     assert_eq!(
-        ready(store.resync(None, &listing(everyone.clone(), "aa", 1_000), 1)).unwrap(),
+        ready(people_store(&store).resync(None, &listing(everyone.clone(), "aa", 1_000), 1)).unwrap(),
         ApplyOutcome::Applied
     );
     let half: Vec<DirectoryMember> = everyone.into_iter().step_by(2).collect();
     let expected = FeedCursor::listing("aa").unwrap();
     assert_eq!(
-        ready(store.resync(Some(&expected), &listing(half, "bb", 2_000), 1)).unwrap(),
+        ready(people_store(&store).resync(Some(&expected), &listing(half, "bb", 2_000), 1)).unwrap(),
         ApplyOutcome::Applied
     );
     let state = external(&store);

@@ -1,4 +1,4 @@
-use super::{BootstrapRequest, LocalCredentialStore};
+use super::{BootstrapRequest, LocalCredentialStore, PeopleStore};
 use crate::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::contract_tests::HostedStore;
 use nessa_auth::application::dto::{
@@ -13,16 +13,17 @@ const ORGANIZATION: &str = "contract-org";
 
 pub struct FreshStore {
     pub store: Arc<LocalCredentialStore>,
+    pub people: Arc<PeopleStore>,
     _directory: tempfile::TempDir,
 }
 
 impl FreshStore {
     pub fn hosted(&self) -> HostedStore {
         HostedStore {
-            members: self.store.clone(),
+            members: self.people.clone(),
             access: self.store.clone(),
-            people: self.store.clone(),
-            names: self.store.clone(),
+            people: self.people.clone(),
+            names: self.people.clone(),
             audience: AudienceId::new(GATEWAY).expect("a valid audience"),
         }
     }
@@ -39,8 +40,10 @@ pub fn fresh_store() -> FreshStore {
     )
     .expect("an empty registry");
     store.bootstrap(owner()).expect("a bootstrapped registry");
+    let people = Arc::new(PeopleStore::new(Arc::clone(store.file())));
     FreshStore {
         store: Arc::new(store),
+        people,
         _directory: directory,
     }
 }

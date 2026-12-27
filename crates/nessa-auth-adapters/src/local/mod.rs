@@ -15,6 +15,6 @@ mod registry_refusal_audit;
 pub use registry::{
     AppStore, BootstrapOutcome, BootstrapRequest, DeviceCredentialVerifier, GrantorPeer,
     GroupStore, HostedBootstrapRequest, LocalCredentialStore, LocalIdentity, LocalStoreConfig,
-    OrganizationStore, RegistryFile, CREDENTIAL_REGISTRY_SCOPE,
+    OrganizationStore, PeopleStore, RegistryFile, CREDENTIAL_REGISTRY_SCOPE,
 };
 pub use registry_refusal_audit::DurableCredentialRegistryRefusalAudit;

@@ -176,7 +176,9 @@ mod hosted {
         let store = registry(directory);
         let (state, session) = session_without_areas(role, store.clone()).await;
         let roster = source.map(|source| Roster {
-            people: store.clone(),
+            people: Arc::new(nessa_auth_adapters::local::PeopleStore::new(Arc::clone(
+                store.file(),
+            ))),
             source,
             epoch: 1,
         });
@@ -237,7 +239,9 @@ mod hosted {
     ) -> Result<AuthenticatedSession, AccessError> {
         let hosted = HostedCredentials {
             identity: Arc::new(Provider),
-            members: store.clone(),
+            members: Arc::new(nessa_auth_adapters::local::PeopleStore::new(Arc::clone(
+                store.file(),
+            ))),
             clock: state.clock.clone(),
             epoch: 1,
             source: MembershipSource::Roster,
@@ -399,7 +403,9 @@ mod hosted {
         let roster = Roster {
             people: Arc::new(ManagedPeople {
                 provider: pool.clone(),
-                requests: store.clone(),
+                requests: Arc::new(nessa_auth_adapters::local::PeopleStore::new(Arc::clone(
+                    store.file(),
+                ))),
                 nudge: nudged.clone(),
             }),
             source: MembershipSource::Listing,
@@ -410,6 +416,7 @@ mod hosted {
     }
 
     async fn listed(store: &LocalCredentialStore, subject: &str) -> String {
+        let people = nessa_auth_adapters::local::PeopleStore::new(Arc::clone(store.file()));
         let snapshot = DirectorySnapshot {
             issuer: "https://id.example".into(),
             organization: "acme".into(),
@@ -423,7 +430,7 @@ mod hosted {
             taken_at: NOW,
         };
         assert_eq!(
-            store.resync(None, &snapshot, 1).await,
+            people.resync(None, &snapshot, 1).await,
             Ok(ApplyOutcome::Applied)
         );
         let identity = Provider
@@ -441,7 +448,7 @@ mod hosted {
         };
         let audience = nessa_auth::domain::AudienceId::new("gateway").unwrap();
         let Admitted::Credential(credential) =
-            store.admit(&identity, &audience, &admission).await.unwrap()
+            people.admit(&identity, &audience, &admission).await.unwrap()
         else {
             panic!("the list shows this person");
         };
@@ -1048,7 +1055,9 @@ mod hosted {
         let (state, session) = session_without_areas(MembershipRole::Admin, store.clone()).await;
         let led_at = |epoch| {
             let roster = Roster {
-                people: store.clone(),
+                people: Arc::new(nessa_auth_adapters::local::PeopleStore::new(Arc::clone(
+                    store.file(),
+                ))),
                 source: MembershipSource::Roster,
                 epoch,
             };

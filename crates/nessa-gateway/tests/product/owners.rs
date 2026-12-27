@@ -19,9 +19,12 @@ async fn session(
     let groups = std::sync::Arc::new(nessa_auth_adapters::local::GroupStore::new(
         std::sync::Arc::clone(store.file()),
     ));
+    let people = std::sync::Arc::new(nessa_auth_adapters::local::PeopleStore::new(
+        std::sync::Arc::clone(store.file()),
+    ));
     let state = state
         .with_groups(groups.clone(), store.clone())
-        .with_people(store.clone());
+        .with_people(people);
     let mut state = with_people_area(state, None);
     state.reads.conversation_access = Some(std::sync::Arc::new(
         nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy::new()

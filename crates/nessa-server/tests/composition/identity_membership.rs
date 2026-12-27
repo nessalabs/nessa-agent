@@ -209,11 +209,14 @@ fn settings(provider: &str, more: &[(&str, &str)]) -> HostedIdentity {
 }
 
 fn composed(settings: &HostedIdentity, members: Arc<LocalCredentialStore>) -> HostedSignIn {
+    let people = Arc::new(nessa_auth_adapters::local::PeopleStore::new(Arc::clone(
+        members.file(),
+    )));
     HostedSignIn::compose(
         settings,
         "organization",
-        members.clone(),
         members,
+        people,
         Arc::new(At),
         EPOCH,
     )
