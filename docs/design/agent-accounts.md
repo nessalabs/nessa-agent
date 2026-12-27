@@ -603,8 +603,8 @@ steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):
   on the account's folder, every login variable removed, in its own process
   group named to the lease, ended after a minute. An API key account, or an
   agent with no installed program, has nothing to sign out (`skipped`). On
-  Windows, where a lease names no process group the gateway can watch, the
-  sign-out is not run and is recorded `failed` (#1965).
+  Windows the group is a job object
+  ([how a group is held](../state/services/gateway/agent-accounts.md#process-groups-on-windows)).
 - The removal then waits again for a sole logout lease, so a sign-out whose
   group may outlive it (its record kept) holds the folder until that group
   is gone.

@@ -272,7 +272,13 @@ export const TENANT_GLOBALS = {
       "the process's start on both clocks",
     ),
   },
-  "crates/nessa-acp/src/process.rs": {
+  "crates/nessa-processes/src/jobs.rs": {
+    JOBS: capacity(
+      "Mutex<BTreeMap<(u32, u64), OwnedHandle>>",
+      "the Windows job of each agent process this gateway started, looked up only by the process id and start its own lease recorded",
+    ),
+  },
+  "crates/nessa-processes/src/hold.rs": {
     HELD_SPAWNS: capacity(
       "std::sync::Mutex<()>",
       "one held agent start at a time, so no held child inherits another's release pipe; a start of one deployment can wait behind another's for at most a fork and exec",
