@@ -122,6 +122,33 @@ pub(in crate::product) async fn serve<S>(
     app.serve(incoming, follows, writer).await;
 }
 
+pub(in crate::product) async fn call_once(
+    state: &ProductRouteState,
+    session: ScopedAppSession,
+    journal: SocketJournal,
+    client: &str,
+    frame: RequestFrame,
+) -> Result<OutgoingMessage, &'static str> {
+    if !valid_product_request(&frame) || ConnectionFollows::method(&frame.method) {
+        return Err("not_allowed");
+    }
+    let target = target(&frame);
+    journal
+        .allowed_to_app(&session, &frame.method, target)
+        .await
+        .map_err(|_| "audit_unavailable")?;
+    let app = App {
+        state: state.clone(),
+        session,
+        client: client.into(),
+        journal: Arc::new(journal),
+    };
+    app.call(frame).await.map_err(|reason| match reason {
+        ConnectionCloseReason::TemporaryUnavailable => "unavailable",
+        _ => "not_allowed",
+    })
+}
+
 impl App {
     async fn serve(
         self,

@@ -239,6 +239,7 @@ impl ConversationService {
             let kept = KeptCompanion {
                 companion,
                 set_for: service.catalogue_person(&caller)?,
+                organization: caller.organization_id.clone(),
                 set_by: caller.principal_id.clone(),
             };
             let facts = service.companion_facts(slice::from_ref(&kept)).await?;

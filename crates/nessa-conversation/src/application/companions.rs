@@ -1,5 +1,5 @@
 use super::{ConversationError, ConversationFuture, LiveChanges};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationCompanion;
 use nessa_types::app_identity::ExtensionAppId;
@@ -47,6 +47,7 @@ pub struct KeptCompanion {
     pub companion: Companion,
     pub set_by: PrincipalId,
     pub set_for: PrincipalId,
+    pub organization: OrganizationId,
 }
 
 impl Companion {

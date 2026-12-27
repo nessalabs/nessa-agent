@@ -87,9 +87,9 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 
 ## Plan
 
-- [ ] `declare` Tools in a manifest, and in the review a person reads.
-- [ ] `lend` What is lent to a chat, from its companions.
-- [ ] `use` The call as the plugin, its record and its refusals.
+- [x] `declare` Tools in a manifest, and in the review a person reads.
+- [x] `lend` What is lent to a chat, from its companions.
+- [x] `use` The call as the plugin, its record and its refusals.
 - [ ] `shell` The pass, the environment, and `nessa tool`.
 - [ ] `tell` The line in the next turn.
 - [ ] `story` LENT-008.

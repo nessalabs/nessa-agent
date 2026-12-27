@@ -57,6 +57,10 @@ pub fn stored(record: &SessionRecord) -> Value {
         "app": record.app.as_ref().map(|app| json!({
             "actsForId": app.acts_for.as_str(),
             "target": app.target,
+            "askedBy": app.asked_by.as_ref().map(|ask| json!({
+                "sessionId": ask.chat,
+                "tool": ask.tool,
+            })),
         })),
     })
 }

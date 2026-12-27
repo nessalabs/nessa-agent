@@ -7,6 +7,7 @@ use nessa_auth::application::session::{
     AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, ReadCurrentAppSession,
     ScopedAppSession,
 };
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_contract_machines::shapes::{AgentRuntimeCommandErrorCode, ComputeErrorCode};
 use nessa_contract_people::shapes::ShareErrorCode;
 use nessa_contract_sessions::shapes::{SessionsCreateParams, VoiceErrorCode};
@@ -32,7 +33,7 @@ mod serving;
 mod way_in;
 
 pub(super) use self::following::AppAsk;
-pub(super) use self::serving::serve;
+pub(super) use self::serving::{call_once, serve};
 pub(super) use self::way_in::AppCall;
 pub(crate) use serving::MOST_CALLS_WAITING;
 
@@ -72,6 +73,23 @@ pub(super) async fn authenticate(
         },
         Err(error) => Err(SignInRefused::Credential(error)),
     })
+}
+
+pub(super) async fn session_of_app(
+    state: &ProductRouteState,
+    organization: &OrganizationId,
+    principal: &PrincipalId,
+) -> Result<ScopedAppSession, AccessError> {
+    let (apps, credentials) = authority(state).ok_or(AccessError::Denied)?;
+    let session = AuthenticateAppSession {
+        credentials: credentials.sessions(),
+        clock: state.clock.as_ref(),
+        policy: state.policy.as_ref(),
+    }
+    .of_principal(organization, principal, &state.audience)
+    .await?;
+    still_admitted(apps, session.binding().app()).await?;
+    Ok(session)
 }
 
 pub(super) enum SignInRefused {

@@ -3,7 +3,7 @@ use crate::guest_bridge::application::BridgeEnd;
 use nessa_auth::adapters::guest_roster::GuestSlot;
 use nessa_auth::application::ports::{AccessError, AccessRefusal};
 use nessa_auth::application::session::{
-    AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd,
+    AgentAsk, AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd,
     SessionEvent, SessionJournal, SessionKind, SessionRecord,
 };
 use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
@@ -18,6 +18,7 @@ pub(super) struct SocketJournal {
     guest: Option<(Arc<GuestRoutes>, GuestSlot)>,
     bridge: OnceLock<DeviceKey>,
     lease: OnceLock<watch::Receiver<Option<BridgeEnd>>>,
+    asked_by: Option<AgentAsk>,
 }
 
 impl SocketJournal {
@@ -35,6 +36,24 @@ impl SocketJournal {
             guest: Some((guests, slot)),
             bridge: OnceLock::new(),
             lease: OnceLock::new(),
+            asked_by: None,
+        }
+    }
+
+    pub(super) fn lent(
+        state: &ProductRouteState,
+        app: &ScopedAppSession,
+        asked_by: AgentAsk,
+    ) -> Self {
+        Self {
+            journal: state.accounts.sessions.clone(),
+            kind: SessionKind::App,
+            session: uuid::Uuid::new_v4().to_string(),
+            identity: app.app_identity().clone(),
+            guest: None,
+            bridge: OnceLock::new(),
+            lease: OnceLock::new(),
+            asked_by: Some(asked_by),
         }
     }
 
@@ -51,6 +70,7 @@ impl SocketJournal {
             guest: None,
             bridge: OnceLock::new(),
             lease: OnceLock::new(),
+            asked_by: None,
         };
         let Some(journal) = state.accounts.sessions.clone() else {
             return Ok(entered);
@@ -124,6 +144,7 @@ impl SocketJournal {
             app: Some(AppRecordFacts {
                 acts_for: app.binding().person().clone(),
                 target,
+                asked_by: self.asked_by.clone(),
             }),
             ..SessionRecord::of(event, self.kind, &self.session, app.app_identity())
         }

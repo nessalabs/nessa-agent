@@ -9,8 +9,8 @@ use crate::{
         ports::{AccessError, Clock, CredentialEvidence, Decision, PolicyEvaluator},
     },
     domain::{
-        Action, AppCall, AppCallUsage, AudienceId, AuthContext, CredentialId, PrincipalId,
-        Resource, ResourceId,
+        Action, AppCall, AppCallUsage, AudienceId, AuthContext, CredentialId, OrganizationId,
+        PrincipalId, Resource, ResourceId,
     },
 };
 use nessa_types::app_rights::{AppMethodRight, AppRightReach};
@@ -62,8 +62,29 @@ impl AuthenticateAppSession<'_> {
         evidence: &CredentialEvidence,
         audience: &AudienceId,
     ) -> Result<ScopedAppSession, AccessError> {
-        let AppCredentialSnapshot { access, binding } =
-            self.credentials.verify_app(evidence, audience).await?;
+        let snapshot = self.credentials.verify_app(evidence, audience).await?;
+        self.enter(snapshot, audience)
+    }
+
+    /// The session of an app that is not connected, for one call the gateway
+    /// makes as the app: `Denied` when it holds no credential good now.
+    pub async fn of_principal(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        audience: &AudienceId,
+    ) -> Result<ScopedAppSession, AccessError> {
+        let now = self.clock.unix_seconds();
+        let live = self.credentials.live_app(organization, principal, now);
+        self.enter(live.await?.ok_or(AccessError::Denied)?, audience)
+    }
+
+    fn enter(
+        &self,
+        snapshot: AppCredentialSnapshot,
+        audience: &AudienceId,
+    ) -> Result<ScopedAppSession, AccessError> {
+        let AppCredentialSnapshot { access, binding } = snapshot;
         let credential = &access.credential;
         if credential.audience_id() != audience {
             return Err(AccessError::IdentityMismatch);
