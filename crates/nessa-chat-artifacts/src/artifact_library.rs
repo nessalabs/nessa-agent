@@ -11,7 +11,7 @@ use nessa_chat_ports::{
     artifact_kind, ArtifactKind, ChatArtifactAction, ChatCaller, ChatLibraryDecision,
     ChatLibraryReach, ChatPortError,
 };
-use nessa_conversation_core::ConversationId;
+use nessa_conversation_core::{channel_id::DEFAULT_CHANNEL_ID, ConversationId};
 use nessa_types::app_identity::ExtensionAppId;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -26,8 +26,6 @@ pub const LIBRARY_KINDS_CHATS: usize = 4096;
 pub const LIBRARY_KINDS_ARTIFACTS: usize = 65_536;
 
 pub const LIBRARY_APPS: usize = 64;
-
-const DEFAULT_CHANNEL: &str = "default";
 
 pub type LibraryReach = ChatLibraryReach;
 
@@ -163,7 +161,7 @@ impl LibraryAsk {
             && self
                 .channel
                 .as_deref()
-                .is_none_or(|asked| asked == channel.unwrap_or(DEFAULT_CHANNEL))
+                .is_none_or(|asked| asked == channel.unwrap_or(DEFAULT_CHANNEL_ID))
     }
 
     fn shown(
