@@ -2581,7 +2581,7 @@ mod admission {
         VersionDecision, VersionFacts,
     };
     use nessa_apps_core::source::AppSource;
-    use nessa_auth_adapters::local::{AppStore, BootstrapRequest, LocalCredentialStore};
+    use nessa_auth_adapters::local::{self, BootstrapRequest, GroupStore, RegistryFile, SignInStore};
     use nessa_auth::application::app_credential::{
         AppCredentialSnapshot, AppCredentials, AppReach, AppReaches, AppRights, IssueAppCredential,
     };
@@ -2613,7 +2613,7 @@ mod admission {
 
     type Unreadable = Arc<std::sync::atomic::AtomicBool>;
 
-    struct Registry(Arc<AppStore>, Unreadable);
+    struct Registry(Arc<local::AppStore>, Unreadable);
 
     impl AppCredentials for Registry {
         fn verify_app<'a>(
@@ -2683,7 +2683,8 @@ mod admission {
 
     struct Gateway {
         folder: tempfile::TempDir,
-        registry: Arc<LocalCredentialStore>,
+        file: Arc<RegistryFile>,
+        registry: Arc<SignInStore>,
         unreadable: Unreadable,
         secret: String,
         journal: Arc<Journal>,
@@ -2704,7 +2705,7 @@ mod admission {
                 catalogue_fits,
             )
             .with_credentials(Arc::new(Registry(
-                Arc::new(AppStore::new(Arc::clone(self.registry.file()))),
+                Arc::new(local::AppStore::new(Arc::clone(&self.file))),
                 self.unreadable.clone(),
             )));
             let (state, _) = fixture(MembershipRole::Admin);
@@ -2813,14 +2814,15 @@ mod admission {
             nessa_local_storage::create_directory(&folder.path().join(private)).unwrap();
         }
         let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-        let registry = Arc::new(
-            LocalCredentialStore::open(
+        let file = Arc::new(
+            RegistryFile::open(
                 folder.path().join("auth"),
                 "credentials.json",
                 policy.clone(),
             )
             .unwrap(),
         );
+        let registry = Arc::new(SignInStore::new(Arc::clone(&file)));
         let bootstrap = registry
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -2861,7 +2863,7 @@ mod admission {
         .await
         .unwrap();
         let app = ExtensionAppId::new("notes").unwrap();
-        let app_store = AppStore::new(Arc::clone(registry.file()));
+        let app_store = local::AppStore::new(Arc::clone(&file));
         let IssueCredentialOutcome::Issued { evidence, .. } = app_store
             .issue_app(
                 &owner,
@@ -2882,6 +2884,7 @@ mod admission {
         };
         let gateway = Gateway {
             folder,
+            file,
             registry,
             unreadable: Unreadable::default(),
             secret: String::from_utf8(evidence.expose_bytes().to_vec()).unwrap(),
@@ -2972,7 +2975,7 @@ mod admission {
             "a gateway started after the block was stored admits it no more"
         );
         assert!(
-            AppStore::new(Arc::clone(gateway.registry.file()))
+            local::AppStore::new(Arc::clone(&gateway.file))
                 .app_binding(&CredentialId::new("app-notes").unwrap(), 100)
                 .is_ok(),
             "no sweep ran: the credential is live, and the rules alone refuse it"
@@ -3102,7 +3105,7 @@ mod admission {
         }
     }
 
-    struct ReachesNow(Arc<AppStore>);
+    struct ReachesNow(Arc<local::AppStore>);
 
     impl AppReaches for ReachesNow {
         fn reach(
@@ -3156,7 +3159,7 @@ mod admission {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().join("gateway");
         nessa_local_storage::create_directory(&root).unwrap();
-        let app_store = Arc::new(AppStore::new(Arc::clone(gateway.registry.file())));
+        let app_store = Arc::new(local::AppStore::new(Arc::clone(&gateway.file)));
         let reaches = Arc::new(ReachesNow(app_store.clone()));
         let (conversations, _) = crate::conversation_test_support::fixture_with_policy(Arc::new(
             CedarConversationAccessPolicy::new()
@@ -3252,7 +3255,10 @@ mod admission {
         Board {
             state: with_work_areas(
                 state
-                    .with_groups(gateway.registry.clone(), gateway.registry.clone())
+                    .with_groups(
+                        Arc::new(GroupStore::new(Arc::clone(&gateway.file))),
+                        gateway.registry.clone(),
+                    )
                     .with_conversations(Arc::new(conversations))
                     .with_issues(issues),
             ),
@@ -3958,9 +3964,9 @@ mod admission {
             Arc::new(
                 CedarConversationAccessPolicy::new()
                     .unwrap()
-                    .with_apps(Arc::new(ReachesNow(Arc::new(AppStore::new(Arc::clone(
-                        gateway.registry.file(),
-                    )))))),
+                    .with_apps(Arc::new(ReachesNow(Arc::new(local::AppStore::new(
+                        Arc::clone(&gateway.file),
+                    ))))),
             ),
         );
         let state = crate::product::chat_access::tests::with_calls(&state, calls);
@@ -4170,7 +4176,7 @@ mod admission {
             Arc::new(Now),
         )
         .unwrap();
-        struct RegistryCallerKinds(Arc<LocalCredentialStore>);
+        struct RegistryCallerKinds(Arc<SignInStore>);
         impl nessa_gateway_machines::agents::application::CallerKindSource for RegistryCallerKinds {
             fn caller_kind(&self, principal_id: &str) -> &'static str {
                 match self.0.principal_kind(principal_id) {
@@ -4242,7 +4248,7 @@ mod admission {
         let on = json!({ "requestId": "h1", "agent": "claude", "enabled": true });
         let set = asked_of(&mut peer, "set", "agents.setNativeHooks", on).await;
         assert_eq!(set["payload"]["enabled"], true, "{set}");
-        let principal = AppStore::new(Arc::clone(gateway.registry.file()))
+        let principal = local::AppStore::new(Arc::clone(&gateway.file))
             .app_principal_for(
                 &OrganizationId::new("organization").unwrap(),
                 &AudienceId::new("gateway").unwrap(),

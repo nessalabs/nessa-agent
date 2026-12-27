@@ -84,7 +84,7 @@ use nessa_auth::{
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{
-        AppStore, DeviceStore, GroupStore, HostedBootstrapRequest, LocalCredentialStore,
+        AppStore, DeviceStore, GroupStore, HostedBootstrapRequest, SignInStore,
         OrganizationStore, PeopleStore, RegistryFile,
     },
 };
@@ -282,18 +282,19 @@ pub(super) async fn product_state(
         nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
             .map_err(setup_error)?,
     );
-    let store = Arc::new(super::credential_registry::open(
+    let file = super::credential_registry::open(
         directory,
         settings.registry,
         policy.clone(),
         super::credential_registry::RegistryOpenContext::GatewayStartup,
         &leader.registry_source(),
-    )?);
-    let app_store = Arc::new(AppStore::new(Arc::clone(store.file())));
-    let device_store = Arc::new(DeviceStore::new(Arc::clone(store.file())));
-    let group_store = Arc::new(GroupStore::new(Arc::clone(store.file())));
-    let people_store = Arc::new(PeopleStore::new(Arc::clone(store.file())));
-    let org_registry = Arc::new(OrganizationStore::new(Arc::clone(store.file())));
+    )?;
+    let store = Arc::new(SignInStore::new(Arc::clone(&file)));
+    let app_store = Arc::new(AppStore::new(Arc::clone(&file)));
+    let device_store = Arc::new(DeviceStore::new(Arc::clone(&file)));
+    let group_store = Arc::new(GroupStore::new(Arc::clone(&file)));
+    let people_store = Arc::new(PeopleStore::new(Arc::clone(&file)));
+    let org_registry = Arc::new(OrganizationStore::new(Arc::clone(&file)));
     let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = org_registry.clone();
     let identity = match store.identity() {
         Ok(identity) => identity,
@@ -498,7 +499,7 @@ pub(super) async fn product_state(
     let receivers = if settings.agents.is_some() || settings.native.is_some() {
         Some(receiver_access(
             namespace,
-            &store,
+            &device_store,
             &nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
                 &CedarPolicyEvaluator::profile_digest(),
                 &CedarConversationAccessPolicy::profile_sources(),
@@ -551,7 +552,7 @@ pub(super) async fn product_state(
     };
     let guest_roster = Arc::new(nessa_auth::adapters::guest_roster::GuestRoster::new(
         organization.clone(),
-        live_closure(store.file()),
+        live_closure(&file),
         Arc::new(SystemClock),
     ));
     let visitor_closures = Arc::new(nessa_enterprise::link::visitor::VisitorGroupClosures::new(
@@ -922,7 +923,7 @@ pub(super) async fn product_state(
                 // work takes effect, by its own credential's policy.
                 built.service.bind_principal_admission(Arc::new(
                     super::app_credentials::AppUsageAdmission {
-                        store: store.clone(),
+                        apps: app_store.clone(),
                         policy: policy.clone(),
                     },
                 ));
@@ -1069,7 +1070,7 @@ pub(super) async fn product_state(
                 authority.clone()
                     as Arc<dyn crate::conversation::application::OwnerPhoneReceiverAuthority>
             }),
-            access: Arc::new(AdmissionAccess(store)),
+            access: Arc::new(AdmissionAccess(store.clone())),
             clock: Arc::new(SystemClock),
             policy,
             uptime_clock: uptime,
@@ -1356,7 +1357,7 @@ pub(super) async fn product_state(
         statement_signer.clone(),
     )
     .await?;
-    store.file().set_person_standings(Arc::new(
+    file.set_person_standings(Arc::new(
         nessa_enterprise::link::application::ViewCachePersonStandings::with_local_issuer(
             enterprise.link.cache().clone(),
             enterprise
@@ -1468,7 +1469,7 @@ pub(super) async fn product_state(
     product = product.with_people(Arc::new(
         nessa_enterprise::link::application::ViewCachePersonNames::new(
             linked.clone(),
-            org_registry.clone(),
+            people_store.clone(),
         ),
     ));
     product = product.with_enterprise(linked);
@@ -2002,7 +2003,7 @@ struct ConversationSettings {
     share_rows: Arc<nessa_conversation_stores::infrastructure::LateShareRows>,
     /// The registry a shared turn's checks hold still, and whose changes
     /// wake the turns a member change can end.
-    registry: Arc<LocalCredentialStore>,
+    registry: Arc<SignInStore>,
     /// What a shared turn's checks hold still: the guest roster, then the registry.
     fence: Arc<dyn nessa_auth::application::ports::RegistryFence>,
     /// Where the stored organization link's relay is published for native serving.
@@ -2084,7 +2085,7 @@ pub(super) fn mcp_app_ports(
 /// (`a_failed_pending_pairings_read_is_authentication_and_creates_no_journal`).
 fn receiver_access(
     namespace: &Path,
-    store: &LocalCredentialStore,
+    store: &DeviceStore,
     policy_revision: &str,
 ) -> Result<Arc<LocalReceiverAuthority>, RunError> {
     open_receiver_journal(
@@ -2304,7 +2305,7 @@ fn move_regular_file(files: &dyn JournalFiles, from: &Path, to: &Path) -> Result
 }
 
 /// Whether any enrollment still has to fence a receiver through the journal.
-fn receiver_cleanup_owed(store: &LocalCredentialStore) -> Result<bool, RunError> {
+fn receiver_cleanup_owed(store: &DeviceStore) -> Result<bool, RunError> {
     let pending = store.pending_pairings().map_err(|error| {
         RunError::Authentication(format!(
             "could not read whether receiver cleanup is owed: {error}"
@@ -3426,7 +3427,7 @@ fn wire_mode_choice(choice: ApprovalModeChoice) -> WireApprovalModeChoice {
 /// Move durable lifecycle writes off Tokio's socket workers. The store serializes
 /// mutations; cancellation never rolls back a committed write.
 struct LocalAdmin {
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     inventory: Option<Arc<dyn FenceCapture>>,
 }
 impl nessa_auth::application::credential_admin::WindowCredentials for LocalAdmin {
@@ -3735,7 +3736,7 @@ fn prepare_terminal_runtime(
 }
 
 fn bind_restored_catalogue_owner(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     namespace: &Path,
     live: &Path,
     hosted_identity_configured: bool,

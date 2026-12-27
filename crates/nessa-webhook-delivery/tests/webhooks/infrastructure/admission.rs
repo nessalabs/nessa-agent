@@ -14,7 +14,7 @@ use nessa_auth::{
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
-    local::{BootstrapRequest, LocalCredentialStore},
+    local::{BootstrapRequest, SignInStore},
 };
 use nessa_conversation::domain::Creation;
 use nessa_conversation::{
@@ -48,7 +48,7 @@ impl Clock for Time {
 
 struct Fixture {
     _root: tempfile::TempDir,
-    credentials: LocalCredentialStore,
+    credentials: SignInStore,
     grants: LocalConversationStore,
     policy: CedarConversationAccessPolicy,
     gateway: Resource,
@@ -67,12 +67,11 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         let private = root.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
-        let credentials = LocalCredentialStore::open(
+        let credentials = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap();
+        ).unwrap()));
         let org = OrganizationId::new("org").unwrap();
         let owner = PrincipalId::new("owner").unwrap();
         let gateway = Resource::new(org.clone(), ResourceId::new("gateway").unwrap());

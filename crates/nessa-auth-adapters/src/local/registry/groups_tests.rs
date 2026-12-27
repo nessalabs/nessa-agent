@@ -1,7 +1,7 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
-use crate::local::LocalCredentialStore;
+use crate::local::SignInStore;
 
-fn group_store(store: &LocalCredentialStore) -> GroupStore {
+fn group_store(store: &SignInStore) -> GroupStore {
     GroupStore::new(Arc::clone(store.file()))
 }
 use super::*;
@@ -19,7 +19,7 @@ fn id(value: &str) -> GroupId {
 }
 
 fn change(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     base: u64,
     change: GroupChange,
 ) -> Result<u64, GroupAdminError> {
@@ -41,12 +41,12 @@ fn holding(issues: WorkStore) -> OwnerWorkStores {
 }
 
 fn change_with(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     base: u64,
     change: GroupChange,
     resources: &OwnerWorkStores,
 ) -> Result<u64, GroupAdminError> {
-    ready(group_store(&store).change(
+    ready(group_store(store).change(
         GroupChangeRequest {
             organization: organization(),
             initiator: PrincipalId::new("owner").unwrap(),
@@ -68,7 +68,7 @@ fn create(name: &str, parent: &GroupId) -> GroupChange {
 }
 
 /// A bootstrapped store with a second member, "reader-membership".
-fn store(directory: &tempfile::TempDir) -> (LocalCredentialStore, GroupId, u64) {
+fn store(directory: &tempfile::TempDir) -> (SignInStore, GroupId, u64) {
     let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
     store.bootstrap(bootstrap()).unwrap();
     store

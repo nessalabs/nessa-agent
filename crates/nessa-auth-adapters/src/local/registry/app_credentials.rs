@@ -578,7 +578,7 @@ mod tests {
         },
     };
 
-    fn app_store(store: &crate::local::LocalCredentialStore) -> AppStore {
+    fn app_store(store: &crate::local::SignInStore) -> AppStore {
         AppStore::new(Arc::clone(store.file()))
     }
 

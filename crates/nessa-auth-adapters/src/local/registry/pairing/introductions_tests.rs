@@ -29,7 +29,7 @@ impl IntroductionEvidence for Evidence {
 
 struct Introductions {
     directory: TempDir,
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     devices: Arc<DeviceStore>,
     session: AuthenticatedSession,
     gateway: Resource,

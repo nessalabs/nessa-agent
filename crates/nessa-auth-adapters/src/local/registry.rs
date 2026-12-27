@@ -326,7 +326,7 @@ pub struct RegistryFile {
     pub(super) fail_before_replace: AtomicBool,
 }
 
-pub struct LocalCredentialStore {
+pub struct SignInStore {
     pub(super) file: Arc<RegistryFile>,
 }
 
@@ -361,7 +361,7 @@ impl AccessReader for PublishedAccessReader<'_> {
     }
 }
 
-impl AccessAdmission for LocalCredentialStore {
+impl AccessAdmission for SignInStore {
     fn hold<'a>(&'a self, credential: &'a CredentialId) -> PortFuture<'a, AccessHold> {
         Box::pin(async move {
             let fence = self.file.read_fence().await;
@@ -371,7 +371,7 @@ impl AccessAdmission for LocalCredentialStore {
     }
 }
 
-impl nessa_auth::application::ports::RegistryFence for LocalCredentialStore {
+impl nessa_auth::application::ports::RegistryFence for SignInStore {
     fn steady(&self) -> PortFuture<'_, Box<dyn Send>> {
         Box::pin(async move {
             let fence = self.file.read_fence().await;
@@ -619,43 +619,13 @@ impl RegistryFile {
     }
 }
 
-impl LocalCredentialStore {
-    pub fn open(
-        root: impl AsRef<Path>,
-        path: impl AsRef<Path>,
-        grants: Arc<dyn GrantPolicyEvaluator>,
-    ) -> Result<Self, LocalStoreError> {
-        Self::from_file(Arc::new(RegistryFile::open(root, path, grants)?))
+impl SignInStore {
+    pub fn new(file: Arc<RegistryFile>) -> Self {
+        Self { file }
     }
 
-    pub fn open_with_config(
-        root: impl AsRef<Path>,
-        path: impl AsRef<Path>,
-        config: LocalStoreConfig,
-        grants: Arc<dyn GrantPolicyEvaluator>,
-    ) -> Result<Self, LocalStoreError> {
-        Self::from_file(Arc::new(RegistryFile::open_with_config(
-            root, path, config, grants,
-        )?))
-    }
-
-    pub fn open_shared(
-        root: impl AsRef<Path>,
-        store: Arc<dyn RegistryStore>,
-        epoch: Epoch,
-        config: LocalStoreConfig,
-        grants: Arc<dyn GrantPolicyEvaluator>,
-    ) -> Result<Self, LocalStoreError> {
-        Self::from_file(Arc::new(RegistryFile::open_shared(
-            root, store, epoch, config, grants,
-        )?))
-    }
-
-    fn from_file(file: Arc<RegistryFile>) -> Result<Self, LocalStoreError> {
-        Ok(Self { file })
-    }
-
-    pub fn file(&self) -> &Arc<RegistryFile> {
+    #[cfg(test)]
+    pub(super) fn file(&self) -> &Arc<RegistryFile> {
         &self.file
     }
 
@@ -1174,7 +1144,7 @@ impl RegistryFile {
     }
 }
 
-impl LocalCredentialStore {
+impl SignInStore {
     /// Trusted offline provisioning only. The OS owner selects a distinct surface
     /// credential's exact grants; this operation is not exposed through gateway RPCs.
     pub fn provision_surface(
@@ -1532,7 +1502,7 @@ impl LocalCredentialStore {
         **slot = Some(next.clone());
         self.publish_snapshot(next)?;
         self.publish_revision(revision);
-        self.reconcile_person_links(slot.as_ref().ok_or(LocalStoreError::Corrupt)?)?;
+        self.file.reconcile_person_links(slot.as_ref().ok_or(LocalStoreError::Corrupt)?)?;
         Ok(RevokeCredentialOutcome {
             revision,
             revocation,
@@ -1772,7 +1742,7 @@ impl RegistryFile {
     }
 }
 
-impl CredentialVerifier for LocalCredentialStore {
+impl CredentialVerifier for SignInStore {
     fn verify<'a>(
         &'a self,
         evidence: &'a CredentialEvidence,
@@ -1805,7 +1775,7 @@ impl CredentialVerifier for LocalCredentialStore {
     }
 }
 
-impl LocalCredentialStore {
+impl SignInStore {
     pub fn set_person_standings(
         &self,
         standings: Arc<dyn nessa_auth::application::ports::PersonStandings>,
@@ -1814,7 +1784,7 @@ impl LocalCredentialStore {
     }
 }
 
-impl AccessReader for LocalCredentialStore {
+impl AccessReader for SignInStore {
     fn read<'a>(&'a self, id: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
         Box::pin(async move { self.file.access_reader().read(id).await })
     }
@@ -1927,7 +1897,7 @@ fn access_snapshot(
     Ok(snapshot)
 }
 
-impl CredentialAdmin for LocalCredentialStore {
+impl CredentialAdmin for SignInStore {
     fn issue<'a>(
         &'a self,
         request: IssueCredentialRequest,
@@ -1963,7 +1933,7 @@ impl CredentialAdmin for LocalCredentialStore {
     }
 }
 
-impl CredentialTransitionReader for LocalCredentialStore {
+impl CredentialTransitionReader for SignInStore {
     fn list_transitions<'a>(
         &'a self,
         request: ListTransitionsRequest,
@@ -1975,7 +1945,7 @@ impl CredentialTransitionReader for LocalCredentialStore {
     }
 }
 
-impl AuthRevisionSource for LocalCredentialStore {
+impl AuthRevisionSource for SignInStore {
     fn revision(&self) -> Result<u64, AccessError> {
         self.with_published_registry(|registry| Ok(registry.revision))
     }
@@ -3397,35 +3367,37 @@ mod tests {
 
     pub(super) fn open_store(
         path: impl AsRef<Path>,
-    ) -> Result<LocalCredentialStore, LocalStoreError> {
+    ) -> Result<SignInStore, LocalStoreError> {
         let path = path.as_ref();
         let (root, relative) = trusted_root(path);
-        LocalCredentialStore::open(
+        RegistryFile::open(
             root,
             relative,
             std::sync::Arc::new(crate::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
+        .map(|file| SignInStore::new(std::sync::Arc::new(file)))
     }
 
     pub(super) fn open_store_with_config(
         path: impl AsRef<Path>,
         config: LocalStoreConfig,
-    ) -> Result<LocalCredentialStore, LocalStoreError> {
+    ) -> Result<SignInStore, LocalStoreError> {
         let path = path.as_ref();
         let (root, relative) = trusted_root(path);
-        LocalCredentialStore::open_with_config(
+        RegistryFile::open_with_config(
             root,
             relative,
             config,
             std::sync::Arc::new(crate::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
+        .map(|file| SignInStore::new(std::sync::Arc::new(file)))
     }
 
     #[cfg(windows)]
     #[test]
     fn inherited_temp_root_is_rejected_while_a_protected_child_is_accepted() {
         let temporary = tempfile::tempdir().unwrap();
-        assert!(LocalCredentialStore::open(
+        assert!(RegistryFile::open(
             temporary.path(),
             "credentials.v1.json",
             std::sync::Arc::new(crate::cedar::CedarPolicyEvaluator::new().unwrap())
@@ -3434,7 +3406,7 @@ mod tests {
 
         let trusted = temporary.path().join("trusted");
         nessa_local_storage::create_directory(&trusted).unwrap();
-        assert!(LocalCredentialStore::open(
+        assert!(RegistryFile::open(
             &trusted,
             "credentials.v1.json",
             std::sync::Arc::new(crate::cedar::CedarPolicyEvaluator::new().unwrap())
@@ -3637,14 +3609,15 @@ mod tests {
         root: &Path,
         store: &std::sync::Arc<nessa_deployment::infrastructure::MemoryRegistry>,
         epoch: u64,
-    ) -> Result<LocalCredentialStore, LocalStoreError> {
-        LocalCredentialStore::open_shared(
+    ) -> Result<SignInStore, LocalStoreError> {
+        RegistryFile::open_shared(
             root,
             store.clone(),
             Epoch::new(epoch).unwrap(),
             LocalStoreConfig::default(),
             std::sync::Arc::new(crate::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
+        .map(|file| SignInStore::new(std::sync::Arc::new(file)))
     }
 
     #[test]
@@ -4314,7 +4287,7 @@ mod tests {
     }
 
     fn seed_credential_in_second_organization(
-        store: &LocalCredentialStore,
+        store: &SignInStore,
         principal_id: &str,
     ) -> CredentialEvidence {
         let mut slot = store.slot().unwrap();
@@ -4744,7 +4717,7 @@ mod tests {
         fs::set_permissions(&redirected, fs::Permissions::from_mode(0o700)).unwrap();
         let intermediate = root.path().join("nested-link");
         symlink(&redirected, &intermediate).unwrap();
-        assert!(LocalCredentialStore::open(
+        assert!(RegistryFile::open(
             root.path(),
             Path::new("nested-link/credentials.v1.json"),
             std::sync::Arc::new(crate::cedar::CedarPolicyEvaluator::new().unwrap()),
@@ -4814,7 +4787,7 @@ mod tests {
 
     // ---- lifecycle transition evidence ----
 
-    fn transitions(store: &LocalCredentialStore) -> Vec<CredentialTransitionDto> {
+    fn transitions(store: &SignInStore) -> Vec<CredentialTransitionDto> {
         store
             .list_transitions_sync(&ListTransitionsRequest {
                 organization_id: "org-1".into(),
@@ -5429,7 +5402,9 @@ mod tests {
             let path = root.path().join("auth/credentials.v1.json");
             let (trusted, relative) = trusted_root(&path);
             let policy = Overridden::new();
-            let store = LocalCredentialStore::open(trusted, relative, policy.clone()).unwrap();
+            let store = SignInStore::new(Arc::new(
+                RegistryFile::open(trusted, relative, policy.clone()).unwrap(),
+            ));
             store.bootstrap(bootstrap()).unwrap();
             let before = fs::read(&path).unwrap();
             policy.answer(answer);
@@ -5457,20 +5432,229 @@ mod tests {
             assert_eq!(fs::read(&path).unwrap(), before, "{answer:?}");
             drop(store);
             assert_eq!(
-                LocalCredentialStore::open(trusted, relative, policy.clone()).is_ok(),
+                RegistryFile::open(trusted, relative, policy.clone()).is_ok(),
                 answer.is_ok(),
                 "{answer:?}"
             );
             // A fresh registry cannot be bootstrapped under it either.
             let fresh = root.path().join("fresh/credentials.v1.json");
             let (trusted, relative) = trusted_root(&fresh);
-            let store = LocalCredentialStore::open(trusted, relative, policy.clone()).unwrap();
+            let store = SignInStore::new(Arc::new(
+                RegistryFile::open(trusted, relative, policy.clone()).unwrap(),
+            ));
             assert!(
                 matches!(store.bootstrap(bootstrap()), Err(LocalStoreError::Conflict)),
                 "{answer:?}"
             );
             assert!(!store.is_initialized(), "{answer:?}");
         }
+    }
+
+    #[test]
+    fn opening_a_schema_3_registry_file_does_not_rewrite_it() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("auth/credentials.v1.json");
+        let (trusted, relative) = trusted_root(&path);
+        let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
+        let file = Arc::new(RegistryFile::open(trusted, relative, policy.clone()).unwrap());
+        let sign_in = SignInStore::new(Arc::clone(&file));
+        sign_in.bootstrap(bootstrap()).unwrap();
+        drop(sign_in);
+        drop(file);
+
+        let before_bytes = fs::read(&path).unwrap();
+        let before_meta = fs::metadata(&path).unwrap();
+        let before_mtime = before_meta.modified().unwrap();
+        #[cfg(unix)]
+        let before_ino = {
+            use std::os::unix::fs::MetadataExt;
+            before_meta.ino()
+        };
+
+        let reopened = RegistryFile::open(trusted, relative, policy).unwrap();
+        assert!(reopened.is_initialized());
+
+        let after_bytes = fs::read(&path).unwrap();
+        let after_meta = fs::metadata(&path).unwrap();
+        assert_eq!(after_bytes, before_bytes);
+        assert_eq!(after_meta.modified().unwrap(), before_mtime);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            assert_eq!(after_meta.ino(), before_ino);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn concurrent_writes_across_distinct_stores_sharing_one_registry_file_keep_monotonic_revisions()
+    {
+        use nessa_auth::application::group_admin::{
+            GroupAdmin, GroupChangeRequest, OwnerWorkStores, WorkStore,
+        };
+        use nessa_auth::domain::{GroupChange, GroupId, GroupName};
+
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("auth/credentials.v1.json");
+        let (trusted, relative) = trusted_root(&path);
+        let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
+        let file = Arc::new(RegistryFile::open(trusted, relative, policy).unwrap());
+        let sign_in = Arc::new(SignInStore::new(Arc::clone(&file)));
+        let groups = Arc::new(GroupStore::new(Arc::clone(&file)));
+        sign_in.bootstrap(bootstrap()).unwrap();
+        let revisions = sign_in.subscribe().unwrap();
+
+        let org = OrganizationId::new("org-1").unwrap();
+        let root_group = groups.groups_sync(&org).unwrap().groups[0].id.clone();
+
+        let sign_in_writer = Arc::clone(&sign_in);
+        let issue_task = tokio::spawn(async move {
+            for index in 0..8 {
+                let mut request = member_issue(
+                    &format!("concurrent-req-{index}"),
+                    &format!("concurrent-cred-{index}"),
+                );
+                request.principal.id = format!("concurrent-member-{index}");
+                request.membership.id = format!("concurrent-membership-{index}");
+                request.membership.principal_id = format!("concurrent-member-{index}");
+                sign_in_writer.issue(request).await.unwrap();
+            }
+        });
+
+        let groups_writer = Arc::clone(&groups);
+        let group_task = tokio::spawn(async move {
+            let empty_work = OwnerWorkStores {
+                conversations: WorkStore::NotOpened,
+                channels: WorkStore::NotOpened,
+                issues: WorkStore::NotOpened,
+                profiles: WorkStore::NotOpened,
+                artifacts: WorkStore::NotOpened,
+            };
+            for index in 0..8 {
+                loop {
+                    let base_revision = groups_writer.groups_sync(&org).unwrap().revision;
+                    let request = GroupChangeRequest {
+                        organization: org.clone(),
+                        initiator: PrincipalId::new("owner").unwrap(),
+                        base_revision,
+                        change: GroupChange::Create {
+                            id: GroupId::new(format!("team-{index}")).unwrap(),
+                            parent: root_group.clone(),
+                            name: GroupName::new(format!("Team {index}")).unwrap(),
+                        },
+                        at: 200 + index as u64,
+                    };
+                    match groups_writer.change(request, &empty_work).await {
+                        Ok(_) => break,
+                        Err(nessa_auth::application::group_admin::GroupAdminError::RevisionConflict { .. }) => continue,
+                        Err(other) => panic!("unexpected group change error: {other:?}"),
+                    }
+                }
+            }
+        });
+
+        issue_task.await.unwrap();
+        group_task.await.unwrap();
+
+        let mut seen = Vec::new();
+        while let Ok(rev) = revisions.try_recv() {
+            seen.push(rev);
+        }
+        assert_eq!(seen.len(), 16);
+        for pair in seen.windows(2) {
+            assert_eq!(pair[1], pair[0] + 1);
+        }
+        assert_eq!(sign_in.revision().unwrap(), 17);
+        assert_eq!(
+            groups
+                .groups_sync(&OrganizationId::new("org-1").unwrap())
+                .unwrap()
+                .groups
+                .len(),
+            9
+        );
+        assert_eq!(
+            sign_in
+                .list_sync(&ListCredentialsRequest {
+                    organization_id: "org-1".into(),
+                })
+                .unwrap()
+                .len(),
+            9
+        );
+    }
+
+    #[test]
+    fn unhealthy_latch_from_one_store_fails_closed_across_all_sibling_stores() {
+        use nessa_auth::application::app_credential::AppReaches;
+        use nessa_auth::application::group_admin::{GroupAdmin, GroupClosureReader};
+        use nessa_auth::application::org_publication::OrganizationRegistry;
+        use nessa_auth::application::pairing::CredentialDeviceSource;
+        use nessa_auth::application::people_admin::PersonAdmin;
+
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("auth/credentials.v1.json");
+        let (trusted, relative) = trusted_root(&path);
+        let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
+        let file = Arc::new(RegistryFile::open(trusted, relative, policy).unwrap());
+        let sign_in = SignInStore::new(Arc::clone(&file));
+        let groups = GroupStore::new(Arc::clone(&file));
+        let orgs = OrganizationStore::new(Arc::clone(&file));
+        let people = PeopleStore::new(Arc::clone(&file));
+        let apps = AppStore::new(Arc::clone(&file));
+        let devices = DeviceStore::new(Arc::clone(&file));
+        sign_in.bootstrap(bootstrap()).unwrap();
+
+        let org = OrganizationId::new("org-1").unwrap();
+        let owner = PrincipalId::new("owner").unwrap();
+        let cred = CredentialId::new("owner-credential").unwrap();
+
+        file.fail_directory_sync.store(true, Ordering::Release);
+        assert!(sign_in
+            .revoke_sync(RevokeCredentialRequest {
+                request_id: "trip-unhealthy".into(),
+                issuer_principal_id: "owner".into(),
+                credential_id: "owner-credential".into(),
+                revoked_at: 150,
+            })
+            .is_err());
+
+        assert_eq!(sign_in.revision(), Err(AccessError::Unavailable));
+        assert!(groups.groups_sync(&org).is_err());
+        assert_eq!(groups.closure(&org, &owner), Err(AccessError::Unavailable));
+        assert_eq!(ready(orgs.snapshot(&org)), Err(AccessError::Unavailable));
+        assert!(ready(people.names(&org, std::slice::from_ref(&owner))).is_err());
+        assert_eq!(apps.reach(&org, &owner, 150), Err(AccessError::Unavailable));
+        assert_eq!(
+            ready(devices.credential_device(&cred)),
+            Err(AccessError::Unavailable)
+        );
+        assert!(ready(groups.owners(&org, &owner)).is_err());
+
+        let shared_root = tempfile::tempdir().unwrap();
+        let shared_marker = shared_root.path().join("namespace/registry");
+        let (shared_trusted, _) = trusted_root(&shared_marker);
+        let shared = Arc::new(nessa_deployment::infrastructure::MemoryRegistry::new());
+        let old_sign_in = open_shared(shared_trusted, &shared, 1).unwrap();
+        let old_groups = GroupStore::new(Arc::clone(old_sign_in.file()));
+        let old_orgs = OrganizationStore::new(Arc::clone(old_sign_in.file()));
+        old_sign_in.bootstrap(bootstrap()).unwrap();
+        let _new_leader = open_shared(shared_trusted, &shared, 2).unwrap();
+
+        assert!(matches!(
+            old_sign_in.revoke_sync(RevokeCredentialRequest {
+                request_id: "deposed-revoke".into(),
+                issuer_principal_id: "owner".into(),
+                credential_id: "owner-credential".into(),
+                revoked_at: 150,
+            }),
+            Err(LocalStoreError::Deposed)
+        ));
+        assert_eq!(old_sign_in.revision(), Err(AccessError::Unavailable));
+        assert!(old_groups.groups_sync(&org).is_err());
+        assert_eq!(
+            ready(old_orgs.snapshot(&org)),
+            Err(AccessError::Unavailable)
+        );
     }
 }
 

@@ -21,7 +21,7 @@ use nessa_auth::{
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
-    local::{BootstrapRequest, LocalCredentialStore},
+    local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore},
 };
 use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
@@ -53,7 +53,7 @@ use std::{
 use tempfile::TempDir;
 use tokio::{net::TcpListener as TokioTcpListener, sync::oneshot, task::JoinHandle};
 
-struct RegistryGatewayId(Arc<LocalCredentialStore>);
+struct RegistryGatewayId(Arc<SignInStore>);
 
 impl GatewayIdSource for RegistryGatewayId {
     fn gateway_id(&self) -> Result<AudienceId, PairingStoreError> {
@@ -109,7 +109,8 @@ pub fn pending(parent: &Path, name: &str) -> (PathBuf, Arc<FilePairingState>) {
 const OWNER_GRANTS: &[&str] = &["machines.manage", "sessions.history", "artifacts.read"];
 pub struct Fixture {
     pub directory: TempDir,
-    pub registry: Arc<LocalCredentialStore>,
+    pub registry: Arc<SignInStore>,
+    pub devices: Arc<DeviceStore>,
     /// The real receiver authority the gateway pairs and fences receivers in.
     pub receivers: Arc<LocalReceiverAuthority>,
     pub session: AuthenticatedSession,
@@ -149,7 +150,7 @@ impl Fixture {
     }
     /// A fixture whose runtime reaches the registry through `enrollments`.
     pub async fn with_store(
-        enrollments: impl FnOnce(Arc<LocalCredentialStore>) -> Arc<dyn PairingStore>,
+        enrollments: impl FnOnce(Arc<DeviceStore>) -> Arc<dyn PairingStore>,
     ) -> Self {
         Self::build(OWNER_GRANTS, OWNER_EXPIRES_S, enrollments, real_receivers).await
     }
@@ -169,12 +170,12 @@ impl Fixture {
     async fn build(
         grants: &[&str],
         owner_expires_s: u64,
-        enrollments: impl FnOnce(Arc<LocalCredentialStore>) -> Arc<dyn PairingStore>,
+        enrollments: impl FnOnce(Arc<DeviceStore>) -> Arc<dyn PairingStore>,
         receivers: impl FnOnce(Arc<LocalReceiverAuthority>) -> Arc<dyn PairingReceivers>,
     ) -> Self {
         let directory = tempfile::tempdir().unwrap();
-        let registry = Arc::new(
-            LocalCredentialStore::open(
+        let file = Arc::new(
+            RegistryFile::open(
                 private_root(directory.path(), "registry"),
                 "credentials.json",
                 std::sync::Arc::new(
@@ -183,6 +184,8 @@ impl Fixture {
             )
             .unwrap(),
         );
+        let registry = Arc::new(SignInStore::new(Arc::clone(&file)));
+        let devices = Arc::new(DeviceStore::new(Arc::clone(&file)));
         let issued = registry
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -226,7 +229,7 @@ impl Fixture {
         let owner_token = String::from_utf8(issued.evidence.expose_bytes().to_vec()).unwrap();
         let (_, keys) = pending(directory.path(), "gateway-private");
         let identity = restore_gateway_identity(
-            registry.clone(),
+            devices.clone(),
             Arc::new(RegistryGatewayId(registry.clone())),
             keys.clone(),
             Arc::new(Time),
@@ -242,9 +245,9 @@ impl Fixture {
         let authority = receiver_authority(directory.path());
         let gateway = Arc::new(
             GatewayPairing::open(PairingRuntimeDependencies {
-                enrollments: enrollments(registry.clone()),
-                originals: registry.clone(),
-                introductions: registry.clone(),
+                enrollments: enrollments(devices.clone()),
+                originals: devices.clone(),
+                introductions: devices.clone(),
                 access: registry.clone(),
                 policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
                 receivers: receivers(authority.clone()),
@@ -261,6 +264,7 @@ impl Fixture {
         Self {
             directory,
             registry,
+            devices,
             receivers: authority,
             session,
             owner_token,
@@ -275,6 +279,7 @@ impl Fixture {
         let Self {
             directory,
             registry,
+            devices,
             receivers,
             session,
             owner_token,
@@ -284,14 +289,15 @@ impl Fixture {
         } = self;
         drop(keys);
         drop(gateway);
+        drop(devices);
         drop(registry);
         drop(receivers);
         #[cfg(unix)]
         let parent = directory.path().canonicalize().unwrap();
         #[cfg(not(unix))]
         let parent = directory.path().to_path_buf();
-        let registry = Arc::new(
-            LocalCredentialStore::open(
+        let file = Arc::new(
+            RegistryFile::open(
                 parent.join("registry"),
                 "credentials.json",
                 std::sync::Arc::new(
@@ -300,11 +306,13 @@ impl Fixture {
             )
             .unwrap(),
         );
+        let registry = Arc::new(SignInStore::new(Arc::clone(&file)));
+        let devices = Arc::new(DeviceStore::new(Arc::clone(&file)));
         let keys = Arc::new(
             FilePairingState::open(&parent.join("gateway-private"), Path::new("state")).unwrap(),
         );
         let identity = restore_gateway_identity(
-            registry.clone(),
+            devices.clone(),
             Arc::new(RegistryGatewayId(registry.clone())),
             keys.clone(),
             Arc::new(Time),
@@ -320,9 +328,9 @@ impl Fixture {
         let authority = receiver_authority(directory.path());
         let gateway = Arc::new(
             GatewayPairing::open(PairingRuntimeDependencies {
-                enrollments: registry.clone(),
-                originals: registry.clone(),
-                introductions: registry.clone(),
+                enrollments: devices.clone(),
+                originals: devices.clone(),
+                introductions: devices.clone(),
                 access: registry.clone(),
                 policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
                 receivers: Arc::new(ConversationReceivers::new(authority.clone())),
@@ -339,6 +347,7 @@ impl Fixture {
         Self {
             directory,
             registry,
+            devices,
             receivers: authority,
             session,
             owner_token,
@@ -431,7 +440,7 @@ pub enum Fault {
 }
 /// The real registry behind the `PairingStore` port, refusing one chosen call.
 pub struct FaultyStore {
-    inner: Arc<LocalCredentialStore>,
+    inner: Arc<DeviceStore>,
     fault: Mutex<Option<Fault>>,
     claimed: AtomicBool,
     async_thread: Mutex<Option<ThreadId>>,
@@ -440,7 +449,7 @@ pub struct FaultyStore {
     parked: AtomicBool,
 }
 impl FaultyStore {
-    pub fn new(inner: Arc<LocalCredentialStore>) -> Arc<Self> {
+    pub fn new(inner: Arc<DeviceStore>) -> Arc<Self> {
         Arc::new(Self {
             inner,
             fault: Mutex::new(None),

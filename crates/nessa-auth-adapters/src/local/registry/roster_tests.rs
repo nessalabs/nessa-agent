@@ -1,7 +1,7 @@
 use super::super::super::tests::{bootstrap, open_store, ready};
 use super::*;
 
-fn people_store(store: &crate::local::LocalCredentialStore) -> PeopleStore {
+fn people_store(store: &crate::local::SignInStore) -> PeopleStore {
     PeopleStore::new(Arc::clone(store.file()))
 }
 use nessa_auth::application::identity_verifier::{Admission, Admitted};
@@ -11,7 +11,7 @@ use nessa_auth::domain::MembershipRole;
 const ISSUER: &str = "https://idp.example";
 const DAY: u64 = 24 * 60 * 60;
 
-fn store(directory: &tempfile::TempDir) -> LocalCredentialStore {
+fn store(directory: &tempfile::TempDir) -> SignInStore {
     let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
     store.bootstrap(bootstrap()).unwrap();
     store
@@ -35,7 +35,7 @@ fn email(value: &str) -> NormalizedEmail {
 }
 
 fn invite(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     address: &str,
     role: ExternalRole,
     name: Option<&str>,
@@ -68,7 +68,7 @@ fn token(subject: &str, address: Option<&str>, name: Option<&str>) -> ExternalId
 }
 
 fn sign_in(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     who: &ExternalIdentity,
     at: u64,
 ) -> Result<CredentialId, AccessError> {
@@ -76,7 +76,7 @@ fn sign_in(
 }
 
 fn sign_in_as(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     who: &ExternalIdentity,
     at: u64,
     epoch: u64,
@@ -87,19 +87,19 @@ fn sign_in_as(
         at,
         enterprise_person: None,
     };
-    match ready(people_store(&store).admit(who, &AudienceId::new("gateway-1").unwrap(), &admission))? {
+    match ready(people_store(store).admit(who, &AudienceId::new("gateway-1").unwrap(), &admission))? {
         Admitted::Credential(credential) => Ok(credential),
         Admitted::Unlisted => panic!("only a listing answers unlisted"),
     }
 }
 
-fn membership(store: &LocalCredentialStore, credential: &CredentialId) -> Membership {
+fn membership(store: &SignInStore, credential: &CredentialId) -> Membership {
     ready(AccessReader::read(store, credential))
         .unwrap()
         .membership
 }
 
-fn name(store: &LocalCredentialStore, credential: &CredentialId) -> Option<String> {
+fn name(store: &SignInStore, credential: &CredentialId) -> Option<String> {
     let member = membership(store, credential);
     ready(people_store(store).names(
         member.organization_id(),
@@ -110,12 +110,12 @@ fn name(store: &LocalCredentialStore, credential: &CredentialId) -> Option<Strin
     .map(|name| name.as_str().to_owned())
 }
 
-fn external(store: &LocalCredentialStore) -> ExternalState {
+fn external(store: &SignInStore) -> ExternalState {
     store.registry().unwrap().as_ref().unwrap().external.clone()
 }
 
-fn waiting(store: &LocalCredentialStore, at: u64) -> Vec<String> {
-    ready(people_store(&store).list_invites(&act(at)))
+fn waiting(store: &SignInStore, at: u64) -> Vec<String> {
+    ready(people_store(store).list_invites(&act(at)))
         .unwrap()
         .into_iter()
         .map(|invite| invite.email.as_str().to_owned())
@@ -250,7 +250,7 @@ fn spec_idp_002_a_withdrawn_invite_lets_nobody_in() {
     );
 }
 
-fn second_admin(store: &LocalCredentialStore) -> PrincipalId {
+fn second_admin(store: &SignInStore) -> PrincipalId {
     invite(store, "grace@example.com", ExternalRole::Admin, None, 900).unwrap();
     let grace = token("sub_grace", Some("grace@example.com"), None);
     let credential = sign_in(store, &grace, 901).unwrap();
@@ -705,7 +705,7 @@ fn spec_idp_006_a_principal_resolves_to_the_subject_its_row_holds() {
 }
 
 fn invite_evidence(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
 ) -> Vec<(String, InviteChange, ExternalInitiator, u64)> {
     external(store)
         .invite_transitions

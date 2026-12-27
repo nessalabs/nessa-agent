@@ -1,4 +1,4 @@
-fn people_store(store: &crate::local::LocalCredentialStore) -> PeopleStore {
+fn people_store(store: &crate::local::SignInStore) -> PeopleStore {
     PeopleStore::new(Arc::clone(store.file()))
 }
 
@@ -10,7 +10,7 @@ use nessa_auth::domain::MembershipRole;
 const ISSUER: &str = "https://idp.example";
 const ORG: &str = "org_acme";
 
-fn store(directory: &tempfile::TempDir) -> LocalCredentialStore {
+fn store(directory: &tempfile::TempDir) -> SignInStore {
     let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
     store.bootstrap(bootstrap()).unwrap();
     store
@@ -44,7 +44,7 @@ fn audience() -> AudienceId {
 }
 
 fn admit(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     who: &ExternalIdentity,
     epoch: u64,
 ) -> Result<CredentialId, AccessError> {
@@ -52,7 +52,7 @@ fn admit(
 }
 
 fn admit_as(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     who: &ExternalIdentity,
     epoch: u64,
     source: MembershipSource,
@@ -64,13 +64,13 @@ fn admit_as(
 }
 
 fn admit_at(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     who: &ExternalIdentity,
     epoch: u64,
     source: MembershipSource,
     at: u64,
 ) -> Result<Admitted, AccessError> {
-    ready(people_store(&store).admit(
+    ready(people_store(store).admit(
         who,
         &audience(),
         &Admission {
@@ -94,16 +94,16 @@ fn fact(subject: &str, organization: &str, change: MembershipChange, at: &str) -
 }
 
 fn apply(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     expected: Option<&str>,
     fact: &DirectoryFact,
     epoch: u64,
 ) -> ApplyOutcome {
     let expected = expected.map(|at| FeedCursor::new(at).unwrap());
-    ready(people_store(&store).apply(expected.as_ref(), fact, ORG, epoch, 8_000)).unwrap()
+    ready(people_store(store).apply(expected.as_ref(), fact, ORG, epoch, 8_000)).unwrap()
 }
 
-fn membership(store: &LocalCredentialStore, credential: &CredentialId) -> Membership {
+fn membership(store: &SignInStore, credential: &CredentialId) -> Membership {
     ready(AccessReader::read(store, credential))
         .unwrap()
         .membership
@@ -266,12 +266,12 @@ fn a_resync_reconciles_with_the_list_and_refuses_older_tokens_of_strangers() {
     assert!(admit(&store, &identity("user_3", ExternalRole::Member, 1_060), 1).is_ok());
 }
 
-fn external(store: &LocalCredentialStore) -> ExternalState {
+fn external(store: &SignInStore) -> ExternalState {
     store.registry().unwrap().as_ref().unwrap().external.clone()
 }
 
 fn changes(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
 ) -> Vec<(String, Option<Standing>, Standing, ExternalCause)> {
     external(store)
         .transitions
@@ -611,7 +611,7 @@ fn listing(members: Vec<DirectoryMember>, digest: &str, taken_at: u64) -> Direct
     }
 }
 
-fn display_name(store: &LocalCredentialStore, credential: &CredentialId) -> Option<String> {
+fn display_name(store: &SignInStore, credential: &CredentialId) -> Option<String> {
     let member = membership(store, credential);
     let registry = store.registry().unwrap();
     people::name_of(registry.as_ref().unwrap(), member.principal_id().as_str())

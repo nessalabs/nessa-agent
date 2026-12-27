@@ -1,8 +1,7 @@
 //! Bridge the registry's one serialized history to the grant owner's effect.
 use super::DeviceStore;
 use super::super::{
-    domain_credential, principal_kind, revocation_of, LocalCredentialStore, LocalStoreError,
-    Registry, RegistryFile,
+    domain_credential, principal_kind, revocation_of, LocalStoreError, Registry, RegistryFile,
 };
 use nessa_auth::application::{
     pairing::{PairingLinkEvidence, PairingLinkSource, PairingPersonLinks, PersonLinkError},
@@ -152,15 +151,5 @@ impl DeviceStore {
         links: Arc<dyn PairingPersonLinks>,
     ) -> Result<(), PersonLinkError> {
         self.file.bind_person_links(links)
-    }
-}
-
-impl LocalCredentialStore {
-
-    pub(in crate::local::registry) fn reconcile_person_links(
-        &self,
-        registry: &Registry,
-    ) -> Result<(), LocalStoreError> {
-        self.file.reconcile_person_links(registry)
     }
 }

@@ -1,7 +1,7 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
-use crate::local::LocalCredentialStore;
+use crate::local::SignInStore;
 
-fn orgs(store: &LocalCredentialStore) -> OrganizationStore {
+fn orgs(store: &SignInStore) -> OrganizationStore {
     OrganizationStore::new(Arc::clone(store.file()))
 }
 use super::*;
@@ -20,7 +20,7 @@ fn organization() -> OrganizationId {
 }
 
 fn set(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     initiator: &str,
     base: u64,
     rule: Option<OrganizationRule>,
@@ -41,7 +41,7 @@ fn person_issue(request_id: &str, credential_id: &str) -> IssueCredentialRequest
     request
 }
 
-fn opened(directory: &tempfile::TempDir) -> (LocalCredentialStore, u64) {
+fn opened(directory: &tempfile::TempDir) -> (SignInStore, u64) {
     let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
     store.bootstrap(bootstrap()).unwrap();
     store
@@ -51,7 +51,7 @@ fn opened(directory: &tempfile::TempDir) -> (LocalCredentialStore, u64) {
     (store, revision)
 }
 
-fn snapshot(store: &LocalCredentialStore) -> OrganizationSnapshot {
+fn snapshot(store: &SignInStore) -> OrganizationSnapshot {
     ready(orgs(store).snapshot(&organization())).unwrap()
 }
 

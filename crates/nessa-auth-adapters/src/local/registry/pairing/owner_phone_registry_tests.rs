@@ -7,7 +7,7 @@ use nessa_auth::{
 };
 struct SignedFixture {
     directory: TempDir,
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     devices: Arc<DeviceStore>,
     session: AuthenticatedSession,
     request: OwnerPhoneRequest,

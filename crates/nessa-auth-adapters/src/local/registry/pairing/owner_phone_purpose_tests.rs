@@ -60,7 +60,7 @@ fn tls_channel(seed: u8) -> NativeTransport<UnixStream> {
     server.join().unwrap()
 }
 fn device_session(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     channel: &NativeTransport<UnixStream>,
     id: &str,
 ) -> Result<AuthenticatedSession, AccessError> {
@@ -107,7 +107,7 @@ fn spec_authz_009_a_phone_whose_signed_words_changed_loads_and_is_refused() {
     let path = f.directory.path().join("native/credentials.v1.json");
     let current: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    let outdated = |store: &LocalCredentialStore| {
+    let outdated = |store: &SignInStore| {
         let request = ListCredentialsRequest {
             organization_id: "org-1".into(),
         };
@@ -298,7 +298,7 @@ fn delegated_membership_loss_is_an_error_never_missing_purpose() {
 #[test]
 fn purpose_refuses_revision_changed_after_current_session_snapshot() {
     struct RevokeAfterSnapshot<'a> {
-        store: &'a LocalCredentialStore,
+        store: &'a SignInStore,
         fired: std::sync::atomic::AtomicBool,
     }
     impl Clock for RevokeAfterSnapshot<'_> {
@@ -341,7 +341,7 @@ mod original_projection;
 #[test]
 fn a_credential_says_what_it_was_issued_to_even_after_revocation() {
     use nessa_auth::application::pairing::{CredentialDevice, CredentialDeviceSource};
-    let device = |store: &LocalCredentialStore, id: &str| {
+    let device = |store: &SignInStore, id: &str| {
         ready(DeviceStore::new(Arc::clone(store.file())).credential_device(&CredentialId::new(id).unwrap())).unwrap()
     };
     let f = signed_fixture();

@@ -221,7 +221,7 @@ async fn spec_idp_003_a_list_that_returned_to_an_earlier_content_does_not_let_a_
     list.set(listed("a", ExternalRole::Member, None));
     let feed = ListingFeed::new(list.clone(), ORG, Arc::new(FixedClock(NOW)));
     let stores = shared_stores();
-    let old = Arc::new(PeopleStore::new(Arc::clone(stores.lead(1).file())));
+    let old = Arc::new(PeopleStore::new(stores.lead(1)));
     let feed = &feed;
     assert!(leader(feed, &old, 1).poll(NOW).await.unwrap().resynced);
     let read_by_old_leader = old.feed_state().await.unwrap().cursor;
@@ -229,7 +229,7 @@ async fn spec_idp_003_a_list_that_returned_to_an_earlier_content_does_not_let_a_
     let held_by_old_leader = feed.snapshot(ORG, NOW).await.unwrap();
     list.remove("b");
 
-    let new = Arc::new(PeopleStore::new(Arc::clone(stores.lead(2).file())));
+    let new = Arc::new(PeopleStore::new(stores.lead(2)));
     assert_eq!(
         leader(feed, &new, 2).poll(NOW).await.unwrap(),
         PollReport::default(),

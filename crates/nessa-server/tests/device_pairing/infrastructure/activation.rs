@@ -217,7 +217,7 @@ impl Claimed {
         assert!(matches!(claimed, NativePairingStatus::Claimed(_)));
         let id = created.record().id();
         let (_, key) = fixture
-            .registry
+            .devices
             .read_pairing(id)
             .unwrap()
             .claim_binding()
@@ -280,7 +280,7 @@ async fn authenticate(
     });
     let accepted = NativeTransport::accept(server, fixture.gateway.identity()).unwrap();
     connect.join().unwrap().unwrap();
-    let verifier = fixture.registry.device_verifier(accepted.device_proof());
+    let verifier = fixture.devices.device_verifier(accepted.device_proof());
     AuthenticateSession {
         policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &verifier,
@@ -355,7 +355,7 @@ async fn approval_stages_pairs_and_publishes_a_device_credential() {
     assert_eq!(saved.receiver(), receiver);
     // The reply is delivered again, identically; nothing new is issued.
     assert_eq!(claimed.status().await.unwrap(), status);
-    assert_eq!(fixture.registry.read_pairing(claimed.id).unwrap(), active);
+    assert_eq!(fixture.devices.read_pairing(claimed.id).unwrap(), active);
     // The epoch delivered is the receiver's current one, not the pair
     // receipt's: a policy change advances it, and the record keeps epoch 1.
     drop(
@@ -372,7 +372,7 @@ async fn approval_stages_pairs_and_publishes_a_device_credential() {
         matches!(&advanced, NativePairingStatus::Active { access_epoch: 2, credential: same, .. } if same == &credential),
         "{advanced:?}"
     );
-    assert_eq!(fixture.registry.read_pairing(claimed.id).unwrap(), active);
+    assert_eq!(fixture.devices.read_pairing(claimed.id).unwrap(), active);
     // A device holding a credential does not enroll again.
     let code = ManualCode::parse(b"ABCD-EFGH").unwrap();
     assert_eq!(
@@ -585,7 +585,7 @@ async fn startup_settles_ended_enrollments_before_serving() {
             ReceiverError::Unavailable
         )))
     );
-    assert_eq!(fixture.registry.read_pairing(claimed.id).unwrap(), pending);
+    assert_eq!(fixture.devices.read_pairing(claimed.id).unwrap(), pending);
     claimed.client.shutdown().await;
     claimed.stop.send(()).unwrap();
     claimed.listener.await.unwrap().unwrap();
@@ -593,7 +593,7 @@ async fn startup_settles_ended_enrollments_before_serving() {
     // S7: after a restart the lookup finds the original pair and fences it.
     let fixture = fixture.reopen().await;
     fixture.gateway.reconcile_cleanup().await.unwrap();
-    let settled = fixture.registry.read_pairing(claimed.id).unwrap();
+    let settled = fixture.devices.read_pairing(claimed.id).unwrap();
     assert!(!settled.cleanup_pending());
     assert_eq!(settled.terminal().unwrap().0, TerminalCause::Cancelled);
     let (credential, _) = settled.stage_binding().unwrap();
@@ -659,14 +659,14 @@ async fn shutdown_settles_ended_enrollments_after_the_drains() {
             ReceiverError::Unavailable
         )))
     );
-    assert_eq!(fixture.registry.read_pairing(first.id).unwrap(), pending);
+    assert_eq!(fixture.devices.read_pairing(first.id).unwrap(), pending);
     // D5: once it answers, reconciliation settles it and leaves Active alone.
     receivers.refuse_lookups.store(false, Ordering::SeqCst);
     fixture.gateway.reconcile_cleanup().await.unwrap();
-    let settled = fixture.registry.read_pairing(first.id).unwrap();
+    let settled = fixture.devices.read_pairing(first.id).unwrap();
     assert!(!settled.cleanup_pending());
     assert_eq!(settled.terminal(), pending.terminal());
-    assert_eq!(fixture.registry.read_pairing(second.id).unwrap(), active);
+    assert_eq!(fixture.devices.read_pairing(second.id).unwrap(), active);
     for claimed in [first, second] {
         claimed.client.shutdown().await;
         claimed.stop.send(()).unwrap();
@@ -744,7 +744,7 @@ async fn device_keeps_the_issued_credential_and_clears_pending() {
     .unwrap();
     let id = created.record().id();
     let (_, key) = fixture
-        .registry
+        .devices
         .read_pairing(id)
         .unwrap()
         .claim_binding()
@@ -838,7 +838,7 @@ async fn another_key_cannot_read_an_active_enrollment() {
         NativePairingReply::Refused
     ));
     assert!(!String::from_utf8_lossy(&reply).contains(&credential));
-    assert_eq!(fixture.registry.read_pairing(claimed.id).unwrap(), active);
+    assert_eq!(fixture.devices.read_pairing(claimed.id).unwrap(), active);
     owner.shutdown().await;
     claimed.finish(&fixture).await;
 }
@@ -924,7 +924,7 @@ async fn expired_staging_is_settled_by_the_path_that_expires_it() {
                 "{status:?}"
             );
         }
-        let settled = fixture.registry.read_pairing(claimed.id).unwrap();
+        let settled = fixture.devices.read_pairing(claimed.id).unwrap();
         assert_eq!(settled.terminal().unwrap().0, TerminalCause::Expired);
         assert_eq!(settled.terminal().unwrap().1, &PairingInitiator::System);
         assert!(!settled.cleanup_pending());
@@ -1050,7 +1050,7 @@ async fn revoked_active_receiver_is_fenced_by_the_next_read() {
             },
         )
         .unwrap();
-    let revoked = fixture.registry.read_pairing(claimed.id).unwrap();
+    let revoked = fixture.devices.read_pairing(claimed.id).unwrap();
     assert!(revoked.cleanup_pending());
     assert!(transitions(&fixture, &credential).unwrap().active);
     let read = fixture
@@ -1090,7 +1090,7 @@ async fn a_read_answers_with_the_record_as_cleanup_left_it() {
         read.receiver_binding().is_some(),
         "the remembered receiver shows"
     );
-    assert_eq!(read, fixture.registry.read_pairing(claimed.id).unwrap());
+    assert_eq!(read, fixture.devices.read_pairing(claimed.id).unwrap());
     receivers.refuse_fences.store(false, Ordering::SeqCst);
     let settled = fixture
         .gateway

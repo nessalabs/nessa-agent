@@ -1,7 +1,7 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
-use crate::local::LocalCredentialStore;
+use crate::local::SignInStore;
 
-fn people_store(store: &LocalCredentialStore) -> PeopleStore {
+fn people_store(store: &SignInStore) -> PeopleStore {
     PeopleStore::new(Arc::clone(store.file()))
 }
 use super::*;
@@ -13,12 +13,12 @@ fn organization() -> OrganizationId {
 }
 
 fn rename(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     base: u64,
     person: &str,
     name: &str,
 ) -> Result<u64, PersonAdminError> {
-    ready(people_store(&store).rename(PersonRenameRequest {
+    ready(people_store(store).rename(PersonRenameRequest {
         organization: organization(),
         initiator: PrincipalId::new("owner").unwrap(),
         base_revision: base,
@@ -28,7 +28,7 @@ fn rename(
     }))
 }
 
-fn names(store: &LocalCredentialStore) -> Vec<(String, Option<String>)> {
+fn names(store: &SignInStore) -> Vec<(String, Option<String>)> {
     let registry = store.registry().unwrap();
     registry
         .as_ref()
@@ -47,7 +47,7 @@ fn person_issue(request_id: &str, credential_id: &str) -> IssueCredentialRequest
     request
 }
 
-fn opened(directory: &tempfile::TempDir) -> (LocalCredentialStore, u64) {
+fn opened(directory: &tempfile::TempDir) -> (SignInStore, u64) {
     let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
     store.bootstrap(bootstrap()).unwrap();
     store

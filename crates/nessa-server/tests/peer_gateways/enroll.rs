@@ -210,7 +210,7 @@ async fn serve(fixture: &Fixture, peers: Option<PeerCommands>) -> SocketAddr {
         OrganizationId::new("org").unwrap(),
         AudienceId::new("gateway").unwrap(),
         ProductDependencies {
-            owner_phone_purpose: fixture.registry.clone(),
+            owner_phone_purpose: fixture.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
@@ -284,7 +284,7 @@ async fn a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_referen
 
     // A saw B's own gateway key claim, not a key made for this enrollment.
     let (_, claimed) = fixture
-        .registry
+        .devices
         .read_pairing(id)
         .unwrap()
         .claim_binding()
@@ -661,7 +661,7 @@ async fn peer_routes_refuse_before_any_effect() {
 /// owner decision admitted before the write is refused as stale.
 async fn attempts_ended(fixture: &Fixture, id: nessa_auth::domain::pairing::InvitationId) {
     tokio::time::timeout(WAIT, async {
-        while fixture.registry.read_pairing(id).unwrap().attempt_pending() {
+        while fixture.devices.read_pairing(id).unwrap().attempt_pending() {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
     })

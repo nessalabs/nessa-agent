@@ -48,7 +48,7 @@ use nessa_auth::{
     },
     domain::{pairing::OwnerPhoneRequest, AudienceId, Resource},
 };
-use nessa_auth_adapters::local::{DeviceStore, LocalCredentialStore};
+use nessa_auth_adapters::local::{DeviceStore, SignInStore};
 use nessa_client_core::retained::TranscriptAdvanced;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
@@ -93,7 +93,7 @@ pub(super) struct NativeInputs {
     /// The namespace directory: the parent of `auth/`.
     pub namespace: PathBuf,
     pub devices: Arc<DeviceStore>,
-    pub registry: Arc<LocalCredentialStore>,
+    pub registry: Arc<SignInStore>,
     pub policy: Arc<dyn PolicyEvaluator>,
     /// The receiver authority conversations read through, shared.
     pub receivers: Arc<LocalReceiverAuthority>,
@@ -217,7 +217,7 @@ const STATEMENT_SIGNER_DIRECTORY: &str = "statement-signer";
 pub(super) async fn restore_statement_signer(
     namespace: &Path,
     devices: Arc<DeviceStore>,
-    registry: Arc<LocalCredentialStore>,
+    registry: Arc<SignInStore>,
     clock: Arc<dyn nessa_auth::application::ports::Clock>,
 ) -> Result<Arc<dyn StatementSigner>, RunError> {
     #[cfg(unix)]
@@ -255,7 +255,7 @@ pub(super) async fn restore_statement_signer(
     Ok(Arc::new(identity))
 }
 
-struct RegistryGatewayId(Arc<LocalCredentialStore>);
+struct RegistryGatewayId(Arc<SignInStore>);
 
 impl GatewayIdSource for RegistryGatewayId {
     fn gateway_id(&self) -> Result<AudienceId, PairingStoreError> {
@@ -490,7 +490,7 @@ pub(super) struct BoundNative {
     peers: Arc<PeerCommands>,
     audit: Arc<DurablePeerAudit>,
     clock: Arc<dyn Clock>,
-    registry: Arc<LocalCredentialStore>,
+    devices: Arc<DeviceStore>,
     /// Concrete address a paired peer can dial. Absent when the listener is
     /// loopback, ephemeral, or has no routable address: nothing is announced.
     dial_address: Option<SocketAddr>,
@@ -733,7 +733,7 @@ pub(super) async fn bind(
         peers,
         audit,
         clock: wall,
-        registry,
+        devices,
         dial_address,
         #[cfg(unix)]
         tunnel,

@@ -129,7 +129,7 @@ async fn claim_class(
     listener.await.unwrap().unwrap();
     let id = created.record().id();
     let (_, key) = fixture
-        .registry
+        .devices
         .read_pairing(id)
         .unwrap()
         .claim_binding()
@@ -145,9 +145,9 @@ fn grant_store(fixture: &Fixture) -> (Arc<LocalConversationStore>, PathBuf) {
             .with_access_policy(Arc::new(CedarConversationAccessPolicy::new().unwrap())),
     );
     let links = store
-        .bind_person_link_source(fixture.registry.clone(), fixture.time.clone())
+        .bind_person_link_source(fixture.devices.clone(), fixture.time.clone())
         .unwrap();
-    fixture.registry.bind_person_links(links).unwrap();
+    fixture.devices.bind_person_links(links).unwrap();
     (store, path.with_extension("grants.sqlite3"))
 }
 fn raw(path: &Path) -> Connection {
@@ -353,7 +353,7 @@ async fn failed_link_write_leaves_active_and_next_grant_write_commits_attributio
         assert_eq!(approval.record.phase(), PairingPhase::Active);
         assert!(approval.stopped.is_some());
         assert_eq!(
-            fixture.registry.read_pairing(id).unwrap().phase(),
+            fixture.devices.read_pairing(id).unwrap().phase(),
             PairingPhase::Active
         );
         assert_eq!(link_count(&path), 0);
@@ -434,7 +434,7 @@ async fn restart_preserves_claimed_choice_and_repairs_active_link_gap() {
     let (id, key) = claim(&fixture, "restart", true, 45).await;
     fixture.gateway.shutdown().await;
     let fixture = fixture.reopen().await;
-    let restored = fixture.registry.read_pairing(id).unwrap();
+    let restored = fixture.devices.read_pairing(id).unwrap();
     assert_eq!(restored.phase(), PairingPhase::Claimed);
     assert!(restored.intent().same_person());
     let (metadata, path) = grant_store(&fixture);
@@ -458,7 +458,7 @@ async fn restart_preserves_claimed_choice_and_repairs_active_link_gap() {
     );
     let (_metadata, path) = grant_store(&fixture);
     assert_eq!(
-        fixture.registry.read_pairing(id).unwrap().phase(),
+        fixture.devices.read_pairing(id).unwrap().phase(),
         PairingPhase::Active
     );
     assert_eq!(link_count(&path), 1);
@@ -489,7 +489,7 @@ async fn failed_unlink_blocks_same_key_activation_and_a_false_choice_inherits_no
         Err(nessa_auth::application::credential_registry::LocalStoreError::PersonLinksUnavailable)
     ));
     assert_eq!(
-        fixture.registry.read_pairing(id).unwrap().phase(),
+        fixture.devices.read_pairing(id).unwrap().phase(),
         PairingPhase::Terminal
     );
     assert_eq!(link_count(&path), 1);
@@ -559,7 +559,7 @@ async fn enrollment_revoke_commits_phase_before_unlink_and_retry_keeps_owner_cau
         .await
         .is_err());
     assert_eq!(
-        fixture.registry.read_pairing(id).unwrap().phase(),
+        fixture.devices.read_pairing(id).unwrap().phase(),
         PairingPhase::Terminal
     );
     assert_eq!(link_count(&path), 1);
@@ -610,7 +610,7 @@ async fn expiry_removal_is_durable_and_invalid_combined_evidence_has_no_partial_
         .record;
     let mut facts = None;
     fixture
-        .registry
+        .devices
         .with_current_links(&mut |current| {
             facts = Some(current.to_vec());
             Ok(())
@@ -746,11 +746,11 @@ async fn a_gateway_with_no_agent_or_conversation_store_can_commit_the_link() {
     let metadata = root.join("metadata.sqlite3");
     let links = nessa_conversation_stores::infrastructure::LocalPersonLinks::open(
         &path,
-        fixture.registry.clone(),
+        fixture.devices.clone(),
         fixture.time.clone(),
     )
     .unwrap();
-    fixture.registry.bind_person_links(links).unwrap();
+    fixture.devices.bind_person_links(links).unwrap();
     assert!(!metadata.exists());
     let (id, key) = claim(&fixture, "grant-only-peer", true, 49).await;
     let approval = fixture
@@ -952,7 +952,7 @@ async fn spec_authz_009_a_linked_gateway_with_an_unknown_word_keeps_its_link() {
         .unwrap();
     let mut facts = Vec::new();
     fixture
-        .registry
+        .devices
         .with_current_links(&mut |current| {
             facts = current.to_vec();
             Ok(())
@@ -999,7 +999,7 @@ async fn expiry_before_the_first_link_consumes_the_choice_without_replay() {
         .unwrap();
     let mut facts = Vec::new();
     fixture
-        .registry
+        .devices
         .with_current_links(&mut |current| {
             facts = current.to_vec();
             Ok(())
@@ -1112,7 +1112,7 @@ async fn custom_terminal_evidence_is_correlated_before_any_link_or_audit_effect(
     }
     let mut facts = Vec::new();
     fixture
-        .registry
+        .devices
         .with_current_links(&mut |current| {
             facts = current.to_vec();
             Ok(())

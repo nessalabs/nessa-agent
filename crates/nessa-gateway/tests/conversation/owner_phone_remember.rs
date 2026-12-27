@@ -114,7 +114,7 @@ async fn owner_phone_remember_answer_stores_no_rule() {
             access: phone.registry.clone(),
             clock: clock.clone(),
             policy,
-            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: phone_policy.clone(),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,

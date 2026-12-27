@@ -19,7 +19,7 @@ use nessa_auth::application::dto::{
 };
 use nessa_auth::application::pairing::OwnerPhoneReservation;
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
+use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
 use nessa_conversation_stores::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
     NessaRecordReadSource, NessaRecordWatches,
@@ -275,14 +275,16 @@ async fn gateway_child() {
     };
     let root = Path::new(&root);
     nessa_local_storage::create_directory(root).unwrap();
-    let auth = Arc::new(
-        LocalCredentialStore::open(
+    let file = Arc::new(
+        RegistryFile::open(
             root,
             "credentials.json",
             std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap(),
     );
+    let auth = Arc::new(SignInStore::new(Arc::clone(&file)));
+    let devices = Arc::new(DeviceStore::new(Arc::clone(&file)));
     // "regrant": the receiver policy revision changes, which moves every
     // active receiver to a new access epoch; the device's next status reports
     // it, and the saved cache scope no longer matches.
@@ -386,6 +388,7 @@ async fn gateway_child() {
         &config,
         NativeInputs {
             namespace: root.to_path_buf(),
+            devices: devices.clone(),
             registry: auth.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             receivers: receivers.clone(),
@@ -428,7 +431,7 @@ async fn gateway_child() {
         OrganizationId::new(organization.clone()).unwrap(),
         AudienceId::new(gateway.clone()).unwrap(),
         ProductDependencies {
-            owner_phone_purpose: auth.clone(),
+            owner_phone_purpose: devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
@@ -739,7 +742,7 @@ async fn record_pilot_control(
     storage: &RecordStorage,
     setup: &Setup,
     metadata: &LocalConversationStore,
-    owner_registry: Option<&LocalCredentialStore>,
+    owner_registry: Option<&SignInStore>,
 ) {
     let conversation = SessionId::new(setup.conversation.clone()).unwrap();
     let mut lines = BufReader::new(stdin()).lines();
@@ -810,7 +813,7 @@ async fn append_fixture_context(storage: &RecordStorage, conversation: &SessionI
 
 /// The two paired devices a live gateway accepts control lines for.
 struct LiveDevices {
-    auth: Arc<LocalCredentialStore>,
+    auth: Arc<SignInStore>,
     receiver: String,
     second_receiver: String,
     second_credential: String,

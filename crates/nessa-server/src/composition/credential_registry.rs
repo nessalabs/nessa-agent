@@ -10,7 +10,7 @@ use nessa_auth::application::{
     ports::GrantPolicyEvaluator,
 };
 use nessa_auth_adapters::local::{
-    DurableCredentialRegistryRefusalAudit, LocalCredentialStore, LocalStoreConfig,
+    DurableCredentialRegistryRefusalAudit, LocalStoreConfig, RegistryFile,
 };
 use nessa_deployment::{
     application::{RegistryScope, RegistryStore},
@@ -56,17 +56,15 @@ pub(super) fn open(
     grants: Arc<dyn GrantPolicyEvaluator>,
     context: RegistryOpenContext,
     source: &RegistrySource,
-) -> Result<LocalCredentialStore, RunError> {
+) -> Result<Arc<RegistryFile>, RunError> {
     let opened = match source {
-        RegistrySource::File => {
-            LocalCredentialStore::open_with_config(directory, FILE, config, grants)
-        }
+        RegistrySource::File => RegistryFile::open_with_config(directory, FILE, config, grants),
         RegistrySource::Shared { store, epoch } => {
-            LocalCredentialStore::open_shared(directory, store.clone(), *epoch, config, grants)
+            RegistryFile::open_shared(directory, store.clone(), *epoch, config, grants)
         }
     };
     match opened {
-        Ok(store) => Ok(store),
+        Ok(file) => Ok(Arc::new(file)),
         Err(error) => {
             let audit_failure = error.invalid_registry().and_then(|(target, fault)| {
                 let (cause, initiator) = match context {

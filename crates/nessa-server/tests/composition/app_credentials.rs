@@ -8,18 +8,18 @@ use nessa_auth::application::dto::{
 use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::application::session::{AuthenticateAppSession, AuthenticateSession};
 use nessa_auth::domain::AudienceId;
-use nessa_auth_adapters::local::BootstrapRequest;
+use nessa_auth_adapters::local::{BootstrapRequest, RegistryFile};
 use nessa_types::app_rights::PluginRight;
 
 struct Registry {
     _directory: tempfile::TempDir,
     credentials: LocalAppCredentials,
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     policy: Arc<CedarPolicyEvaluator>,
     owner: AuthenticatedSession,
 }
 
-struct Admin(Arc<LocalCredentialStore>);
+struct Admin(Arc<SignInStore>);
 
 impl CredentialAdmin for Admin {
     fn issue<'a>(
@@ -71,8 +71,8 @@ async fn registry() -> Registry {
     let auth = directory.path().join("auth");
     nessa_local_storage::create_directory(&auth).unwrap();
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-    let store =
-        Arc::new(LocalCredentialStore::open(&auth, "credentials.json", policy.clone()).unwrap());
+    let file = Arc::new(RegistryFile::open(&auth, "credentials.json", policy.clone()).unwrap());
+    let store = Arc::new(SignInStore::new(Arc::clone(&file)));
     let bootstrap = store
         .bootstrap(BootstrapRequest {
             gateway_id: "gateway".into(),
@@ -113,7 +113,7 @@ async fn registry() -> Registry {
     Registry {
         _directory: directory,
         credentials: LocalAppCredentials {
-            apps: Arc::new(AppStore::new(Arc::clone(store.file()))),
+            apps: Arc::new(AppStore::new(file)),
             store: store.clone(),
             admin: Arc::new(Admin(store.clone())),
             policy: policy.clone(),

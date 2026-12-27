@@ -14,12 +14,12 @@ use nessa_auth::{
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
-    local::{BootstrapRequest, LocalCredentialStore},
+    local::{BootstrapRequest, RegistryFile, SignInStore},
 };
 use std::sync::Arc;
 
 struct Fixture {
-    store: Option<LocalCredentialStore>,
+    store: Option<SignInStore>,
     private: std::path::PathBuf,
     _root: tempfile::TempDir,
 }
@@ -57,15 +57,17 @@ impl Fixture {
             store: Some(store),
         }
     }
-    fn open(root: &std::path::Path) -> LocalCredentialStore {
-        LocalCredentialStore::open(
-            root,
-            "auth.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap()
+    fn open(root: &std::path::Path) -> SignInStore {
+        SignInStore::new(Arc::new(
+            RegistryFile::open(
+                root,
+                "auth.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ))
     }
-    fn store(&self) -> &LocalCredentialStore {
+    fn store(&self) -> &SignInStore {
         self.store.as_ref().unwrap()
     }
     fn reopen(&mut self) {
@@ -435,7 +437,7 @@ fn malformed_actual_revocation_history_rejects_cold_open_without_replacing_bytes
             let bytes = serde_json::to_vec(&changed).unwrap();
             assert_ne!(bytes, original);
             std::fs::write(&path, &bytes).unwrap();
-            assert!(LocalCredentialStore::open(
+            assert!(RegistryFile::open(
                 &f.private,
                 "auth.json",
                 Arc::new(CedarPolicyEvaluator::new().unwrap())

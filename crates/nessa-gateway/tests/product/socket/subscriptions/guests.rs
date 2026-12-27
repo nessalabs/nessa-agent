@@ -123,7 +123,7 @@ impl Org {
 }
 
 struct GuestsAskTheRegistry {
-    registry: nessa_auth_adapters::local::LocalCredentialStore,
+    registry: nessa_auth_adapters::local::DeviceStore,
     people: Arc<dyn nessa_auth::application::pairing::OwnerPhonePurposeSource>,
 }
 
@@ -264,12 +264,14 @@ async fn linked() -> Linked {
     nessa_local_storage::create_directory(&registry).unwrap();
     let mut registered = fixture.state.clone();
     registered.owner_phone.purpose = Arc::new(GuestsAskTheRegistry {
-        registry: nessa_auth_adapters::local::LocalCredentialStore::open(
-            &registry,
-            "credentials.json",
-            Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap(),
+        registry: nessa_auth_adapters::local::DeviceStore::new(Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &registry,
+                "credentials.json",
+                Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        )),
         people: fixture.state.owner_phone.purpose.clone(),
     });
     registered.access = Arc::new(RegistryOnly(fixture.state.access.clone()));
@@ -1244,7 +1246,9 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
     let sharing = SharingArea {
         shares: Some(fixture.service.clone()),
         chats: Some(Arc::new(ProjectChats(fixture.service.clone()))),
-        groups: crate::product::groups::registry(&folder),
+        groups: Arc::new(nessa_auth_adapters::local::GroupStore::new(
+            crate::product::groups::registry(&folder),
+        )),
         admission: None,
         offers: None,
         clock: state.clock.clone(),

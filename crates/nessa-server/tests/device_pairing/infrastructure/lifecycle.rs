@@ -14,7 +14,7 @@ use nessa_auth::{
         CredentialId, ResourceId,
     },
 };
-use nessa_auth_adapters::local::LocalCredentialStore;
+use nessa_auth_adapters::local::{DeviceStore, RegistryFile};
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_device_pairing::infrastructure::{
     NativeConnectionFailure, NativeEnrollmentConnections, PairingRuntimeError,
@@ -237,6 +237,7 @@ async fn native_create_observer_loss_keeps_original_owner_until_drain() {
     let Fixture {
         directory,
         registry,
+        devices,
         session,
         gateway,
         time: _,
@@ -246,6 +247,7 @@ async fn native_create_observer_loss_keeps_original_owner_until_drain() {
     } = fixture;
     drop(keys);
     drop(gateway);
+    drop(devices);
     drop(registry);
     #[cfg(unix)]
     let parent = directory.path().canonicalize().unwrap();
@@ -276,12 +278,14 @@ async fn native_create_observer_loss_keeps_original_owner_until_drain() {
     drop(owner);
     let reopened = FilePairingState::open(&private, Path::new("state")).unwrap();
     drop(reopened);
-    let registry = LocalCredentialStore::open(
-        parent.join("registry"),
-        "credentials.json",
-        std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let registry = DeviceStore::new(Arc::new(
+        RegistryFile::open(
+            parent.join("registry"),
+            "credentials.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     assert!(registry.pending_pairings().unwrap().is_empty());
     drop(registry);
     let accepted = Fixture::new().await;
@@ -434,7 +438,7 @@ async fn native_client_observer_loss_keeps_pending_save_and_operation_owned() {
     assert_ne!(renewed.attempt(), public.attempt());
     assert_eq!(public.with_attempt(renewed.attempt()), renewed);
     assert_eq!(state.load_pending().unwrap().unwrap().intent(), renewed);
-    let record = fixture.registry.read_pairing(public.invitation()).unwrap();
+    let record = fixture.devices.read_pairing(public.invitation()).unwrap();
     let (_, key) = record.claim_binding().unwrap();
     let NativePairingStatus::Unclaimed { outcome, .. } = original else {
         panic!("terminal original attempt")
@@ -506,7 +510,7 @@ async fn native_worker_faults_preserve_type_and_allow_new_work() {
             .await,
         Err(PairingRuntimeError::WorkerFault(PairingWorkerFault::Panic))
     ));
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     // A panic inside create's registration stage is the create's worker fault.
     assert!(matches!(
         fixture
@@ -520,7 +524,7 @@ async fn native_worker_faults_preserve_type_and_allow_new_work() {
             .await,
         Err(PairingRuntimeError::WorkerFault(PairingWorkerFault::Panic))
     ));
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     // A panicking registration releases its slot on unwind.
     let worker = Arc::new(RegistrationWorker::new());
     assert!(matches!(

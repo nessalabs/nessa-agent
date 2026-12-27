@@ -1,7 +1,7 @@
 use super::DeviceStore;
 use super::super::{
     tests::{bootstrap, grant, open_store, ready},
-    BootstrapRequest, DeviceProofBinding, LocalCredentialStore, LocalStoreError, Registry,
+    BootstrapRequest, DeviceProofBinding, SignInStore, LocalStoreError, Registry,
     StoredProof,
 };
 use crate::cedar::CedarPolicyEvaluator;
@@ -70,7 +70,7 @@ impl Clock for Time {
 }
 struct Fixture {
     directory: TempDir,
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     devices: Arc<DeviceStore>,
     session: AuthenticatedSession,
     record: PairingRecord,
@@ -1842,7 +1842,7 @@ fn absent_lookup_and_caller_loss_retain_original_stage_without_invented_effect()
 }
 
 struct CurrentAccess {
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     stale: bool,
     unavailable: bool,
 }
@@ -2868,7 +2868,7 @@ fn equal_revision_alternate_gateway_admission_requires_current_issuer_audience()
 
 struct AdmissionAuthority {
     directory: TempDir,
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     devices: Arc<DeviceStore>,
     evidence: CredentialEvidence,
 }

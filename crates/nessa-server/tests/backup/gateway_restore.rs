@@ -546,12 +546,11 @@ async fn a_restored_catalogue_lists_for_the_new_local_owner() {
     let namespace = root.path().join("gateway");
     nessa_local_storage::create_directory(&namespace.join("auth")).unwrap();
     install_serving_stores(&namespace, &live).unwrap();
-    let credentials = nessa_auth_adapters::local::LocalCredentialStore::open(
+    let credentials = nessa_auth_adapters::local::SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
         namespace.join("auth"),
         "credentials.v1.json",
         std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    ).unwrap()));
     credentials
         .bootstrap(nessa_auth_adapters::local::BootstrapRequest {
             gateway_id: "gateway".into(),

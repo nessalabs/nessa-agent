@@ -1,7 +1,7 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
-use crate::local::{GroupStore, LocalCredentialStore};
+use crate::local::{GroupStore, SignInStore};
 
-fn orgs(store: &LocalCredentialStore) -> OrganizationStore {
+fn orgs(store: &SignInStore) -> OrganizationStore {
     OrganizationStore::new(Arc::clone(store.file()))
 }
 use super::*;
@@ -33,7 +33,7 @@ fn key(seed: u8) -> DeviceKey {
     DeviceKey::new([seed; 32])
 }
 
-fn store(directory: &tempfile::TempDir) -> LocalCredentialStore {
+fn store(directory: &tempfile::TempDir) -> SignInStore {
     let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
     store.bootstrap(bootstrap()).unwrap();
     for name in ["reader", "eve"] {
@@ -50,19 +50,19 @@ fn store(directory: &tempfile::TempDir) -> LocalCredentialStore {
 
 static PROVED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(NOW - 60_000);
 
-fn register(store: &LocalCredentialStore, owner: &str, gateway: u8, until: u64) {
+fn register(store: &SignInStore, owner: &str, gateway: u8, until: u64) {
     let proved_at_ms = PROVED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     register_proved(store, owner, gateway, until, proved_at_ms).unwrap();
 }
 
 fn register_proved(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     owner: &str,
     gateway: u8,
     until: u64,
     proved_at_ms: u64,
 ) -> Result<(), OfferRefusal> {
-    ready(orgs(&store).register(
+    ready(orgs(store).register(
         &org(),
         &who(owner),
         GatewayRegistration {
@@ -87,16 +87,16 @@ fn request(id: &str, gateway: u8, subject: OwnerRef) -> OfferRequest {
 }
 
 fn offer(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     from: &str,
     request: OfferRequest,
     now: u64,
 ) -> Result<String, OfferRefusal> {
-    ready(orgs(&store).offer(&org(), &who(from), request, now, &policy()))
+    ready(orgs(store).offer(&org(), &who(from), request, now, &policy()))
 }
 
-fn reaching_ids(store: &LocalCredentialStore, person: &str, now: u64) -> Vec<String> {
-    ready(orgs(&store).reaching(&org(), &who(person), now, &policy()))
+fn reaching_ids(store: &SignInStore, person: &str, now: u64) -> Vec<String> {
+    ready(orgs(store).reaching(&org(), &who(person), now, &policy()))
         .unwrap()
         .offers
         .into_iter()
@@ -127,7 +127,7 @@ impl nessa_auth::application::group_admin::GroupResources for Nothing {
     }
 }
 
-fn team(store: &LocalCredentialStore, name: &str, member: Option<&str>) -> GroupId {
+fn team(store: &SignInStore, name: &str, member: Option<&str>) -> GroupId {
     let view = GroupStore::new(Arc::clone(store.file())).groups_sync(&org()).unwrap();
     let root = view
         .groups
@@ -432,7 +432,7 @@ fn a_sender_and_an_organization_hold_bounded_offers() {
     );
 }
 
-fn causes(store: &LocalCredentialStore) -> Vec<(&'static str, Option<String>)> {
+fn causes(store: &SignInStore) -> Vec<(&'static str, Option<String>)> {
     let slot = store.registry().unwrap();
     slot.as_ref()
         .unwrap()
@@ -640,13 +640,13 @@ impl GuestStatementSeal for Seal {
 }
 
 fn admit_with(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     seal: &Seal,
     reader: &str,
     gateway: u8,
     now: u64,
 ) -> Result<Reaching, OfferRefusal> {
-    ready(orgs(&store).admit_guest(
+    ready(orgs(store).admit_guest(
         &org(),
         &who(reader),
         GuestAdmission {
@@ -662,7 +662,7 @@ fn admit_with(
 }
 
 fn admit(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     reader: &str,
     gateway: u8,
     now: u64,
@@ -670,7 +670,7 @@ fn admit(
     admit_with(store, &Seal::default(), reader, gateway, now)
 }
 
-fn issued(store: &LocalCredentialStore) -> Vec<(GuestDecision, String, String, Vec<String>, u64)> {
+fn issued(store: &SignInStore) -> Vec<(GuestDecision, String, String, Vec<String>, u64)> {
     let slot = store.registry().unwrap();
     slot.as_ref()
         .unwrap()
