@@ -135,6 +135,7 @@ function ScopedTo({
                   gateway={gateways.teams}
                   usage={gateways.usage}
                   enterprise={gateways.enterprise}
+                  enterpriseAdmin={gateways.enterpriseAdmin}
                 >
                   <Agent37Provider gateway={gateways.agent37}>
                     <GithubProvider gateway={gateways.github} avatar={avatar}>

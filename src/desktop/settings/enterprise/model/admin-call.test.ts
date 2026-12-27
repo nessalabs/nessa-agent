@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { reachableStates } from "../../../model/check-reachable"
 import {
   adminCall,
+  cancelledCode,
   idleCall,
   notThereCode,
   type AdminCallEvent,
@@ -12,7 +13,10 @@ const events = (versions: readonly number[]): AdminCallEvent[] => [
   { kind: "start" },
   { kind: "dismiss" },
   ...versions.flatMap((version): AdminCallEvent[] => [
+    { kind: "signIn", version },
+    { kind: "signedIn", version },
     { kind: "answered", version },
+    { kind: "failed", version, code: cancelledCode },
     { kind: "failed", version, code: "enterprise_last_admin" },
     { kind: "failed", version, code: notThereCode },
   ]),
@@ -38,6 +42,8 @@ describe("[ENTORG-032|property|one-call-at-a-time] admin call", () => {
     for (const { state } of explored.states) {
       for (const version of [1, 2, 3]) {
         if (state.kind === "running" && state.version === version) continue
+        expect(adminCall(state, { kind: "signIn", version })).toBe(state)
+        expect(adminCall(state, { kind: "signedIn", version })).toBe(state)
         expect(adminCall(state, { kind: "answered", version })).toBe(state)
         expect(adminCall(state, { kind: "failed", version, code: "x" })).toBe(state)
       }
@@ -48,6 +54,24 @@ describe("[ENTORG-032|property|one-call-at-a-time] admin call", () => {
     for (const { state } of explored.states) {
       if (state.kind === "running")
         expect(adminCall(state, { kind: "start" })).toBe(state)
+    }
+  })
+
+  it("[ENTORG-033|property|cancelled-sign-in-is-not-a-refusal] goes back to idle when the sign-in is cancelled", () => {
+    const running = adminCall(idleCall, { kind: "start" })
+    const out = adminCall(running, { kind: "signIn", version: 1 })
+    expect(out).toMatchObject({ kind: "running", signingIn: true })
+    expect(adminCall(out, { kind: "failed", version: 1, code: cancelledCode })).toEqual({
+      kind: "idle",
+      next: 2,
+    })
+  })
+
+  it("stops asking for the browser once the sign-in is back, and keeps the call in flight", () => {
+    for (const { state } of explored.states) {
+      if (state.kind !== "running") continue
+      const back = adminCall(state, { kind: "signedIn", version: state.version })
+      expect(back).toEqual({ ...state, signingIn: false })
     }
   })
 

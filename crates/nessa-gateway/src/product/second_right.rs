@@ -29,6 +29,7 @@ pub(super) async fn admit(
             | ProductMethod::EnterpriseJoin
             | ProductMethod::EnterpriseRenewLink
             | ProductMethod::EnterpriseListInvites
+            | ProductMethod::EnterpriseListAdmins
             | ProductMethod::EnterprisePrepareChange
             | ProductMethod::EnterpriseCreateInvite
             | ProductMethod::EnterpriseRevokeInvite

@@ -99,6 +99,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "enterprise.listAdmins": {
+    "readOnly": true,
+    "destructive": false
+  },
   "enterprise.prepareChange": {
     "readOnly": true,
     "destructive": false

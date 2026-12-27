@@ -259,6 +259,21 @@ pub struct EnterpriseListInvitesResult {
     pub items: Vec<EnterpriseOpenInvite>,
     pub complete: bool,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseListAdminsResult {
+    pub items: Vec<EnterpriseAdminRow>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseAdminRow {
+    pub person: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub name: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub organization: Option<DirectoryOrganization>,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum EnterpriseMembershipSource {
     #[serde(rename = "token_claim")]

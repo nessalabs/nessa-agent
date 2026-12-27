@@ -450,11 +450,11 @@ AdminIntentBound, AdminRelayedByOwnOrg and OnceWithinTerm.
 
 | Method | Who | Change |
 |---|---|---|
-| `enterprise.get` | any member | new: id, name, your role, organizations you can see (at most 1000, `complete` false past that; there is no separate `enterprise.orgs`), view revision and age. From E3 `role` in a served enterprise comes from the view's `admins` |
+| `enterprise.get` | any member | new: id, name, your role, organizations you can see (at most 1000, `complete` false past that; there is no separate `enterprise.orgs`), view revision and age. `role` in a served enterprise comes from the held view's `admins` (`enterprise.listAdmins` lists them), and in an enterprise of one from the organization's registry |
 | `enterprise.createInvite { organizationName, expiresAtMs }` + admin fields | enterprise admin | new (ENT-2d relay): `{ revision, invite: InviteRef, token, fingerprint, expiresAtMs }`; `token` is the section 10 invite token, a secret to hand over; `fingerprint` is `InviteToken::fingerprint()`, computed by the gateway, never re-derived by a client |
 | `enterprise.listInvites` | enterprise admin | new (ENT-1c-iv puts them in the view): `{ invites: [{ invite: InviteRef, organizationName, issuedBy: { person, name }, expiresAtMs }] }`, from the held view |
 | `enterprise.revokeInvite { invite: InviteRef }`, `enterprise.removeOrganization { organization }`, `enterprise.setPolicy { policy }`, `enterprise.setIdentity { identity }`, `enterprise.setAdmins { admins: [PersonId] }`, each + admin fields | enterprise admin | new: `{ revision }` |
-| `enterprise.admins` | any member | new (E3, once the view names admins): `{ admins: [{ person, name, organization }] }` |
+| `enterprise.listAdmins` | any member, not a paired device | new (ENT-6c): `{ items: [{ person, name, organization: { organization, name } }] }`, the held view's `admins` sorted by name; `organization` is the first one the view names them in, the caller's own before others; `name` and `organization` are null, and the row last, for an admin the view does not name (their organization is hidden) |
 | `enterprise.prepareChange { method, params }` | enterprise admin | new (ENT-2d relay): `{ revision, nonce, issuer, clientId }` for a served enterprise, so the client asks the enterprise's sign-in source for an ID token with that `nonce` (`base64url(admin_intent)`, the intent of the change the gateway builds from exactly that method and params); `{ revision, nonce: null }` in an enterprise of one, whose admin changes the organization admin makes with no token |
 | `enterprise.leave` | organization admin (grant `organization.manage`, as `organization.unlink`) | new (ENT-2c): records who asked, publishes, then records the leave; answers `{ state: leaving }`, or `enterprise_of_one`, `enterprise_refused { refusal }`, `enterprise_publication_too_large`, `unavailable` |
 | `organization.getPolicy` | any member | new (ENT-2c): `{ revision, rule, chosen }`; while none is chosen, `rule` is the enterprise's own policy from the held view (`EnterpriseRecord::policy_of` applies it to an organization that publishes none) |
@@ -477,8 +477,10 @@ served enterprise, `idToken`, the token `enterprise.prepareChange` asked for
 (left out in an enterprise of one). The gateway relays them as
 `enterprise.admin { session: idToken, expectedRevision, change }`. Its answers
 are the "Admin relay" column of section 5's mapping table. Who runs the sign-in for the token: the desktop starts it (OIDC
-authorization code with PKCE, `prompt=none` first); its screen is ENT-6b's and
-the relay ENT-2d's.
+authorization code with PKCE, in the person's browser, once per change, with
+the prepared `nonce`); its screen is ENT-6b's, the sign-in ENT-6c's and the
+relay ENT-2d's. There is no silent `prompt=none` try first: a source with a live
+session answers the ordinary request without asking anything.
 
 Founding a served enterprise is the operator command `nessa enterprise found`
 (section 10; hosting is self-host only for now). There is no product method for

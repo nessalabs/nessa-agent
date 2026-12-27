@@ -80,6 +80,9 @@ export function isEnterprise(
   return failure.kind === "refused" && failure.refusal === "noView"
 }
 
+export const mayJoinEnterprise = (shown: Shown<EnterpriseStatus>): boolean =>
+  shown.kind === "read" && shown.value.ofOne && shown.value.role === "admin"
+
 export function enterprisePage(
   shown: Shown<EnterpriseStatus>,
   failure: (error: unknown) => EnterpriseReadFailure,

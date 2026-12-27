@@ -251,12 +251,14 @@ export type ProductShapeName =
   | "DocsSaveVersionResult"
   | "ElicitationForwardingSupport"
   | "EmptyResult"
+  | "EnterpriseAdminRow"
   | "EnterpriseCreateInviteResult"
   | "EnterpriseGetInviteResult"
   | "EnterpriseGetResult"
   | "EnterpriseInviteIssuer"
   | "EnterpriseJoinResult"
   | "EnterpriseLeaveResult"
+  | "EnterpriseListAdminsResult"
   | "EnterpriseListInvitesResult"
   | "EnterpriseListPeopleResult"
   | "EnterpriseListTeamsResult"
@@ -1291,6 +1293,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "enterprise.join": ["EnterpriseJoinResult"],
   "enterprise.renewLink": ["EnterpriseRevisionResult"],
   "enterprise.listInvites": ["EnterpriseListInvitesResult"],
+  "enterprise.listAdmins": ["EnterpriseListAdminsResult"],
   "enterprise.prepareChange": ["EnterprisePrepareChangeResult"],
   "enterprise.createInvite": ["EnterpriseCreateInviteResult"],
   "enterprise.revokeInvite": ["EnterpriseRevisionResult"],
@@ -1960,6 +1963,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["string"],"enum":["unknown","unsupported","supported_with_correlated_round_trip"]}',
   EmptyResult:
     '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
+  EnterpriseAdminRow:
+    '{"type":["object"],"additionalProperties":false,"required":["person","name","organization"],"properties":{"person":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"name":{"type":["string","null"],"minLength":1,"maxLength":64},"organization":{"anyOf":[{"$ref":"DirectoryOrganization"},{"type":["null"]}]}}}',
   EnterpriseCreateInviteResult:
     '{"type":["object"],"additionalProperties":false,"required":["revision","invite","token","fingerprint","expiresAtMs"],"properties":{"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"invite":{"type":["string"],"minLength":26,"maxLength":26},"token":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"fingerprint":{"type":["string"],"minLength":19,"maxLength":19},"expiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
   EnterpriseGetInviteResult:
@@ -1972,6 +1977,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["state","enterprise","revision"],"properties":{"state":{"type":["string"],"enum":["joined"]},"enterprise":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991}}}',
   EnterpriseLeaveResult:
     '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["leaving"]}}}',
+  EnterpriseListAdminsResult:
+    '{"type":["object"],"additionalProperties":false,"required":["items","complete"],"properties":{"items":{"type":["array"],"maxItems":64,"items":{"$ref":"EnterpriseAdminRow"}},"complete":{"type":["boolean"]}}}',
   EnterpriseListInvitesResult:
     '{"type":["object"],"additionalProperties":false,"required":["items","complete"],"properties":{"items":{"type":["array"],"maxItems":256,"items":{"$ref":"EnterpriseOpenInvite"}},"complete":{"type":["boolean"]}}}',
   EnterpriseListPeopleResult:

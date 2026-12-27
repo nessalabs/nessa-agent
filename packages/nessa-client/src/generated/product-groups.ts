@@ -84,6 +84,7 @@ export const productGroups = {
     joinEnterprise: "enterprise.join",
     renewEnterpriseLink: "enterprise.renewLink",
     listEnterpriseInvites: "enterprise.listInvites",
+    listEnterpriseAdmins: "enterprise.listAdmins",
     prepareEnterpriseChange: "enterprise.prepareChange",
     createEnterpriseInvite: "enterprise.createInvite",
     revokeEnterpriseInvite: "enterprise.revokeInvite",

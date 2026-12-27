@@ -7,7 +7,8 @@ import "../../ui/settings.css"
 import { EnterpriseProvider } from "../ui/enterprise-context"
 import { ClockProvider } from "../../../../clock"
 import { EnterpriseAdminProvider } from "../ui/enterprise-admin-context"
-import { previewAdmin } from "./preview-admin"
+import { confirmingAdmin, previewAdmin } from "./preview-admin"
+import { JoinEnterprise } from "../ui/admin-sections"
 import { EnterpriseTab } from "../ui/enterprise-tab"
 import { EnterprisePage } from "../ui/enterprise-page"
 import { enterprisePage } from "../model/enterprise-page"
@@ -83,6 +84,8 @@ const answers: Readonly<Record<PreviewState, () => Promise<EnterpriseGetResult>>
   ofOne: async () => ofOne,
   served: async () => served(2 * 60_000 + 4_000, true),
   admin: async () => served(60_000, true, true, "admin"),
+  confirming: async () => served(60_000, true, true, "admin"),
+  join: async () => ofOne,
   stale: async () => served(5 * 60_000, true),
   ofOneStale: async () => ofOne,
   old: async () => served(14 * 60_000, false),
@@ -142,8 +145,16 @@ function Preview() {
           </div>
         ) : (
           <EnterpriseProvider gateway={gateway}>
-            <EnterpriseAdminProvider admin={previewAdmin}>
-              <EnterpriseTab />
+            <EnterpriseAdminProvider
+              admin={state === "confirming" ? confirmingAdmin : previewAdmin}
+            >
+              {state === "join" ? (
+                <div className="settings-enterprise" data-settings-enterprise="">
+                  <JoinEnterprise onJoined={() => {}} />
+                </div>
+              ) : (
+                <EnterpriseTab />
+              )}
             </EnterpriseAdminProvider>
           </EnterpriseProvider>
         )}

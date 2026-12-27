@@ -10,6 +10,10 @@ import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import { DesktopIcon } from "../../ui/icons"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { TeamsContext } from "./teams-context"
+import { JoinEnterprise } from "../enterprise/ui/admin-sections"
+import { EnterpriseStatusContext } from "../enterprise/ui/enterprise-context"
+import { mayJoinEnterprise } from "../enterprise/model/enterprise-page"
+import { SettingsHeaderAction } from "./settings-controls"
 import { useOwnedWork } from "./use-owned-work"
 import { useTeamAccounts } from "./use-team-accounts"
 
@@ -51,11 +55,17 @@ function Organization({
     root?.groupId,
   )
   const owned = useOwnedWork(activeWorkspaceId)
+  const enterprise = useContext(EnterpriseStatusContext)
   if (list.kind === "failed")
     return <ReadFailure text={listRefusalText(list.error)} retry={list.retry} />
   if (!root) return <p className="settings-empty-line" role="status" />
   return (
     <div className="settings-teams teams-page" data-settings-organization="">
+      {mayJoinEnterprise(enterprise.shown) ? (
+        <SettingsHeaderAction>
+          <JoinEnterprise onJoined={() => void enterprise.answered()} />
+        </SettingsHeaderAction>
+      ) : null}
       {modelKeys}
       {profiles}
       <OwnsSection owned={owned.get(root.groupId) ?? []} />

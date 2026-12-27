@@ -50,7 +50,7 @@ export interface EnterpriseGetResult {
   name: string
   /** True when the organization is alone in its enterprise of one, which behaves as a solo organization always has. */
   ofOne: boolean
-  /** The caller's role in an enterprise of one, whose admins are its organization's admins. Null in a served enterprise: the view does not name enterprise admins yet (E3). */
+  /** The caller's role at the enterprise. In an enterprise of one its organization's admins are its admins; in a served enterprise the held view names them. Null when that view does not list the caller as a member of this organization. */
   role: EnterpriseRole | null
   /** The organizations the view lists, this one first, at most 1000. */
   organizations: EnterpriseOrganization[]
@@ -186,6 +186,22 @@ export interface EnterpriseListInvitesResult {
   items: EnterpriseOpenInvite[]
   /** False when the held view lists more open invites than fit in one response. */
   complete: boolean
+}
+/** Result of enterprise.listAdmins: the enterprise's admins from the held view, sorted by name; one whose name this gateway is not sent comes last. */
+export interface EnterpriseListAdminsResult {
+  /** The enterprise admins. */
+  items: EnterpriseAdminRow[]
+  /** False when there are more admins than fit in one response. */
+  complete: boolean
+}
+/** One enterprise admin. */
+export interface EnterpriseAdminRow {
+  /** The admin's enterprise person id. */
+  person: string
+  /** The admin's name, or null when the held view does not hold them, such as an admin from an organization hidden from the directory. */
+  name: string | null
+  /** An organization the admin is a member of that the caller may see, the caller's own first, or null when there is none. */
+  organization: DirectoryOrganization | null
 }
 /** How the enterprise's sign-in source determines membership. */
 export const EnterpriseMembershipSource = {
@@ -15110,6 +15126,7 @@ export const ProductMethod = {
   EnterpriseJoin: "enterprise.join",
   EnterpriseRenewLink: "enterprise.renewLink",
   EnterpriseListInvites: "enterprise.listInvites",
+  EnterpriseListAdmins: "enterprise.listAdmins",
   EnterprisePrepareChange: "enterprise.prepareChange",
   EnterpriseCreateInvite: "enterprise.createInvite",
   EnterpriseRevokeInvite: "enterprise.revokeInvite",
@@ -15893,6 +15910,7 @@ export const productReadyMethods = [
   "enterprise.join",
   "enterprise.renewLink",
   "enterprise.listInvites",
+  "enterprise.listAdmins",
   "enterprise.prepareChange",
   "enterprise.createInvite",
   "enterprise.revokeInvite",
@@ -16424,6 +16442,7 @@ export const productMethodGrants = {
   "enterprise.join": "organization.manage",
   "enterprise.renewLink": "organization.manage",
   "enterprise.listInvites": "organization.read",
+  "enterprise.listAdmins": "organization.read",
   "enterprise.prepareChange": "organization.read",
   "enterprise.createInvite": "organization.change",
   "enterprise.revokeInvite": "organization.change",

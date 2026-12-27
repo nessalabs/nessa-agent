@@ -199,6 +199,7 @@ export const methodErrorEnums = {
   EnterpriseErrorCode: [
     "enterprise.get",
     "enterprise.listInvites",
+    "enterprise.listAdmins",
     "enterprise.prepareChange",
     "enterprise.leave",
     ...enterpriseInviteMethods,

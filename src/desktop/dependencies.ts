@@ -66,6 +66,10 @@ import {
   enterpriseGateway,
   type EnterpriseGateway,
 } from "./settings/enterprise/adapters/enterprise-gateway"
+import type { EnterpriseAdmin } from "./settings/enterprise/adapters/enterprise-admin"
+import { enterpriseAdminGateway } from "./settings/enterprise/adapters/enterprise-admin-gateway"
+import { hostedAdminSignIn } from "./settings/enterprise/adapters/admin-sign-in"
+import { windowHostedReturn } from "./devices"
 import { usageGateway, type UsageGateway } from "./settings/adapters/usage-gateway"
 import {
   lastingGatewayId,
@@ -312,6 +316,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly teams: TeamsGateway | undefined
   readonly usage: UsageGateway | undefined
   readonly enterprise: EnterpriseGateway | undefined
+  readonly enterpriseAdmin: EnterpriseAdmin | undefined
   /** Sharing work with people and teams, and what others shared; absent without a gateway. */
   readonly shares: SharesGateway | undefined
   /** The Mac's link to an organization the window is signed in to, and its offers there; absent without a gateway. */
@@ -434,6 +439,7 @@ export function createDesktopDependencies(
     paths?: WorkspaceDependencies["paths"]
     /** Opens a page, such as Sign in with Boat's, in the person's own browser (`main.tsx`). */
     openInBrowser?: (url: string) => void
+    ownGatewayUrl?: string
     /** Where channels are made, beside a given `workspace`; the gateway's own and the sample's are composed here. */
     channels?: WorkspaceDependencies["channels"]
     /** Injectable storage for persisted remote gateways (tests). */
@@ -858,6 +864,19 @@ export function createDesktopDependencies(
       teams: teamsGateway({ connected: calls, newId }),
       usage: usageGateway({ connected: calls, newId }),
       enterprise: enterpriseGateway({ connected: calls }),
+      enterpriseAdmin: enterpriseAdminGateway({
+        connected: calls,
+        signIn: hostedAdminSignIn({
+          gatewayUrl: () => {
+            const id = gatewayId()
+            const known = gatewayRegistry?.list().find((each) => each.gatewayId === id)
+            return known?.isLocal ? options.ownGatewayUrl : known?.url
+          },
+          now,
+          hostedReturn: windowHostedReturn,
+          openInBrowser: open,
+        }),
+      }),
       agent37: agent37Gateway(calls),
       rentedMachines: rentedMachinesGateway(calls),
       awayKeys: awayKeysGateway(calls),
@@ -1089,6 +1108,7 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   teams: undefined,
   usage: undefined,
   enterprise: undefined,
+  enterpriseAdmin: undefined,
   agent37: undefined,
   rentedMachines: undefined,
   awayKeys: undefined,

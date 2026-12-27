@@ -3657,6 +3657,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: [],
   },
+  "enterprise.listAdmins": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+  },
   "enterprise.prepareChange": {
     changes: false,
     repeat: "safe",

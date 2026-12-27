@@ -157,25 +157,50 @@ pub fn directory_page<'a>(
         .flatten();
     let people = found
         .into_iter()
-        .map(|(key, person)| {
-            let mut organizations: Vec<&OrgEntry> = view
-                .orgs()
-                .iter()
-                .filter(|entry| {
-                    view.names(&entry.organization)
-                        && view.is_member(person.id(), &entry.organization)
-                })
-                .collect();
-            organizations.sort_by_key(|entry| entry.organization != *view.organization());
-            organizations.truncate(MAX_ROW_ORGANIZATIONS);
-            DirectoryRow {
-                key,
-                person,
-                organizations,
-            }
+        .map(|(key, person)| DirectoryRow {
+            key,
+            person,
+            organizations: named_organizations(view, person.id()),
         })
         .collect();
     Ok(DirectoryPage { people, after })
+}
+
+fn named_organizations<'a>(view: &'a EnterpriseView, person: &PersonId) -> Vec<&'a OrgEntry> {
+    let mut organizations: Vec<&OrgEntry> = view
+        .orgs()
+        .iter()
+        .filter(|entry| {
+            view.names(&entry.organization) && view.is_member(person, &entry.organization)
+        })
+        .collect();
+    organizations.sort_by_key(|entry| entry.organization != *view.organization());
+    organizations.truncate(MAX_ROW_ORGANIZATIONS);
+    organizations
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DirectoryAdmin<'a> {
+    pub person: &'a PersonId,
+    pub known: Option<&'a ViewPerson>,
+    pub organization: Option<&'a OrgEntry>,
+}
+
+pub fn directory_admins(view: &EnterpriseView) -> Vec<DirectoryAdmin<'_>> {
+    let mut admins: Vec<DirectoryAdmin<'_>> = view
+        .admins()
+        .iter()
+        .map(|person| DirectoryAdmin {
+            person,
+            known: view.person(person),
+            organization: named_organizations(view, person).first().copied(),
+        })
+        .collect();
+    admins.sort_by_cached_key(|admin| {
+        let name = admin.known.map(sort_name);
+        (name.is_none(), name, admin.person.clone())
+    });
+    admins
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

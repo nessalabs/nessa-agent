@@ -435,7 +435,7 @@ async fn the_in_process_authority_serves_the_enterprise_of_one() {
     ));
     let link = read_only(organization, feed, cache);
     assert_eq!(link.refresh().await, Refreshed::Applied);
-    let status = status_of(&link, true, 5_000).unwrap();
+    let status = status_of(&link.cache().held().unwrap(), Some(true), 5_000);
     assert_eq!(
         (status.of_one, status.admin),
         (true, Some(true)),
@@ -462,15 +462,11 @@ async fn status_lists_this_organization_first_and_reports_the_view_age() {
         asked: Mutex::new(Vec::new()),
     });
     let link = read_only(org("o1"), feed, cache());
-    assert_eq!(status_of(&link, true, 1_000), None);
+    assert_eq!(link.cache().held(), None);
     link.refresh().await;
-    let status = status_of(&link, true, 4_000).unwrap();
+    let status = status_of(&link.cache().held().unwrap(), Some(true), 4_000);
     assert_eq!(status.name, "Acme");
     assert!(!status.of_one);
-    assert_eq!(
-        status.admin, None,
-        "a served enterprise's view names no admins yet"
-    );
     assert_eq!(status.organizations[0].organization, org("o1"));
     assert!(status.organizations[0].yours);
     assert_eq!(status.organizations.len(), 3);
@@ -478,7 +474,11 @@ async fn status_lists_this_organization_first_and_reports_the_view_age() {
         (status.revision, status.age_ms, status.fresh),
         (3, 3_000, true)
     );
-    let late = status_of(&link, true, 1_001 + MAX_AGE_MS).unwrap();
+    let late = status_of(
+        &link.cache().held().unwrap(),
+        Some(true),
+        1_001 + MAX_AGE_MS,
+    );
     assert!(!late.fresh);
 }
 

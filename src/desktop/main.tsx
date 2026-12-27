@@ -361,6 +361,7 @@ function startWindow(
     // The window's navigation policy hands an http(s) address to the person's
     // browser and keeps the window where it is (src-tauri/src/links.rs).
     gateway,
+    ownGatewayUrl: backend === "browser" ? window.location.origin : undefined,
     bridged: bridgedConnect(gateway !== undefined && backend === "host"),
     connectApp:
       gateway !== undefined && backend === "host"
@@ -646,6 +647,9 @@ function startWindow(
                                                                           }
                                                                           enterprise={
                                                                             dependencies.enterprise
+                                                                          }
+                                                                          enterpriseAdmin={
+                                                                            dependencies.enterpriseAdmin
                                                                           }
                                                                         >
                                                                           <SharesProvider

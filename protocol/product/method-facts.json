@@ -3415,6 +3415,11 @@
       "repeat": "safe",
       "errors": []
     },
+    "enterprise.listAdmins": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
     "enterprise.prepareChange": {
       "changes": false,
       "repeat": "safe",
