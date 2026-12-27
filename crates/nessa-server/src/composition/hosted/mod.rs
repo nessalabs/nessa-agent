@@ -13,10 +13,8 @@ use nessa_aws::{
     s3::{S3Bucket, S3Error},
     AwsCredentials, AwsKeys, InstanceRoleKeys, StaticKeys, METADATA_SERVICE,
 };
-use nessa_gateway::{
-    env::{Environment, HostedSandboxes, SandboxCompute},
-    sandbox_runner::{RunnerHub, SANDBOX_RUNNER_PATH},
-};
+use nessa_gateway::env::{Environment, HostedSandboxes, SandboxCompute};
+use nessa_sandbox_host::sandbox_runner::{RunnerHub, SANDBOX_RUNNER_PATH};
 use nessa_sandbox::{
     application::{
         ControllerError, PresignedDownload, PresignedUpload, RunnerArchives, RunnerSnapshot,

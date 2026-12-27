@@ -1294,7 +1294,7 @@ pub(super) async fn product_state(
         config
             .shared_deployment()
             .map(|shared| {
-                Arc::new(nessa_gateway::leader_relay::FileIdentity::new(
+                Arc::new(nessa_relay::leader_relay::FileIdentity::new(
                     shared.identity_directory.clone(),
                     shared.deployment.replica_name(),
                 )) as Arc<dyn nessa_deployment::application::WorkloadIdentity>
@@ -1304,7 +1304,7 @@ pub(super) async fn product_state(
                     .ok()
                     .filter(|dir| !dir.is_empty())
                     .map(|dir| {
-                        Arc::new(nessa_gateway::leader_relay::FileIdentity::new(
+                        Arc::new(nessa_relay::leader_relay::FileIdentity::new(
                             std::path::PathBuf::from(dir),
                             organization.as_str().to_owned(),
                         ))

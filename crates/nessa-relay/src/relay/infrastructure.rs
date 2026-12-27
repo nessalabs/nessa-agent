@@ -1,6 +1,6 @@
 //! The relay's listening socket and its random source.
 use super::application::{OrgAdmission, Relay, RelayEntropy, RelayProofs};
-use crate::timer::Timer;
+use nessa_timer::Timer;
 use nessa_auth::{
     adapters::{
         org_statement::open,

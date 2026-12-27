@@ -19,14 +19,12 @@ use nessa_conversation_stores::infrastructure::{
 use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
 use nessa_browser_sessions::served_origin::ServedOrigin;
 use nessa_deployment::{CellId, DeploymentId};
-use nessa_gateway::{
-    env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage},
-    sandbox_runner::{
-        router, CedarEgressHosts, GitConnectorRefusal, GitConnectors, GitCredentialSource,
-        HubTiming, McpChannel, McpServing, McpStream, NoGithubInstallations, OrgSandboxService,
-        RunTiming, RunnerHub, RunningTurnFacts, SandboxConversation, SandboxConversations,
-        SandboxMcp, SandboxRuns, TeamGitCredentials, TeamTurnTokens, SANDBOX_RUNNER_PATH,
-    },
+use nessa_gateway::env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage};
+use nessa_sandbox_host::sandbox_runner::{
+    router, CedarEgressHosts, GitConnectorRefusal, GitConnectors, GitCredentialSource, HubTiming,
+    McpChannel, McpServing, McpStream, NoGithubInstallations, OrgSandboxService, RunTiming,
+    RunnerHub, RunningTurnFacts, SandboxConversation, SandboxConversations, SandboxMcp,
+    SandboxRuns, TeamGitCredentials, TeamTurnTokens, SANDBOX_RUNNER_PATH,
 };
 use nessa_model_egress::application::TokenMint;
 use nessa_sandbox::{

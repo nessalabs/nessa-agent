@@ -29,7 +29,7 @@ use nessa_gateway::cli::entrypoint::{
     EnterpriseRegisterOrgOptions, ENTERPRISE_HELP,
 };
 use nessa_gateway::env::Environment;
-use nessa_gateway::leader_relay::FileIdentity;
+use nessa_relay::leader_relay::FileIdentity;
 use nessa_secrets::application::SecretStore;
 use nessa_secrets::infrastructure::SqlSealedRows;
 use nessa_types::http_origin::HttpOrigin;

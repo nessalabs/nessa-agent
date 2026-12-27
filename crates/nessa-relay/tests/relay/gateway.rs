@@ -6,7 +6,7 @@ use crate::relay::{
     application::{Relay, RelayEntropy, RelayLimits, RelayProofs},
     infrastructure::Ed25519Proofs,
 };
-use crate::timer::manual::ManualTimer;
+use nessa_timer::manual::ManualTimer;
 use nessa_auth::{adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial};
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use tokio::{
@@ -475,7 +475,7 @@ async fn a_lasting_registration_starts_the_waits_over() {
     let first = Backoff::default().first;
     let most = Backoff::default().most;
     // Waits begun at `at` for `limit`: the backoff, never a deadline.
-    let pause_from = |at: crate::timer::Moment, limit: Duration| {
+    let pause_from = |at: nessa_timer::Moment, limit: Duration| {
         let timer = timer.clone();
         async move {
             timer
@@ -522,7 +522,7 @@ async fn a_lasting_registration_starts_the_waits_over() {
 async fn an_away_phone_is_told_the_new_tunnel_address_through_the_relay() {
     use crate::relay::gateway::infrastructure::TcpRelayDial;
     use crate::relay::infrastructure::serve_tcp;
-    use crate::timer::TokioTimer;
+    use nessa_timer::TokioTimer;
     use nessa_client_core::tunnel::{published_address, OriginLookup};
     use nessa_device_pairing::tunnel::application::MemoryDeviceSecrets;
     use nessa_protocol::relay::{PublishedOrigin, RelayAddress};

@@ -6,7 +6,7 @@
     "since": "2026-12-03"
   },
   {
-    "path": "crates/nessa-gateway/src/github_relay/application/ports.rs",
+    "path": "crates/nessa-gateway-work/src/github_relay/application/ports.rs",
     "rule": "vendor",
     "count": 1,
     "since": "2026-12-03"

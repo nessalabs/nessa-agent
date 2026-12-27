@@ -275,7 +275,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         }
     }
     if let [helper, provider] = args {
-        if helper == crate::local_team::TOKEN_HELPER_SUBCOMMAND {
+        if helper == nessa_protocol::sandbox_runner_cli::TOKEN_HELPER_SUBCOMMAND {
             return Ok(Command::TokenHelper {
                 provider: provider.clone(),
             });

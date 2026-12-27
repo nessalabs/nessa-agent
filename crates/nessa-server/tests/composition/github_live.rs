@@ -1,9 +1,9 @@
 use std::sync::Mutex;
 
-use nessa_gateway::github_relay::application::{
+use nessa_gateway_work::github_relay::application::{
     ConnectedGithub, GitHubCredentials, LiveEventStore, RelayStore,
 };
-use nessa_gateway::github_relay::domain::{Binding, Event, Page};
+use nessa_gateway_work::github_relay::domain::{Binding, Event, Page};
 use nessa_github::domain::AccessToken;
 
 use super::*;

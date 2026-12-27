@@ -186,7 +186,7 @@ impl CompositionRoot {
             Command::Enterprise(command) => super::enterprise_command::execute(command).await,
             #[cfg(unix)]
             Command::TokenHelper { provider } => {
-                std::process::exit(nessa_gateway::local_team::print_token(&provider))
+                std::process::exit(nessa_sandbox_host::local_team::print_token(&provider))
             }
             #[cfg(not(unix))]
             Command::TokenHelper { .. } => Err(RunError::Agent(

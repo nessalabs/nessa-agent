@@ -632,7 +632,7 @@ mod tests {
             agent_homes: directory.path().join("homes"),
             sockets: sockets.clone(),
             token_ttl: Duration::from_secs(60),
-            programs: crate::core::local_programs_tests::supervised(),
+            programs: crate::local_team::supervised_test::supervised(),
         });
         assert!(hosts
             .open("chat-elsewhere", "claude")
@@ -703,7 +703,7 @@ mod tests {
             agent_homes: directory.path().join("homes"),
             sockets: short.path().join("sockets"),
             token_ttl: Duration::from_secs(60),
-            programs: crate::core::local_programs_tests::supervised(),
+            programs: crate::local_team::supervised_test::supervised(),
         });
         let run = hosts.open(CHAT, "claude").await.unwrap().unwrap();
         let admits = Arc::new(AtomicUsize::new(0));

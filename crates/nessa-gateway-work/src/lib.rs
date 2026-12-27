@@ -3,6 +3,7 @@ pub mod artifacts;
 pub mod chat_refusals;
 pub mod folders;
 pub mod github;
+pub mod github_relay;
 pub mod installed_apps;
 pub mod issues;
 pub mod mcp_apps;

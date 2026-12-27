@@ -305,8 +305,8 @@
     "item": "`github-relay/inbox.sqlite` (encrypted)",
     "sites": [
       "crates/nessa-server/src/composition/github_relay.rs",
-      "crates/nessa-gateway/src/github_relay/infrastructure/sqlite.rs",
-      "crates/nessa-gateway/src/github_relay/infrastructure/vault.rs"
+      "crates/nessa-gateway-work/src/github_relay/infrastructure/sqlite.rs",
+      "crates/nessa-gateway-work/src/github_relay/infrastructure/vault.rs"
     ],
     "parts": [
       {
