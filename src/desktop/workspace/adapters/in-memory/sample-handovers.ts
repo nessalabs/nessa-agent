@@ -151,7 +151,7 @@ function played(scene: Scene, startedAt: number): Handovers {
           username: ask.username,
         },
       ])
-      return { sessionId: null, stays: null }
+      return { sessionId: `sample-${invitationId}`, stays: null }
     },
     decline: async (invitationId) => {
       answered(invitationId)

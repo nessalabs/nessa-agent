@@ -26,6 +26,7 @@ export async function handedWindow(
   }))
   const decline = vi.fn<Handovers["decline"]>(async () => null)
   const look = vi.fn(async () => {})
+  const read = vi.fn<Handovers["read"]>(async () => [])
   let next = 0
   const store = makeDesktopStore({
     workspace: fakeSource(index),
@@ -36,7 +37,7 @@ export async function handedWindow(
     questionFlights: createQuestionFlights(),
     handovers: {
       current: () => [],
-      read: async () => [],
+      read,
       subscribe: () => () => {},
       asks: { look, follow: () => () => {} },
       start,
@@ -73,5 +74,5 @@ export async function handedWindow(
         }),
       )
     })
-  return { store, sessionId, start, end, accept, decline, look, hear }
+  return { store, sessionId, start, end, accept, decline, look, read, hear }
 }

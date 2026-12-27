@@ -37,6 +37,7 @@ export function chatPlaces({
           : RESTING_POLL_MS,
     after,
     onAttention,
+    keepsUnnamed: true,
   })
   return {
     ...list,

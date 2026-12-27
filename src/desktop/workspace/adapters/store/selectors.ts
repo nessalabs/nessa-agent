@@ -246,6 +246,9 @@ export const selectChatPlace = (state: Root, sessionId: string): ChatPlace | und
 export const selectHandover = (state: Root, sessionId: string): Handover | undefined =>
   handoverOf(state.workspace.handover.chats, sessionId)
 
+export const selectHasChatSign = (state: Root, sessionId: string): boolean =>
+  selectHandover(state, sessionId) !== undefined || selectRunsInTheCloud(state, sessionId)
+
 export const selectHandoverSaid = (state: Root, sessionId: string): string | undefined =>
   entry(state.workspace.handover.said, sessionId)
 
@@ -268,7 +271,9 @@ export const selectMayHandOff = (state: Root, sessionId: string): boolean => {
         session.access === undefined &&
         chatGateway(state.workspace, sessionId) === LOCAL_GATEWAY_ID,
       isInProject: !isDefaultChannel(session.channelId),
-      isMoving: isChatMoving(state.workspace, sessionId),
+      isMoving:
+        isChatMoving(state.workspace, sessionId) ||
+        entry(state.workspace.chatMoves, sessionId)?.phase === "moving",
       place: selectChatPlace(state, sessionId),
       handover: selectHandover(state, sessionId),
     })

@@ -4,6 +4,14 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { askToHandOff, forkSession } from "../../adapters/store/commands"
 import { selectMovesAway, selectTakesMessages } from "../../adapters/store/selectors"
+import { moveChat } from "../../adapters/store/chat-move-commands"
+import {
+  acceptHandover,
+  handOff,
+  notAnswered,
+} from "../../adapters/store/handover-commands"
+import { workspaceActions } from "../../adapters/store/slice"
+import type { Handover } from "../../model/handover"
 import { settle } from "../../testing"
 import { HandoverBar } from "./handover-bar"
 import { HandoverDialogHost } from "./handover-dialog-host"
@@ -75,6 +83,74 @@ describe("a chat that is handed over", () => {
     expect(find("[data-handover-bar]")?.textContent).toContain(
       "Nessa Cloud can’t be reached.",
     )
+  })
+})
+
+describe("a step without an answer", () => {
+  const lost = new Error("the connection closed")
+  let logged: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    logged = vi.spyOn(console, "error").mockImplementation(() => {})
+  })
+  afterEach(() => logged.mockRestore())
+
+  it("[HANDOVER-019|test|no-answer-is-looked-up] looks where the chat stands: done counts as done, and otherwise nothing is claimed", async () => {
+    const { store, sessionId, start, read, hear } = await shown()
+    start.mockRejectedValue(lost)
+    const send = () => store.dispatch(handOff({ sessionId, username: "alex" }))
+    expect(await send()).toBe(notAnswered)
+    await hear({ stage: "asked" })
+    read.mockResolvedValue([
+      store.getState().workspace.handover.chats[sessionId] as Handover,
+    ])
+    expect(await send()).toBe(null)
+  })
+
+  it("an acceptance that came through hands its chat over", async () => {
+    const { store, accept, read } = await shown()
+    store.dispatch(
+      workspaceActions.handoverAsksHeard({
+        asks: {
+          isSignedIn: true,
+          trouble: null,
+          items: [
+            { invitationId: "i1", username: "maya", title: null, bytes: 1, askedAtMs: 0 },
+          ],
+        },
+      }),
+    )
+    accept.mockRejectedValue(lost)
+    const arrived: Handover = {
+      sessionId: "new",
+      side: "received",
+      stage: "arriving",
+      username: "maya",
+      trouble: null,
+      told: null,
+    }
+    const take = () =>
+      store.dispatch(acceptHandover({ invitationId: "i1", projectId: null }))
+    expect(await take()).toBe(null)
+    read.mockResolvedValue([arrived])
+    expect(await take()).toBe("new")
+  })
+})
+
+describe("a chat that changes hands while something is open", () => {
+  it("the question to take it back goes once there is nothing to take back", async () => {
+    const { hear } = await shown()
+    await hear({ stage: "theirs" })
+    await press("[data-handover-bar] button")
+    await vi.waitFor(() => expect(find("[data-take-back]")).not.toBe(null))
+    await hear({ stage: "returning" })
+    await vi.waitFor(() => expect(find("[data-take-back]")).toBe(null))
+  })
+
+  it("[HANDOVER-016|test|only-an-open-chat-is-moved] it isn’t moved to another machine", async () => {
+    const { store, sessionId, hear } = await shown()
+    await hear({ stage: "theirs" })
+    store.dispatch(moveChat({ sessionId, to: "cloud" }))
+    expect(store.getState().workspace.chatMoves).toEqual({})
   })
 })
 

@@ -1239,6 +1239,12 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     conversationRevisions: without(state.conversationRevisions, sessionId),
     transcriptFailures: without(state.transcriptFailures, sessionId),
     outbox: without(state.outbox, sessionId),
+    handover: {
+      ...state.handover,
+      said: without(state.handover.said, sessionId),
+      dialog:
+        state.handover.dialog?.sessionId === sessionId ? null : state.handover.dialog,
+    },
     answers: without(state.answers, sessionId),
     chosenModels: without(state.chosenModels, sessionId),
     stagedModels: without(state.stagedModels, sessionId),

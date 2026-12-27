@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
+import type { NessaCloudStatus } from "@nessa/client/internal"
 import type { HandoverStage } from "../../model/handover"
+import { signedOut } from "../../model/handover"
 import {
   ASKS_POLL_MS,
   HANDED_POLL_MS,
@@ -7,6 +9,7 @@ import {
   MORE_ASKS,
   RESTING_POLL_MS,
   SETTLING_POLL_MS,
+  UNREAD_ASKS,
 } from "./handovers"
 
 const handed = (stage: HandoverStage) => ({
@@ -33,6 +36,8 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
     items: [] as ReturnType<typeof handed>[],
     asks: [ask],
     isWhole: true,
+    areChatsWhole: true,
+    account: "ana",
     stays: null as string | null,
   }
   const listHandoverAsks = vi.fn(async () => ({
@@ -40,11 +45,19 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
     complete: world.isWhole,
     trouble: null,
   }))
-  const listHandovers = vi.fn(async () => ({ items: world.items, complete: true }))
+  const listHandovers = vi.fn(async () => ({
+    items: world.items,
+    complete: world.areChatsWhole,
+  }))
   const ended = vi.fn(async () => ({
     handover: world.items[0] ?? null,
     stays: world.stays,
   }))
+  const status = () =>
+    ({
+      state: world.state,
+      account: { account: world.account },
+    }) as unknown as NessaCloudStatus
   const attention = new Set<() => void>()
   const timers: { ms: number; run: () => void; off: boolean }[] = []
   const machines = {
@@ -59,7 +72,7 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
     connected: async () =>
       ({
         machines,
-        cloud: { getStatus: async () => ({ state: world.state }) },
+        cloud: { getStatus: async () => status() },
       }) as unknown as Awaited<ReturnType<Parameters<typeof handovers>[0]["connected"]>>,
     onAttention: (run) => {
       attention.add(run)
@@ -82,7 +95,7 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
     },
   })
   const waiting = () => timers.filter((timer) => !timer.off)
-  return { world, held, machines, listHandoverAsks, waiting, attention }
+  return { world, held, machines, listHandoverAsks, waiting, attention, status }
 }
 
 describe("what is handed over", () => {
@@ -100,6 +113,16 @@ describe("what is handed over", () => {
     }
     stop()
     expect(waiting()).toEqual([])
+  })
+
+  it("a chat that is no longer named is over, also when not every chat was named", async () => {
+    const { world, held } = setUp()
+    world.areChatsWhole = false
+    world.items = [handed("theirs")]
+    await held.read()
+    world.items = []
+    await held.read()
+    expect(held.current()).toEqual([])
   })
 
   it("[HANDOVER-019|test|a-refusal-is-handed-to-who-asked] an order that did nothing gives its reason, and what it did is heard at once", async () => {
@@ -160,6 +183,46 @@ describe("invitations", () => {
     world.state = "connected"
     for (const run of attention) run()
     await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+  })
+
+  it("[HANDOVER-018|test|another-account-shows-its-own] signing out or in as someone else drops the old invitations at once and asks again", async () => {
+    const { world, held, listHandoverAsks, status } = setUp()
+    const heard = vi.fn()
+    held.asks.follow(heard)
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+    held.asks.signedInAs(status())
+    expect(listHandoverAsks).toHaveBeenCalledTimes(1)
+    world.account = "ben"
+    world.asks = [{ ...ask, invitationId: "i2" }]
+    held.asks.signedInAs(status())
+    expect(heard).toHaveBeenLastCalledWith(signedOut)
+    await vi.waitFor(() =>
+      expect(heard).toHaveBeenLastCalledWith({
+        isSignedIn: true,
+        items: world.asks,
+        trouble: null,
+      }),
+    )
+    world.state = "disconnected"
+    held.asks.signedInAs(status())
+    expect(heard).toHaveBeenLastCalledWith(signedOut)
+  })
+
+  it("a list that can’t be read keeps what was read and says so", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const { held, listHandoverAsks } = setUp()
+    const heard = vi.fn()
+    held.asks.follow(heard)
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+    listHandoverAsks.mockRejectedValueOnce(new Error("gone"))
+    await held.asks.look()
+    expect(heard).toHaveBeenLastCalledWith({
+      isSignedIn: true,
+      items: [ask],
+      trouble: UNREAD_ASKS,
+    })
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
   })
 
   it("a list that doesn't hold all of them says so", async () => {

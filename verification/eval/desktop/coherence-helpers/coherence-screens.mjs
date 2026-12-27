@@ -237,6 +237,67 @@ const chatPlace = (name, scene, then = async () => {}) => ({
   sources: chatPlaceSources,
 })
 
+const handover = (name, scene, open) => ({
+  name: `handover-${name}`,
+  page: `/desktop.html?handover=${scene}`,
+  ready: css.workspace,
+  size: { width: 1280, height: 860 },
+  open: async (page) => {
+    await open(page)
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(300)
+  },
+  sources: [
+    "src/desktop/handovers/ui/",
+    "src/desktop/workspace/ui/handover/",
+    "src/desktop/workspace/adapters/in-memory/sample-handovers.ts",
+    "src/desktop/workspace/model/handover.ts",
+  ],
+})
+
+const handedChat = (page) =>
+  page.locator(".workspace-session", { hasText: "Frost" }).first().click()
+
+const handedInTheMenu = async (page) => {
+  await handedChat(page)
+  await page.getByRole("button", { name: "Pane Actions" }).first().click()
+}
+
+const inTheProject = async (page) => {
+  await issuesLayout(page)
+  await page.locator(".issues-side").getByText("desktop-app", { exact: true }).click()
+  await page.locator(".issues-add").first().click()
+}
+
+const handoffsTab = async (page) => {
+  await inTheProject(page)
+  await page.locator(".project-new-tab-tiles button", { hasText: "Handoffs" }).click()
+  await page.locator("[data-handoffs]").waitFor()
+}
+
+const handoverScreens = [
+  handover("asked", "asked", handedChat),
+  handover("theirs", "theirs", handedChat),
+  handover("stuck", "stuck", handedChat),
+  handover("menu", "ready", handedInTheMenu),
+  handover("dialog", "ready", async (page) => {
+    await handedInTheMenu(page)
+    await page.getByRole("menuitem", { name: "Hand Off…" }).click()
+    await page.locator("[data-handover-dialog]").waitFor()
+  }),
+  handover("take-back", "theirs", async (page) => {
+    await handedChat(page)
+    await page.locator("[data-handover-bar] button").click()
+    await page.locator("[data-take-back]").waitFor()
+  }),
+  handover("new-tab", "invitations", inTheProject),
+  handover("tab", "invitations", handoffsTab),
+  handover("place", "invitations", async (page) => {
+    await page.getByRole("button", { name: /^Handoffs/ }).click()
+    await page.locator("[data-handoffs]").waitFor()
+  }),
+]
+
 const openPlaces = (page) => page.locator("[data-chat-place-open]").click()
 
 const chatPlaceScreens = [
@@ -975,6 +1036,7 @@ export const screens = [
       "src/desktop/issues/ui/general-tabs.tsx",
     ],
   },
+  ...handoverScreens,
   ...chatPlaceScreens,
   ...appChatsScreens,
   ...linkedFolderScreens,

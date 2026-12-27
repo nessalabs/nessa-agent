@@ -1,3 +1,4 @@
+import { handoverOf, takesMessages } from "../../model/handover"
 import { placeOfChat, type ChatPlace } from "../../model/chat-place"
 import {
   chatRoute,
@@ -53,6 +54,7 @@ export function moveChat({
 }): WorkspaceCommand {
   return (dispatch, getState) => {
     const state = getState().workspace
+    if (!takesMessages(handoverOf(state.handover.chats, sessionId))) return
     const home = chatHeadsFor(state, sessionId)
     dispatch(moveEvent(sessionId, { kind: "pick", target: to, home, working: [] }))
   }

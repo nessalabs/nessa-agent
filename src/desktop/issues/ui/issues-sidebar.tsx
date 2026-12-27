@@ -23,7 +23,6 @@ import {
 } from "../../workspace/adapters/store/hooks"
 import { selectWaitingDecisionCount } from "../../workspace/adapters/store/selectors"
 import { useOwnProjects } from "./own-projects"
-import { useHandoffs } from "../../workspace/ui/handover/use-handoffs"
 import { useRowFocusKept } from "../../workspace/ui/row-focus"
 import { ChannelSettingsButton } from "../../workspace/ui/channel-settings/channel-settings"
 import { projectCounts } from "../model/every-project"
@@ -102,7 +101,6 @@ export function IssuesSidebar({ open }: { open: boolean }) {
     filter,
   )
   const sidebar = useSidebarView()
-  const handoffs = useHandoffs()
   const { listing } = useContext(InstalledAppsContext)
   const held = useIssuesSelector(selectHeldApps)
   const apps = listing.kind === "ready" ? listedApps(listing.apps, held) : []
@@ -166,17 +164,6 @@ export function IssuesSidebar({ open }: { open: boolean }) {
               countLabel={`${needs} ${needs === 1 ? "waits" : "wait"} on you`}
               tone="ask"
               onClick={() => openDecisions()}
-            />
-          ) : null}
-          {sidebar && handoffs.isShown ? (
-            <PlaceRow
-              glyph="handoffs"
-              label={pageNames.handoffs}
-              current={sidebar.state.view === "handoffs"}
-              count={handoffs.waiting > 0 ? String(handoffs.waiting) : ""}
-              countLabel={`${handoffs.waiting} ${handoffs.waiting === 1 ? "waits" : "wait"} on you`}
-              tone="ask"
-              onClick={() => sidebar.dispatch({ type: "showHandoffs" })}
             />
           ) : null}
           <PlaceRow

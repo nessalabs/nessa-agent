@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest"
 import type { ChatPlace } from "./chat-place"
 import {
-  handoffsRow,
+  handoffsIn,
   mayHandOff,
   noteOn,
   openedOrShut,
   signedOut,
   standing,
   takesMessages,
+  toldAs,
   usernameTyped,
   wishFor,
   type Handover,
@@ -130,18 +131,44 @@ describe("the Handoffs row", () => {
     askedAtMs: 0,
   }
 
-  it("[HANDOVER-018|test|quiet-until-something-is-there] it is there only while something is handed over or waits, and counts only what waits", () => {
-    expect(handoffsRow(signedOut, {}, false)).toEqual({ isShown: false, waiting: 0 })
-    expect(handoffsRow(signedOut, {}, true).isShown).toBe(true)
-    expect(handoffsRow({ ...signedOut, items: [ask] }, {}, false)).toEqual({
-      isShown: true,
-      waiting: 1,
+  const everywhere = () => true
+
+  it("[HANDOVER-018|test|received-and-sent-in-one-place] what waits, what arrives and what was given are three lists, and an open chat is in none", () => {
+    const arriving = handover("arriving", { sessionId: "c2", side: "received" })
+    const open = handover("here", { sessionId: "c3", side: "received" })
+    const lists = handoffsIn(
+      { ...signedOut, items: [ask] },
+      { c1: handover("asked"), c2: arriving, c3: open },
+      everywhere,
+    )
+    expect(lists).toEqual({
+      asks: [ask],
+      arriving: [arriving],
+      given: [handover("asked")],
     })
-    expect(handoffsRow(signedOut, { c1: handover("asked") }, false)).toEqual({
-      isShown: true,
-      waiting: 0,
-    })
-    const open = handover("here", { side: "received" })
-    expect(handoffsRow(signedOut, { c1: open }, false).isShown).toBe(false)
+  })
+
+  it("[HANDOVER-018|test|each-project-lists-its-own] a chat of another project isn’t listed, and an invitation is listed in each", () => {
+    const lists = handoffsIn(
+      { ...signedOut, items: [ask] },
+      { c1: handover("asked") },
+      ({ sessionId }) => sessionId !== "c1",
+    )
+    expect(lists).toEqual({ asks: [ask], arriving: [], given: [] })
+  })
+})
+
+describe("what is said about a step", () => {
+  it("names the person only where the sentence begins with the whole username", () => {
+    expect(toldAs("alex took this chat back", "alex")).toBe("alex took this chat back.")
+    expect(toldAs("nobody is called al", "no")).toBe("Nobody is called al.")
+    expect(toldAs("that chat is gone", "")).toBe("That chat is gone.")
+  })
+
+  it("a chat that didn’t come back isn’t said to be coming", () => {
+    expect(standing(handover("returning"))).toBe("Coming back…")
+    expect(standing(handover("returning", { told: "it was lost" }))).toBe(
+      "Didn’t come back",
+    )
   })
 })

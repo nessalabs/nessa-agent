@@ -1,13 +1,19 @@
 .handoffs-page {
-  width: min(640px, 100%);
-  margin: 0 auto;
+  flex: 1;
+  min-height: 0;
   padding: 56px 24px 32px;
   overflow-y: auto;
   color: var(--foreground);
   font-size: var(--desktop-text-body);
 }
 
+.handoffs-in {
+  width: min(640px, 100%);
+  margin: 0 auto;
+}
+
 .handoffs-title {
+  outline: none;
   margin: 0;
   font-size: 22px;
   font-weight: 600;
@@ -54,9 +60,18 @@
   height: 28px;
 }
 
+.handoffs-said {
+  flex: 1;
+  min-width: 0;
+}
+
+.handoffs-said p {
+  margin: 0;
+}
+
 .handoffs-words {
   display: flex;
-  flex: 1;
+  width: 100%;
   flex-direction: column;
   min-width: 0;
   padding: 0;
@@ -98,7 +113,7 @@ button.handoffs-words:focus-visible {
 }
 
 .handoffs-projects {
-  max-height: 320px;
+  max-height: min(440px, var(--radix-dropdown-menu-content-available-height));
   overflow-y: auto;
 }
 

@@ -1,4 +1,5 @@
 import { Button } from "@nessa-ui/react/button"
+import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { QuietNote } from "../../../ui/quiet-note"
 import { askOrEnd } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -21,6 +22,11 @@ export function HandoverBar({ sessionId }: { sessionId: string }) {
   const wish = wishFor(handover)
   return (
     <div className="handover-bar" data-handover-bar={handover.stage}>
+      <RandomAvatar
+        className="handover-person"
+        seed={handover.username}
+        name={handover.username}
+      />
       <div className="handover-words" role="status">
         <p className="handover-standing">{standing(handover)}</p>
         {note ? <p className="handover-note">{note}</p> : null}

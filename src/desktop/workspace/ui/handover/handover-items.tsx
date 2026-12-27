@@ -44,7 +44,7 @@ export function HandoverItems({
         onSelect={() => dispatch(askToHandOff({ sessionId, asks: "hand-off" }))}
       >
         <DesktopIcon name="handOff" />
-        Hand off…
+        Hand Off…
       </MenuItem>
       {children}
     </>

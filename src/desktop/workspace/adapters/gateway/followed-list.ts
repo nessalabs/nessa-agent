@@ -17,11 +17,13 @@ export function followedList<Item extends OfChat>({
   pause,
   after,
   onAttention,
+  keepsUnnamed,
 }: {
   readonly ask: () => Promise<Listed<Item>>
   readonly pause: (held: readonly Item[]) => number
   readonly after: (ms: number, run: () => void) => () => void
   readonly onAttention: (run: () => void) => () => void
+  readonly keepsUnnamed: boolean
 }): FollowedList<Item> {
   const listeners = new Set<(items: readonly Item[]) => void>()
   let held: readonly Item[] = []
@@ -52,7 +54,7 @@ export function followedList<Item extends OfChat>({
       }
       const named = new Set(items.map((item) => item.sessionId))
       const unnamed = held.filter((item) => !named.has(item.sessionId))
-      hear(complete ? items : [...items, ...unnamed])
+      hear(complete || !keepsUnnamed ? items : [...items, ...unnamed])
     } while (again)
     return held
   }

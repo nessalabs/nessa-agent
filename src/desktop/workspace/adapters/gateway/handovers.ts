@@ -1,4 +1,4 @@
-import type { ClientGroups } from "@nessa/client/internal"
+import type { ClientGroups, NessaCloudStatus } from "@nessa/client/internal"
 import type { Handovers } from "../../application/ports"
 import {
   signedOut,
@@ -12,6 +12,7 @@ export const SETTLING_POLL_MS = 2_000
 export const HANDED_POLL_MS = 10_000
 export const RESTING_POLL_MS = 60_000
 export const MORE_ASKS = "There are more. Answer some of these to see them"
+export const UNREAD_ASKS = "The invitations can’t be read right now"
 export const ASKS_POLL_MS = 60_000
 
 type Calls = {
@@ -38,7 +39,13 @@ export interface HandoverWorld {
   readonly isVisible: () => boolean
 }
 
-export function handovers(world: HandoverWorld): Handovers {
+export interface FollowedHandovers extends Handovers {
+  readonly asks: Handovers["asks"] & {
+    signedInAs(status: NessaCloudStatus): void
+  }
+}
+
+export function handovers(world: HandoverWorld): FollowedHandovers {
   const { connected } = world
   const { answered, current, read, subscribe } = followedList({
     ask: async () => {
@@ -49,6 +56,7 @@ export function handovers(world: HandoverWorld): Handovers {
     pause: pauseFor,
     after: world.after,
     onAttention: world.onAttention,
+    keepsUnnamed: false,
   })
   const asks = followedAsks(world)
   return {
@@ -99,9 +107,10 @@ function followedAsks({
   after,
   onAttention,
   isVisible,
-}: HandoverWorld): Handovers["asks"] {
+}: HandoverWorld): FollowedHandovers["asks"] {
   let listener: ((asks: HandoverAsks) => void) | undefined
   let held: HandoverAsks = signedOut
+  let account: string | null = null
   let looks = 0
   let isDue = true
   let stop = () => {}
@@ -116,7 +125,9 @@ function followedAsks({
   }
   const asked = async (): Promise<HandoverAsks> => {
     const { cloud, machines } = await connected()
-    if ((await cloud.getStatus()).state !== "connected") return signedOut
+    const status = await cloud.getStatus()
+    account = accountOf(status)
+    if (account === null) return signedOut
     const { items, complete, trouble } = await machines.listHandoverAsks()
     return {
       isSignedIn: true,
@@ -124,17 +135,22 @@ function followedAsks({
       trouble: trouble ?? (complete ? null : MORE_ASKS),
     }
   }
+  const hear = (heard: HandoverAsks) => {
+    if (JSON.stringify(heard) === JSON.stringify(held)) return
+    held = heard
+    listener?.(held)
+  }
   const look = async () => {
     const mine = ++looks
     isDue = false
     try {
       const heard = await asked()
       if (mine !== looks) return
-      if (JSON.stringify(heard) === JSON.stringify(held)) return
-      held = heard
-      listener?.(held)
-    } catch {
+      hear(heard)
+    } catch (error) {
       isDue = true
+      console.warn("Reading who hands a chat over failed", error)
+      if (mine === looks) hear({ ...held, trouble: UNREAD_ASKS })
     } finally {
       if (mine === looks) wait()
     }
@@ -146,6 +162,12 @@ function followedAsks({
 
   return {
     look,
+    signedInAs(status) {
+      if (accountOf(status) === account) return
+      account = accountOf(status)
+      hear(signedOut)
+      void look()
+    },
     follow(heard) {
       listener = heard
       const unattend = onAttention(attend)
@@ -157,6 +179,10 @@ function followedAsks({
       }
     },
   }
+}
+
+function accountOf(status: NessaCloudStatus): string | null {
+  return status.state === "connected" ? (status.account?.account ?? "") : null
 }
 
 function handoverFrom({

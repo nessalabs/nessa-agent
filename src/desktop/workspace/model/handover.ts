@@ -86,7 +86,8 @@ export function standing({ side, stage, username, told }: Handover): string {
     case "theirs":
       return `Handed off to ${username}`
     case "returning":
-      return side === "given" ? "Coming back…" : `Going back to ${username}…`
+      if (side === "received") return `Going back to ${username}…`
+      return told === null ? "Coming back…" : "Didn’t come back"
     case "arriving":
       return "Opening…"
     case "here":
@@ -97,7 +98,10 @@ export function standing({ side, stage, username, told }: Handover): string {
 }
 
 export function toldAs(why: string, username: string): string {
-  const isName = why.startsWith(username)
+  const isName =
+    username !== "" &&
+    why.startsWith(username) &&
+    !/^[a-z0-9-]/u.test(why.slice(username.length))
   const opened = isName ? why : why.charAt(0).toUpperCase() + why.slice(1)
   return /[.!?…]$/u.test(opened) ? opened : `${opened}.`
 }
@@ -110,16 +114,22 @@ export function noteOn(
   return why === null ? undefined : toldAs(why, username)
 }
 
-export interface Sent {
-  readonly given: readonly Handover[]
+export interface Handoffs {
+  readonly asks: readonly HandoverAsk[]
   readonly arriving: readonly Handover[]
+  readonly given: readonly Handover[]
 }
 
-export function handedAround(handovers: Readonly<Record<string, Handover>>): Sent {
-  const all = Object.values(handovers)
+export function handoffsIn(
+  asks: HandoverAsks,
+  handovers: Readonly<Record<string, Handover>>,
+  isThere: (handover: Handover) => boolean,
+): Handoffs {
+  const there = Object.values(handovers).filter(isThere)
   return {
-    given: all.filter(({ side }) => side === "given"),
-    arriving: all.filter(({ stage }) => stage === "arriving"),
+    asks: asks.items,
+    given: there.filter(({ side }) => side === "given"),
+    arriving: there.filter(({ stage }) => stage === "arriving"),
   }
 }
 
@@ -128,8 +138,13 @@ export function openedOrShut(
   after: readonly Handover[],
 ): boolean {
   const now = new Map(after.map((each) => [each.sessionId, each]))
-  return Object.values(before).some(
-    (each) => takesMessages(each) !== takesMessages(now.get(each.sessionId)),
+  const isNew = ({ sessionId, stage }: Handover) =>
+    stage === "here" && handoverOf(before, sessionId) === undefined
+  return (
+    after.some(isNew) ||
+    Object.values(before).some(
+      (each) => takesMessages(each) !== takesMessages(now.get(each.sessionId)),
+    )
   )
 }
 
@@ -138,7 +153,7 @@ export function wishText(wish: HandoverWish, username: string): string {
     case "cancel":
       return "Cancel Handoff"
     case "take_back":
-      return `Take Back from ${username}`
+      return `Take Back from ${username}…`
     case "hand_back":
       return `Hand Back to ${username}`
   }
@@ -146,17 +161,4 @@ export function wishText(wish: HandoverWish, username: string): string {
 
 export function usernameTyped(text: string): string {
   return text.trim().replace(/^@/u, "")
-}
-
-export function handoffsRow(
-  asks: HandoverAsks,
-  handovers: Readonly<Record<string, Handover>>,
-  isOpen: boolean,
-): { readonly isShown: boolean; readonly waiting: number } {
-  const { given, arriving } = handedAround(handovers)
-  const waiting = asks.items.length
-  return {
-    isShown: isOpen || waiting + given.length + arriving.length > 0,
-    waiting,
-  }
 }

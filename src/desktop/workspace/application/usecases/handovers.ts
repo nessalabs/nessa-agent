@@ -1,4 +1,9 @@
-import { handoverOf, type Handover, type HandoverAsks } from "../../model/handover"
+import {
+  handoverOf,
+  wishFor,
+  type Handover,
+  type HandoverAsks,
+} from "../../model/handover"
 import {
   type HandoverAnswer,
   type HandoverDesk,
@@ -34,7 +39,15 @@ export function handoversHeard(
   const chats = Object.fromEntries(heard.map((each) => [each.sessionId, each]))
   const isSame = (id: string) =>
     handoverOf(chats, id)?.stage === handoverOf(before, id)?.stage
-  return onDesk(state, { chats, said: kept(said, isSame) })
+  const { dialog } = state.handover
+  const asked = dialog?.asks === "take-back" && handoverOf(chats, dialog.sessionId)
+  const isOver =
+    dialog?.asks === "take-back" && (!asked || wishFor(asked) !== "take_back")
+  return onDesk(state, {
+    chats,
+    said: kept(said, isSame),
+    dialog: isOver ? null : dialog,
+  })
 }
 
 export function asksHeard(state: WorkspaceState, asks: HandoverAsks): WorkspaceState {

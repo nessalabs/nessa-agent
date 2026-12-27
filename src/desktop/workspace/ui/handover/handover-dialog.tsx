@@ -10,6 +10,12 @@ import { toldAs, usernameTyped } from "../../model/handover"
 import { focusSessionRow } from "../row-focus"
 import "./handover-dialog.css"
 
+function focusHandoffs(): boolean {
+  const title = document.querySelector<HTMLElement>("[data-handoffs-title]")
+  title?.focus()
+  return title !== null
+}
+
 interface Props {
   readonly sessionId: string
   readonly onClose: () => void
@@ -55,14 +61,14 @@ function HandOff({ sessionId, onClose }: Props) {
       title="Hand off this chat"
       showCloseButton={false}
       initialFocus={field}
-      onReturnFocus={() => focusSessionRow(sessionId)}
+      onReturnFocus={() => focusSessionRow(sessionId) || focusHandoffs()}
       onOpenChange={(open) => {
-        if (!open) onClose()
+        if (!open && !isSending) onClose()
       }}
       data-handover-dialog="hand-off"
       footer={
         <>
-          <Button variant="tinted" size="30" onClick={onClose}>
+          <Button variant="tinted" size="30" disabled={isSending} onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -72,7 +78,7 @@ function HandOff({ sessionId, onClose }: Props) {
             size="30"
             disabled={username === "" || isSending}
           >
-            Hand off
+            Hand Off
           </Button>
         </>
       }
@@ -122,7 +128,7 @@ function TakeBack({ sessionId, onClose }: Props) {
       description={`What ${handover.username} wrote is left out.`}
       showCloseButton={false}
       initialFocus={cancel}
-      onReturnFocus={() => focusSessionRow(sessionId)}
+      onReturnFocus={() => focusSessionRow(sessionId) || focusHandoffs()}
       onOpenChange={(open) => {
         if (!open) onClose()
       }}

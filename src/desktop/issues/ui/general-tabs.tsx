@@ -29,7 +29,7 @@ import { SessionMenuItems } from "../../workspace/ui/session-actions"
 import { useSessionRowActions } from "../../workspace/ui/session-row-actions"
 import { useSidebarView } from "../../workspace"
 import { ChatSign } from "../../workspace/ui/chrome/chat-sign"
-import { selectRunsInTheCloud } from "../../workspace/adapters/store/selectors"
+import { selectHasChatSign } from "../../workspace/adapters/store/selectors"
 import { showContent } from "../../workspace/adapters/store/commands"
 import {
   useWorkspaceDispatch,
@@ -251,10 +251,10 @@ function GeneralRow({
   const more = tabs.tabs.length - 1
   const page = lonePage(tabs)
   const chat = front?.kind === "chat" && more <= 0 ? front.sessionId : undefined
-  const isAway = useWorkspaceSelector(
-    (state) => chat !== undefined && selectRunsInTheCloud(state, chat),
+  const isSigned = useWorkspaceSelector(
+    (state) => chat !== undefined && selectHasChatSign(state, chat),
   )
-  const signs = Number(isAway) + Number(pinned)
+  const signs = Number(isSigned) + Number(pinned)
   const row = (
     <SidebarMenuItem
       size="xs"

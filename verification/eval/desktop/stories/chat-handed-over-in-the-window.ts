@@ -52,12 +52,17 @@ async function computerOf(
   const claude = world.agent("claude")
   const open = async () => {
     const handle = await world.person("owner").window("chromium", { host: "desktop" })
+    await handle.page.evaluate(() =>
+      window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+    )
+    await handle.page.reload()
     await handle.page.setViewportSize({ width: 1280, height: 860 })
     return handle
   }
   return { client, claude, open }
 }
 
+const side = (page: Page) => page.locator(".issues-side")
 const bar = (page: Page) => page.locator(BAR)
 const composer = (page: Page) => page.getByRole("textbox", { name: "Message" }).first()
 
@@ -111,15 +116,24 @@ export default story(
       })
       await sendText(ana.client, sessionId, FIRST)
       await waitForTurn(ana.client, sessionId, new Set(), FIRST, abort, FIRST)
+      await ben.client.projects.create({
+        name: "Work",
+        agent: "claude",
+        model: claude.defaultModel,
+        coordinator: false,
+      })
       const windows = [await ana.open(), await ben.open()] as const
       const [hers, his] = [windows[0].page, windows[1].page]
-      await hers.getByRole("button", { name: "Trip", exact: true }).click()
+      await side(hers).getByText("Trip", { exact: true }).click()
       await hers.locator(`[data-session-row$="${sessionId}"]`).first().click()
       await composer(hers).waitFor()
-      const row = his.getByRole("button", { name: /^Handoffs/ })
-      assert.equal(await row.count(), 0)
+      await side(his).getByText("Work", { exact: true }).click()
+      await his.locator(".issues-add").first().click()
+      const tile = his.locator(".project-new-tab-tiles button", { hasText: "Handoffs" })
+      await his.locator(".project-new-tab-tiles").waitFor()
+      assert.equal(await tile.count(), 0)
 
-      await pick(hers, "Hand off…")
+      await pick(hers, "Hand Off…")
       const dialog = hers.locator(DIALOG)
       await dialog.getByText("The chat and its messages. Files stay here.").waitFor()
       const username = dialog.getByRole("textbox", { name: "Username" })
@@ -133,8 +147,8 @@ export default story(
       assert.equal(await composer(hers).count(), 0)
       await reads(hers, FIRST)
 
-      await row.waitFor({ timeout: HANDED_MS })
-      await row.click()
+      await tile.waitFor({ timeout: HANDED_MS })
+      await tile.click()
       const ask = his.locator("[data-handover-ask]")
       await ask.getByText(/^ana · /).waitFor()
       await ask.getByRole("button", { name: "Accept" }).click()

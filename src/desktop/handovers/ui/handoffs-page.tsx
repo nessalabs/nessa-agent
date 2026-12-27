@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { Button } from "@nessa-ui/react/button"
 import { formatFileSize } from "@nessa-ui/react/file-preview"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
@@ -25,13 +32,13 @@ import {
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
 import {
+  selectHandover,
   selectHandoverDesk,
   selectHandoverSaid,
   selectIsOpenHere,
   selectSession,
 } from "../../workspace/adapters/store/selectors"
 import {
-  handedAround,
   noteOn,
   standing,
   toldAs,
@@ -43,40 +50,67 @@ import { ago } from "../../model/when"
 import { parseRemoteQualifiedId } from "../../workspace/model/gateway-id"
 import { pageNames } from "../../workspace/model/sidebar-view"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
+import { useHandoffs } from "../../workspace/ui/handover/use-handoffs"
 import "./handoffs-page.css"
 
-export default function HandoffsPage() {
+export default function HandoffsPage({ channel }: { channel?: string }) {
   const dispatch = useWorkspaceDispatch()
-  const { asks, chats } = useWorkspaceSelector(selectHandoverDesk)
-  const { given, arriving } = handedAround(chats)
-  const received = asks.items.length + arriving.length
-  const [accepted, setAccepted] = useState<string | null>(null)
-  useOpenOnceHere(accepted)
+  const { trouble } = useWorkspaceSelector(selectHandoverDesk).asks
+  const { asks, arriving, given } = useHandoffs(channel)
+  const [accepted, setAccepted] = useState<readonly string[]>([])
+  const [isOver, setOver] = useState(false)
+  const title = useRef<HTMLHeadingElement>(null)
+  const count = asks.length + arriving.length + given.length
   useEffect(() => {
     void dispatch(lookForAsks())
   }, [dispatch])
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body) title.current?.focus()
+  }, [count])
+  const settled = (sessionId: string, came: boolean) => {
+    setAccepted((held) => held.filter((each) => each !== sessionId))
+    if (!came) setOver(true)
+  }
   return (
     <div className="handoffs-page" data-handoffs>
-      <h1 className="handoffs-title">{pageNames.handoffs}</h1>
-      {asks.trouble === null ? null : (
-        <QuietNote data-handoffs-trouble>{toldAs(asks.trouble, "")}</QuietNote>
-      )}
-      {received + given.length === 0 && accepted === null ? (
-        <p className="handoffs-empty">Nothing is being handed over.</p>
-      ) : null}
-      <Group name="Received" count={received}>
-        {asks.items.map((ask) => (
-          <Ask key={ask.invitationId} ask={ask} onAccepted={setAccepted} />
+      <div className="handoffs-in">
+        <h1 ref={title} className="handoffs-title" tabIndex={-1} data-handoffs-title>
+          {pageNames.handoffs}
+        </h1>
+        {trouble === null ? null : (
+          <QuietNote data-handoffs-trouble>{toldAs(trouble, "")}</QuietNote>
+        )}
+        {isOver ? (
+          <QuietNote>That chat was taken back before it arrived.</QuietNote>
+        ) : null}
+        {count === 0 && accepted.length === 0 && !isOver ? (
+          <p className="handoffs-empty">Nothing is being handed over.</p>
+        ) : null}
+        {accepted.map((each) => (
+          <OpensOnceHere key={each} sessionId={each} onSettled={settled} />
         ))}
-        {arriving.map((each) => (
-          <Handed key={each.sessionId} handover={each} />
-        ))}
-      </Group>
-      <Group name="Sent" count={given.length}>
-        {given.map((each) => (
-          <Handed key={each.sessionId} handover={each} />
-        ))}
-      </Group>
+        <Group name="Received" count={asks.length + arriving.length}>
+          {asks.map((ask) => (
+            <Ask
+              key={ask.invitationId}
+              ask={ask}
+              channel={channel}
+              onAccepted={(sessionId) => {
+                setOver(false)
+                setAccepted((held) => [...held, sessionId])
+              }}
+            />
+          ))}
+          {arriving.map((each) => (
+            <Handed key={each.sessionId} handover={each} />
+          ))}
+        </Group>
+        <Group name="Sent" count={given.length}>
+          {given.map((each) => (
+            <Handed key={each.sessionId} handover={each} />
+          ))}
+        </Group>
+      </div>
     </div>
   )
 }
@@ -121,23 +155,25 @@ function Row({
     <>
       <span className="handoffs-name">{title}</span>
       <span className="handoffs-detail">{detail}</span>
-      {note ? (
-        <span className="handoffs-detail" role="status">
-          {note}
-        </span>
-      ) : null}
     </>
   )
   return (
     <li className="handoffs-row" {...data}>
       <RandomAvatar className="handoffs-person" seed={username} name={username} />
-      {onOpen ? (
-        <button type="button" className="handoffs-words" onClick={onOpen}>
-          {words}
-        </button>
-      ) : (
-        <div className="handoffs-words">{words}</div>
-      )}
+      <div className="handoffs-said">
+        {onOpen ? (
+          <button type="button" className="handoffs-words" onClick={onOpen}>
+            {words}
+          </button>
+        ) : (
+          <div className="handoffs-words">{words}</div>
+        )}
+        {note ? (
+          <p className="handoffs-detail" role="status">
+            {note}
+          </p>
+        ) : null}
+      </div>
       <div className="handoffs-actions">{children}</div>
     </li>
   )
@@ -152,24 +188,37 @@ function useOpenChat() {
   }
 }
 
-function useOpenOnceHere(sessionId: string | null) {
+function OpensOnceHere({
+  sessionId,
+  onSettled,
+}: {
+  sessionId: string
+  onSettled: (sessionId: string, came: boolean) => void
+}) {
   const open = useOpenChat()
-  const isHere = useWorkspaceSelector(
-    (state) => sessionId !== null && selectIsOpenHere(state, sessionId),
+  const isHere = useWorkspaceSelector((state) => selectIsOpenHere(state, sessionId))
+  const isHeld = useWorkspaceSelector(
+    (state) => selectHandover(state, sessionId) !== undefined,
   )
-  const opens = useEffectEvent(() => {
-    if (sessionId !== null) open(sessionId)
+  const wasHeld = useRef(false)
+  const settles = useEffectEvent(() => {
+    if (isHere) {
+      onSettled(sessionId, true)
+      open(sessionId)
+    } else if (wasHeld.current && !isHeld) onSettled(sessionId, false)
+    wasHeld.current ||= isHeld
   })
-  useEffect(() => {
-    if (isHere) opens()
-  }, [isHere])
+  useEffect(() => settles(), [isHere, isHeld])
+  return null
 }
 
 function Ask({
   ask,
+  channel,
   onAccepted,
 }: {
   ask: HandoverAsk
+  channel: string | undefined
   onAccepted: (sessionId: string) => void
 }) {
   const dispatch = useWorkspaceDispatch()
@@ -198,28 +247,35 @@ function Ask({
       >
         Decline
       </Button>
-      <Accept isWaiting={isWaiting} onAccept={(projectId) => void accept(projectId)} />
+      <Accept
+        channel={channel}
+        isWaiting={isWaiting}
+        onAccept={(projectId) => void accept(projectId)}
+      />
     </Row>
   )
 }
 
 function Accept({
+  channel,
   isWaiting,
   onAccept,
 }: {
+  channel: string | undefined
   isWaiting: boolean
   onAccept: (projectId: string | null) => void
 }) {
   const projects = useOwnProjects().filter(
     ({ id }) => parseRemoteQualifiedId(id) === null,
   )
-  if (projects.length === 0)
+  const here = projects.find(({ id }) => id === channel)?.id ?? null
+  if (channel !== undefined || projects.length === 0)
     return (
       <Button
         variant="tinted"
         size="28"
         disabled={isWaiting}
-        onClick={() => onAccept(null)}
+        onClick={() => onAccept(here)}
       >
         Accept
       </Button>

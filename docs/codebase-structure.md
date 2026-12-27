@@ -3738,7 +3738,8 @@ A chat handed to a person is `model/handover.ts` there: who may write, what is o
 what is said. `adapters/gateway/handovers.ts` reads what is handed over and who asks, over
 the same `followed-list.ts` as the places, and `adapters/store/handover-commands.ts` gives
 the orders. `ui/handover/` is the bar, the dialogs and the menu items, and
-`src/desktop/handovers/` the Handoffs page with its sidebar row.
+`src/desktop/handovers/` the Handoffs of a project, a tab of its
+New tab, with a sidebar row for the layouts that have no New tab.
 
 ## Cloud copies
 
