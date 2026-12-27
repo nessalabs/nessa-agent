@@ -1,5 +1,3 @@
-//! The native macOS application menu.
-
 #[cfg(target_os = "macos")]
 use crate::host;
 use crate::host::MenuShortcut;

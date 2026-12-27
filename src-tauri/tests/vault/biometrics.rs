@@ -7,7 +7,6 @@ use std::sync::{
     Arc, Mutex,
 };
 
-/// A vault child that accepts one passphrase and records what it was sent.
 struct Vault {
     passphrase: Mutex<String>,
     sent: Mutex<Vec<(String, Option<String>)>>,
@@ -46,7 +45,6 @@ impl VaultConnection for Vault {
     fn close(&self) {}
 }
 
-/// A fingerprint reader that answers as told, and a store holding one copy.
 struct Store {
     available: bool,
     prompt: Result<(), BiometricFailure>,

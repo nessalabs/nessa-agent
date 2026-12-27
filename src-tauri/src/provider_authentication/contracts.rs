@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// The agent to sign in, named on the wire by its agent name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Provider(pub nessa_types::agents::AgentId);
 
@@ -22,9 +21,7 @@ pub enum LoginFailure {
     InvalidCommand,
 }
 
-/// Outside-process login launch, supplied by host composition.
 pub trait ProviderLogin: Send + Sync {
-    /// Whether this host implements a provider login launcher.
     fn available(&self) -> bool;
     fn open(&self, sign_in: &super::CheckedSignIn) -> Result<(), LoginFailure>;
 }

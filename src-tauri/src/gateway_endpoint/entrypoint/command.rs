@@ -107,8 +107,6 @@ mod tests {
         }
     }
 
-    /// The desktop window finds a gateway startup brought up, once it is
-    /// ready, and its asking starts nothing (H4′, #419).
     #[test]
     fn the_desktop_window_discovers_a_ready_gateway_and_starts_none() {
         let discovery = Arc::new(Discovery {

@@ -1,4 +1,3 @@
-//! Platform adapters for the host's agent credential store.
 mod commands;
 pub use commands::{
     __cmd__save_agent_api_key, __tauri_command_name_save_agent_api_key, save_agent_api_key,

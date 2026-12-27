@@ -9,8 +9,10 @@ import tseslint from "typescript-eslint"
 import { rustCommentRanges } from "./architecture/without-comments.mjs"
 import { noProseComments } from "./eslint/no-prose-comments.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
+import { productOutputs } from "./product-protocol/outputs.mjs"
 
 export const cleanRust = [
+  "src-tauri/",
   "crates/nessa-server/",
   "crates/nessa-gateway/",
   "crates/nessa-gateway-host/",
@@ -129,6 +131,7 @@ export const cleanCss = [
 ]
 
 export const cleanScripts = [
+  "src-tauri/",
   "packages/modal-client/",
   "packages/simulator-helper/",
   "src/desktop/issues/",
@@ -472,8 +475,10 @@ function tracked(prefixes, kind) {
     .filter((path) => path.endsWith(kind) && existsSync(path))
 }
 
+const generatedFiles = new Set(Object.values(productOutputs))
+
 export const isGenerated = (path) =>
-  /\/generated\/|(?:^|\/)[^/]*generated[^/]*$/u.test(path)
+  generatedFiles.has(path) || /\/generated\/|(?:^|\/)[^/]*generated[^/]*$/u.test(path)
 
 export function cleanFiles() {
   return [

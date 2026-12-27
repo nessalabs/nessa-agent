@@ -1,5 +1,3 @@
-//! Owns the two native surfaces and the Stop acknowledgement.
-
 use std::{
     path::Path,
     sync::{mpsc, Arc, Mutex},
@@ -103,9 +101,6 @@ pub fn run(directory: &Path) -> Result<(), String> {
             for package in surfaces.iter() {
                 let manifest = package.manifest();
                 let label = manifest.app_id().as_str();
-                // The Tauri runtime deduplicates schemes by data directory,
-                // but GTK Wry creates a new ephemeral context for each
-                // incognito view. Distinct disposable keys register both.
                 let context_key = private.join(label);
                 nessa_local_storage::create_directory_exclusive(&context_key).map_err(|error| {
                     format!("create fixture webview context for {label}: {error}")
@@ -120,7 +115,6 @@ pub fn run(directory: &Path) -> Result<(), String> {
                         .incognito(true)
                         .build()?;
                 if label == CALENDAR {
-                    // GTK emits this before the queued Tauri Destroyed event.
                     let native_phase = native_phase.clone();
                     window.gtk_window()?.connect_destroy(move |_| {
                         native_phase.lock().unwrap().native_destroyed();
@@ -244,8 +238,6 @@ fn stop(
     handle
         .run_on_main_thread(move || {
             let result = (|| {
-                // The fixture creates this label once. Both the lookup and
-                // arming run on the loop that receives its GTK destruction.
                 let target = visible_window(&app, CALENDAR)?;
                 if !phase.lock().unwrap().arm() {
                     return Err(format!(

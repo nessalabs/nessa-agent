@@ -1,6 +1,3 @@
-//! The commands the window calls, where opening a notice goes, and the
-//! system notification centers (`nessa-desktop-notices`).
-
 mod commands;
 mod leave;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

@@ -1,5 +1,3 @@
-//! Persistent installation identity. Reuse the published generation only for the
-//! same complete definition while it is unfenced; replacement always gets fresh entropy.
 use super::control::RetirementEvidence;
 use serde_json::Value;
 use std::{fs::File, io::Read};

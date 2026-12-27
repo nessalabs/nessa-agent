@@ -1,5 +1,3 @@
-//! Startup copy shared by typed refusals and the load-failure document.
-
 use serde_json::Value;
 
 fn copies() -> Value {
@@ -23,12 +21,10 @@ pub(crate) fn fill(key: &str, values: &[(&str, &str)]) -> String {
     text
 }
 
-/// The sentence a person reads. The log sentences stay on [`sentence`].
 pub(crate) fn line() -> String {
     sentence("line")
 }
 
-/// The copyable token for `key` (`STARTUP_GATEWAY` and the rest).
 pub(crate) fn code(key: &str) -> String {
     copies()
         .get("code")

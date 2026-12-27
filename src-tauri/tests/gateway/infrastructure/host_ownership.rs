@@ -7,8 +7,6 @@ use std::{
 use tempfile::{Builder, TempDir};
 
 fn private_directory() -> TempDir {
-    // tempdir() defaults to 0777 masked by the caller's umask. The service
-    // requires a private leaf; request it at creation instead of repairing it.
     Builder::new()
         .permissions(std::fs::Permissions::from_mode(0o700))
         .tempdir()
@@ -66,7 +64,6 @@ fn a_shared_service_directory_is_refused_without_repair_or_lock_creation() {
     let root = private_directory();
     let shared = root.path().join("shared");
     std::fs::create_dir(&shared).unwrap();
-    // Construct an unsafe owned fixture, independent of the process umask.
     std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o755)).unwrap();
     let error = match try_claim(&shared) {
         Err(error) => error,
@@ -178,8 +175,6 @@ fn explicit_unlock_releases_an_inherited_fork_description() {
     let pid = unsafe { libc::fork() };
     assert!(pid >= 0);
     if pid == 0 {
-        // Only async-signal-safe syscalls after fork; the child deliberately
-        // keeps the inherited lock description until its parent finishes.
         unsafe {
             libc::close(descriptors[1]);
             let mut byte = 0u8;

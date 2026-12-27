@@ -38,8 +38,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How often [`Gateway::settled_startup`] reads the startup again: one lock
-/// of the lifecycle, so a waiting reader sees `Ready` within this.
 const STARTUP_POLL: Duration = Duration::from_millis(50);
 
 struct Lifecycle {
@@ -66,9 +64,6 @@ enum JournalState {
 
 struct AttemptState {
     settlement: Option<AttemptSettlement>,
-    /// Set once the gateway is ready and a deferred publication may still be
-    /// running. Surface waiters return here. The receipt stays unsettled until
-    /// that publication's real completion is journaled.
     surface_ready: bool,
     waiters: usize,
 }
@@ -182,8 +177,6 @@ impl AttemptReceipt {
             if let Some(settlement) = &state.settlement {
                 return settlement.reported.clone();
             }
-            // A deferred publication keeps this receipt until the copy is
-            // journaled. Endpoint and credential reads return at Ready.
             if state.surface_ready {
                 return Ok(());
             }
@@ -198,10 +191,6 @@ impl AttemptReceipt {
         Ok(())
     }
 
-    /// The attempt has published Ready and is still finishing deferred work.
-    ///
-    /// Quit reads this instead of waiting for settlement. A later attempt that
-    /// is only starting has not released the surface, so it still waits.
     fn surface_released(&self) -> bool {
         self.state
             .lock()
@@ -276,11 +265,7 @@ struct StartupProgress {
         )
     )]
     attempt: Arc<AttemptReceipt>,
-    // Read on every platform. The deferred copy forwards sync progress
-    // through this port while the gateway is already ready.
     events: Arc<dyn GatewayStartupEvents>,
-    // Read on every platform: quit yields this session's writer gate while a
-    // deferred copy runs.
     journal: Arc<dyn GatewayReconciliationJournalSession>,
     state: Arc<Mutex<ProgressState>>,
     deferred_stage: Mutex<Option<DeferredStageWait>>,
@@ -295,9 +280,6 @@ struct DeferredStageWait {
 }
 
 impl DeferredStageWait {
-    /// The publication result. The copy starts here, after the plan was accepted.
-    ///
-    /// Sync progress is forwarded while this waits. It does not write startup.
     fn publication_result(&mut self, events: &dyn GatewayStartupEvents) -> Result<(), String> {
         #[cfg(any(target_os = "macos", test))]
         {
@@ -346,8 +328,6 @@ struct ProgressState {
     latest_observation: Option<LifecycleObservation>,
     pending_observation: Option<(LifecycleObservationSource, LifecycleObservation)>,
     failed_phase: Option<LifecycleFailedPhase>,
-    /// The step the adapter last reported, shown whenever this attempt's
-    /// projection is starting.
     step: StartupStep,
 }
 
@@ -641,9 +621,6 @@ impl GatewayReconciliationProgress for StartupProgress {
         fingerprint: &str,
         launch: DeferredStageLaunch,
     ) -> Result<(), GatewayError> {
-        // The plan is written later, after this attempt's other effects. A
-        // plan recorded here would stay pending and block every later effect.
-        // `launch` stays uncalled until that plan is accepted.
         *self
             .deferred_stage
             .lock()
@@ -685,8 +662,6 @@ fn publish_ready_while_stage_finishes(
     current.ready_gateway = Some(gateway.clone());
     current.startup = current.startup.next(GatewayStartupPhase::Ready);
     let startup = current.startup.clone();
-    // Same critical section as Ready, so quit cannot observe the phase
-    // without the surface flag that lets it skip this receipt.
     let _ = receipt.release_surface();
     drop(current);
     publish(&executor.startup_events, &startup);
@@ -695,9 +670,6 @@ fn publish_ready_while_stage_finishes(
 
 fn restore_startup(executor: &ReconciliationExecutor, previous: StartupRestore) {
     if let Ok(mut current) = executor.lifecycle.lock() {
-        // Ready may already have been published at `current`'s revision. The
-        // restored phase keeps that revision so the Failed publish that follows
-        // is strictly newer. This snapshot is not published.
         let revision = current.startup.revision().max(previous.startup.revision());
         current.startup = previous.startup.at_revision(revision);
         current.ready_gateway = previous.ready_gateway;
@@ -717,8 +689,6 @@ fn plan_deferred_stage(
         LifecycleEffectPredicate::Always,
     )
     .map_err(|error| audit_around(GatewayError::Registration(error.to_string()), physical))?;
-    // No cleanup. An interrupted plan is settled without replay; a prune
-    // owed here could remove the directory the staging thread still holds.
     progress
         .effect_planned(&deferred.plan_id, &step, &[])
         .map_err(|error| audit_around(error, physical))?;
@@ -1012,7 +982,6 @@ impl Gateway {
         }
     }
 
-    /// The latest host-owned startup projection.
     pub fn startup(&self) -> Result<GatewayStartup, GatewayError> {
         self.lifecycle
             .lock()
@@ -1020,10 +989,6 @@ impl Gateway {
             .map_err(|_| GatewayError::Registration("gateway startup state is unavailable".into()))
     }
 
-    /// The startup once it is no longer running, or as it stands when `wait`
-    /// has passed on this gateway's clock while it still runs. Only reads:
-    /// it starts, joins and reconciles nothing (the desktop window's read,
-    /// `GatewayReader`).
     pub async fn settled_startup(&self, wait: Duration) -> Result<GatewayStartup, GatewayError> {
         let deadline = self.clock.now() + wait;
         loop {
@@ -1039,10 +1004,6 @@ impl Gateway {
         }
     }
 
-    /// The latest private-runtime copy report, if the event adapter kept one.
-    ///
-    /// This is not startup. A window that subscribes after the report was
-    /// emitted reads this. `None` means the host has not reported.
     #[cfg(any(target_os = "macos", test))]
     pub fn runtime_copy(&self) -> Option<RuntimeCopyProgress> {
         self.startup_events.latest_runtime_copy()
@@ -1064,8 +1025,6 @@ impl Gateway {
         .await
     }
 
-    /// Explicitly retries a failed startup. A retry that arrives while another
-    /// reconciliation is running joins that work and never starts a second one.
     pub async fn retry(&self, surface: BundledSurface) -> Result<(), GatewayError> {
         self.reconcile(evidence(
             ReconciliationCause::ExplicitRetry,
@@ -1144,9 +1103,6 @@ impl Gateway {
                 .lock()
                 .map_err(|_| GatewayError::NotReconciled)?;
             let running = lifecycle.running.clone();
-            // Deferred publication leaves this receipt running after Ready.
-            // The copy is not the stop. A later attempt that has not released
-            // the surface still waits, even if an older ready identity remains.
             if matches!(lifecycle.startup.phase(), GatewayStartupPhase::Ready)
                 && running
                     .as_ref()
@@ -1419,8 +1375,6 @@ fn intent_delivery_report(
     })
 }
 
-/// The application owns the bounded restart-overlap wait and the retained lease.
-/// A physical busy observation does not authorize journal recovery or effects.
 fn claim_host_ownership(
     ownership: &DesktopHostOwnership,
     host: &dyn GatewayHost,
@@ -1438,8 +1392,6 @@ fn claim_host_ownership(
                     return false;
                 }
                 clock.wait(remaining.min(Duration::from_millis(50)));
-                // Observe a release during this wait before checking the deadline
-                // again. A still-busy final attempt does not wait past the bound.
                 true
             },
         )
@@ -1520,9 +1472,6 @@ fn execute_attempt(
         }),
     };
     let mut journal = open_journal();
-    // A crash during quit can leave the publication attempt and the quit
-    // attempt both unresolved. Settle each one. The same attempt coming back
-    // means recovery did not close it.
     for _ in 0..2 {
         let Some(session) = journal.as_ref().ok().cloned() else {
             break;
@@ -1617,10 +1566,6 @@ fn execute_attempt(
         ))
     });
     if let Some(mut deferred) = progress.take_deferred_stage() {
-        // The plan is durable before Ready is published and before the copy
-        // starts. A rejected plan drops `deferred` with its launch, so nothing
-        // is copied and Ready is not published. Recovery of a crash after
-        // acceptance settles the plan without pruning.
         let planned = plan_deferred_stage(&progress, &deferred, &physical);
         let recorded = match planned {
             Err(error) => Err(error),
@@ -1628,10 +1573,6 @@ fn execute_attempt(
                 let early = physical.as_ref().ok().and_then(|gateway| {
                     publish_ready_while_stage_finishes(executor, receipt, gateway)
                 });
-                // Surface readers already returned from `publish_ready`. This
-                // thread still waits for the copy, but it drops the in-process
-                // writer gate first so quit can record a stop against the
-                // ready gateway. The stage file lock stays held.
                 let stage_result = if early.is_some() {
                     progress.journal.while_lock_yielded(&mut || {
                         deferred.publication_result(progress.events.as_ref())

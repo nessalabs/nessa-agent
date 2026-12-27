@@ -7,7 +7,6 @@ use std::{
 
 use nessa_agent_credentials::{CredentialNamespace, CredentialNamespaceError};
 
-/// Validated durable inputs for one packaged gateway service definition.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServiceConfiguration {
     namespace: CredentialNamespace,
@@ -16,11 +15,8 @@ pub struct ServiceConfiguration {
     agent_directories: AgentDirectories,
 }
 
-/// The directories the service definition hands its agents, by the variable
-/// an agent descriptor inherits them under.
 pub type AgentDirectories = BTreeMap<&'static str, PathBuf>;
 
-/// The descriptor variable spelled `name`, when an agent inherits one.
 pub fn agent_directory_variable(name: &str) -> Option<&'static str> {
     nessa_types::agents::vendors::descriptors()
         .flat_map(|agent| agent.launch.inherited_environment)
@@ -57,8 +53,6 @@ impl ServiceConfiguration {
         })
     }
 
-    /// A new configuration with only the agent directories replaced, checked
-    /// as [`Self::new`] checks them.
     #[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
     pub fn with_agent_directories(
         self,

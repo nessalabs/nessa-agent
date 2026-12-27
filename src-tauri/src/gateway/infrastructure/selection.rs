@@ -15,7 +15,6 @@ use crate::gateway::domain::value_objects::ServiceConfiguration;
 use crate::gateway::domain::value_objects::ServiceManager;
 use std::{io, path::PathBuf, sync::Arc};
 
-/// One composition-time snapshot of the account paths used by the gateway.
 pub struct PlatformContext {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     home: PathBuf,
@@ -74,7 +73,6 @@ fn resolved_xdg_root(name: &str, home: &std::path::Path, fallback: &str) -> io::
     }
 }
 
-/// Selects the native gateway adapter for the current build target.
 pub fn current(
     configuration: ServiceConfiguration,
     platform: &PlatformContext,

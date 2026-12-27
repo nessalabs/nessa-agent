@@ -1,6 +1,3 @@
-//! macOS host: accessory app, native frost, WKWebView pin, AppKit live resize,
-//! the desktop window's traffic lights.
-
 mod desktop_viewport;
 mod install;
 mod live_resize;
@@ -12,7 +9,7 @@ mod vibrancy;
 mod viewport;
 mod window_controls;
 
-#[allow(clippy::disallowed_types)] // the process adapter's own spawn
+#[allow(clippy::disallowed_types)]
 use std::{process::Command, thread};
 
 use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
@@ -21,7 +18,6 @@ use tauri::{AppHandle, WebviewWindow};
 use crate::host::PanelSize;
 use crate::platform::{Host, TrackpadTap};
 
-/// Injected by [`crate::platform::current`] on macOS.
 pub struct Macos;
 
 impl Host for Macos {
@@ -85,8 +81,6 @@ impl Host for Macos {
     }
 
     fn float_beside_fullscreen(&self, window: &WebviewWindow) {
-        // Called from setup, on the main thread. The live WebviewWindow owns
-        // this NSWindow; it is borrowed only for this configuration.
         let handle = match window.ns_window() {
             Ok(handle) => handle,
             Err(error) => {
@@ -101,10 +95,6 @@ impl Host for Macos {
     }
 
     fn show_quietly(&self, window: &WebviewWindow) -> Result<(), String> {
-        // Tauri's own show is `makeKeyAndOrderFront`, which takes the key
-        // window from whatever held it. Ordered front regardless, the window
-        // is on screen and nothing else changes. A command runs off the main
-        // thread, and AppKit is asked on it.
         let shown = window.clone();
         window
             .run_on_main_thread(move || match shown.ns_window() {
@@ -118,8 +108,6 @@ impl Host for Macos {
     }
 
     fn after_attach(&self, window: &WebviewWindow, _settings: &crate::settings::Settings) {
-        // Setup runs on the main thread. The live WebviewWindow owns this
-        // NSWindow; borrow it only for the duration of this configuration.
         let handle = match window.ns_window() {
             Ok(handle) => handle,
             Err(error) => {
@@ -128,30 +116,17 @@ impl Host for Macos {
             }
         };
         let native = unsafe { &*handle.cast::<NSWindow>() };
-        // Tauri's all-workspaces flag joins desktop Spaces. This additional
-        // behavior allows the accessory panel beside fullscreen windows.
         native.setCollectionBehavior(
             native.collectionBehavior() | NSWindowCollectionBehavior::FullScreenAuxiliary,
         );
     }
 
-    /// `open` is what macOS itself uses to send a URL to the app registered
-    /// for it — the person's browser for the web, their mail client for
-    /// `mailto`. Spawned and left: it returns as soon as it has told the other
-    /// app, and the panel must not wait on it either way. The absolute path is
-    /// the same habit as the rest of this crate's tool calls; the host's
-    /// `PATH` is not this app's business.
-    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    #[allow(clippy::disallowed_types)]
     fn open_externally(&self, url: &str) -> Result<(), String> {
         let mut child = Command::new("/usr/bin/open")
             .arg(url)
             .spawn()
             .map_err(|error| error.to_string())?;
-        // Reaped on a thread of its own. The opener returns as soon as it has
-        // told the other app, but waiting here would hold the navigation
-        // decision — and so the window — while a cold browser starts. Left
-        // unwaited it would be a zombie per click, for the life of a menu bar
-        // app that runs for days.
         thread::spawn(move || {
             let _ = child.wait();
         });
@@ -168,16 +143,13 @@ impl Host for Macos {
         open_path(&[std::ffi::OsStr::new("-R"), path.as_os_str()])
     }
 
-    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    #[allow(clippy::disallowed_types)]
     fn open_file(&self, path: &std::path::Path) -> Result<(), String> {
-        // `-t`: the person's default text editor, whatever app claims `.json`
-        // (often a viewer that cannot save).
         let mut child = Command::new("/usr/bin/open")
             .arg("-t")
             .arg(path)
             .spawn()
             .map_err(|error| error.to_string())?;
-        // Reaped on a thread of its own, as a link's opener is.
         thread::spawn(move || {
             let _ = child.wait();
         });

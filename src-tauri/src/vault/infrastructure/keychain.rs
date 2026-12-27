@@ -1,15 +1,3 @@
-//! macOS fingerprint unlock: the passphrase lives in the login keychain, and
-//! LocalAuthentication's Touch ID prompt guards every read of it.
-//!
-//! Why not a keychain item with a biometric access control: that needs the
-//! data-protection keychain, which needs a `keychain-access-groups`
-//! entitlement and a provisioning profile this Developer ID app does not
-//! carry (and a local ad-hoc build cannot). So the item is an ordinary login
-//! keychain item, whose access list trusts only this app's signature, and the
-//! app shows the fingerprint prompt before reading it. The enrolled
-//! fingerprints' state hash is saved beside the passphrase; a different hash
-//! at unlock means fingers were added or removed, and the copy is dropped, as
-//! `biometryCurrentSet` would.
 use crate::vault::application::biometrics::{BiometricFailure, BiometricStore};
 use block2::RcBlock;
 use objc2::runtime::Bool;
@@ -22,21 +10,16 @@ use security_framework::{
 use std::sync::mpsc;
 use zeroize::Zeroizing;
 
-/// The keychain item's service, shown as its name in Keychain Access.
 const SERVICE: &str = "so.nessa.vault";
 const POLICY: LAPolicy = LAPolicy::DeviceOwnerAuthenticationWithBiometrics;
-/// Finishes the system's sentence: "Nessa is trying to unlock your vault."
 const REASON: &str = "unlock your vault";
-/// The prompt's second button, which leaves the passphrase form open.
 const FALLBACK: &str = "Enter Passphrase";
 
-/// One saved passphrase per gateway namespace, as the vault itself is.
 pub struct TouchIdKeychain {
     account: String,
 }
 
 impl TouchIdKeychain {
-    /// `account` is the credential namespace's `vault-touch-id` item.
     pub fn new(account: String) -> Self {
         Self { account }
     }
@@ -49,7 +32,6 @@ impl BiometricStore for TouchIdKeychain {
     }
 
     fn saved(&self) -> bool {
-        // Attributes only: no secret is decrypted, so no prompt can appear.
         ItemSearchOptions::new()
             .class(ItemClass::generic_password())
             .service(SERVICE)
@@ -64,7 +46,6 @@ impl BiometricStore for TouchIdKeychain {
         let context = unsafe { LAContext::new() };
         unsafe { context.canEvaluatePolicy_error(POLICY) }
             .map_err(|_| BiometricFailure::Unavailable)?;
-        // A successful preflight fills in the enrolled fingerprints' state.
         let state = domain_state(&context).ok_or(BiometricFailure::Unavailable)?;
         let secret = encode(&state, passphrase)?;
         set_generic_password(SERVICE, &self.account, &secret)
@@ -102,7 +83,6 @@ impl BiometricStore for TouchIdKeychain {
             let _ = answer.send(outcome);
         });
         // SAFETY: the block only moves a `SyncSender`, which is `Send`; the
-        // context stays alive until the reply arrives, below.
         unsafe {
             context.evaluatePolicy_localizedReason_reply(
                 POLICY,
@@ -133,15 +113,11 @@ impl BiometricStore for TouchIdKeychain {
 }
 
 fn domain_state(context: &LAContext) -> Option<Vec<u8>> {
-    // Deprecated in favour of `domainState`, which needs macOS 15; this app
-    // supports 13.5. Its value may change once across a major OS update,
-    // which costs one typed passphrase.
     #[allow(deprecated)]
     let data = unsafe { context.evaluatedPolicyDomainState() }?;
     Some(data.to_vec())
 }
 
-/// `state length (2 bytes, big-endian) | state | passphrase (UTF-8)`.
 fn encode(state: &[u8], passphrase: &str) -> Result<Zeroizing<Vec<u8>>, BiometricFailure> {
     let length = u16::try_from(state.len()).map_err(|_| BiometricFailure::Unavailable)?;
     let mut secret = Zeroizing::new(Vec::with_capacity(2 + state.len() + passphrase.len()));

@@ -1,5 +1,3 @@
-//! The real allowed-origin control, owned only by this process.
-
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,7 +15,6 @@ pub struct Server {
 
 impl Server {
     pub fn start() -> Result<Self, String> {
-        // The policy owns port 1420. A collision fails rather than widening it.
         let listener = TcpListener::bind("127.0.0.1:1420")
             .map_err(|error| format!("bind allowed-origin fixture: {error}"))?;
         listener
@@ -46,8 +43,6 @@ impl Server {
 }
 
 fn serve(stream: &mut TcpStream, observed: &AtomicBool) -> io::Result<bool> {
-    // Darwin inherits the listener's nonblocking mode on accept. Timeouts do
-    // not clear it; the real-socket regression forces that mode on every host.
     stream.set_nonblocking(false)?;
     stream.set_write_timeout(Some(Duration::from_secs(1)))?;
     let control = control_request(|buffer, remaining| {
@@ -55,7 +50,6 @@ fn serve(stream: &mut TcpStream, observed: &AtomicBool) -> io::Result<bool> {
         stream.read(buffer)
     })?;
     let (status, body) = if control {
-        // Publish the request witness before its success can reach WebKit.
         observed.store(true, Ordering::Release);
         (
             "200 OK",
@@ -72,7 +66,6 @@ fn serve(stream: &mut TcpStream, observed: &AtomicBool) -> io::Result<bool> {
     Ok(control)
 }
 
-/// The fixture's read seam retains one deadline across partial TCP reads.
 fn control_request(
     mut read: impl FnMut(&mut [u8], Duration) -> io::Result<usize>,
 ) -> io::Result<bool> {

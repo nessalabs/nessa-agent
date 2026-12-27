@@ -1,7 +1,6 @@
 use nessa_gateway_endpoint::application::EndpointDiscovery;
 use std::sync::Arc;
 
-/// One resolved service namespace and the discovery port that reads it.
 pub struct GatewayEndpointAccess {
     stage: String,
     discovery: Arc<dyn EndpointDiscovery>,
@@ -12,7 +11,6 @@ impl GatewayEndpointAccess {
         Self { stage, discovery }
     }
 
-    /// Return a health-correlated endpoint for the configured stage.
     pub fn resolve(&self, stage: &str) -> Result<Option<String>, EndpointError> {
         if stage != self.stage {
             return Err(EndpointError::WrongStage {
@@ -26,7 +24,6 @@ impl GatewayEndpointAccess {
             .map_err(|error| EndpointError::Unavailable(error.to_string()))
     }
 
-    /// Require a credential request to name the endpoint selected for this attempt.
     pub fn permits_credential_for(
         &self,
         stage: &str,
@@ -41,10 +38,6 @@ impl GatewayEndpointAccess {
     }
 }
 
-/// Why an endpoint could not be resolved for the stage a window asked about.
-///
-/// `WrongStage` carries both stages. The page branches on that pair; this
-/// type does not invent the sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndpointError {
     WrongStage { bundle: String, requested: String },

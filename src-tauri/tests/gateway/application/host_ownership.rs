@@ -1,4 +1,3 @@
-//! Competing desktop identities through the actual application entry points.
 use super::*;
 
 struct VirtualOwnershipClock(Mutex<Instant>);

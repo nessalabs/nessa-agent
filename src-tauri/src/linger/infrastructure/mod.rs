@@ -1,7 +1,3 @@
-//! logind and the commands setup calls.
-//!
-//! Unit tests do not open the system bus. `linger_live` does, for user `lt`.
-
 mod commands;
 #[cfg(any(test, target_os = "linux"))]
 mod errors;

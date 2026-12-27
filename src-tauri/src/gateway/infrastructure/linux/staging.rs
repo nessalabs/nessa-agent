@@ -341,11 +341,6 @@ pub(super) fn publish_bytes(
     directory.sync_all().map_err(|error| error.to_string())
 }
 
-/// Replace the exact previously verified owned definition with the next one.
-///
-/// Linux exchanges the two names first, so the displaced definition remains
-/// available for an identity check and rollback. A same-name substitution is
-/// preserved and refused rather than overwritten or deleted.
 pub(super) fn replace_owned_bytes(
     path: &Path,
     expected: &[u8],

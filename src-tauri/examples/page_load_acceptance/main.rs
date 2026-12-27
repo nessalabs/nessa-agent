@@ -1,12 +1,10 @@
-//! Disposable macOS qualification of the production load diagnostic.
-
 use std::process::ExitCode;
 
 #[cfg(target_os = "macos")]
 #[path = "../../src/app_sandbox/origin.rs"]
 mod app_sandbox;
 #[cfg(target_os = "macos")]
-#[allow(dead_code)] // Other startup-log entry points belong to the shipped host.
+#[allow(dead_code)]
 #[path = "../../src/host_log.rs"]
 mod host_log;
 #[cfg(target_os = "macos")]
@@ -32,8 +30,6 @@ mod server;
 fn main() -> ExitCode {
     #[cfg(target_os = "macos")]
     if let Err(error) = native::run() {
-        // Publish this fixture's verdict as a check annotation, with workflow
-        // command data escaped. This contains no collected application logs.
         let message = error
             .replace('%', "%25")
             .replace('\r', "%0D")

@@ -1,13 +1,3 @@
-//! The system-bus logind adapter.
-//!
-//! This file is the only place that speaks `org.freedesktop.login1`. For the
-//! caller's own uid, logind authorizes `org.freedesktop.login1.set-self-linger`,
-//! whose stock default since systemd v249 is allow without an administrator.
-//! `set-user-linger` is the administrator action, and only for a different uid.
-//! Unit tests do not open the bus. `linger_live` does, and only for the
-//! throwaway account `lt`. A failure here is a typed zbus or freedesktop error,
-//! never a `Display` string.
-
 use std::ffi::CStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -52,7 +42,6 @@ impl LogindLinger for SystemLogind {
         let Ok(manager) = proxy(&connection, MANAGER_PATH, MANAGER_INTERFACE) else {
             return LingerCall::Failed;
         };
-        // Enable and interactive. There is no argument that turns linger off.
         match manager.call::<_, _, ()>("SetUserLinger", &(user.get(), true, true)) {
             Ok(()) => LingerCall::Succeeded,
             Err(error) => call_from_zbus(&error),
@@ -84,7 +73,6 @@ fn linger_property(connection: &Connection, uid: u32) -> Result<bool, zbus::Erro
     user.get_property("Linger")
 }
 
-/// `GetUser` has no user object yet. The linger file is the same bit logind writes.
 fn linger_file_for_user(uid: u32) -> LingerObservation {
     let Some(name) = account_name(uid) else {
         return LingerObservation::Unreadable;
@@ -114,20 +102,16 @@ const ACCOUNT_NAME_START: usize = 4096;
 const ACCOUNT_NAME_LIMIT: usize = 1 << 20;
 
 fn account_name(uid: u32) -> Option<String> {
-    // `erange_grows_the_buffer_until_the_name_fits` is the growth rule.
     read_account_name(ACCOUNT_NAME_START, ACCOUNT_NAME_LIMIT, |size| {
         passwd_name(uid, size)
     })
 }
 
-/// Copy the account name out while `buf` is still alive. `ERANGE` means the
-/// buffer was too small. Any other status, including no such account, is no name.
 fn passwd_name(uid: u32, size: usize) -> Result<String, i32> {
     let mut pwd = std::mem::MaybeUninit::<libc::passwd>::uninit();
     let mut buf = vec![0u8; size];
     let mut result = std::ptr::null_mut();
     // SAFETY: `pwd` and `result` are writable out-params, and `buf` is writable
-    // for `buf.len()` bytes. `getpwuid_r` does not retain those pointers.
     let rc = unsafe {
         libc::getpwuid_r(
             uid,
@@ -144,7 +128,6 @@ fn passwd_name(uid: u32, size: usize) -> Result<String, i32> {
         return Err(0);
     }
     // SAFETY: a non-null result points at `pwd`, and `pw_name` points into `buf`
-    // until this function returns. The `String` is that copy.
     let name = unsafe { (*result).pw_name };
     if name.is_null() {
         return Err(0);
@@ -272,9 +255,6 @@ mod tests {
         assert_eq!(name, expected.trim());
     }
 
-    /// The real adapter, for the throwaway user `lt` only.
-    /// `scripts/desktop/check-linux-linger.sh` runs this inside that user's
-    /// logind session. It does not run in an ordinary `cargo test`.
     #[test]
     #[ignore]
     fn linger_live() {
