@@ -76,6 +76,98 @@ describe("usage gateway", () => {
     })
   })
 
+  it("walks every page of budgets.list and restarts if revision moves mid-read", async () => {
+    let callsSeen = 0
+    const { calls, asked } = answeringClient({
+      "budgets.list": (params) => {
+        callsSeen += 1
+        if (callsSeen === 1) {
+          return {
+            revision: 7,
+            items: [
+              {
+                scope: { kind: "organization" },
+                period: "month",
+                limitMicros: 10,
+                spentMicros: 1,
+                reservedMicros: 0,
+                periodEndMs: 99,
+                revision: 7,
+              },
+            ],
+            next: "organization:month:",
+          }
+        }
+        if (callsSeen === 2) {
+          return {
+            revision: 8,
+            items: [],
+          }
+        }
+        if (params.after === undefined) {
+          return {
+            revision: 8,
+            items: [
+              {
+                scope: { kind: "organization" },
+                period: "month",
+                limitMicros: 20,
+                spentMicros: 2,
+                reservedMicros: 0,
+                periodEndMs: 99,
+                revision: 8,
+              },
+            ],
+            next: "organization:month:",
+          }
+        }
+        return {
+          revision: 8,
+          items: [
+            {
+              scope: { kind: "person", id: "noor" },
+              period: "day",
+              limitMicros: 5,
+              spentMicros: 1,
+              reservedMicros: 0,
+              periodEndMs: 99,
+              revision: 8,
+            },
+          ],
+        }
+      },
+    })
+    const gateway = usageGateway({
+      connected: async () => calls,
+      newId: () => "id-1",
+    })
+    expect(await gateway.limits()).toEqual({
+      revision: 8,
+      limits: [
+        {
+          scope: { kind: "organization" },
+          period: "month",
+          limitMicros: 20,
+          spentMicros: 2,
+          periodEndMs: 99,
+        },
+        {
+          scope: { kind: "person", id: "noor" },
+          period: "day",
+          limitMicros: 5,
+          spentMicros: 1,
+          periodEndMs: 99,
+        },
+      ],
+    })
+    expect(asked.map(({ params }) => params)).toEqual([
+      {},
+      { after: "organization:month:" },
+      {},
+      { after: "organization:month:" },
+    ])
+  })
+
   it("[USAGE-002|test|names-revision-and-one-request-id] sends each change at the revision given, under an id minted once", async () => {
     const { gateway, asked } = over(() => ({}))
     const scope = { kind: "person" as const, id: "noor" }

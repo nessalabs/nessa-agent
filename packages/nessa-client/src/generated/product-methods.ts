@@ -121,6 +121,7 @@ import type {
   BoxesWakeResult,
   BudgetChangeResult,
   BudgetsDeleteParams,
+  BudgetsListParams,
   BudgetsListResult,
   BudgetsSetParams,
   ChangesGetGuideParams,
@@ -4307,11 +4308,7 @@ export interface ProductMethods {
       | "target_not_joined"
       | "view_too_old"
   }
-  "budgets.list": {
-    params: Record<string, never>
-    result: BudgetsListResult
-    errors: never
-  }
+  "budgets.list": { params: BudgetsListParams; result: BudgetsListResult; errors: never }
   "budgets.set": {
     params: Omit<BudgetsSetParams, "requestId">
     result: BudgetChangeResult

@@ -8,19 +8,17 @@ use nessa_contract_machines::shapes::{
     BudgetScopeRef, UsageGetSummaryParams, UsageGetSummaryResult,
 };
 use nessa_conversation::application::ConversationCreations;
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_gateway_frame::{page, Caller, Handle, Refused, Routes};
 use nessa_issues::application::IssueStore;
 use nessa_model_egress::application::{UsageGrouping, UsageQuery, UsageWindow};
 use nessa_model_egress::domain::UtcDay;
-use nessa_product_values::SharedRefusal;
-
-use nessa_product_values::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
+use nessa_product_values::{SharedRefusal, MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use crate::budgets::live_team;
 
 mod counts;
-
-use counts::{page, summarize, wire, Sources};
+use counts::{summarize, wire, Sources};
 
 const MAX_WINDOW_DAYS: u64 = 366;
 const MAX_ROWS: usize = 1000;
@@ -56,12 +54,7 @@ fn unread(what: &str, error: &dyn std::fmt::Debug) -> Refused<UsageGetSummaryErr
     UNREAD
 }
 
-struct Asked {
-    from: UtcDay,
-    to: UtcDay,
-    by: UsageGrouping,
-    cursor: Option<String>,
-}
+type Asked = (UtcDay, UtcDay, UsageGrouping, Option<String>);
 
 fn asked(params: UsageGetSummaryParams) -> Result<Asked, Refused<UsageGetSummaryError>> {
     let (Some(from), Some(to)) = (UtcDay::parse(&params.from), UtcDay::parse(&params.to)) else {
@@ -84,19 +77,7 @@ fn asked(params: UsageGetSummaryParams) -> Result<Asked, Refused<UsageGetSummary
     if days > MAX_WINDOW_DAYS {
         return Err(Refused::Because(UsageGetSummaryError::UsageWindowTooLong));
     }
-    Ok(Asked {
-        from,
-        to,
-        by,
-        cursor,
-    })
-}
-
-fn root_of(view: &GroupsView) -> Option<&str> {
-    view.groups
-        .iter()
-        .find(|group| group.parent.is_none())
-        .map(|group| group.id.as_str())
+    Ok((from, to, by, cursor))
 }
 
 fn subject(kind: &str, id: Option<&str>) -> BudgetScopeRef {
@@ -114,15 +95,15 @@ impl Handle<UsageGetSummary> for UsageSummaryArea {
         params: UsageGetSummaryParams,
     ) -> Result<UsageGetSummaryResult, Refused<UsageGetSummaryError>> {
         let worked_on = self.worked_on.as_ref().ok_or(UNREAD)?;
-        let asked = asked(params)?;
+        let (from, to, by, cursor) = asked(params)?;
         let organization = caller.organization();
-        let view = match &asked.by {
+        let view = match &by {
             UsageGrouping::Organization | UsageGrouping::Person { team: None } => None,
             UsageGrouping::Team | UsageGrouping::Person { team: Some(_) } => {
                 Some(self.groups(caller).await?)
             }
         };
-        if let (UsageGrouping::Person { team: Some(team) }, Some(view)) = (&asked.by, &view) {
+        if let (UsageGrouping::Person { team: Some(team) }, Some(view)) = (&by, &view) {
             if GroupId::new(team.clone()).is_err() {
                 return Err(INVALID);
             }
@@ -132,7 +113,7 @@ impl Handle<UsageGetSummary> for UsageSummaryArea {
                 ));
             }
         }
-        let (from_ms, to_ms) = (asked.from.start_ms(), asked.to.start_ms());
+        let (from_ms, to_ms) = (from.start_ms(), to.start_ms());
         let (Ok(from_at), Ok(to_at)) = (i64::try_from(from_ms), i64::try_from(to_ms)) else {
             return Err(INVALID);
         };
@@ -142,19 +123,22 @@ impl Handle<UsageGetSummary> for UsageSummaryArea {
             to_ms,
             payers: Vec::new(),
         };
-        let totals = worked_on.usage.summary(&window, &asked.by).await;
-        let totals = totals.map_err(|error| unread("ledger", &error))?;
+        let totals = worked_on
+            .usage
+            .summary(&window, &by)
+            .await
+            .map_err(|e| unread("ledger", &e))?;
         let activity = worked_on
             .issues
             .activity(organization.clone(), from_at, to_at)
             .await
-            .map_err(|error| unread("issues", &error))?;
+            .map_err(|e| unread("issues", &e))?;
         let creations = worked_on
             .conversations
             .creations(organization, from_ms, to_ms)
             .await
-            .map_err(|error| unread("conversations", &error))?;
-        let unattributed_micros = match &asked.by {
+            .map_err(|e| unread("conversations", &e))?;
+        let unattributed_micros = match &by {
             UsageGrouping::Person { team: Some(_) } => None,
             _ => u64::try_from(totals.unattributed.get()).ok(),
         };
@@ -164,33 +148,42 @@ impl Handle<UsageGetSummary> for UsageSummaryArea {
             activity,
             creations,
         };
-        let root = view.as_ref().and_then(root_of);
-        let summary = summarize(organization.as_str(), root, &asked.by, &sources);
-        let kind = match &asked.by {
-            UsageGrouping::Organization => "organization",
-            UsageGrouping::Team => "team",
-            UsageGrouping::Person { .. } => "person",
+        let root = view
+            .as_ref()
+            .and_then(|v| v.groups.iter().find(|g| g.parent.is_none()))
+            .map(|g| g.id.as_str());
+        let summary = summarize(organization.as_str(), root, &by, &sources);
+        let (kind, whole) = match &by {
+            UsageGrouping::Organization => ("organization", subject("organization", None)),
+            UsageGrouping::Team => ("team", subject("organization", None)),
+            UsageGrouping::Person { team: Some(team) } => ("person", subject("team", Some(team))),
+            UsageGrouping::Person { team: None } => ("person", subject("organization", None)),
         };
-        let (found, next) = page(&summary.rows, asked.cursor.as_deref(), MAX_ROWS);
-        let named = asked.by != UsageGrouping::Organization;
-        let rows = found
-            .into_iter()
-            .map(|(key, counts)| wire(subject(kind, named.then_some(key.as_str())), counts))
-            .collect::<Option<Vec<_>>>();
-        let whole = match &asked.by {
-            UsageGrouping::Person { team: Some(team) } => subject("team", Some(team)),
-            _ => subject("organization", None),
-        };
-        let numbers_fit = totals.as_of_ms <= MAX_WIRE_INTEGER
+        let over_wire = || unread("counts", &"a count over the wire's integers");
+        let fits = totals.as_of_ms <= MAX_WIRE_INTEGER
             && unattributed_micros.is_none_or(|micros| micros <= MAX_WIRE_INTEGER);
-        let counts = rows
-            .zip(wire(whole, &summary.total))
-            .filter(|_| numbers_fit);
-        let (rows, total) =
-            counts.ok_or_else(|| unread("counts", &"a count over the wire's integers"))?;
+        let total = wire(whole, &summary.total)
+            .filter(|_| fits)
+            .ok_or_else(over_wire)?;
+        let named = by != UsageGrouping::Organization;
+        let rows: Vec<_> = summary
+            .rows
+            .iter()
+            .map(|(k, c)| {
+                Some((
+                    k.clone(),
+                    wire(subject(kind, named.then_some(k.as_str())), c)?,
+                ))
+            })
+            .collect::<Option<_>>()
+            .ok_or_else(over_wire)?;
+        let used = serde_json::to_vec(&total).map_or(LISTED_ROOM_BYTES, |bytes| bytes.len());
+        let room = LISTED_ROOM_BYTES.saturating_sub(used);
+        let (rows, next) = page(rows, cursor.as_deref(), MAX_ROWS, room)
+            .ok_or(Refused::Shared(SharedRefusal::TooLarge))?;
         Ok(UsageGetSummaryResult {
-            from: asked.from.to_string(),
-            to: asked.to.to_string(),
+            from: from.to_string(),
+            to: to.to_string(),
             as_of_ms: totals.as_of_ms,
             reconciled_through: totals.reconciled_through.map(|day| day.to_string()),
             unattributed_micros,

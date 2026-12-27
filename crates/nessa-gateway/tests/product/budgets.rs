@@ -566,3 +566,77 @@ async fn spec_gwcall_003_absent_params_mean_none_by_the_older_way_in() {
         assert_eq!(listed.is_ok(), taken, "{}", params());
     }
 }
+
+#[tokio::test]
+async fn budgets_list_pages_within_one_frame_and_rejects_bad_cursors() {
+    use std::collections::BTreeSet;
+
+    use nessa_auth::domain::MAX_IDENTIFIER_BYTES;
+    use nessa_model_egress::application::CostLimitStore;
+    use nessa_model_egress::domain::{BudgetScope, CostLimit, LimitPeriod};
+    use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
+
+    let directory = tempfile::tempdir().unwrap();
+    let (state, session, ledger) = admin(&directory).await;
+    for params in [json!({"after": ""}), json!({"after": "c".repeat(513)})] {
+        assert_eq!(
+            code(call(&state, &session, "budgets.list", params.clone()).await),
+            "invalid_request",
+            "{params}"
+        );
+    }
+    let set_by = "\\".repeat(MAX_IDENTIFIER_BYTES);
+    let mut expected = BTreeSet::new();
+    for index in 0..120_u64 {
+        let person = format!("{index:03}{}", "\\".repeat(MAX_IDENTIFIER_BYTES - 3));
+        assert_eq!(person.len(), MAX_IDENTIFIER_BYTES);
+        let limit = CostLimit {
+            scope: BudgetScope::Person(person.clone()),
+            period: LimitPeriod::Day,
+            limit: CostMicros::new(9_007_199_254_740_991).unwrap(),
+            set_by: set_by.clone(),
+            set_at_ms: 0,
+            revision: 0,
+        };
+        ledger
+            .put(&format!("seed-{index}"), index, &limit)
+            .await
+            .unwrap();
+        expected.insert(person);
+    }
+    let request_id = "\\".repeat(256);
+    let mut seen = BTreeSet::new();
+    let mut after: Option<String> = None;
+    let mut pages = 0_usize;
+    loop {
+        let params = match &after {
+            Some(cursor) => json!({ "after": cursor }),
+            None => json!({}),
+        };
+        let page = call(&state, &session, "budgets.list", params)
+            .await
+            .unwrap();
+        pages += 1;
+        assert_eq!(page["revision"], 120);
+        let wire = OutgoingMessage::Response(ResponseFrame::success(&request_id, &page).unwrap())
+            .to_wire_text()
+            .unwrap();
+        assert!(
+            wire.len() <= MAX_PAYLOAD_BYTES as usize,
+            "page {pages} exceeded frame limit: {} > {MAX_PAYLOAD_BYTES}",
+            wire.len()
+        );
+        let items = page["items"].as_array().unwrap();
+        assert!(!items.is_empty());
+        for item in items {
+            let id = item["scope"]["id"].as_str().unwrap().to_owned();
+            assert!(seen.insert(id), "duplicate budget limit returned");
+        }
+        match page.get("next").and_then(|value| value.as_str()) {
+            Some(next) => after = Some(next.to_owned()),
+            None => break,
+        }
+    }
+    assert!(pages > 1, "expected multiple pages, got {pages}");
+    assert_eq!(seen, expected);
+}

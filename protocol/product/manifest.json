@@ -2588,7 +2588,7 @@
       "result": "VisitorsAttestResult"
     },
     "budgets.list": {
-      "params": null,
+      "params": "BudgetsListParams",
       "grant": "usage.manage",
       "right": "usage.read.everywhere",
       "lane": "requests",

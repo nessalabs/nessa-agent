@@ -28486,9 +28486,24 @@
         }
       }
     },
+    "BudgetsListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Request one page of the organization's cost limits.",
+      "properties": {
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "The previous page's next cursor. Omit for the first page."
+        }
+      },
+      "required": []
+    },
     "BudgetsListResult": {
       "type": "object",
       "additionalProperties": false,
+      "description": "One page of the organization's cost limits.",
       "required": ["revision", "items"],
       "properties": {
         "revision": {
@@ -28498,10 +28513,15 @@
           "maximum": 9007199254740991
         },
         "items": {
-          "x-whole": "crates/nessa-egress-core/src/budget.rs#MAX_COST_LIMITS",
           "type": "array",
           "maxItems": 1024,
           "items": { "$ref": "#/$defs/BudgetLimitView" }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Send as after to read the next page. Absent on the last page."
         }
       }
     },

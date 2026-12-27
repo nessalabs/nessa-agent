@@ -1723,7 +1723,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   BudgetScopeRef:
     '{"type":["object"],"additionalProperties":false,"required":["kind"],"properties":{"kind":{"type":["string"],"enum":["organization","team","person"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   BudgetsListResult:
-    '{"type":["object"],"additionalProperties":false,"required":["revision","items"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":1024,"items":{"$ref":"BudgetLimitView"}}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["revision","items"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":1024,"items":{"$ref":"BudgetLimitView"}},"next":{"type":["string"],"minLength":1,"maxLength":512}}}',
   CatalogSnapshotId: '{"type":["integer"],"minimum":1,"maximum":9007199254740991}',
   CatalogueDescriptor:
     '{"type":["object"],"additionalProperties":false,"properties":{"key":{"$ref":"CatalogueEntryKey"},"revision":{"type":["string"],"minLength":1,"maxLength":20,"pattern":"^(0|[1-9][0-9]{0,19})$"},"deleted":{"type":["boolean"]}},"required":["key","revision","deleted"]}',

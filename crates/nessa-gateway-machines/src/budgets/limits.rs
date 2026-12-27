@@ -4,24 +4,30 @@ use nessa_contract_machines::methods::{
     BudgetsDelete, BudgetsDeleteError, BudgetsList, BudgetsListError, BudgetsSet, BudgetsSetError,
 };
 use nessa_contract_machines::shapes::{
-    BudgetChangeResult, BudgetLimitView, BudgetScopeRef, BudgetsDeleteParams, BudgetsListResult,
-    BudgetsSetParams,
+    BudgetChangeResult, BudgetLimitView, BudgetScopeRef, BudgetsDeleteParams, BudgetsListParams,
+    BudgetsListResult, BudgetsSetParams,
 };
-use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
+use nessa_gateway_frame::{page, AdmittedAs, Caller, Handle, Refused};
 use nessa_model_egress::application::{AccountsAt, EgressStoreError, LimitApplied};
 use nessa_model_egress::domain::{
-    set_fingerprint, BudgetScope, CostLimit, CostMicros, LimitActor, LimitPeriod,
+    set_fingerprint, BudgetScope, CostLimit, CostMicros, LimitActor, LimitPeriod, MAX_COST_LIMITS,
 };
 use nessa_product_values::shapes::BudgetPeriod;
-use nessa_product_values::{NoParams, SharedRefusal};
+use nessa_product_values::{
+    SharedRefusal, MAX_CURSOR_BYTES, MAX_REQUEST_ID_BYTES, MAX_WIRE_INTEGER,
+};
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::refusals::{Unread, Unsaved};
-use nessa_product_values::{MAX_REQUEST_ID_BYTES, MAX_WIRE_INTEGER};
-
 use super::{live_team, unread, BudgetsArea};
 
 fn invalid<E>() -> Refused<E> {
     Refused::Shared(SharedRefusal::InvalidRequest)
+}
+
+fn limit_key(limit: &CostLimit) -> String {
+    let (kind, period) = (limit.scope.kind(), limit.period.as_str());
+    format!("{kind}:{period}:{}", limit.scope.id(""))
 }
 
 #[async_trait]
@@ -29,15 +35,27 @@ impl Handle<BudgetsList> for BudgetsArea {
     async fn handle(
         &self,
         _: &Caller,
-        _: NoParams,
+        params: BudgetsListParams,
     ) -> Result<BudgetsListResult, Refused<BudgetsListError>> {
+        let after = params.after.as_deref();
+        if after.is_some_and(|after| !(1..=MAX_CURSOR_BYTES).contains(&after.len())) {
+            return Err(invalid());
+        }
         let ledger = self.ledger()?;
         let set = ledger.limits.list().await.map_err(unread)?;
         let spend = ledger.usage.spend().await.map_err(unread)?;
-        let views = set.limits.iter().map(|limit| limit_view(limit, &spend));
+        let rows = set
+            .limits
+            .iter()
+            .map(|limit| limit_view(limit, &spend).map(|view| (limit_key(limit), view)))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(Unread)?;
+        let (items, next) = page(rows, after, MAX_COST_LIMITS, LISTED_ROOM_BYTES)
+            .ok_or(Refused::Shared(SharedRefusal::TooLarge))?;
         Ok(BudgetsListResult {
             revision: set.revision,
-            items: views.collect::<Option<Vec<_>>>().ok_or(Unread)?,
+            items,
+            next,
         })
     }
 }

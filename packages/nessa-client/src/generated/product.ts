@@ -11117,10 +11117,18 @@ export interface BudgetLimitView {
   /** The limits' revision when this limit was last set. */
   revision: number
 }
+/** Request one page of the organization's cost limits. */
+export interface BudgetsListParams {
+  /** The previous page's next cursor. Omit for the first page. */
+  after?: string
+}
+/** One page of the organization's cost limits. */
 export interface BudgetsListResult {
   /** The limits' revision; every change names it. */
   revision: number
   items: BudgetLimitView[]
+  /** Send as after to read the next page. Absent on the last page. */
+  next?: string
 }
 /** A UTC calendar day or month, by the ledger store's clock. */
 export const BudgetPeriod = { Day: "day", Month: "month" } as const
