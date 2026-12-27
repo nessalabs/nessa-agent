@@ -101,7 +101,7 @@ sequenceDiagram
 - **SIM-006** [test]: `simulators.tap` touches an element by name or a place. An element is looked up again right before the touch, and one that is gone or off the screen is refused with `simulator_element_gone` and nothing is touched. A name is good only for the helper that gave it: after another took over, it is gone.
   Required scenarios: by-name, by-place, gone-refused, helper-replaced
 - **SIM-007** [test]: `simulators.drag`, `simulators.type` and `simulators.press` move a finger from one place to another, put text in the field that is in use, and press the home or side button, or the delete or return key. A place means the same spot whichever way the phone is turned. When the phone shows a sideways picture and nobody told the helper which way it was turned, nothing is touched and the answer says to turn it upright. A finger that was put down is lifted, also when a step fails.
-  Required scenarios: turned-phone, turned-elsewhere, any-letter, keys, finger-lifted, slow-phone
+  Required scenarios: turned-phone, turned-elsewhere, no-accessibility, any-letter, keys, finger-lifted, slow-phone
 - **SIM-008** [test]: Calls on one simulator run one at a time in the order they came. A call on one never waits for another simulator. One that waited 4 minutes, a stop too, is refused as busy and does nothing.
   Required scenarios: in-order, apart, too-long
 - **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, or whose simulator fails it, is let go and the next call starts another. An input it may have done is answered as perhaps done.
@@ -140,6 +140,12 @@ process for each simulator that is in use.
 serve-sim knows how a phone is turned only when it turned it itself. A phone
 turned upside down in Apple's window looks upright to it, so a place on it is
 the wrong one. Turning a phone through Nessa comes with its screen.
+
+When the phone's accessibility can't be read, nobody can tell whether it was turned.
+A touch then goes to the place on the picture, as if the phone were as serve-sim says.
+
+serve-sim's own native code prints to the program's output. The helper's answers go
+through a pipe of their own, so nothing serve-sim prints can be taken for one.
 
 A plugin's calls run one at a time, as any plugin's do. So its own stop waits
 for its own start; a person's stop, or another plugin's, does not.

@@ -24,6 +24,7 @@ use crate::{
 };
 
 const HELPER: &str = include_str!("helper.mjs");
+const ANSWERS_ON_THREE: &str = r#"exec "$0" "$@" 3>&1 1>&2"#;
 const OPEN_TIME: Duration = Duration::from_secs(30);
 const ANSWER_TIME: Duration = Duration::from_secs(40);
 const END_TIME: Duration = Duration::from_secs(2);
@@ -123,7 +124,9 @@ impl Helpers for NodeHelpers {
 
     async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, String> {
         let program = self.write_program().map_err(|error| error.to_string())?;
-        let mut child = Command::new(&self.node)
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", ANSWERS_ON_THREE])
+            .arg(&self.node)
             .arg(program)
             .arg(&self.serve_sim)
             .arg(id.as_str())

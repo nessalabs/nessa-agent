@@ -11,6 +11,7 @@ import { request } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import process from "node:process"
+import type { Readable } from "node:stream"
 import { createInterface } from "node:readline"
 
 import { afterEach, expect, it } from "vitest"
@@ -34,13 +35,15 @@ async function helper(screen: object = {}) {
   showing(screen)
   const child = spawn(process.execPath, [shipped, library, device], {
     env: { PATH: process.env.PATH, TMPDIR: folder, NESSA_STAND_IN_PHONES: folder },
-    stdio: ["pipe", "pipe", "inherit"],
+    stdio: ["pipe", "ignore", "inherit", "pipe"],
   })
   ended.push(() => {
     child.kill("SIGKILL")
     rmSync(folder, { recursive: true, force: true })
   })
-  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+  const lines = createInterface({ input: child.stdio[3] as Readable })[
+    Symbol.asyncIterator
+  ]()
   const heard = async () =>
     JSON.parse(String((await lines.next()).value)) as Record<string, unknown>
   expect(await heard()).toEqual({
@@ -53,7 +56,7 @@ async function helper(screen: object = {}) {
     folder,
     showing,
     ask: async (asked: object) => {
-      child.stdin.write(`${JSON.stringify({ id: ++id, ...asked })}\n`)
+      child.stdin?.write(`${JSON.stringify({ id: ++id, ...asked })}\n`)
       const { id: answered, ...told } = await heard()
       expect(answered).toBe(id)
       return told
@@ -170,6 +173,16 @@ it("[SIM-007|test|turned-elsewhere] touches nothing when how the phone is turned
   const wide = { width: 800, height: 400 }
   expect(turnIsKnown({ ...upright, hingeDegrees: 90 }, wide)).toBe(true)
   expect(turnIsKnown({ width: 2622, height: 1206 }, wide)).toBe(true)
+})
+
+it("[SIM-007|test|no-accessibility] still touches the phone when what is on its screen can't be read", async () => {
+  const { ask, done } = await helper({ blind: true })
+  expect(await ask({ ask: "tapSpot", at: { x: 0.25, y: 0.5 } })).toEqual({ ok: {} })
+  expect(await ask({ ask: "describe" })).toMatchObject({
+    why: "notDone",
+    words: "Accessibility unavailable on this simulator.",
+  })
+  expect(done().map(({ type }) => type)).toEqual(["begin", "end"])
 })
 
 it("[SIM-007|test|slow-phone] a drag on a slow phone skips steps, on a quick one it skips none, and both end where they should", async () => {
@@ -309,7 +322,7 @@ it("[SIM-010|test|no-secret-refused] serves nobody without the run's secret, on 
 it("[SIM-009|test|ends-with-nessa] ends and leaves nothing behind when its input closes", async () => {
   const { child, folder } = await helper()
   const code = new Promise((resolve) => child.on("exit", resolve))
-  child.stdin.end()
+  child.stdin?.end()
   expect(await code).toBe(0)
   expect(readdirSync(folder).filter((name) => name.startsWith("nessa-sim-"))).toEqual([])
   expect(existsSync(folder)).toBe(true)

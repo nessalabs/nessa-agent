@@ -122,8 +122,9 @@ export class Simulator {
 
   async #screen(): Promise<Screen> {
     const screen = wanted<Screen>(await this.parts.get("/config"))
-    const { screen: shown } = await this.#shown()
-    if (turnIsKnown(screen, shown)) return screen
+    const seen = await this.parts.get("/ax/snapshot")
+    if (reasonOf(seen).code === "ax_unavailable") return screen
+    if (turnIsKnown(screen, wanted<Snapshot>(seen).screen)) return screen
     throw new NotDone(
       "refused",
       "The phone was turned outside Nessa, so a place on it can't be found. Turn it upright and try again.",
