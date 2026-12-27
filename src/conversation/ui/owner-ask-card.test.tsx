@@ -75,3 +75,14 @@ it("says how hard each choice is to undo only when that differs between them", (
   })
   expect(undos()).toEqual(["Can't undo", "Easy to undo"])
 })
+
+it("[REVIEW-010|unit|path-typed-without-a-window] offers no press for a choice that picks a folder, and says where to give it", () => {
+  draw({ ...plain, choices: [{ ...ship, picks: "folder" }, wait] })
+  const offered = (label: string) =>
+    container.querySelector<HTMLElement>(`[data-owner-ask-choice="${label}"]`)
+  const pressable = (label: string) =>
+    offered(label)?.matches(":disabled, [data-disabled], :has(:disabled)")
+  expect(pressable("Ship")).toBe(true)
+  expect(pressable("Wait")).toBe(false)
+  expect(offered("Ship")?.textContent).toContain("write the folder's path below")
+})

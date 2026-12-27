@@ -18,6 +18,7 @@ export type PillMode =
       readonly letter: string
       readonly label: string
       readonly text: string
+      readonly needs?: "folder"
     }
   | { readonly kind: "rethink"; readonly text: string }
   | { readonly kind: "held"; readonly words: string; readonly back?: true }
@@ -86,8 +87,10 @@ export function DecisionPill({
   const fieldWords =
     field?.kind === "note"
       ? {
-          label: `Note for ${field.letter}`,
-          placeholder: `Add a note to ${field.letter} (optional)`,
+          label: field.needs ? "Folder" : `Note for ${field.letter}`,
+          placeholder: field.needs
+            ? "The folder's path"
+            : `Add a note to ${field.letter} (optional)`,
           send: `Send ${field.label}`,
           back: "Back to the options, keeping the pick",
         }

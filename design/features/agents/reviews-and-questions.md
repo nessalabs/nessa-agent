@@ -74,9 +74,12 @@ the agent goes on with that answer. The sources:
 - **REVIEW-009**: An answer counts only for the review it was given to: an answer to a review that was stopped, replaced or restored after a restart changes nothing. An answer to a review another client already answered changes nothing either, and the window drops it quietly: the card goes, and the overview row and peek offer no answer and show no refusal.
   Required scenarios: answer-reaches-its-own-review, answer-to-a-stopped-review-changes-nothing, answer-after-another-client-answered
   Tier: merge
+- **REVIEW-010**: A choice that picks a folder opens the folder window, and its answer is the choice's label with the folder's path and the computer it is on. Only the person sends it: a timer, a helper, a voice call and Accept all leave it to them. It gives the agent no access to the folder.
+  Required scenarios: folder-goes-with-the-answer, only-the-person-sends-it, path-typed-without-a-window
+  Tier: merge
 
 ## Plan
 
 - [ ] `window` Page helpers for review cards, the Needs you row and Decisions in `verification/eval/turns/window/`.
-- [ ] `stories` Stories for REVIEW-001 to REVIEW-009.
+- [ ] `stories` Stories for REVIEW-001 to REVIEW-010.
 - [ ] `delete` The old steps permission, reviews, large, notice, waitingRow, question, ask and the checks approval-deadline, question-pages and command-order, with their receipts.

@@ -48,6 +48,7 @@ fn wide_log_entry(rowid: i64, background_len: usize) -> DecisionLogEntry {
                         pros: Vec::new(),
                         cons: Vec::new(),
                         detail: None,
+                        picks: None,
                     },
                     AppOwnerAskChoice {
                         label: "Full".into(),
@@ -57,6 +58,7 @@ fn wide_log_entry(rowid: i64, background_len: usize) -> DecisionLogEntry {
                         pros: Vec::new(),
                         cons: Vec::new(),
                         detail: None,
+                        picks: None,
                     },
                 ],
                 recommended: 0,

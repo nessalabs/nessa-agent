@@ -105,7 +105,7 @@ export function OwnerAskCard({
             <QuestionnaireChoice
               key={choice.label}
               value={choice.label}
-              disabled={sending !== null}
+              disabled={sending !== null || choice.picks !== undefined}
               data-owner-ask-choice={choice.label}
             >
               <span className="conversation-owner-ask-label">
@@ -121,7 +121,11 @@ export function OwnerAskCard({
                   </Badge>
                 ) : null}
               </span>
-              <QuestionnaireDescription>{choice.consequence}</QuestionnaireDescription>
+              <QuestionnaireDescription>
+                {choice.picks
+                  ? "Pick it in Nessa's window, or write the folder's path below."
+                  : choice.consequence}
+              </QuestionnaireDescription>
             </QuestionnaireChoice>
           ))}
         </QuestionnaireChoices>

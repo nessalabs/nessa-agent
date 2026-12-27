@@ -51,7 +51,7 @@ One voice call covers the whole Decisions section. Pressing "Talk through" or
 `V` starts one call over the person's waiting queue. The screen follows the
 voice as it opens decisions; every tool names its ask explicitly so screen
 focus and voice focus never get crossed. When the person chooses an
-easy-to-undo choice, the voice reads it back and sends it through the window's
+easy-to-undo choice that picks no folder, the voice reads it back and sends it through the window's
 4-second Undo hold into `decision.settle` with actor `voice`. Costly choices,
 own words, access asks, and Rethink notes are only filled on screen for the
 person to send themselves.

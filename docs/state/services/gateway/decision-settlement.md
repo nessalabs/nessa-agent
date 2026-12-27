@@ -130,7 +130,8 @@ stateDiagram-v2
   screening, when `sendBack` is on in Cedar and the person still has drive
   standing) settles with kind `returned`.
 - **Answered by the helper.** The helper may settle an ask as `decided` only
-  while it is screening, only with a choice marked easy to undo, and only when
+  while it is screening, only with a choice marked easy to undo that picks no
+  folder, and only when
   the person's easy-choice level is `helper`. Cedar holds all three
   (`decision.helper_answer_only_easy`), and the reason it gave is part of the
   decision's text.

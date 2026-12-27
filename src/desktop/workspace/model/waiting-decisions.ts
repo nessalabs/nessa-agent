@@ -195,11 +195,31 @@ export function answerText(
   const choice = ask.choices[answer.choice]
   if (!choice) return undefined
   const note = answer.note?.trim()
+  if (!note && choice.picks) return undefined
   return note ? `${choice.label}. ${note}` : choice.label
 }
 
-export function easyToUndo(choice: OwnerAskChoice | undefined): boolean {
-  return choice?.undo === "easy"
+export function toPick(
+  ask: OwnerAsk,
+  answer: { readonly choice: number; readonly note?: string } | undefined,
+): number | undefined {
+  if (!answer || answer.note?.trim()) return undefined
+  return ask.choices[answer.choice]?.picks ? answer.choice : undefined
+}
+
+export function folderWords(folder: {
+  readonly path: string
+  readonly machineName: string
+}): string {
+  return `${folder.path} on ${folder.machineName}`
+}
+
+export function maySendForPerson(choice: OwnerAskChoice | undefined): boolean {
+  return choice?.undo === "easy" && choice.picks === undefined
+}
+
+export function acceptable(decision: WaitingDecision): boolean {
+  return decision.page === undefined && suggested(decision.ask)?.picks === undefined
 }
 
 /**
@@ -210,7 +230,7 @@ export function easyToUndo(choice: OwnerAskChoice | undefined): boolean {
  */
 export function acceptedByDefault(decision: WaitingDecision): boolean {
   if (decision.ask.kind === "rule") return false
-  return easyToUndo(suggested(decision.ask))
+  return maySendForPerson(suggested(decision.ask))
 }
 
 /**

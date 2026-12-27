@@ -2459,6 +2459,30 @@ describe("decision schema string validation", () => {
     ).toThrow("Invalid conversation next")
   })
 
+  it("[REVIEW-010|unit|folder-goes-with-the-answer] reads which choice picks a folder and refuses a pick it doesn't know", () => {
+    const picking = (picks: string) =>
+      conversationDecisions({
+        items: [
+          {
+            ask: {
+              askId,
+              question: "Where is the code?",
+              choices: [
+                { label: "Choose a folder", consequence: "I start from it.", picks },
+                { label: "Start from nothing", consequence: "I write it here." },
+              ],
+              recommended: 0,
+              reason: "You have a script already.",
+              askedAtMs: 1_700_000_000_000,
+            },
+          },
+        ],
+        complete: true,
+      }).items[0]?.ask.choices.map((choice) => choice.picks)
+    expect(picking("folder")).toEqual(["folder", undefined])
+    expect(() => picking("file")).toThrow("Invalid conversation picks")
+  })
+
   it("validates OwnerAsk kind=rule and basis=rule assumptions with schema bounds", () => {
     const baseAsk = {
       askId,

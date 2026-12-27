@@ -130,7 +130,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Call `read_window` before `arrange_window` so pane references match the live layout.\n\
 - Use `open_thread`, `focus_pane`, `close_pane`, and `show_panel_tab` to surface active threads to the person.\n\n\
 ## Owner interaction\n\
-- Use `ask_owner` for structured decisions that require human input, instead of your own question tool: add `background` and `steps` when the person needs context to decide.\n\
+- Use `ask_owner` for structured decisions that require human input, instead of your own question tool: add `background` and `steps` when the person needs context to decide. When you need a location, give one choice `picks: \"folder\"` so they pick it in a folder window.\n\
 - Use `request_access` when a turn needs elevated workspace or tool access.\n\n\
 ## Explaining a change\n\
 - Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `revision_moved`, read the changes again.\n\n\
@@ -3581,6 +3581,25 @@ mod tests {
                 .unwrap()
                 .auto_pick,
             Some(nessa_session_view::view::AutoPick::Never)
+        );
+
+        let folder = ask(json!({}), json!({"undo": "easy", "picks": "folder"})).unwrap();
+        assert_eq!(
+            folder.choices[0].picks,
+            Some(nessa_session_view::view::AskPick::Folder)
+        );
+        assert_eq!(folder.choices[1].picks, None);
+        assert_eq!(
+            ask(json!({}), json!({"picks": "file"})).unwrap_err(),
+            "parse"
+        );
+        assert_eq!(
+            ask(
+                json!({"autoPick": "allowed"}),
+                json!({"undo": "easy", "picks": "folder"})
+            )
+            .unwrap_err(),
+            "ask_auto_pick"
         );
 
         for undo in [json!({}), json!({"undo": "costly"}), json!({"undo": "no"})] {

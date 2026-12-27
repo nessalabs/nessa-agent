@@ -67,7 +67,8 @@ is a modal over the chat, without the list.
 One floating pill answers the decision in front: Go sends the picked option,
 or the recommended one when nothing is picked; the letters pick (keys A to D,
 or 1 to 4); the chat icon opens a field for the person's own words; the voice
-icon is the decision call; Later moves on. An answer to an agent's ask is held
+icon is the decision call; Later moves on. A choice that picks a folder opens
+the folder window first, and Accept all leaves such a question to the person. An answer to an agent's ask is held
 for a few seconds with Undo before it leaves; that hold is
 [its own page](decision-answer-hold.md). When the asking thread leads or
 helps on an issue, "Open issue #n" closes the viewer and opens that issue's
