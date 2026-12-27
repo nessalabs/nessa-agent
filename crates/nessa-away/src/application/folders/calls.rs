@@ -147,8 +147,10 @@ impl FolderCalls {
                     return answer.unwrap_or_else(|_| Err(UNKNOWN.into()));
                 }
                 _ = stop.wait_for(|stop| *stop) => {
-                    let may_be_done = is_change && self.is_taken(&id);
-                    return Err(if may_be_done { UNKNOWN } else { STOPPED }.into());
+                    let was_waiting = self.takes_back(&id);
+                    let may_be_done = is_change && !was_waiting;
+                    let ended = if may_be_done { UNKNOWN } else { STOPPED };
+                    return answered.try_recv().unwrap_or_else(|_| Err(ended.into()));
                 }
                 () = clock::sleep(LOOK_EVERY) => {
                     if let Some(why) = self.given_up(&id) {
@@ -159,10 +161,12 @@ impl FolderCalls {
         }
     }
 
-    fn is_taken(&self, id: &str) -> bool {
-        let held = self.list();
-        let mut held = held.iter();
-        held.any(|one| one.call.id == id && matches!(one.stage, Stage::Taken { .. }))
+    fn takes_back(&self, id: &str) -> bool {
+        let mut held = self.list();
+        let waits = held
+            .iter()
+            .position(|one| one.call.id == id && matches!(one.stage, Stage::Waits { .. }));
+        waits.map(|at| held.swap_remove(at)).is_some()
     }
 
     fn still_working(&self, working: &[String]) {

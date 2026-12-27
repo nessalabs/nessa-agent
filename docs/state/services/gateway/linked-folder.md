@@ -13,7 +13,7 @@ sources:
   - crates/nessa-conversation/src/application/linked_folders.rs
   - crates/nessa-conversation/src/application/service/tools/linked_folders.rs
   - crates/nessa-gateway-people/src/folders/links.rs
-sourceRevision: "a198c94d46d8a5c363ef698dc6482cb928955c36"
+sourceRevision: "98246295081c2cef7a090a6443018dfa96d52c10"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LinkedFolder.tla
@@ -79,7 +79,8 @@ sent again. A second answer finds nobody waiting and changes nothing.
 
 The box says which of the named calls no chat waits for any more. This computer then
 takes a question of such a call back. A file it already reads or changes is finished,
-so an agent stopped during a change hears that it may have been made.
+so an agent stopped during a change hears that it may have been made. When the answer
+had already come, the agent gets that answer.
 
 A file is changed in place and through one handle: this computer reads it, compares it
 with what the agent read, and writes. A save in between is found and kept. Another
@@ -89,9 +90,14 @@ program that writes in the same instant as Nessa isn't held off.
 
 The first use of a folder is refused, and the agent is told to ask. The question
 waits on this computer for ten minutes and is shown with the chat's place
-(`sessionPlaces.list`). Yes links the folder to the project, for each of its chats. The box learns nothing
-about a path that can't be linked. Each try is noted, and so is a question that nobody
-answered or that was taken back.
+(`sessionPlaces.list`). Yes links the folder to the project, for each of its chats.
+It links only the folder that was shown: when its path leads elsewhere by then, nothing is
+linked and the question stays. One answer is carried out at a time, and the question
+doesn't run out meanwhile. The box learns nothing
+about a path that can't be linked. Each try is noted, and so is how each question
+ended: `FolderAsks` says which end it was, and the note repeats that. The person's yes or
+no is one note. When a yes also answers a second chat that waits for that folder, there
+is no note for the second.
 Nothing on the box can say yes: `folderAsks.answer` is a call to this computer by
 the person who may change the project's settings, and not by a paired device.
 

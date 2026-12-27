@@ -76,6 +76,15 @@ fn receiver_subject(receiver: &str) -> Result<DirectorySubject, FolderGrantError
         .map_err(|_| FolderGrantError::Invalid)
 }
 
+pub(super) fn call_of(change: &DirectoryChange) -> DirectoryCall {
+    DirectoryCall {
+        conversation: String::new(),
+        call: change.request.clone(),
+        initiator: change.initiator.clone(),
+        surface: change.surface.clone(),
+    }
+}
+
 /// Ask the folder policy whether `change`'s caller may `action` the grant
 /// of `subject`, and record the answer.
 pub(super) fn manage(
@@ -93,12 +102,7 @@ pub(super) fn manage(
         owns_target: target.owned,
         target_active: target.active,
     };
-    let call = DirectoryCall {
-        conversation: String::new(),
-        call: change.request.clone(),
-        initiator: change.initiator.clone(),
-        surface: change.surface.clone(),
-    };
+    let call = call_of(change);
     let decided = directory.decide_and_audit(subject, &operation, named, &call, None);
     match (decided.allowed, decided.recorded) {
         (true, _) => Ok(()),

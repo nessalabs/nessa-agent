@@ -196,6 +196,25 @@ async fn a_change_stopped_after_it_was_fetched_may_have_been_made() {
 }
 
 #[tokio::test]
+async fn a_change_answered_as_the_turn_stops_is_told_as_it_ended() {
+    let (_both, calls, _, _) = away().await;
+    let chats = [THREAD.to_owned()];
+    for _ in 0..32 {
+        let write = FolderRequest::Write {
+            path: "/notes/a".into(),
+            content: "new".into(),
+            version: None,
+        };
+        let (asked, stop) = asks_for(&calls, write);
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        let fetched = calls.take(&chats, &[], Duration::ZERO).await;
+        calls.answer(&fetched.call.unwrap().id, Ok("written".into()));
+        stop.send(true).unwrap();
+        assert_eq!(asked.await.unwrap(), Ok("written".into()));
+    }
+}
+
+#[tokio::test]
 async fn a_call_is_done_once_when_the_way_breaks() {
     let (both, calls, folders, runs) = away().await;
     let serving = tokio::spawn(runs.clone().keep_serving());
@@ -410,6 +429,8 @@ async fn nobody_fetches_or_answers_for_a_chat_with_no_record_there() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     let chats = [THREAD.to_owned()];
     let taken = calls.take(&chats, &[], Duration::ZERO).await.call.unwrap();
+    let (_waits, _stays) = asks_for(&calls, read());
+    tokio::time::sleep(Duration::from_secs(1)).await;
     both.there.loses_its_record();
     let said = json!({ "requestId": "a", "callId": taken.id, "done": true, "said": "x" });
     let answered = both.there.asked(&owner, "folderCalls.answer", said);

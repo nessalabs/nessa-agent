@@ -1,9 +1,10 @@
-use super::directory_tools::{manage, FolderGrantError, Walk, LOCAL_ENVIRONMENT};
+use super::directory_tools::{call_of, manage, FolderGrantError, Walk, LOCAL_ENVIRONMENT};
 use crate::application::{
-    carry_out, fit_one_list, inside, is_link_of, link_of, AgentToolSource, ConversationCaller,
-    ConversationError, ConversationService, DirectoryAccess, DirectoryApproval, DirectoryCall,
-    DirectoryChange, DirectoryFiles, DirectoryOperation, DirectoryTarget, FarFolders, FolderAsk,
-    FolderAskEnd, FolderRequest, LinkedFolder, FOLDER_ASK_WAIT, MAX_FOLDER_WHY_CHARS, NOT_AWAY,
+    carry_out, fit_one_list, inside, is_link_of, link_of, AgentToolSource, Asked,
+    ConversationCaller, ConversationError, ConversationService, DirectoryAccess, DirectoryApproval,
+    DirectoryCall, DirectoryChange, DirectoryFiles, DirectoryOperation, DirectoryTarget,
+    FarFolders, FolderAsk, FolderAskEnd, FolderRequest, LinkedFolder, WalkRefusal, FOLDER_ASK_WAIT,
+    MAX_FOLDER_WHY_CHARS, NOT_AWAY,
 };
 use crate::domain::{
     ChannelId, DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
@@ -76,20 +77,62 @@ fn refuse(
     why.to_owned()
 }
 
-struct Unanswered {
+enum Stage {
+    LookedUp,
+    NoFolder,
+    AlreadyLinked,
+    LinksUnread,
+    Shown(Asked),
+}
+
+struct Question {
     directory: Arc<DirectoryAccess>,
     subject: DirectorySubject,
     named: String,
     call: DirectoryCall,
-    why: Option<&'static str>,
+    stage: Stage,
 }
 
-impl Drop for Unanswered {
-    fn drop(&mut self) {
-        if let Some(why) = self.why {
-            self.directory
-                .record_unanswered(&self.subject, &self.named, why, &self.call);
+impl Question {
+    async fn answered(&mut self) -> FolderAskEnd {
+        match &mut self.stage {
+            Stage::Shown(asked) => asked.wait(FOLDER_ASK_WAIT).await,
+            _ => FolderAskEnd::NoAnswer,
         }
+    }
+
+    fn answered_already(&mut self) -> Option<FolderAskEnd> {
+        let Stage::Shown(asked) = &mut self.stage else {
+            return None;
+        };
+        let end = asked.end();
+        let is_answered = !matches!(
+            end,
+            FolderAskEnd::TakenBack | FolderAskEnd::TakenBackDuringAnswer
+        );
+        is_answered.then_some(end)
+    }
+}
+
+impl Drop for Question {
+    fn drop(&mut self) {
+        let why = match &mut self.stage {
+            Stage::LookedUp => "the person wasn't asked",
+            Stage::NoFolder => "no folder is there to link",
+            Stage::AlreadyLinked => "the person wasn't asked: the folder is linked already",
+            Stage::LinksUnread => "the linked folders could not be read",
+            Stage::Shown(asked) => match asked.end() {
+                FolderAskEnd::Allowed | FolderAskEnd::Denied => return,
+                FolderAskEnd::NoAnswer => "the person didn't answer",
+                FolderAskEnd::LeftProject => "the chat left the project",
+                FolderAskEnd::TakenBack => "taken back before the person answered",
+                FolderAskEnd::TakenBackDuringAnswer => {
+                    "taken back while the person's answer was carried out"
+                }
+            },
+        };
+        self.directory
+            .record_unanswered(&self.subject, &self.named, why, &self.call);
     }
 }
 
@@ -220,29 +263,29 @@ impl ConversationService {
         }
         let (directory, files) = self.directory()?;
         let conversation = call.conversation.clone();
-        let (folder, subject) = {
-            let (directory, project, call) = (directory.clone(), project.clone(), call.clone());
+        let (folder, mut question) = {
+            let (directory, project) = (directory.clone(), project.clone());
             nessa_telemetry::blocking(move || {
                 let subject = link_of(&project, &path).map_err(|_| UNAVAILABLE)?;
                 note_ask(&directory, &subject, &path, &call)?;
                 let place = files.place(&path);
+                let mut question = Question {
+                    directory,
+                    subject,
+                    named: path,
+                    call,
+                    stage: Stage::LookedUp,
+                };
                 let Some(folder) = place.and_then(|place| files.folder(&place).ok()) else {
-                    let why = "no folder is there to link";
-                    directory.record_unanswered(&subject, &path, why, &call);
+                    question.stage = Stage::NoFolder;
                     return Err(NOT_A_FOLDER.into());
                 };
-                let subject = link_of(&project, &folder).map_err(|_| UNAVAILABLE)?;
-                Ok::<_, String>((folder, subject))
+                question.subject = link_of(&project, &folder).map_err(|_| UNAVAILABLE)?;
+                question.named.clone_from(&folder);
+                Ok::<_, String>((folder, question))
             })
             .await
             .map_err(|_| UNAVAILABLE.to_owned())??
-        };
-        let mut unanswered = Unanswered {
-            directory: directory.clone(),
-            subject,
-            named: folder.clone(),
-            call,
-            why: Some("the person wasn't asked"),
         };
         let asked = self.inner.tools.folder_asks.open(FolderAsk {
             id: uuid::Uuid::new_v4().to_string(),
@@ -251,29 +294,39 @@ impl ConversationService {
             path: folder.clone(),
             why,
         })?;
-        unanswered.why = Some("taken back before the person answered");
-        let is_linked = {
+        question.stage = Stage::Shown(asked);
+        let link = {
             let (directory, folder) = (directory.clone(), folder.clone());
-            nessa_telemetry::blocking(move || link_with(&directory, &project, &folder))
-                .await
-                .map_err(|_| UNAVAILABLE)?
-                .map_err(|_| UNAVAILABLE)?
-                .is_some()
+            nessa_telemetry::blocking(move || link_with(&directory, &project, &folder)).await
         };
         let linked = || format!("{folder} is linked: every chat of this project may use it");
-        if is_linked {
-            unanswered.why = None;
-            return Ok(linked());
-        }
-        let end = asked.wait(FOLDER_ASK_WAIT).await;
-        unanswered.why = (end == FolderAskEnd::NoAnswer).then_some("the person didn't answer");
-        drop(unanswered);
+        let unasked = match link {
+            Ok(Ok(None)) => None,
+            Ok(Ok(Some(_))) => Some((Stage::AlreadyLinked, Ok(linked()))),
+            Ok(Err(_)) | Err(_) => Some((Stage::LinksUnread, Err(UNAVAILABLE.into()))),
+        };
+        let end = match unasked {
+            None => question.answered().await,
+            Some((stage, told)) => match question.answered_already() {
+                Some(end) => end,
+                None => {
+                    question.stage = stage;
+                    return told;
+                }
+            },
+        };
+        drop(question);
         match end {
             FolderAskEnd::Allowed => Ok(linked()),
             FolderAskEnd::Denied => {
                 Err("denied: the person said no. Don't ask for this folder again".into())
             }
-            FolderAskEnd::NoAnswer => {
+            FolderAskEnd::LeftProject => {
+                Err("left_project: this chat isn't in that project any more. Ask again if you still need the folder".into())
+            }
+            FolderAskEnd::NoAnswer
+            | FolderAskEnd::TakenBack
+            | FolderAskEnd::TakenBackDuringAnswer => {
                 Err("no_answer: the person hasn't answered. Go on without it, or end your turn and ask them".into())
             }
         }
@@ -307,18 +360,45 @@ impl ConversationService {
         change: DirectoryChange,
         paired: bool,
     ) -> Result<LinkedFolder, FolderGrantError> {
+        self.link(caller, project, path, None, change, paired).await
+    }
+
+    async fn link(
+        &self,
+        caller: &ConversationCaller,
+        project: &ChannelId,
+        path: String,
+        asked_by: Option<String>,
+        change: DirectoryChange,
+        paired: bool,
+    ) -> Result<LinkedFolder, FolderGrantError> {
         let target = self.may_link(caller, project).await?;
         let (directory, files) = self
             .directory()
             .map_err(|_| FolderGrantError::NotRecorded)?;
         let of = project.clone();
         let path = nessa_telemetry::blocking(move || {
+            let stays_as_shown = |now: &str| {
+                let Some(asked_by) = asked_by.as_ref().filter(|_| now != path) else {
+                    return Ok(());
+                };
+                let subject = link_of(&of, &path).map_err(|_| FolderGrantError::Invalid)?;
+                let why = "the path of the folder that was shown leads elsewhere now";
+                let call = DirectoryCall {
+                    conversation: asked_by.clone(),
+                    ..call_of(&change)
+                };
+                directory.record_unanswered(&subject, &path, why, &call);
+                Err(FolderGrantError::Unusable(WalkRefusal::Missing))
+            };
             let place = files.place(&path).ok_or(FolderGrantError::Invalid)?;
+            stays_as_shown(&place)?;
             let subject = link_of(&of, &place).map_err(|_| FolderGrantError::Invalid)?;
             manage(
                 &directory, &subject, "share", &place, paired, target, &change,
             )?;
             let folder = files.folder(&place).map_err(FolderGrantError::Unusable)?;
+            stays_as_shown(&folder)?;
             let both = [DirectoryCapability::Read, DirectoryCapability::Write];
             let grant = DirectoryCapabilities::new(&both)
                 .and_then(|both| DirectoryGrant::new(both, Vec::new()))
@@ -414,16 +494,18 @@ impl ConversationService {
         paired: bool,
     ) -> Result<(), FolderGrantError> {
         let asks = &self.inner.tools.folder_asks;
-        let asked = asks.find(ask).ok_or(FolderGrantError::Gone)?;
+        let answering = asks.answering(ask).await.ok_or(FolderGrantError::Gone)?;
+        let asked = answering.ask.clone();
         let chat = ConversationId::new(&asked.conversation);
         let chat = chat.map_err(|_| FolderGrantError::Unavailable)?;
         let project = self.channel_id_of(&chat).await;
         if project.map_err(|_| FolderGrantError::Unavailable)? != Some(asked.project.clone()) {
-            asks.answer(ask, false);
+            asks.answer(ask, FolderAskEnd::LeftProject);
             return Err(FolderGrantError::Gone);
         }
         if allow {
-            self.link_folder(caller, &asked.project, asked.path, change, paired)
+            let by = Some(asked.conversation);
+            self.link(caller, &asked.project, asked.path, by, change, paired)
                 .await?;
             return Ok(());
         }
@@ -441,7 +523,7 @@ impl ConversationService {
         })
         .await
         .map_err(|_| FolderGrantError::Unavailable)??;
-        if asks.answer(ask, false) {
+        if asks.answer(ask, FolderAskEnd::Denied) {
             Ok(())
         } else {
             Err(FolderGrantError::Gone)
