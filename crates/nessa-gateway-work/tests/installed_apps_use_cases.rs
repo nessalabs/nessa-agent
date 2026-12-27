@@ -549,6 +549,15 @@ impl AppCredentials for Principals {
     fn read_app<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AppCredentialSnapshot> {
         Box::pin(async { Err(AccessError::InvalidCredential) })
     }
+
+    fn live_app<'a>(
+        &'a self,
+        _: &'a nessa_auth::domain::OrganizationId,
+        _: &'a nessa_auth::domain::PrincipalId,
+        _: u64,
+    ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 impl AppCredentialAuthority for Principals {
@@ -1844,6 +1853,15 @@ impl AppCredentials for Receipts {
     }
     fn read_app<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AppCredentialSnapshot> {
         Box::pin(async { Err(AccessError::InvalidCredential) })
+    }
+
+    fn live_app<'a>(
+        &'a self,
+        _: &'a nessa_auth::domain::OrganizationId,
+        _: &'a nessa_auth::domain::PrincipalId,
+        _: u64,
+    ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
+        Box::pin(async { Ok(None) })
     }
 }
 

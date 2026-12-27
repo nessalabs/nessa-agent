@@ -1,3 +1,4 @@
+#[cfg(unix)]
 use crate::conversation::application::{
     ConversationError, ConversationFuture, KeptCompanion, LentToolNames,
 };
@@ -5,7 +6,10 @@ use crate::mcp_servers::application::{
     BuiltInFuture, BuiltInServer, LentToolAnswer, LentToolInputWords, LentToolUse, LentToolWords,
     LentToolsListed, LENT_TOOLS_SERVER, LIST_LENT_TOOLS, USE_LENT_TOOL,
 };
-use nessa_gateway::product::lent_tools::{lent_beside, Lent, LentTools, UseRefused};
+#[cfg(unix)]
+use nessa_gateway::product::lent_tools::lent_beside;
+use nessa_gateway::product::lent_tools::{Lent, LentTools, UseRefused};
+#[cfg(unix)]
 use nessa_installed_apps::application::InstalledApps;
 use nessa_sdk::sessions::SessionId;
 use nessa_session_view::domain::ConversationId;
@@ -30,11 +34,13 @@ impl LentToolsServer {
     }
 }
 
+#[cfg(unix)]
 pub(super) struct LentNames {
     pub(super) apps: Arc<InstalledApps>,
     pub(super) command: String,
 }
 
+#[cfg(unix)]
 impl LentToolNames for LentNames {
     fn command(&self) -> &str {
         &self.command
@@ -99,6 +105,7 @@ async fn run(
     chat: ConversationId,
     operation: String,
     arguments: Value,
+    stop: watch::Receiver<bool>,
 ) -> Result<Value, Refused> {
     match operation.as_str() {
         LIST_LENT_TOOLS => {
@@ -110,7 +117,7 @@ async fn run(
         USE_LENT_TOOL => {
             let asked: LentToolUse = serde_json::from_value(arguments)
                 .map_err(|_| refused("invalid_input", "a use names its tool and its input"))?;
-            let answer = lent.use_tool(&chat, &asked.name, asked.input).await?;
+            let answer = lent.use_tool(&chat, &asked.name, asked.input, stop).await?;
             content(LentToolAnswer { answer })
         }
         _ => Err(refused("not_supported", "there is no such operation")),
@@ -164,7 +171,7 @@ impl BuiltInServer for LentToolsServer {
         _call: String,
         operation: String,
         arguments: Value,
-        _stop: watch::Receiver<bool>,
+        stop: watch::Receiver<bool>,
     ) -> BuiltInFuture {
         let lent = self.lent.get().cloned();
         let chat = ConversationId::new(session.as_str());
@@ -172,7 +179,7 @@ impl BuiltInServer for LentToolsServer {
             let (Some(lent), Ok(chat)) = (lent, chat) else {
                 return answer(Err(UseRefused::Unavailable.into())).into();
             };
-            answer(run(lent, chat, operation, arguments).await).into()
+            answer(run(lent, chat, operation, arguments, stop).await).into()
         })
     }
 }

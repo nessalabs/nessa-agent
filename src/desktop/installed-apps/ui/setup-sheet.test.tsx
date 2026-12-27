@@ -40,7 +40,7 @@ it("spec_plugin_004 shows every critical permission in a card of its own", () =>
   }
 })
 
-it("[LENT-001|test|shown-in-the-review] names what a chat's agent can use, in one line once there are many", () => {
+it("[LENT-001|test|shown-in-the-review] says what each tool does, however many there are", () => {
   const shows = (tools: readonly { name: string; description: string }[]) => {
     act(() => root?.unmount())
     document.body.replaceChildren()
@@ -69,6 +69,6 @@ it("[LENT-001|test|shown-in-the-review] names what a chat's agent can use, in on
   expect(one[0]).toContain("Tap the screen")
   const names = ["tap", "type", "home", "swipe", "shake", "lock"]
   const many = shows(names.map((name) => ({ name, description: `Do ${name}` })))
-  expect(many).toHaveLength(1)
-  expect(many[0]).toContain(names.join(", "))
+  expect(many).toHaveLength(names.length)
+  for (const [at, name] of names.entries()) expect(many[at]).toContain(`Do ${name}`)
 })

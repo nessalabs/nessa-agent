@@ -1062,6 +1062,15 @@ mod credentials {
         fn read_app<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AppCredentialSnapshot> {
             Box::pin(async { Err(AccessError::InvalidCredential) })
         }
+
+        fn live_app<'a>(
+            &'a self,
+            _: &'a OrganizationId,
+            _: &'a PrincipalId,
+            _: u64,
+        ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
+            Box::pin(async { Ok(None) })
+        }
     }
 
     impl AppCredentialAuthority for Store {
@@ -4069,6 +4078,15 @@ mod admission {
             "{used:?}"
         );
         assert_eq!(told(), 2);
+        assert_eq!(
+            calls_kept(&gateway.journal.settled(4).await),
+            [
+                (SessionEvent::Allowed, "terminals.rename".to_owned()),
+                (SessionEvent::Allowed, "terminals.close".to_owned()),
+                (SessionEvent::Denied, "sessions.followList".to_owned()),
+                (SessionEvent::Denied, "people.list".to_owned()),
+            ]
+        );
     }
 
     #[tokio::test]
@@ -4119,6 +4137,17 @@ mod admission {
             "{used:?}"
         );
         assert_eq!(terminal.told.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(
+            calls_kept(&gateway.journal.settled(1).await),
+            [(SessionEvent::Denied, "terminals.rename".to_owned())]
+        );
+    }
+
+    fn calls_kept(records: &[SessionRecord]) -> Vec<(SessionEvent, String)> {
+        let calls = records.iter().filter(|record| record.app.is_some());
+        calls
+            .map(|record| (record.event, record.method.clone().unwrap()))
+            .collect()
     }
 
     async fn with_voice_and_chats(

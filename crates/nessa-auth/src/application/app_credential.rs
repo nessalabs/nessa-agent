@@ -130,12 +130,10 @@ pub trait AppCredentials: Send + Sync {
 
     fn live_app<'a>(
         &'a self,
-        _organization: &'a OrganizationId,
-        _principal: &'a PrincipalId,
-        _now: u64,
-    ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
-        Box::pin(async { Ok(None) })
-    }
+        organization: &'a OrganizationId,
+        principal: &'a PrincipalId,
+        now: u64,
+    ) -> PortFuture<'a, Option<AppCredentialSnapshot>>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -267,6 +265,15 @@ mod tests {
                 assert_eq!(id, self.entry.access.credential.id());
                 Ok(copy_snapshot(self.current))
             })
+        }
+
+        fn live_app<'a>(
+            &'a self,
+            _: &'a OrganizationId,
+            _: &'a PrincipalId,
+            _: u64,
+        ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
+            Box::pin(async { Ok(None) })
         }
     }
 

@@ -57,6 +57,10 @@ impl SocketJournal {
         }
     }
 
+    pub(super) fn for_an_agent(&self) -> bool {
+        self.asked_by.is_some()
+    }
+
     pub(super) async fn enter(
         state: &ProductRouteState,
         kind: SessionKind,

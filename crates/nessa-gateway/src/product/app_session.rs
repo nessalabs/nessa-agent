@@ -314,7 +314,7 @@ async fn keep_call(
     method: &str,
     target: Option<String>,
 ) -> Result<(), &'static str> {
-    if !keeps_each_call(method) {
+    if !keeps_each_call(method) && !journal.for_an_agent() {
         return Ok(());
     }
     journal

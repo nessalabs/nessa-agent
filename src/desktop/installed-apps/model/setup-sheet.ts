@@ -474,16 +474,6 @@ export interface ToolLine {
   readonly description: string
 }
 
-export function toolLines(tools: readonly ToolLine[]): readonly ToolLine[] {
-  if (tools.length <= FOLD_AFTER) return tools
-  return [
-    {
-      name: tools.map(({ name }) => name).join(", "),
-      description: `Use ${tools.length} tools`,
-    },
-  ]
-}
-
 export type SheetPurpose = "setup" | "update"
 
 export type SheetState =

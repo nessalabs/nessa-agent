@@ -1562,6 +1562,7 @@ pub(super) async fn product_state(
             #[cfg(unix)]
             if let Some(command) = child_program()
                 .ok()
+                .filter(|_| mcp.is_some())
                 .and_then(|program| program.to_str().map(str::to_owned))
             {
                 shared_service.bind_lent_tools(Arc::new(super::lent_tools::LentNames {

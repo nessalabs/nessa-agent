@@ -1,15 +1,21 @@
 use nessa_app_package::{lent_call_params, InputRefused, LentTool};
 use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::AgentAsk;
+use nessa_auth::application::session::{AgentAsk, ScopedAppSession};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_installed_apps::application::InstalledApps;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{Map, Value};
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::{Arc, Mutex};
+use tokio::sync::{watch, Semaphore};
 
+use super::app_session::MOST_CALLS_WAITING;
 use super::app_session::{self, session_of_app};
 use super::session_journal::SocketJournal;
-use super::state::ProductRouteState;
+use super::socket::FULL;
+use super::state::{note_limit, ProductRouteState};
 use crate::conversation::application::{CompanionOwner, KeptCompanion};
 use nessa_session_view::domain::ConversationId;
 
@@ -18,6 +24,14 @@ const CLIENT: &str = "lent-tool";
 #[derive(Clone)]
 pub struct LentTools {
     state: ProductRouteState,
+    lines: Arc<Mutex<Lines>>,
+}
+
+type Lines = HashMap<(String, PrincipalId), Arc<Line>>;
+
+struct Line {
+    room: Semaphore,
+    turn: tokio::sync::Mutex<()>,
 }
 
 #[derive(Clone, Debug)]
@@ -39,7 +53,10 @@ pub enum UseRefused {
 
 impl LentTools {
     pub fn new(state: ProductRouteState) -> Self {
-        Self { state }
+        Self {
+            state,
+            lines: Arc::default(),
+        }
     }
 
     pub async fn lent_to(&self, chat: &ConversationId) -> Result<Vec<Lent>, UseRefused> {
@@ -61,27 +78,55 @@ impl LentTools {
         chat: &ConversationId,
         name: &str,
         added: Map<String, Value>,
+        stop: watch::Receiver<bool>,
     ) -> Result<Value, UseRefused> {
-        let lent = self.lent_to(chat).await?;
-        let one = lent.into_iter().find(|one| one.name == name);
-        self.call(chat, one.ok_or(UseRefused::NotLent)?, added)
+        let asked = self.one(chat, name).await?;
+        let line = self.line(chat, &asked.principal);
+        let stopped = stop.clone();
+        in_turn(&line, stop, async {
+            let session = self.session(&asked).await?;
+            let now = self.one(chat, name).await?;
+            if now.principal != asked.principal {
+                return Err(UseRefused::NotLent);
+            }
+            if *stopped.borrow() {
+                return Err(UseRefused::Unavailable);
+            }
+            self.call(chat, now, session, added).await
+        })
+        .await
+    }
+
+    async fn one(&self, chat: &ConversationId, name: &str) -> Result<Lent, UseRefused> {
+        let mut lent = self.lent_to(chat).await?.into_iter();
+        lent.find(|one| one.name == name).ok_or(UseRefused::NotLent)
+    }
+
+    fn line(&self, chat: &ConversationId, app: &PrincipalId) -> Arc<Line> {
+        let mut lines = self.lines.lock().expect("lines of lent tools");
+        lines.retain(|_, line| Arc::strong_count(line) > 1);
+        let line = lines.entry((chat.to_string(), app.clone()));
+        line.or_insert_with(|| Arc::new(Line::new())).clone()
+    }
+
+    async fn session(&self, lent: &Lent) -> Result<ScopedAppSession, UseRefused> {
+        session_of_app(&self.state, &lent.organization, &lent.principal)
             .await
+            .map_err(|error| match error {
+                AccessError::Unavailable => UseRefused::Unavailable,
+                _ => refused("not_allowed"),
+            })
     }
 
     async fn call(
         &self,
         chat: &ConversationId,
         lent: Lent,
+        session: ScopedAppSession,
         added: Map<String, Value>,
     ) -> Result<Value, UseRefused> {
         let params = lent_call_params(&lent.tool, lent.place.as_deref(), added)
             .map_err(UseRefused::Input)?;
-        let session = session_of_app(&self.state, &lent.organization, &lent.principal)
-            .await
-            .map_err(|error| match error {
-                AccessError::Unavailable => UseRefused::Unavailable,
-                _ => refused("not_allowed"),
-            })?;
         let asked_by = AgentAsk {
             chat: chat.to_string(),
             tool: lent.name,
@@ -98,6 +143,32 @@ impl LentTools {
             .map_err(refused)?;
         answered(answer)
     }
+}
+
+impl Line {
+    fn new() -> Self {
+        Self {
+            room: Semaphore::new(MOST_CALLS_WAITING + 1),
+            turn: tokio::sync::Mutex::new(()),
+        }
+    }
+}
+
+async fn in_turn<T>(
+    line: &Line,
+    mut stop: watch::Receiver<bool>,
+    call: impl Future<Output = Result<T, UseRefused>>,
+) -> Result<T, UseRefused> {
+    let Ok(_room) = line.room.try_acquire() else {
+        note_limit("socket.program_calls");
+        return Err(refused(FULL));
+    };
+    let _turn = tokio::select! {
+        biased;
+        Ok(_) = stop.wait_for(|stopped| *stopped) => return Err(UseRefused::Unavailable),
+        turn = line.turn.lock() => turn,
+    };
+    call.await
 }
 
 pub async fn lent_beside(
@@ -163,6 +234,7 @@ fn answered(answer: OutgoingMessage) -> Result<Value, UseRefused> {
 pub(super) mod tests {
     use super::*;
     use crate::conversation::application::{Companion, CompanionKey, CompanionWords};
+    use futures_util::FutureExt;
 
     pub(in crate::product) const CHAT: &str = "6f0c1c8e-7c0b-4c58-9b3a-1f0e6f1b2c3d";
 
@@ -200,12 +272,49 @@ pub(super) mod tests {
         let Value::Object(added) = added else {
             panic!("a tool takes an object");
         };
-        LentTools::new(state.clone())
-            .call(
-                &ConversationId::new(CHAT).unwrap(),
-                one.ok_or(UseRefused::NotLent)?,
-                added,
-            )
-            .await
+        let one = one.ok_or(UseRefused::NotLent)?;
+        let tools = LentTools::new(state.clone());
+        let session = tools.session(&one).await?;
+        let chat = ConversationId::new(CHAT).unwrap();
+        tools.call(&chat, one, session, added).await
+    }
+
+    #[tokio::test]
+    async fn spec_lent_003_uses_of_one_plugin_in_one_chat_wait_their_turn() {
+        let line = Line::new();
+        let (_running, stop) = watch::channel(false);
+        let done = |n: usize| async move { Ok(n) };
+        let (finish, finished) = tokio::sync::oneshot::channel::<()>();
+        let first = in_turn(&line, stop.clone(), async {
+            finished.await.unwrap();
+            Ok(0)
+        });
+        tokio::pin!(first);
+        assert!(first.as_mut().now_or_never().is_none());
+        let mut waiting: Vec<_> = (1..=MOST_CALLS_WAITING)
+            .map(|n| Box::pin(in_turn(&line, stop.clone(), done(n))))
+            .collect();
+        for use_ in &mut waiting {
+            assert!(use_.as_mut().now_or_never().is_none());
+        }
+        let one_more = in_turn(&line, stop.clone(), done(99)).await;
+        assert_eq!(one_more, Err(refused("busy")));
+        finish.send(()).unwrap();
+        assert_eq!(first.await, Ok(0));
+        for (n, use_) in waiting.into_iter().enumerate() {
+            assert_eq!(use_.await, Ok(n + 1));
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_lent_005_a_use_still_waiting_ends_with_its_session() {
+        let line = Line::new();
+        let (running, stop) = watch::channel(false);
+        let _turn = line.turn.lock().await;
+        let waiting = in_turn(&line, stop, async { Ok(()) });
+        tokio::pin!(waiting);
+        assert!(waiting.as_mut().now_or_never().is_none());
+        running.send(true).unwrap();
+        assert_eq!(waiting.await, Err(UseRefused::Unavailable));
     }
 }

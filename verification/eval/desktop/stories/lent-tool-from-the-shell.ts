@@ -138,10 +138,7 @@ export default story(
       { pluginId: APP, permission: "sessions.change", on: false },
       { requestId: randomUUID() },
     )
-    const gone = await turn(
-      "And now?",
-      `${nessa} tool ${APP}/look 2>&1 || echo refused`,
-    )
+    const gone = await turn("And now?", `${nessa} tool ${APP}/look 2>&1 || echo refused`)
     assert.match(gone.told, /tools that were lent to this chat are gone/)
     assert.match(gone.said, /not_lent: [^\n]*\nrefused\n/)
   },

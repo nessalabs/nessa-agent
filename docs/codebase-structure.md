@@ -441,6 +441,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   views by `nessa-server/src/composition/companion_views.rs`. The window draws its
   button in `workspace/ui/panes/composer-companions.tsx` and the big view in
   `workspace/ui/chat-views/chat-companion.tsx`.
+  The tools it lends the chat's agent (LENT) are declared in
+  `nessa-app-package/src/domain/lent_tool.rs` and called as the plugin by
+  `nessa-gateway/src/product/lent_tools.rs`. The agent's shell reaches them with
+  `nessa tool` (`nessa-gateway/src/cli/application/lent_tool.rs`) over the relay
+  socket, by the pass `ConversationGrants` gives it.
   An installed app's page turns what it asked for in Nessa on or off
   (PLUGIN-019) through `installed-apps/ui/app-permissions.tsx`, over the states
   in `installed-apps/model/app-permissions.ts`; the cards it shares with the

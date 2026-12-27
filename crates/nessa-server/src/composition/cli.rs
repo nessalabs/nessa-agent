@@ -1,10 +1,10 @@
 //! Construct the CLI's local gateway adapter and route command output.
 use super::local_auth::SystemClock;
+#[cfg(unix)]
+use crate::{cli::application::LentToolsPort, mcp_servers::application::LentToolsFailure};
 use crate::{
     cli::{
-        application::{
-            invoke, issue_token, refusal_body, web_link, Gateway, LentToolCommand, LentToolsPort,
-        },
+        application::{invoke, issue_token, refusal_body, web_link, Gateway, LentToolCommand},
         infrastructure::{
             hosted::{token_store, LoopbackReturn},
             serve_mcp, LocalGateway,
@@ -12,7 +12,6 @@ use crate::{
     },
     core::{local_timings, RunError},
     env::Environment,
-    mcp_servers::application::LentToolsFailure,
 };
 use nessa_auth::application::ports::Clock;
 use nessa_client_core::hosted::{self, HostedError, ReturnAddress};
