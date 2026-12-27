@@ -1,6 +1,6 @@
 use super::{asker, chat_of};
 use crate::{
-    application::{Asks, Handovers},
+    application::{Asks, Handovers, Received},
     domain::{AwayError, ChatRecord, ChatRuns, HandedChat, Seat, Wish},
 };
 use async_trait::async_trait;
@@ -161,20 +161,19 @@ impl Handle<HandoversList> for HandoversArea {
             Refused::Shared(SharedRefusal::Unavailable)
         })?;
         let mut items = Vec::new();
-        let mut complete = unreadable.is_empty();
         for item in records.into_iter().filter_map(shown) {
             match self.0.may_hand(&item.session_id, &asker(caller)).await {
                 Ok(true) => items.push(item),
                 Ok(false) => {}
                 Err(error) => {
                     logged("list", &item.session_id, &error);
-                    complete = false;
+                    return Err(Refused::Shared(SharedRefusal::Unavailable));
                 }
             }
         }
         items.sort_by(|a, b| a.session_id.cmp(&b.session_id));
         let (items, all_fit) = fit(items, LISTED, LISTED_ROOM_BYTES);
-        let complete = complete && all_fit;
+        let complete = unreadable.is_empty() && all_fit;
         Ok(HandoverList { items, complete })
     }
 }
@@ -186,16 +185,22 @@ impl Handle<HandoversListAsks> for HandoversArea {
         _: &Caller,
         _: NoParams,
     ) -> Result<HandoverAskList, Refused<HandoversListAsksError>> {
-        let (mut asks, trouble) = match self.0.received().await {
+        let (received, trouble) = match self.0.received().await {
             Ok(asks) => (asks, None),
             Err(error) => {
                 tracing::warn!(error = error.word(), "the invitations can't be read");
-                (Vec::new(), Some(error.to_string()))
+                let nothing = Received {
+                    items: Vec::new(),
+                    is_whole: false,
+                };
+                (nothing, Some(error.to_string()))
             }
         };
+        let mut asks = received.items;
         asks.sort_by_key(|ask| ask.since_ms);
         let items = asks.into_iter().map(asked).collect();
-        let (items, complete) = fit(items, LISTED_ASKS, LISTED_ROOM_BYTES);
+        let (items, all_fit) = fit(items, LISTED_ASKS, LISTED_ROOM_BYTES);
+        let complete = received.is_whole && all_fit;
         Ok(HandoverAskList {
             items,
             complete,

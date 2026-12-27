@@ -26,8 +26,8 @@ use nessa_away::{
     },
     domain::AwayError,
     infrastructure::{
-        AwayThreads, Carrier, FileAwayAudit, FileAwayRecords, FileChatRecords, GitWorktrees,
-        MovedChats,
+        AwayThreads, Carrier, DiskParcels, FileAwayAudit, FileAwayRecords, FileChatRecords,
+        GitWorktrees, MovedChats,
     },
     presentation::{ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea},
 };
@@ -119,6 +119,7 @@ impl Moving {
                 calls: account.calls.clone(),
             }),
             Arc::new(AccountParcelKeys(account.parts.keeper.clone())),
+            Arc::new(DiskParcels),
             account.entropy.clone(),
             ANSWER_LOOK,
         ));

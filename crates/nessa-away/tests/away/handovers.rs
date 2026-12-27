@@ -6,10 +6,11 @@ use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_away::{
     application::{
-        Asker, Asks, ChatRecords, Handovers, InvitationDesk, ParcelKeys, ParcelLock, SignedInAs,
+        Asker, Asks, ChatRecords, Handovers, InvitationDesk, ParcelFiles, ParcelKeys, ParcelLock,
+        Received, SignedInAs,
     },
     domain::{ApprovalMode, AwayError, ChatRecord, ChatRuns, Seat, Wish},
-    infrastructure::FileChatRecords,
+    infrastructure::{DiskParcels, FileChatRecords},
     presentation::HandoversArea,
 };
 use nessa_cloud_contract::{
@@ -29,6 +30,7 @@ use nessa_session_store::RecordStorage;
 use serde_json::json;
 use std::{
     collections::BTreeMap,
+    path::Path,
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex,
@@ -69,6 +71,7 @@ struct Post {
     calls: AtomicUsize,
     uploads: AtomicUsize,
     holds_uploads: AtomicBool,
+    has_more: AtomicBool,
     lost: Mutex<Lost>,
 }
 
@@ -95,6 +98,7 @@ impl Post {
             calls: AtomicUsize::new(0),
             uploads: AtomicUsize::new(0),
             holds_uploads: AtomicBool::new(false),
+            has_more: AtomicBool::new(false),
             lost: Mutex::new(Lost::Nothing),
         })
     }
@@ -216,11 +220,14 @@ impl InvitationDesk for Desk {
         })
     }
 
-    async fn received(&self) -> Result<Vec<Invitation>, AwayError> {
+    async fn received(&self) -> Result<Received<Invitation>, AwayError> {
         let me = self.me().account;
         self.post.call(|| {
             let all = self.post.invitations.lock().unwrap();
-            Ok(all.values().filter(|one| one.to == me).cloned().collect())
+            Ok(Received {
+                items: all.values().filter(|one| one.to == me).cloned().collect(),
+                is_whole: !self.post.has_more.load(Ordering::SeqCst),
+            })
         })
     }
 
@@ -461,6 +468,48 @@ impl ParcelKeys for Keyring {
     }
 }
 
+#[derive(Default)]
+struct Disk {
+    is_full: AtomicBool,
+}
+
+impl Disk {
+    fn room(&self) -> Result<(), AwayError> {
+        if self.is_full.load(Ordering::SeqCst) {
+            return Err(AwayError::Record("the disk is full".into()));
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl ParcelFiles for Disk {
+    async fn empty(&self, folder: &Path) -> Result<(), AwayError> {
+        DiskParcels.empty(folder).await
+    }
+
+    async fn size(&self, file: &Path) -> Result<u64, AwayError> {
+        DiskParcels.size(file).await
+    }
+
+    async fn read(&self, file: &Path, from: u64, most: u64) -> Result<Vec<u8>, AwayError> {
+        DiskParcels.read(file, from, most).await
+    }
+
+    async fn write(&self, file: &Path, bytes: Vec<u8>) -> Result<(), AwayError> {
+        self.room()?;
+        DiskParcels.write(file, bytes).await
+    }
+
+    async fn append(&self, file: &Path, bytes: Vec<u8>) -> Result<(), AwayError> {
+        let half = bytes[..bytes.len() / 2].to_vec();
+        DiskParcels.append(file, half).await?;
+        self.room()?;
+        let rest = bytes[bytes.len() / 2..].to_vec();
+        DiskParcels.append(file, rest).await
+    }
+}
+
 struct Computer {
     world: World,
     side: Arc<Side>,
@@ -468,6 +517,7 @@ struct Computer {
     records: Arc<FileChatRecords>,
     desk: Arc<Desk>,
     keys: Arc<Keyring>,
+    disk: Arc<Disk>,
     handovers: Arc<Handovers>,
 }
 
@@ -478,11 +528,19 @@ fn started(
     records: &Arc<FileChatRecords>,
     desk: &Arc<Desk>,
     keys: &Arc<Keyring>,
+    disk: &Arc<Disk>,
 ) -> Arc<Handovers> {
     let entropy = keys.entropy.clone();
     let moves = moves(world, side, storage, records);
     let look_every = Duration::from_millis(1);
-    let handovers = Handovers::new(moves, desk.clone(), keys.clone(), entropy, look_every);
+    let handovers = Handovers::new(
+        moves,
+        desk.clone(),
+        keys.clone(),
+        disk.clone(),
+        entropy,
+        look_every,
+    );
     Arc::new(handovers)
 }
 
@@ -510,14 +568,16 @@ impl Computer {
             held: held.clone(),
             entropy: Arc::new(Counted(AtomicU64::new(first))),
         });
+        let disk = Arc::new(Disk::default());
         Self {
-            handovers: started(&world, &side, &storage, &records, &desk, &keys),
+            handovers: started(&world, &side, &storage, &records, &desk, &keys, &disk),
             world,
             side,
             storage,
             records,
             desk,
             keys,
+            disk,
         }
     }
 
@@ -529,9 +589,10 @@ impl Computer {
             records,
             desk,
             keys,
+            disk,
             ..
         } = &*self;
-        self.handovers = started(world, side, storage, records, desk, keys);
+        self.handovers = started(world, side, storage, records, desk, keys, disk);
     }
 
     async fn says(&self, chat: &str, text: &str) {
@@ -584,7 +645,7 @@ impl Two {
         let handed = self.giver.handovers.hand_off(THREAD, "alex", "owner").await;
         assert!(!handed.unwrap().may_run_here());
         self.giver.handovers.go_on(THREAD).await.unwrap();
-        let mut asks = self.receiver.handovers.received().await.unwrap();
+        let mut asks = self.receiver.handovers.received().await.unwrap().items;
         assert_eq!(asks.len(), 1);
         asks.remove(0)
     }
@@ -631,7 +692,7 @@ async fn spec_handover_010_a_chat_goes_to_someone_and_comes_back_whole() {
     let taken = handovers.accept(invitation, Some("a-project"), &OWNER);
     let theirs = taken.await.unwrap().chat;
     assert_ne!(theirs, THREAD);
-    assert!(handovers.received().await.unwrap().is_empty());
+    assert!(handovers.received().await.unwrap().items.is_empty());
     assert_eq!(two.receiver.said(&theirs).await, ["first"]);
     let card = two.receiver.side.cards.lock().unwrap().clone().unwrap();
     assert_eq!(card.model, "a-model");
@@ -717,6 +778,30 @@ async fn spec_handover_006_a_lost_call_at_every_step_carries_on() {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn spec_handover_006_a_full_disk_on_either_side_loses_nothing() {
+    let two = Two::new().await;
+    let fills = |computer: &Computer, is_full| {
+        computer.disk.is_full.store(is_full, Ordering::SeqCst);
+    };
+    fills(&two.giver, true);
+    let handed = two.giver.handovers.hand_off(THREAD, "alex", "owner").await;
+    handed.unwrap();
+    two.giver.handovers.go_on(THREAD).await.unwrap_err();
+    assert!(!two.giver.may_run(THREAD) && two.post.parts.lock().unwrap().is_empty());
+    fills(&two.giver, false);
+    two.giver.handovers.go_on(THREAD).await.unwrap();
+
+    let invitation = two.post.only().invitation;
+    let accept = || two.receiver.handovers.accept(&invitation, None, &OWNER);
+    fills(&two.receiver, true);
+    accept().await.unwrap_err();
+    fills(&two.receiver, false);
+    let theirs = accept().await.unwrap().chat;
+    assert_eq!(two.receiver.said(&theirs).await, ["first"]);
+    two.is_one_owner(&theirs);
 }
 
 #[tokio::test]
@@ -1069,6 +1154,20 @@ async fn spec_handover_008_only_the_owner_hands_a_chat_over() {
 }
 
 #[tokio::test]
+async fn a_chat_that_cant_be_checked_is_not_left_out_of_the_list() {
+    let two = Two::new().await;
+    two.offered().await;
+    let area = HandoversArea(two.giver.handovers.clone());
+    let me = signed_in("owner");
+    two.giver.side.unseen.store(true, Ordering::SeqCst);
+    let list = ask::<HandoversList>(&area, &me, json!({})).await;
+    assert!(list.is_err());
+    two.giver.side.unseen.store(false, Ordering::SeqCst);
+    let list = ask::<HandoversList>(&area, &me, json!({})).await.unwrap();
+    assert_eq!(list["items"][0]["stage"], "asked");
+}
+
+#[tokio::test]
 async fn an_invitation_is_listed_accepted_and_given_back_by_calls() {
     let two = Two::new().await;
     two.offered().await;
@@ -1077,6 +1176,14 @@ async fn an_invitation_is_listed_accepted_and_given_back_by_calls() {
     let asks = ask::<HandoversListAsks>(&area, &me, json!({}))
         .await
         .unwrap();
+    assert_eq!(asks["complete"], true);
+    two.post.has_more.store(true, Ordering::SeqCst);
+    let some = ask::<HandoversListAsks>(&area, &me, json!({}))
+        .await
+        .unwrap();
+    assert_eq!(some["items"], asks["items"]);
+    assert_eq!(some["complete"], false);
+    two.post.has_more.store(false, Ordering::SeqCst);
     let one = &asks["items"][0];
     assert_eq!(
         (&one["username"], &one["title"]),

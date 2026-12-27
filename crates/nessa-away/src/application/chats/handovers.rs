@@ -1,7 +1,8 @@
 use super::{
     moves::keep_looking,
     parcels::{Parcels, Sent},
-    Asker, ChatMoves, ChatStands, Handed, InvitationDesk, ParcelKeys, SignedInAs,
+    Asker, ChatMoves, ChatStands, Handed, InvitationDesk, ParcelFiles, ParcelKeys, Received,
+    SignedInAs,
 };
 use crate::{
     application::{aways::now_ms, keeper::waits},
@@ -121,6 +122,7 @@ impl Handovers {
         moves: Arc<ChatMoves>,
         desk: Arc<dyn InvitationDesk>,
         keys: Arc<dyn ParcelKeys>,
+        files: Arc<dyn ParcelFiles>,
         entropy: Arc<dyn Entropy>,
         look_every: Duration,
     ) -> Self {
@@ -129,6 +131,7 @@ impl Handovers {
             parcels: Parcels {
                 desk,
                 keys,
+                files,
                 entropy,
             },
             look_every,
@@ -376,10 +379,11 @@ impl Handovers {
         }
     }
 
-    pub async fn received(&self) -> Result<Vec<Asks>, AwayError> {
+    pub async fn received(&self) -> Result<Received<Asks>, AwayError> {
         let me = self.me().await?;
         let mut asks = Vec::new();
-        for invitation in self.parcels.desk.received().await? {
+        let Received { items, is_whole } = self.parcels.desk.received().await?;
+        for invitation in items {
             let is_new = self.read(&chat_of(&invitation.invitation)?)?.is_none();
             let (Some(out), true) = (&invitation.out, is_new) else {
                 continue;
@@ -406,7 +410,10 @@ impl Handovers {
                 since_ms: invitation.since_ms,
             });
         }
-        Ok(asks)
+        Ok(Received {
+            items: asks,
+            is_whole,
+        })
     }
 
     pub async fn accept(

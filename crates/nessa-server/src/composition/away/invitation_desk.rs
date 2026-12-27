@@ -4,7 +4,7 @@ use nessa_account_key::{
     infrastructure::cloud::CloudCalls,
 };
 use nessa_away::{
-    application::{InvitationDesk, SignedInAs},
+    application::{InvitationDesk, Received, SignedInAs},
     domain::AwayError,
 };
 use nessa_cloud_client::{
@@ -28,14 +28,6 @@ const MOST_PAGES: usize = 20;
 pub(super) struct CloudDesk {
     pub(super) signed_in: Arc<SignedIn>,
     pub(super) calls: CloudCalls,
-}
-
-fn is_a_username(name: &str) -> bool {
-    let is_plain = |one: u8| one.is_ascii_lowercase() || one.is_ascii_digit();
-    (3..=32).contains(&name.len())
-        && name.bytes().all(|one| is_plain(one) || one == b'-')
-        && !name.starts_with('-')
-        && !name.ends_with('-')
 }
 
 fn cannot_be_sent(_: RequestProblem) -> AwayError {
@@ -188,10 +180,16 @@ impl InvitationDesk for CloudDesk {
     }
 
     async fn named(&self, username: &str) -> Result<Option<InvitedPerson>, AwayError> {
-        if !is_a_username(username) {
+        let value = [("username", username)];
+        if Target::of_route(FIND_PERSON, &value, &[]).is_err() {
             return Ok(None);
         }
-        self.finds(FIND_PERSON, ("username", username)).await
+        match self.gets(FIND_PERSON, &value, &[]).await? {
+            Err(error) if matches!(error.refusal(), Some(Refusal::InvalidRequest { .. })) => {
+                Ok(None)
+            }
+            answer => found(answer)?.map(|answer| read(&answer)).transpose(),
+        }
     }
 
     async fn read(&self, invitation: &str) -> Result<Option<Invitation>, AwayError> {
@@ -199,9 +197,9 @@ impl InvitationDesk for CloudDesk {
             .await
     }
 
-    async fn received(&self) -> Result<Vec<Invitation>, AwayError> {
+    async fn received(&self) -> Result<Received<Invitation>, AwayError> {
         let me = self.signed_in().await?.map(|me| me.account);
-        let mut waiting = Vec::new();
+        let mut items = Vec::new();
         let mut after: Option<String> = None;
         for _ in 0..MOST_PAGES {
             let query: Vec<_> = after
@@ -213,7 +211,7 @@ impl InvitationDesk for CloudDesk {
             for one in page.items {
                 let is_mine = Some(&one.to) == me.as_ref();
                 if is_mine && one.state == InvitationState::Waiting {
-                    waiting.extend(self.read(&one.invitation).await?);
+                    items.extend(self.read(&one.invitation).await?);
                 }
             }
             after = page.next;
@@ -221,7 +219,10 @@ impl InvitationDesk for CloudDesk {
                 break;
             }
         }
-        Ok(waiting)
+        Ok(Received {
+            items,
+            is_whole: after.is_none(),
+        })
     }
 
     async fn offer(

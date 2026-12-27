@@ -1,4 +1,4 @@
-use super::{InvitationDesk, ParcelKeys};
+use super::{InvitationDesk, ParcelFiles, ParcelKeys};
 use crate::domain::{AwayError, Between};
 use nessa_cloud_contract::{
     InvitationWithMissing, NewParcel, Parcel, ParcelLabel, ParcelPart, ParcelWay,
@@ -9,13 +9,12 @@ use nessa_cloud_sealing::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::{self, File},
-    io::{Read, Write},
     path::{Path, PathBuf},
     sync::Arc,
 };
 
 const PART: u64 = 8 * 1024 * 1024;
+const MOST_SEALED: u64 = 2 * PART;
 const MOST_PARTS: u64 = 256;
 const LONGEST_NAME: usize = 256;
 const LONGEST_TITLE: usize = 120;
@@ -44,11 +43,8 @@ impl Sent {
 pub(super) struct Parcels {
     pub(super) desk: Arc<dyn InvitationDesk>,
     pub(super) keys: Arc<dyn ParcelKeys>,
+    pub(super) files: Arc<dyn ParcelFiles>,
     pub(super) entropy: Arc<dyn Entropy>,
-}
-
-fn disk(error: std::io::Error) -> AwayError {
-    AwayError::Record(error.to_string())
 }
 
 fn broken(error: impl std::fmt::Display) -> AwayError {
@@ -64,14 +60,6 @@ fn unsealed(problem: SealingProblem) -> AwayError {
 
 fn sealed_at(folder: &Path, digest: &str) -> PathBuf {
     folder.join(format!("{}.sealed", digest.trim_start_matches("sha256:")))
-}
-
-async fn aside<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, AwayError> + Send + 'static,
-) -> Result<T, AwayError> {
-    nessa_telemetry::blocking(work)
-        .await
-        .map_err(|error| AwayError::Record(error.to_string()))?
 }
 
 fn unsigned(parcel: &Parcel) -> NewParcel {
@@ -95,59 +83,46 @@ impl Parcels {
         folder: &Path,
     ) -> Result<NewParcel, AwayError> {
         let lock = self.keys.lock(between.place(way)).await?;
-        let (entropy, between_too) = (self.entropy.clone(), between.clone());
-        let (sent, folder) = (sent.clone(), folder.to_owned());
-        let parcel = aside(move || {
-            let place = between_too.place(way);
-            let (key, secret) = (lock.key.as_str(), &lock.secret);
-            let mut parts = Vec::new();
-            let mut seal = |plain: &[u8]| {
-                let sealed = seal_parcel_part(entropy.as_ref(), secret, place, key, plain)
-                    .map_err(unsealed)?;
-                let digest = parcel_part_digest(&sealed);
-                fs::write(sealed_at(&folder, &digest), &sealed).map_err(disk)?;
-                parts.push(ParcelPart {
-                    digest,
-                    bytes: sealed.len() as u64,
-                });
-                Ok::<_, AwayError>(())
-            };
-            let said = |error: serde_json::Error| AwayError::Record(error.to_string());
-            let mut history = File::open(folder.join(HISTORY)).map_err(disk)?;
-            let bytes = history.metadata().map_err(disk)?.len();
-            if bytes.div_ceil(PART) >= MOST_PARTS {
-                return Err(AwayError::Stays(
-                    "this chat is too long to be handed over".into(),
-                ));
-            }
-            seal(&serde_json::to_vec(&sent).map_err(said)?)?;
-            loop {
-                let mut plain = Vec::new();
-                let read = Read::by_ref(&mut history)
-                    .take(PART)
-                    .read_to_end(&mut plain);
-                if read.map_err(disk)? == 0 {
-                    break;
-                }
-                seal(&plain)?;
-            }
-            let label = ParcelLabel {
-                title: sent.title.unwrap_or_else(|| "Untitled chat".into()),
-                bytes,
-            };
-            let label = serde_json::to_vec(&label).map_err(said)?;
-            Ok(NewParcel {
-                label: seal_parcel_label(entropy.as_ref(), secret, place, key, &label)
-                    .map_err(unsealed)?,
-                key: lock.key.clone(),
-                locked_for: lock.locked_for,
-                locked: lock.locked,
-                signed_with: lock.locked_for,
-                signature: String::new(),
-                parts,
-            })
-        })
-        .await?;
+        let (place, key, secret) = (between.place(way), lock.key.as_str(), &lock.secret);
+        let said = |error: serde_json::Error| AwayError::Record(error.to_string());
+        let history = folder.join(HISTORY);
+        let bytes = self.files.size(&history).await?;
+        if bytes.div_ceil(PART) >= MOST_PARTS {
+            return Err(AwayError::Stays(
+                "this chat is too long to be handed over".into(),
+            ));
+        }
+        let mut parts = Vec::new();
+        let mut plain = serde_json::to_vec(sent).map_err(said)?;
+        let mut read = 0;
+        while !plain.is_empty() {
+            let sealed = seal_parcel_part(self.entropy.as_ref(), secret, place, key, &plain)
+                .map_err(unsealed)?;
+            let digest = parcel_part_digest(&sealed);
+            let bytes = sealed.len() as u64;
+            self.files
+                .write(&sealed_at(folder, &digest), sealed)
+                .await?;
+            parts.push(ParcelPart { digest, bytes });
+            plain = self.files.read(&history, read, PART).await?;
+            read += plain.len() as u64;
+        }
+        let label = ParcelLabel {
+            title: sent.title.clone().unwrap_or_else(|| "Untitled chat".into()),
+            bytes,
+        };
+        let label = serde_json::to_vec(&label).map_err(said)?;
+        let label = seal_parcel_label(self.entropy.as_ref(), secret, place, key, &label)
+            .map_err(unsealed)?;
+        let parcel = NewParcel {
+            label,
+            key: lock.key.clone(),
+            locked_for: lock.locked_for,
+            locked: lock.locked,
+            signed_with: lock.locked_for,
+            signature: String::new(),
+            parts,
+        };
         self.keys.sign(between.place(way), parcel).await
     }
 
@@ -181,7 +156,7 @@ impl Parcels {
         }
         for digest in missing {
             let file = sealed_at(folder, &digest);
-            let sealed = aside(move || fs::read(file).map_err(disk)).await?;
+            let sealed = self.files.read(&file, 0, MOST_SEALED).await?;
             self.desk
                 .put_part(&between.invitation, way, &digest, sealed)
                 .await?;
@@ -214,12 +189,7 @@ impl Parcels {
         let place = between.place(way);
         let secret = self.keys.open(place, &unsigned(parcel)).await?;
         let at = folder.join(HISTORY);
-        let made = folder.to_owned();
-        aside(move || {
-            let _ = fs::remove_dir_all(&made);
-            fs::create_dir_all(&made).map_err(disk)
-        })
-        .await?;
+        self.files.empty(folder).await?;
         let mut sent = None;
         for part in &parcel.parts {
             let invitation = &between.invitation;
@@ -230,15 +200,7 @@ impl Parcels {
                 sent = Some(Sent::read(&plain)?);
                 continue;
             }
-            let at = at.clone();
-            aside(move || {
-                let mut history = File::options().create(true).append(true).open(at);
-                let history = history
-                    .as_mut()
-                    .map_err(|error| AwayError::Record(error.to_string()))?;
-                history.write_all(&plain).map_err(disk)
-            })
-            .await?;
+            self.files.append(&at, plain.to_vec()).await?;
         }
         sent.ok_or_else(|| broken("it is empty"))
     }
