@@ -1,5 +1,3 @@
-//! Tauri entry points and event adapter for managed gateway startup.
-
 use super::super::application::{
     Gateway, GatewayStartup as ApplicationStartup, GatewayStartupEvents, GatewayStartupPhase,
     StartupStep,
@@ -28,10 +26,6 @@ pub(super) struct HostGatewayStartupEvents {
     copy: RetainedRuntimeCopy,
 }
 
-/// The latest copy report, written before the host emits it.
-///
-/// A poisoned lock still yields the report. The snapshot is progress, and
-/// dropping it because an earlier holder panicked would hide the copy again.
 #[cfg(any(target_os = "macos", test))]
 struct RetainedRuntimeCopy {
     latest: Mutex<Option<RuntimeCopyProgress>>,
@@ -48,9 +42,6 @@ impl Default for RetainedRuntimeCopy {
 
 #[cfg(any(target_os = "macos", test))]
 impl RetainedRuntimeCopy {
-    /// Stores `progress`, then returns the payload the event and the snapshot
-    /// command both send. The store is updated before the return, so the emit
-    /// that follows cannot be the only copy of the report.
     fn remember(&self, progress: &RuntimeCopyProgress) -> RuntimeCopy {
         *self
             .latest
@@ -193,9 +184,6 @@ fn payload(startup: &ApplicationStartup) -> GatewayStartup {
     }
 }
 
-/// The bundled surfaces, by their windows' labels: the one list that both
-/// admits a window as one ([`bundled_window`]) and is published startup to
-/// ([`HostGatewayStartupEvents`]), so the two cannot disagree (#419).
 const BUNDLED_WINDOWS: [(&str, BundledSurface); 2] = [
     (panel::MAIN_WINDOW, BundledSurface::Main),
     (panel::SETUP_WINDOW, BundledSurface::Setup),
@@ -209,15 +197,6 @@ pub(crate) fn bundled_window(label: &str) -> Result<BundledSurface, String> {
         .ok_or_else(|| "Only a bundled Nessa surface can access the gateway".into())
 }
 
-/// How long one desktop window read of the gateway waits for a startup that
-/// is still running: `desktopStartupWaitMs` in `src/host/startup-timing.json`,
-/// the one number the window's tests and the stress check's fake host read
-/// too. A connect reads the endpoint and then the credential, and each may
-/// wait (startup can go back to starting between them, when a replacement
-/// begins), so twice this stays under the window's budget for that connect
-/// (`defaultGatewayTiming.callMs`, held by `startup-timing.test.ts`): a
-/// startup that takes longer is the window's refusal, and its retry clock
-/// asks again.
 pub(crate) fn desktop_startup_wait() -> Duration {
     let timing: serde_json::Value =
         serde_json::from_str(include_str!("../../../../src/host/startup-timing.json"))
@@ -229,33 +208,13 @@ pub(crate) fn desktop_startup_wait() -> Duration {
     )
 }
 
-/// Who may read the local gateway's endpoint and the surface credential, and
-/// how each waits for the gateway first (#419).
-///
-/// The host starts the gateway at launch (`Gateway::start`), and each
-/// bundled surface waits for it to reconcile, which its load may start again,
-/// on record as the initiator. The desktop window only reads the gateway that
-/// startup brought up: it is served once startup is `Ready`. While startup is
-/// still running it waits for it, up to the wait it is given
-/// ([`desktop_startup_wait`] from the commands), so a window opened at launch
-/// connects the moment the gateway is up instead of covering itself with the
-/// startup screen; a startup that failed, or one still running when the wait
-/// ends, is refused. Its arm of [`GatewayReader::ready`] only reads the
-/// startup state and calls nothing that reconciles, so a window waiting, or
-/// asking again while it cannot connect, causes no reconciliation (the
-/// desktop-window tests in `surface_credential.rs` and `gateway_endpoint`). It is no bundled surface
-/// ([`bundled_window`]): the `gateway_startup` and `retry_gateway_startup`
-/// commands refuse it, and no startup event is published to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GatewayReader {
-    /// The panel or setup, which waits for the gateway to reconcile.
     Surface(BundledSurface),
-    /// The desktop window, which reads a gateway that is already ready.
     DesktopWindow,
 }
 
 impl GatewayReader {
-    /// The reader a window is, by its label; any other window is refused.
     pub(crate) fn of_window(label: &str) -> Result<Self, String> {
         if label == DESKTOP_WINDOW {
             return Ok(Self::DesktopWindow);
@@ -265,10 +224,6 @@ impl GatewayReader {
             .map_err(|_| "Only Nessa's own windows can read the gateway".into())
     }
 
-    /// Waits for the gateway as this reader may: a bundled surface until it
-    /// reconciles; the desktop window, without reconciling, while the startup
-    /// already running goes on, for at most `startup_wait`. A failed startup
-    /// is refused at once: only a bundled surface's retry starts it again.
     pub(crate) async fn ready(
         self,
         gateway: &Gateway,
@@ -293,14 +248,6 @@ impl GatewayReader {
     }
 }
 
-/// Why a reader was not given a gateway that is up.
-///
-/// `NotReady` and `StillStarting` are the desktop window's own facts: startup
-/// failed, or was still running when the window's wait ran out. The two are
-/// apart because only a failure is a failure: a startup that is slow (a busy
-/// Mac, a full-tree runtime check) is not shown as "couldn't start". Anything a bundled surface's wait reports stays that wait's
-/// words (`Other`), so a registration failure is not rewritten as "still
-/// starting".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum GatewayUnread {
     NotReady,
@@ -325,11 +272,6 @@ pub fn gateway_startup(
         .map_err(|error| error.to_string())
 }
 
-/// The latest private-runtime copy report, for a bundled window.
-///
-/// `Ok(None)` means the host has not reported. The desktop window is refused,
-/// the same way it is refused for gateway startup. This does not change
-/// readiness.
 #[tauri::command]
 pub fn runtime_copy(
     window: WebviewWindow,

@@ -221,13 +221,6 @@ function Row({
   )
 }
 
-/**
- * What each widget plugin has for this chat, such as its subagents (ADR 326's
- * `SessionAccessory`): one row each, named by the plugin, holding the
- * plugin's own control, which opens its tab for this chat in the panel. A
- * plugin with nothing for this chat draws nothing, and its row is not shown
- * (`chat-context.css`).
- */
 function PluginRows({ sessionId }: { sessionId: string }) {
   const plugins = useNativePlugins()
   const open = useAccessoryOpen(sessionId)
@@ -243,7 +236,6 @@ function PluginRows({ sessionId }: { sessionId: string }) {
   )
 }
 
-/** Where the agent runs, and the folder it works in there. */
 function Environment({
   sessionId,
   transcript,
@@ -278,7 +270,6 @@ function Environment({
   )
 }
 
-/** The model the chat runs, and how much its catalog says it can hold. */
 function ContextFacts({ transcript }: { transcript: Transcript | undefined }) {
   const runtime = transcript?.runtime
   if (!runtime) return <p className="chat-context-none">Not started yet</p>
@@ -291,11 +282,6 @@ function ContextFacts({ transcript }: { transcript: Transcript | undefined }) {
   )
 }
 
-/**
- * Each published file once, newest first, keyed by its name. The view lists
- * the newest record for each name (#1566), so a name is one file whose bytes
- * a republish replaces: its tab stays, and no window of records shifts a key.
- */
 export function publishedKeys<T extends { artifactId: string }>(
   published: readonly T[],
 ): { file: T; key: string }[] {
@@ -306,7 +292,6 @@ export function publishedKeys<T extends { artifactId: string }>(
   return [...keyed.values()]
 }
 
-/** A token count as people say it: 200K, 1M. */
 export function tokens(count: number): string {
   if (count >= 1_000_000) return `${trim(count / 1_000_000)}M`
   if (count >= 1_000) return `${trim(count / 1_000)}K`

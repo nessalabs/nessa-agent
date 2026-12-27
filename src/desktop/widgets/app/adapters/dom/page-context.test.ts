@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The page's context an app is given (#349, host context): the design
- * system's tokens as the document resolves them, under MCP Apps' names; the
- * person's time zone; the platform it was told. What jsdom cannot show —
- * tokens resolved from the real style sheets and the theme's `dark` class —
- * is `mcp-apps.mjs --only inline`'s, which reads the context the app is told.
- */
 import { afterEach, describe, expect, it } from "vitest"
 import { readPageContext } from "./page-context"
 

@@ -292,7 +292,6 @@ function rect(top: number, left: number, width: number, height: number) {
   return DOMRect.fromRect({ x: left, y: top, width, height })
 }
 
-/** The tray inside a composer and its row, as the panel renders it. */
 function renderInComposer() {
   act(() => {
     root.render(
@@ -307,8 +306,6 @@ function renderInComposer() {
   const row = container.querySelector<HTMLElement>('[data-slot="pill-composer-row"]')
   const wrapper = plus().parentElement
   if (!composer || !row || !wrapper) throw new Error("composer did not render")
-  // The + sits in the row's bottom-left corner; the composer holds an
-  // attachment strip above the row.
   wrapper.getBoundingClientRect = () => rect(560, 26, 36, 36)
   row.getBoundingClientRect = () => rect(550, 20, 380, 56)
   composer.getBoundingClientRect = () => rect(480, 20, 380, 126)
@@ -324,9 +321,6 @@ it("rises clear of the whole composer, attachments included, when it has a box",
   expect(style.bottom).toBe(`${596 - 480 + 10}px`)
   expect(style.left).toBe("-6px")
   expect(style.width).toBe("336px")
-  // It grows out of +: the origin is the button's centre, 24 px in from the
-  // tray's left and 108 px below its bottom (10 px gap, 80 px of attachments
-  // and the row, 18 px down the button).
   expect(style.transformOrigin).toBe("24px calc(100% + 108px)")
 })
 
@@ -339,13 +333,10 @@ it("shrinks back into + when it closes: drawn briefly, unnamed and inert", () =>
     click(plus())
     expect(tray()).toBeNull()
     const leaving = container.querySelector<HTMLElement>(".nessa-composer-tray")
-    // The same element, never unmounted and drawn again, so the page it
-    // shows keeps its state through the exit.
     expect(leaving).toBe(opened)
     expect(leaving?.hasAttribute("data-leaving")).toBe(true)
     expect(leaving?.hasAttribute("inert")).toBe(true)
     expect(leaving?.getAttribute("aria-hidden")).toBe("true")
-    // Reopened mid-exit: a live tray again, not the leaving one.
     click(plus())
     expect(tray()?.hasAttribute("data-leaving")).toBe(false)
     click(plus())
@@ -380,7 +371,6 @@ it("asks before turning full access on, with what it allows", () => {
   expect(choice.onChange).not.toHaveBeenCalled()
   expect(confirmPage()?.textContent).toContain("Turn on full access?")
   expect(confirmPage()?.textContent).toContain("without asking")
-  // Focus lands on Cancel, so Enter backs out.
   expect(document.activeElement?.textContent).toBe("Cancel")
 
   click(row("Turn on"))
@@ -462,7 +452,6 @@ it("puts focus where the person was on every page", () => {
   render({ approval: approval({ mode: "auto" }) })
   click(plus())
   click(row("Tool approval"))
-  // The checked mode, not the back button.
   expect(document.activeElement?.getAttribute("aria-checked")).toBe("true")
   expect(document.activeElement?.textContent).toContain("Auto")
 
@@ -498,7 +487,6 @@ it("moves between the offered modes with the arrow keys, one tab stop for the gr
     ),
   ).toEqual(["0", "-1"])
   arrow("ArrowDown")
-  // The gateway did not offer Automatic, so it is not a radio.
   expect(document.activeElement?.textContent).toContain("Full")
   arrow("ArrowDown")
   expect(document.activeElement?.textContent).toContain("Ask")
@@ -541,7 +529,6 @@ it("falls back to its first page when approval goes away while another shows", (
 it("rises from the row, over the draft, when the composer leaves no room above it", () => {
   const { composer } = renderInComposer()
   composer.getClientRects = () => [rect(480, 20, 380, 126)] as unknown as DOMRectList
-  // An expanded composer: its top is the panel's top.
   composer.getBoundingClientRect = () => rect(0, 20, 380, 606)
   click(plus())
 

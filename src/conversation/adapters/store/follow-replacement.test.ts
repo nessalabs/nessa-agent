@@ -106,7 +106,6 @@ it("P8: a tab followed while its after-command single read is opening still sett
       controlConversation({ id: "c0", control: { kind: "reorder", executionIds: [] } }),
     )
     .finally(() => (settled = true))
-  // The control is answered and its result read once: the tab is not on screen.
   await vi.waitFor(() => expect(links).toHaveLength(1))
   void store.dispatch(followConversation("c0"))
   await vi.waitFor(() => expect(links).toHaveLength(2))

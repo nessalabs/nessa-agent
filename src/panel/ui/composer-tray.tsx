@@ -3,10 +3,8 @@ import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react"
 import { ChatComposerAction } from "@nessa-ui/react/chat-composer"
 import type { ApprovalMode, ApprovalModeChoice } from "../../conversation"
 
-/** The approval row's data: this conversation's mode and the ones its agent honours. */
 export interface TrayApproval {
   mode: ApprovalMode
-  /** What the gateway says this agent can honour. The tray offers nothing else. */
   modes: readonly ApprovalModeChoice[]
   onChange: (mode: ApprovalMode) => void
   disabled?: boolean
@@ -15,10 +13,6 @@ export interface TrayApproval {
 
 type Page = "root" | "approval" | "confirm-full"
 
-/**
- * Arrows move between a page's offered choices, as a radio group's do;
- * choosing stays an explicit Enter or Space, since a choice leaves the page.
- */
 function moveBetweenRadios(event: React.KeyboardEvent<HTMLElement>) {
   const step =
     event.key === "ArrowDown" || event.key === "ArrowRight"
@@ -55,10 +49,6 @@ export function approvalLabel(mode: ApprovalMode): string {
   }
 }
 
-/**
- * What full access lets the agent do, said before it is turned on. Plain
- * consequences, not a policy: the person decides with these in front of them.
- */
 const FULL_ACCESS_RISKS = [
   "Edits and deletes files without asking",
   "Runs any command, online too",
@@ -68,34 +58,15 @@ const FULL_ACCESS_RISKS = [
 const FOCUS_RING =
   "outline-none focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
 
-/** The same ring outside a filled button, where an inset ring would sit on the fill. */
 const FOCUS_RING_OUTSIDE =
   "outline-none focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 
-// A light wash rather than the full accent on hover and focus: the ring says
-// where focus is, and red text keeps its contrast on the lighter fill.
 const ROW = `flex w-full items-center gap-3 rounded-[14px] px-3.5 py-3 text-start nessa-text-4 text-foreground transition-colors hover:bg-accent/70 focus-visible:bg-accent/70 disabled:pointer-events-none disabled:opacity-50 ${FOCUS_RING}`
 
-/** How long a closed tray takes to shrink back into +; styles.css's exit. */
 const TRAY_EXIT_MS = 120
 
-/** A page's way back, named for the page it is on. */
 const BACK = `flex items-center gap-1 self-start rounded-[12px] px-2 py-2 nessa-text-3 text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground ${FOCUS_RING}`
 
-/**
- * Where the tray sits relative to the + wrapper: its bottom edge just above the
- * composer, its left edge on the composer's, no wider than the composer, and
- * no taller than the panel has room for above it.
- *
- * Measured rather than left to CSS because the composer is not always a box.
- * On a layout compositor the pill composer is `display: contents` (styles.css),
- * so it cannot be the tray's containing block. When the composer has a box and
- * there is room above it for the whole tray, the tray rises above the
- * composer; otherwise — a layout compositor, an expanded or very tall
- * composer — it rises from the composer row, over the draft, and scrolls if the
- * panel is shorter still. The anchor is chosen on every measure, since the
- * composer's box and size change while the tray is open.
- */
 function useTrayPlacement(
   open: boolean,
   wrapper: React.RefObject<HTMLDivElement | null>,
@@ -122,8 +93,6 @@ function useTrayPlacement(
       if (!anchor) return
       const from = own.getBoundingClientRect()
       const to = anchor.getBoundingClientRect()
-      // The tray grows out of the + that opened it: its transform origin is
-      // the button's centre, measured from the tray's left and bottom edges.
       const originX = Math.round(from.left + from.width / 2 - to.left)
       const originY = Math.round(from.top + from.height / 2 - (to.top - gap))
       const next = {
@@ -155,19 +124,6 @@ function useTrayPlacement(
   return placement
 }
 
-/**
- * The composer's +: a small tray that rises above the composer.
- *
- * Each entry is one row. A row with choices of its own — tool approval — takes
- * the tray over in place, with a way back, rather than opening a menu beside
- * it: the panel is narrow, and a side menu would open off its edge.
- *
- * It is a non-modal popover: Escape steps back a page and then closes it,
- * a press outside closes it, and so does focus leaving it, so the keyboard
- * never works behind a tray that stays open. Every page puts focus where the
- * person was — the checked mode, the row they came back to — and every close
- * that was asked for returns focus to +.
- */
 export function ComposerTray({
   disabled,
   onChoose,
@@ -175,7 +131,6 @@ export function ComposerTray({
   onOpenNessa,
   approval,
 }: {
-  /** Files cannot be added while earlier ones are still being read. */
   disabled: boolean
   onChoose: () => void
   onSignOut?: () => void
@@ -184,15 +139,12 @@ export function ComposerTray({
 }) {
   const [open, setOpen] = React.useState(false)
   const [page, setPage] = React.useState<Page>("root")
-  // What to focus when a page shows; absent means the page's first control.
   const [focusKey, setFocusKey] = React.useState<string>()
   const root = React.useRef<HTMLDivElement>(null)
   const trigger = React.useRef<HTMLButtonElement>(null)
   const tray = React.useRef<HTMLDivElement>(null)
   const trayId = React.useId()
   const placement = useTrayPlacement(open, root, tray)
-  // A page that needs approval falls back to the first page if approval goes
-  // away while it shows, rather than leaving an empty tray.
   const shown: Page = approval && approval.modes.length > 1 ? page : "root"
 
   const go = React.useCallback((next: Page, focus?: string) => {
@@ -261,8 +213,6 @@ export function ComposerTray({
       onPointerDown={() => setPointerFocus(true)}
       onKeyDown={() => setPointerFocus(false)}
       onBlur={(event) => {
-        // Focus moving to something else on the page closes the tray. Focus
-        // lost to nothing — a page swap unmounting the focused row — does not.
         const next = event.relatedTarget as Node | null
         if (!next || root.current?.contains(next)) return
         setPointerFocus(false)
@@ -307,8 +257,6 @@ export function ComposerTray({
                 className={ROW}
                 disabled={disabled}
                 onClick={() => {
-                  // Focus goes back to + first, so it is where the file dialog
-                  // returns it.
                   close(true)
                   onChoose()
                 }}
@@ -331,7 +279,6 @@ export function ComposerTray({
                       </span>
                     ) : null}
                   </span>
-                  {/* Full access stays red wherever it is named. */}
                   <span
                     className={
                       approval.mode === "full"
@@ -399,13 +346,10 @@ export function ComposerTray({
                       aria-checked={chosen}
                       aria-labelledby={`${trayId}-${choice.id}-name`}
                       data-tray-focus={`mode-${choice.id}`}
-                      // One stop in the tab order: the checked mode.
                       tabIndex={chosen ? 0 : -1}
                       disabled={approval.disabled}
                       className={ROW}
                       onClick={() => {
-                        // Turning full access on asks first; every other
-                        // choice, including leaving full access, does not.
                         if (choice.id === "full" && !chosen) {
                           go("confirm-full", "cancel")
                           return
@@ -442,9 +386,6 @@ export function ComposerTray({
               >
                 Turn on full access?
               </p>
-              {/* Tinted red, so the card says "risk" before a word is read.
-                  `role="list"` keeps it a list to WebKit, which drops the role
-                  from a list styled without markers. */}
               <ul
                 id={`${trayId}-full-risks`}
                 role="list"
@@ -461,7 +402,6 @@ export function ComposerTray({
                 ))}
               </ul>
               <div className="flex gap-2">
-                {/* First, so it is where focus lands: Enter backs out. */}
                 <button
                   type="button"
                   data-tray-focus="cancel"

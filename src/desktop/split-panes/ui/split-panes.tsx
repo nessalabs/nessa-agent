@@ -22,7 +22,6 @@ import { ResizeEdge } from "../../ui/resize-edge"
 import { classes, marks } from "../adapters/dom/marks"
 import "./split-panes.css"
 
-/** Which pane is where, ignoring the shares a resize changes. */
 function arrangementOf(columns: readonly Column[] | null): string {
   if (!columns) return ""
   return columns
@@ -30,15 +29,6 @@ function arrangementOf(columns: readonly Column[] | null): string {
     .join("|")
 }
 
-/**
- * What a pane's root takes from the grid, spread onto the host's own element
- * — no element is added around it, because FLIP and a drag's preview move
- * that root and counter-scale its direct children. `style` places it (the
- * custom properties `split-panes.css` places a pane by); the rest name it to
- * FLIP (`data-flip`, `data-flip-id`) and to the drag (`data-pane-key`), and
- * mark the top-left pane, which clears the window's controls when nothing is
- * beside it (`data-split-corner`).
- */
 export interface PaneFrame {
   readonly style: CSSProperties
   readonly "data-flip": "pane"
@@ -47,15 +37,12 @@ export interface PaneFrame {
   readonly [marks.corner]: true | undefined
 }
 
-/** A pane as the grid hands it to the host to render. */
 export interface ShownPane {
   readonly placement: PanePlacement
   readonly frame: PaneFrame
-  /** Whether the grid holds more than one pane. */
   readonly multi: boolean
 }
 
-/** The frame of a pane at `placement`. */
 export function paneFrame(placement: PanePlacement): PaneFrame {
   return {
     style: {
@@ -77,22 +64,9 @@ export function paneFrame(placement: PanePlacement): PaneFrame {
 
 const noPlacements: ReturnType<typeof placements> = { panes: [], edges: [] }
 
-/** In the order the panes were opened, not where they sit. */
 const byAge = (panes: readonly PanePlacement[]) =>
   [...panes].sort((a, b) => a.key - b.key)
 
-/**
- * The grid: every pane placed from the layout's fractions rather than nested
- * flex boxes, so a pane keeps its identity — and its DOM — when it moves; and
- * the edges between them, which resize the two panes either side. It reads
- * the layout the source holds, and renders again only when the panes'
- * arrangement or sizes change — never for focus, never for a pane's content.
- * `renderPane` renders each pane's root, spreading its `frame` on it; `empty`
- * is shown while there are no panes. Whatever changes the grid's room — the
- * window, what the host puts beside it — the source is asked to fit the
- * panes to it again (`fit`), observed as laid out, after layout and before
- * paint, so no frame shows a pane below its readable size.
- */
 export const SplitPanes = memo(function SplitPanes({
   source,
   renderPane,
@@ -103,16 +77,6 @@ export const SplitPanes = memo(function SplitPanes({
   empty?: ReactNode
 }) {
   const gridRef = useRef<HTMLDivElement>(null)
-  // What is on screen lags a new arrangement. The frame that commits a split
-  // or a drop runs its script only — the grid does not render for it. The
-  // next frame is when a drop's copy lets go and, in the workspace, when a
-  // side column folds for the new count. The frame after that is the column
-  // title's glide. The third frame paints the new boxes, so none of those
-  // share a paint. A resize of the same panes paints on the frame it happens,
-  // so a separator follows the pointer. A draw already handed to React is
-  // still open: a later callback in that frame can put the source back
-  // before the commit, and the grid replaces the draw. The first paint
-  // uses the layout the grid mounted with.
   const [drawn, setDrawn] = useState(() => source.layout()?.columns ?? null)
   const drawnRef = useRef(drawn)
   drawnRef.current = drawn
@@ -125,9 +89,6 @@ export const SplitPanes = memo(function SplitPanes({
     let frames: number[] = []
     let armed = false
     let waiting: Columns = null
-    // Columns passed to React that this commit has not rendered. The ref
-    // above updates in render, so a callback later in the same frame still
-    // sees the previous arrangement.
     let pending: { columns: Columns } | null = null
     const cancel = () => {
       for (const id of frames) cancelAnimationFrame(id)
@@ -136,8 +97,6 @@ export const SplitPanes = memo(function SplitPanes({
     const hold = (on: boolean) => {
       const workspace = gridRef.current?.closest<HTMLElement>("[data-workspace]")
       workspace?.toggleAttribute("data-spare-held", on)
-      // The host's mark for a column this change folds goes with the hold,
-      // in the same step: what is measured next never sees one without the other.
       if (!on) workspace?.removeAttribute("data-folding")
     }
     const draw = (columns: Columns) => {
@@ -149,13 +108,9 @@ export const SplitPanes = memo(function SplitPanes({
       cancel()
       armed = true
       waiting = next
-      // The queued draw is another arrangement. Replace it before React
-      // commits it, then count this arrangement's own frames.
       if (pending && pending.columns !== next) draw(drawnRef.current)
       const queue = (left: number) => {
         const id = requestAnimationFrame(() => {
-          // The click paints nothing new. The hold starts on the next frame,
-          // before the window records the fold.
           if (left === 3) hold(next !== drawnRef.current)
           if (left > 1) {
             queue(left - 1)
@@ -170,18 +125,12 @@ export const SplitPanes = memo(function SplitPanes({
       }
       queue(3)
     }
-    // Subscribing does not call back. A layout that landed before this
-    // effect, or a source this grid just took, is read now and still waits
-    // its frames.
     const reconcile = () => {
       const next = source.layout()?.columns ?? null
       const shown = drawnRef.current
       if (pending?.columns === shown) pending = null
-      // This arrangement is already the update React will commit.
       if (pending?.columns === next) return
       if (next === shown) {
-        // The source came back. A draw of the arrangement it left is still
-        // queued, and returning here would let that commit land.
         const stale = pending !== null
         if (stale) draw(shown)
         if (!armed && !stale) return
@@ -191,8 +140,6 @@ export const SplitPanes = memo(function SplitPanes({
         hold(false)
         return
       }
-      // The same panes, resized. Waiting three frames would restart on every
-      // pointer frame, and the separator would not follow the pointer.
       if (arrangementOf(next) === arrangementOf(shown)) {
         cancel()
         armed = false
@@ -210,9 +157,6 @@ export const SplitPanes = memo(function SplitPanes({
       unsubscribe()
     }
   }, [source])
-  // The workspace holds the sidebar in the row until these boxes paint.
-  // Folding it out of the row on the earlier frame widens the one pane and
-  // lays its text out, then the boxes lay it out again.
   useLayoutEffect(() => {
     const workspace = gridRef.current?.closest<HTMLElement>("[data-workspace]")
     if (!workspace) return
@@ -226,9 +170,6 @@ export const SplitPanes = memo(function SplitPanes({
     }
   }, [drawn, source])
   const multi = panes.length > 1
-  // In the order the panes were opened, not where they sit: a pane is placed
-  // by its fractions, so its node never moves in the document, and a moved
-  // pane keeps its scroll position and focus.
   const shown = useMemo(
     () =>
       byAge(panes).map((placement): ShownPane => ({
@@ -238,7 +179,6 @@ export const SplitPanes = memo(function SplitPanes({
       })),
     [panes, multi],
   )
-  // Tab follows the panes as they are seen, not as they were opened.
   const tabOrder = useMemo(() => paneTabOrder(() => source.layout()), [source])
   useEffect(() => {
     const grid = gridRef.current
@@ -247,9 +187,6 @@ export const SplitPanes = memo(function SplitPanes({
     let frame: number | null = null
     const observer = new ResizeObserver(() => {
       if (!active || frame !== null) return
-      // The workspace's first fit starts a geometry observer on this grid.
-      // Starting a same-depth observation during delivery leaves it skipped;
-      // resize-observers.mjs checks the native ErrorEvent in both engines.
       frame = requestAnimationFrame(() => {
         frame = null
         source.fit()
@@ -281,12 +218,6 @@ export const SplitPanes = memo(function SplitPanes({
   )
 })
 
-/**
- * The gutter between two columns, or two stacked panes, lit on hover or focus.
- * A drag takes the two sides' sizes when it starts — from the room as laid
- * out, never a pane mid-flight — and asks for the share the pointer implies;
- * the layout holds each side at its readable minimum.
- */
 const PaneEdge = memo(function PaneEdge({
   placement,
   source,
@@ -298,7 +229,6 @@ const PaneEdge = memo(function PaneEdge({
   const axis = placement.edge.axis
   return (
     <ResizeEdge
-      // The part of the two sides' room the one before the edge takes, in percent.
       value={{ now: placement.leading * 100, min: 0, max: 100 }}
       label={axis === "x" ? "Resize Columns" : "Resize Panes"}
       axis={axis}

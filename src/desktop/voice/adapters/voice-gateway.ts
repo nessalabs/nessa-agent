@@ -39,13 +39,11 @@ const refusals: Record<VoiceRefusal, string> = {
 
 const unanswered = "The gateway didn’t answer. Try again."
 
-/** The sentence for a voice method that did not answer with a result. */
 export function voiceRefusalSentence(error: unknown): string {
   const refusal = refusalOf(error)
   return refusal ? refusals[refusal] : unanswered
 }
 
-/** What the person can do in place about a refusal, if anything. */
 function fixFor(error: unknown): VoiceFix | null {
   switch (refusalOf(error)) {
     case VoiceRefusalCode.VoiceKeyMissing:
@@ -106,12 +104,10 @@ export function voiceGateway(connected: () => Promise<VoiceCalls>): VoiceGateway
   }
 }
 
-/** Whether a key is saved, or why the gateway would not say. */
 export type VoiceKeyOutcome =
   | { readonly kind: "read"; readonly keySaved: boolean }
   | { readonly kind: "refused"; readonly sentence: string; readonly fix: VoiceFix | null }
 
-/** The key, as Settings manages it. */
 export interface VoiceKeyGateway {
   read(): Promise<VoiceKeyOutcome>
   save(key: string): Promise<VoiceKeyOutcome>

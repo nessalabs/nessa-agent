@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Linked devices as drawn (L1, and the requests the reducer names, once,
- * under StrictMode).
- */
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -18,7 +14,6 @@ import { LinkedDevicesProvider } from "./settings-wiring"
 
 let root: Root
 let host: HTMLDivElement
-// The window's injected clock, as composition gives it; a test moves it.
 let clockOffset = 0
 const now = () => Date.now() + clockOffset
 
@@ -68,7 +63,6 @@ function gateway(
   tunnels: TunnelChange[]
   tell: (connection: LinkedDevicesConnection) => void
 } {
-  // Every part of the tab that follows the connection hears each change.
   const followers = new Set<(connection: LinkedDevicesConnection) => void>()
   const gate = {
     pollMs: 0,
@@ -165,11 +159,7 @@ async function mount(node: React.ReactNode) {
   })
 }
 
-/** Run both deferred close-focus callbacks without advancing the product clock. */
 async function closePairingDialog(control: string) {
-  // Radix closes its focus scope on one timer; the kit's body fallback runs
-  // on a second. One virtual millisecond admits that nested zero-delay timer,
-  // but does not admit a genuinely delayed fallback or release a held read.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   try {
     const button = document.querySelector<HTMLButtonElement>(
@@ -398,8 +388,6 @@ describe("Linked devices", () => {
     )
     const pair = host.querySelector<HTMLButtonElement>("[data-linked-action='pair']")
     expect(pair?.disabled).toBe(false)
-    // WebKit pointer clicks leave focus on the previous control. Closing the
-    // pairing dialog must still return to its row, not that unrelated control.
     host.tabIndex = -1
     host.focus()
     await act(async () => pair?.click())
@@ -411,18 +399,14 @@ describe("Linked devices", () => {
     )
     expect(dialog?.querySelectorAll("[data-slot='signal-orb']")).toHaveLength(1)
     expect(document.querySelector("[data-slot='qr-orb']")).toBeNull()
-    // The page keeps one row, which no longer offers Pair a device.
     expect(host.querySelector("[data-slot='pairing-code']")).toBeNull()
     expect(host.querySelector("[data-linked-action='pair']")).toBeNull()
 
-    // Closing the modal leaves the code open; the row shows it again.
     await closePairingDialog("[data-slot='dialog-close-button']")
     expect(document.querySelector("[data-slot='dialog']")).toBeNull()
     expect(gate.creates).toBe(1)
     const show = host.querySelector<HTMLButtonElement>("[data-linked-action='show']")
     expect(show).not.toBeNull()
-    // The Pair button that opened it is gone: focus goes to the row's Show code,
-    // once Radix's own restore has left it resting.
     expect(document.activeElement).toBe(show)
     await act(async () => show?.click())
     expect(
@@ -507,7 +491,6 @@ describe("Linked devices", () => {
         "[data-slot='dialog'] [data-linked-action='cancel']",
       )
       expect(button?.disabled).toBe(false)
-      // A quiet poll holds no action (`busy`): Refresh stays offered beside Cancel.
       expect(
         document.querySelector<HTMLButtonElement>(
           "[data-slot='dialog'] [data-linked-action='refresh']",
@@ -608,8 +591,6 @@ describe("Linked devices", () => {
       host.querySelector<HTMLButtonElement>("[data-linked-action='pair']")?.click(),
     )
     await closePairingDialog("[data-linked-action='cancel']")
-    // The dialog's return-focus fallback can follow its close timer. Keep the
-    // read held until the actual parked focus is observed, not one timer turn.
     await act(async () =>
       vi.waitFor(() => {
         expect(document.querySelector("[data-slot='dialog']")).toBeNull()
@@ -652,8 +633,6 @@ describe("Linked devices", () => {
     )
     const dialog = () => document.querySelector("[data-slot='dialog']")
     expect(dialog()?.querySelectorAll("[data-slot='signal-orb']")).toHaveLength(1)
-    // Only the window's clock moves past the 60 s deadline; the next second's
-    // tick reads it and the orb goes, with the code still drawn.
     clockOffset = 61_000
     await act(async () => new Promise((done) => setTimeout(done, 1_100)))
     expect(dialog()?.querySelector("[data-slot='signal-orb']")).toBeNull()

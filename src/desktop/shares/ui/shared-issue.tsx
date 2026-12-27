@@ -8,15 +8,6 @@ import type { Share } from "../model/shares"
 import { AccessEnded, placeNames, SharedAway, useSharedViewer } from "./shared-access"
 import { useShareCandidates } from "./shares-context"
 
-/**
- * An issue someone shared with the person, opened in the one issue view on
- * its owner's board (`sharedBoard`), at the access the newest share gives.
- * This board has no feed of its own: every new read of the shares reads the
- * issue again, unless the issue was refused, which only a change to the
- * share reaching it reads again. A refusal reads the shares again. The
- * board and the shares are those of the gateway that shared it (`gatewayId`,
- * the window's own when absent).
- */
 export function SharedIssue({
   issueId,
   gatewayId,

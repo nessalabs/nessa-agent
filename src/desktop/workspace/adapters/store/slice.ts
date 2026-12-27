@@ -15,15 +15,6 @@ import {
   type ChatProfilePick,
   type ChatProfilesRead,
 } from "../../model/team-chat-profile"
-/**
- * The workspace in the desktop store. Each case applies one use case from
- * `application/usecases/`, so the rules live there and this file only names
- * the actions. Commands a person or an agent issues are named for what they
- * ask (`openBeside`, `closePane`); what the workspace reports to itself is
- * named for what happened (`messageSent`, `updateReceived`). Every action is
- * plain data. Commands that need an id, the clock or the source are thunks in
- * `commands.ts`, which dispatch these.
- */
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { Channel, ModelRef, WorkspaceIndex } from "../../model/workspace-index"
 import type { ModelCatalog } from "../../../model/model-catalog"
@@ -101,7 +92,6 @@ const workspaceSlice = createSlice({
   name: "workspace",
   initialState: initialWorkspace as WorkspaceState,
   reducers: {
-    // A chat's right panel: its widgets, as tabs (`usecases/chat-panel.ts`).
     panelTabShown: (
       state,
       { payload }: Payload<{ sessionId: string; widget: WidgetRef }>,
@@ -161,7 +151,6 @@ const workspaceSlice = createSlice({
       chatDetails.setViewFileTabs(state, payload),
     changesModeSet: (state, { payload }: Payload<{ mode: ChangesMode }>) =>
       chatDetails.setChangesMode(state, payload),
-    // Panes
     focusPane: (state, { payload }: Payload<{ pane: PaneKey }>) =>
       panes.focusPane(state, payload.pane),
     openSession: (
@@ -384,7 +373,6 @@ const workspaceSlice = createSlice({
       }>,
     ) => panes.createDraft(state, payload),
 
-    // Navigation
     showContent: (state, { payload }: Payload<{ content: ContentView }>) =>
       navigation.showContent(state, payload),
     selectInOverview: (state, { payload }: Payload<{ sessionId: string }>) =>
@@ -446,10 +434,6 @@ const workspaceSlice = createSlice({
       }>,
     ) => navigation.fitToWindow(state, payload),
 
-    // Sessions
-    // Each read of the index is named (`read`), so what follows its answer —
-    // the resync's cutoff (`effects.ts`) — is paired with the read that asked,
-    // whatever order the answers arrive in.
     indexLoaded: (
       state,
       { payload }: Payload<{ index: WorkspaceIndex; draftId: string; read: string }>,
@@ -718,7 +702,6 @@ const workspaceSlice = createSlice({
       { payload }: Payload<{ sessionId: string; quoteId: string }>,
     ) => sessions.composerQuoteRemoved(state, payload),
 
-    // A row's edits in place
     renameStarted: (state, { payload }: Payload<{ sessionId: string }>) =>
       rowEditing.renameStarted(state, payload),
     renameDrafted: (state, { payload }: Payload<{ sessionId: string; draft: string }>) =>
@@ -729,7 +712,6 @@ const workspaceSlice = createSlice({
       rowEditing.deleteAsked(state, payload),
     deleteClosed: (state) => rowEditing.deleteClosed(state),
 
-    // Sharing
     shareOpened: (
       state,
       { payload }: Payload<{ sessionId: string; opening: string; read: string }>,
@@ -767,7 +749,6 @@ const workspaceSlice = createSlice({
     shareConfirmCancelled: (state, { payload }: Payload<{ opening: string }>) =>
       sharing.shareConfirmCancelled(state, payload),
 
-    // Making a channel
     channelCreationOpened: (
       state,
       { payload }: Payload<{ opening: string; model: ModelRef; gatewayId?: string }>,
@@ -825,9 +806,6 @@ const workspaceSlice = createSlice({
       state,
       { payload }: Payload<{ opening: string; channel: Channel; draftId: string }>,
     ) => channelCreation.channelMade(state, payload),
-    // A channel's settings changed: the index keeps its section and the rest
-    // of what the window knows of it, and takes its coordinator as its source
-    // answered it, on (with its main chat) or off (with none).
     channelPlaced: (state, { payload }: Payload<{ channel: Channel }>) => ({
       ...state,
       channels: state.channels.map((each) => {
@@ -849,11 +827,6 @@ const workspaceSlice = createSlice({
 
 export const workspaceActions = workspaceSlice.actions
 
-/**
- * The workspace's first state, with what was kept between launches — the
- * overview's filter — whether its sessions can be shared from here, and
- * whether channels can be made here and their paths picked.
- */
 export function initialWorkspaceFrom({
   overviewFilter,
   outputPins,
@@ -902,15 +875,6 @@ export function initialWorkspaceFrom({
   }
 }
 
-/**
- * The actions that go somewhere — a session, a channel, a new
- * session, a widget in a chat's panel, another pane (or the focused one, asked for by
- * name). Each leaves the Agents overview, or a widget over the panes, for
- * the panes (`navigated`), whoever dispatched it —
- * the sidebar, the switcher, a key, the overview's own Open, or an agent —
- * even when it finds the window already there: going to a place is going
- * there.
- */
 const goesSomewhere: ReadonlySet<string> = new Set(
   [
     workspaceActions.focusPane,
@@ -932,14 +896,6 @@ const goesSomewhere: ReadonlySet<string> = new Set(
   ].map((action) => action.type),
 )
 
-/**
- * The actions that change the panes a person asked to change: closing,
- * moving, evening them out, resizing. Each leaves the overview, or a widget
- * over the panes, only when it changed them, so no pane changes unseen
- * beneath it; one that changes nothing — a move at the edge, a close of no
- * pane — leaves the view as it is. Fitting the panes to the window is not
- * asked by anyone, and leaves the view as it is.
- */
 const changesPanes: ReadonlySet<string> = new Set(
   [
     workspaceActions.paneMoved,

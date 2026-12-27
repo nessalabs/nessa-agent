@@ -63,8 +63,6 @@ function scene() {
     },
     pill: {
       set: async (picture, chatShown) => {
-        // A slow host: the first telling takes longer than the next, so
-        // only an ordered sender keeps them in order.
         await new Promise((done) => setTimeout(done, told.length === 0 ? 5 : 0))
         if (refuse > 0) {
           refuse -= 1
@@ -207,7 +205,6 @@ it("tells the host when the call's chat leaves the panes and comes back, the pic
   await s.settled()
   expect(s.shownTold).toEqual([true, false, true])
   expect(new Set(s.told.map((picture) => picture?.phase))).toEqual(new Set(["listening"]))
-  // With no call there is no chat to show.
   s.set({ phase: "idle", sessionId: null })
   await s.settled()
   expect(s.told.at(-1)).toBeNull()

@@ -1,15 +1,3 @@
-/**
- * A thread report: the turn the gateway sends a conversation when a thread it
- * messaged finishes (`crates/nessa-server/.../thread_reports.rs`). The agent
- * reads the whole report; the window shows it as one line naming the thread
- * and how its turn ended, never the reply or the ids.
- *
- * The report's first line is the gateway's own heading, a contract both sides
- * test against the same cases (`crates/nessa-conversation/tests/fixtures/
- * thread-report.json`). Only that line is read: nothing of the reply below it.
- */
-
-/** How the thread's turn ended, as the report says it. */
 export type ThreadReportOutcome =
   | "completed"
   | "failed"
@@ -20,9 +8,7 @@ export type ThreadReportOutcome =
   | "request_limit"
 
 export interface ThreadReport {
-  /** The thread the report is about: a conversation id. */
   readonly thread: string
-  /** The child turn the report is about. */
   readonly execution: string
   readonly outcome: ThreadReportOutcome
 }
@@ -40,7 +26,6 @@ const outcomes: ReadonlySet<string> = new Set<ThreadReportOutcome>([
   "request_limit",
 ])
 
-/** The report a message's text is, by its first line; `null` for anything else. */
 export function threadReportOf(text: string): ThreadReport | null {
   const first = text.split("\n", 1)[0] ?? ""
   const match = heading.exec(first)
@@ -52,7 +37,6 @@ export function threadReportOf(text: string): ThreadReport | null {
   }
 }
 
-/** What the line says the thread did. */
 export function reportVerb(outcome: ThreadReportOutcome): string {
   switch (outcome) {
     case "completed":

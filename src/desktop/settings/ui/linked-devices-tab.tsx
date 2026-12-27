@@ -44,15 +44,8 @@ import { FoundSetting, SettingsGroupSurface } from "./settings-controls"
 import { TunnelGroup } from "./tunnel-group"
 import { LinkedDevicesContext } from "./settings-wiring"
 
-/** The window's pairing gateway, given by composition (`main.tsx`); none without one. */
-
 const orbSize = 176
 
-/**
- * The gateway's code is eight symbols with a hyphen between the groups
- * (`ABCD-2345`). PairingCode groups those eight itself, and the orb carries
- * only them.
- */
 function pairingSymbols(code: string): string {
   return code.length === 9 && code[4] === "-"
     ? `${code.slice(0, 4)}${code.slice(5)}`
@@ -80,7 +73,6 @@ export function LinkedDevicesTab() {
 
 type Dispatch = (event: LinkedDevicesEvent) => void
 
-/** Sends the request the state names, once for each `seq`. */
 function useRequests(
   gateway: LinkedDevicesGateway,
   state: LinkedDevicesState,
@@ -124,11 +116,6 @@ function requestOf(
   }
 }
 
-/**
- * While nothing is in flight, read again: linking is on, or the first read
- * failed and linking is still unknown. Off and refused are answers, not
- * pauses. The same rule is `canPoll`.
- */
 function usePoll(
   gateway: LinkedDevicesGateway,
   state: LinkedDevicesState,
@@ -142,11 +129,6 @@ function usePoll(
   })
 }
 
-/**
- * A restart the window has not seen through within `switchWaitMs` stops
- * holding the switch, and says so: a gateway that never comes back must not
- * leave "Restarting" on screen.
- */
 function useSwitchWait(
   gateway: LinkedDevicesGateway,
   state: LinkedDevicesState,
@@ -179,20 +161,12 @@ function ManagedDevices({
   useRequests(gateway, state, dispatch)
   usePoll(gateway, state, dispatch)
   useSwitchWait(gateway, state, dispatch)
-  // The invitation whose code the person closed the modal on. The code stays
-  // open on the gateway; the row offers it again. A new code opens the modal.
   const [closed, setClosed] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState<IntroducedPhone | null>(null)
   const [tunnelOpen, setTunnelOpen] = useState(false)
   const shown =
     state.code !== null && state.code.invitationId !== closed ? state.code : null
   const page = useRef<HTMLDivElement>(null)
-  // The control that opened the modal is gone by the time it closes (Pair
-  // becomes Show code, Show code becomes Pair after a cancel): focus returns
-  // to whatever the row offers now.
-  // While the read after a cancel is out, the row's buttons rest disabled
-  // and cannot take focus: it waits on the row itself, then moves to the
-  // control once one can be used.
   const parked = useRef(false)
   const returnFocus = () => {
     const row = page.current?.querySelector<HTMLElement>("[data-pairing-row]")
@@ -203,7 +177,6 @@ function ManagedDevices({
   useEffect(() => {
     if (!parked.current) return
     const row = page.current?.querySelector<HTMLElement>("[data-pairing-row]")
-    // Focus that has moved on since is the person's; leave it.
     if (!row || row.ownerDocument.activeElement !== row) {
       parked.current = false
       return
@@ -219,8 +192,6 @@ function ManagedDevices({
       : state.linking === "unknown"
         ? "checking"
         : state.linking
-  // How the last request settled. While the modal is open it is said there,
-  // since the page behind it is hidden from sight and from assistive technology.
   const notice =
     state.switching !== null ? null : state.notice &&
       state.linking !== "off" &&
@@ -283,7 +254,6 @@ function ManagedDevices({
             onSettled={() => dispatch({ type: "poll" })}
           />
           <DevicesGroup state={state} dispatch={dispatch} />
-          {/* Said under the devices it is about, not after the tunnel's group. */}
           {shown === null ? notice : null}
           {state.switching === null ? (
             <TunnelGroup
@@ -438,12 +408,6 @@ function PairingGroup({
   )
 }
 
-/**
- * The code Pair a device opened, in a modal: the one signal orb on the left,
- * live, and the code with its clock and actions beside it. Once a device
- * uses the code, its approval is asked here too, so pairing ends where it
- * began. Closing the modal leaves the code open; the row shows it again.
- */
 function PairingDialog({
   state,
   dispatch,
@@ -459,12 +423,7 @@ function PairingDialog({
   onClose: () => void
   onReturnFocus: () => void
 }) {
-  // The code whose clock ran out here. Until the gateway records it the
-  // reducer still calls it open, but a spent code draws no orb to scan.
   const [expired, setExpired] = useState<string | null>(null)
-  // The window's injected clock, read again each second while the modal is
-  // up, so a code that crosses its deadline drops its orb at the deadline
-  // tick even when the kit's own countdown has not reported it yet.
   const now = useNow(1_000)
   const symbols = shown ? pairingSymbols(shown.code) : ""
   const live =
@@ -486,8 +445,6 @@ function PairingDialog({
       size="lg"
       className="linked-pairing-dialog"
       onCloseAutoFocus={(event) => {
-        // Pointer activation in WebKit can leave focus on an unrelated control.
-        // This dialog returns to the pairing row even when that control survives.
         event.preventDefault()
         onReturnFocus()
       }}
@@ -552,7 +509,6 @@ function PairingDialog({
   )
 }
 
-/** Devices waiting for approval, less the one the pairing modal asks about. */
 function WaitingGroup({
   state,
   dispatch,

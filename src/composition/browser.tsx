@@ -38,7 +38,6 @@ function createScope(
         auth,
         stage: environment.stage,
         clientId: "nessa-browser",
-        // This tab's surface kind. The handshake records it.
         surfaceKind: "web",
         pageUrl: window.location.href,
       }),
@@ -104,7 +103,6 @@ function BrowserSession({
         dependencies={scope.dependencies}
         onTerminalFailure={onTerminalFailure}
       />
-      {/* Where its transcripts read held files back from: this scope's gateway. */}
       <HeldFilesProvider
         read={scope.dependencies.conversation.readHeldFile}
         save={saveFile}
@@ -124,7 +122,6 @@ function BrowserSession({
   )
 }
 
-/** Browser composition owns the cookie session's transport and store, never its secret. */
 export function BrowserApplication({ environment }: { environment: Environment }) {
   const [auth] = useState(() =>
     createBrowserAuth(window.fetch.bind(window), {

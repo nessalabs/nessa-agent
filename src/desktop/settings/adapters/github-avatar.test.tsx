@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The window's GitHub picture: asked for from GitHub's avatar host by the
- * account's id, never for an unknown account, and the login's initial when
- * the picture cannot load.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"

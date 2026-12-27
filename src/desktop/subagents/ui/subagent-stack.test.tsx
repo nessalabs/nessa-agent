@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The pane header's stack: nothing when the conversation has no subagents
- * or the preview is off; the busiest first when it has some; a click opens
- * the panel beside the conversation.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"

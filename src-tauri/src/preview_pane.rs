@@ -120,8 +120,6 @@ enum Request {
     },
 }
 
-/// The Send half carries requests only. The Tauri event loop exclusively owns
-/// the receiver, lifecycle and native children, including their final drop.
 #[derive(Clone)]
 pub struct BrowserCommands(mpsc::Sender<Request>);
 pub struct BrowserLoop {
@@ -947,8 +945,6 @@ fn website(text: &str) -> Result<Url, String> {
         .ok_or_else(|| "Enter an HTTP or HTTPS address".into())
 }
 
-// WKWebView has no URL until the first navigation commits. Wry 0.55's
-// url() unwraps that nullable value, which terminates the desktop on a slow page.
 #[cfg(target_os = "macos")]
 fn current_url(view: &WebView) -> Result<String, String> {
     use wry::WebViewExtMacOS;
@@ -968,7 +964,6 @@ fn current_url(view: &WebView) -> Result<String, String> {
 fn history(view: &WebView, action: &Action) -> (bool, bool) {
     use wry::WebViewExtMacOS;
     let web = view.webview();
-    // Native navigation stays authoritative even if the page shadows history.back.
     unsafe {
         match action {
             Action::Back => {
@@ -1128,8 +1123,6 @@ pub async fn preview_pane(
     let (reply, result) = tokio::sync::oneshot::channel();
     let commands = deps.browser_commands.clone();
     let parent = window.clone();
-    // The scheduled event wakes an idle desktop. Processing at the end of
-    // this event-loop turn keeps all Wry handles on their creating thread.
     window
         .run_on_main_thread(move || {
             let _ = commands
@@ -1146,8 +1139,6 @@ pub async fn preview_pane(
                 nessa_timer::clock::timeout(std::time::Duration::from_millis(350), probe.recv())
                     .await
             {
-                // A navigation can finish between reading the URL and querying
-                // the document. Never label the new page with the old site's icon.
                 if json.len() <= 16_384 {
                     if let Ok((url, png, settled, title, color)) =
                         serde_json::from_str::<ProbeAnswer>(&json)
@@ -1188,8 +1179,6 @@ pub async fn preview_pane(
     }
     Ok(page)
 }
-/// Wry reports a script result on the UI thread. The command waits off-thread
-/// so page navigation or destruction cannot block the native event loop.
 fn probe(view: &WebView) -> Option<Pending> {
     let (sender, receiver) = tokio::sync::mpsc::channel(1);
     view.evaluate_script_with_callback(include_str!("browser-probe.js"), move |json| {

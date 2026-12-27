@@ -1,28 +1,3 @@
-/**
- * Multi-gateway registry adapter (`GatewayRegistryPort`) managing the local
- * host gateway alongside 0..N remote `nessa-server` gateways over `wss://`
- * (ADR 1417, #1419).
- *
- * Responsibilities:
- * - Holds the local `GatewaySource` / `TerminalSource` / `ChannelSource` entry
- *   under `LOCAL_GATEWAY_ID` (never persisted to browser storage).
- * - Restores persisted non-secret metadata from `RemoteGatewayStore` and reads
- *   credentials from `RemoteGatewayCredentialStore` (never from `localStorage`).
- * - Verifies handshake + non-empty, non-local `productSession.gatewayId` before
- *   persisting on `add()`, deduplicating by stable `gatewayId` (G7, M6).
- * - Each remote entry's status has one owner, the reducer in
- *   `../../model/gateway-entry` (#1531). Every client and source event, every
- *   cloud answer and every press is an event for it, and this adapter only
- *   runs the effects it returns: mount, close the mount, look up, wake, sleep,
- *   delete, remove. The design and its checked models are
- *   `docs/state/services/desktop/workspace/gateway-entry.md` and
- *   `gateway-entry-cloud-box.md`.
- * - A mount is one `gatewaySource` with the clients it makes. Its events carry
- *   its version, and a new mount (Reconnect, a new address, a woken box, a
- *   failed sleep) makes everything the old one still says stale.
- * - Calls `source.dispose()` and closes sockets on `remove()`, re-pair
- *   `add()`, and `dispose()` (G11, B3).
- */
 import { CloudBoxRefused, namingRefusals } from "./cloud-box-refused"
 import { hostedTokensOf } from "./hosted-credential"
 import {
@@ -108,16 +83,10 @@ export type RemoteClient = GatewayClient &
     close(): void | Promise<void>
   }
 
-/** The returned client's recovered transports must keep its authenticated gateway ID. */
 export type RemoteClientConnector = (params: {
   readonly url: string
   readonly credential: string
-  /**
-   * Keep a credential the connection renewed (a hosted organization
-   * gateway's refreshed sign-in), or `null` when its sign-in ended.
-   */
   readonly saveCredential?: (credential: string | null) => void
-  /** The credential as it is saved now (a hosted sign-in reads it each time it takes its tokens). */
   readonly loadCredential?: () => string | undefined
 }) => Promise<RemoteClient>
 
@@ -129,17 +98,12 @@ export interface FoundCloudBox {
   readonly credential: string
 }
 
-/** Process-boundary port for persistent Cloud Box VM lifecycle orchestration (#1420). */
 export interface CloudBoxesLifecyclePort {
   ensure(cloud: CloudKind): Promise<FoundCloudBox>
   tryAgain(box: CloudBox): Promise<FoundCloudBox>
   list(): Promise<CloudBoxListing>
   takeOffTheList(boxId: string): Promise<void>
   wake(boxId: string): Promise<{ readonly url: string }>
-  /**
-   * The box's state as the gateway that made it last recorded it. `undefined`
-   * for a box that gateway does not hold.
-   */
   state(boxId: string): Promise<CloudBoxRecordedState | undefined>
   sleep(boxId: string): Promise<void>
   delete(boxId: string): Promise<void>
@@ -152,25 +116,20 @@ export interface GatewayRegistryOptions {
     readonly workspace: WorkspaceSource
     readonly terminals: TerminalSource
     readonly channels: ChannelSource
-    /** The local gateway's own identity, from its handshake. */
     readonly identity?: () => Promise<string | undefined>
   }
   readonly store: RemoteGatewayStore
-  /** Process-boundary credential store seam (defaults to in-memory, never localStorage). */
   readonly credentialStore?: RemoteGatewayCredentialStore
   readonly now: () => number
   readonly after: (ms: number, run: () => void) => () => void
   readonly newId?: () => string
-  /** Attachment byte reader + digest for remote conversations (Codex P2). */
   readonly imageBytes?: ImageBytes
   readonly connect?: typeof connectWindow
   readonly connectRemote?: RemoteClientConnector
-  /** Optional wake provider seam for sleeping Cloud VM gateways (Phase 3). */
   readonly wakeGateway?: (gatewayId: string) => Promise<void>
   readonly cloudBoxes?: CloudBoxesLifecyclePort
 }
 
-/** One mount: a connection source and the client it holds now. */
 interface Mount {
   readonly version: number
   readonly source: GatewaySource<RemoteClient>
@@ -181,10 +140,8 @@ interface Mount {
   closed: boolean
 }
 
-/** A wake, sleep or delete the entry is held for, and who waits on it. */
 interface Flight {
   readonly promise: Promise<void>
-  /** Set once its answer, or its deadline, was taken: later news is dropped. */
   done: boolean
 }
 
@@ -225,15 +182,8 @@ function defaultConnectRemote(
   }
 }
 
-/** How many times `ensureCloudBox` asks for the person's box before giving up. */
 export const CLOUD_BOX_ENSURE_ATTEMPTS = 3
-/**
- * How long a wake, sleep or delete may hold its entry. One with no answer
- * by then is taken as failed: the box may or may not have changed, which a
- * failed answer already allows, and the entry is offered again.
- */
 export const CLOUD_BOX_ANSWER_TIMEOUT_MS = 300_000
-/** How long a lookup may stay out before it counts as failed. */
 export const CLOUD_BOX_LOOKUP_TIMEOUT_MS = 60_000
 
 function isAuthError(error: unknown): boolean {
@@ -290,9 +240,7 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
   entries(): readonly ManagedDesktopGateway[]
   entry(gatewayId: string): ManagedDesktopGateway | undefined
   remoteFiles(gatewayId: string): Promise<ClientFiles>
-  /** The connected client of a remote gateway, for the vertical that calls it directly (Issues). */
   remoteClient(gatewayId: string): Promise<object>
-  /** The remote gateways the window signed in to as an organization (a hosted sign-in is their credential). */
   organizations(): readonly GatewaySnapshot[]
   followSource(
     gatewayId: string,
@@ -302,9 +250,6 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
   localIdentity(): Promise<string | undefined>
 }
 
-/**
- * Create the Desktop's multi-gateway registry.
- */
 export function createGatewayRegistry(
   options: GatewayRegistryOptions,
 ): DesktopGatewayRegistry {
@@ -329,13 +274,6 @@ export function createGatewayRegistry(
     return sshCredentials.get(gatewayId) ?? credentialStore.read(gatewayId)
   }
 
-  /**
-   * `entry`'s saved credential, read and written only while `entry` is still
-   * the one the registry holds for its gateway. Once it is removed or
-   * replaced, a read finds nothing and a write lands nowhere, so a retired
-   * connection can neither spend nor overwrite its replacement's tokens. An
-   * SSH host's credential is the app's, which the window never saves.
-   */
   function credentialSlotOf(entry: ManagedRemoteEntry):
     | {
         load: () => string | undefined
@@ -421,7 +359,6 @@ export function createGatewayRegistry(
     return { canFind, canWake: canFind || Boolean(options.wakeGateway) }
   }
 
-  /** Whether `entry` is still the one the registry holds for its gateway. */
   function live(entry: ManagedRemoteEntry): boolean {
     return !entry.disposed && remotes.get(entry.record.gatewayId) === entry
   }
@@ -433,14 +370,14 @@ export function createGatewayRegistry(
     mount.unsubState = null
     try {
       mount.source.dispose()
-    } catch {
-      // Disposing an already-disposed source is harmless.
+    } catch (ignored) {
+      void ignored
     }
     if (mount.client) {
       try {
         void mount.client.close()
-      } catch {
-        // Closing an already-closed socket is harmless.
+      } catch (ignored) {
+        void ignored
       }
       mount.client = null
     }
@@ -451,10 +388,6 @@ export function createGatewayRegistry(
     closeMount(entry.mount)
   }
 
-  /**
-   * The one way an entry's status changes: give its reducer an event and
-   * run what it returns.
-   */
   function dispatch(
     entry: ManagedRemoteEntry,
     event: GatewayEntryEvent,
@@ -468,9 +401,6 @@ export function createGatewayRegistry(
     const wasStatus = gatewayEntryView(before).status
     for (const effect of step.effects) run(entry, effect)
     if (!remotes.has(entry.record.gatewayId) && entry.disposed) return step
-    // Topology moves when a source starts serving or a mount changes. A
-    // connection that drops keeps its mount: its open views follow the
-    // source's next client instead of being rebound.
     const topology =
       (gatewayEntryView(step.state).status === "connected" &&
         wasStatus !== "connected") ||
@@ -487,9 +417,7 @@ export function createGatewayRegistry(
       case "mount": {
         closeMount(entry.mount)
         entry.mount = makeMount(entry, effect.version)
-        void entry.mount.source.connected().catch(() => {
-          // Its failure is an event for the reducer, sent by `connect()`.
-        })
+        void entry.mount.source.connected().catch(() => {})
         return
       }
       case "closeMount":
@@ -509,18 +437,11 @@ export function createGatewayRegistry(
     }
   }
 
-  /**
-   * Start the wake, sleep or delete the entry is now held for. Exactly one
-   * answer reaches the reducer: the cloud's, or a failure at the deadline.
-   * Whichever comes second is dropped, so a late answer can never land in a
-   * later hold of the same kind.
-   */
   function fly(entry: ManagedRemoteEntry, kind: "wake" | "sleep" | "delete"): void {
     let settle!: (error?: unknown) => void
     const promise = new Promise<void>((resolve, reject) => {
       settle = (error) => (error === undefined ? resolve() : reject(error))
     })
-    // An auto-wake has nobody waiting; its failure is on the row.
     promise.catch(() => {})
     const flight: Flight = { promise, done: false }
     entry.flight = flight
@@ -552,7 +473,6 @@ export function createGatewayRegistry(
     )
   }
 
-  /** The promise of the flight a press started, if it started one. */
   function flightOf(entry: ManagedRemoteEntry, step: GatewayEntryStep): Promise<void> {
     if (step.refused === "auth-refused") {
       return Promise.reject(
@@ -572,11 +492,6 @@ export function createGatewayRegistry(
     return started && entry.flight ? entry.flight.promise : Promise.resolve()
   }
 
-  /**
-   * Ask the gateway that made the box where it is. One answer reaches the
-   * reducer: the cloud's, or a failure at the deadline, so a lookup that
-   * hangs cannot stop the entry from asking again.
-   */
   function lookup(entry: ManagedRemoteEntry, ticket: number): void {
     const boxId = entry.record.cloudBox?.boxId
     if (!boxId || !cloudBoxes) return
@@ -602,10 +517,6 @@ export function createGatewayRegistry(
     )
   }
 
-  /**
-   * Carry out a wake, sleep or delete, and name the event its success is.
-   * `ours` says whether this flight still speaks for the entry.
-   */
   async function perform(
     entry: ManagedRemoteEntry,
     kind: "wake" | "sleep" | "delete",
@@ -616,8 +527,6 @@ export function createGatewayRegistry(
     switch (kind) {
       case "wake":
         if (boxId && cloudBoxes) {
-          // Which gateway answers at the woken address is checked by the new
-          // mount's handshake against this entry's gatewayId.
           const woken = await cloudBoxes.wake(boxId)
           const url = normalizeGatewayUrl(woken.url)
           if (!url) {
@@ -639,7 +548,6 @@ export function createGatewayRegistry(
         if (!boxId || !cloudBoxes) throw new GatewayRegistryError("not-found", NOT_A_BOX)
         await cloudBoxes.delete(boxId)
         if (registryDisposed) {
-          // The registry is gone, but the box is: forget its record anyway.
           credentialStore.remove(gatewayId)
           persisted = removeRemoteGateway(persisted, gatewayId)
           saveRecords()
@@ -655,7 +563,6 @@ export function createGatewayRegistry(
     saveRecords()
   }
 
-  /** Dispose `entry` and forget it, its credential and its record. */
   function forget(entry: ManagedRemoteEntry): void {
     const gatewayId = entry.record.gatewayId
     disposeRemoteEntry(entry)
@@ -682,16 +589,11 @@ export function createGatewayRegistry(
     }
     entry.mount = makeMount(entry, 0, preconnected)
     if (entry.machine.phase === "refused") {
-      // R2-M1: halt retry timers immediately when restored without a credential.
       closeMount(entry.mount)
     }
     return entry
   }
 
-  /**
-   * Make mount `version` of `entry`. Everything it reports carries its
-   * version, and only reaches the reducer while it is the entry's mount.
-   */
   function makeMount(
     entry: ManagedRemoteEntry,
     version: number,
@@ -703,7 +605,6 @@ export function createGatewayRegistry(
       if (current()) dispatch(entry, event)
     }
 
-    /** Follow `client`: the mount's previous client no longer speaks. */
     const bindClientState = (client: RemoteClient) => {
       mount.unsubState?.()
       mount.unsubState = null
@@ -788,8 +689,8 @@ export function createGatewayRegistry(
       if (reportedGatewayId !== entry.record.gatewayId) {
         try {
           void client.close()
-        } catch {
-          // Ignore close failure on rejected identity.
+        } catch (ignored) {
+          void ignored
         }
         const error = new NessaGatewayIdentityError()
         say({ kind: "wrong_gateway", mount: version, detail: error.message })
@@ -873,7 +774,6 @@ export function createGatewayRegistry(
         throw new GatewayRegistryError("offline", "Gateway registry was disposed.")
       }
 
-      // G7: Verify connectivity and handshake before persisting anything.
       let client: RemoteClient
       try {
         client = await connectRemote({
@@ -911,8 +811,8 @@ export function createGatewayRegistry(
       if (verifiedGatewayId === "" || verifiedGatewayId === LOCAL_GATEWAY_ID) {
         try {
           void client.close()
-        } catch {
-          // Ignore close failure on rejected handshake.
+        } catch (ignored) {
+          void ignored
         }
         throw new GatewayRegistryError(
           "connect-failed",
@@ -923,8 +823,8 @@ export function createGatewayRegistry(
       if (registryDisposed) {
         try {
           void client.close()
-        } catch {
-          // Ignore close failure on teardown.
+        } catch (ignored) {
+          void ignored
         }
         throw new GatewayRegistryError("offline", "Gateway registry was disposed.")
       }
@@ -937,13 +837,11 @@ export function createGatewayRegistry(
       }
 
       const existing = remotes.get(verifiedGatewayId)
-      // Pairing again makes a new entry, which would hold nothing: not while
-      // the cloud is still carrying out this one's wake, sleep or delete.
       if (existing && gatewayEntryHeld(existing.machine)) {
         try {
           void client.close()
-        } catch {
-          // Ignore close failure on a refused re-pair.
+        } catch (ignored) {
+          void ignored
         }
         throw new GatewayRegistryError("offline", BUSY)
       }
@@ -1062,7 +960,6 @@ export function createGatewayRegistry(
       if (gatewayId === LOCAL_GATEWAY_ID) return
       const entry = remotes.get(gatewayId)
       if (!entry || entry.disposed) return
-      // G9 / M2: refused credentials, and a wake or sleep under way, refuse.
       dispatch(entry, { kind: "pressReconnect" })
     },
 
@@ -1071,11 +968,9 @@ export function createGatewayRegistry(
       if (!url) return
       const entry = remotes.get(gatewayId)
       if (!entry || entry.disposed) return
-      // A new address is a new mount, which waits like Reconnect does.
       if (gatewayEntryHeld(entry.machine)) {
         throw new GatewayRegistryError("offline", BUSY)
       }
-      // Saved even on refused credentials, which only pairing again ends.
       saveUrl(entry, url)
       dispatch(entry, { kind: "pressReconnect" })
     },
@@ -1086,7 +981,6 @@ export function createGatewayRegistry(
       if (!entry || entry.disposed) {
         throw new GatewayRegistryError("not-found", "Unknown gateway")
       }
-      // G3: a wake already under way is the one this press waits for.
       if (entry.machine.phase === "waking" && entry.flight) return entry.flight.promise
       return flightOf(entry, dispatch(entry, { kind: "pressWake" }))
     },
@@ -1094,10 +988,6 @@ export function createGatewayRegistry(
     ...(cloudBoxes
       ? (() => {
           const lifecycle = cloudBoxes
-          // One enrollment per cloud: a second project switching while the
-          // first is still finding the box waits for that one, as a second
-          // Wake press does. Two would each add the box, and the second add
-          // replaces the first's connection under whatever runs on it.
           const enrolling = new Map<CloudKind, Promise<GatewaySnapshot>>()
           const ensureCloudBox = (cloud: CloudKind): Promise<GatewaySnapshot> => {
             const flying = enrolling.get(cloud)
@@ -1138,14 +1028,10 @@ export function createGatewayRegistry(
             if (registryDisposed) {
               throw new GatewayRegistryError("offline", "Gateway registry was disposed.")
             }
-            // An entry the window already has is the box: enrolling it
-            // again would replace its connection and cut what works there.
             const held = [...remotes.values()].find(
               (entry) => entry.record.cloudBox?.cloud === cloud && works(entry),
             )
             if (held) return snapshotOf(held)
-            // Nothing here deletes a box: it is the person's, and other
-            // projects may run on it. A failure is finished by asking again.
             let lastError: unknown
             for (let attempt = 0; attempt < CLOUD_BOX_ENSURE_ATTEMPTS; attempt++) {
               if (registryDisposed) break

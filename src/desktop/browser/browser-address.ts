@@ -1,9 +1,3 @@
-/**
- * The one owner of how browser input becomes a web address or a default-engine
- * search. Both the browser address bar and the New tab search field read here
- * so they agree on what opens a site, what searches Google, and what is refused.
- */
-
 export const googleSearchTemplate = "https://www.google.com/search?q=%s"
 const local = /^(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i
 const hostPort = /^[^/:?#@\s]+\.[^/:?#@\s]+:\d+(?=[/?#]|$)/u

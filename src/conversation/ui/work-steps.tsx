@@ -3,17 +3,11 @@ import { ToolCall, ToolCallTrigger, ToolCallContent } from "@nessa-ui/react/tool
 import { AgentMarkdown } from "./agent-markdown"
 import type { AgentToolView, WorkStep } from "./agent-transcript-view"
 
-/**
- * A turn's working, in the order it happened, so a rationale still reads
- * beside the call it explains. Loaded only when the sheet opens; the shared
- * tool renderer includes diff support.
- */
 export default function WorkSteps({ work }: { work: WorkStep[] }) {
   return (
     <div className="flex flex-col gap-4 select-text">
       {work.map((step) => (
         <div key={step.key}>
-          {/* What the agent said on the way is prose it wrote, not a thought. */}
           {step.text !== undefined && <AgentMarkdown>{step.text}</AgentMarkdown>}
           {step.thought !== undefined && (
             <p className="text-sm whitespace-pre-wrap text-muted-foreground">

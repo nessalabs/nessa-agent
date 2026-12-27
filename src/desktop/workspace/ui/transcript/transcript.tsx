@@ -66,12 +66,6 @@ import {
 
 const noMessages: readonly MessageValue[] = []
 
-/**
- * A pure authentication refusal keeps its mark on the transcript. The pane
- * draws that mark only once the sign-in card is gone — a local retry hides
- * the card without a new gateway view. An independent required-work failure
- * stays beside the card.
- */
 function shownWhileRecovery(message: MessageValue, refusalId: string): MessageValue {
   if (message.role === "note" || !message.terminal || message.requiredWorkFailed === true)
     return message
@@ -79,11 +73,6 @@ function shownWhileRecovery(message: MessageValue, refusalId: string): MessageVa
   return { ...message, terminal: undefined }
 }
 
-/**
- * A pure usage limit keeps its mark on the transcript. The pane draws that
- * mark only when independent required work also failed. The card is the
- * limit's own notice.
- */
 function shownWhileUsageLimit(message: MessageValue, executionId: string): MessageValue {
   if (message.role === "note" || !message.terminal || message.requiredWorkFailed === true)
     return message
@@ -99,37 +88,20 @@ function latestTurn(messages: readonly MessageValue[]) {
   return undefined
 }
 
-/** How close to the end the reader must be for a growing reply to keep them there. */
 const pinnedWithin = 24
 
-/**
- * How far from the end, as a share of the screen, the reader must be before
- * the way back to the latest is offered: a nudge past the end is not away.
- */
 const awayScreens = 0.5
 
 const placeJump = (button: ReactNode, slot: HTMLElement | null) =>
   slot ? createPortal(button, slot) : button
 
-/** How far `scroller` is from showing its end, in pixels. */
 const distanceFromEnd = (scroller: HTMLElement) =>
   scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
 
-/**
- * Beyond this many screens from the end, a return to the latest lands one
- * screen short at once and moves only that last screen: passing through
- * everything between would draw every turn on the way.
- */
 const returnScreens = 2
 
-/** Conversations whose measured message heights are kept for when they open again. */
 const keptSizes = 16
 const sizesByChat = new Map<string, Map<string, number>>()
-/**
- * The measured heights of one conversation's messages in one view, kept past
- * its transcript closing, so opening it again places every message at its
- * real height at once. The least recently opened go first.
- */
 function sizesFor(chat: string): Map<string, number> {
   const kept = sizesByChat.get(chat) ?? new Map<string, number>()
   sizesByChat.delete(chat)
@@ -140,7 +112,6 @@ function sizesFor(chat: string): Map<string, number> {
   }
   return kept
 }
-/** How long after it is first drawn a message still counts as arriving: past its entrance. */
 const entranceWindow = 1000
 
 const messageKey = (message: MessageValue) => message.id
@@ -182,11 +153,6 @@ function rowOffset(
 }
 
 const runsAnApp = new WeakMap<MessageValue, boolean>()
-/**
- * Whether a message draws an MCP app in a frame. A frame's page is the app's
- * own, so drawing the row again would reload it and lose what the person did
- * there: such rows stay drawn wherever the reader scrolls.
- */
 function drawsAppFrame(message: MessageValue): boolean {
   let answer = runsAnApp.get(message)
   if (answer === undefined) {
@@ -222,19 +188,6 @@ function workingPlan(messages: readonly MessageValue[]): string | undefined {
 
 const noKeys: readonly string[] = []
 
-/**
- * A session's conversation, read top to bottom: its heading, its messages,
- * what the agent is doing, and what it waits on. It subscribes to this one
- * session's transcript only, so a reply streaming into another pane never
- * renders it.
- *
- * Opening lands on the latest message. While the reader is at the end, a
- * growing reply, a new message, or a pane resized by a split keeps them
- * there; scrolled up to read, they stay put. A tool they open or close keeps
- * the clicked header where it is and opens downward (`tool-disclosure.ts`).
- * Scrolled back near the top of a long conversation, its earlier turns load
- * above what is shown, and what the reader was reading stays where it was.
- */
 export const Transcript = memo(function Transcript({
   sessionId,
   scrollRef,
@@ -243,16 +196,9 @@ export const Transcript = memo(function Transcript({
   own = true,
 }: {
   sessionId: string
-  /** Set when this conversation replaces the home that sent its first message. */
   scrollRef: RefObject<HTMLDivElement | null>
-  /** Reports whether the heading's title is in view, so the pane's header need not repeat it. */
   onHeadingVisible: (visible: boolean) => void
-  /** The tray row's right end, when the tray shows: the way back to the latest sits there. */
   jumpSlot?: HTMLElement | null
-  /**
-   * Whether the viewer owns the chat (`model/viewer.ts`): only its owner is
-   * offered the usage limit, a sign-in, questions, the owner's ask and reviews.
-   */
   own?: boolean
 }) {
   const dispatch = useWorkspaceDispatch()
@@ -289,19 +235,11 @@ export const Transcript = memo(function Transcript({
     (outbox ?? []).some((message) => refusedOpening(message.delivery))
   const refusalCard = own && transcript?.agent !== undefined && openingRefused
   const titleRef = useRef<HTMLHeadingElement>(null)
-  // The turns' window: it owns whether the reader follows the end, and where
-  // they are when anything above them changes (`@nessa-ui/react/virtual-stack`).
   const stack = useRef<VirtualStackHandle>(null)
-  /** Told by the stack after each of its passes; set while the scroller is watched. */
   const layoutChanged = useRef<(() => void) | null>(null)
   const onLayout = useCallback(() => layoutChanged.current?.(), [])
-  // Messages there when the conversation first showed stay put; later ones rise
-  // into place. Messages already on screen before it loaded — sent while it was
-  // read — stay put too, and so do earlier turns loaded above them.
   const shownBefore = useRef<readonly MessageValue[]>(noMessages)
-  // Set once, when the conversation first loads; the same on any render after.
   const stayPut = useRef<ReadonlySet<string> | null>(null)
-  // Whether the reader is far enough from the end to be offered the way back.
   const [away, setAway] = useState(false)
   const jump = useRef<HTMLButtonElement>(null)
   const lastWheel = useRef<number | null>(null)
@@ -309,7 +247,6 @@ export const Transcript = memo(function Transcript({
   const report = useRef(onHeadingVisible)
   report.current = onHeadingVisible
 
-  // The header shows the title only once the heading's own has scrolled away.
   useLayoutEffect(() => {
     const scroller = scrollRef.current
     const title = titleRef.current
@@ -330,18 +267,11 @@ export const Transcript = memo(function Transcript({
       setAway(distanceFromEnd(scroller) > scroller.clientHeight * awayScreens)
       nearFirstShown.current?.(scroller.scrollTop < scroller.clientHeight)
     }
-    // A tool disclosure holds the end still for its own motion; once it has
-    // finished, where the reader is decides whether a later growth follows
-    // (`tool-disclosure.ts`).
     const stopWatchingDisclosure = watchToolDisclosure(scroller, () => {
       if (!active) return
       stack.current?.recheck()
       measure()
     })
-    // What follows the turns growing (the live row, a question, a review) or
-    // the pane resizing: the window's pass notes a move the scroll event has
-    // not reported yet, so it never pulls a reader back, then keeps the end
-    // shown for a reader following it.
     const view = scroller.ownerDocument.defaultView ?? window
     let frame = 0
     const observer = new ResizeObserver(() => {
@@ -391,11 +321,9 @@ export const Transcript = memo(function Transcript({
     }
   }, [scrollRef])
 
-  // Back at the end the button goes; the keyboard stays in the conversation, not on nothing.
   useEffect(() => {
     const scroller = scrollRef.current
     if (away || !scroller) return
-    // This transcript's own button: another pane's keeps its focus.
     if (jump.current && scroller.ownerDocument.activeElement === jump.current)
       scroller.focus({ preventScroll: true })
   }, [away, scrollRef])
@@ -505,10 +433,6 @@ export const Transcript = memo(function Transcript({
   const returnToLatest = useCallback(() => travel("end"), [travel])
   useTravelToPlan(travel)
 
-  // The person's own new message brings the chat back to its newest turn, as
-  // sending does in any chat: what they sent and its answer are what they read
-  // next. Only a message added here counts: a conversation opened with one
-  // still on its way stays where it opens.
   const sent = useRef<{ sessionId: string; keys: ReadonlySet<string> }>({
     sessionId,
     keys: new Set(outbox.map(messageKey)),
@@ -518,16 +442,13 @@ export const Transcript = memo(function Transcript({
     const keys = new Set(outbox.map(messageKey))
     sent.current = { sessionId, keys }
     if (before.sessionId !== sessionId) return
-    // A message leaving the outbox is no send; only one not seen before is.
     if (![...keys].some((key) => !before.keys.has(key))) return
     if (stack.current?.following()) return
     returnToLatest()
   }, [outbox, sessionId, returnToLatest])
 
-  // The source's conversation, then what the person sent that it does not hold yet.
   const held = transcript?.messages ?? noMessages
   const refusalId = recoveryShown ? transcript?.authenticationRefusal : undefined
-  // A message still on its way is the latest turn, so the card follows it.
   const usageLimitTurn = latestTurn(outbox.length > 0 ? outbox : held)
   const usageLimit = usageLimitTurn?.usageLimit === undefined ? undefined : usageLimitTurn
   const messages = useMemo(() => {
@@ -556,13 +477,10 @@ export const Transcript = memo(function Transcript({
   }, [messages, planExecution])
   keptRowsRef.current = keptRows
   if (stayPut.current === null && transcript) {
-    // Initial content and messages already shown while the read was pending
-    // stay put. Later additions have their own entrance.
     stayPut.current = new Set(
       [...shownBefore.current, ...messages].map((message) => message.id),
     )
   } else if (stayPut.current !== null) {
-    // Earlier turns loaded above the first one shown are not new.
     const oldest = shownBefore.current[0]?.id
     const at = messages.findIndex((message) => message.id === oldest)
     for (const message of messages.slice(0, Math.max(at, 0)))
@@ -582,7 +500,6 @@ export const Transcript = memo(function Transcript({
       )
         (stayPut.current as Set<string>).add(message.id)
   }
-  // What is on screen, recorded once committed: a render React lets go shows nothing.
   useLayoutEffect(() => {
     shownBefore.current = messages
   }, [messages])
@@ -755,8 +672,6 @@ export const Transcript = memo(function Transcript({
     () => scrollRef.current?.hasAttribute("data-disclosure-hold") === true,
     [scrollRef],
   )
-  // When each message that arrived while open was first drawn. A row drawn
-  // again after scrolling back is not new: only its first entrance rises in.
   const arrived = useRef(new Map<string, number>())
   const drawRow = useCallback(
     (message: TranscriptRow) => {
@@ -795,15 +710,12 @@ export const Transcript = memo(function Transcript({
   ) : null
 
   return (
-    // The way back to the latest sits on the scroller's foot, half over the composer.
     <div className="workspace-transcript-frame" data-split-through>
       <div
         className="workspace-transcript"
         ref={scrollRef}
         tabIndex={-1}
         data-pane-focus
-        // The library can picture one screen of this. The workspace's copy
-        // leaves the body out (`split-panes-drag.ts`).
         data-split-scroll
         data-transcript-view={view}
         data-older-unread={edge ?? undefined}
@@ -941,8 +853,6 @@ export const Transcript = memo(function Transcript({
           ))}
           {own ? <OwnerAsk sessionId={sessionId} /> : null}
           {own ? <FolderAskCard sessionId={sessionId} /> : null}
-          {/* One card for each review, in the order the source lists them:
-            each loads, retries and is answered on its own. */}
           {own && model
             ? transcript?.approvals.map((approval) =>
                 approval.publish ? (

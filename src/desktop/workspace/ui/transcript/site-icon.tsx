@@ -14,7 +14,6 @@ export function SiteIconProvider({
   return <SiteIconContext.Provider value={render}>{children}</SiteIconContext.Provider>
 }
 
-/** The composed renderer, or none: then only the fallback is drawn and nothing is fetched. */
 export function useSiteIcon(): SiteIcon | null {
   return useContext(SiteIconContext)
 }

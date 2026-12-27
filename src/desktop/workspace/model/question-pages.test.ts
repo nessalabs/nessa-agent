@@ -73,12 +73,6 @@ function mulberry32(seed: number) {
   }
 }
 
-/**
- * The world of QuestionPages.tla, played at random against the reducer: the
- * gateway's question (`waiting`), the window's lagging list, and outcomes that
- * may or may not have arrived. Each answer that goes is checked whole, and no
- * question is answered twice.
- */
 function run(seed: number, steps: number) {
   const random = mulberry32(seed)
   const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)] as T
@@ -109,8 +103,6 @@ function run(seed: number, steps: number) {
       const { shown, index } = inFront(viewer, listed)
       const front = shown[index]
       if (front) {
-        // Every field here is optional, so a page may be left unanswered, and
-        // a pick made on a page that is already decided must not undo it.
         const kept = viewer.locks[front.ask.askId]
         const draw = random()
         if (draw < 0.8)
@@ -167,7 +159,6 @@ function run(seed: number, steps: number) {
           throw new Error(`AnsweredOnce broke for ${flight.item} at ${where}`)
         if (waiting === flight.item) waiting = undefined
       }
-      // While it goes, what it carries never changes.
       const still = questionAnswer(viewer, listed, flight.item)
       if (
         flight.answer.length &&

@@ -1,14 +1,3 @@
-/*
- * A column's head (`column-header.tsx`): the titlebar row inside the column,
- * and the column's title, inline in that row or on its own row below it.
- * Where an inline title starts is the column's own stylesheet's: the row's
- * `padding-left`, at or after `--desktop-titlebar-safe-start` wherever the
- * window's controls stand over the column (`styles.test.ts` holds each).
- */
-
-/* The below title's block, a length so script can read the used px
-   (`column-header.tsx`) without laying the page out. 2px + 10px is that
-   title's vertical padding; 1.2 is its heading's line-height. */
 @property --desktop-column-title-block {
   syntax: "<length>";
   inherits: true;
@@ -24,8 +13,6 @@
   padding: 0 var(--desktop-control-inset);
 }
 
-/* The bar and a title set below it are siblings, so each holds the block.
-   The script reads it from the bar; the below title's height is that length. */
 .desktop-column-bar,
 .desktop-column-title[data-placement="below"] {
   --desktop-column-title-block: calc(2px + 1.2 * var(--desktop-text-display) + 10px);
@@ -67,7 +54,6 @@
   white-space: nowrap;
 }
 
-/* Below: large, on its own row, aligned with the column's content. */
 .desktop-column-title[data-placement="below"] {
   box-sizing: border-box;
   height: var(--desktop-column-title-block);
@@ -80,7 +66,6 @@
   letter-spacing: -0.025em;
 }
 
-/* Inline: the size of a window's title, on the controls' centre line. */
 .desktop-column-title[data-placement="inline"] {
   flex: 0 1 auto;
 }
@@ -91,7 +76,6 @@
   letter-spacing: -0.02em;
 }
 
-/* The title as it would sit inline: laid out to be measured, never seen. */
 .desktop-column-sizer {
   position: absolute;
   top: 0;

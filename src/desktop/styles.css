@@ -1,9 +1,5 @@
 @import "@nessa-ui/react/app.css" source(none);
-/* Frontend sources, including the conversation cards shared with the panel.
-   scripts/tailwind-sources.test.mjs covers the backend/UI watch boundary. */
 @source "../";
-/* `@nessa-ui/react`'s `LoadingText` reads its shimmer utilities from `lib/shimmer.ts`,
-   outside the package's own `@source` list (`components`, `composites`, `lib/menu-recipe.ts`). */
 @source "../../node_modules/@nessa-ui/react/src/lib/shimmer.ts";
 @source not "../panel";
 @source not "../**/*.test.*";
@@ -14,7 +10,6 @@ body,
   height: 100%;
 }
 
-/* What lies under Settings: only there to be made inert, it draws nothing of its own. */
 .desktop-window-under {
   display: contents;
 }
@@ -25,21 +20,13 @@ body {
   font-family: var(--nessa-font-sans);
 }
 
-/*
- * The part of the scale that menus, the model picker and dialogs, portalled to <body>,
- * read as well as the surfaces (`styles.test.ts` keeps the list true): they sit outside every [data-surface], and a
- * `var()` with no value there drops the whole declaration (a menu then closes
- * without its fade). Defined once, for both.
- */
 :root,
 [data-surface] {
   --desktop-fast: 120ms;
   --desktop-card-rim: inset 0 0 0 0.5px
     color-mix(in oklab, var(--foreground) 10%, transparent);
-  /* Between fast and base: a fill or fade on something the pointer rests on. */
   --desktop-medium: 160ms;
   --desktop-radius-pill: 999px;
-  /* Settles with a slight overshoot, like a spring, for things that appear. */
   --desktop-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   --desktop-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
   --desktop-ink-2: color-mix(in oklab, var(--foreground) 82%, transparent);
@@ -50,7 +37,6 @@ body {
   --desktop-grant-accent: oklch(0.62 0.15 16);
   --desktop-grant-bubble: color-mix(in oklab, var(--desktop-grant-accent) 8%, #2c2c2f);
   --desktop-focus-ring: color-mix(in oklab, var(--desktop-light-edge) 42%, transparent);
-  /* The one outline recipe; a surface says only its `outline-offset`. (Two inset box-shadow rings remain: the picture band's adjust state and the Agents peek story.) */
   --desktop-focus-outline: 1.5px solid var(--desktop-focus-ring);
   --desktop-gutter: 8px;
   --desktop-radius-xs: 6px;
@@ -78,75 +64,28 @@ body {
   --nessa-viewer-top: calc(var(--desktop-titlebar-height) + 10px);
 }
 
-/*
- * Geometry shared by the titlebar and the floating panels. The titlebar sits
- * over the panels, so each panel's content starts below it.
- */
 [data-surface] {
-  /*
-   * Every top-level page (Settings, Devices, New channel, Agents) starts the
-   * same way: its `PageHeader` this far below the titlebar row, and a page
-   * of forms no wider than this, centred.
-   */
   --desktop-page-top: 24px;
   --desktop-page-width: 720px;
   --desktop-window-controls-inset: var(--desktop-control-edge);
-  /*
-   * The titlebar's safe area: where the window's own controls end — the
-   * host's (the traffic lights, `--desktop-window-controls-inset`) and ours
-   * (the sidebar toggle, Back, Forward and one more: four controls). Every
-   * titlebar-row control or line of text starts at or after it, so nothing
-   * of it sits under the window controls (ADR 238, `styles.test.ts`). Only a
-   * header picture runs on behind them, to the window's edge.
-   */
   --desktop-titlebar-cluster: calc(4 * var(--desktop-control-size) + 3 * 2px);
   --desktop-titlebar-safe-start: calc(
     var(--desktop-window-controls-inset) + var(--desktop-titlebar-cluster) + 8px
   );
   --desktop-pane-fill: color-mix(in oklab, var(--foreground) 3.5%, transparent);
-  /* The sidebar's material: one tone lighter (dark) or darker (light) than
-     the window. The side rail stands on it too, so the two read as one. */
   --desktop-sidebar-material: color-mix(
     in oklab,
     var(--foreground) 3.5%,
     var(--background)
   );
 
-  /*
-   * The window's shared scales, defined once. Every surface takes its motion,
-   * radii, type and inks from here; a component that needs another value is a
-   * change to this list, not a local token.
-   */
-  /* Independent surface motion, beside fast and medium above. */
   --desktop-slow: 240ms;
-  /*
-   * A side column folding or unfolding — a sidebar, the session list, a
-   * panel — and everything beside it following: the workspace's columns
-   * move on this one curve
-   * (`--desktop-ease`), so a toggle feels the same in every layout. Reduced
-   * motion makes it instant.
-   */
   --desktop-drawer: 340ms;
-  /*
-   * Panes rearranged — a split, a close, a drop, a move — travel to their
-   * new boxes as a drawer does: the same duration, on the same curve. Their
-   * content is laid out once, at its final size, and painted throughout:
-   * never dimmed or rescaled (#914, `columns.mjs content-visible`). A new
-   * pane slides in from the edge it lands against. Reduced motion lands
-   * every change at once.
-   */
   --desktop-flight: 340ms;
-  /* A first message's composer gliding from a new session's home. */
   --desktop-arrival: 420ms;
-  /* The pause before a second thing follows the first. */
   --desktop-stagger: 80ms;
   --desktop-out: cubic-bezier(0.22, 1, 0.36, 1);
-  /* A barely-there overshoot, for things that appear. */
   --desktop-settle: cubic-bezier(0.3, 1.15, 0.5, 1);
-  /*
-   * A critically damped spring (ζ 1): a quick start and a soft landing, with
-   * no overshoot, so a composer that glides into place never passes it.
-   */
   --desktop-glide: linear(
     0,
     0.0282,
@@ -182,46 +121,29 @@ body {
     1
   );
 
-  /* Radii, beside the panes' own `--desktop-radius`. */
   --desktop-radius-lg: 16px;
   --desktop-radius-xl: 20px;
-  /*
-   * A sidebar's row, defined once: the workspace's channels, sessions and
-   * section labels (`source-list.css`, `channel-branch.css`) and Settings'
-   * navigation (`settings.css`) are this one row, so a sidebar is made roomier
-   * or denser here and nowhere else. `styles.test.ts` holds the sidebars to these.
-   */
   --desktop-row-height: 32px;
-  /* The glyph, and the column it is centred in. */
   --desktop-row-icon: 16px;
   --desktop-row-text: var(--desktop-text-callout);
-  /* Between a sidebar's edge and its rows. */
   --desktop-list-pad: 8px;
-  /* A section's label, above its rows. */
   --desktop-row-label-text: var(--desktop-text-footnote);
-  /* The room between a pane's composer and the pane's edges, the same in every pane. */
   --workspace-dock-gutter: 16px;
 
-  /* Type. */
   --desktop-text-read: 14.5px;
   --desktop-text-title: 17px;
   --desktop-text-display: 20px;
-  /* A row holding something not yet seen, in every list (`shared-controls.mjs`, `rows`); the sidebar's current row's weight too, so moving between them does not reflow a label. */
   --desktop-unread-weight: 600;
 
-  /* Ink and fills, from loud to quiet. */
   --desktop-fainter: color-mix(in oklab, var(--foreground) 30%, transparent);
-  /* A control's hover (icon button, chip); a row's is `--desktop-hover`. */
   --desktop-menu-target-ring: inset 0 0 0 1px
     color-mix(in oklab, var(--foreground) 32%, transparent);
   --desktop-rim: color-mix(in oklab, var(--foreground) 7%, transparent);
-  /* What waits on the person (the kit's attention colour, its one owner), and what is running. */
   --desktop-needs: var(--nessa-attention);
   --desktop-run: var(--desktop-light-edge);
   --desktop-waiting: oklch(0.84 0.08 215);
 }
 
-/* The lights were drawn for the dark window; in light they need ink in them. */
 html:not(.dark),
 html:not(.dark) [data-surface] {
   --desktop-waiting: oklch(0.52 0.09 228);
@@ -230,8 +152,6 @@ html:not(.dark) [data-surface] {
   --desktop-run: color-mix(in oklab, var(--desktop-light-edge) 45%, oklch(0.45 0.08 250));
 }
 
-/* Reduced motion: nothing travels. Colours and fades still change, at once. */
-/* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] {
   --desktop-base: 0ms;
 }
@@ -244,24 +164,12 @@ html:not(.dark) [data-surface] {
   --desktop-stagger: 0ms;
 }
 
-/*
- * A switch between two live views (`ui/surface-switch.ts`): one crossfade of
- * two pictures of the window, never two live layers drawn through each other.
- * The pseudo-elements hang off the root, outside every surface, so the time
- * is the base token's value here; with reduced motion no switch animates.
- */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 180ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/*
- * Light themes (src/desktop/model/theme.ts lists them). Each sets only three
- * colours: the light from above, the light from below, and the edge used by
- * the resize glow, focus halo, and menu swatch. Adding a theme is a block here
- * and an entry there.
- */
 [data-desktop-theme="graphite"] {
   --desktop-light-high: oklch(0.78 0.005 250 / 16%);
   --desktop-light-low: oklch(0.65 0.01 250 / 9%);
@@ -286,29 +194,10 @@ html:not(.dark) [data-surface] {
   --desktop-light-edge: oklch(0.8 0.1 295);
 }
 
-/* Theme changes cross-fade the light's colours (`@property` below). The
-   texture is repainted while that interpolation runs (`ambient-light.tsx`). */
-
-/*
- * Native macOS window buttons remain host-owned and sit inside the sidebar,
- * centred on the same row as the controls: 24px from the window's top, where
- * the host puts them (`src-tauri/src/platform/macos/traffic_lights.rs`).
- */
 [data-host="macos"][data-surface="window"] {
-  /*
-   * The host's, in screen points: the page's zoom does not scale the buttons
-   * (`--desktop-zoom`, which `adapters/window-zoom.ts` keeps on the root), so
-   * their room in the page's own pixels is divided by it.
-   */
   --desktop-window-controls-inset: calc(79px / var(--desktop-zoom, 1));
 }
 
-/* A slow, faint light behind everything, so the glass has something to hold.
-   Each wash is a small texture (`--ambient-texture`) scaled up by the drift
-   (`--ambient-scale`, set from the measured 70vmax circle). A full-size
-   blurred gradient animated in place is re-rastered every frame in WebKit,
-   and the overview then cannot finish drawing inside its wait (#1249,
-   `ambient-light.tsx`). */
 .desktop-ambient {
   position: absolute;
   inset: 0;
@@ -319,18 +208,11 @@ html:not(.dark) [data-surface] {
   --ambient-scale: 1;
 }
 
-/*
- * The fixed 160px grain is baked from the former SVG turbulence filter.
- * Re-evaluating that filter on the GPU stalled even idle frames (#370);
- * the PNG keeps the same tile without a runtime noise shader.
- */
 .desktop-grain {
   position: absolute;
   inset: 0;
   z-index: 1;
   opacity: 0.06;
-  /* A flat veil. Blending it with the window would paint the whole window
-     again on every damaged frame (`styles.test.ts`). */
   mix-blend-mode: normal;
   background-image: url("./ui/ambient-grain.png");
 }
@@ -341,24 +223,18 @@ html:not(.dark) [data-surface] {
   height: var(--ambient-texture);
   opacity: 0.55;
   transform-origin: center;
-  /* The resting size. The drift replaces it while it runs, and this remains
-     when the drift is turned off so the light does not collapse to the texture. */
   transform: scale(var(--ambient-scale));
-  /* Its own layer: the drift is then a transform of the texture, not a
-     repaint of a full-window blur (`styles.test.ts`). */
   will-change: transform;
   background-repeat: no-repeat;
   background-size: 100% 100%;
   animation: desktop-drift 28s var(--desktop-ease) infinite alternate;
 }
 
-/* Centered on the old 70vmax circle: 10% from the left, 35% above the top. */
 .desktop-ambient-light-high {
   left: calc(10% + 35vmax - var(--ambient-texture) / 2);
   top: calc(-35% + 35vmax - var(--ambient-texture) / 2);
 }
 
-/* Centered on the old circle that sat 20% past the right and 45% past the bottom. */
 .desktop-ambient-light-low {
   left: calc(120% - 35vmax - var(--ambient-texture) / 2);
   top: calc(145% - 35vmax - var(--ambient-texture) / 2);
@@ -366,21 +242,15 @@ html:not(.dark) [data-surface] {
   animation-direction: alternate-reverse;
 }
 
-/* The drifting light turned off in Settings › Appearance › Motion: it stays where it is. */
 :root[data-drift="still"] .desktop-ambient-light {
   animation: none;
 }
 
-/* While panes travel, the drift holds still. The mark is on the document as
-   well as the workspace, so the shell's light is held too (`marks.ts`). */
 :root:is([data-drag-pressing], [data-drag-reflow], [data-split-flipping])
   .desktop-ambient-light {
   animation-play-state: paused;
 }
 
-/* The composer's blur would be sampled again on every frame the copy moves.
-   The sidebar's tint and resting shadow stay unchanged through the gesture
-   (`styles.test.ts`). */
 :root[data-drag-pressing] .desktop-composer,
 :root[data-drag-blur] .desktop-composer {
   backdrop-filter: none;
@@ -388,9 +258,6 @@ html:not(.dark) [data-surface] {
   background: var(--background);
 }
 
-/* The grain is a full-window layer. Hiding it while a drag is carried keeps
-   it out of every frame of the move; it is a flat image, so showing it again
-   does not rebuild a blur (`styles.test.ts`). */
 :root[data-drag-pressing] .desktop-grain {
   visibility: hidden;
 }
@@ -404,7 +271,6 @@ html:not(.dark) [data-surface] {
   }
 }
 
-/* The strip along the left edge that reveals a collapsed sidebar. */
 .desktop-peek-edge {
   position: absolute;
   z-index: 12;
@@ -414,17 +280,6 @@ html:not(.dark) [data-surface] {
   width: 10px;
 }
 
-/* ——— Empty states: the kit's EmptyState in the window's inks ——— */
-
-/*
- * What a surface outside Settings shows when it has nothing to show is the
- * kit's `EmptyState`; this gives it the window's type once.
- * `compact` is the quiet line — a faint sentence, and the way forward 12px
- * under it (the kit's gap and its action's margin). `default` is the
- * titled one: a title at reading size, a muted sentence under it. Where one
- * sits — its margins and padding — is its surface's. `shared-controls.mjs`
- * (`empty`) measures them.
- */
 [data-surface] [data-slot="empty-state"] {
   font-family: inherit;
   letter-spacing: inherit;
@@ -462,12 +317,10 @@ html:not(.dark) [data-surface] {
   text-wrap: wrap;
 }
 
-/* A quiet note where a surface has nothing to show: the right panel's "Nothing open". */
 .desktop-empty-note {
   padding: 4px 8px;
 }
 
-/* nessa's mark: the square before "nessa Studio" (`identity.tsx`). */
 .desktop-mark {
   width: 6px;
   height: 6px;
@@ -477,7 +330,6 @@ html:not(.dark) [data-surface] {
   box-shadow: 0 0 10px color-mix(in oklab, var(--foreground) 45%, transparent);
 }
 
-/* Home: one greeting and one field, centred slightly above the middle. */
 .desktop-home {
   display: flex;
   height: 100%;
@@ -524,7 +376,6 @@ html:not(.dark) [data-surface] {
   user-select: none;
 }
 
-/* Sized and placed by ui/header-picture.tsx from the framing. */
 .desktop-header-image {
   position: relative;
 }
@@ -541,11 +392,6 @@ html:not(.dark) [data-surface] {
   transition: opacity 240ms ease;
 }
 
-/*
- * Adjusting: the fades narrow to a soft rim and the picture comes up
- * to full strength, so the person frames what is really there. It takes the
- * pointer, and a frosted toolbar sits at its foot.
- */
 .desktop-header-image[data-adjusting] {
   cursor: grab;
   pointer-events: auto;
@@ -582,7 +428,6 @@ html:not(.dark) [data-surface] {
   animation: desktop-pop var(--desktop-slow) var(--desktop-spring);
 }
 
-/* Over the picture's foot: the picture ends 28px above the header's edge. */
 .desktop-header-toolbar {
   bottom: calc(28px + 14px);
   z-index: 2;
@@ -636,7 +481,6 @@ html:not(.dark) [data-surface] {
   background: color-mix(in oklab, var(--foreground) 14%, transparent);
 }
 
-/* A thin track with a small bright thumb, like a system slider. */
 .desktop-header-zoom {
   width: 120px;
   height: 28px;
@@ -682,14 +526,9 @@ html:not(.dark) [data-surface] {
   border-radius: var(--desktop-radius-pill);
 }
 
-/*
- * The picture's palette in the Customize menu: one continuous bar, each colour
- * as wide as its share of the picture, like a colour story.
- */
 .desktop-palette {
   display: flex;
   height: 22px;
-  /* In line with the menu rows' words (nessa_ui's menu recipe: 10px inset). */
   margin: 2px 10px 6px;
   overflow: hidden;
   border-radius: 7px;
@@ -700,11 +539,6 @@ html:not(.dark) [data-surface] {
   flex-basis: 0;
 }
 
-/*
- * Taking on a picture's colours, or another theme, the window's light shifts
- * slowly rather than snapping. The three are registered as colours so the
- * browser can interpolate them.
- */
 @property --desktop-light-high {
   syntax: "<color>";
   inherits: true;
@@ -730,12 +564,10 @@ html:not(.dark) [data-surface] {
     --desktop-light-edge 800ms ease;
 }
 
-/* The toolbar replaces Customize while the picture is being framed. */
 .desktop-header[data-adjusting] .desktop-header-controls {
   display: none;
 }
 
-/* Customize waits in the header's corner, quiet until the header is pointed at. */
 .desktop-header-controls {
   position: absolute;
   right: 24px;
@@ -770,7 +602,6 @@ html:not(.dark) [data-surface] {
 }
 
 @container (max-height: 520px) {
-  /* The home's header; a conversation's band has its own floor (220px, below). */
   .desktop-header:not([data-sliver]) {
     display: none;
   }
@@ -804,9 +635,6 @@ html:not(.dark) [data-surface] {
   top: 0;
   left: 0;
   width: 100%;
-  /* From the window's top edge, behind the pane's header and the window's
-     controls, so the art and the toolbar read as one band rather than a bar
-     stacked on a picture. */
   height: min(calc(var(--desktop-titlebar-height) + 150px), 36cqh);
   justify-content: center;
   overflow: clip;
@@ -825,7 +653,6 @@ html:not(.dark) [data-surface] {
   margin-bottom: 0;
 }
 
-/* A picture fills the band, framed as the home header frames it. */
 .desktop-header[data-sliver] .desktop-header-image {
   height: 100%;
   mask-image: none;
@@ -859,7 +686,6 @@ html:not(.dark) [data-surface] {
 
 .desktop-greeting {
   margin: 0 0 28px 22px;
-  /* A caption, not text to select: a double-click in the home selects nothing. */
   -webkit-user-select: none;
   user-select: none;
   font-size: 30px;
@@ -876,16 +702,11 @@ html:not(.dark) [data-surface] {
   color: transparent;
 }
 
-/*
- * The gradient is painted through transparent text, so a selection would show
- * its highlight and no letters. Selected, the greeting is plain solid text.
- */
 .desktop-greeting::selection {
   color: var(--foreground);
   -webkit-text-fill-color: var(--foreground);
 }
 
-/* Selections take the theme's edge colour instead of the system blue. */
 [data-desktop-theme] ::selection {
   background: color-mix(in oklab, var(--desktop-light-edge) 32%, transparent);
   color: var(--foreground);
@@ -895,10 +716,8 @@ html:not(.dark) [data-surface] {
   --desktop-composer-field-height: 40vh;
   container-type: inline-size;
   border-radius: 24px;
-  /* Logical sides, so a notice's mark hangs in the start padding either way. */
   padding-block: 18px 12px;
   padding-inline: 22px 14px;
-  /* Lit from above: a faint glow across the top, the way light sits on glass. */
   background:
     radial-gradient(
       120% 70% at 50% -10%,
@@ -912,17 +731,12 @@ html:not(.dark) [data-surface] {
     color-mix(in oklab, var(--card, var(--sidebar)) 62%, transparent);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
-  /* The ring is a call's, where its glow cannot be drawn (`voice.css`). */
   box-shadow:
     var(--desktop-composer-ring, 0 0 0 0 transparent),
     0 1px 2px rgb(0 0 0 / 20%),
     0 32px 80px -32px rgb(0 0 0 / 75%);
 }
 
-/*
- * The composer folded to a circle, its model's mark on it: shown only in a
- * quiet pane with nothing typed (`workspace/ui/panes/conversation.css`).
- */
 .desktop-composer-wake {
   display: none;
   width: 100%;
@@ -941,7 +755,6 @@ html:not(.dark) [data-surface] {
   outline-offset: 2px;
 }
 
-/* On the circle the mark stands alone, as in the model chip: the circle is its tile. */
 .desktop-composer-wake .desktop-provider-mark {
   width: 18px;
   height: 18px;
@@ -974,16 +787,10 @@ html:not(.dark) [data-surface] {
   line-height: 1.55;
   min-height: 72px;
   padding: 0;
-  /* Grows with what is typed, then scrolls. */
   field-sizing: content;
   max-height: var(--desktop-composer-field-height);
 }
 
-/*
- * The composer in its compact size: the same surface, one line that grows,
- * and Send beside it at its usual size. The Agents peek replies with it
- * (`reply-pill.tsx`), so a reply there looks like a reply in a pane.
- */
 .desktop-composer[data-size="compact"] {
   display: flex;
   align-items: flex-end;
@@ -1002,12 +809,6 @@ html:not(.dark) [data-surface] {
   line-height: 18px;
 }
 
-/*
- * The page: a draft that outgrows the card (model/page-mode.ts) dissolves it.
- * Surface, shadow and corners go; the text sits on the window itself like a
- * document under the greeting, the text scrolls, and the toolbar rests at the
- * foot of the page.
- */
 .desktop-home[data-page] {
   align-items: stretch;
   padding: var(--desktop-titlebar-height) 24px 16px;
@@ -1027,7 +828,6 @@ html:not(.dark) [data-surface] {
   flex-direction: column;
 }
 
-/* The composer's box passes the page's height on to it. */
 .desktop-home[data-page] .desktop-home-composer {
   display: flex;
   min-height: 0;
@@ -1035,7 +835,6 @@ html:not(.dark) [data-surface] {
   flex-direction: column;
 }
 
-/* The greeting stays, heading the page, on the same left edge as the text. */
 .desktop-home[data-page] .desktop-greeting {
   margin: 20px 0 0;
 }
@@ -1059,7 +858,6 @@ html:not(.dark) [data-surface] {
   flex: 1;
   overflow-y: auto;
   cursor: text;
-  /* Text fades out under the greeting and above the toolbar rather than stopping at a hard edge. */
   mask-image: linear-gradient(
     to bottom,
     transparent,
@@ -1081,11 +879,6 @@ html:not(.dark) [data-surface] {
   padding-top: 10px;
 }
 
-/*
- * The scrollbar stays, so where a long draft stands and a way to drag through
- * it are always there, but drawn to the theme: a thin translucent thumb with
- * no track, brightening under the pointer.
- */
 .desktop-composer-body,
 .desktop-composer [data-composer-field] {
   scrollbar-width: thin;
@@ -1125,7 +918,6 @@ html:not(.dark) [data-surface] {
   color: color-mix(in oklab, var(--foreground) 35%, transparent);
 }
 
-/* Attachments — pasted or picked images and files — a row of tiles above the text, each with its own remove. */
 .desktop-composer-images {
   display: flex;
   flex-wrap: wrap;
@@ -1168,7 +960,6 @@ html:not(.dark) [data-surface] {
   outline-offset: 2px;
 }
 
-/* Read aloud beside the composer (`composer-spoken.tsx`), never drawn. */
 .desktop-composer-spoken {
   position: absolute;
   width: 1px;
@@ -1178,15 +969,6 @@ html:not(.dark) [data-surface] {
   white-space: nowrap;
 }
 
-/*
- * A composer control with a warning to give (`ComposerNote`): the words are
- * its tooltip, and a dot says there is something to read. The composer
- * itself has no line for status. A round control (Attach, the shield, the
- * folded circle) wears the dot inside its top corner, clear of its curve;
- * the model's chip, a long pill that clips its edges, wears it in place of
- * its chevron. The picker's anchor draws no box (`display: contents`), so the
- * chip inside it is styled.
- */
 .desktop-composer [data-attention="warning"]:not(.desktop-tip-anchor) {
   position: relative;
 }
@@ -1232,7 +1014,6 @@ html:not(.dark) [data-surface] {
   gap: 4px;
 }
 
-/* Thinking and send, at the trailing edge: never squeezed by the choices. */
 .desktop-composer-controls:last-child {
   flex-shrink: 0;
   gap: 6px;
@@ -1263,12 +1044,6 @@ html:not(.dark) [data-surface] {
   flex-shrink: 0;
 }
 
-/*
- * The composer's choices read as quiet text until touched: no fill, no rim,
- * just a label that brightens on hover and holds a soft wash while its menu is
- * open. Plain CSS outranks the design system's layered utilities, so these
- * rules restyle its triggers without forking them.
- */
 .desktop-chip {
   display: inline-flex;
   width: auto;
@@ -1314,7 +1089,6 @@ html:not(.dark) [data-surface] {
   stroke-width: 1.75;
 }
 
-/* A hairline between what is set and what acts: the shield, then voice and send. */
 .desktop-composer-divider {
   width: 1px;
   height: 16px;
@@ -1323,7 +1097,6 @@ html:not(.dark) [data-surface] {
   background: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 
-/* Attach files, and Simple's + (`MoreMenu`): an icon-only chip, as square as the chip is tall. */
 .desktop-composer-attach,
 .desktop-composer-companion,
 .desktop-composer-more {
@@ -1339,14 +1112,6 @@ html:not(.dark) [data-surface] {
   transition: transform 200ms var(--desktop-ease);
 }
 
-/*
- * The model's chip names the model short ("Opus 5") and its thinking level
- * ("Low"), quieter, after it (`ModelLevelPicker`): the mark before it says
- * whose model it is, and the whole name stays the chip's accessible name.
- * The name gives way before anything beside it: squeezed, it ends in an
- * ellipsis inside its own chip, never running under the access control.
- * Narrowest, a pane's composer shows the mark alone (`conversation.css`).
- */
 .desktop-chip-model {
   overflow: hidden;
 }
@@ -1363,7 +1128,6 @@ html:not(.dark) [data-surface] {
   color: var(--muted-foreground);
 }
 
-/* The mark keeps its own 16px tile; the chip's icon size is for its glyphs. */
 .desktop-chip [data-slot="model-level-picker-mark"] svg {
   width: 11px;
   height: 11px;
@@ -1406,7 +1170,6 @@ html:not(.dark) [data-surface] {
   max-width: 180px;
 }
 
-/* Fast beside the model: an icon-only chip, as square as the chip is tall. */
 .desktop-composer .desktop-composer-fast {
   width: 30px;
   height: 30px;
@@ -1414,7 +1177,6 @@ html:not(.dark) [data-surface] {
   padding: 0;
 }
 
-/* On, the bolt is filled and full strength: Fast reads at a glance. */
 .desktop-composer .desktop-composer-fast[aria-pressed="true"] {
   color: var(--foreground);
 }
@@ -1423,13 +1185,6 @@ html:not(.dark) [data-surface] {
   transform: rotate(180deg);
 }
 
-/*
- * The access-mode icons, redrawn as outlines to match the rest of the row. The
- * design system's filled glyph is kept in the page but not painted; its svg
- * element becomes a mask of the matching Lucide shield, filled with the
- * text colour, so the trigger and the menu both change and Full access keeps
- * its warning colour.
- */
 [data-access-mode-icon] {
   background: currentColor;
   -webkit-mask: var(--access-icon) center / contain no-repeat;
@@ -1452,20 +1207,10 @@ html:not(.dark) [data-surface] {
   --access-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 2 20 20'/%3E%3Cpath d='M5 5a1 1 0 0 0-1 1v7c0 5 3.5 7.5 7.67 8.94a1 1 0 0 0 .67.01c2.35-.82 4.48-1.97 5.9-3.71'/%3E%3Cpath d='M9.309 3.652A12.252 12.252 0 0 0 11.24 2.28a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1v7a9.784 9.784 0 0 1-.08 1.264'/%3E%3C/svg%3E");
 }
 
-/* Full access keeps the design system's warning colour, even at rest. */
 .desktop-chip[data-access-mode="full-access"] {
   color: var(--destructive);
 }
 
-/*
- * The window's floating glass, defined once: the fill, the blur behind it,
- * the hairline inner edge, and the soft fill a highlighted row takes on it.
- * Menus, pickers and the tooltip all draw with these. The highlight is the
- * theme's edge light leaned toward the text colour, so it holds on a light
- * window too, where Graphite's near-white edge would vanish. Layers that
- * portal to the body find the theme on the document
- * (`adapters/use-document-theme.ts`).
- */
 .desktop-popover,
 .desktop-tooltip {
   --desktop-material-fill: color-mix(in oklab, var(--popover) 78%, transparent);
@@ -1487,11 +1232,6 @@ html:not(.dark) :is(.desktop-popover, .desktop-tooltip) {
   );
 }
 
-/*
- * Pickers are frosted glass rather than solid cards, and rise into place.
- * Menus (`ui/menu/menu.css`) start from this surface but are solid cards,
- * and appear at once.
- */
 .desktop-popover {
   border: 0;
   border-radius: 14px;
@@ -1516,14 +1256,6 @@ html:not(.dark) :is(.desktop-popover, .desktop-tooltip) {
   }
 }
 
-/*
- * The window's tooltip (`adapters/use-window-tooltips.ts`): a small pill of
- * the same frosted glass as the pickers — translucent fill, blur, a hairline
- * inner edge and a soft shadow — in the theme of the surface it is drawn in.
- * The chord follows the words on the same line, quieter. Placed by
- * transform, so showing it lays nothing out; it fades in, sliding 2px out of
- * the control it names.
- */
 .desktop-tooltip {
   position: fixed;
   top: 0;
@@ -1558,7 +1290,6 @@ html:not(.dark) .desktop-tooltip {
     0 1px 4px -2px rgb(0 0 0 / 16%);
 }
 
-/* A wrapper that only lends a chip its tooltip; the chip itself is what is drawn. */
 .desktop-tip-anchor {
   display: contents;
 }
@@ -1581,7 +1312,6 @@ html:not(.dark) .desktop-tooltip {
   --desktop-tooltip-from: 2px;
 }
 
-/* Beside a control, it arrives from the control's side. */
 .desktop-tooltip[data-side="right"] {
   --desktop-tooltip-from: 0;
   --desktop-tooltip-from-x: -2px;
@@ -1592,7 +1322,6 @@ html:not(.dark) .desktop-tooltip {
   --desktop-tooltip-from-x: 2px;
 }
 
-/* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] .desktop-tooltip[data-shown] {
   animation: none;
 }
@@ -1604,10 +1333,6 @@ html:not(.dark) .desktop-tooltip {
   }
 }
 
-/*
- * Provider marks sit on a neutral glass tile, so each brand keeps its own
- * colour and no two tiles compete.
- */
 .desktop-provider-mark {
   display: inline-flex;
   width: 100%;
@@ -1627,7 +1352,6 @@ html:not(.dark) .desktop-tooltip {
   line-height: 1;
 }
 
-/* A monogram mark takes the tile's size, not the one it brings from onboarding. */
 .desktop-provider-mark > span {
   font-size: inherit;
   line-height: 1;
@@ -1638,16 +1362,10 @@ html:not(.dark) .desktop-tooltip {
   height: 62%;
 }
 
-/*
- * A model row's tile fills the row's icon slot (the menu's 16px icon,
- * `menu-recipe` in nessa_ui) and never gives up width to the row, or it
- * squeezes into a tall sliver.
- */
 [data-slot="searchable-listbox-option"] .desktop-provider-mark {
   width: 16px;
   height: 16px;
   flex: none;
-  /* A provider with no mark shows its capitals, as small as the tile allows. */
   font-size: 7px;
 }
 
@@ -1660,16 +1378,11 @@ html:not(.dark) .desktop-tooltip {
   font-size: 9px;
 }
 
-/* The tab tile is small; its mark fills more of it to stay legible. */
 [data-slot="model-picker-provider-tabs"] .desktop-provider-mark svg {
   width: 75%;
   height: 75%;
 }
 
-/*
- * Send is a quiet circle until there is something to send; while chat is not
- * connected it stays in that resting state rather than dimming a solid disc.
- */
 .desktop-send {
   display: inline-flex;
   width: 32px;
@@ -1696,7 +1409,6 @@ html:not(.dark) .desktop-tooltip {
   stroke-width: 2.2;
 }
 
-/* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] .desktop-ambient-light,
 :root[data-motion="reduced"] .desktop-home-inner,
 :root[data-motion="reduced"] .desktop-popover[data-state="open"] {

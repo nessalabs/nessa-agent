@@ -1,13 +1,11 @@
 import type { AttachmentResource } from "../../model"
 import type { LocalTabs } from "../local-tabs"
 
-/** Complete ownership snapshot of retained original resources in one store. */
 export type AttachmentResourceUsage = {
   needed: ReadonlySet<AttachmentResource>
   previews: ReadonlySet<AttachmentResource>
 }
 
-/** Classify shared references together; AL7/AL8 in attachment-resources.test.ts enforce needed-byte precedence. */
 export function attachmentResourceUsage(tabs: LocalTabs): AttachmentResourceUsage {
   const needed = new Set<AttachmentResource>()
   const previews = new Set<AttachmentResource>()

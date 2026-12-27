@@ -1,4 +1,3 @@
-/** "‹ Devices": the way back from every page under Devices. */
 export function BackButton({ onBack }: { onBack: () => void }) {
   return (
     <button

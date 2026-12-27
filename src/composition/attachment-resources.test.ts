@@ -68,8 +68,6 @@ it("keeps a sent image's preview for its turn, and releases it with the conversa
   await store.dispatch(followConversation("c0"))
   const sent = await store.dispatch(sendDraft({ content: [], id: "c0" }))
   expect(sent.meta.requestStatus).toBe("fulfilled")
-  // The draft is empty, the gateway has echoed the turn back by reference, and
-  // the transcript still paints the turn from the local URL.
   const conversation = store.getState().conversation.conversations[0]!
   expect(conversation.draft).toEqual([])
   expect(conversation.turns[0]).toMatchObject({
@@ -89,8 +87,6 @@ it("does not let sent messages use up what attaching needs", async () => {
   const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
   const dependencies = createDependencies({ conversation: scenarioEffects("echo") })
   const store = makeStore(dependencies)
-  // Five messages, each one 64 MiB original that the gateway stored small.
-  // Native Blob sizes own accounting; accepted previews release older originals.
   const sentIds: import("../conversation/testing").AttachmentResource[] = []
   for (let message = 0; message < 5; message++) {
     const [image] = dependencies.attachments.add([
@@ -119,11 +115,8 @@ it("does not let sent messages use up what attaching needs", async () => {
     const sent = await store.dispatch(sendDraft({ content: [], id: "c0" }))
     expect(sent.meta.requestStatus).toBe("fulfilled")
   }
-  // Every draft is empty, and the whole budget is there to attach with.
   expect(store.getState().conversation.conversations[0]!.draft).toEqual([])
   expect(dependencies.attachments.canAdd(MAX_SESSION_ATTACHMENT_BYTES)).toBe(true)
-  // Only the newest original is still kept as a preview; the older four were
-  // released and their turns fell back to the reference tile.
   expect(revoke).toHaveBeenCalledTimes(4)
   expect(sentIds.map((id) => dependencies.attachments.bytes(id) !== undefined)).toEqual([
     false,
@@ -173,7 +166,6 @@ it("AL7/AL9: shared resources stay budgeted until the last needed placement is g
   await store.dispatch(followConversation("c0"))
   const sent = await store.dispatch(sendDraft({ content: [], id: "c0" }))
   expect(sent.meta.requestStatus).toBe("fulfilled")
-  // One accepted preview does not exempt a second draft sharing the original.
   expect(dependencies.attachments.canAdd(MAX_SESSION_ATTACHMENT_BYTES - 2)).toBe(false)
   store.dispatch(closeConversation("c1"))
   expect(dependencies.attachments.canAdd(MAX_SESSION_ATTACHMENT_BYTES)).toBe(true)
@@ -192,7 +184,6 @@ it("AL17/AL19/AL20: fabricated size-one metadata cannot hide 128MiB native origi
   const dependencies = createDependencies({
     conversation: {
       ...gateway,
-      // The gateway normalizes originals; its retained reference is smaller.
       stageAttachment: (id, _file, _bytes, signal) =>
         gateway.stageAttachment(
           id,

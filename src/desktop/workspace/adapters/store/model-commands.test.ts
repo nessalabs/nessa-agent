@@ -1,9 +1,4 @@
 import { WorkspaceModelError } from "../../application/ports"
-/**
- * Public model command ordering: a pick in an established chat is staged,
- * and the next send asks the source for it before the message goes, with
- * independent source frames and receipts.
- */
 import { describe, expect, it, vi } from "vitest"
 import { fakeSource, settle, summary, testStore, opus, astra } from "../../testing"
 import { emptyTranscript } from "../../model/transcript"
@@ -42,7 +37,6 @@ async function ready() {
   await settle()
   return { source, store }
 }
-/** A control the source makes, saying the chat runs it before it answers. */
 let revision = 1000
 const reconciles =
   (source: ReturnType<typeof fakeSource>) =>
@@ -98,7 +92,6 @@ describe("model choices", () => {
     const draft = store.dispatch(newSession())!
     store.dispatch(changeModel({ sessionId: draft, model: astra }))
     expect(selectNextModel(store.getState(), draft)).toEqual(astra)
-    // Another provider's model: shown in the picker, asked of nobody.
     store.dispatch(changeModel({ sessionId: "a", model: astra }))
     expect(selectNextModel(store.getState(), "a")).toEqual(astra)
     expect(store.getState().workspace.sessions.a?.model).toEqual(opus)
@@ -115,7 +108,6 @@ describe("model choices", () => {
     expect(await send(store, "on the same agent")).toBe("sent")
     expect(asked(source, "setModel")).toHaveLength(0)
     expect(asked(source, "send")[0]?.[1]).toMatchObject({ model: opus })
-    // The send that found nothing to change settles the pick.
     expect(store.getState().workspace.stagedModels.a).toBeUndefined()
   })
 
@@ -139,7 +131,6 @@ describe("model choices", () => {
       model: astra,
       text: "switch now",
     })
-    // The send that made it settles the pick.
     await settle()
     expect(store.getState().workspace.stagedModels.a).toBeUndefined()
     expect(selectNextModel(store.getState(), "a")).toEqual(astra)
@@ -424,7 +415,6 @@ describe("model choices", () => {
     }
     store.dispatch(changeModel({ sessionId: "a", model: next }))
     expect(await send(store, "uncertain")).toBe("unknown")
-    // Taken back to the chat's own model: still checked before anything goes.
     store.dispatch(changeModel({ sessionId: "a", model: opus }))
     expect(store.getState().workspace.modelChoices.a?.state).toBe("unknown")
     source.setModel = vi.fn(reconciles(source))
@@ -649,7 +639,6 @@ describe("model choices", () => {
     })
     await settle()
     store.dispatch(changeModel({ sessionId: "a", model: opus }))
-    // Another client's change lands; the take-back still decides the next send.
     source.emit({
       kind: "transcript",
       transcript: { ...emptyTranscript("a"), revision: 3 },
@@ -690,9 +679,6 @@ describe("model choices", () => {
     expect(asked(source, "send")).toHaveLength(0)
   })
 
-  // Nothing settles a change the source left unconfirmed until something
-  // asks, and the source settles it before it takes a message (or refuses
-  // the message): holding the send waited forever.
   it("sends while the source has a model change left unconfirmed, for the source to settle first", async () => {
     const { source, store } = await ready()
     source.emit({
@@ -809,7 +795,6 @@ describe("model choices", () => {
         },
       })
     await settle()
-    // "a" is held by a call; "c" is not; neither is in a pane.
     store.dispatch(workspaceActions.sessionHeld({ sessionId: "a" }))
     store.dispatch(newSession())
     await settle()
@@ -817,12 +802,10 @@ describe("model choices", () => {
     expect(await store.dispatch(stopTurn({ sessionId: "c", initiator: "person" }))).toBe(
       "not-asked",
     )
-    // Asked of the source (this fake refuses a stop, which is its answer to give).
     expect(
       await store.dispatch(stopTurn({ sessionId: "a", initiator: "person" })),
     ).not.toBe("not-asked")
     expect(asked(source, "stop").map((call) => call[1])).toEqual(["a"])
-    // The source is told which session to keep following, and when to stop.
     store.dispatch(workspaceActions.sessionHeld({ sessionId: null }))
     expect(asked(source, "keepFollowing").map((call) => call[1])).toEqual(["a", null])
   })
@@ -830,11 +813,9 @@ describe("model choices", () => {
   it("follows a held new chat only once the source knows it", async () => {
     const { source, store } = await ready()
     const draft = store.dispatch(newSession())!
-    // A call on a new chat's home holds it before its first message.
     store.dispatch(workspaceActions.sessionHeld({ sessionId: draft }))
     await settle()
     expect(asked(source, "keepFollowing")).toEqual([])
-    // Its first message is on its way: the source still holds no such chat.
     void send(store, "start it", draft)
     await settle()
     expect(asked(source, "keepFollowing")).toEqual([])
@@ -853,7 +834,6 @@ describe("model choices", () => {
     expect(selectNextModel(store.getState(), "a")).toEqual(next)
     expect(store.getState().workspace.modelChoices.a).toBeUndefined()
     expect(modelUnsettled(store.getState().workspace, "a")).toBe(false)
-    // The chat runs the pick now: the next send makes it without asking again.
     const asks = asked(source, "setModel").length
     expect(await send(store, "confirmed")).toBe("sent")
     expect(asked(source, "setModel")).toHaveLength(asks)

@@ -9,7 +9,6 @@ import type {
 import { nessaChoice, type ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import { Choice, ItemRow } from "./settings-controls"
 
-/** The most bytes of a person's own style, as the gateway takes it. */
 const MAX_TEXT_BYTES = 4096
 type Selection = "default" | "plain" | "off" | "custom"
 export const replyStyleRoles: { role: ReplyStyleRole; label: string }[] = [
@@ -133,8 +132,6 @@ export function RoleRow({
   const own = kept === "nessa" ? undefined : kept
   const saved: Selection | undefined = kept === "nessa" ? "default" : own?.mode
   const savedText = own?.mode === "custom" ? (own.text ?? "") : ""
-  // "Your own" opens a place to write, on its own; the row keeps showing
-  // what is saved until Save there says otherwise.
   const [writing, setWriting] = useState(false)
   const row = useRef<HTMLDivElement>(null)
   const options: { id: Selection; label: string }[] = [
@@ -185,8 +182,6 @@ export function RoleRow({
           role={role}
           saved={savedText}
           home={row.current?.closest<HTMLElement>("[data-surface]") ?? null}
-          // Opened from the menu, its item is gone by close: focus goes back
-          // to the row's menu, the control that chose Your own.
           returnFocus={() =>
             row.current?.querySelector<HTMLElement>("[data-choice-trigger]")?.focus()
           }
@@ -198,11 +193,6 @@ export function RoleRow({
   )
 }
 
-/**
- * A place to write the person's own style, and nothing else: a dialog over
- * the settings with one field, Cancel and Save. Nothing is saved until Save,
- * and Cancel leaves the row as it was.
- */
 function StyleWriter({
   role,
   saved,

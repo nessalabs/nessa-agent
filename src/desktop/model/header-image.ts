@@ -4,15 +4,12 @@ export type HeaderImageRefusal = "not-an-image" | "too-large"
 
 export type HeaderImageCheck = { ok: true } | { ok: false; reason: HeaderImageRefusal }
 
-/** Whether a chosen file can become the header picture. */
 export function checkHeaderImage(file: { type: string; size: number }): HeaderImageCheck {
   if (!file.type.startsWith("image/")) return { ok: false, reason: "not-an-image" }
   if (file.size > headerImageMaxBytes) return { ok: false, reason: "too-large" }
   return { ok: true }
 }
 
-/** What to tell the person about a refused file. */
-/** How long the reason a picture was refused stays in view, wherever it was asked for. */
 export const headerImageRefusalMs = 4000
 
 export const headerImageRefusalText: Record<HeaderImageRefusal, string> = {
@@ -20,11 +17,6 @@ export const headerImageRefusalText: Record<HeaderImageRefusal, string> = {
   "too-large": "Images up to 25 MB",
 }
 
-/**
- * How a picture is framed in the header: `x` and `y` are the point of the
- * picture, as fractions of its width and height, that sits at the header's
- * centre, and `zoom` is how far past covering the header it is enlarged.
- */
 export interface HeaderFraming {
   x: number
   y: number
@@ -37,7 +29,6 @@ export const defaultHeaderFraming: HeaderFraming = { x: 0.5, y: 0.5, zoom: 1 }
 
 type Size = { width: number; height: number }
 
-/** Where the picture's box goes in the header, in pixels from the header's corner. */
 export interface HeaderPlacement {
   width: number
   height: number
@@ -49,10 +40,6 @@ function within(value: number, low: number, high: number) {
   return low > high ? (low + high) / 2 : Math.min(high, Math.max(low, value))
 }
 
-/**
- * Keeps a framing possible: the zoom within range, and the focal point where
- * the picture still covers the whole header, so no edge ever shows a gap.
- */
 export function clampHeaderFraming(
   framing: HeaderFraming,
   frame: Size,
@@ -70,10 +57,6 @@ export function clampHeaderFraming(
   }
 }
 
-/**
- * Sizes the picture to cover the header and enlarges it by the zoom, then
- * places it so the framing's focal point sits at the header's centre.
- */
 export function placeHeaderImage(
   framing: HeaderFraming,
   frame: Size,
@@ -95,10 +78,6 @@ export function placeHeaderImage(
   }
 }
 
-/**
- * Moves the framing by a drag of `dx`, `dy` pixels: the picture follows the
- * pointer, so its focal point moves the other way.
- */
 export function panHeaderFraming(
   framing: HeaderFraming,
   dx: number,
@@ -115,7 +94,6 @@ export function panHeaderFraming(
   )
 }
 
-/** Reads a stored framing, falling back to the default for anything malformed. */
 export function parseHeaderFraming(value: unknown): HeaderFraming {
   if (typeof value !== "object" || value === null) return defaultHeaderFraming
   const { x, y, zoom } = value as Record<string, unknown>

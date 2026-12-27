@@ -1,6 +1,3 @@
-/** Gateway invitation presentation values, not the registry lifecycle.
- * add-gateway.test.tsx and gateway-invitation.test.ts cover replacement, teardown,
- * receipt ordering and claimed-key correlation. */
 import type {
   PairingsApproveResult,
   PairingsCreateResult,
@@ -60,8 +57,6 @@ function selected(details: GatewayInvitationSelection): GatewayInvitationSelecti
   return details
 }
 
-/** Related display facts move together. A read carries them only for the same
- * invitation, and an approval carries the exact result that produced its status. */
 export function reduceGatewayInvitation(
   previous: GatewayInvitationSelection | undefined,
   event: SelectionEvent,

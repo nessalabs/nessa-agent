@@ -1,4 +1,3 @@
-/** The session commands: sending, approvals, and pin, archive, rename, delete. */
 import { describe, expect, it, vi } from "vitest"
 
 import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client/internal"
@@ -133,7 +132,6 @@ describe("sending", () => {
     const workspace = store.getState().workspace
     expect(workspace.sessions[draftId].title).toBe("Fix the rain")
     expect(outboxOf(store, draftId)[0].delivery).toBeUndefined()
-    // Not read before the source has spoken of it: there is nothing to read yet.
     expect(
       source.calls.some((call) => call[0] === "transcript" && call[1] === draftId),
     ).toBe(false)
@@ -161,7 +159,6 @@ describe("sending", () => {
     expect(sends).toHaveLength(2)
     for (const sent of sends)
       expect(sent).toMatchObject({ text: "Said aloud.", spoken: true })
-    // A typed message says nothing of it.
     await store.dispatch(
       sendMessage({ initiator: "person", sessionId: draftId, text: "Typed." }),
     )
@@ -213,7 +210,6 @@ describe("sending", () => {
     const [draftId] = shown(store)
     const png = new File([new Uint8Array([1, 2])], "shot.png", { type: "image/png" })
     const text = new File(["notes"], "notes.txt", { type: "text/plain" })
-    // An image goes as an image, any other file as a file.
     expect(
       store.dispatch(addComposerImages({ sessionId: draftId, files: [png, text] })),
     ).toBe(null)
@@ -230,7 +226,6 @@ describe("sending", () => {
       mimeType: "text/plain",
       size: 5,
     })
-    // Past a message's bounds none are taken, and the composer keeps what it had.
     expect(
       store.dispatch(
         addComposerImages({
@@ -239,7 +234,6 @@ describe("sending", () => {
         }),
       ),
     ).toBe("too-many")
-    // An image no message names is not sent as a file either.
     const heic = new File([new Uint8Array([1])], "photo.heic", { type: "image/heic" })
     expect(store.dispatch(addComposerImages({ sessionId: draftId, files: [heic] }))).toBe(
       "unsupported",
@@ -256,7 +250,6 @@ describe("sending", () => {
       sessionId: draftId,
       text: "",
       images: [image, file],
-      // Attachments alone name the session by what they are.
       start: { title: "2 attachments" },
     })
     expect(store.getState().workspace.composerImages[draftId]).toBeUndefined()
@@ -328,7 +321,6 @@ describe("sending", () => {
         }),
       )
       const [refused] = outboxOf(store, "a")
-      // Refused, then let go: the image goes back to the composer, still alive.
       store.dispatch(discardUnsent({ sessionId: "a", messageId: refused.id }))
       expect(store.getState().workspace.composerImages.a).toEqual([image])
       expect(revoke).not.toHaveBeenCalled()
@@ -345,7 +337,6 @@ describe("sending", () => {
       )
       const [sent] = outboxOf(store, "a")
       expect(revoke).not.toHaveBeenCalled()
-      // The conversation holds it: nothing names the pasted copy any more.
       const held = {
         ...emptyTranscript("a"),
         revision: 9,
@@ -429,7 +420,6 @@ describe("sending", () => {
       "images",
     )
     expect(store.getState().workspace.composerImages[draftId]).toEqual([first, second])
-    // A person's reply from outside the composer does not carry them unseen.
     await store.dispatch(
       sendMessage({ initiator: "person", sessionId: draftId, text: "And this." }),
     )
@@ -637,7 +627,6 @@ describe("sending", () => {
 
   it("applies a staged model before an agent's message, and sends on it", async () => {
     const { store, source } = await ready()
-    // Following the source, as the window does: its summary says the model is made.
     store.dispatch(followWorkspace())
     store.dispatch(chooseModel({ sessionId: "a", model: astra }))
     await store.dispatch(sendMessage({ initiator: "agent", sessionId: "a", text: "hi" }))
@@ -712,7 +701,6 @@ describe("sending", () => {
       messages: [{ ...m1, delivery: undefined }],
     }
     source.transcripts.set(draftId, begun)
-    // The conversation comes before the summary: not held, so m1 may still begin it.
     source.emit({ kind: "transcript", transcript: begun })
     await source.release("send")
     await first
@@ -725,7 +713,6 @@ describe("sending", () => {
     store.dispatch(discardUnsent({ sessionId: draftId, messageId: refused?.id ?? "" }))
     expect(store.getState().workspace.sessions[draftId]).toBeDefined()
     expect(store.getState().workspace.drafts[draftId]).toBeUndefined()
-    // The summary arrives: the conversation is read, and it retires m1.
     source.emit({
       kind: "session",
       session: summary(draftId, "desktop", 2000, "running", { revision: 1 }),
@@ -761,7 +748,6 @@ describe("sending", () => {
     expect(resent).toMatchObject({ messageId: one.id, text: "one" })
     store.dispatch(discardUnsent({ sessionId: "a", messageId: two.id }))
     expect(outboxOf(store, "a").map((message) => message.id)).toEqual([one.id])
-    // Only a refused message is sent again.
     await store.dispatch(
       resendMessage({ initiator: "person", sessionId: "a", messageId: one.id }),
     )
@@ -853,7 +839,6 @@ describe("approvals", () => {
     )
     expect(store.getState().workspace.answers.b?.[0]).toMatchObject({ approvalId: "ap" })
     await source.release("approve")
-    // Resolved: the conversation that no longer asks has already arrived.
     expect(await answering).toBe("sent")
     expect(store.getState().workspace.transcripts.b.approvals).toEqual([])
     expect(store.getState().workspace.answers.b).toBeUndefined()
@@ -879,7 +864,6 @@ describe("approvals", () => {
     store.dispatch(openSession({ sessionId: "c" }))
     store.dispatch(openSession({ sessionId: "b" }))
     await settle()
-    // The agent's answer is still on its way: the person's waits.
     expect(
       await store.dispatch(
         deny({ sessionId: "b", approvalId: "ap", initiator: "person", optionId: "deny" }),
@@ -906,7 +890,6 @@ describe("approvals", () => {
     const first = store.dispatch(
       approve({ sessionId: "b", approvalId: "ap", initiator: "agent", optionId: "once" }),
     )
-    // Removed and listed again: what the window held of it is forgotten, then read afresh.
     source.emit({ kind: "session-removed", sessionId: "b", revision: 2 })
     source.emit({
       kind: "session",
@@ -945,7 +928,6 @@ describe("approvals", () => {
     const { store, source } = await withApproval()
     store.dispatch(followWorkspace())
     store.dispatch(openSession({ sessionId: "c" }))
-    // The stream still speaks of it; no pane shows it, so nothing is held to answer.
     source.emit({
       kind: "transcript",
       transcript: {

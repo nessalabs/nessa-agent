@@ -98,9 +98,6 @@ describe("application dependency scope", () => {
   })
 
   it("hands out the digest an upload is identified by, and takes a substitute for it", async () => {
-    // Hashing reads Web Crypto, which is outside this process like a socket or
-    // a clock, so it arrives from here rather than being imported where it is
-    // used — and a test can hash without `crypto.subtle` anywhere near it.
     const bytes = new Blob(["abc"])
     expect(await createDependencies().digest(bytes)).toBe(await sha256Digest(bytes))
     const substitute = vi.fn(async () => `sha256:${"cd".repeat(32)}`)
@@ -135,13 +132,6 @@ describe("the agent every conversation is created on", () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it("is asked for again while nobody has chosen, because setup finishes after the panel is usable", async () => {
-    // The panel exists before the choice is written down. Setup runs in a
-    // second window whose summon step puts the user in this composer, one step
-    // after picking an agent and before anything records it — so the host
-    // answering "nobody has chosen" is the ordinary case during a first run,
-    // not a failure. Remembering it sends every conversation for the rest of
-    // the launch to the gateway's default, which looks exactly like the choice
-    // having been honoured.
     const { createDependencies } = await import("./dependencies")
     const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
       sessionId,
@@ -149,8 +139,6 @@ describe("the agent every conversation is created on", () => {
     const dependencies = createDependencies()
     dependencies.session.set(answering(create) as unknown as PanelSession)
 
-    // The same answer `chosen_agent` gives before `finish_setup` has run, and
-    // the one an unreadable `settings.json` gives too.
     invoke.mockResolvedValueOnce(null)
     await dependencies.conversation.create(chats.duringSetup)
     expect(create).toHaveBeenLastCalledWith({
@@ -170,8 +158,6 @@ describe("the agent every conversation is created on", () => {
   })
 
   it("is not asked at all once a surface with no host has handed its choice over", async () => {
-    // A browser has nothing to write the choice to, so setup tells the
-    // dependencies in place. From then on there is nothing to ask.
     const { createDependencies } = await import("./dependencies")
     const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
       sessionId,
@@ -190,9 +176,6 @@ describe("the agent every conversation is created on", () => {
   })
 
   it("keeps a choice handed over while a host read was still in flight", async () => {
-    // The surface with no host to ask is exactly the one that hands the choice
-    // over in place, so the two can overlap. An answer that lands afterwards
-    // must not erase what it knows nothing about.
     const { createDependencies } = await import("./dependencies")
     const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
       sessionId,
@@ -217,15 +200,10 @@ describe("the agent every conversation is created on", () => {
       sessionId: chats.afterHandover,
       agent: "codex",
     })
-    // And the host is not asked again: the choice was handed over, not read.
     expect(invoke).toHaveBeenCalledTimes(1)
   })
 
   it("is asked for again after a host that could not answer, not settled for good", async () => {
-    // Driven through the real lookup rather than a stand-in, because the trap
-    // is in the real one: it survives a failed host by resolving to nothing, so
-    // a caller that remembers answers remembers "nobody chose" — and the agent
-    // the user picked is never asked for again, however well the host recovers.
     const { createDependencies } = await import("./dependencies")
     const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
       sessionId,
@@ -241,7 +219,6 @@ describe("the agent every conversation is created on", () => {
       agent: undefined,
     })
 
-    // The host recovers, and the saved choice is honoured from here on.
     invoke.mockResolvedValue("codex")
     await dependencies.conversation.create(chats.second)
     expect(create).toHaveBeenLastCalledWith({
@@ -250,7 +227,6 @@ describe("the agent every conversation is created on", () => {
       agent: "codex",
     })
 
-    // And having been answered, it is not asked a third time.
     await dependencies.conversation.create(chats.third)
     expect(invoke).toHaveBeenCalledTimes(2)
     expect(create).toHaveBeenLastCalledWith({

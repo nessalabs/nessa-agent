@@ -163,7 +163,6 @@ function DecisionsFocus({
     },
     [askFolder, blocked, live, note, picked, write],
   )
-  // 1–4 picks a choice wherever focus is in the dialog, unless typing.
   const choices = live?.ask.choices.length ?? 0
   useEffect(() => {
     if (!choices || blocked || choosing) return
@@ -360,13 +359,6 @@ function DecisionsFocus({
   )
 }
 
-/**
- * One decision in full, the expanded card: where it stands, the question
- * and its summary, how it was answered, each choice side by side with what
- * it does, its pros and cons, its effort and how hard it is to undo, and why
- * the agent recommends one. While it is the chat's waiting ask its choices
- * are picked here; once settled, the chosen one is marked and the rest dimmed.
- */
 function DecisionDetail({
   sessionId,
   decision,
@@ -421,7 +413,6 @@ function DecisionDetail({
               No answer in time, so the recommended choice was sent.
             </p>
           ) : null}
-          {/* What was said, unless it was only the choice's label or the pick's own words. */}
           {outcome.settledBy !== "auto_pick" &&
           outcome.text &&
           outcome.text !== answerLabel(decision) ? (

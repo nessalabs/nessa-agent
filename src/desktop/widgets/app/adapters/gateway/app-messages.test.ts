@@ -48,7 +48,6 @@ function refusal(code: string, applied: "no" | "unknown" = "no"): Refusal {
 
 const text = (value: string) => ({ type: "text", text: value })
 const taken = { kind: "ok", result: {} }
-/** The signal of a request the bridge has not answered yet, its mount live. */
 const live = new AbortController().signal
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -94,7 +93,6 @@ describe("an app's message", () => {
       })
     }
     expect(apps.sendMcpAppMessage).not.toHaveBeenCalled()
-    // Exactly at the bound, in UTF-8 bytes, is sent.
     expect(
       await conversation.sendMessage(address, [
         text("é".repeat(MAX_MCP_MESSAGE_BYTES / 2)),
@@ -188,7 +186,6 @@ describe("an app's message", () => {
         applied === "unknown" && call.kind !== "failed"
           ? { kind: "uncertain", serverGone: call.kind === "server-gone" }
           : call
-      // The same outcome; its words are by what was asked.
       const kindOf = ({ kind, ...rest }: { kind: string; serverGone?: boolean }) =>
         "serverGone" in rest ? { kind, serverGone: rest.serverGone } : { kind }
       expect(kindOf(message), code).toEqual(kindOf(expected))
@@ -348,7 +345,6 @@ describe("a mount's context updates (D15)", () => {
       live,
     )
     await new Promise((resolve) => setTimeout(resolve, 0))
-    // The second waits for the first; another mount's does not.
     expect(sent).toEqual(["first", "other mount"])
     answers.shift()?.()
     expect(await first).toEqual(taken)
@@ -390,8 +386,6 @@ describe("a mount's context updates (D15)", () => {
 
   it("D15, D-D (E2-3): a mount's queue keeps nothing once it drains, whatever its updates answered", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
-    // The adapter's own table of queues, as the first update for this mount
-    // is set in it.
     const set = vi.spyOn(Map.prototype, "set")
     let calls = 0
     const apps = fakeApps({
@@ -418,7 +412,6 @@ describe("a mount's context updates (D15)", () => {
         : [],
     )
     set.mockRestore()
-    // One table, keyed by mount.
     expect(new Set(queues).size).toBe(1)
     const [queue] = queues
     expect(queue?.has(app.instanceId)).toBe(true)
@@ -452,7 +445,6 @@ describe("a context update whose request is over (D15, D-D)", () => {
     over.abort()
     answers.shift()?.()
     expect(await first).toEqual(taken)
-    // Unsent; no one reads it, as the bridge has answered it already.
     expect(await dropped).toEqual({ kind: "failed" })
     await flush()
     expect(sent).toEqual(["A", "C"])

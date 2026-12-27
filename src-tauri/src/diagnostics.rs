@@ -1,9 +1,3 @@
-//! Developer diagnostics carried from a page to the terminal that started it.
-//!
-//! A webview owns its console, so its warnings and errors otherwise disappear
-//! unless developer tools happen to be open. The page keeps writing to that
-//! console and, in a debug build, mirrors those two levels through this plugin.
-
 use serde::Deserialize;
 use tauri::{plugin::TauriPlugin, Runtime, WebviewWindow};
 
@@ -76,7 +70,6 @@ fn failure_line(failure: &WindowFailure) -> String {
     )
 }
 
-/// Installs the developer-only page diagnostic command.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     let builder = tauri::plugin::Builder::new("dev-console");
     #[cfg(debug_assertions)]

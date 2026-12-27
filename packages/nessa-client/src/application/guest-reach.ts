@@ -99,11 +99,6 @@ function retryPause(failures: number): number {
 
 type Running = { done: Promise<void>; abort: AbortController }
 
-/**
- * One reach per personal gateway the window's newest offers read reaches, from that read until one
- * that no longer does (docs/state/services/auth/auth-guest-bridge.md, "The window"). Whether a read
- * that still reaches an ended gateway starts it again is the ports' to say.
- */
 export class GuestReaches<S> {
   private readonly reaches = new Map<string, GuestReach<S>>()
   private readonly endings = new Map<string, Promise<void>>()

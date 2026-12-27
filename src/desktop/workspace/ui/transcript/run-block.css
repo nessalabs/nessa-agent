@@ -37,10 +37,6 @@
   flex: 1;
 }
 
-/*
- * Ten rows while it runs. Ended, the box stops at its last printed row
- * (`--run-printed`); the grid inside keeps its ten rows, so nothing refits.
- */
 .workspace-run-output {
   --run-row: calc(1.35 * var(--nessa-terminal-font-size, 13px));
   box-sizing: border-box;

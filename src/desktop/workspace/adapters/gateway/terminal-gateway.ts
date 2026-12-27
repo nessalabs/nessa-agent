@@ -89,7 +89,6 @@ export function terminalEntry(summary: TerminalSummary): TerminalEntry {
   }
 }
 
-/** The gateway's words for a shell's channel: none for its default one. */
 function shellChannel(channelId: string | undefined): { projectId?: string } {
   const id = channelId === undefined ? undefined : gatewayChannelId(channelId)
   return id === undefined ? {} : { projectId: id }
@@ -99,9 +98,7 @@ interface LiveView {
   readonly terminalId: string
   readonly viewId: string
   readonly listeners: Set<(message: TerminalProtocolMessage) => void>
-  /** The last fit; none until the view is first measured, so it is not attached. */
   fit: TerminalFit | null
-  /** A fit that failed to reach a client also needs restoring once one is adopted. */
   attachment: "waiting-for-client" | "requested" | null
 }
 
@@ -149,8 +146,6 @@ export function terminalGateway(options: {
     )
   }
 
-  // The gateway runs requests side by side. Serialize view restoration with the
-  // writes that follow it, including keys and any fits measured during restoration.
   let said: Promise<void> = Promise.resolve()
   const queue = (what: string, act: () => Promise<void>) => {
     said = said.then(act).catch(warn(what))
@@ -187,7 +182,6 @@ export function terminalGateway(options: {
     queue("restore", () => restore(client))
   }
 
-  /** A client may arrive from a terminal operation or be adopted by the workspace first. */
   const bind = (next: TerminalClient): TerminalClient => {
     if (next === bound) return next
     unbind?.()
@@ -210,7 +204,6 @@ export function terminalGateway(options: {
         tell(listed.terminals)
       }),
       next.onConnectionStateChange((state) => {
-        // The client recovered its socket: the gateway's side is new.
         if (state.status === "connected" && lastStatus !== "connected") {
           scheduleRestore(next)
         } else if (state.status !== "connected" && lastStatus === "connected") {
@@ -266,9 +259,6 @@ export function terminalGateway(options: {
     })
   }
 
-  // Keys typed while earlier ones are still on their way go together, as
-  // one input, when their turn comes: the gateway answers each request on
-  // its own, so only one input per terminal may be out at a time.
   const typed = new Map<string, Uint8Array[]>()
   const type = (terminalId: string, bytes: Uint8Array) => {
     const waiting = typed.get(terminalId)
@@ -291,7 +281,6 @@ export function terminalGateway(options: {
     follow(onList) {
       followClient()
       followers.add(onList)
-      // A new follower on a bound client lists now; binding lists for it.
       if (bound && !binding) list(bound)
       else void client().catch(warn("list"))
       return () => {
@@ -365,7 +354,6 @@ export function terminalGateway(options: {
           if (released) return
           view.fit = fit
           focusedViews.set(terminalId, view)
-          // Focus names a view the gateway holds: a view not shown yet is attached first.
           send(
             "focus",
             async (api) => {

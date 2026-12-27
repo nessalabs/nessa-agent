@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The side columns are fitted as a change is laid out, before the frame
- * paints — never in a later effect, which a resize observer's synchronous
- * render (`flushSync`) would flush out of turn, resizing the window's columns
- * inside the observer and leaving its notifications undelivered.
- */
 import { act, useEffect } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, it } from "vitest"
@@ -13,7 +7,6 @@ import { useFitOnResize } from "./window-width"
 it("fits in the commit that sees the width, before any effect of that commit runs", async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   const order: string[] = []
-  // A part of the window with an effect of its own: effects run parts first.
   function Part({ width }: { width: number }) {
     useEffect(() => {
       order.push(`effect ${width}`)
@@ -54,7 +47,6 @@ it("fits a new pane column from the next animation frame", async () => {
     order.length = 0
     queued.length = 0
     await act(async () => root.render(<Window columns={2} />))
-    // The commit counted the column and did not fold. The frame it queued does.
     expect(order).toEqual([])
     expect(queued).toHaveLength(1)
     queued[0](0)

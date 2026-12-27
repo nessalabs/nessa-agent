@@ -1,34 +1,3 @@
-//! Each installed app as an app of its own: one launcher per app, run by its
-//! own copy of `nessa-app-host` (`src/bin/nessa-app-host.rs`).
-//!
-//! ```text
-//! macOS   ~/Applications/Nessa Apps/<app>.app
-//!           Contents/Info.plist            its own name, bundle id and icon
-//!           Contents/MacOS/<app>           a copy of nessa-app-host
-//!           Contents/Resources/AppIcon.icns   from the package's PNG icon
-//!           Contents/Resources/nessa-app/  app.json, host.sha256, running.lock,
-//!                                          running.pid; a dynamic app's
-//!                                          credential.json and server/
-//! Linux   <config>/installed-apps/<app>/   app.json, <app>, icon.png, locks
-//!         $XDG_DATA_HOME/applications/so.nessa.app[.<stage>].<app>.desktop
-//! Windows <config>/installed-apps/<app>/   app.json, <app>.exe, locks
-//! ```
-//!
-//! On macOS a process's Dock tile, name and icon come from the bundle its
-//! executable sits in, so each app's bundle holds a copy of the host rather
-//! than pointing at Nessa's. A copy also gives each app its own taskbar group
-//! on Windows and its own window class on Linux.
-//!
-//! The gateway stays the authority on what is installed. A launcher is a copy
-//! of one verified package that its host verifies again before drawing, so
-//! the app opens from Finder, Launchpad or the menu with Nessa closed. Who is
-//! running is the launcher's own running lock: held is running, and it goes
-//! with the process however the app was opened or ended.
-//!
-//! A development Nessa's launchers carry its stage in their folder, bundle id
-//! and menu entry, so they never take the shipped Nessa's apps' places.
-// Not yet behind a process port: on the burn-down list in
-// scripts/workspace-lints.test.mjs, which only shrinks.
 #![allow(clippy::disallowed_types)]
 
 use std::fs::{self, File};
@@ -49,46 +18,30 @@ use sha2::{Digest, Sha256};
 
 use crate::installed_apps::Launchers;
 
-/// The host binary, beside Nessa's own executable in every build.
 pub const APP_HOST: &str = "nessa-app-host";
 
-/// The digest of the host a launcher's executable was copied from, beside
-/// its record, so placing again need not read either binary.
 const HOST_DIGEST: &str = "host.sha256";
 
-/// How long Stop waits for an app's process to end.
 const STOP_WAIT: Duration = Duration::from_secs(5);
 
-/// How long Open waits for an app to hold its running lock. The host holds
-/// it before it draws, once it has verified the launcher.
 const START_WAIT: Duration = Duration::from_secs(10);
 
-/// How long Stop waits for a just-started app to name its process.
 const NAME_WAIT: Duration = Duration::from_secs(2);
 
 const POLL: Duration = Duration::from_millis(50);
 
-/// How a launcher is laid out on this computer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
-    /// A macOS app bundle, `<app>.app`.
     Bundle,
-    /// A folder holding the record and the host, named `<app>`.
     Folder,
 }
 
-/// Where launchers go and what runs them.
 pub struct AppLaunchers {
     layout: Layout,
-    /// The folder every launcher sits in.
     root: PathBuf,
-    /// Linux only: where desktop entries go, so the app is in the menu.
     menu: Option<PathBuf>,
-    /// The `nessa-app-host` each launcher gets a copy of.
     host: PathBuf,
-    /// A development stage, in bundle ids and menu entries; None when shipped.
     stage: Option<String>,
-    /// The host's digest, for the size and time it was read at.
     host_digest: Mutex<Option<(u64, SystemTime, String)>>,
 }
 
@@ -115,8 +68,6 @@ impl AppLaunchers {
         }
     }
 
-    /// The launchers for this platform: `stage` keeps a development Nessa's
-    /// apps apart from the shipped one's.
     pub fn native(
         home: &Path,
         config: &Path,
@@ -158,7 +109,6 @@ impl AppLaunchers {
         Ok(launchers)
     }
 
-    /// The launcher itself: the bundle, or the folder.
     fn launcher(&self, app: &str) -> PathBuf {
         match self.layout {
             Layout::Bundle => self.root.join(format!("{app}.app")),
@@ -166,12 +116,10 @@ impl AppLaunchers {
         }
     }
 
-    /// The launcher's folder: its record and running lock.
     fn folder(&self, app: &str) -> PathBuf {
         self.folder_in(&self.launcher(app))
     }
 
-    /// The folder inside a launcher laid out at `launcher`.
     fn folder_in(&self, launcher: &Path) -> PathBuf {
         match self.layout {
             Layout::Bundle => launcher
@@ -182,8 +130,6 @@ impl AppLaunchers {
         }
     }
 
-    /// Keep `record`, a dynamic app's credential, in its launcher: written
-    /// whole, readable by this user alone, then swapped in.
     fn write_credential(&self, app: &str, record: &[u8]) -> Result<(), String> {
         let folder = self.folder(app);
         if !folder.join(LAUNCHER_RECORD).is_file() {
@@ -210,8 +156,6 @@ impl AppLaunchers {
         }
     }
 
-    /// `app` named with the stage, for ids the system keeps: the bundle id
-    /// and the menu entry.
     fn scoped(&self, app: &str) -> String {
         match &self.stage {
             Some(stage) => format!("{stage}.{app}"),
@@ -225,7 +169,6 @@ impl AppLaunchers {
             .map(|menu| menu.join(format!("so.nessa.app.{}.desktop", self.scoped(app))))
     }
 
-    /// The host's digest, read again only when its size or time changed.
     fn host_digest(&self) -> io::Result<String> {
         let metadata = fs::metadata(&self.host)?;
         let stamp = (metadata.len(), metadata.modified()?);
@@ -249,9 +192,6 @@ impl AppLaunchers {
         Ok(digest)
     }
 
-    /// The launchers placed now, by app, in name order.
-    /// Where a removed launcher's decisions wait for the audit: beside the
-    /// launchers, so setting them aside is a rename.
     fn aside(&self) -> PathBuf {
         self.root.join(".decisions")
     }
@@ -273,9 +213,6 @@ impl AppLaunchers {
         names
     }
 
-    /// Write `package`'s launcher, replacing one that holds anything else.
-    /// One that already holds exactly this package and host is left as it is,
-    /// so placing a running app again does not pull its files away.
     fn place_package(&self, package: &VerifiedPackage) -> Result<(), String> {
         let app = package.manifest().app_id().as_str();
         let record = launcher_record(package)
@@ -288,7 +225,6 @@ impl AppLaunchers {
         })?;
         let (same_record, same_host) = self.holds(app, &record, &host);
         if same_record && (same_host || self.is_running(app)) {
-            // A running app keeps its files; a new host waits for its next run.
             return Ok(());
         }
         if self.is_running(app) {
@@ -322,11 +258,6 @@ impl AppLaunchers {
         Ok(())
     }
 
-    /// A new launcher in `staging` keeps what Nessa keeps in the old one,
-    /// so a new Nessa's host costs an app neither its grants nor, for a
-    /// dynamic app, its sign-in. A static app has no server to use a
-    /// credential, so none is kept for it. Grants name the digest they were
-    /// made for, so ones kept for other bytes allow nothing.
     fn carry_kept(&self, package: &VerifiedPackage, staging: &Path) -> io::Result<()> {
         let app = package.manifest().app_id().as_str();
         let mut kept = vec![GRANTS, DECISIONS];
@@ -343,8 +274,6 @@ impl AppLaunchers {
         Ok(())
     }
 
-    /// Whether `app`'s launcher holds exactly `record`, and a copy of the
-    /// host whose digest is `host`.
     fn holds(&self, app: &str, record: &[u8], host: &str) -> (bool, bool) {
         let folder = self.folder(app);
         let same_record = fs::read(folder.join(LAUNCHER_RECORD)).is_ok_and(|held| held == record);
@@ -353,7 +282,6 @@ impl AppLaunchers {
         (same_record, same_host)
     }
 
-    /// Write the launcher whole into `staging`, laid out as it will be.
     fn write_launcher(
         &self,
         package: &VerifiedPackage,
@@ -419,7 +347,6 @@ impl AppLaunchers {
         Ok(())
     }
 
-    /// Remove `app`'s launcher and its menu entry; nothing when there is none.
     fn remove_launcher(&self, app: &str) -> Result<(), String> {
         if self.is_running(app) {
             return Err(format!("{app} is still open"));
@@ -433,10 +360,6 @@ impl AppLaunchers {
         }
     }
 
-    /// Open `app` as the system opens any app: through Launch Services on
-    /// macOS, so a second Open brings the running one forward. Done once the
-    /// app holds its running lock; an app that does not verify, or ends
-    /// before it holds it, is an error.
     fn launch_app(&self, app: &str) -> Result<(), String> {
         let executable = self.executable(app);
         if !executable.is_file() {
@@ -480,8 +403,6 @@ impl AppLaunchers {
                         break;
                     }
                     match child.try_wait() {
-                        // A second launch leaves at once with the first still
-                        // open; any other end before the lock is a failure.
                         Ok(Some(status)) if status.success() => return Ok(()),
                         Ok(Some(status)) => {
                             return Err(format!("{app} did not start: it ended {status}"))
@@ -493,7 +414,6 @@ impl AppLaunchers {
                         Err(error) => return Err(format!("could not open {app}: {error}")),
                     }
                 }
-                // Reap it, so an ended app leaves no zombie behind.
                 thread::spawn(move || {
                     let _ = child.wait();
                 });
@@ -502,15 +422,10 @@ impl AppLaunchers {
         }
     }
 
-    /// Whether `app`'s host holds its running lock now.
     pub fn is_running(&self, app: &str) -> bool {
         held(&self.folder(app).join(RUNNING_LOCK))
     }
 
-    /// End `app`'s process, and wait for it to go. Nothing when it is not
-    /// running. The id is read only while the lock is held, and signalled
-    /// only when it names a process running this launcher's own executable,
-    /// so a stale or reused id is never signalled.
     fn stop_app(&self, app: &str) -> Result<(), String> {
         if !self.is_running(app) {
             return Ok(());
@@ -525,7 +440,6 @@ impl AppLaunchers {
             match pid {
                 Some(pid) => break pid,
                 None if !self.is_running(app) => return Ok(()),
-                // A host that has just taken the lock is naming itself.
                 None if nessa_timer::clock::os::now() < named => {
                     nessa_timer::clock::os::sleep(POLL)
                 }
@@ -600,7 +514,6 @@ impl Launchers for AppLaunchers {
         if !folder.join(LAUNCHER_RECORD).is_file() {
             return Err(format!("{app} has no launcher"));
         }
-        // Written whole and swapped in, so the app's host never reads half.
         let written = folder.join(format!(".{GRANTS}.{}", std::process::id()));
         let kept =
             fs::write(&written, grants).and_then(|()| fs::rename(&written, folder.join(GRANTS)));
@@ -682,7 +595,6 @@ impl Launchers for AppLaunchers {
     }
 }
 
-/// The file at `path`, when it holds at most `cap` bytes.
 fn read_capped(path: &Path, cap: usize) -> Option<Vec<u8>> {
     let file = File::open(path).ok()?;
     let mut bytes = Vec::new();
@@ -690,7 +602,6 @@ fn read_capped(path: &Path, cap: usize) -> Option<Vec<u8>> {
     (bytes.len() <= cap).then_some(bytes)
 }
 
-/// Write `bytes` to a new file at `path` only this user can read.
 fn private_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     use std::io::Write;
     let mut options = File::options();
@@ -702,9 +613,6 @@ fn private_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.sync_all()
 }
 
-/// Whether a host holds `lock`. The host holds it exclusively; a probe takes
-/// it shared for an instant, so probes never refuse each other, and a host
-/// starting just then retries (`nessa-app-host`'s `LOCK_TRIES`).
 fn held(lock: &Path) -> bool {
     let Ok(file) = File::open(lock) else {
         return false;
@@ -718,8 +626,6 @@ fn held(lock: &Path) -> bool {
     }
 }
 
-/// Whether process `pid` runs `executable`. Windows is not asked: there
-/// Stop asks the window to close (`taskkill` without /F), not the process.
 #[cfg(target_os = "linux")]
 fn runs(pid: u32, executable: &Path) -> bool {
     match (
@@ -739,7 +645,6 @@ fn runs(pid: u32, executable: &Path) -> bool {
     };
     let mut buffer = vec![0u8; 4096];
     // SAFETY: the buffer is as long as the size passed, and is only read up
-    // to the length written.
     let written =
         unsafe { libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
     let Ok(written) = usize::try_from(written) else {
@@ -757,8 +662,6 @@ fn runs(_pid: u32, _executable: &Path) -> bool {
     true
 }
 
-/// A copied executable keeps no download quarantine, which would stop it
-/// opening as an app the person chose (macOS only).
 #[cfg(target_os = "macos")]
 fn not_quarantined(executable: &Path) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
@@ -786,7 +689,6 @@ fn not_quarantined(_executable: &Path) -> io::Result<()> {
 fn end_process(pid: u32) -> io::Result<()> {
     let pid = libc::pid_t::try_from(pid).map_err(io::Error::other)?;
     // SAFETY: `kill` only sends a signal; the id was read while its owner
-    // held the running lock, and names a process running this launcher.
     if unsafe { libc::kill(pid, libc::SIGTERM) } == 0 {
         Ok(())
     } else {
@@ -796,7 +698,6 @@ fn end_process(pid: u32) -> io::Result<()> {
 
 #[cfg(windows)]
 fn end_process(pid: u32) -> io::Result<()> {
-    // Without /F, taskkill asks the window to close, as its close button does.
     let status = Command::new("taskkill")
         .args(["/PID", &pid.to_string()])
         .stdin(Stdio::null())
@@ -810,10 +711,6 @@ fn end_process(pid: u32) -> io::Result<()> {
     }
 }
 
-/// The name `app`'s folder and executable take. Windows keeps device names
-/// such as `con`, `nul` or `com1` for itself, whatever follows them, so
-/// there such an app's files are named `_<app>`: no app id starts with `_`,
-/// so the name still reads back as exactly one app.
 fn file_stem(app: &str, windows: bool) -> String {
     let reserved = matches!(app, "con" | "prn" | "aux" | "nul")
         || ((app.starts_with("com") || app.starts_with("lpt"))
@@ -826,13 +723,10 @@ fn file_stem(app: &str, windows: bool) -> String {
     }
 }
 
-/// The app a launcher folder named `stem` is for.
 fn app_of_stem(stem: &str) -> &str {
     stem.strip_prefix('_').unwrap_or(stem)
 }
 
-/// Put `staging` where `launcher` is, keeping the old one until the new one
-/// is in place.
 fn swap_in(staging: &Path, launcher: &Path) -> io::Result<()> {
     let parent = launcher.parent().unwrap_or(Path::new("."));
     let name = launcher
@@ -881,8 +775,6 @@ fn xml_text(value: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The bundle's Info.plist: its own identity, so the Dock and Finder treat it
-/// as an app of its own.
 fn info_plist(app: &str, scoped: &str, version: &str, icon: bool) -> String {
     let app = xml_text(app);
     let scoped = xml_text(scoped);
@@ -925,8 +817,6 @@ fn info_plist(app: &str, scoped: &str, version: &str, icon: bool) -> String {
     )
 }
 
-/// An `.icns` holding the PNG as is, when it is a square of a size the
-/// format names. Any other image leaves the bundle with the system's icon.
 fn icns_from_png(png: &[u8]) -> Option<Vec<u8>> {
     const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
     if png.len() < 24 || !png.starts_with(SIGNATURE) || &png[12..16] != b"IHDR" {
@@ -955,8 +845,6 @@ fn icns_from_png(png: &[u8]) -> Option<Vec<u8>> {
     Some(icns)
 }
 
-/// A freedesktop menu entry for the app. Paths are quoted as the
-/// specification asks, so a space in the user's folder survives.
 fn desktop_entry(app: &str, executable: &Path, folder: &Path) -> String {
     let quote = |path: &Path| {
         let text = path.to_string_lossy();
@@ -968,8 +856,6 @@ fn desktop_entry(app: &str, executable: &Path, folder: &Path) -> String {
             quoted.push(character);
         }
         quoted.push('"');
-        // A literal `%` is doubled; `\` was escaped above and is escaped
-        // again by the string level of the format.
         quoted.replace('%', "%%").replace('\\', "\\\\")
     };
     let icon = folder.join("icon.png");
@@ -1105,7 +991,6 @@ mod tests {
         assert!(!folder.exists());
         assert!(!entry.exists());
         assert!(dir.path().join("apps").join("calendar").is_dir());
-        // Removing again is nothing.
         launchers.remove("notes").unwrap();
     }
 
@@ -1119,7 +1004,6 @@ mod tests {
         launchers.place(&package).unwrap();
         assert_eq!(fs::metadata(&record).unwrap().modified().unwrap(), before);
 
-        // A new Nessa brings a new host: the launcher takes it.
         fs::write(dir.path().join("nessa-app-host"), b"host build two").unwrap();
         launchers.place(&package).unwrap();
         assert_eq!(
@@ -1132,7 +1016,6 @@ mod tests {
             .unwrap(),
             b"host build two"
         );
-        // Nothing is left half-written beside it.
         let names: Vec<_> = fs::read_dir(dir.path().join("apps"))
             .unwrap()
             .map(|entry| entry.unwrap().file_name())
@@ -1154,8 +1037,6 @@ mod tests {
             .open(dir.path().join("apps").join("notes").join(RUNNING_LOCK))
             .unwrap();
         lock.lock_exclusive().unwrap();
-        // Probing from here is another open file description, as another
-        // process's would be.
         assert_eq!(launchers.running(), ["notes"]);
         assert!(launchers.remove("notes").is_err(), "an open app stays");
         assert!(
@@ -1164,7 +1045,6 @@ mod tests {
         );
         FileExt::unlock(&lock).unwrap();
         assert!(launchers.running().is_empty());
-        // Stop of an app that is not running is nothing.
         launchers.stop("calendar").unwrap();
     }
 
@@ -1191,8 +1071,6 @@ mod tests {
         let refused = launchers.launch("notes").unwrap_err();
         assert!(refused.contains("did not start"), "{refused}");
 
-        // A launch that leaves at once with nothing wrong is the second
-        // launch of an app already open.
         host_script(dir.path(), "exit 0");
         launchers.place(&starter("notes")).unwrap();
         launchers.launch("notes").unwrap();
@@ -1211,8 +1089,6 @@ mod tests {
             .open(folder.join(RUNNING_LOCK))
             .unwrap();
         lock.lock_exclusive().unwrap();
-        // This test's own id, which is not the launcher's executable: a
-        // stale or reused id is never signalled.
         fs::write(folder.join(RUNNING_PID), std::process::id().to_string()).unwrap();
         let refused = launchers.stop("notes").unwrap_err();
         assert!(refused.contains("no process of its own"), "{refused}");

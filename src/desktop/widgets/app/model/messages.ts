@@ -1,15 +1,3 @@
-/**
- * What an app's frame may say to the host, by method, read from an envelope
- * (`json-rpc.ts`) into the typed message the bridge acts on — or into the
- * error it answers with. The set of methods is closed: the requests and
- * notifications of MCP Apps (2026-01-26) a view sends, and those the sandbox
- * proxy sends the host (`sandbox-methods.ts`); anything else is answered as not found, or, for a
- * notification, ignored.
- *
- * Every field the bridge uses is read here from the envelope's copy, and the
- * typed message holds its own values: nothing downstream reads the copy
- * again by key.
- */
 import {
   errorCodes,
   field,
@@ -22,19 +10,15 @@ import {
 } from "./json-rpc"
 import { sandboxMethods } from "./sandbox-methods"
 
-/** A display mode, as MCP Apps names them. */
 export type DisplayMode = "inline" | "fullscreen" | "pip"
 const displayModes: readonly DisplayMode[] = ["inline", "fullscreen", "pip"]
 
-/** The view's `ui/initialize`: what it calls itself and the modes it can be shown in. */
 export interface Initialize {
   readonly protocolVersion: string
   readonly appName: string
-  /** Absent when the view declared none: then it may be shown in any the host offers. */
   readonly displayModes?: readonly DisplayMode[]
 }
 
-/** A request from the view, by method. */
 export type AppRequest =
   | { readonly method: "ui/initialize"; readonly initialize: Initialize }
   | { readonly method: "ping" }
@@ -54,7 +38,6 @@ export type AppRequest =
   | { readonly method: "ui/download-file"; readonly contents: readonly DownloadFile[] }
   | { readonly method: "ui/request-display-mode"; readonly mode: DisplayMode }
 
-/** One file a view asks to download: an embedded resource's text or bytes. */
 export interface DownloadFile {
   readonly uri: string
   readonly mimeType?: string
@@ -63,7 +46,6 @@ export interface DownloadFile {
     | { readonly kind: "base64"; readonly blob: string }
 }
 
-/** A notification from the view, or from the sandbox proxy, by method. */
 export type AppNotification =
   | { readonly method: "ui/notifications/initialized" }
   | {
@@ -74,32 +56,22 @@ export type AppNotification =
   | { readonly method: "ui/notifications/request-teardown" }
   | { readonly method: "notifications/message"; readonly level: string }
   | { readonly method: typeof sandboxMethods.proxyReady }
-  /**
-   * The proxy's: the app's document is gone from its frame — the frame
-   * loaded again, did not answer the check, or its reporter said it was
-   * going — and the proxy removed the frame (design L32).
-   */
   | { readonly method: typeof sandboxMethods.appLeft }
   | {
       readonly method: typeof sandboxMethods.cspViolation
-      /** The blocked origin, when the report named a web origin. */
       readonly origin?: string
     }
 
-/** One message from the frame, as the bridge acts on it. */
 export type FromFrame =
   | { readonly kind: "request"; readonly id: RequestId; readonly request: AppRequest }
   | { readonly kind: "notification"; readonly notification: AppNotification }
-  /** The view's answer to a request the host sent (`ui/resource-teardown`). */
   | { readonly kind: "answer"; readonly id: RequestId }
-  /** A request the host answers with an error, unread past what made it one. */
   | {
       readonly kind: "refused"
       readonly id: RequestId
       readonly code: ErrorCode
       readonly message: string
     }
-  /** Nothing the host answers or acts on. */
   | { readonly kind: "ignored" }
 
 const nameLength = 512
@@ -115,13 +87,6 @@ function size(value: Json | undefined): number | undefined | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null
 }
 
-/**
- * The content blocks the host takes in `ui/message` and
- * `ui/update-model-context`, by type, each with how it is rebuilt from what
- * the app sent. The one statement of the modalities: what the host declares
- * (`hostCapabilities.message`, `.updateModelContext`) is these keys, and a
- * block of any other type makes the whole list unreadable.
- */
 const contentReaders = {
   text: (block: JsonObject): JsonObject | undefined => {
     const body = field(block, "text")
@@ -129,18 +94,10 @@ const contentReaders = {
   },
 } as const satisfies Record<string, (block: JsonObject) => JsonObject | undefined>
 
-/** The modalities the host declares it takes (`McpUiSupportedContentBlockModalities`). */
 export const contentModalities: JsonObject = Object.fromEntries(
   Object.keys(contentReaders).map((type) => [type, {}]),
 )
 
-/**
- * What content blocks this reads (`contentReaders`) say, as one text: each
- * block's text, a blank line between each, and a block whose text is empty
- * left out — so no blocks, or only empty ones, give no text. The one place a
- * `ui/message` or a `ui/update-model-context` the host took becomes the text
- * it sends on (#390, D-A).
- */
 export function contentText(content: readonly JsonObject[]): string {
   return content
     .map((block) => field(block, "text"))
@@ -162,13 +119,6 @@ function contentBlocks(value: Json | undefined): readonly JsonObject[] | undefin
   return out
 }
 
-/**
- * `value` when it is a web origin exactly as the URL parser writes one
- * (`https://host[:port]`), else `undefined`. A report's origin is shown in
- * the host's chrome: this holds it to an origin's characters and length —
- * no spaces, no sentence — though the host names, and the app may choose
- * those, as it may choose what it loads.
- */
 function webOrigin(value: Json | undefined): string | undefined {
   if (typeof value !== "string" || value.length > nameLength) return undefined
   try {
@@ -205,7 +155,6 @@ function readDownloads(value: Json | undefined): readonly DownloadFile[] | undef
     return undefined
   const out: DownloadFile[] = []
   for (const item of value as readonly Json[]) {
-    // Only an embedded resource: a link would have the host fetch for the view.
     if (!isObject(item) || field(item, "type") !== "resource") return undefined
     const resource = field(item, "resource")
     if (!isObject(resource)) return undefined
@@ -332,7 +281,6 @@ function readNotification(method: string, params: JsonObject): FromFrame {
   }
 }
 
-/** What the bridge acts on for one envelope. */
 export function readFromFrame(envelope: Envelope): FromFrame {
   switch (envelope.kind) {
     case "request":

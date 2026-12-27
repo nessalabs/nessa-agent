@@ -79,9 +79,7 @@ import { pageTintProps } from "./page-tint-props"
 import { followPageKeyboard } from "./page-keyboard"
 import "./browser-view.css"
 
-/** What the window may ask of a mounted browser without reaching into it. */
 export interface BrowserControls {
-  /** Puts the caret in the address bar with the address selected, as ⌘L does in a browser. */
   focusAddress(): void
   bookmark?(): void
   takePicture?(): void
@@ -102,7 +100,6 @@ function originOf(url: string): string {
   }
 }
 
-/** The mounted native child and its trusted navigation controls. */
 export function BrowserSurface({
   active,
   initialUrl,

@@ -6,49 +6,31 @@
     )
 )]
 
-//! Validated cause, caller, correlation, target, and incarnation evidence for
-//! one gateway reconciliation lifecycle.
-//!
-//! ```text
-//! verified command caller -> request -> attempt -> target -> native outcome
-//! ```
-//! Arrows mean immutable evidence carried forward; constructors reject facts
-//! that contradict the protocol before infrastructure may persist them.
 use std::{
     error::Error,
     fmt::{self, Display, Formatter},
 };
 
-/// Why the host requested service reconciliation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReconciliationCause {
-    /// Packaged host startup or automatic liveness recovery.
     Startup,
-    /// A bundled surface needs a credential backed by a current gateway.
     CredentialLoad,
-    /// A person explicitly chose Retry in a bundled surface.
     ExplicitRetry,
-    /// The desktop host is applying the automatic quit policy.
     DesktopQuitPolicy,
 }
 
-/// A bundled surface whose native window label was verified by the host seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BundledSurface {
     Main,
     Setup,
 }
 
-/// Who initiated a reconciliation request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReconciliationInitiator {
-    /// Automatic work owned by the desktop host.
     DesktopHost,
-    /// A verified bundled Nessa surface.
     BundledSurface(BundledSurface),
 }
 
-/// Immutable request evidence retained across retries and coalescing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconciliationEvidence {
     cause: ReconciliationCause,
@@ -94,7 +76,6 @@ impl ReconciliationEvidence {
     }
 }
 
-/// Cause and initiator contradict one another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReconciliationEvidenceError;
 
@@ -106,7 +87,6 @@ impl Display for ReconciliationEvidenceError {
 
 impl Error for ReconciliationEvidenceError {}
 
-/// UUID correlation allocated at an injected infrastructure boundary.
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct ReconciliationCorrelation(String);
 
@@ -142,7 +122,6 @@ impl ReconciliationCorrelation {
     }
 }
 
-/// A reconciliation correlation was not a canonical lowercase UUID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReconciliationCorrelationError;
 
@@ -154,7 +133,6 @@ impl Display for ReconciliationCorrelationError {
 
 impl Error for ReconciliationCorrelationError {}
 
-/// Request and attempt correlations must identify different lifecycle facts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReconciliationCorrelationPairError;
 
@@ -166,7 +144,6 @@ impl Display for ReconciliationCorrelationPairError {
 
 impl Error for ReconciliationCorrelationPairError {}
 
-/// Validated identity that a reconciliation attempt is admitted to establish.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconciliationTarget {
     service: String,
@@ -227,7 +204,6 @@ impl ReconciliationTarget {
     }
 }
 
-/// Validated native incarnation observed before or after reconciliation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconciliationIncarnation {
     target: ReconciliationTarget,
@@ -278,7 +254,6 @@ impl ReconciliationIncarnation {
     }
 }
 
-/// Reconciliation identity evidence was empty or structurally invalid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReconciliationIdentityError;
 
@@ -290,7 +265,6 @@ impl Display for ReconciliationIdentityError {
 
 impl Error for ReconciliationIdentityError {}
 
-/// Validated request identity and causal evidence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconciliationRequestRecord {
     correlation: ReconciliationCorrelation,
@@ -312,7 +286,6 @@ impl ReconciliationRequestRecord {
     }
 }
 
-/// Validated attempt identity tied to the request that caused it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconciliationAttemptRecord {
     correlation: ReconciliationCorrelation,
@@ -344,7 +317,6 @@ impl ReconciliationAttemptRecord {
     }
 }
 
-/// Validated intent whose prior incarnation, when known, belongs to its service.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconciliationIntentRecord {
     attempt: ReconciliationAttemptRecord,
@@ -385,7 +357,6 @@ impl ReconciliationIntentRecord {
     }
 }
 
-/// One ordered native decision or confirmed external fact.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReconciliationHistoryFact {
     #[cfg_attr(
@@ -396,8 +367,6 @@ pub enum ReconciliationHistoryFact {
         )
     )]
     RetirementAcknowledged,
-    /// The running gateway refused to retire because its own data is gone
-    /// (ADR 221), so the host stops it without an acknowledged retirement.
     #[cfg_attr(
         all(not(any(target_os = "macos", target_os = "linux")), not(test)),
         allow(
@@ -442,7 +411,6 @@ pub enum ReconciliationHistoryFact {
     BootstrapCommandSucceeded,
 }
 
-/// A validated ordered prefix of one native reconciliation.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReconciliationHistory(Vec<ReconciliationHistoryFact>);
 
@@ -474,7 +442,6 @@ impl ReconciliationHistory {
     }
 }
 
-/// Result of validating an adapter's ordered history report.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReconciliationHistoryAssessment {
     Accepted(ReconciliationHistory),
@@ -484,14 +451,12 @@ pub enum ReconciliationHistoryAssessment {
     },
 }
 
-/// Terminal physical report supplied by the native adapter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReconciliationPhysicalRecord {
     Confirmed(ReconciliationIncarnation),
     Failed,
 }
 
-/// Whether durable intent delivery completed before native effects were allowed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReconciliationIntentDeliveryRecord {
     Reserved,
@@ -499,7 +464,6 @@ pub enum ReconciliationIntentDeliveryRecord {
     Failed,
 }
 
-/// Earliest native effect timing relative to immutable intent acknowledgement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReconciliationEffectTimingRecord {
     NoEffectsObserved,
@@ -508,7 +472,6 @@ pub enum ReconciliationEffectTimingRecord {
     AfterIntentAcknowledgement,
 }
 
-/// Relationship between the claimed physical incarnation and the admitted intent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReconciliationRuntimeIdentity {
     NotReported,
@@ -519,7 +482,6 @@ pub enum ReconciliationRuntimeIdentity {
     ChangedProcessForRuntimeInstance,
 }
 
-/// Independent consistency facts derived from one terminal adapter report.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconciliationValidationFacts {
     rejected_history_fact: Option<ReconciliationHistoryFact>,
@@ -564,7 +526,6 @@ impl ReconciliationValidationFacts {
     }
 }
 
-/// How the host may update its prior physical authority after assessment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReconciliationCleanupDecision {
     RetainPrior,
@@ -572,7 +533,6 @@ pub enum ReconciliationCleanupDecision {
     AdoptClaimed,
 }
 
-/// A rejected terminal report with its original claim and independent checks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconciliationRejectedReport {
     claimed_physical: ReconciliationPhysicalRecord,
@@ -629,14 +589,12 @@ impl ReconciliationRejectedReport {
     }
 }
 
-/// Whether the terminal report agrees with the admitted intent and native history.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReconciliationOutcomeDisposition {
     Accepted(ReconciliationPhysicalRecord),
     Rejected(ReconciliationRejectedReport),
 }
 
-/// Validated agreement between an admitted intent and its physical result.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconciliationOutcomeRecord {
     intent: ReconciliationIntentRecord,
@@ -779,7 +737,6 @@ impl ReconciliationOutcomeRecord {
     }
 }
 
-/// Related reconciliation evidence contradicted the lifecycle contract.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReconciliationConsistencyError {
     EqualRequestAndAttempt,
@@ -1010,9 +967,6 @@ mod tests {
         ReconciliationIntentRecord::new(attempt, target, before).expect("intent")
     }
 
-    /// ADR 221: a replaced gateway is unloaded after its acknowledged
-    /// retirement, or after it refused because its own data is gone, and only
-    /// when a managed gateway was running to refuse.
     #[test]
     fn an_unretirable_gateway_is_unloaded_only_after_its_refusal() {
         let running = incarnation(target("service", 'a'), 1, 42);

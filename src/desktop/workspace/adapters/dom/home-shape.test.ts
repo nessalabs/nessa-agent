@@ -28,7 +28,6 @@ it("takes its first shape from observation without settling a newly shown home",
   expect(observed).toBe(home)
   expect(read).not.toHaveBeenCalled()
   expect(home.hasAttribute("data-reshaped")).toBe(false)
-  // A size change before the first paint is still this home's first shape.
   home.style.setProperty("--workspace-home-settle", "workspace-home-page")
   resized()
   expect(read).toHaveBeenCalledOnce()

@@ -429,7 +429,7 @@ async fn spec_visit_007_the_call_that_found_the_visit_over_is_named() {
         let records = journaled(&visit.linked.journal);
         let denied = records.iter().find(|record| record["method"] == method);
         let denied = denied.unwrap_or_else(|| panic!("{method}: {records:#?}"));
-        assert!(denied["initiator"].is_string(), "{denied:#?}");
+        assert!(denied["initiatorId"].is_string(), "{denied:#?}");
     }
 }
 

@@ -221,7 +221,6 @@ it("keeps selected work in the transcript while the first output is still pendin
   expect(projected.remote?.pending).toEqual([])
 })
 
-/** Confirm several local submissions as queued, then stop that queue. */
 function stoppedQueue(queueComplete: boolean) {
   const identities = ["one", "two", "three"]
   let tabs = emptyLocalTabs()
@@ -254,7 +253,6 @@ function stoppedQueue(queueComplete: boolean) {
     ["two", "queued"],
     ["three", "queued"],
   ])
-  // The bounded replacement retains only the last cancelled row.
   const stopped = applyView(queued, {
     ...view,
     pending: [],
@@ -285,14 +283,11 @@ function userReceipts(turns: Turn[]) {
 it("a complete empty queue retires confirmed queued rows the server no longer lists", () => {
   const { stopped } = stoppedQueue(true)
   expect(userReceipts(stopped.turns)).toEqual([["three", "delivered"]])
-  // The retired rows are omitted history, which the same view already marks.
   expect(stopped.remote?.truncated).toBe(true)
   expect(stopped.remote?.queueComplete).toBe(true)
 })
 
 it("an accepted row the server stops listing is retired by a complete queue", () => {
-  // A message the gateway reports as queued but omits from a complete pending
-  // list is confirmed by the gateway, not local intent.
   const sent = beginSend(emptyLocalTabs(), {
     conversationId: "c0",
     executionId: "run",
@@ -367,14 +362,8 @@ it("a complete queue still keeps unacknowledged local sends and local failures",
   ])
 })
 
-/** A send refused before admission: the message was not taken, so the draft is back. */
 const refused = { kind: "refused", reupload: false } as const
 
-/**
- * The sentence and the typed reason behind it describe the same failure, so a
- * view that retires one retires the other. A notice left branching on a reason
- * the conversation no longer reports would name a cause with nothing to show.
- */
 it("retires a refusal's reason with its sentence, and keeps both while the failed turn stands", () => {
   const sent = beginSend(emptyLocalTabs(), {
     conversationId: "c0",
@@ -392,7 +381,6 @@ it("retires a refusal's reason with its sentence, and keeps both while the faile
     "agent-startup-deadline",
   ).conversations[0]!
   expect(failed.failure).toBe("agent-startup-deadline")
-  // A view that says nothing about this execution leaves the failure standing.
   const unrelated = applyView(failed, {
     ...view,
     messages: [],
@@ -403,7 +391,6 @@ it("retires a refusal's reason with its sentence, and keeps both while the faile
   })
   expect(unrelated.error).toBe(failed.error)
   expect(unrelated.failure).toBe("agent-startup-deadline")
-  // A view that has the turn after all supersedes what the local failure said.
   const seen = applyView(failed, {
     ...view,
     pending: [],
@@ -447,7 +434,6 @@ it("shows a turn it never held the bytes for as text plus image references", () 
         parts: [],
         status: "completed",
       },
-      // An image-only turn still has content, so the transcript has something to paint.
       {
         turnId: "bare",
         userText: "",
@@ -541,7 +527,6 @@ it("keeps a sent turn's local previews when the gateway echoes it by reference",
 it("names the tab as the gateway does, unless somebody renamed it", () => {
   const named = applyView(conversation("c0"), { ...view, title: "Flights to Lisbon" })
   expect(named.title).toBe("Flights to Lisbon")
-  // Nothing said yet: the tab keeps the name it has.
   expect(applyView(named, { ...view, title: null }).title).toBe("Flights to Lisbon")
   const renamed = { ...conversation("c0"), title: "Trip", titleEdited: true as const }
   expect(applyView(renamed, { ...view, title: "Flights to Lisbon" }).title).toBe("Trip")
@@ -673,7 +658,6 @@ it("carries the files its agent published as the view lists them, and replaces t
   }
   const first = applyView(conversation("tab"), { ...view, artifacts: [published] })
   expect(first.remote?.artifacts).toEqual([published])
-  // The list is the view's whole account: an older entry it gave up is gone here too.
   expect(applyView(first, { ...view, artifacts: [] }).remote?.artifacts).toEqual([])
 })
 
@@ -687,9 +671,7 @@ it("carries the notes left in the conversation as the view lists them, and repla
   }
   const first = applyView(conversation("tab"), { ...view, notes: [left] })
   expect(first.remote?.notes).toEqual([left])
-  // A note is not a turn: none is made of it.
   expect(first.turns).toEqual(applyView(conversation("tab"), view).turns)
-  // The list is the view's whole account, the note's new state included.
   const taken = { ...left, deliveryState: "assigned" as const }
   expect(applyView(first, { ...view, notes: [taken] }).remote?.notes).toEqual([taken])
   expect(applyView(first, { ...view, notes: [] }).remote?.notes).toEqual([])

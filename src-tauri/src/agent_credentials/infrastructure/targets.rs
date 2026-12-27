@@ -22,7 +22,6 @@ static ITEMS: LazyLock<CredentialItems> = LazyLock::new(|| {
         .expect("bundled agent-credentials.json must describe keychain items")
 });
 
-/// Pure canonical target mapping selected independently of the keychain writer.
 pub struct CanonicalCredentialSaveTargets {
     namespace: CredentialNamespace,
 }

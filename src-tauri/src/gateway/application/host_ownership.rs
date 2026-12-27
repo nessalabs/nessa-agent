@@ -1,10 +1,5 @@
-//! One desktop host's retained lease, shared with admitted lifecycle workers.
-//!
-//! The gateway host port supplies physical acquisition. This owner serializes
-//! acquisition and retains its result across attempts; a caller only borrows it.
 use std::sync::{Arc, Mutex};
 
-/// A physical host lease whose resource is released after its final owner.
 #[derive(Clone)]
 pub struct DesktopHostLease {
     _resource: Arc<dyn Send + Sync>,
@@ -18,7 +13,6 @@ impl DesktopHostLease {
     }
 }
 
-/// A nonblocking acquisition observation; busy is not an IO failure.
 pub enum DesktopHostClaim {
     Acquired(DesktopHostLease),
     #[cfg_attr(
@@ -44,8 +38,6 @@ impl DesktopHostOwnership {
             .clone()
     }
 
-    /// H3–H6/H11/H12 in `docs/design/desktop-host-ownership.md`.
-    /// `wait` owns the injected monotonic acquisition deadline.
     pub(super) fn claim<E>(
         &self,
         mut acquire: impl FnMut() -> Result<DesktopHostClaim, E>,

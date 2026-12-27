@@ -64,10 +64,8 @@ export interface InstalledAppsContextValue {
   readonly sandbox: SandboxOrigin | undefined
   readonly appSessions: AppSessions | undefined
   readonly pickedCommands: PickedCommands
-  /** Whether this host can place an installed app: the desktop app, unless composition says. */
   readonly installable: boolean
   readonly chooseAppFolder?: ChooseAppFolder
-  /** A fresh request id per change, so a retried change is the same one. */
   readonly requestId: () => string
   readonly listing: InstalledAppsListing
   readonly mountedApps: readonly InstalledPlugin[]

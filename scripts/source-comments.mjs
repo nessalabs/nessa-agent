@@ -9,8 +9,10 @@ import tseslint from "typescript-eslint"
 import { rustCommentRanges } from "./architecture/without-comments.mjs"
 import { noProseComments } from "./eslint/no-prose-comments.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
+import { productOutputs } from "./product-protocol/outputs.mjs"
 
 export const cleanRust = [
+  "src-tauri/",
   "crates/nessa-server/",
   "crates/nessa-gateway/",
   "crates/nessa-gateway-host/",
@@ -122,35 +124,13 @@ export const cleanRust = [
   "crates/nessa-login-shell/",
 ]
 
-export const cleanCss = [
-  "src/desktop/issues/",
-  "src/desktop/teams/",
-  "src/desktop/toasts/",
-]
+export const cleanCss = ["src/"]
 
 export const cleanScripts = [
+  "src/",
+  "src-tauri/",
   "packages/modal-client/",
   "packages/simulator-helper/",
-  "src/desktop/issues/",
-  "src/desktop/toasts/",
-  "src/desktop/teams/",
-  "src/desktop/settings/model/pages/",
-  "src/desktop/settings/model/settings-catalogue.ts",
-  "src/desktop/settings/model/settings-catalogue.test.ts",
-  "src/desktop/settings/model/settings-shape.ts",
-  "src/desktop/settings/ui/about-tab.tsx",
-  "src/desktop/settings/ui/accounts-tab.tsx",
-  "src/desktop/settings/ui/advanced-tab.tsx",
-  "src/desktop/settings/ui/appearance-tab.tsx",
-  "src/desktop/settings/ui/chat-tab.tsx",
-  "src/desktop/settings/ui/privacy-tab.tsx",
-  "src/desktop/settings/ui/security-tab.tsx",
-  "src/desktop/settings/ui/settings-section.tsx",
-  "src/desktop/settings/ui/settings-tabs.tsx",
-  "src/desktop/settings/ui/settings-view.test.tsx",
-  "src/desktop/settings/ui/setup-tab.tsx",
-  "src/desktop/settings/ui/workspace-tab.tsx",
-  "src/desktop/workspace/application/usecases/navigation.test.ts",
   "packages/nessa-client/src/protocol/issue-validate.ts",
   "scripts/architecture/logical-gateway.mjs",
   "scripts/architecture/phase-table.mjs",
@@ -472,8 +452,10 @@ function tracked(prefixes, kind) {
     .filter((path) => path.endsWith(kind) && existsSync(path))
 }
 
+const generatedFiles = new Set(Object.values(productOutputs))
+
 export const isGenerated = (path) =>
-  /\/generated\/|(?:^|\/)[^/]*generated[^/]*$/u.test(path)
+  generatedFiles.has(path) || /\/generated\/|(?:^|\/)[^/]*generated[^/]*$/u.test(path)
 
 export function cleanFiles() {
   return [

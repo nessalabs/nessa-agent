@@ -55,7 +55,6 @@ const question = {
 type Mode = "ask" | "auto" | "full"
 type Shown = typeof access | typeof question | undefined
 
-/** A host as either window is: the props it is drawn with, and what it sent. */
 function host(raised: RaiseOutcome = "taken") {
   const sent: string[] = []
   const raises: Mode[] = []
@@ -84,8 +83,6 @@ function host(raised: RaiseOutcome = "taken") {
           revision={revision}
           raise={async (mode) => {
             raises.push(mode)
-            // A command held for the turn's end is seen as a change on its way
-            // before the window says how the command went, as both windows do.
             if (raised === "pending")
               await draw({
                 ask,
@@ -120,7 +117,6 @@ const button = (name: string): HTMLButtonElement => {
   return found
 }
 
-/** Approves `access` at revision 1, Ask, and lets the answer go at Full. */
 async function approved() {
   const round = host()
   round.draw({ ask: access, runsAt: "ask" })
@@ -137,7 +133,6 @@ it("keeps the card through the answer, even as the list lets the ask go", async 
   draw({ ask: access, runsAt: "full", revision: 2 })
   expect(sent).toEqual(["Approve"])
   const drawn = card()
-  // The answer's own write takes the ask off the row before the send returns.
   draw({ ask: undefined, runsAt: "full", revision: 3 })
   expect(card()).toBe(drawn)
   await answer(true)
@@ -152,7 +147,6 @@ it("sends nothing when the ask leaves in the same look the access arrives", asyn
   draw({ ask: undefined, runsAt: "full", revision: 2 })
   expect(sent).toEqual([])
   expect(card()).toBeNull()
-  // Nor as the answer to an ask that replaced it.
   const again = host()
   again.draw({ ask: access, runsAt: "ask" })
   await act(async () => button("Approve").click())
@@ -182,11 +176,9 @@ it("waits through an old view, then ends when a newer one settles elsewhere", as
   const { sent, draw } = host()
   draw({ ask: access, runsAt: "ask", revision: 7 })
   await act(async () => button("Approve").click())
-  // The view the raise was taken at still says Ask: not a reason to end.
   draw({ ask: access, runsAt: "ask", revision: 7 })
   expect(card()?.dataset.state).toBe("approving")
   expect(container.textContent).toContain("Waiting for the access to change.")
-  // A newer view settles at Auto, with no change said to be on its way.
   draw({ ask: access, runsAt: "auto", revision: 8 })
   expect(card()?.dataset.state).toBe("asking")
   expect(container.textContent).toContain("Access didn’t change to this.")
@@ -256,8 +248,6 @@ it("sends when the view shows the access before the raise returns, as the panel'
         />,
       ),
     )
-  // The raise reads the conversation again before it returns: the view
-  // already runs at Full, and no later look comes.
   const raise = async () => {
     await draw("full", 2, raise)
     return "taken" as const
@@ -273,9 +263,7 @@ it("keeps a waiting Approve when the card leaves the screen and comes back", asy
   draw({ ask: access, runsAt: "ask" })
   await act(async () => button("Approve").click())
   draw({ ask: access, runsAt: "ask", underway: "full", working: true, revision: 2 })
-  // Another tab: the card is not drawn.
   act(() => root.render(<></>))
-  // Back, once the turn ended and the chat runs at Full.
   draw({ ask: access, runsAt: "full", revision: 3 })
   expect(sent).toEqual(["Approve"])
 })

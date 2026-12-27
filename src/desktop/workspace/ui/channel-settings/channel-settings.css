@@ -91,7 +91,6 @@
   outline-offset: -2px;
 }
 
-/* A page arrives by fading in; it never slides, so the sheet stays still. */
 .channel-settings-page {
   max-inline-size: 50rem;
   margin-inline: auto;

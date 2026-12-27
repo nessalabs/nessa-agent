@@ -14,7 +14,6 @@ import { scriptTiming } from "./scripted-replies"
 import { fixtureCatalog } from "./fixture-catalog"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 
-/** A clock and timers the test moves by hand. */
 function manualSchedule() {
   let now = 1_000_000
   let timers: { at: number; run: () => void; cancelled: boolean }[] = []
@@ -193,14 +192,12 @@ describe("the in-memory source", () => {
       sessionId: "new",
       action: "stop",
       initiator: "person",
-      // The turn it cancelled: the one the person's message began.
       before: { turn: "m1" },
       outcome: "taken",
     })
     await expect(source.stop("new", "person")).rejects.toMatchObject({
       reason: "not-waiting",
     })
-    // Refused, it is on record too, with no turn at work to have stopped.
     expect(source.audit().at(-1)).toMatchObject({
       action: "stop",
       before: { turn: null },
@@ -287,7 +284,6 @@ describe("the in-memory source", () => {
     )
     advance(10_000)
     expect(summaries().at(-1)).toMatchObject({ status: "idle", now: undefined })
-    // Each change of it is the summary's next revision.
     const revisions = summaries().map((summary) => summary.revision)
     expect(revisions).toEqual(revisions.map((_, index) => index + 1))
   })
@@ -316,7 +312,6 @@ describe("the in-memory source", () => {
       action: "allow-always",
       outcome: { refused: "not-supported" },
     })
-    // What it does offer is still taken.
     await source.approve("notarize", held.approvals[0].id, "once", "person", "once")
     expect((await source.transcript("notarize")).approvals).toEqual([])
   })
@@ -326,7 +321,6 @@ describe("the in-memory source", () => {
     const index = await source.index()
     const now = (id: string) => index.sessions.find((session) => session.id === id)?.now
     expect(now("retry-budget")).toMatch(/^Waiting to run the reconnect tests/)
-    // An idle session has nothing going on.
     expect(index.sessions.filter((s) => s.status === "idle").map((s) => s.now)).toEqual(
       index.sessions.filter((s) => s.status === "idle").map(() => undefined),
     )
@@ -389,13 +383,11 @@ describe("the in-memory source", () => {
       approvalId: before.approvals[0]!.id,
       command: before.approvals[0]!.command,
     })
-    // Taken, each names the revision it produced: the session's summary after it.
     const [allowed, denied] = source.audit()
     expect(allowed.after).toBe(allowed.before!.revision + 1)
     expect(denied.after).toBeGreaterThan(denied.before!.revision)
     expect(Object.isFrozen(allowed.before)).toBe(true)
     expect(Object.isFrozen(allowed.before?.waitingOn)).toBe(true)
-    // Each decision is on record with who made it, and what became of it.
     expect(
       source.audit().map((d) => [d.sessionId, d.action, d.initiator, d.outcome]),
     ).toEqual([
@@ -494,7 +486,6 @@ describe("the in-memory source", () => {
     })
     expect(declinedAudit?.after).toBe(declined.revision)
     expect(declinedAudit?.after).toBe(answered.revision + 1)
-    // Answering the first question took it off the summary's list: one more revision.
     expect(declinedAudit?.before?.revision).toBe(summaryBefore.revision + 1)
     expect(declinedAudit?.question).toMatchObject({ questionId: "q2" })
     expect(declinedAudit).not.toHaveProperty("choices")
@@ -670,7 +661,6 @@ describe("the in-memory source", () => {
       text: "two",
       model,
     })
-    // Only the new reply, once it begins, is being written; the cut-off one has ended.
     expect(await writing()).toHaveLength(0)
     advance(20_000)
     expect(await writing()).toHaveLength(0)
@@ -704,7 +694,6 @@ describe("the in-memory source", () => {
   it("never gives two contents one revision: a new session's first change follows what a read said", async () => {
     const { source } = started()
     const model = { provider: "anthropic", modelId: "claude-opus-5" }
-    // A subscriber that reads as soon as the new session is listed, as the window does.
     let early: Promise<Transcript> | undefined
     source.subscribe((update) => {
       if (update.kind === "session" && update.session.id === "fresh" && !early)
@@ -720,7 +709,6 @@ describe("the in-memory source", () => {
     })
     const first = await early
     const after = await source.transcript("fresh")
-    // Whatever the read saw, one revision names one content.
     const byRevision = new Map<number, Transcript>()
     for (const seen of [first, after]) {
       if (!seen) continue
@@ -733,7 +721,6 @@ describe("the in-memory source", () => {
 
   it("records a same-tick message before the approval answer it overtakes", async () => {
     const { source } = started()
-    // The steps from #249: send, then approve, before either settles.
     const sent = source.send({
       initiator: "person",
       sessionId: "signing",
@@ -744,7 +731,6 @@ describe("the in-memory source", () => {
     const answered = source.approve("signing", "signing-import", "once", "person", "once")
     await expect(answered).rejects.toMatchObject({ reason: "not-waiting" })
     await sent
-    // The refusal follows the message that caused it.
     expect(source.audit()).toMatchObject([
       {
         action: "let-go",
@@ -781,7 +767,6 @@ describe("the in-memory source", () => {
     const model = { provider: "anthropic", modelId: "claude-opus-5" }
     const asked = (await source.transcript("retry-budget")).approvals[0]
     expect(asked).toBeDefined()
-    // A subscriber shown the approval gone finds it let go on record already.
     const onRecord: (string | undefined)[] = []
     source.subscribe((update) => {
       if (update.kind === "transcript" && update.transcript.sessionId === "retry-budget")
@@ -795,7 +780,6 @@ describe("the in-memory source", () => {
       text: "hello",
       model,
     })
-    // On record: the approval let go, by whom, from what, to what.
     const [letGo] = source.audit()
     expect(letGo).toMatchObject({
       action: "let-go",
@@ -875,7 +859,6 @@ describe("the in-memory source", () => {
       role: "handoff",
       handoff: { kind: "fork", omittedTurns: 0 },
     })
-    // The session it was made from is as it was.
     expect((await source.transcript("frost")).messages).toEqual(before.messages)
     expect(source.audit().map((d) => [d.sessionId, d.action, d.outcome])).toEqual([
       ["frost", "fork", "taken"],
@@ -900,7 +883,6 @@ describe("the in-memory source", () => {
       ["unpin", "agent", "taken"],
       ["archive", "person", "taken"],
     ])
-    // Each with the session as it stood when asked, and when it settled.
     const [unpin, archive] = source.audit()
     expect(unpin.before).toMatchObject({ pinned: true })
     expect(archive.before).toMatchObject({ pinned: false })
@@ -960,7 +942,6 @@ describe("the in-memory source", () => {
     advance(20_000)
     await flush()
     expect(updates).toHaveLength(count)
-    // Nor does a call made afterwards schedule anything.
     await expect(
       source.send({
         initiator: "person",

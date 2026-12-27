@@ -5,7 +5,6 @@ import {
   type ApiKeyAgent,
 } from "../application/ports"
 
-/** Retains audit failure independently of the readiness-controlled key form. */
 export function useAgentApiKeySave(sink: AgentApiKeySink | undefined) {
   const [auditFailure, setAuditFailure] = React.useState<"saved" | "uncertain">()
   async function save(agent: ApiKeyAgent, key: string) {

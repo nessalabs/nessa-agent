@@ -4,11 +4,6 @@ import { readFileSync } from "node:fs"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { embedLoadFallback } from "./load-fallback.mjs"
 
-// jsdom resolves no `var()` and lays nothing out, so where the fallback lands
-// on a stage larger than the window is measured in real WebKit and Chromium by
-// verification/desktop/scripts/load-fallback.mjs. These tests hold the rules
-// that decide it: which surface the page is, and what each surface declares.
-
 describe("embedded load fallback", () => {
   function load(search: string) {
     const source = embedLoadFallback(readFileSync("index.html", "utf8"))

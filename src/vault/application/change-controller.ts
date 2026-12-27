@@ -8,8 +8,6 @@ export type VaultChangeView =
       readonly needsCode?: true
     }
   | { readonly kind: "finished"; readonly failure?: VaultFailure }
-/** Explicit change has a Locked success state and never resolves protected-use
- * requests. Unknown delivery becomes recovery guidance without a second write. */
 export class VaultChangeController {
   private view: VaultChangeView = { kind: "closed" }
   private listeners = new Set<() => void>()

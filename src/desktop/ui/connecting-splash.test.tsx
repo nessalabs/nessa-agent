@@ -83,7 +83,6 @@ it("gives way to the startup screen for good once startup failed", async () => {
     ),
   )
   expect(splash()).toBeNull()
-  // A retry reads again; the startup screen, not the splash, keeps the window.
   source.hold("index")
   const again = store.dispatch(loadWorkspace())
   await act(async () => {})

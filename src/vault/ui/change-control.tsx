@@ -5,7 +5,6 @@ import { VaultChangeController } from "../application/change-controller"
 import type { VaultSource } from "../application/ports"
 import { useVaultForeground, useVaultSource } from "./provider"
 import { VaultChangeDialog } from "./change-dialog"
-/** Explicit settings action, separate from the protected-use unlock controller. */
 export function VaultPassphraseControl() {
   const source = useVaultSource()
   return source ? <MountedChangeControl source={source} /> : null

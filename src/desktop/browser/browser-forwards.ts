@@ -1,5 +1,3 @@
-/** A tab holds each visited cloud port until it closes, including while parked.
- * Keeping earlier leases lets browser history and external windows revisit them. */
 export interface BrowserForwardSource {
   acquire(
     port: number,

@@ -62,8 +62,6 @@ describe("stillRim", () => {
   })
 
   it("takes no loudness, so nothing a voice does can move it", () => {
-    // The moving look does follow the voice in these phases: the still one
-    // is not given the levels at all.
     expect(rimLook("listening", { input: 1, output: 0 }, true)).not.toEqual(
       rimLook("listening", { input: 0, output: 0 }, true),
     )

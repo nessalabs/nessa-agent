@@ -28,7 +28,6 @@ import {
 
 type Dispatch = (event: TunnelEvent) => void
 
-/** Sends the request the state names, once for each `seq`. */
 function useRequests(
   gateway: LinkedDevicesGateway,
   state: TunnelState,
@@ -47,7 +46,6 @@ function useRequests(
   }, [gateway, pending, dispatch])
 }
 
-/** A tunnel that is on is read again while nothing is in flight: `canPoll`. */
 function usePoll(gateway: LinkedDevicesGateway, state: TunnelState, dispatch: Dispatch) {
   useVisibilityPoll({
     enabled: gateway.pollMs > 0 && canPoll(state),
@@ -57,7 +55,6 @@ function usePoll(gateway: LinkedDevicesGateway, state: TunnelState, dispatch: Di
   })
 }
 
-/** A restart not seen through within `switchWaitMs` stops holding the switch. */
 function useSwitchWait(
   gateway: LinkedDevicesGateway,
   state: TunnelState,

@@ -1,10 +1,3 @@
-/**
- * The reaches over the window's clients: the organization the Mac is linked
- * to and the window is signed in to (as the person there), the Mac's own
- * client (which holds the guest key and bridges), and how the window
- * connects to the Mac with its own credential, which each bridged session
- * presents again (`guestReaches` in `@nessa/client`).
- */
 import {
   guestReaches,
   type CredentialSource,
@@ -16,27 +9,19 @@ import type { ReachedPorts, GuestSource } from "../application/reached-gateways"
 import { offeredGateways } from "../model/reached"
 import { readChats, readReceived } from "./shares-gateway"
 
-/** How the window connects to its own gateway: the bridged sessions connect the same way. */
 export interface BridgedConnect {
   readonly credentialSource: CredentialSource
   readonly stage: Stage
 }
 
 export interface ReachingWindow<W extends GuestSource> {
-  /** Hears each change of the window's gateways: offers are read again only when the organizations it is connected to change. */
   onGateways(listener: () => void): () => void
-  /** The organizations the window is connected to now, by their gateway ids. */
   organizationIds(): readonly string[]
   source(gatewayId: string, connect: () => Promise<WindowClient>): W
   readonly newId: () => string
 }
 
 export interface ReachedClients<W extends GuestSource> extends ReachingWindow<W> {
-  /**
-   * The organization the Mac is linked to, when the window is signed in to
-   * it: its registry entry and the window's client there. `last` is the
-   * entry last found, which the window may reach again.
-   */
   organization(last?: string): Promise<
     | {
         readonly gatewayId: string
@@ -46,14 +31,12 @@ export interface ReachedClients<W extends GuestSource> extends ReachingWindow<W>
     | "unlinked"
     | "unreachable"
   >
-  /** The window's client of its own gateway. */
   mac(): Promise<WindowClient>
   readonly bridged: BridgedConnect
 }
 
 const clientIds = new WeakMap<object, number>()
 let clientCount = 0
-/** Which client this is: a client replaced after its connection gave up is another one. */
 export function clientId(client: object): number {
   let id = clientIds.get(client)
   if (id === undefined) {
@@ -65,7 +48,6 @@ export function clientId(client: object): number {
 }
 
 const lent = new WeakMap<WindowClient, WindowClient>()
-/** A handle on a reach's session whose `close` leaves the session open: the reach alone ends it. */
 function lend(session: WindowClient): WindowClient {
   let handle = lent.get(session)
   if (handle === undefined) {

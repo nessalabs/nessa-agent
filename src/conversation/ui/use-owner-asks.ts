@@ -4,14 +4,6 @@ import { useConversationDispatch, useConversationSelector } from "../adapters/st
 import { openAsked } from "../adapters/store/slice"
 import { canUseGateway } from "../../session"
 
-/**
- * The decisions agents asked the person, by conversation, and a tab for each.
- *
- * Each new ask opens its conversation as a tab at the end of the strip,
- * without showing it: what the person is looking at, and where they are
- * typing, stays theirs. An ask opens its tab once; closed, it stays closed
- * until the agent asks again.
- */
 export function useOwnerAsks(): ReadonlyMap<string, WaitingAsk> {
   const dispatch = useConversationDispatch()
   const gatewayAvailable = useConversationSelector((state) =>

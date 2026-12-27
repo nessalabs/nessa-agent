@@ -1,5 +1,3 @@
-//! Ownership of live native children. A failed create never reserves a key;
-//! a failed close returns the still-owned handle so cleanup can be retried.
 use super::{website, Action, Bounds, Reply};
 use std::{
     collections::HashMap,

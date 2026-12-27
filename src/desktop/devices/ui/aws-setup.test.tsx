@@ -111,7 +111,6 @@ function view(
 
 const ok = <T,>(value: T): AwsAnswer<T> => ({ ok: true, value })
 
-/** A gateway whose open setup the test moves by hand. */
 function gatewayAt(open: AwsSetupView | undefined) {
   const state: { open: AwsSetupView | undefined; signIn: AwsSignInView | undefined } = {
     open,

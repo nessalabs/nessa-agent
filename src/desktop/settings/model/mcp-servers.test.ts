@@ -1,12 +1,3 @@
-/**
- * Settings › MCP servers' reducer, one row of the design's state table
- * (#391 PR 3, U1–U31, U32–U43 from its review, and U44–U49 for a list too
- * large to show) at least one test, each
- * named for its row. Rows the
- * reducer cannot see — the pending row with no gateway (U1), skeletons (U3),
- * widths (U29, U30) and the DOM (U31) — are `integrations-tab.test.tsx`'s and
- * the browser check's (`verification/desktop/scripts/mcp-servers-gateway.mjs`).
- */
 import { describe, expect, it } from "vitest"
 import {
   canInspect,
@@ -67,24 +58,20 @@ function run(state: McpServersState, ...events: McpServersEvent[]) {
 }
 
 const ok = <T>(value: T): Outcome<T> => ({ ok: true, value })
-/** A write answered, its list live (L1, L4). */
 const live = { live: true }
 const no = (failure: Failure): Outcome<never> => ({ ok: false, failure })
 
-/** Answers the request in flight. */
 function answer(state: McpServersState, outcome: Outcome<unknown>) {
   if (!state.pending) throw new Error("nothing in flight")
   return mcpServersReducer(state, { type: "answered", seq: state.pending.seq, outcome })
 }
 
-/** The key of the form's variable row named `name`. */
 function keyOf(state: McpServersState, name: string) {
   const row = state.form?.env.find((each) => each.name === name)
   if (!row) throw new Error(`no variable ${name}`)
   return row.key
 }
 
-/** Arguments typed into new rows, one each. */
 function typedArgs(state: McpServersState, ...values: string[]) {
   return values.reduce((typed, value) => {
     const next = run(typed, { type: "addArgument" })
@@ -93,7 +80,6 @@ function typedArgs(state: McpServersState, ...values: string[]) {
   }, state)
 }
 
-/** Connected as an administrator, the list answered. */
 function listed(list: ServerList = listOf(charts, nessa)) {
   return answer(run(initialMcpServersState(limits), { type: "connected" }), ok(list))
 }
@@ -206,8 +192,6 @@ describe("listing", () => {
   })
 
   it("a list that succeeds after a reconnect clears the failed list's notice", () => {
-    // The list fails, the connection drops and returns, the list succeeds:
-    // the failure is answered, and its notice goes.
     let state = answer(
       run(initialMcpServersState(limits), { type: "connected" }),
       no({ kind: "configInvalid" }),
@@ -294,7 +278,6 @@ describe("the form", () => {
           name: "maps",
           command: "/bin/maps",
           args: ["a", "b"],
-          // The blank row is not sent.
           env: [{ name: "KEY", value: "s3cret" }],
           enabled: true,
         },
@@ -330,7 +313,6 @@ describe("the form", () => {
       no({ kind: "invalid", problem: "tooMany" }),
     )
     expect(many.form?.problem?.field).toBe("form")
-    // The next save clears the problem it is about to be judged again on.
     expect(run(variable, { type: "save" }).form?.problem).toBeUndefined()
   })
 
@@ -373,7 +355,6 @@ describe("the form", () => {
     expect(state.pending).toMatchObject({
       request: { server: { env: [{ name: "TOKEN", value: null }] } },
     })
-    // A stored variable's name stays the stored one; typing a value replaces it.
     const typed = run(listed(), { type: "edit", name: "charts" })
     const key = typed.form!.env[0].key
     const changed = run(
@@ -384,7 +365,6 @@ describe("the form", () => {
     expect(changed.pending).toMatchObject({
       request: { server: { env: [{ name: "TOKEN", value: "new" }] } },
     })
-    // Deleting the row removes the variable.
     const removed = run(typed, { type: "removeVariable", key }, { type: "save" })
     expect(removed.pending).toMatchObject({ request: { server: { env: [] } } })
   })
@@ -406,7 +386,6 @@ describe("the form", () => {
   })
 
   it("arguments are rows: an empty one and one with a line break round-trip as typed", () => {
-    // Listed, edited, saved unchanged: the same arguments.
     const odd = { ...charts, args: ["", "a\nb", "a\r\nb"] }
     const saved = run(
       listed(listOf(odd, nessa)),
@@ -418,7 +397,6 @@ describe("the form", () => {
     expect(saved.pending).toMatchObject({
       request: { server: { args: ["", "a\nb", "a\r\nb"] } },
     })
-    // Typed: the same.
     const typed = run(
       typedArgs(
         run(
@@ -435,7 +413,6 @@ describe("the form", () => {
       { type: "save" },
     )
     expect(typed.pending).toMatchObject({ request: { server: { args: ["", "a\nb"] } } })
-    // Removed by its own row, the others kept.
     const [first, second] = typed.form!.args
     const removed = run(
       run(listed(), { type: "add" }),
@@ -491,7 +468,6 @@ describe("a changed launch (U32–U35)", () => {
     expect(formReady(changed.form!, editedServer(changed))).toBe(false)
     const added = typedArgs(state, "--more")
     expect(formReady(added.form!, editedServer(added))).toBe(false)
-    // A stored variable removed needs no value; a renamed server alone is no new launch.
     const without = run(removed, { type: "removeVariable", key: keyOf(removed, "TOKEN") })
     expect(formReady(without.form!, editedServer(without))).toBe(true)
     const renamed = run(state, { type: "change", patch: { name: "graphs" } })
@@ -517,7 +493,6 @@ describe("a changed launch (U32–U35)", () => {
   })
 
   it("U35: a value refused as missing after a changed launch says why", () => {
-    // The list changed under the form: the gateway is the judge.
     let state = run(editing(), { type: "change", patch: { command: "/bin/new" } })
     state = run(state, {
       type: "changeVariable",
@@ -559,7 +534,6 @@ describe("a stored value kept only for the same launch (V1–V10)", () => {
       ? pending.request.server.env
       : undefined
   }
-  /** A new variable row named `name`, with `typed` for its value. */
   const added = (state: McpServersState, name: string, typed = "") => {
     const next = run(state, { type: "addVariable" })
     const key = next.form!.env[next.form!.env.length - 1].key
@@ -602,7 +576,6 @@ describe("a stored value kept only for the same launch (V1–V10)", () => {
       keepable: false,
       ready: false,
     })
-    // A value entered for A is still not one kept: Keep is not offered.
     expect(judged(value(state, "A", "a")).keepable).toBe(false)
   })
 
@@ -614,7 +587,6 @@ describe("a stored value kept only for the same launch (V1–V10)", () => {
       keepable: true,
       ready: false,
     })
-    // An edited value cleared is still one edited: the gateway would compare it.
     const cleared = run(state, { type: "clearVariable", key: keyOf(state, "A") })
     expect(judged(cleared).needed).toBe(true)
   })
@@ -678,7 +650,6 @@ describe("a stored value kept only for the same launch (V1–V10)", () => {
       ready: true,
     })
     expect(sentEnv(state)).toHaveLength(2)
-    // A name alone is one, and so is a value alone.
     expect(judged(added(editing(), "C")).changed).toBe(true)
     const valueOnly = run(editing(), { type: "addVariable" })
     const key = valueOnly.form!.env[2].key
@@ -694,7 +665,6 @@ describe("a stored value kept only for the same launch (V1–V10)", () => {
     expect(judged(run(state, { type: "changeArgument", key, value: "x" })).keepable).toBe(
       false,
     )
-    // Adding is no launch at all: nothing is stored to keep.
     expect(
       namesKept(
         {
@@ -765,7 +735,6 @@ describe("a write's live (L1–L5)", () => {
     expect(state.notice?.text).toBe(
       "Removed. The rest of the list takes effect once the configuration is fixed, or the gateway starts again.",
     )
-    // The next action clears it, as any write's notice.
     expect(run(state, { type: "add" }).notice).toBeNull()
   })
 })
@@ -790,7 +759,6 @@ describe("the switch", () => {
       },
     })
     expect(canWrite(state)).toBe(false)
-    // Nothing optimistic: the switch shows what the list said until it says otherwise.
     expect(state.list.phase === "listed" && state.list.list.servers[0].enabled).toBe(true)
     state = answer(state, ok(live))
     expect(state.pending?.kind).toBe("list")
@@ -841,7 +809,6 @@ describe("removing", () => {
 })
 
 describe("refusals", () => {
-  /** An edit changing the command, so its stored value is entered again (U33). */
   const saving = () => {
     const state = run(
       listed(),
@@ -887,9 +854,7 @@ describe("refusals", () => {
       enabled: false,
     }
     const state = answer(conflicted, ok({ revision: "r2", servers: [elsewhere, nessa] }))
-    // Typed here: kept, and named.
     expect(state.form?.command).toBe("/bin/new")
-    // Untouched: the other window's.
     expect(state.form?.args.map((row) => row.value)).toEqual(["theirs.mjs"])
     expect(state.form?.enabled).toBe(false)
     expect(state.form?.env.map((row) => [row.name, row.value, row.stored])).toEqual([
@@ -899,7 +864,6 @@ describe("refusals", () => {
     expect(state.notice?.text).toBe(
       `${sentences.conflict} Changed elsewhere too, and kept as typed here: the command.`,
     )
-    // The next save is judged against the list now.
     expect(state.form?.base).toEqual(elsewhere)
     expect(launchChanged(state.form!, editedServer(state))).toBe(true)
     expect(formReady(state.form!, editedServer(state))).toBe(false)
@@ -917,7 +881,6 @@ describe("refusals", () => {
     expect(state.form?.args.map((row) => row.value)).toEqual(["x"])
     expect(state.form?.enabled).toBe(false)
     expect(state.notice).toBeNull()
-    // Refilled to the list, the launch is the listed one: the value is kept.
     expect(launchChanged(state.form!, editedServer(state))).toBe(false)
   })
 
@@ -1068,8 +1031,6 @@ describe("refusals", () => {
       "“nessa” is Nessa's own server, and can't be changed here.",
     )
     expect(state.pending).toBeNull()
-    // The name is the list's, not a copy of the gateway's: another managed
-    // server's name is the one said.
     const renamed = answer(
       run(
         listed(listOf(charts, { ...nessa, name: "own" })),
@@ -1110,7 +1071,6 @@ describe("in flight", () => {
       { type: "retry" },
     ] as const)
       expect(run(state, event).pending).toBe(state.pending)
-    // Inspect rests too: every control, while one request runs.
     expect(canInspect(state)).toBe(false)
     expect(run(state, { type: "inspect", name: "charts" }).inspection).toBeNull()
     const editing = run(listed(), { type: "edit", name: "charts" }, { type: "save" })
@@ -1143,7 +1103,6 @@ describe("inspecting", () => {
     const state = started()
     expect(state.inspection).toMatchObject({ phase: "running", name: "charts" })
     expect(canInspect(state)).toBe(false)
-    // Writes go on: an inspection writes nothing.
     expect(canWrite(state)).toBe(true)
     expect(sentences.inspecting("charts", limits.inspectDeadlineMs)).toBe(
       "Starting “charts”… It has up to 30 seconds.",
@@ -1238,7 +1197,6 @@ describe("inspecting", () => {
   })
 
   it("a server removed while it was inspected: the panel says it is gone", () => {
-    // Inspected, removed while it ran; the inspection answers, then the list.
     let state = started()
     state = run(state, { type: "askRemove", name: "charts" }, { type: "confirmRemove" })
     state = answer(state, ok(live))
@@ -1249,14 +1207,12 @@ describe("inspecting", () => {
       name: "charts",
       text: "“charts” is no longer stored.",
     })
-    // The list first, then the inspection's answer: the same.
     let later = started()
     later = run(later, { type: "askRemove", name: "charts" }, { type: "confirmRemove" })
     later = answer(answer(later, ok(live)), ok(listOf(nessa)))
     expect(later.inspection?.phase).toBe("running")
     later = run(later, { type: "inspected", seq: seqOf(later), outcome: ok(result) })
     expect(later.inspection).toEqual(state.inspection)
-    // A server still listed keeps what was found.
     const kept = answer(
       run(
         started(),
@@ -1305,7 +1261,6 @@ describe("a list too large to show (U44–U49)", () => {
       ? { kind: "configTooLarge" }
       : { kind: "configTooLarge", revision }
 
-  /** Connected, the list refused as too large at `revision`. */
   function refused(revision = "r7") {
     return answer(
       run(initialMcpServersState(limits), { type: "connected" }),
@@ -1330,7 +1285,6 @@ describe("a list too large to show (U44–U49)", () => {
   })
 
   it("U44: a list read after a write that comes back too large closes the form", () => {
-    // A switch saved, then the form opened while the list is read again.
     let state = answer(run(listed(), { type: "toggle", name: "charts" }), ok(live))
     state = { ...state, form: run(listed(), { type: "edit", name: "charts" }).form }
     expect(state.form?.editing).toBe("charts")
@@ -1370,7 +1324,6 @@ describe("a list too large to show (U44–U49)", () => {
     const typed = run(refused(), { type: "changeRemoveName", name: "big" })
     const away = run(typed, { type: "unreachable" }, { type: "askRemoveByName" })
     expect(away.confirming).toBeNull()
-    // Retyping the name withdraws the question about the old one.
     const retyped = run(
       typed,
       { type: "askRemoveByName" },
@@ -1392,7 +1345,6 @@ describe("a list too large to show (U44–U49)", () => {
     expect(state.pending?.kind).toBe("list")
     state = answer(state, no(tooLarge("r7")))
     expect(state.list).toEqual({ phase: "tooLarge", revision: "r7", name: "bigg" })
-    // The write's notice stands over the list read after it.
     expect(state.notice?.text).toBe("No server is stored under “bigg”.")
   })
 
@@ -1462,12 +1414,9 @@ describe("stored servers sharing a name (G1–G9)", () => {
     const state = thrice()
     const ids = idsOf(state)
     expect(new Set(ids).size).toBe(5)
-    // The first "charts" goes, the docs row stays: docs keeps its id, the
-    // remaining two "charts" take the first two ids "charts" had.
     const after = run(state, { type: "unreachable" }, { type: "connected" })
     const relisted = answer(after, ok(listOf(other, second, third, nessa)))
     expect(idsOf(relisted)).toEqual([ids[0], ids[1], ids[2], ids[4]])
-    // A server new to the list has an id no other row had.
     const grown = answer(
       run(relisted, { type: "unreachable" }, { type: "connected" }),
       ok(listOf({ ...charts, name: "new" }, other, second, third, nessa)),
@@ -1483,7 +1432,6 @@ describe("stored servers sharing a name (G1–G9)", () => {
       run(state, { type: "unreachable" }, { type: "connected" }),
       ok(listOf(first, second, third, nessa)),
     )
-    // docs, the first, went: "charts" rows keep theirs.
     expect(idsOf(removed)).toEqual(idsOf(state).slice(1))
   })
 
@@ -1514,7 +1462,6 @@ describe("stored servers sharing a name (G1–G9)", () => {
     expect(run(state, { type: "edit", name: "charts" })).toBe(state)
     expect(run(state, { type: "toggle", name: "charts" })).toBe(state)
     expect(run(state, { type: "inspect", name: "charts" })).toBe(state)
-    // The name stored once still is.
     expect(run(state, { type: "edit", name: "docs" }).form?.editing).toBe("docs")
     expect(run(state, { type: "toggle", name: "docs" }).pending?.kind).toBe("save")
     expect(run(state, { type: "inspect", name: "docs" }).inspection?.phase).toBe(
@@ -1526,7 +1473,6 @@ describe("stored servers sharing a name (G1–G9)", () => {
     const state = run(thrice(), { type: "askRemove", name: "charts" })
     expect(state.confirming).toEqual({ name: "charts", count: 3 })
     expect(sentences.removeFirst("charts")).toBe("Remove the first server named “charts”")
-    // It names the first one's command: the one the gateway removes (M5).
     expect(sentences.removeFirstAsk("charts", "/usr/bin/node")).toBe(
       "Remove the first server named “charts”, which runs /usr/bin/node? New chats stop getting it. Open ones keep it until they close.",
     )
@@ -1566,7 +1512,6 @@ describe("stored servers sharing a name (G1–G9)", () => {
       answer(relisted, ok(listOf(other, second, third, nessa))).confirming,
     ).toBeNull()
     expect(answer(relisted, ok(listOf(other, nessa))).confirming).toBeNull()
-    // A name stored once, asked as such, is not kept once it is shared.
     const once = run(listed(listOf(charts, nessa)), { type: "askRemove", name: "charts" })
     expect(once.confirming).toEqual({ name: "charts", count: 1 })
     expect(
@@ -1666,12 +1611,9 @@ describe("a variable's value (S1–S8)", () => {
     expect(saved(state)).toEqual([{ name: "TOKEN", value: "sk-1\n" }])
     state = run(state, { type: "trimVariable", key })
     expect(state.form?.env[0]).toMatchObject({ value: "sk-1", held: true, edited: true })
-    // Nothing more to trim.
     expect(run(state, { type: "trimVariable", key }).form).toEqual(state.form)
-    // A CRLF is one break.
     state = run(state, { type: "pasteVariable", key, value: "a\nb\r\n" })
     expect(run(state, { type: "trimVariable", key }).form?.env[0].value).toBe("a\nb")
-    // Two at the end: one goes, and the other is pointed out in turn.
     state = run(state, { type: "pasteVariable", key, value: "a\n\n" })
     expect(run(state, { type: "trimVariable", key }).form?.env[0].value).toBe("a\n")
   })
@@ -1701,7 +1643,6 @@ describe("a variable's value (S1–S8)", () => {
     state = run(state, { type: "change", patch: { command: "/usr/bin/other" } })
     expect(valuesNeeded(state.form!, editedServer(state))).toBe(true)
     expect(run(state, { type: "save" }).pending).toBeNull()
-    // Typed and erased: still waiting, so a save can't store it blank.
     state = run(
       state,
       { type: "changeVariable", key, patch: { value: "x" } },
@@ -1725,7 +1666,6 @@ describe("a variable's value (S1–S8)", () => {
     )
     expect(valuesWaiting(state.form!, editedServer(state))).toBe("cleared")
     state = run(state, { type: "change", patch: { command: "/usr/bin/other" } })
-    // Another launch: no stored value can be kept, so it is asked for again.
     expect(valuesWaiting(state.form!, editedServer(state))).toBe("again")
     state = run(state, { type: "changeVariable", key, patch: { value: "y" } })
     expect(valuesWaiting(state.form!, editedServer(state))).toBeNull()
@@ -1738,7 +1678,6 @@ describe("a variable's value (S1–S8)", () => {
     expect(commandLine("cmd", ["a b"])).toBe('cmd "a b"')
     expect(commandLine("cmd", ["a", "b"])).toBe("cmd a b")
     expect(commandLine("cmd", ["", 'say "hi"'])).toBe('cmd "" "say \\"hi\\""')
-    // A backslash reads as itself, quoted or not.
     expect(commandLine("cmd", ["a\\b", "a\\b c"])).toBe('cmd a\\b "a\\b c"')
   })
 
@@ -1780,7 +1719,6 @@ describe("also (F8–F12)", () => {
       ok(listOf({ ...charts, envNames: ["TOKEN", "OTHER"] }, nessa)),
     )
     expect(state.notice?.text).toBe(sentences.changedThere(["the variables"]))
-    // Kept as typed, once: not a second, stored row.
     expect(state.form?.env.filter((row) => row.name === "OTHER")).toMatchObject([
       { stored: false, value: "v" },
     ])
@@ -1829,7 +1767,6 @@ describe("also (F8–F12)", () => {
       { type: "save" },
     )
     state = answer(state, no({ kind: "unanswered" }))
-    // Not applied: still under its name, and the form is kept.
     state = answer(state, ok(listOf(charts, nessa)))
     expect(state.form?.unconfirmed).toBeUndefined()
     state = answer(
@@ -1879,7 +1816,6 @@ describe("also (F8–F12)", () => {
     state = run(state, { type: "addArgument", after: firstKey })
     expect(state.form!.args.map((row) => row.value)).toEqual(["a", "", "c"])
     expect(state.form!.args[1].key).toBe(state.rows)
-    // After an unknown row, or none, it goes last.
     state = run(state, { type: "addArgument", after: -5 })
     expect(state.form!.args.map((row) => row.value)).toEqual(["a", "", "c", ""])
   })

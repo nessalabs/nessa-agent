@@ -7,7 +7,6 @@ import type {
 import type { WindowCommandInbox, WindowPublisher } from "../../application/ports"
 import type { WindowChange, WindowChangeOutcome } from "../../model/window-change"
 
-/** What the inbox asks of the window's gateway client. */
 export interface WindowCommandClient {
   readonly window: Pick<ClientGroups["window"], "answer">
   on(event: "window.asked", handler: (command: WindowAsk) => void): () => void
@@ -15,10 +14,6 @@ export interface WindowCommandClient {
 
 const conversationId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-/**
- * `connected`, telling `follow`'s listeners about each new client it gives,
- * and a listener that comes late about the latest one.
- */
 export function clientsSeen<C>(connected: () => Promise<C>): {
   connected: () => Promise<C>
   follow: (listener: (client: C) => void) => () => void
@@ -43,7 +38,6 @@ export function clientsSeen<C>(connected: () => Promise<C>): {
 }
 
 export function windowCommandInbox(options: {
-  /** Each client the publisher publishes on, before it publishes (`clientsSeen`). */
   clients: (listener: (client: WindowCommandClient) => void) => () => void
   publisher: WindowPublisher
 }): WindowCommandInbox {
@@ -51,7 +45,6 @@ export function windowCommandInbox(options: {
     listen(carryOut) {
       let stopped = false
       let unsubscribe: (() => void) | undefined
-      // One change at a time, in the order sent.
       let queue: Promise<void> = Promise.resolve()
       const answer = async (
         client: WindowCommandClient,
@@ -80,7 +73,6 @@ export function windowCommandInbox(options: {
             .then(() => carryOut(change))
             .then((outcome) => answer(client, command, outcome))
             .catch((error: unknown) => {
-              // Unanswered, the gateway tells the agent the window did not answer.
               console.warn("A change asked of the window was not answered", error)
             })
         })
@@ -94,7 +86,6 @@ export function windowCommandInbox(options: {
   }
 }
 
-/** The change in the window's own words, or `null` when it is not one it knows. */
 export function windowChange(action: WorkspaceAction): WindowChange | null {
   const session = (id: string | undefined) =>
     id !== undefined && conversationId.test(id) ? id : null

@@ -190,14 +190,11 @@ describe("updates from the source", () => {
 
   it("files a twin's session under its project, whether heard before or after the twin was known", () => {
     const twin = "gw:box:ch_twin"
-    // Heard before the index knew the twin: it stays in the twin's channel.
     const early = summary("cloudy", twin, 900, "idle", { revision: 3 })
     const before = updateReceived(loaded(), {
       update: { kind: "session", session: early },
     })
     expect(before.sessions.cloudy?.channelId).toBe(twin)
-    // The index now lists the project with its twin, and the same summary at
-    // the same revision: the session is filed under the project.
     const index = testIndex()
     const withTwin = {
       ...index,
@@ -220,7 +217,6 @@ describe("updates from the source", () => {
     })
     expect(known.sessions.cloudy?.channelId).toBe("desktop")
     expect(known.sessions.cloudy?.revision).toBe(3)
-    // Heard after: filed under the project as it arrives.
     const later = updateReceived(known, {
       update: {
         kind: "session",
@@ -311,7 +307,6 @@ describe("updates from the source", () => {
     const removed = sessionRemoved(two, { sessionId: "c", revision: 2, draftId: "fresh" })
     expect(shown(removed)).toEqual(["a"])
     expect(Object.keys(removed.sessions)).not.toContain("c")
-    // The only legal outcome for the last pane: a new session's home in the same channel.
     const last = sessionRemoved(loaded(), {
       sessionId: "a",
       revision: 2,
@@ -320,7 +315,6 @@ describe("updates from the source", () => {
     expect(shown(last)).toEqual(["fresh"])
     expect(last.drafts.fresh.channelId).toBe("desktop")
     expect(last.sessions.a).toBeUndefined()
-    // A removal of a session not yet listed is remembered, in case an older read lists it.
     const unknown = loaded()
     const remembered = sessionRemoved(unknown, {
       sessionId: "missing",
@@ -337,7 +331,6 @@ describe("updates from the source", () => {
       reason: "unknown-session",
     })
     expect(failed.transcriptFailures.a).toBe("unknown-session")
-    // Revision 0 is the window's own, not a conversation the source sent.
     expect(transcriptLoaded(failed, { transcript: emptyTranscript("a") })).toBe(failed)
     const read = transcriptLoaded(failed, { transcript: transcript("a", 1) })
     expect(read.transcriptFailures).toEqual({})
@@ -478,7 +471,6 @@ describe("what goes with a session", () => {
       { ...loaded(), chosenModels: { a: astra } },
       { sessionId: "a", revision: 3, draftId: "fresh" },
     )
-    // An obsolete local override does not change the established model carried into a new home.
     expect(chosen.drafts.fresh.model).toEqual(loaded().sessions.a.model)
     const elsewhere = sessionRemoved(
       { ...loaded(), view: { channelId: "gateway" } },
@@ -679,7 +671,6 @@ describe("the index read again: the resync", () => {
     })
     expect(resynced.sessions.c).toBeUndefined()
     expect(shown(resynced)).toEqual(["a"])
-    // Taken out at the revision held: an older summary stays out, a newer one lists it again.
     expect(resynced.removed).toEqual([{ sessionId: "c", revision: 1 }])
     const stale = updateReceived(resynced, {
       update: { kind: "session", session: summary("c", "desktop", 1) },
@@ -726,7 +717,6 @@ describe("the index read again: the resync", () => {
     expect(streamed.panes).toBeNull()
     expect(streamed.sessions.a).toBeUndefined()
 
-    // With a channel listed again, New Session opens a pane from nothing.
     const relisted = { ...streamed, channels: loaded().channels }
     for (const beside of [undefined, "right"] as const)
       expect(
@@ -735,8 +725,6 @@ describe("the index read again: the resync", () => {
   })
 
   it("takes an index that contradicts itself as far as it holds together", () => {
-    // A channel under a section the index does not list is reachable from
-    // nowhere in the sidebar: it and its session are left out, not opened.
     const index = testIndex()
     const taken = indexLoaded(listedWorkspace, {
       index: {
@@ -778,7 +766,6 @@ describe("the index read again: the resync", () => {
     const resynced = indexLoaded(brought, { index: testIndex(), draftId: "x", read: "r" })
     expect(resynced.sessions.z).toBeDefined()
     expect(resynced.reading).toEqual([])
-    // Heard before the read was asked, it is not: the read is the newer word.
     const early = updateReceived(loaded(), {
       update: { kind: "session", session: summary("z", "gateway", 900) },
     })
@@ -804,19 +791,14 @@ describe("the index read again: the resync", () => {
   })
 
   it("takes out what the stream brought before a read was asked, though an older read was on its way", () => {
-    // Read r1 is on its way; the stream brings z; read r2 is asked after it,
-    // and its index — the newer word — no longer lists z (its removal lost).
     const one = indexRequested(loaded(), { read: "r1" })
     const brought = updateReceived(one, {
       update: { kind: "session", session: summary("z", "gateway", 900) },
     })
     const two = indexRequested(brought, { read: "r2" })
-    // r2 answers first: z came before it, so it goes.
     const newer = indexLoaded(two, { index: testIndex(), draftId: "x", read: "r2" })
     expect(newer.sessions.z).toBeUndefined()
-    // r1, asked before r2, is outrun: its answer, whenever it comes, is let go.
     expect(newer.reading).toEqual([{ read: "r1", heard: ["z"], outrun: true }])
-    // In the other order, r1 keeps it — it may predate z — and r2 then takes it out.
     const older = indexLoaded(two, { index: testIndex(), draftId: "x", read: "r1" })
     expect(older.sessions.z).toBeDefined()
     const both = indexLoaded(older, { index: testIndex(), draftId: "y", read: "r2" })
@@ -825,9 +807,6 @@ describe("the index read again: the resync", () => {
   })
 
   it("lets an older read's answer go unread once a newer read's has been applied", () => {
-    // r1 and r2 on their way; r2 — the newer word — answers first and lists
-    // a session r1's older answer does not: applying r1 would take it out
-    // and leave a tombstone a later index listing it could not undo.
     const two = indexRequested(indexRequested(loaded(), { read: "r1" }), { read: "r2" })
     const withB = {
       ...testIndex(),
@@ -839,7 +818,6 @@ describe("the index read again: the resync", () => {
     expect(older.sessions.b2).toBeDefined()
     expect(older.removed).toEqual(newer.removed)
     expect(older.reading).toEqual([])
-    // In the order asked, the newer answer is applied last, and says what stands.
     const inOrder = indexLoaded(
       indexLoaded(two, { index: testIndex(), draftId: "x", read: "r1" }),
       { index: withB, draftId: "y", read: "r2" },
@@ -935,11 +913,9 @@ describe("a bounded view replaced by the next", () => {
 
 describe("a removal's revision", () => {
   it("is counted against the summary's revision, never the conversation's", () => {
-    // The summary is at 1 and the conversation at 5: a removal at 2 outranks the summary.
     const held = transcriptLoaded(loaded(), { transcript: transcript("a", 5) })
     const removed = sessionRemoved(held, { sessionId: "a", revision: 2, draftId: "x" })
     expect(removed.sessions.a).toBeUndefined()
-    // The summary is at 3 and the conversation at 1: a removal at 2 is older than it.
     const newer = updateReceived(loaded(), {
       update: {
         kind: "session",
@@ -975,7 +951,6 @@ describe("what is kept of sessions no pane shows", () => {
       }),
     )
     const kept = Object.keys(held.transcripts)
-    // "a" is shown, and the eight newest of the ten others stay.
     expect(kept).toContain("a")
     expect(kept).toHaveLength(retention.unshownConversations + 1)
     expect(kept).not.toContain("s0")
@@ -1019,7 +994,6 @@ describe("what is kept of sessions no pane shows", () => {
       draftId: "x",
       read: "r",
     })
-    // s0 is the oldest and in no pane: a voice call talks to it.
     const state = sessionHeld(listed, { sessionId: "s0" })
     expect(sessionHeld(state, { sessionId: "s0" })).toBe(state)
     expect(shownSessionIds(state)).toContain("s0")
@@ -1040,8 +1014,6 @@ describe("what is kept of sessions no pane shows", () => {
   })
 
   it("keeps a conversation's newest revision when its content is let go, so an older read cannot bring it back", () => {
-    // s0 is heard at revision 10 while a read of it is on its way; nine newer
-    // conversations push its content out; the read then answers revision 2.
     const sessions = Array.from({ length: retention.unshownConversations + 1 }, (_, i) =>
       summary(`s${i}`, "gateway", 1000 + i),
     )
@@ -1066,14 +1038,10 @@ describe("what is kept of sessions no pane shows", () => {
     expect(late).toBe(evicted)
     expect(late.transcripts.s0).toBeUndefined()
     expect(late.conversationRevisions.s0).toBe(10)
-    // Shown, with a failed read already on screen: the older answer leaves
-    // that failure, so Try Again stays.
     const showing = openSession(evicted, { sessionId: "s0" })
     const failed = transcriptFailed(showing, { sessionId: "s0", reason: "unavailable" })
     expect(failed.transcriptFailures.s0).toBe("unavailable")
     expect(transcriptLoaded(failed, { transcript: transcript("s0", 2) })).toBe(failed)
-    // Shown again, the same revision is that conversation: its messages,
-    // approval and activity come back. An older one, above, does not.
     const again = transcript("s0", 10, "s0-message")
     const reread = transcriptLoaded(failed, {
       transcript: {
@@ -1096,18 +1064,14 @@ describe("what is kept of sessions no pane shows", () => {
     expect(reread.transcripts.s0?.approvals[0]?.id).toBe("ap")
     expect(reread.conversationRevisions.s0).toBe(10)
     expect(reread.transcriptFailures.s0).toBeUndefined()
-    // Held at that revision, the same revision changes nothing, even a different body.
     const heldBody = reread.transcripts.s0
     const same = transcriptLoaded(reread, {
       transcript: transcript("s0", 10, "replaced"),
     })
     expect(same.transcripts.s0).toBe(heldBody)
-    // A newer one than it had is still taken. s0 is the oldest unshown
-    // session, so retention lets the body go again and keeps the revision.
     const newer = transcriptLoaded(evicted, { transcript: transcript("s0", 11) })
     expect(newer.transcripts.s0).toBeUndefined()
     expect(newer.conversationRevisions.s0).toBe(11)
-    // Let go with its session.
     const gone = sessionRemoved(evicted, {
       sessionId: "s0",
       revision: 1001,

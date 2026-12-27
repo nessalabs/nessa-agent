@@ -1,9 +1,5 @@
-//! A review notice: one waiting permission review, named the way the gateway
-//! names it. What a notice is lives in `nessa-desktop-notices`.
-
 pub(crate) use nessa_desktop_notices::{Notice as ReviewNotice, NoticeAccess, NoticeId};
 
-/// The notice for one review. Its click opens the review's conversation.
 pub(crate) fn review_notice_id(
     conversation: &str,
     execution: &str,

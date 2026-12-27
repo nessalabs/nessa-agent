@@ -42,7 +42,6 @@ export function SharedProject({
   channelId: string
   gatewayId?: string
   share: Share | undefined
-  /** Opens one of its chats, by the session id the window holds it under. */
   onOpenChat: (sessionId: string) => void
   onClose: () => void
 }) {
@@ -69,7 +68,6 @@ export function SharedProject({
   )
 }
 
-/** The page while a share reaches the project: it mounts and unmounts with its tab strip. */
 function SharedProjectPage({
   channelId,
   share,
@@ -86,7 +84,6 @@ function SharedProjectPage({
   owner: ShareSubject
   viewer: ShareAccess
   place: SharedPlace
-  /** The tab in front, kept by the page's owner so it outlives an ended share given back. */
   front: SharedTab
   onFront: (tab: SharedTab) => void
   onRefused: () => void

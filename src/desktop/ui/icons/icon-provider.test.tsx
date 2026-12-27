@@ -1,8 +1,3 @@
-/**
- * The contract's resolution order through real providers: component prop,
- * nearest provider, parent provider, built-in family. Rendered to markup, so
- * what is checked is what a person would get drawn.
- */
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"

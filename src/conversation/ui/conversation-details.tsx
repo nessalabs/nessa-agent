@@ -16,25 +16,19 @@ import {
   SheetAction,
   SheetBody,
 } from "@nessa-ui/react/sheet"
-// Setup owns what an agent is called and how its mark is drawn. These two
-// modules are imported directly, not through the onboarding barrel, which also
-// carries the setup gate and with it the host.
 import { agentChoice } from "../../onboarding/model/onboarding"
 import { AgentMark } from "../../onboarding/ui/agent-mark"
 import type { Conversation, ConversationLease } from "../model"
 
 const tokenCount = new Intl.NumberFormat("en", { maximumFractionDigits: 1 })
 
-/** A context window in words: "1 million tokens", "200,000 tokens". */
 function tokens(count: number) {
   return count >= 1_000_000 && count % 100_000 === 0
     ? `${tokenCount.format(count / 1_000_000)} million tokens`
     : `${tokenCount.format(count)} tokens`
 }
 
-/** A group of facts on a soft fill. Space separates the rows, not rules. */
 function FactGroup({ title, children }: { title: string; children: ReactNode }) {
-  // An h3 under the sheet's own h2 title, and the section named by it.
   const heading = useId()
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-2">
@@ -51,9 +45,6 @@ function FactGroup({ title, children }: { title: string; children: ReactNode }) 
   )
 }
 
-/** A label and its value. A long value wraps rather than being cut short: a
- * fact read only in part is not read (a refused lease's reason, at the
- * panel's narrowest). */
 function Fact({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2.5">
@@ -65,14 +56,9 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
-/**
- * What a conversation runs on and where. Read-only: the composer is where the
- * model and the approval mode are chosen, so the sheet does not repeat them.
- */
 function ConversationFacts({ conversation }: { conversation: Conversation }) {
   const remote = conversation.remote
   const runtime = remote?.runtime
-  // Narrowed by asking setup's list, which owns what an agent is called.
   const agent = remote && agentChoice(remote.agent)
   return (
     <div className="flex flex-col gap-7 pb-4">
@@ -117,10 +103,7 @@ function ConversationFacts({ conversation }: { conversation: Conversation }) {
   )
 }
 
-/** Where the agent runs and the sandbox around it, from its latest lease. */
 function LeaseFacts({ lease }: { lease: ConversationLease }) {
-  // A refused lease names what was asked for, not where anything runs —
-  // except the host it was asked of, which is what a person fixes.
   const granted = lease.state !== "refused"
   const place = conversationLeasePlace(lease) ?? "Not known"
   const host =

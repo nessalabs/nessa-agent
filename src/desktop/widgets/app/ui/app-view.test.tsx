@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * An app drawn by the widget hosts (#349, What a host draws — app rows): its
- * card and its body in a pane, through the real registry, answer, bridge and
- * transport; the app's frame is a jsdom iframe the test speaks for.
- */
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -102,7 +97,6 @@ async function draw(
 
 const frame = () => container.querySelector<HTMLIFrameElement>("iframe[data-app-frame]")
 
-/** Says `data` as the proxy in the frame on the page now. */
 async function say(data: unknown) {
   await act(async () =>
     window.dispatchEvent(
@@ -115,7 +109,6 @@ async function say(data: unknown) {
   )
 }
 
-/** Collects what the host posts to the frame on the page now. */
 function listen() {
   const posted: unknown[] = []
   const target = frame()?.contentWindow
@@ -279,7 +272,6 @@ describe("an app in a pane", () => {
     }
     await draw(app({ server }), "panel")
     await act(async () => root.render(<></>))
-    // StrictMode mounts twice; every mount that read was released, each once.
     expect(read.length).toBeGreaterThanOrEqual(2)
     expect(new Set(read).size).toBe(read.length)
     expect([...released].sort()).toEqual([...read].sort())
@@ -320,7 +312,6 @@ describe("an app in a pane", () => {
     await act(async () => {
       for (const listener of listeners) listener()
     })
-    // A new mount read; the one before it was released.
     expect(read.length).toBe(before + 1)
     expect(released).toEqual(read.slice(0, -1))
   })

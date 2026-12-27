@@ -2,18 +2,11 @@ import type { AgentsListResult, WindowClient } from "@nessa/client/internal"
 
 export type FollowsAgents = { readonly agents: Pick<WindowClient["agents"], "follow"> }
 
-/** What the panel's pickers offer: the gateway's agent catalog, and the agent
- * setup chose, when somebody has. */
 export type ConversationChoices = {
   catalog: AgentsListResult
   chosenAgent: string | undefined
 }
 
-/**
- * Hold the choices while the panel shows them: `show` is told the choices as
- * they are now, and again each time the catalog changes. Answers the stop,
- * after which `show` is told nothing more.
- */
 export type FollowConversationChoices = (
   show: (choices: ConversationChoices) => void,
 ) => () => void
@@ -21,12 +14,7 @@ export type FollowConversationChoices = (
 export function followAgentChoices(
   client: () => FollowsAgents | null,
   retry: () => Promise<void>,
-  /** The agent setup chose, asked again for each catalog until somebody has
-   * chosen. */
   chosenAgent: () => Promise<string | undefined>,
-  /** Tells the listener when setup recorded a choice — a replay can finish on
-   * another agent while the panel runs, with no new catalog to carry it — and
-   * answers the way to stop listening. */
   setupRecorded: (listener: () => void) => () => void = () => () => undefined,
 ): FollowConversationChoices {
   return (show) => {

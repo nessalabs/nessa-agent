@@ -135,37 +135,22 @@ describe("gateway conversation projection", () => {
     expect(parseConversationTabSnapshot([])).toBeNull()
   })
 
-  /**
-   * The contract the composer's full-pane editor rests on: a draft this store
-   * turned away rejects *with a reason*, and one it took does not. Only a
-   * failure after the message was admitted throws without one, because by then
-   * the draft has gone and the transcript owns it.
-   *
-   * Without this, a composer can only know that it called `submit`, which is
-   * the same call whether the draft left or is still sitting in the editor.
-   */
   it("says whether a draft was taken, so a caller need not guess", async () => {
     const store = makeStore(createDependencies({ conversation: scenarioEffects("echo") }))
 
     const taken = await store.dispatch(sendDraft({ content: textContent("hello") }))
     expect(sendDraft.rejected.match(taken)).toBe(false)
 
-    // Over the 8 KiB this gateway accepts. The draft is kept and the person is
-    // told; nothing left the composer.
     const tooLarge = await store.dispatch(
       sendDraft({ content: textContent("x".repeat(8193)) }),
     )
     expect(sendDraft.rejected.match(tooLarge)).toBe(true)
     expect(tooLarge.payload).toEqual({ kind: "message-too-large" })
 
-    // And a draft with nothing in it is refused the same way, rather than
-    // fulfilling as though it had been sent.
     const empty = await store.dispatch(sendDraft({ content: textContent("   ") }))
     expect(sendDraft.rejected.match(empty)).toBe(true)
     expect(empty.payload).toEqual({ kind: "empty-draft" })
 
-    // Including the one that is only reachable by racing a close against a
-    // submit: a conversation that is not there took nothing.
     const gone = await store.dispatch(
       sendDraft({ content: textContent("hello"), id: "not-a-conversation" }),
     )
@@ -498,7 +483,6 @@ describe("gateway conversation projection", () => {
     expect(unchanged.readRequest).toBe(following.requestId)
     follower!.failed("unavailable")
     const failed = store.getState().conversation.conversations[0]!
-    // The follow goes on: its next view applies and clears the word.
     expect(failed.readRequest).toBe(following.requestId)
     expect(failed.readError).toBe("unavailable")
     follower!.view(view("server", "next"))
@@ -515,8 +499,6 @@ describe("gateway conversation projection", () => {
     )
     store.dispatch(bindConversation({ id: "c0", serverId: "server" }))
     await store.dispatch(followConversation("c0"))
-    // The panel's own word for a read it could not make sense of, not the
-    // error's text: the scenario substitute rejects with a plain `Error`.
     expect(store.getState().conversation.conversations[0]!.readError).toBe("unavailable")
   })
 
@@ -540,7 +522,6 @@ describe("gateway conversation projection", () => {
     store.dispatch(bindConversation({ id: "c0", serverId: "server" }))
     void store.dispatch(followConversation("c0"))
     void store.dispatch(followConversation("c0"))
-    // Following again stops the follow it replaces.
     expect(stops[0]).toHaveBeenCalledTimes(1)
     followers[1]!.view(view("server", "new"))
     followers[0]!.view(view("server", "old"))
@@ -568,7 +549,6 @@ describe("gateway conversation projection", () => {
       }),
     )
     store.dispatch(bindConversation({ id: "c0", serverId: "server" }))
-    // Not on screen: the command's result is read once, and nothing is left following.
     await store.dispatch(
       controlConversation({
         id: "c0",
@@ -577,7 +557,6 @@ describe("gateway conversation projection", () => {
     )
     expect(stops).toHaveLength(1)
     expect(stops[0]).toHaveBeenCalledTimes(1)
-    // On screen: followed again, and the new follow goes on.
     await store.dispatch(followConversation("c0"))
     await store.dispatch(
       controlConversation({

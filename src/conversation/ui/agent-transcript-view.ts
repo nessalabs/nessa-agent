@@ -5,24 +5,20 @@ import {
   type Turn,
 } from "@nessalabs/agent-stream/transcript"
 
-/** Display fields derived from the shared transcript, including retained raw snapshot facts. */
 export type AgentToolView = {
   callId: string
   title: string
-  /** What the call does, in the stream's vocabulary; `other` when unsaid. */
   kind: string
   status: string
   input: string
   details: string
 }
-/** One thing a turn did, in the order it did it. */
 export type WorkStep = {
   key: string
   text?: string
   thought?: string
   tool?: AgentToolView
 }
-/** One ordered transcript sibling: working, an answer, or a local Nessa notice. */
 export type AgentTurnContentView = {
   key: string
   text?: string
@@ -148,13 +144,7 @@ export function agentTurnView(
   const events: AgentEvent[] = turn.work.flatMap((item) =>
     isToolGroup(item) ? [...item.calls] : [item],
   )
-  // The shared builder may hold a tool run across an `unknown` event because
-  // it cannot know that this product renders the event as a local notice.
-  // Sequence is the source ordering contract; restore it before placing that
-  // product-specific sibling so work cannot move across the notice.
   events.sort((left, right) => left.seq - right.seq)
-  // The builder separates finalText from work. Find the event it came from,
-  // so every other line of assistant text can be told apart from the answer.
   const nextTurn = turnIndex >= 0 ? transcript.turns[turnIndex + 1] : undefined
   const start = turn.prompt?.seq ?? events[0]?.seq ?? -1
   const end = nextTurn?.prompt?.seq ?? turn.completed?.seq ?? Infinity
@@ -195,13 +185,8 @@ export function agentTurnView(
     ...events,
     ...(turn.completed ? [turn.completed] : []),
   ])
-  // A thought streams in as many events — "hello", " ", "world" — and is one
-  // thought. The run is gathered and written once something else happens, so
-  // a lone space joins its neighbours instead of being mistaken for nothing.
   let thinking: { key: string; text: string } | null = null
   const flushThought = () => {
-    // A run of nothing but whitespace is a disclosure over nothing, and the
-    // ends of a real one are blank lines the sheet would draw as a gap.
     const text = thinking?.text.trim()
     if (thinking && text) steps.push({ key: thinking.key, thought: text })
     thinking = null
@@ -227,10 +212,6 @@ export function agentTurnView(
     }
     if (payload.type === "assistant_text" || payload.type === "tool_call_started")
       flushThought()
-    // The final answer is the only text that stays in the conversation. What
-    // the agent said on the way is Markdown, where an indented code block or
-    // a trailing hard break is meaning: whitespace decides whether it counts,
-    // and is never cut from it. (A thought is plain text, and is trimmed.)
     if (
       payload.type === "assistant_text" &&
       event.id !== finalEvent?.id &&
@@ -253,8 +234,6 @@ export function agentTurnView(
     }
   }
   flushWork()
-  // Keyed on the turn, not the event: which text is the answer changes while a
-  // turn runs, and a key that moved with it would remount the bubble.
   if (turn.finalText !== null)
     content.push({ key: `${turn.key}:answer`, text: turn.finalText })
   const completed = turn.completed?.payload

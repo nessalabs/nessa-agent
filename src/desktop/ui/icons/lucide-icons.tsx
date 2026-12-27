@@ -128,12 +128,6 @@ import {
 import { commentBubble } from "./comment-bubble"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
-/**
- * Every role drawn from Lucide, a third-party family, through the same
- * provider as Nessa's own — the proof that a family is only data. Lucide
- * keeps its own 24-unit artwork and stroke; the consumer still sizes and
- * colours it.
- */
 function lucide(Icon: LucideIcon): DesktopIconComponent {
   return function LucideRoleIcon(props) {
     return <Icon {...props} />

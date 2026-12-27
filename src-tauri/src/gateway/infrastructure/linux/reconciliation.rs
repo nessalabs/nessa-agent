@@ -1,5 +1,3 @@
-//! Reconciles one packaged gateway with the account's systemd user manager.
-
 use super::{
     paths::LinuxGatewayPaths,
     process::{
@@ -128,8 +126,6 @@ struct SystemdJobAuthority<'a> {
     paths: &'a LinuxGatewayPaths,
     runtime_context: &'a dyn LinuxRuntimeContext,
     clock: &'a dyn MonotonicClock,
-    /// When a start stops waiting for the server to advertise. Readiness
-    /// after the start shares it, so the two waits have one deadline.
     ready_deadline: Instant,
 }
 
@@ -476,8 +472,6 @@ impl GatewayHost for SystemdGateway {
                     )
                 })?)
             }
-            // Not loaded: an owned definition on disk is the one to replace.
-            // Foreign bytes stay, and publication refuses them.
             (None, _) => owned_file_bytes(&paths.unit_file)
                 .map_err(pre_admission)?
                 .filter(|bytes| {
@@ -494,9 +488,6 @@ impl GatewayHost for SystemdGateway {
                     .is_ok()
                 }),
         };
-        // With no running prior (a fresh install or an inactive unit), each
-        // effect that changes or starts the unit first confirms that nothing
-        // started it meanwhile.
         let no_running_prior = before.is_none();
         let authorize_unit_change = || {
             self.revalidate_effect_authority(manager.as_ref(), &unit, &paths)
@@ -608,9 +599,6 @@ impl GatewayHost for SystemdGateway {
                     clock: self.clock.as_ref(),
                 },
             )?;
-            // ADR 221: a retirement, or a refusal naming missing data, allows
-            // the stop below; the shared rule records which. Any other answer
-            // ends the attempt with the old unit preserved.
             stop_allowed_after(progress, unit.as_str(), retired)
                 .map_err(|failure| GatewayError::Registration(failure.to_string()))?;
             self.revalidate_effect_authority(manager.as_ref(), &unit, &paths)?;
@@ -1061,11 +1049,6 @@ impl GatewayHost for SystemdGateway {
             retry(|| journal.observation(&source, &observation))?;
             (observation, FRESH_RECOVERY)
         } else if recovery.has_effect_plan() {
-            // Every plan settled and was observed. A step's observation
-            // records only that step's artifact, so it is not comparable with
-            // a fresh whole-target observation; close on the durable one. The
-            // fresh artifacts must still be exact: foreign bytes keep the
-            // lifecycle unresolved for diagnosis.
             broad_artifact_present()?;
             let observation = recovery.latest_observation().cloned().ok_or_else(|| {
                 GatewayError::Registration(
@@ -1077,8 +1060,6 @@ impl GatewayHost for SystemdGateway {
                 "Recovered settled systemd plans from their last durable observation; no native command was replayed",
             )
         } else {
-            // No plan means no effect was authorized: record what is there,
-            // whatever put it there, and close without a command.
             let observation = observed.lifecycle_observation(
                 recovery
                     .latest_observation()
@@ -1136,9 +1117,6 @@ impl GatewayHost for SystemdGateway {
             .snapshot(&unit)
             .map_err(GatewayError::Stop)?
             .ok_or_else(|| GatewayError::Stop("The intended systemd unit is absent".into()))?;
-        // Hold the exact process from snapshot A before any corroborating read.
-        // Every later proof refers to this descriptor, so PID reuse cannot
-        // redirect the eventual signal.
         let process = self
             .process_factory
             .open(snapshot.main_process_id)
@@ -1721,9 +1699,6 @@ fn recovery_artifact_present(
         LifecycleEffect::SettleSystemdWantsLinkTransaction { .. } => {
             wants_link_temporary_present(&paths.wants_directory, target.service_generation())
         }
-        // The planned manager may have been replaced (a reboot or relogin);
-        // the fresh snapshot comes from the current verified manager, which
-        // loaded the file itself, so the reload is judged by what it declares.
         LifecycleEffect::ReloadSystemdManager { unit, .. } => match physical.snapshot {
             Some(state)
                 if unit.as_str() == target.service()
@@ -1733,8 +1708,6 @@ fn recovery_artifact_present(
             {
                 Ok(true)
             }
-            // Still loaded as another target with no process: the reload
-            // has not taken effect.
             Some(state)
                 if unit.as_str() == target.service()
                     && state.id == unit.as_str()
@@ -1746,8 +1719,6 @@ fn recovery_artifact_present(
             None => Ok(false),
             Some(_) => Err("Recovered manager reload evidence disagrees with its plan".into()),
         },
-        // A job planned in a manager since replaced settled there or not at
-        // all; what the current manager shows is the fresh fact.
         LifecycleEffect::StartSystemdUnit { unit, mode, .. }
         | LifecycleEffect::StopSystemdUnit { unit, mode, .. } => {
             if unit.as_str() != target.service() || *mode != SystemdJobMode::Fail {
@@ -1824,8 +1795,6 @@ fn exact_target_artifact_present(
         Err(error) => return Err(error.to_string()),
     };
     let definition_present = definition_matches_target(paths, target, authority)?;
-    // A unit with no process may still be loaded as another target until the
-    // manager reloads; a running one must be the definition on disk.
     if definition_present
         && snapshot.is_some_and(|state| {
             state.id != unit.as_str()
@@ -1834,17 +1803,11 @@ fn exact_target_artifact_present(
     {
         return Err("The manager snapshot contradicts the restored gateway definition".into());
     }
-    // The link names the unit file, not a target: it belongs to the intended
-    // target only when that file is the intended definition.
     let link_present =
         definition_present && wants_link_matches(&paths.wants_link, &paths.unit_file)?;
     Ok(runtime_present || definition_present || link_present)
 }
 
-/// Whether the unit file holds the intended target's exact definition. An
-/// exact owned render of another target of this unit is one the planned
-/// publication has not replaced, so the intended definition is absent; any
-/// other bytes are foreign and refused.
 fn definition_matches_target(
     paths: &LinuxGatewayPaths,
     target: &ReconciliationTarget,
@@ -1859,9 +1822,6 @@ fn definition_matches_target(
     Ok(declared == *target)
 }
 
-/// Current definition bytes that are an exact owned render other than the
-/// planned one: the planned publication never replaced them. The render may
-/// declare the same target when only its agent path changed.
 fn unreplaced_definition(
     bytes: &[u8],
     paths: &LinuxGatewayPaths,
@@ -1874,8 +1834,6 @@ fn unreplaced_definition(
             .is_ok_and(|unit| owned_render(bytes, paths, &unit, authority).is_ok())
 }
 
-/// The target a definition declares, when the bytes are exactly what this
-/// desktop renders for it.
 fn owned_render(
     bytes: &[u8],
     paths: &LinuxGatewayPaths,
@@ -1909,8 +1867,6 @@ fn owned_render(
     Ok((target, rendered))
 }
 
-/// The installed definition of an exact owned unit that stopped with no
-/// process. Starting it again retires nothing, so admission may replace it.
 fn inactive_definition(
     snapshot: &UnitSnapshot,
     manager: &dyn LinuxUserManager,
@@ -1927,8 +1883,6 @@ fn inactive_definition(
     if owned_render(&bytes, paths, unit, authority).is_err() {
         return Ok(None);
     }
-    // What the manager has loaded may predate the file until the reload this
-    // admission plans, so only ownership is compared, not loaded content.
     Ok(unit_ownership_matches(snapshot, manager, paths, unit)
         .map_err(|error| pre_admission(error.to_string()))?
         .then_some(bytes))
@@ -2165,9 +2119,6 @@ fn run_systemd_job(
         }
     };
     let attempt = handle.attempt().clone();
-    // Once systemd has accepted an enqueue, audit delivery cannot cancel the
-    // physical settlement. Retain every delivery result, but always wait for
-    // the terminal and make the fresh observation before returning it.
     let attempt_delivery = progress.native_attempt_recorded(plan_id, step.id(), &attempt);
     let terminal = handle.wait(authority.clock, authority.clock.now() + JOB_TIMEOUT);
     let completion = classify_terminal(
@@ -2208,7 +2159,6 @@ fn run_systemd_job(
             authority.target.service()
         )
     });
-    // An audit failure keeps the physical result it did not deliver.
     for delivery in [
         attempt_delivery.map(|_| ()),
         completion_delivery.map(|_| ()),
@@ -2225,10 +2175,6 @@ fn run_systemd_job(
     unreached.map_or(Ok(()), |failure| Err(GatewayError::Registration(failure)))
 }
 
-/// A start job ends when systemd forks the server, before the server
-/// advertises, so its first observation cannot judge it. Observe until the
-/// start is reached, the unit leaves `activating`/`running`, or the ready
-/// deadline passes. A stop is judged by its first observation.
 fn observe_settled_job(
     authority: &SystemdJobAuthority<'_>,
 ) -> Result<ObservedSystemdState, GatewayError> {
@@ -2253,7 +2199,6 @@ fn observe_settled_job(
 fn start_still_settling(observed: &ObservedSystemdState) -> bool {
     match observed.unit_state {
         SystemdUnitState::Activating => true,
-        // Running, but not yet advertising an endpoint.
         SystemdUnitState::Unknown => observed.snapshot.as_ref().is_some_and(has_running_process),
         _ => false,
     }
@@ -2422,7 +2367,6 @@ fn wait_ready(
     }
 }
 
-/// An exact owned unit whose process is running.
 fn snapshot_matches(
     snapshot: &UnitSnapshot,
     manager: &dyn LinuxUserManager,
@@ -2446,8 +2390,6 @@ fn snapshot_matches(
         && bytes_match(&paths.unit_file, &rendered.bytes).map_err(GatewayError::Registration)?)
 }
 
-/// The unit is this desktop's, loaded from its owned file with no override
-/// and enabled through its owned link, whatever it has loaded or is running.
 fn unit_ownership_matches(
     snapshot: &UnitSnapshot,
     manager: &dyn LinuxUserManager,
@@ -3014,8 +2956,6 @@ struct RetirementResult {
     retirement_cause: Option<RetirementCause>,
     cleanup_error: Option<String>,
     audit_error: Option<String>,
-    /// Why not, by a published name (ADR 221). Absent from retired results and
-    /// from gateways that predate the names, which read as not confirmed.
     #[serde(default)]
     refusal: Option<String>,
 }
@@ -3057,8 +2997,6 @@ fn retirement_artifact_present(
     if observed != Some(prior) {
         return Err("Gateway retirement recovery lost the planned running incarnation".into());
     }
-    // A refusal is an answer, but not an acknowledgement: the artifact a
-    // retirement leaves is present only when the gateway retired.
     Ok(matches!(
         retirement_answer(
             &data.join("gateway-upgrade/result.json"),
@@ -3124,14 +3062,10 @@ fn retire(
     Err("Gateway retirement acknowledgement timed out; service was preserved".into())
 }
 
-/// What `result.json` says about this request (ADR 221).
 #[derive(Debug, PartialEq, Eq)]
 enum RetirementAnswer {
-    /// No answer to this request yet.
     Pending,
-    /// The gateway retired, and the answer is durable.
     Retired,
-    /// The gateway refused this very request, and the answer is durable.
     Refused {
         refusal: RetirementRefusal,
         message: String,
@@ -3179,7 +3113,6 @@ fn retirement_answer(
     let answer = if identity_agrees && result.retired && !failed && result.refusal.is_none() {
         RetirementAnswer::Retired
     } else if identity_agrees && !result.retired && failed {
-        // `identity_agrees` includes this request's attribution.
         RetirementAnswer::Refused {
             refusal: refusal_read(result.refusal.as_deref(), true, failed),
             message: format!(
@@ -3192,8 +3125,6 @@ fn retirement_answer(
             "Gateway retirement acknowledgement disagrees with the planned identities".into(),
         );
     };
-    // Either answer may be what lets the host stop the old unit, so it is made
-    // durable before it is acted on.
     file.sync_all().map_err(|error| error.to_string())?;
     nessa_local_storage::sync_directory(
         path.parent()
@@ -4454,8 +4385,6 @@ mod tests {
             "auditError": null,
         }))
         .unwrap();
-        // ADR 221: a retired result names no refusal; one that does is not an
-        // acknowledgement.
         let mut contradictory: serde_json::Value = serde_json::from_slice(&result).unwrap();
         contradictory["refusal"] = serde_json::json!("not_confirmed");
         atomic_write(
@@ -4482,9 +4411,6 @@ mod tests {
         .is_err());
         assert!(retirement_artifact_present(&data, request_id, &prior, &target, None).is_err());
 
-        // ADR 221: a refusal for this very request is a durable answer, not an
-        // error, and not an acknowledgement. Its name reaches the host typed;
-        // a gateway that predates the names is read as not confirmed.
         let result_path = directory.join("result.json");
         for (name, expected) in [
             (Some("data_missing"), RetirementRefusal::DataMissing),
@@ -4575,9 +4501,6 @@ mod tests {
         }
     }
 
-    /// ADR 221: after the signal, a gateway's refusal of this very request
-    /// ends the wait at once as a typed refusal carrying its published name;
-    /// the host's shared rule then decides what it allows.
     #[test]
     fn a_refused_retirement_ends_the_wait_as_a_typed_refusal() {
         let temporary = tempfile::tempdir().unwrap();
@@ -4645,8 +4568,6 @@ mod tests {
         }
     }
 
-    /// An exact owned unit installed for a runtime staged beside it, stopped
-    /// with no process, with its definition and wants link on disk.
     struct Installed {
         _temporary: tempfile::TempDir,
         configuration: ServiceConfiguration,
@@ -4674,7 +4595,6 @@ mod tests {
         fn new() -> Self {
             let temporary = private_tempdir();
             let root = temporary.path().canonicalize().unwrap();
-            // Registration requires the account's data ancestry to be private.
             fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
             let runtime = root.join("source-runtime");
             std::fs::DirBuilder::new()
@@ -4890,8 +4810,6 @@ mod tests {
         }
     }
 
-    /// A user manager whose unit is the installed inactive one until a start
-    /// (or something outside Nessa) runs it.
     struct Script {
         identity: SystemdManagerIdentity,
         unit_path: Vec<String>,
@@ -4993,7 +4911,6 @@ mod tests {
         }
     }
 
-    /// Advertises once the scripted unit runs, or always.
     struct ScriptedContext {
         inner: FixedRuntimeContext,
         script: Arc<Script>,
@@ -5019,8 +4936,6 @@ mod tests {
         }
     }
 
-    /// Records progress, and lets something outside Nessa start the unit as
-    /// soon as the intent is acknowledged.
     struct StartedAfterIntent {
         inner: RecordingProgress,
         script: Arc<Script>,
@@ -5335,7 +5250,6 @@ mod tests {
         .unwrap();
         #[cfg(not(target_os = "linux"))]
         {
-            // Atomic exchange is a Linux-only effect; this host exercises first publication.
             fs::remove_file(&installed.paths.unit_file).unwrap();
             publish_bytes(
                 &installed.paths.unit_file,
@@ -5426,7 +5340,6 @@ mod tests {
     fn an_exact_owned_unit_with_no_process_is_admitted_with_its_definition() {
         let installed = Installed::new();
         let manager = installed.manager(None);
-        // What is loaded may predate the file until the planned reload.
         let mut stale = installed.snapshot.clone();
         stale.exec_start_ex[0].1.push("--other".into());
         stale.restart = "always".into();
@@ -5672,8 +5585,6 @@ mod tests {
             installed.authority(),
         )
         .is_err());
-        // The wants link names the installed file, which is not `other`'s
-        // definition, so nothing of `other` is present.
         assert!(!exact_target_artifact_present(
             &installed.paths,
             &installed.unit,
@@ -5732,7 +5643,6 @@ mod tests {
         .is_err());
     }
 
-    /// Keeps what recovery journals so tests can read it back.
     #[derive(Default)]
     struct RecordingJournal {
         observations: std::sync::Mutex<Vec<(LifecycleObservationSource, LifecycleObservation)>>,
@@ -5871,8 +5781,6 @@ mod tests {
     #[test]
     fn settled_plans_close_on_their_last_durable_observation() {
         let installed = Installed::new();
-        // A step observation records that step's artifact with no systemd
-        // state, unlike any fresh whole-target observation.
         let durable = LifecycleObservation::new(3, None, true);
         let journal = RecordingJournal::default();
         installed
@@ -5996,7 +5904,6 @@ mod tests {
     fn a_start_is_not_reached_once_the_unit_stops_running_or_the_deadline_passes() {
         let installed = Installed::new();
         let later = SystemMonotonicClock.now() + READY_TIMEOUT;
-        // Exited again: reported at once rather than at the deadline.
         let (result, observations) = run_start(
             &installed,
             installed.snapshot.clone(),
@@ -6006,7 +5913,6 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(observations, 1);
-        // Still activating: observed until the deadline.
         let mut activating = installed.snapshot.clone();
         activating.active_state = "activating".into();
         activating.sub_state = "start".into();
@@ -6020,7 +5926,6 @@ mod tests {
         );
         assert!(result.is_err());
         assert!(observations > 1, "{observations}");
-        // Running without advertising past the deadline.
         let (result, observations) = run_start(
             &installed,
             running(installed.snapshot.clone()),
@@ -6089,9 +5994,6 @@ mod tests {
             "the native fixture must be invoked by the explicit disposable-manager gate"
         );
         let effective_uid = unsafe { libc::geteuid() };
-        // Through the production factory, prerequisites included, so an
-        // account without linger (the check script reports the runner's) is
-        // proven to register.
         let manager = NativeLinuxManagerFactory
             .connect(effective_uid)
             .expect("Linux acceptance requires the disposable user manager to be reachable");

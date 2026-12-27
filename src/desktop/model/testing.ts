@@ -1,11 +1,3 @@
-/**
- * What the desktop model's tests share: a seeded table of strings for the
- * property tests of what encodes ids (`id-encoding.test.ts`, and the pane
- * items' codec in the workspace). Seeded, so a failure names the string
- * that broke and runs the same again.
- */
-
-/** A small seeded generator (mulberry32): the same seed, the same numbers. */
 export function seededRandom(seed: number): () => number {
   let state = seed >>> 0
   return () => {
@@ -17,11 +9,6 @@ export function seededRandom(seed: number): () => number {
   }
 }
 
-/**
- * The code units the table draws from, weighted toward what breaks an
- * encoding: its own separators and escape, look-alike hex digits, both
- * halves of a surrogate pair alone, and anything at all.
- */
 const draws: readonly ((random: () => number) => string)[] = [
   (random) => "aZ09-._~"[Math.floor(random() * 8)],
   (random) => ":%sw/ "[Math.floor(random() * 6)],
@@ -32,7 +19,6 @@ const draws: readonly ((random: () => number) => string)[] = [
   (random) => String.fromCharCode(Math.floor(random() * 0x10000)),
 ]
 
-/** A string of up to `maxLength` code units, drawn from `draws`. */
 export function generatedString(random: () => number, maxLength = 12): string {
   const length = Math.floor(random() * (maxLength + 1))
   let text = ""
@@ -40,7 +26,6 @@ export function generatedString(random: () => number, maxLength = 12): string {
   return text
 }
 
-/** `count` generated strings from `seed`, the empty string first. */
 export function generatedStrings(count: number, seed: number): string[] {
   const random = seededRandom(seed)
   return ["", ...Array.from({ length: count - 1 }, () => generatedString(random))]

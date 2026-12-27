@@ -21,11 +21,6 @@ function failureOf(error: unknown): HeldFileFailure {
     : "unavailable"
 }
 
-/**
- * `waiting`, or a rejection as soon as `signal` aborts: a client still
- * connecting may take as long as its connection does, and a file nobody
- * shows any more does not wait for it.
- */
 function unlessAborted<T>(waiting: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(signal.reason)
   return new Promise((resolve, reject) => {

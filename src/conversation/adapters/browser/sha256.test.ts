@@ -2,7 +2,6 @@ import { expect, it } from "vitest"
 import { sha256Digest } from "./sha256"
 
 it("identifies bytes the way the contract spells it: sha256: and lowercase hex", async () => {
-  // Published SHA-256 test vectors, so this cannot agree with itself by accident.
   expect(await sha256Digest(new Blob(["abc"]))).toBe(
     "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   )

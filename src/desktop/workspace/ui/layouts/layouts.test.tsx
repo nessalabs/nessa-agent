@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The two layouts differ only in their sidebar region: each is the one shell
- * with a `SidebarRegion`, so the keyboard — every key of the shared map —
- * the switcher and the titlebar's controls are the same in both.
- */
 import { readFileSync } from "node:fs"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -73,7 +68,6 @@ let host: HTMLDivElement
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  // Advanced, so the composer shows its model chip (`app-mode`); Simple's + is `composer.test.tsx`'s.
   localStorage.setItem(
     "nessa.desktop.app-mode",
     JSON.stringify({ mode: "advanced", picks: {} }),
@@ -94,7 +88,6 @@ beforeEach(() => {
   })) as unknown as typeof window.matchMedia
   host = document.createElement("div")
   document.body.append(host)
-  // The right panel remembers its place between launches; each test starts closed.
   window.localStorage.removeItem("nessa.desktop.right-panel")
 })
 
@@ -104,22 +97,16 @@ afterEach(() => {
 
 type Store = ReturnType<typeof testStore>
 
-/** Focuses the pane at `index` in reading order. */
 const focusAt = (store: Store, index: number) => {
   const panes = store.getState().workspace.panes
   const pane = panes ? panesOf(panes)[index] : undefined
   if (pane) store.dispatch(focusPane({ pane: pane.key }))
 }
 
-/**
- * The panes a key is pressed over: a and b side by side, b focused — unless
- * the key needs another arrangement to show what it does.
- */
 const arrangements: Partial<Record<string, (store: Store) => void>> = {
   focusPane2: (store) => focusAt(store, 0),
   focusNext: (store) => focusAt(store, 0),
   moveRight: (store) => focusAt(store, 0),
-  // b beneath a, then c beside: four ways to go.
   focusPane3: (store) => {
     store.dispatch(openBeside({ sessionId: "c", side: "right" }))
     focusAt(store, 0)
@@ -136,7 +123,6 @@ const arrangements: Partial<Record<string, (store: Store) => void>> = {
   },
 }
 
-/** A layout over a store with a and b open side by side, arranged for `command`. */
 async function render(Layout: typeof ThreeColumns, command = "", store = testStore()) {
   await store.dispatch(loadWorkspace())
   await settle()
@@ -156,7 +142,6 @@ async function render(Layout: typeof ThreeColumns, command = "", store = testSto
   return { store, root }
 }
 
-/** What a key did: to the panes, the columns, the content region, and any dialog it opened. */
 function outcome(store: ReturnType<typeof testStore>) {
   const state = store.getState().workspace
   return {
@@ -229,7 +214,6 @@ describe("both layouts are the one shell", () => {
 })
 
 describe("the right panel, in both layouts", () => {
-  // Wide enough that the panel's room folds no column.
   const width = window.innerWidth
   beforeEach(() => {
     window.innerWidth = 2400
@@ -256,7 +240,6 @@ describe("the right panel, in both layouts", () => {
       expect(panel().hasAttribute("inert")).toBe(false)
       expect(panel().textContent).toBe("Nothing open")
       expect(host.querySelector('[aria-label="Resize Panel"]')).not.toBeNull()
-      // Maximized, it covers the workspace: what is under it is inert.
       await act(async () => button("Expand Panel")?.click())
       expect(panel().dataset.maximized).toBe("true")
       const sidebar = host.querySelector<HTMLElement>(".workspace-sidebar") ?? host
@@ -266,7 +249,6 @@ describe("the right panel, in both layouts", () => {
         )
       expect(covered()).toEqual([true, true, true])
       expect(panel().closest("[inert]")).toBeNull()
-      // It is the chat in front's, and no toggle for the columns it covers shows.
       expect(button("Restore Panel")?.getAttribute("aria-pressed")).toBe("true")
       expect(
         host.querySelector('.workspace-titlebar [aria-controls="workspace-sidebar"]'),
@@ -276,25 +258,21 @@ describe("the right panel, in both layouts", () => {
           each.getAttribute("aria-label")?.includes("Chat List"),
         ),
       ).toBe(false)
-      // A window key brings the workspace back before it acts, so what it opens is seen.
       await act(async () => press("switcher"))
       expect(panel().dataset.maximized).toBeUndefined()
       expect(covered()).toEqual([false, false, false])
       expect(host.querySelector('[role="dialog"]')).not.toBeNull()
       await act(async () => press("switcher"))
       await act(async () => button("Expand Panel")?.click())
-      // A session brought in front by anything else — a notice, a menu — docks it too.
       await act(async () => store.dispatch(openSession({ sessionId: "a" })))
       expect(panel().dataset.maximized).toBeUndefined()
       expect(covered()).toEqual([false, false, false])
-      // And the overview over the panes.
       await act(async () => button("Expand Panel")?.click())
       await act(async () => store.dispatch(showContent({ content: "agents" })))
       expect(panel().dataset.maximized).toBeUndefined()
       await act(async () => store.dispatch(showContent({ content: "panes" })))
       await act(async () => button("Expand Panel")?.click())
       expect(panel().dataset.maximized).toBe("true")
-      // An Escape a menu or dialog over it takes is theirs, not the panel's.
       const menu = document.createElement("div")
       menu.setAttribute("role", "menu")
       document.body.append(menu)
@@ -318,7 +296,6 @@ describe("the right panel, in both layouts", () => {
       ).toMatchObject({
         open: true,
       })
-      // ⌥⌘B while expanded hides it: docked, closed, and remembered closed.
       await act(async () => button("Expand Panel")?.click())
       await act(async () => press("togglePanel"))
       expect(panel().hasAttribute("inert")).toBe(true)
@@ -331,7 +308,6 @@ describe("the right panel, in both layouts", () => {
     })
 
   it("is room the side columns are fitted around: opened in a narrow window, a column folds for it", async () => {
-    // Open beside two panes at this width, nothing folds; the panel's room does.
     const folds: Record<string, boolean>[] = []
     for (const panel of [false, true]) {
       window.innerWidth = 1500
@@ -363,7 +339,6 @@ describe("the right panel, in both layouts", () => {
       )
     const stored = () =>
       JSON.parse(window.localStorage.getItem("nessa.desktop.right-panel") ?? "null")
-    // One arrow is one step either way: the box's gutter is not counted in.
     await key("Resize Panel", "ArrowLeft")
     expect(stored()).toEqual({ open: true, width: 376 })
     await key("Resize Panel", "ArrowRight")
@@ -498,8 +473,6 @@ describe("Agents in the sidebar is a place to go, like a channel", () => {
       expect(shown()).toBe("agents")
       await act(async () => agents()?.click())
       expect(shown()).toBe("agents")
-      // The rows' current page waits out the overview's own frames
-      // (`overview-quiet.ts`).
       for (
         let frame = 0;
         frame < 48 && current().some((row) => !row?.startsWith("Agents"));
@@ -519,8 +492,6 @@ describe("Agents in the sidebar is a place to go, like a channel", () => {
 })
 
 describe("every key of the shared map does the same in both layouts", () => {
-  // A window wide enough that neither layout folds a column for room: what a
-  // key does is then the key's, not the width's.
   const width = window.innerWidth
   beforeEach(() => {
     window.innerWidth = 2400
@@ -528,8 +499,6 @@ describe("every key of the shared map does the same in both layouts", () => {
   afterEach(() => {
     window.innerWidth = width
   })
-  // Where a layout has no session list, ⌥⌘S has none to show and ⌘F jumps
-  // instead of searching it: the one difference the ADR names.
   const byRegion: Partial<Record<string, { columns: unknown; sidebar: unknown }>> = {
     toggleSessionList: { columns: "list", sidebar: "nothing" },
     search: { columns: null, sidebar: "Jump to" },
@@ -563,10 +532,7 @@ describe("every key of the shared map does the same in both layouts", () => {
         return
       }
       expect(sidebar.after).toEqual(columns.after)
-      // ⌘J asks the gateway for a terminal; this window has no gateway, so it
-      // does nothing in either layout (`newTerminal`, terminal-commands.test.ts).
       if (binding.command === "newTerminal") return
-      // And it did something: every key in the map is one the window answers.
       expect(columns.after, binding.command).not.toEqual(columns.before)
     })
 })
@@ -577,9 +543,6 @@ describe("the Agents entry is not marked on the open's own paint", () => {
     let root: Root | undefined
     try {
       ;({ root } = await render(SessionsInSidebar))
-      // Mount's own frames, one `act` each, so an update that queues the next
-      // frame is visible to the following step (`flushAnimationFrames`).
-      // Whatever is still queued is not the entry's contract.
       await flushAnimationFrames(frames, act)
       const entry = () => host.querySelector<HTMLButtonElement>(".agents-overview-entry")
       const stacks = () => frames.pendingStacks().join("\n")
@@ -589,7 +552,6 @@ describe("the Agents entry is not marked on the open's own paint", () => {
       await act(async () => frames.runFrame())
       expect(entry()?.getAttribute("data-active"), stacks()).not.toBe("true")
       await act(async () => frames.runFrame())
-      // The kit's row writes data-active either way; "true" is the mark.
       expect(entry()?.getAttribute("data-active"), stacks()).toBe("true")
       expect(entry()?.getAttribute("aria-current")).toBe("page")
     } finally {
@@ -608,11 +570,9 @@ describe("⇧⌘A and the sidebar's Agents entry always open the overview, with 
     ["sessions in the sidebar", SessionsInSidebar],
   ] as const)
     it(`in ${name}`, async () => {
-      // A fresh window: nothing stored, nothing chosen in Settings.
       const { store, root } = await render(Layout)
       const entry = host.querySelector(".workspace-sidebar .agents-overview-entry")
       expect(entry?.textContent).toContain("Agents")
-      // The overview holds what waits and what runs: no separate rows for them.
       const rows = [...host.querySelectorAll(".workspace-sidebar button")].map((row) =>
         row.textContent?.trim(),
       )
@@ -620,7 +580,6 @@ describe("⇧⌘A and the sidebar's Agents entry always open the overview, with 
       expect(store.getState().workspace.content).toBe("panes")
       await act(async () => press("showOverview"))
       expect(store.getState().workspace.content).toBe("agents")
-      // A place, as the entry is: asked again, it stays.
       await act(async () => press("showOverview"))
       expect(store.getState().workspace.content).toBe("agents")
       await act(async () => root.unmount())
@@ -691,7 +650,6 @@ describe("a layout can draw its own sidebar and take ⇧⌘A to its own place", 
 })
 
 describe("the sidebar's Places view", () => {
-  // Room for every column: the mark is in the sidebar, which a narrow window folds.
   const width = window.innerWidth
   beforeEach(() => {
     window.innerWidth = 2400
@@ -709,9 +667,7 @@ describe("the sidebar's Places view", () => {
       const tasks = () => host.querySelector<HTMLElement>(".workspace-sidebar-tasks")
       const content = () => host.querySelector<HTMLElement>(".workspace-content")
       const overview = () => host.querySelector<HTMLElement>(".workspace-overview-layer")
-      // The overview open first: the place's page stands over it too.
       await act(async () => press("showOverview"))
-      // What the overview reads as it opens lands first, as before a person's click.
       await act(async () => settle())
       expect(overview()).not.toBeNull()
       await act(async () => mark()?.click())
@@ -726,32 +682,26 @@ describe("the sidebar's Places view", () => {
       expect(host.querySelector(".desktop-identity-button")?.textContent).toBe(
         "nessa Studio",
       )
-      // Back by the mark: the overview in reach again, still over the panes.
       await act(async () => mark()?.click())
       expect(mark()?.dataset.view).toBe("tasks")
       expect(tasks()?.hidden).toBe(false)
       expect(overview()?.hasAttribute("inert")).toBe(false)
-      // Something new in front, from the store alone, turns it back too.
       await act(async () => mark()?.click())
       await act(async () => {
         store.dispatch(showContent({ content: "panes" }))
       })
       expect(mark()?.dataset.view).toBe("tasks")
-      // A key that changes only what the chat in front shows turns it back too.
       await act(async () => mark()?.click())
       await act(async () => press("toggleChatDetails"))
       expect(store.getState().workspace.chatDetails.card).not.toBeNull()
       expect(mark()?.dataset.view).toBe("tasks")
       await act(async () => press("toggleChatDetails"))
-      // Places is a screen of its own: the window's columns changing leaves
-      // it where it is, and it offers no right panel or session list controls.
       const button = (label: string) =>
         [...host.querySelectorAll<HTMLButtonElement>(".workspace-titlebar button")].find(
           (each) => each.getAttribute("aria-label")?.startsWith(label),
         )
       const panel = () => host.querySelector<HTMLElement>("#workspace-panel")
       const workspace = () => host.querySelector<HTMLElement>("[data-workspace]")
-      // The panel shown and expanded on Tasks first: it waits under the page.
       await act(async () => button("Show Panel")?.click())
       await act(async () => button("Expand Panel")?.click())
       expect(panel()?.dataset.maximized).toBe("true")
@@ -762,25 +712,20 @@ describe("the sidebar's Places view", () => {
       expect(button("Expand Panel") ?? button("Collapse Panel")).toBeUndefined()
       expect(button("Show Chat List") ?? button("Hide Chat List")).toBeUndefined()
       expect(button("New Chat")).toBeUndefined()
-      // Its sidebar is in reach though the panel is still maximized under it.
       expect(mark()?.closest("[inert]")).toBeNull()
       expect(panel()?.closest("[inert]")).not.toBeNull()
-      // The sidebar's button and key act and keep the page.
       await act(async () => button("Hide Sidebar")?.click())
       expect(selectSidebarOpen(store.getState())).toBe(false)
       expect(mark()?.dataset.view).toBe("places")
       await act(async () => press("toggleSidebar"))
       expect(selectSidebarOpen(store.getState())).toBe(true)
       expect(mark()?.dataset.view).toBe("places")
-      // The panel's and the list's keys are declined.
       const listOpen = selectSessionListChosen(store.getState())
       await act(async () => press("togglePanel"))
       await act(async () => press("toggleSessionList"))
       expect(mark()?.dataset.view).toBe("places")
       expect(panel()?.dataset.maximized).toBe("true")
       expect(selectSessionListChosen(store.getState())).toBe(listOpen)
-      // Escape, and a key that acts on the chats but declines (no fourth
-      // pane), leave the page and the maximized panel under it as they were.
       await act(async () => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
@@ -789,10 +734,8 @@ describe("the sidebar's Places view", () => {
       await act(async () => press("focusPane4"))
       expect(mark()?.dataset.view).toBe("places")
       expect(panel()?.dataset.maximized).toBe("true")
-      // A column changed from elsewhere (an agent, the window's width) keeps it too.
       await act(async () => store.dispatch(toggleSessionList()))
       expect(mark()?.dataset.view).toBe("places")
-      // Back by the mark: the panel as it was, still maximized and in reach.
       await act(async () => {
         mark()?.focus()
         mark()?.click()
@@ -800,25 +743,16 @@ describe("the sidebar's Places view", () => {
       expect(mark()?.dataset.view).toBe("tasks")
       expect(workspace()?.dataset.page).toBeUndefined()
       expect(panel()?.dataset.maximized).toBe("true")
-      // The caret comes into it, not left on the mark under the panel.
       expect(panel()?.contains(document.activeElement)).toBe(true)
-      // Work brought in front from a page turns back to Tasks and docks the
-      // panel, so what it brings is seen, even when nothing new comes in
-      // front (here chat details on the chat already there).
       await act(async () => mark()?.click())
       await act(async () => press("toggleChatDetails"))
       expect(mark()?.dataset.view).toBe("tasks")
       expect(panel()?.dataset.maximized).toBeUndefined()
       expect(panel()?.closest("[inert]")).toBeNull()
-      // Search is a jump where no session list shows: it only asks, and the
-      // page stays until the switcher's pick. With a list it searches the
-      // list, which is on Tasks, so it turns back.
       await act(async () => mark()?.click())
       await act(async () => press("search"))
       expect(mark()?.dataset.view).toBe(Layout === SessionsInSidebar ? "places" : "tasks")
       if (Layout === SessionsInSidebar) await act(async () => press("switcher"))
-      // A project chosen (from the Tasks sidebar beside Shared with you, say)
-      // is work asked for: it turns back.
       if (mark()?.dataset.view === "tasks") await act(async () => mark()?.click())
       const other = store
         .getState()
@@ -859,24 +793,18 @@ describe("the sidebar's Places view", () => {
       await act(async () => root.unmount())
     })
   it("fits a page as itself, and leaves Tasks's fit as Tasks left it", async () => {
-    // Too narrow for the sidebar beside the list and a pane, wide enough
-    // for the sidebar beside one page.
     window.innerWidth = 900
     const { store, root } = await render(ThreeColumns)
     const mark = () => host.querySelector<HTMLButtonElement>(".sidebar-view-toggle")
     const shown = () => selectSidebarOpen(store.getState())
     expect(shown()).toBe(false)
-    // The folded sidebar holds the mark, so the place opens as an agent opens it.
     await act(async () => {
       window.dispatchEvent(openPlaceEvent("devices"))
     })
     expect(mark()?.dataset.view).toBe("places")
     expect(shown()).toBe(true)
-    // Back on Tasks, the fold the window made for Tasks is made again.
     await act(async () => mark()?.click())
     expect(shown()).toBe(false)
-    // A sidebar the person showed in the narrow window stays shown after a
-    // trip to the page: the room Tasks has did not change.
     await act(async () => store.dispatch(toggleSidebar({ open: true })))
     expect(shown()).toBe(true)
     await act(async () => mark()?.click())
@@ -941,11 +869,8 @@ describe("a widget over the panes keeps the sidebar's choice, and ⌘W closes it
       const overPanes = current()
       expect(overPanes).not.toEqual([])
       await act(async () => store.dispatch(openWidget({ widget: run, place: "window" })))
-      // The channel and the focused session stay chosen beside it.
       expect(current()).toEqual(overPanes)
       await act(async () => store.dispatch(showContent({ content: "agents" })))
-      // The rows' current page waits out the overview's own frames
-      // (`overview-quiet.ts`).
       for (
         let frame = 0;
         frame < 48 && current().some((row) => !row?.startsWith("Agents"));
@@ -1043,8 +968,6 @@ describe("a pane's close is offered where closing it does something", () => {
       [...host.querySelectorAll('.workspace-pane-header [aria-label^="Close Pane"]')].map(
         (button) => !button.hasAttribute("data-reserved"),
       )
-    // And the pane's menu offers it alike: shown in a menu that is not modal,
-    // as `pane-picture.test.tsx` shows it, for a modal one loads a second React.
     const menuOffers = async () => {
       const menu = document.createElement("div")
       document.body.append(menu)
@@ -1075,14 +998,9 @@ describe("a pane's close is offered where closing it does something", () => {
       return enabled
     }
     expect(offered()).toEqual([true, true])
-    // jsdom runs animation frames on a timer. Stepping them keeps a busy
-    // event loop from painting the closed box away before the assertion.
     const frames = controlledAnimationFrames()
     try {
       await act(async () => void store.dispatch(closePane()))
-      // The closed pane's box stays through the frames a drop's copy and a
-      // column title take, and it keeps the session it showed. The grid
-      // paints the one pane after that.
       expect(
         [...host.querySelectorAll("article.workspace-pane")].map((pane) =>
           pane.getAttribute("aria-label"),
@@ -1112,8 +1030,6 @@ describe("a pane's close is offered where closing it does something", () => {
 
 describe("a source removing a session", () => {
   it("keeps that session in its box until the box goes", async () => {
-    // jsdom runs animation frames on a timer. Stepping them keeps a busy
-    // event loop from painting the box away before the assertion.
     const frames = controlledAnimationFrames()
     try {
       const { store, root } = await render(ThreeColumns)
@@ -1145,9 +1061,6 @@ describe("a source removing a session", () => {
   })
 
   it("keeps an unsent reply in the box until the box goes", async () => {
-    // The composer fills on a frame. Stepping that frame, and the ones
-    // after the source removes the session, keeps the box from leaving
-    // before the reply is read.
     const frames = controlledAnimationFrames()
     try {
       const { store, root } = await render(ThreeColumns)
@@ -1199,8 +1112,6 @@ describe("a source removing a session", () => {
   })
 
   it("keeps a message still on its way until the box goes", async () => {
-    // The conversation fills on a frame. The message has to be on screen
-    // before the source removes the session, or the box has nothing to keep.
     const frames = controlledAnimationFrames()
     try {
       const { store, root } = await render(ThreeColumns)
@@ -1236,7 +1147,6 @@ describe("a source removing a session", () => {
         )
       })
       const bubble = () => pane()?.querySelector('[data-role="user"]')
-      // Said under the message now, not above the composer.
       const failure = () => pane()?.querySelector("[data-unsent].workspace-unsent")
       expect(bubble()?.textContent).toContain("still sending")
       expect(failure()).not.toBeNull()
@@ -1265,9 +1175,6 @@ describe("a source removing a session", () => {
   })
 
   it("keeps a failed read until the box goes", async () => {
-    // The note has to be on screen before the source removes the session,
-    // or the box has nothing to keep. The read never arrived, so the note
-    // is the conversation.
     const frames = controlledAnimationFrames()
     try {
       const source = fakeSource()
@@ -1318,8 +1225,6 @@ describe("a source removing a session", () => {
   })
 
   it("keeps Stop until the box goes while a turn was running", async () => {
-    // The turn has to be on screen before the source removes the session,
-    // or the box has nothing to keep. Stop reads that turn.
     const frames = controlledAnimationFrames()
     try {
       const { store, root } = await render(ThreeColumns)
@@ -1372,8 +1277,6 @@ describe("a source removing a session", () => {
   })
 
   it("keeps a model change until the box goes", async () => {
-    // The picker's note has to be on screen before the source removes the
-    // session. The choice is already gone then.
     const frames = controlledAnimationFrames()
     try {
       const { store, root } = await render(ThreeColumns)
@@ -1453,8 +1356,6 @@ describe("a source removing a session", () => {
   })
 
   it("keeps an approval answer until the box goes", async () => {
-    // The refusal has to be on the card before the source removes the session.
-    // The answer is already gone then. A pending answer is that same value.
     const frames = controlledAnimationFrames()
     try {
       const { store, root } = await render(ThreeColumns)
@@ -1529,8 +1430,6 @@ describe("a source removing a session", () => {
 
 describe("a draft's close", () => {
   it("keeps the home and its unsent text until the box goes", async () => {
-    // jsdom runs animation frames on a timer. Stepping them keeps a busy
-    // event loop from painting the closed box away before the assertion.
     const { store, root } = await render(ThreeColumns)
     const frames = controlledAnimationFrames()
     try {
@@ -1608,8 +1507,6 @@ describe("a review notice opens its conversation", () => {
   }
 
   it("once the list holds it, when the notice came first", async () => {
-    // The gateway can send a waiting review before the list that names its
-    // conversation: the click is kept until the list has it.
     notices.apply([waitingIn("b")])
     const { store, root, shown, load } = await shell()
     const before = shown()
@@ -1619,7 +1516,6 @@ describe("a review notice opens its conversation", () => {
     expect(shown()).toEqual(before)
     await load()
     expect(shown()).toContain("b")
-    // Opened once: a later list change does not open it again.
     store.dispatch(openBeside({ sessionId: "a" }))
     const after = shown()
     await load()
@@ -1633,7 +1529,6 @@ describe("a review notice opens its conversation", () => {
     await act(async () => {
       window.dispatchEvent(openReviewEvent("b"))
     })
-    // Answered elsewhere before the list held it: nothing is left to show.
     notices.apply([])
     await load()
     expect(shown()).not.toContain("b")
@@ -1725,9 +1620,6 @@ describe("a spare sidebar fold paints before the boxes, and the list keeps its m
           }
         }
         await act(async () => frames.runFrame())
-        // The boxes and the folded window land together. The list's measure
-        // is still the one it had. The sidebar is hidden from assistive tech
-        // and parks (inert) once its slide has started (`parked.ts`).
         expect(sidebar()?.hasAttribute("data-spare-held")).toBe(false)
         expect(sidebar()?.hasAttribute("data-folding")).toBe(false)
         expect(position()).toBe("absolute")
@@ -1783,8 +1675,6 @@ describe("a spare sidebar fold paints before the boxes, and the list keeps its m
       await act(async () => {
         store.dispatch(closePane())
       })
-      // The next frame is the one that used to drop the hold, because the
-      // list's painted count was still the original one.
       await act(async () => frames.runFrame())
       expect(sidebar()?.getAttribute("data-sidebar")).toBe("closed")
       expect(sidebar()?.hasAttribute("data-list-held")).toBe(true)
@@ -1836,7 +1726,6 @@ describe("a spare sidebar fold paints before the boxes, and the list keeps its m
       const [first, second] = keys
       if (first === undefined || second === undefined) throw new Error("one pane")
       const shape = layoutShape(panes)
-      // The swap queues the hold. The swap back lands before that frame.
       await act(async () => {
         store.dispatch(movePane({ pane: first, target: second, zone: "center" }))
       })
@@ -1882,8 +1771,6 @@ describe("a spare sidebar fold paints before the boxes, and the list keeps its m
       expect(host.querySelector(".workspace")?.getAttribute("data-sidebar")).toBe(
         "closed",
       )
-      // The fold waits for no frame. The one frame queued is the park's,
-      // after the fold's style has applied (`parked.ts`).
       const aside = host.querySelector<HTMLElement>("#workspace-sidebar")
       expect(aside?.getAttribute("aria-hidden")).toBe("true")
       expect(aside?.hasAttribute("inert")).toBe(false)

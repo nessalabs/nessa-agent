@@ -1,9 +1,3 @@
-/**
- * A channel's terminals in its session list, under its sessions: one row
- * each, the terminal glyph, its title and when it started, and nothing of
- * its path (that is in the pane's details). A row opens its terminal as a
- * session row opens its session, and drags to a pane the same way.
- */
 import { memo, useState } from "react"
 import { shallowEqual } from "react-redux"
 import { GroupHeader } from "@nessa-ui/react/group-header"
@@ -75,7 +69,6 @@ const TerminalRow = memo(function TerminalRow({ terminalId }: { terminalId: stri
   const besideKey = useBesideKey()
   const terminal = useWorkspaceSelector((state) => selectTerminal(state, terminalId))
   const shown = useWorkspaceSelector((state) => selectTerminalShown(state, terminalId))
-  // The name being typed, while the person renames it here.
   const [draft, setDraft] = useState<string | null>(null)
   if (!terminal) return null
   const renaming = draft !== null
@@ -176,10 +169,6 @@ const TerminalRow = memo(function TerminalRow({ terminalId }: { terminalId: stri
   )
 })
 
-/**
- * A channel's open shells rendered inline beneath the channel in the sidebar
- * tree, showing the Claude/Codex badge and live OSC 7501 status.
- */
 export const TerminalBranchRows = memo(function TerminalBranchRows({
   channelId,
 }: {

@@ -1,34 +1,5 @@
 import { UPDATE_TAB_ID, type UpdateTab as Tab } from "../application/update-surface"
 
-/**
- * The update, once somebody has taken it: where it is going, what the release
- * said, and how far the download has got.
- *
- * It restarts the app by itself when the download completes, so there is no
- * second confirmation here and no control to press. The one thing that can need
- * a decision is a refusal, and that replaces the bar with a sentence and a
- * retry.
- *
- * The content is a card rather than text laid straight onto the tab. The panel
- * has a transparent surface mode in which it is only a tint over the desktop
- * (see `styles.css`), and `--foreground` over somebody's wallpaper is not text.
- * Everything in the panel that has to stay readable there carries its own
- * `--card` surface — the notice above the composer, the detail sheet, the
- * active tab pill — so the tab does the same thing rather than a new one.
- *
- * The card is centred in the tab and its foot holds the state, so the four
- * things this tab can be showing — downloading with notes, downloading without
- * them, refused, and the moment the bar is full — are the same shape with
- * different contents, rather than a page that stops a fifth of the way down.
- *
- * The bar is a `progressbar` with its values on it while the server declared a
- * length, and a bar with no value at all — which is what ARIA means by an
- * indeterminate one — when it did not. A live region was the alternative and is
- * worse: a percentage that changes a hundred times would be announced a hundred
- * times, over whatever else is being read. The two endings are the parts worth
- * interrupting for, and only the refusal is one this tab shows — success is the
- * app restarting.
- */
 export function UpdateTab({ tab, onRetry }: { tab: Tab; onRetry: () => void }) {
   const measured = tab.progress.kind === "downloading" ? tab.progress.percent : null
   return (
@@ -59,8 +30,6 @@ export function UpdateTab({ tab, onRetry }: { tab: Tab; onRetry: () => void }) {
         <div className="nessa-update-foot">
           {tab.progress.kind === "failed" ? (
             <div className="nessa-update-refused">
-              {/* Somebody asked for this and is waiting on it, so the answer
-                  interrupts rather than waiting to be noticed. */}
               <p role="alert">{tab.progress.statement}</p>
               <button
                 type="button"

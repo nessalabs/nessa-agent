@@ -2,14 +2,12 @@ use std::{error::Error, fmt};
 
 use nessa_agent_credentials::{CredentialAgent, CredentialNamespace};
 
-/// Bundled surface verified by the native command boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CredentialSaveCaller {
     Main,
     Setup,
 }
 
-/// Canonical request correlation for one credential-save lifecycle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CredentialSaveCorrelation(String);
 
@@ -27,7 +25,6 @@ impl CredentialSaveCorrelation {
     }
 }
 
-/// Credential-save correlation was not a canonical lowercase UUID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CredentialSaveCorrelationError;
 
@@ -39,7 +36,6 @@ impl fmt::Display for CredentialSaveCorrelationError {
 
 impl Error for CredentialSaveCorrelationError {}
 
-/// Immutable intent admitted before the secure-store write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CredentialSaveIntent {
     correlation: CredentialSaveCorrelation,
@@ -81,7 +77,6 @@ impl CredentialSaveIntent {
     }
 }
 
-/// Exact canonical secure-store destination admitted with the request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CredentialSaveTarget {
     agent: CredentialAgent,
@@ -133,22 +128,17 @@ impl fmt::Display for CredentialSaveTargetError {
 
 impl Error for CredentialSaveTargetError {}
 
-/// Why the secure store refused a credential replacement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CredentialSaveRefusal {
     Invalid,
 }
 
-/// Why a secure-store effect could not be classified as confirmed or refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CredentialSaveUncertainty {
-    /// The store returned without confirming whether replacement occurred.
     StoreUnavailable,
-    /// The store unwound after the replacement request was admitted.
     StorePanicked,
 }
 
-/// Secure-store effect, kept separate from audit delivery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CredentialSaveEffect {
     Confirmed,
@@ -156,7 +146,6 @@ pub enum CredentialSaveEffect {
     Uncertain(CredentialSaveUncertainty),
 }
 
-/// Final credential-save record with the exact admitted intent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CredentialSaveOutcome {
     intent: CredentialSaveIntent,

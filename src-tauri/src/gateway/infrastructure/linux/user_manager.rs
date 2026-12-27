@@ -33,8 +33,6 @@ pub(super) struct UnitSnapshot {
     pub drop_in_paths: Vec<String>,
     pub active_state: String,
     pub sub_state: String,
-    /// A job systemd has queued for the unit and not yet finished. An
-    /// inactive unit with one may start at any moment.
     pub pending_job: bool,
     pub invocation: Option<SystemdInvocationId>,
     pub main_process_id: u32,

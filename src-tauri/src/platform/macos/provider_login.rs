@@ -1,11 +1,8 @@
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 use std::{process::Child, time::Duration};
 
 use crate::provider_authentication::{CheckedSignIn, LoginFailure, ProviderLogin};
 
-/// Login opened in the macOS Terminal, selected by host composition.
 pub struct MacosProviderLogin;
 
 impl ProviderLogin for MacosProviderLogin {
@@ -25,7 +22,6 @@ fn script(sign_in: &CheckedSignIn) -> String {
     format!("tell application \"Terminal\"\nactivate\ndo script \"{command}\"\nend tell")
 }
 
-// First-use Automation consent waits on the person; retain a bounded wait.
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(120);
 
 fn open(sign_in: &CheckedSignIn) -> Result<(), LoginFailure> {

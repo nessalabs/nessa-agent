@@ -12,12 +12,6 @@ import {
 } from "./shares-context"
 import "./shares.css"
 
-/**
- * A project's Access page › Shared with: who else the project is shared with,
- * each row changeable in place, and Share… to share it with someone new.
- * Every row is the gateway's last answer; a change names the revision it
- * read and the list is read again after it, landed or refused.
- */
 export function SharedWithSection({
   work,
   workName,

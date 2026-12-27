@@ -1,6 +1,3 @@
-//! Opening a notice brings the desktop window forward on the review's
-//! conversation.
-
 use tauri::{AppHandle, Emitter};
 
 use crate::desktop_window::{self, DESKTOP_WINDOW};
@@ -19,9 +16,6 @@ impl OpenInDesktopWindow {
 
 impl NoticeOpened for OpenInDesktopWindow {
     fn opened(&self, conversation: &str) {
-        // The system calls back on its own thread, or on the main thread in
-        // the middle of its own work. The window is moved from a fresh turn
-        // of the main thread either way.
         let app = self.app.clone();
         let conversation = conversation.to_owned();
         let queued = self.app.run_on_main_thread(move || {

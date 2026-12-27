@@ -1,12 +1,5 @@
-/** The side, in pixels, a picture is shrunk to before its colours are read. */
 const sampleSide = 48
 
-/**
- * A picture's pixels as RGBA bytes, shrunk to at most `sampleSide` on its
- * longer side: plenty to find its main colours, and quick for any size of
- * picture. A GIF gives its first frame. Rejects when the webview cannot decode
- * the picture.
- */
 export async function readImagePixels(image: Blob): Promise<Uint8ClampedArray> {
   const bitmap = await createImageBitmap(image)
   try {

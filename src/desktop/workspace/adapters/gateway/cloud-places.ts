@@ -3,14 +3,9 @@ import type { CloudPlaces } from "../../application/ports"
 import type { CloudKind, GatewayRegistryPort } from "../../application/gateway-registry"
 import type { GatewaySnapshot } from "../../model/gateway-id"
 
-/** How long a sign-in in the browser, or a box waking, is waited for. */
 export const SIGN_IN_WAIT_MS = 10 * 60_000
 export const REACH_WAIT_MS = 3 * 60_000
 
-/**
- * The cloud half of switching where a project runs, on the Mac gateway's
- * own client and the window's gateway registry.
- */
 export function cloudPlaces(options: {
   readonly connected: () => Promise<
     Pick<ClientGroups, "machines"> & {

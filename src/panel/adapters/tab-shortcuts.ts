@@ -39,10 +39,6 @@ function toFocusedAction(binding: ShortcutBinding): FocusedPanelAction | null {
   return null
 }
 
-/**
- * Map a focused keydown to a panel tab action using the active shortcuts document.
- * Global summon is owned by the host; it is never matched here.
- */
 export function matchFocusedShortcut(
   event: KeyChord,
   document: ShortcutsDocument,

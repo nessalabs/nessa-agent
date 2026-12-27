@@ -1,26 +1,3 @@
-/**
- * Floating-panel conversation projection.
- *
- * application/view + usecases -> pure local submission and server-view mapping;
- *   queries/roster -> the Messages list joined to the open tabs
- * adapters/store -> supervised UI commands and stale-read fences; the gateway's
- *                   conversation list, paired catalogue follows, archive and delete (history.ts)
- * ui -> transcript with sent-image tiles, exact permission choices, queue/stop/retry controls;
- *       the Messages list of every conversation written in; files the agent
- *       published, and referenced images, read back verified (held-files.tsx)
- *
- * A message is text plus image references. Bytes are staged at attach time and
- * a draft file carries its own upload state; `sendDraft` is the one place that
- * declines a draft, always with a reason.
- *
- * The gateway Agent owns work. Local tabs only retain drafts, server identity,
- * and displayed receipts; closing a tab never stops another surface's Agent.
- * application/saved-tabs restores remote references under fresh local names from
- * the existing allocator, fencing retired callbacks (restored-lifetimes tests).
- * attachFiles owns placement identity; resources.ts exposes immutable resource values.
- * queries/attachment-resources owns shared original retention classification
- * and resource-wide preview eviction.
- */
 export {
   AGENT_HUES,
   AGENT_ICON_TONE,
@@ -46,7 +23,6 @@ export {
   agentMarkdownElements,
 } from "./ui/agent-markdown"
 export { UsageLimitCard } from "./ui/usage-limit-card"
-// A decision an agent asked the person: the panel's and the desktop window's card.
 export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
 export {
   AccessRequestCard,
@@ -60,8 +36,6 @@ export { useOwnerAsks } from "./ui/use-owner-asks"
 export type { OwnerAskAccessView, OwnerAskView } from "./model/owner-ask"
 export { isScreeningAsk, screeningLabel, undoLabels } from "./model/owner-ask"
 export { usageLimitOnClientClock } from "./model"
-// Files a conversation holds, read back verified and shown: the panel's
-// transcripts and the desktop window's alike.
 export {
   HeldFilesProvider,
   heldFileFailureText,
@@ -73,12 +47,10 @@ export {
   useSaveHeldFile,
   type HeldFileSaving,
 } from "./ui/held-files"
-// Input reference tiles, also used by desktop metadata placeholders.
 export { MessageImages } from "./ui/message-images"
 export { PublishedFiles, SaveButton as SavePublishedFile } from "./ui/published-files"
 export { heldFileReader } from "./adapters/gateway/held-files"
 export { shownNote } from "./adapters/gateway/notes"
-// Staging an image into a conversation: every surface that sends one uploads it here.
 export {
   stageFile,
   stageImage,
@@ -93,8 +65,6 @@ export {
   type HeldFileSaver,
   type UploadChange,
 } from "./application/ports"
-// Notes left in a conversation, placed and shown: the panel's transcripts and
-// the desktop window's alike.
 export { TranscriptNote } from "./ui/transcript-note"
 export {
   UnreadableOverflowLine,
@@ -148,8 +118,6 @@ export {
   validDraftAttachments,
 } from "./model"
 
-// Why an upload failed, in words, and whether to offer a retry. The reasons are
-// this vertical's, so the sentences for them are too; the panel says them.
 export {
   uploadFailureSummary,
   uploadFailureText,
@@ -157,7 +125,6 @@ export {
 } from "./application/usecases/upload-failure"
 
 export { ConversationTabMenu, ConversationDetails } from "./ui/conversation-details"
-// The approval modes' words, shared by the details sheet and the composer tray.
 export type { ApprovalMode, ApprovalModeChoice, ConversationSelection } from "./model"
 export { restoreConversations } from "./adapters/store/slice"
 export {

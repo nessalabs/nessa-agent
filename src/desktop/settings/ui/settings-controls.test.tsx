@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The pieces every Settings tab is built from: a control is named by its
- * row and described by the row's line; a group none of whose settings is
- * available yet says so once, and every control it rests is described by
- * that note; a card named as its tab keeps the name for assistive
- * technology only.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -36,7 +29,6 @@ afterEach(async () => {
 const render = (node: React.ReactNode) => act(async () => root.render(node))
 const noop = () => {}
 
-/** The text an element's `aria-labelledby` / `aria-describedby` points at. */
 function textOf(element: Element | null, attribute: string): string {
   return (element?.getAttribute(attribute) ?? "")
     .split(" ")

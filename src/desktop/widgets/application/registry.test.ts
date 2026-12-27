@@ -22,7 +22,6 @@ describe("composition", () => {
     expect(registry.plugin("subagents")?.id).toBe("subagents")
     expect(registry.plugin("sample")?.id).toBe("sample")
     expect(registry.plugin("missing")).toBeUndefined()
-    // An inherited name is not a plugin.
     expect(registry.plugin("constructor")).toBeUndefined()
     expect(registry.natives().map((plugin) => plugin.id)).toEqual(["subagents", "sample"])
     expect(registry.natives()).toBe(registry.natives())
@@ -87,7 +86,6 @@ describe("at run time", () => {
     expect(registry.plugin("mcp:rows")).toBeUndefined()
     expect(registry.plugin("sample")).toBeDefined()
     expect(heard).toHaveBeenCalledTimes(1)
-    // Unregistered, an id may be registered again.
     stop()
     expect(registry.register(app("mcp:rows"))).toEqual({ kind: "registered" })
     expect(heard).toHaveBeenCalledTimes(1)

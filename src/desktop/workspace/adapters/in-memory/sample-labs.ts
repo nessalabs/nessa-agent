@@ -1,4 +1,3 @@
-/** Sample sessions in Nessa Labs and Personal. */
 import { fixtureWidget } from "../../../widgets/app/fixture/fixture-widgets"
 import { sampleWidgets } from "../../../widgets/fixture/sample-widgets"
 import type { WidgetRef } from "../../../widgets/model/widget-ref"
@@ -15,28 +14,11 @@ import {
 } from "./sample-content"
 import type { Part } from "../../model/transcript"
 
-/**
- * The session the sample plugin's widgets belong to (`widgets/fixture/`):
- * composition registers the plugin with it while the sample workspace is in
- * use, and its conversation carries one of each.
- */
 export const sampleWidgetSession = "widget-hosts"
 
-/**
- * The session the fixture MCP App's call belongs to (`widgets/app/fixture/`):
- * composition registers the app with it while the sample workspace is in
- * use, and its conversation carries the call's widget.
- */
 export const sampleAnsweredSession = "gateway-token"
 export const sampleAppSession = "mcp-app-host"
 
-/**
- * The session the sample subagent source fills. Its conversation carries one
- * widget-only message, which the hosts draw as a title and Open; the peek
- * drops a message of widgets alone (`model/overview/peek.ts`). The plugin id
- * is the word the subagents vertical registers. `sample-link.test.ts` holds
- * the two the same, because this module cannot import that vertical.
- */
 export const retryBudgetSession = "retry-budget"
 
 const widget = (ref: WidgetRef): Part => ({ kind: "widget", widget: ref })
@@ -72,10 +54,7 @@ export const labsSamples: readonly SampleSession[] = [
           ),
         ],
       ],
-      // Widgets alone: the hosts draw Subagents and Open. The peek skips it.
       ["agent", 21, [widget({ plugin: "subagents", id: retryBudgetSession })]],
-      // A long turn — dozens of steps over several messages — so the peek's
-      // bound and its cost are seen and measured on something real.
       [
         "agent",
         18,
@@ -165,7 +144,6 @@ export const labsSamples: readonly SampleSession[] = [
     now: "Waiting to restart the gateway with 200 clients to prove the jitter",
     approval: {
       id: "storm-restart",
-      // As Claude asks: its shell tool and the tool's input, five answers.
       command: `mcp__nessa__shell ${JSON.stringify({
         command: "cargo run -p gateway -- --clients 200",
         reason: "Restart the gateway with 200 clients to prove the jitter",
@@ -252,7 +230,6 @@ export const labsSamples: readonly SampleSession[] = [
     now: "Waiting to start the gateway through the lab's shell tool",
     approval: {
       id: "lab-shell-ask",
-      // A tool name longer than the card is wide: its line wraps, drawn whole.
       command: `mcp__nessa_gateway_lab__simulated_shell ${JSON.stringify({
         command: "cargo run -p gateway",
       })}`,
@@ -279,9 +256,6 @@ export const labsSamples: readonly SampleSession[] = [
     now: "Waiting to list folders named in marks that join into one character",
     approval: {
       id: "wide-marks-ask",
-      // Characters that join into one wider than the card, which no break
-      // can split: Arabic number signs, conjoining jamo, a letter under
-      // spacing marks. Never allowed from the list; read in the chat.
       command: `ls ${"\u0600".repeat(40)}~ ${"\u1100".repeat(20)}${"\u1161".repeat(20)}~ x${"\u093E".repeat(40)}~`,
       reason: "Lists the folders named in the command.",
       origin: { kind: "agent" },

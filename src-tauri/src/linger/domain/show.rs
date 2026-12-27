@@ -1,10 +1,3 @@
-//! The screen for one logind read, and for the call an explicit accept made.
-//!
-//! The table is [ADR 217](../../../../../docs/adr/done/217-linux-linger-at-setup.md).
-//! `enabled` is the only claim that the gateway keeps running after logout,
-//! and it is returned only for a read that says linger is on.
-
-/// The account logind was asked about.
 #[cfg(any(test, target_os = "linux"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LoginUserId(u32);
@@ -20,52 +13,35 @@ impl LoginUserId {
     }
 }
 
-/// What the latest read said about this user's linger.
 #[cfg(any(test, target_os = "linux"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LingerObservation {
-    /// logind's `Linger` property is true, or the linger file is present.
     Enabled,
-    /// The read answered and linger is off.
     Disabled,
-    /// The system bus cannot be reached, or logind has no owner.
     Unsupported,
-    /// logind answered and linger could not be read.
     Unreadable,
 }
 
-/// How a finished `SetUserLinger` came back, before the confirming read.
 #[cfg(any(test, target_os = "linux"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LingerCall {
     Succeeded,
-    /// polkit refused the change, or the wait ended with no reply.
     Refused,
-    /// The call failed for some other reason. Not a refusal.
     Failed,
 }
 
-/// What setup shows. `not-applicable` is a host with no logind API.
-/// The read-and-call function never returns that variant.
 #[cfg_attr(not(any(test, target_os = "linux")), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LingerShown {
-    /// This host has no logind API. Setup does not ask.
     #[cfg(any(test, not(target_os = "linux")))]
     NotApplicable,
-    /// Linger is off and the person has not chosen.
     Offer,
-    /// The read says linger is on.
     Enabled,
-    /// The call was refused and the read still says linger is off.
     Refused,
-    /// The call did not leave linger on, and it was not a refusal.
     Failed,
-    /// There is no logind.
     Unsupported,
 }
 
-/// One read: which account, and what it said.
 #[cfg(any(test, target_os = "linux"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LingerSnapshot {
@@ -88,10 +64,6 @@ impl LingerSnapshot {
     }
 }
 
-/// The screen for this read and, if an accept just returned, that call.
-///
-/// `enabled` is returned only when `observation` is [`LingerObservation::Enabled`].
-/// A successful call cannot promote a read that still says linger is off.
 #[cfg(any(test, target_os = "linux"))]
 #[must_use]
 pub(crate) fn show(observation: LingerObservation, call: Option<LingerCall>) -> LingerShown {

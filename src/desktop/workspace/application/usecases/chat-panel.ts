@@ -1,10 +1,3 @@
-/**
- * What the person (or an agent) does with a chat's right panel (ADR 326's
- * `panel` place): open a widget in it as a tab, bring a tab to the front,
- * close one. Each chat has its own panel (`model/chat-panel.ts`); the one
- * beside the panes is the focused chat's, so opening a widget for a chat
- * brings that chat to the front first.
- */
 import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import { isAppPluginId } from "../../../widgets/app/model/app-ref"
 import {
@@ -25,17 +18,10 @@ import {
 } from "../workspace-state"
 import { focusPane, openSession } from "./panes"
 
-/** The session the focused pane shows, if it shows one. */
 function focusedSession(state: WorkspaceState): string | undefined {
   return state.panes ? sessionIn(focusedPane(state.panes)) : undefined
 }
 
-/**
- * The chat `widget` belongs to, in front: `origin` — the session the caller
- * says it is for — its pane focused, or shown in the focused pane's place
- * when no pane shows it; with none named, the focused chat. None when there
- * is no chat to hold it.
- */
 function ownerInFront(
   state: WorkspaceState,
   origin: string | undefined,
@@ -52,11 +38,6 @@ function ownerInFront(
   return focusedSession(shown) === origin ? { state: shown, owner: origin } : null
 }
 
-/**
- * Opens `widget` as a tab in its chat's panel, in front, and asks the window
- * to show the panel (`panelAsked`). A widget open there already comes to the
- * front where it is.
- */
 export function openWidgetInPanel(
   state: WorkspaceState,
   { widget, origin }: { widget: WidgetRef; origin?: string },
@@ -91,7 +72,6 @@ export function openPageInPanel(
     : { ...shown, pageStarts: { ...shown.pageStarts, [id]: start } }
 }
 
-/** Sets the right panel open or closed, as its toggle does (`panelSet`). */
 export function setPanel(
   state: WorkspaceState,
   { open }: { open: boolean },
@@ -99,7 +79,6 @@ export function setPanel(
   return { ...state, panelSet: { count: state.panelSet.count + 1, open } }
 }
 
-/** Brings `widget`'s tab to the front of `sessionId`'s panel; nothing when it has none. */
 export function showPanelTab(
   state: WorkspaceState,
   { sessionId, widget }: { sessionId: string; widget: WidgetRef },
@@ -112,7 +91,6 @@ export function showPanelTab(
     : { ...state, panels: { ...state.panels, [sessionId]: next } }
 }
 
-/** Closes `widget`'s tab in `sessionId`'s panel; the panel stays open, saying so once empty. */
 export function closePanelTab(
   state: WorkspaceState,
   { sessionId, widget }: { sessionId: string; widget: WidgetRef },

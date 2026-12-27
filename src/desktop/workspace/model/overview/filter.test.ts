@@ -14,7 +14,6 @@ import {
 } from "./filter"
 
 const day = 24 * 60 * 60 * 1000
-// Noon, local time, so "today" and the day before are unambiguous.
 const now = new Date(2026, 8, 27, 12).getTime()
 
 function session(
@@ -97,7 +96,6 @@ describe("passes", () => {
         filtered(sessions, { ...defaultFilter, scope: "all", tags: ["ui"] }, now, tagsOf),
       ),
     ).toEqual(["run-today"])
-    // With no tags carried, a tag filter lets nothing through: nothing is faked.
     expect(
       ids(filtered(sessions, { ...defaultFilter, tags: ["ui"] }, now, noTags)),
     ).toEqual([])
@@ -128,8 +126,6 @@ describe("parseFilter", () => {
       ...defaultFilter,
       scope: "all",
     })
-    // Only tags a session can carry are kept — none yet — so a kept tag this
-    // build does not know hides nothing.
     expect(sessionTags).toEqual([])
     expect(parseFilter(JSON.stringify({ tags: ["ui", 3, null] })).tags).toEqual([])
   })

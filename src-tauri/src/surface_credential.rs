@@ -1,5 +1,3 @@
-//! Native storage for the panel's surface credential, which the panel, setup and
-//! the desktop window read. Renderer input never selects a file.
 use crate::composition::HostDependencies;
 use crate::gateway::{
     application::Gateway,
@@ -9,41 +7,17 @@ use crate::host_refusal::SurfaceCommandError;
 use std::{io::Read, path::PathBuf, sync::Arc, time::Duration};
 use tauri::State;
 
-/// Why there is no token to hand over.
-///
-/// A variant rather than a sentence, because the repairs differ and something
-/// has to be able to tell them apart. The sentence is still here — it is what
-/// [`Display`] writes, and the command hands that to the webview — but the fact
-/// is the variant, so a test asserts which refusal happened instead of matching
-/// a fragment of prose that any rewording breaks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CredentialRefusal {
-    /// Never provisioned. Starting the local server creates one.
     NotProvisioned,
-    /// There, and the operating system would not open it.
     Refused,
-    /// Asked for a stage this credential was not built for.
-    ///
-    /// `bundle` is the stage this window was started on. `requested` is the
-    /// stage the page asked the local server for.
     WrongStage { bundle: String, requested: String },
-    /// The environment named a namespace that cannot hold a credential.
     UnusableNamespace,
-    /// Opened, and what came out is not a token.
     NotAToken(&'static str),
-    /// Anything else the operating system said, in its own words.
     Unopenable(String),
 }
 
 impl std::fmt::Display for CredentialRefusal {
-    /// The sentence somebody reads, which names the repair where there is one.
-    ///
-    /// A file that is not there has never been provisioned, and starting the
-    /// local server provisions it. A file that is there and was refused is a
-    /// permissions problem the server will not touch, because provisioning
-    /// never replaces an existing credential. The old wording covered both with
-    /// "missing or unsafe" and named no command, so neither case told anybody
-    /// what to do.
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotProvisioned => {
@@ -68,14 +42,7 @@ impl std::fmt::Display for CredentialRefusal {
     }
 }
 
-/// Where the bundled surface's token comes from.
-///
-/// The host's own port: a stage in, a token or a reason out, and no path or
-/// file handle visible to a caller. The real implementation reads the
-/// stage-scoped credential file; a test substitutes one that answers at once,
-/// including with the refusals a real keyring failure is hardest to arrange.
 pub trait SurfaceCredentials: Send + Sync {
-    /// The token for `stage`, or why there is not one to hand over.
     fn read(&self, stage: &str) -> Result<String, CredentialRefusal>;
 }
 
@@ -86,7 +53,6 @@ pub struct SurfaceCredential {
 }
 
 impl SurfaceCredential {
-    /// Build the credential reader from composition's one resolved service namespace.
     pub fn for_namespace(namespace: Option<ServiceNamespace>, stage: String) -> Self {
         Self {
             root: namespace.as_ref().map(|value| value.root.clone()),
@@ -98,7 +64,6 @@ impl SurfaceCredential {
     }
 }
 
-/// A validated relative service namespace anchored at one trusted data root.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ServiceNamespace {
     pub(crate) root: PathBuf,
@@ -106,29 +71,19 @@ pub(crate) struct ServiceNamespace {
 }
 
 impl ServiceNamespace {
-    /// `logs` under this namespace. The gateway advertisement and `gateway.log`
-    /// live here, and the desktop startup log is the sibling file `host.log`.
     pub(crate) fn logs_relative(&self) -> PathBuf {
         self.relative.join("logs")
     }
 
-    /// Absolute form of [`Self::logs_relative`].
     pub(crate) fn log_directory(&self) -> PathBuf {
         self.root.join(self.logs_relative())
     }
 
-    /// The gateway's `config.json`, at the top of this namespace: where its
-    /// stored MCP servers are (the gateway's `runtime_config::config_path`).
     pub(crate) fn config_file(&self) -> PathBuf {
         self.root.join(&self.relative).join("config.json")
     }
 }
 
-/// Whether a name may be one path segment of a namespace.
-///
-/// Conservative on purpose: these come from the environment and are joined into
-/// a path, so anything that could climb out of the namespace or name something
-/// else entirely is refused rather than escaped.
 fn segment(value: &str) -> bool {
     !value.is_empty()
         && value
@@ -136,19 +91,6 @@ fn segment(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-/// Where a credential lives, given what the environment said.
-///
-/// Pure, and separate from reading the environment, because this is the part
-/// with a rule in it: `prod` is the namespace root itself while every other
-/// stage is a directory under it, an instance nests under `instances/`, and a
-/// base that is relative or a stage that is not a single safe segment yields no
-/// root at all — which is what makes the credential unreadable rather than read
-/// from somewhere unintended. The standard asks for exactly this split: the
-/// environment read is exempt from the seam rule, the interpretation of what it
-/// said is not.
-///
-/// Mirrors `crates/nessa-gateway/src/env/paths.rs`, which is what actually
-/// writes the file.
 pub(crate) fn service_namespace(
     base: Option<PathBuf>,
     stage: &str,
@@ -167,15 +109,6 @@ pub(crate) fn service_namespace(
     Some(ServiceNamespace { root, relative })
 }
 
-/// Say which of the two things went wrong, because the repairs differ.
-///
-/// A file that is not there has never been provisioned, and starting the local
-/// server provisions it. A file that is there and was refused is a permissions
-/// problem the server will not touch, because provisioning never replaces an
-/// existing credential. The old wording covered both with "missing or unsafe"
-/// and named no command, so neither case told anybody what to do. Anything else
-/// keeps the operating system's own words rather than a guessed cause.
-/// Which refusal an operating-system error is.
 fn unreadable(error: &std::io::Error) -> CredentialRefusal {
     if nessa_local_storage::is_unsafe_file(error) {
         return CredentialRefusal::Refused;
@@ -226,16 +159,6 @@ impl SurfaceCredentials for SurfaceCredential {
     }
 }
 
-/// The order a credential load goes in, with its two outside things supplied.
-///
-/// Split from [`load_surface_credential`] so the rules survive without a window
-/// server: only the panel, setup and the desktop window may ask
-/// ([`GatewayReader`]); in a packaged build the panel and setup wait for the
-/// gateway to reconcile before anything is handed over, and the desktop window
-/// is served only once it has, without reconciling (`GatewayReader::ready`,
-/// held by the desktop-window tests below); a build without a gateway
-/// does not wait at all; and the refusal for the wrong window happens before
-/// any of those, so a stray webview cannot make the app register a service.
 fn credential_error(refusal: CredentialRefusal) -> SurfaceCommandError {
     match refusal {
         CredentialRefusal::NotProvisioned => SurfaceCommandError::not_provisioned(),
@@ -337,8 +260,6 @@ mod tests {
         )
     }
 
-    /// A credential source that has already made up its mind, and writes down
-    /// whether it was asked at all.
     struct FakeCredentials {
         outcome: Result<String, CredentialRefusal>,
         reads: Mutex<u32>,
@@ -371,7 +292,6 @@ mod tests {
         }
     }
 
-    /// A read that does not wait out a startup still running.
     fn load(
         label: &str,
         gateway: Option<&Gateway>,
@@ -397,8 +317,6 @@ mod tests {
         ))
     }
 
-    /// The whole of the ordering: the window is checked first, then the gateway
-    /// is waited for, and only then is anything read.
     #[test]
     fn the_bundled_panel_waits_for_the_gateway_and_gets_its_token() {
         let credential = FakeCredentials::holding("fixture-only");
@@ -430,9 +348,6 @@ mod tests {
         );
     }
 
-    /// The desktop window reads a gateway that startup brought up, under the
-    /// panel's credential: once it is ready, the token is read and nothing is
-    /// registered or reconciled on the window's behalf (H1′, #419).
     #[test]
     fn the_desktop_window_reads_a_ready_gateway_without_reconciling() {
         let credential = FakeCredentials::holding("fixture-only");
@@ -450,9 +365,6 @@ mod tests {
         assert_eq!(credential.reads(), 2);
     }
 
-    /// Before the gateway is ready — still starting, or failed — a desktop
-    /// window read that does not wait is refused, as each, and its asking starts
-    /// nothing: no registration, no reconciliation, no token read (H2′).
     #[test]
     fn a_desktop_window_read_that_does_not_wait_is_refused_until_the_gateway_is_ready_and_starts_nothing(
     ) {
@@ -480,19 +392,11 @@ mod tests {
         assert_eq!(credential.reads(), 0);
     }
 
-    /// The host's own launch startup is in flight: a desktop window that does
-    /// not wait is refused as still starting, starts no second reconciliation and reads nothing; once that
-    /// startup is ready the window is served, the panel never having asked
-    /// (H2″, H9).
     #[test]
     fn the_desktop_window_waits_out_the_hosts_own_startup_without_joining_it() {
         let credential = FakeCredentials::holding("fixture-only");
         let (gateway, host, entered, release) =
             recording_gateway_held(Ok(reconciled_registration()));
-        // What the window was told while startup ran. The window's asks run on
-        // a thread of their own with a deadline, and the registration is
-        // released whatever they did, so a window that joined the
-        // reconciliation fails here rather than waiting on it forever.
         let (while_starting, registered, read) = thread::scope(|scope| {
             let starting = scope.spawn(|| tauri::async_runtime::block_on(gateway.start()));
             entered.recv().unwrap();
@@ -532,9 +436,6 @@ mod tests {
 
     type Told = Result<String, SurfaceCommandError>;
 
-    /// What a desktop window waiting up to 10 s was told about a host startup
-    /// held until the window had asked: `None` while it was held, then its
-    /// answer once the startup ended as `registration` says.
     fn told_across_a_held_startup(
         registration: Result<ReconciledGateway, GatewayError>,
     ) -> (Option<Told>, Told, Arc<RecordingGatewayHost>) {
@@ -557,10 +458,6 @@ mod tests {
                     ))
                     .unwrap();
             });
-            // The read pausing on the gateway's clock is the read holding:
-            // it saw startup still running and did not answer. Startup is
-            // released either way, so a read that never held fails below
-            // instead of hanging the test.
             let held = paused.recv_timeout(Duration::from_secs(5)).is_ok();
             let before_ended = told_rx.try_recv().ok();
             release.send(()).unwrap();
@@ -575,7 +472,6 @@ mod tests {
         (before_ended, told, host)
     }
 
-    /// The system clock, telling the test each time a reader pauses on it.
     struct PauseHeard(Mutex<std::sync::mpsc::Sender<()>>);
 
     impl PauseHeard {
@@ -599,9 +495,6 @@ mod tests {
         }
     }
 
-    /// A window opened at launch waits out the host's own startup, joining
-    /// nothing, and is served the moment it is ready: it never sees the
-    /// startup refusal a launch used to show for a few seconds.
     #[test]
     fn a_waiting_desktop_window_is_served_once_the_hosts_own_startup_is_ready() {
         let (before_ready, told, host) = told_across_a_held_startup(Ok(reconciled_registration()));
@@ -617,8 +510,6 @@ mod tests {
         );
     }
 
-    /// A startup that fails while the window waits is refused when it fails,
-    /// not when the wait ends.
     #[test]
     fn a_waiting_desktop_window_is_refused_once_the_startup_it_waits_on_fails() {
         let (before_failed, told, host) =
@@ -631,9 +522,6 @@ mod tests {
         assert_eq!(*host.registrations.lock().unwrap(), 1);
     }
 
-    /// A startup that failed is refused at once, however long the window
-    /// would wait: only a bundled surface starts it again. One that never
-    /// ends is refused when the wait does, as still starting, not failed.
     #[test]
     fn a_waiting_desktop_window_is_refused_a_failed_startup_at_once_and_a_running_one_at_its_deadline(
     ) {
@@ -654,8 +542,6 @@ mod tests {
         );
         assert!(asked.elapsed() < Duration::from_secs(5));
 
-        // Never started: still starting when the whole wait has passed, on
-        // the gateway's clock, which here moves only as the read pauses.
         let clock = Arc::new(VirtualClock::default());
         let (starting, host) = recording_gateway_on(Ok(reconciled_registration()), clock.clone());
         assert_eq!(
@@ -673,8 +559,6 @@ mod tests {
         assert_eq!(credential.reads(), 0);
     }
 
-    /// A clock that stands still until a reader pauses on it, then moves on
-    /// by the pause at once.
     #[derive(Default)]
     struct VirtualClock {
         start: OnceLock<std::time::Instant>,
@@ -701,8 +585,6 @@ mod tests {
         }
     }
 
-    /// A build without a managed gateway does not wait for one, for the
-    /// desktop window either (H6).
     #[test]
     fn the_desktop_window_in_a_build_without_a_gateway_does_not_wait() {
         let credential = FakeCredentials::holding("fixture-only");
@@ -745,9 +627,6 @@ mod tests {
         }
     }
 
-    /// The refusal that matters most: any other window is turned away before
-    /// the gateway is touched, so a stray webview cannot make a packaged build
-    /// register a background service, let alone read a token.
     #[test]
     fn another_window_is_refused_before_the_gateway_is_asked_for_anything() {
         let credential = FakeCredentials::holding("fixture-only");
@@ -763,9 +642,6 @@ mod tests {
         assert_eq!(credential.reads(), 0);
     }
 
-    /// A gateway that will not reconcile is reported as itself, and nothing is
-    /// read: handing a token to a surface with no gateway behind it would only
-    /// move the failure somewhere less legible.
     #[test]
     fn a_gateway_that_will_not_reconcile_stops_the_load() {
         let credential = FakeCredentials::holding("fixture-only");
@@ -800,8 +676,6 @@ mod tests {
         assert_eq!(credential.reads(), 0);
     }
 
-    /// A dev build has no gateway to wait for, and the credential is still the
-    /// panel's to load.
     #[test]
     fn a_build_without_a_gateway_does_not_wait_for_one() {
         let credential = FakeCredentials::holding("fixture-only");
@@ -812,9 +686,6 @@ mod tests {
         );
     }
 
-    /// The credential's own refusal reaches the surface unchanged: it is the
-    /// only thing that knows whether the file is absent or was refused, and so
-    /// the only thing that can name the next step.
     #[test]
     fn a_missing_credential_is_reported_as_the_source_put_it() {
         let credential = FakeCredentials::refusing(CredentialRefusal::NotProvisioned);
@@ -825,11 +696,6 @@ mod tests {
         );
     }
 
-    /// Absent and refused are different facts with different repairs, and an
-    /// unexpected failure is neither. Asserted as variants: the sentences are
-    /// what somebody reads and are free to be reworded, and a test that matched
-    /// fragments of them would fail on a rewording and pass on the two being
-    /// confused, which is the wrong way round.
     #[test]
     fn absence_and_refusal_are_told_apart() {
         use std::io::ErrorKind;
@@ -848,8 +714,6 @@ mod tests {
         ));
     }
 
-    /// And each still says what to do about itself, because a variant nobody
-    /// can read is no better than a sentence nobody can branch on.
     #[test]
     fn each_refusal_names_its_own_repair() {
         let absent = CredentialRefusal::NotProvisioned.to_string();
@@ -873,17 +737,6 @@ mod tests {
             .contains("could not be opened"));
     }
 
-    /// The path rule, which the environment read hands its answers to.
-    ///
-    /// `prod` is the namespace root itself and every other stage is a directory
-    /// under it — that is what puts a dev credential beside a packaged one
-    /// rather than on top of it.
-    /// An absolute path on the platform running the test.
-    ///
-    /// `/data` is absolute on Unix and is not on Windows, where a path needs a
-    /// drive — and `service_namespace` is right to refuse a base that is not
-    /// absolute, so a test that hardcoded `/data` asserted the refusal there
-    /// rather than the nesting it meant to.
     fn absolute(path: &str) -> PathBuf {
         match cfg!(windows) {
             true => PathBuf::from(format!("C:\\{path}")),
@@ -935,9 +788,6 @@ mod tests {
         );
     }
 
-    /// `config.json` sits at the top of the namespace, as the gateway's
-    /// `runtime_config::config_path` puts it: the host opens the same file the
-    /// gateway reads, prod and staged alike.
     #[test]
     fn the_config_file_is_the_one_the_gateway_reads() {
         let base = || Some(absolute("data"));
@@ -954,9 +804,6 @@ mod tests {
         );
     }
 
-    /// A namespace that cannot be trusted yields no root, and a credential with
-    /// no root is unreadable rather than read from somewhere unintended. These
-    /// values come from the environment and are joined into a path.
     #[test]
     fn a_namespace_that_could_climb_out_is_refused_outright() {
         for (base, stage, instance) in [

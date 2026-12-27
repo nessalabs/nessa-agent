@@ -104,12 +104,10 @@ describe("a sent turn's images", () => {
 
   it("paints an image-only turn from its local preview, with a name to reach it by", () => {
     const html = render([local])
-    // The original as attached; the stored copy's digest is not something to show.
     expect(html).not.toContain(digest)
     expect(html).toContain('src="blob:finder"')
     expect(html).toContain('alt="finder.png"')
     expect(html).toContain('aria-label="1 attachment"')
-    // No text, so no empty Markdown block ahead of the tile.
     expect(html).not.toMatch(/<(p|div)\b/)
   })
 
@@ -120,7 +118,6 @@ describe("a sent turn's images", () => {
     expect(html).toContain("JPEG image, 812 KiB")
     expect(html).toContain("data-image-reference")
     expect(html).not.toContain("<img")
-    // The digest names bytes on the gateway; it is not something to show anybody.
     expect(html).not.toContain(digest)
   })
 
@@ -170,9 +167,6 @@ describe("a sent turn's images", () => {
   })
 
   it("shows a file the turn pointed at, by name, with its path to hover", () => {
-    // Attached in this window: the tile is named by the file and titled by
-    // where it is, because the path is what the agent was given and what a
-    // permission prompt will quote.
     const html = renderToStaticMarkup(
       React.createElement(MessageImages, {
         content: [
@@ -194,15 +188,11 @@ describe("a sent turn's images", () => {
     expect(html).toContain('aria-label="1 attachment"')
     expect(html).toContain('title="/Users/ada/notes/report.pdf"')
     expect(html).toContain("report.pdf<")
-    // Nothing was ever held for it, so nothing is painted and nothing fetched.
     expect(html).not.toContain("<img")
     expect(html).not.toContain("blob:")
   })
 
   it("keeps a turn's files after a reload, when only the gateway remembers them", () => {
-    // The regression this covers: the view carries the paths a turn named, and
-    // a turn rebuilt from it used to drop them, so a reload silently emptied
-    // the attachment row while the agent had been given those files.
     const restored = referencedContent(
       "read these",
       [],
@@ -217,10 +207,8 @@ describe("a sent turn's images", () => {
     expect(html).toContain('aria-label="2 attachments"')
     expect(html).toContain('title="/Users/ada/report.pdf"')
     expect(html).toContain('title="/Users/ada/notes/summary (final).md"')
-    // Labelled by name, not by the whole path, which would not fit.
     expect(html).toContain("report.pdf<")
     expect(html).toContain("summary (final).md<")
-    // And a retry of that turn still names exactly the same paths.
     expect(messageFiles(restored)).toEqual([
       { path: "/Users/ada/report.pdf" },
       { path: "/Users/ada/notes/summary (final).md" },

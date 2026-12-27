@@ -396,7 +396,6 @@ it.each(["create", "admission"] as const)(
     expect(stop).toHaveBeenCalledOnce()
     const captured = stop.mock.calls[0]![0]
     expect(captured).toMatchObject({ sessionId: first })
-    // The operation promise retains the stop even after the tab leaves the table.
     store.dispatch(closeConversation("c0"))
     await stopping
     waiting.resolve()
@@ -435,7 +434,6 @@ it("same execution identity in two conversations retains stop only on the captur
   }
 })
 
-// cb9121b06b (#537) kept Stop intent in a process-global execution-ID set.
 it("two stores sharing dependencies and execution names cannot consume each other's pending stop (PS8)", async () => {
   const one = gate(),
     two = gate()
@@ -703,7 +701,6 @@ it.each([false, true])(
     expect(create).toHaveBeenCalledTimes(2)
     await store.dispatch(stopGenerating())
     if (closed) store.dispatch(closeConversation("c0"))
-    // Opening another operation invokes normal pruning of the closed tab's table.
     store.dispatch(openConversation())
     await store.dispatch(sendDraft({ content: textContent("new operation") }))
     waiting.resolve()
@@ -783,7 +780,6 @@ it.each([
   const pending = store.dispatch(controlConversation({ id: "c0", control: command }))
   if (command.kind === "reorder") command.executionIds[0] = "changed"
   if (command.kind === "answerQuestion") choices[0]!.values[0] = "changed"
-  // Replacing the discriminant after route checks must not select a new effect.
   Object.assign(command, {
     kind: kind === "close" ? "remove" : "close",
     target: executionTargets({

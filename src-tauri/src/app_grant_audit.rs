@@ -1,11 +1,3 @@
-//! Every change to an installed app's grants, kept on disk before it is
-//! reported done.
-//!
-//! ```text
-//! InstalledApps ── GrantChange ──▶ FileGrantAudit::record ── one JSON line, synced ──▶
-//!     <config>/installed-apps-grants.jsonl (this user's alone)
-//! ```
-
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
@@ -16,14 +8,12 @@ use serde_json::json;
 use crate::installed_apps::{GrantAudit, GrantChange, WallClock};
 
 const FILE: &str = "installed-apps-grants.jsonl";
-/// The decisions each removed app's host recorded, as it wrote them.
 const DECISIONS_FILE: &str = "installed-apps-decisions.jsonl";
 const RECORD_VERSION: u32 = 1;
 
 pub struct FileGrantAudit {
     config: PathBuf,
     clock: Arc<dyn WallClock>,
-    /// One append at a time, so lines never interleave.
     writing: Mutex<()>,
 }
 
@@ -45,7 +35,6 @@ impl FileGrantAudit {
         options.open(self.config.join(name))
     }
 
-    /// `bytes` appended to `name` and synced, one append at a time.
     fn append(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
         let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = self.open(name).and_then(|mut file| {
@@ -75,8 +64,6 @@ impl GrantAudit for FileGrantAudit {
     }
 
     fn keep_decisions(&self, _app: &str, lines: &[u8]) -> Result<(), String> {
-        // Each line names its app. A last line the host was cut off writing
-        // is ended, so the next app's first line starts a line of its own.
         let mut bytes = lines.to_vec();
         if bytes.last().is_some_and(|last| *last != b'\n') {
             bytes.push(b'\n');

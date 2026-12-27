@@ -7,7 +7,6 @@ import { agentTurnView } from "./agent-transcript-view"
 type RawMutation = (raw: Record<string, JsonValue>) => JsonValue
 type Part = ReturnType<typeof agentTurnView>["content"][number]
 
-/** A part's working as a list of kinds, which is how these assertions read it. */
 function items(part: Part | undefined) {
   return (part?.work ?? []).map((step) =>
     step.tool
@@ -122,8 +121,6 @@ it("leaves only the extracted answer outside the turn's one working segment", ()
           ? part.notice
           : items(part).map((item) => item.kind),
     ),
-    // The builder extracted "Checking." as this running turn's answer so far;
-    // everything else the turn did is the one working segment before it.
   ).toEqual([["tool"], "Checking."])
   const activity = row.content.find((part) => "work" in part)
   expect(activity && "work" in activity ? items(activity)[0] : undefined).toMatchObject({
@@ -528,7 +525,6 @@ it("keeps a row for a turn of images alone, so the transcript has a user turn to
         from: "user",
         turnId: "run",
         receipt: "delivered",
-        // No text at all: the row must not depend on there being any.
         content: [
           {
             type: "image-reference",
@@ -552,7 +548,6 @@ it("keeps a row for a turn of images alone, so the transcript has a user turn to
     [],
   )
   const rows = transcript.turns.map((turn) => agentTurnView(turn, transcript))
-  // `Transcript` looks the user turn up by this id and renders its content.
   expect(rows.map((row) => row.promptId)).toEqual(["pictures"])
 })
 
@@ -569,9 +564,6 @@ it("gathers a turn's thinking and tools into one segment, dropping empty thought
         parts: [
           { offset: 0, kind: "thought", text: "Looking.", toolId: "", noticeId: "" },
           { offset: 1, kind: "tool", text: "", toolId: "one", noticeId: "" },
-          // Whitespace alone is a disclosure over nothing; it must not add a
-          // row, and must not survive as a gap when the adapter coalesces it
-          // onto the thought that follows.
           { offset: 2, kind: "thought", text: "\n\n", toolId: "", noticeId: "" },
           { offset: 3, kind: "thought", text: "Wrong name.", toolId: "", noticeId: "" },
           { offset: 4, kind: "tool", text: "", toolId: "two", noticeId: "" },
@@ -590,8 +582,6 @@ it("gathers a turn's thinking and tools into one segment, dropping empty thought
     })),
   )
   const row = agentTurnView(transcript.turns[0]!, transcript)
-  // One row of working for the whole turn, whatever it took to get there, and
-  // in the order it happened so a thought still reads beside its call.
   expect(row.content.map((part) => part.text ?? part.work?.length)).toEqual([4, "Done."])
   expect(row.content[0]?.work?.map((step) => step.thought ?? step.tool?.title)).toEqual([
     "Looking.",
@@ -709,14 +699,12 @@ it("keys the answer on the turn, so the bubble is not remounted as the turn goes
     toolId: "",
     noticeId: "",
   }
-  // Which text is the answer changes while a turn runs; its key must not.
   expect(view("Working on it.", [said])).toBe(
     view("Here it is.", [said, { ...said, offset: 1, text: "Here it is." }]),
   )
 })
 
 it("keeps interim Markdown exactly as written, boundary whitespace included", () => {
-  // Four leading spaces make a code block; two trailing make a hard break.
   const said = "    const x = 1\nline one  \n"
   const transcript = agentTranscript(
     "chat",

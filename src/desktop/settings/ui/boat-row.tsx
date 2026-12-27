@@ -7,26 +7,19 @@ import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
 import { ServiceMark } from "./service-mark"
 import { useBoatGateway } from "./settings-wiring"
-/** What the Boat connection reads and does: its status, signing in, and disconnecting. */
 export interface BoatConnection {
   readonly gateway: BoatGateway | undefined
   readonly status: BoatStatus | undefined
-  /** No status will come: there is no gateway, or its read failed. */
   readonly unread: boolean
   readonly busy: boolean
   readonly error: string
-  /** Start Sign in with Boat and open Boat's page in the browser. */
   readonly signIn: () => Promise<void>
-  /** Stop waiting for the browser. */
   readonly cancelSignIn: () => Promise<void>
-  /** Open Boat's page again, for a sign-in still waiting. */
   readonly reopen: () => void
   readonly disconnect: () => Promise<void>
-  /** Asks for the vault, then reads the status again. */
   readonly unlock: () => Promise<void>
 }
 
-/** What the person reads when a sign-in ended without a connection. */
 export function signInFailureText(cause: string): string {
   switch (cause) {
     case "denied":
@@ -42,20 +35,12 @@ export function signInFailureText(cause: string): string {
   }
 }
 
-/**
- * The gateway holds the sign-in; the window only starts it, opens Boat's
- * page, and reads where it stands: every `pollMs` while it waits for the
- * browser, and when the window comes back to the front. `onChange` hears
- * each status a sign-in or disconnect answers; a change of `seen`, what
- * another read last said about the connection, reads it again.
- */
 export function useBoatConnection(
   onChange?: (status: BoatStatus) => void,
   seen?: unknown,
 ): BoatConnection {
   const gateway = useBoatGateway()
   const ensure = useVaultUnlock()
-  // An unlock from any dialog (another row's, the page's) reads again.
   const settled = useVaultSettled()
   const reads = useRef(0)
   const [status, setStatus] = useState<BoatStatus>()
@@ -75,7 +60,6 @@ export function useBoatConnection(
       .then((value) => {
         if (!current || revision !== reads.current) return
         setStatus((before) => {
-          // A sign-in that just finished is news to the tab around it.
           if (before?.state !== value.state) heard.current?.(value)
           return value
         })
@@ -155,7 +139,6 @@ export function useBoatConnection(
   }
 }
 
-/** Sign in with Boat and any error: Boat's settings wherever they are shown. */
 export function BoatConnectionFields({ connection }: { connection: BoatConnection }) {
   return (
     <div className="settings-boat">
@@ -165,11 +148,6 @@ export function BoatConnectionFields({ connection }: { connection: BoatConnectio
   )
 }
 
-/**
- * Unlock, or Sign in with Boat: the one way Boat is connected, in Settings
- * and wherever Boat is offered while it is not connected. While the
- * browser is out, it says so and offers the page again and Cancel.
- */
 export function BoatSignIn({ connection }: { connection: BoatConnection }) {
   const { gateway, status, busy } = connection
   if (!gateway) return <p role="status">Connect a gateway to manage Boat.</p>
@@ -230,15 +208,9 @@ export function BoatSignIn({ connection }: { connection: BoatConnection }) {
   )
 }
 
-/**
- * Settings › Connections › Accounts › Boat: one word of where it stands and
- * one button. Sign in with Boat starts at once; while the browser is out the
- * row says so and offers the page again and Cancel.
- */
 export function BoatRow({
   onChange,
 }: {
-  /** Hears each state the row comes to read, so the tab around it can follow. */
   onChange?: (state: BoatStatus["state"]) => void
 } = {}) {
   const connection = useBoatConnection()

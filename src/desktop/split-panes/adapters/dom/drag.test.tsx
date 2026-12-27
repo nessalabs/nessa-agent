@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The drag on a host of its own: a fake source that keeps the layout in a
- * variable and the least page a host must give — a grid, panes keyed by the
- * frame, a row to pick an item up from. What the module asks of a host
- * (`SplitPanesSource`, `SplitPanesDragOptions`, the `data-split-*` marks) is
- * each held here; the workspace's own wiring of it is tested beside the
- * workspace (`workspace/adapters/dom/split-panes-drag.test.tsx`).
- */
 import { act, useRef, useSyncExternalStore, type RefObject } from "react"
 import { SplitPanes, type ShownPane } from "../../ui/split-panes"
 import { createRoot, type Root } from "react-dom/client"
@@ -20,7 +12,6 @@ import { FlipScope } from "./flip"
 import { classes, gridOf, marks } from "./marks"
 
 let host: HTMLDivElement
-/** Every animation asked for, of what, and whether it was let go. */
 const animated: {
   element: Element
   keyframes: Keyframe[]
@@ -30,7 +21,6 @@ const animated: {
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  // jsdom neither animates nor lays out: animations end at once, boxes are set by hand.
   const finished = Promise.resolve()
   animated.length = 0
   Element.prototype.animate = function (this: Element, keyframes, timing) {
@@ -56,11 +46,6 @@ beforeEach(() => {
 
 afterEach(() => host.remove())
 
-/**
- * A host's source over a layout it keeps itself, applying a drop as the drag
- * previews it. Each answer can be what a host may give: no room measured
- * (`room: undefined`), no layout (`change({ layout: null })`).
- */
 function fakeSource(
   start: PaneLayout,
   { room = { width: 1100, height: 800, spare: 0 } }: { room?: PaneRoom | null } = {},
@@ -108,7 +93,6 @@ function fakeSource(
   return {
     source,
     state,
-    /** A change the host makes, told to whoever listens. */
     change: (next: Partial<{ layout: PaneLayout | null; watched: unknown[] }>) => {
       if (next.layout !== undefined) layout = next.layout
       if (next.watched) state.watched = next.watched
@@ -127,11 +111,6 @@ function Host({ fake, options }: { fake: Fake; options: SplitPanesDragOptions })
   return <Page root={root} layout={layout} />
 }
 
-/**
- * A host that draws the layout as the source changes, in a `FlipScope` as
- * the workspace's grid is — jsdom resolves no motion tokens, so its
- * zero-duration shape changes land immediately.
- */
 function FlippingHost({ fake, options }: { fake: Fake; options: SplitPanesDragOptions }) {
   const root = useRef<HTMLDivElement>(null)
   useSplitPanesDrag(root, fake.source, options)
@@ -143,11 +122,6 @@ function FlippingHost({ fake, options }: { fake: Fake; options: SplitPanesDragOp
   )
 }
 
-/**
- * The grid the workspace uses: a new arrangement waits three frames. The
- * drag's own page above paints the source at once, so it cannot show a
- * preview outliving that wait.
- */
 function HoldingHost({ fake, options }: { fake: Fake; options: SplitPanesDragOptions }) {
   const root = useRef<HTMLDivElement>(null)
   useSplitPanesDrag(root, fake.source, options)
@@ -180,7 +154,6 @@ function HoldingHost({ fake, options }: { fake: Fake; options: SplitPanesDragOpt
   )
 }
 
-/** Frames run only when `run` says so. jsdom would otherwise fire the grid's wait. */
 function holdFrames() {
   const queued = new Map<number, FrameRequestCallback>()
   let next = 1
@@ -229,7 +202,6 @@ function Page({
             key={pane.key}
             data-pane-key={pane.key}
             aria-label={`Pane ${pane.item}`}
-            // The top-left pane, as the grid's frame marks it.
             {...{ [marks.corner]: pane.key === 1 || undefined }}
           >
             <header data-split-keeps="top-left" data-drag-pane={pane.key} data-host-mark>
@@ -265,7 +237,6 @@ const options = (
   ...overrides,
 })
 
-/** Two panes, a and b, side by side in an 1100 × 800 grid, laid out by hand. */
 async function mounted(
   fake: Fake,
   opts: SplitPanesDragOptions = options(),
@@ -325,7 +296,6 @@ const element = (selector: string) => {
 }
 const said = () => host.querySelector('[role="status"]')?.textContent
 const carrying = () => host.querySelector(`[${marks.carrying}]`) !== null
-/** Pane 1 lifted and held over the middle of pane 2: a swap, shown. */
 const liftOntoTwo = async () => {
   await press(60, 16, element('[data-drag-pane="1"]'))
   pointer("pointermove", 90, 40)
@@ -375,7 +345,6 @@ it("puts a start WebKit moved on ready back to the instant the pair was given", 
     const fake = fakeSource(two())
     const root = await mounted(fake)
     await liftOntoTwo()
-    // Only the animations a pair was started together: the rest are not given a start.
     const paired = held.filter((animation) => animation.startTime === 1234)
     expect(paired.length).toBeGreaterThan(1)
     for (const fulfill of release) fulfill()
@@ -554,7 +523,6 @@ it.each(
       if (end === "cancel")
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
       pointer("pointerup", 827, 400)
-      // Capture writes as well as final state: a one-frame pulse is gone at rest.
       await frames()
       await frames()
       await frames()
@@ -579,9 +547,6 @@ it("previews the outcome of the layout the source holds, and commits it through 
   await liftOntoTwo()
   expect(said()).toBe("Swap with Pane b")
   pointer("pointerup", 827, 400)
-  // The pointerup turn flies the copy and does not commit. The callback it
-  // queues only schedules the commit: Chromium would run that callback
-  // before the pointerup frame paints.
   expect(fake.state.drops).toEqual([])
   await act(
     async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
@@ -596,10 +561,8 @@ it("previews the outcome of the layout the source holds, and commits it through 
       room: { width: 1100, height: 800, spare: 0 },
     },
   ])
-  // Measured once, as the press began.
   expect(fake.state.measured).toBe(1)
   expect(items(fake)).toEqual(["b", "a"])
-  // The drop leaves no deferred body restoration.
   expect(host.querySelector("[data-drag-settling]")).toBeNull()
   expect(carrying()).toBe(false)
   await act(async () => root.unmount())
@@ -612,7 +575,6 @@ it("releases a cancelled preview without staging hidden bodies", async () => {
   expect(document.documentElement.hasAttribute(marks.reflow)).toBe(true)
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
   pointer("pointerup", 827, 400)
-  // The preview releases as the copy flies home; bodies remain available.
   await act(async () => {})
   expect(document.documentElement.hasAttribute(marks.reflow)).toBe(false)
   expect(host.querySelector("[data-drag-settling]")).toBeNull()
@@ -638,7 +600,6 @@ it("commits a drop without staging hidden bodies", async () => {
   await frames()
   expect(host.querySelector("[data-drag-settling]")).toBeNull()
   expect(fake.state.drops).toHaveLength(1)
-  // The copy is gone on that landing. Fading it would blend it with the blur.
   const handoff = animated.filter(
     (asked) =>
       asked.element.classList.contains(classes.ghost) &&
@@ -656,7 +617,6 @@ it("does not commit a drop whose preview no longer holds when its frame runs", a
   expect(fake.state.drops).toEqual([])
   const layout = fake.layout()
   if (!layout) throw new Error("no layout")
-  // A pane opens in the frame the commit waits: that is not the swap shown.
   fake.change({ layout: splitPane(layout, 2, "bottom", "c") })
   await frames()
   expect(fake.state.drops).toEqual([])
@@ -714,11 +674,9 @@ it("does not commit a flick released before the target preview was shown", async
     cancelable: true,
   })
   header.dispatchEvent(down)
-  // Cancelled, so the button's press was not taken: a press already held is ignored.
   expect(down.isTrusted).toBe(false)
   expect(down.defaultPrevented).toBe(true)
   await painted()
-  // Across and up in this turn. The preview is a frame, and that frame has not run.
   pointer("pointermove", 90, 40)
   pointer("pointermove", 827, 400)
   pointer("pointerup", 827, 400)
@@ -727,7 +685,6 @@ it("does not commit a flick released before the target preview was shown", async
   expect(fake.state.drops).toEqual([])
   expect(items(fake)).toEqual(["a", "b"])
   expect(said() ?? "").toBe("")
-  // The same release, once that preview has been shown, commits on the next frame.
   await liftOntoTwo()
   expect(said()).toBe("Swap with Pane b")
   pointer("pointerup", 827, 400)
@@ -809,8 +766,6 @@ it.each(["full", "reduced"])("retires %s-motion previews", async (motion) => {
     const root = await mounted(fake, options(), FlippingHost)
     await liftOntoTwo()
     expect(said()).toBe("Swap with Pane b")
-    // The placeholder alone would mark pane b's own rect, under the copy:
-    // pane b is drawn in pane a's place, and pane a in b's, with no glide.
     const drawnAt = (key: number) =>
       animated
         .filter(({ element: of }) => of === element(`[data-pane-key="${key}"]`))
@@ -822,15 +777,11 @@ it.each(["full", "reduced"])("retires %s-motion previews", async (motion) => {
       /^translate\(554px, 0px\) scale\(1, 1\)$/,
     )
     expect(drawnAt(2)?.duration).toBe(0)
-    // The transcript's clip is a style, set once. Keyframes that animate it
-    // lay the transcript out on every frame of the glide.
     expect(
       animated.every(({ keyframes }) =>
         keyframes.every((frame) => frame?.clipPath == null),
       ),
     ).toBe(true)
-    // Dropped: the panes are laid out where the preview drew them, and the
-    // preview is let go as they are — left on, it would draw them moved again.
     const preview = animated.filter(({ element: of }) => of.closest("[data-pane-key]"))
     pointer("pointerup", 827, 400)
     expect(items(fake)).toEqual(["a", "b"])
@@ -865,7 +816,6 @@ it("keeps a pane preview until the grid paints the drop", async () => {
   const stepped = holdFrames()
   try {
     pointer("pointerup", 827, 400)
-    // The pointerup frame, then the commit. The grid still shows the old boxes.
     await act(async () => stepped.run())
     await act(async () => stepped.run())
     expect(fake.state.drops).toHaveLength(1)
@@ -875,7 +825,6 @@ it("keeps a pane preview until the grid paints the drop", async () => {
     await act(async () => stepped.run())
     expect(placed()).toBe(before)
     expect(previewLive()).toBe(true)
-    // The frame that paints the new boxes lets the preview go.
     await act(async () => stepped.run())
     expect(previewLive()).toBe(false)
     expect(placed()).not.toBe(before)
@@ -892,11 +841,9 @@ it("ends at once when a value the source watches changes, and not when it is the
   fake.state.watched = [kept]
   const root = await mounted(fake)
   await liftOntoTwo()
-  // Told of a change, but every watched value the same: carrying on.
   fake.change({ watched: [kept] })
   await frames()
   expect(carrying()).toBe(true)
-  // Another value: gone at once, nothing dropped.
   fake.change({ watched: [{ open: true }] })
   await frames()
   expect(carrying()).toBe(false)
@@ -929,10 +876,8 @@ it("makes nothing for a press when the source measures no room, and lifts nothin
   const fake = fakeSource(two(), { room: null })
   const root = await mounted(fake)
   await press(60, 16, element(`[${marks.dragPane}="1"]`))
-  // Measured once, as the press's frame painted: nothing to draw a drag in, so the press ends.
   expect(fake.state.measured).toBe(1)
   expect(host.querySelector(`.${classes.ghost}`)).toBeNull()
-  // The press is over, not left pending: a selection may start again.
   const selecting = new Event("selectstart", { bubbles: true, cancelable: true })
   element(`[${marks.dragPane}="1"]`).dispatchEvent(selecting)
   expect(selecting.defaultPrevented).toBe(false)
@@ -949,7 +894,6 @@ it("makes nothing for a press when the source measures no room, and lifts nothin
 it("ends a press, and a drag, the moment the source has no layout", async () => {
   const fake = fakeSource(two())
   const root = await mounted(fake)
-  // Pressed, before its copy is made: the layout goes, the press ends, nothing is made.
   pointer("pointerdown", 60, 16, element(`[${marks.dragPane}="1"]`))
   fake.change({ layout: null })
   await painted()
@@ -959,7 +903,6 @@ it("ends a press, and a drag, the moment the source has no layout", async () => 
   expect(carrying()).toBe(false)
   pointer("pointerup", 827, 400)
   await frames()
-  // Carrying: the layout goes, the drag ends at once, nothing is dropped.
   fake.change({ layout: two() })
   await liftOntoTwo()
   expect(carrying()).toBe(true)
@@ -993,14 +936,12 @@ it("never aims at what the host covers, whatever is under it", async () => {
     fake,
     options({ covered: (scope) => [...scope.querySelectorAll(".cover")] }),
   )
-  // The row the item is picked up from lies over pane b's middle.
   element(".cover").getBoundingClientRect = () => new DOMRect(700, 300, 300, 200)
   await press(710, 310, element("[data-drag-item]"))
   pointer("pointermove", 740, 340)
   pointer("pointermove", 827, 400)
   await frames()
   expect(said()).toBe("")
-  // Past it, pane b is a target as ever.
   pointer("pointermove", 827, 600)
   await frames()
   expect(said()).toMatch(/Pane b$/)
@@ -1027,7 +968,6 @@ it("offers no zone while the source says no pane can be aimed at", async () => {
 })
 
 it("marks the root while a drop would take the host's spare room, and clears it when let go", async () => {
-  // One pane in a grid too narrow for two: a split fits only with the spare room.
   const fake = fakeSource(singlePane("a"), {
     room: { width: 500, height: 800, spare: 400 },
   })
@@ -1041,7 +981,6 @@ it("marks the root while a drop would take the host's spare room, and clears it 
   await frames()
   expect(said()).toBe("Split right of Pane a")
   expect(scope?.hasAttribute(marks.takesSpare)).toBe(true)
-  // Over the pane's middle, a replace takes nothing.
   pointer("pointermove", 250, 400)
   await new Promise((resolve) => setTimeout(resolve, 200))
   await frames()
@@ -1053,12 +992,10 @@ it("marks the root while a drop would take the host's spare room, and clears it 
   }
   await frames()
   expect(scope?.hasAttribute(marks.takesSpare)).toBe(true)
-  // Let go home: cleared.
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
   pointer("pointerup", 480, 400)
   await frames()
   expect(scope?.hasAttribute(marks.takesSpare)).toBe(false)
-  // Ended at once by a change: cleared too.
   await press(10, 10, element("[data-drag-item]"))
   for (const x of [200, 300, 400, 480]) {
     pointer("pointermove", x, 400)
@@ -1086,11 +1023,7 @@ it("carries the host's copy of an item, and a picture of a pane without the host
   element('[data-pane-key="1"]').setAttribute(marks.measuring, "")
   await liftOntoTwo()
   const copy = element(`.${classes.ghost} header`)
-  // A picture of the pane as it looks — in the corner, its header starts
-  // where the pane's does — but nothing to carry, aim at, or mid-drag.
   expect(element(`.${classes.ghost} article`).hasAttribute(marks.corner)).toBe(true)
-  // Only `dragPane` is on the pane as it is pictured; the others are set
-  // after the copy is made, and are listed so that stays true.
   for (const name of [
     marks.dragPane,
     marks.dragItem,
@@ -1102,7 +1035,6 @@ it("carries the host's copy of an item, and a picture of a pane without the host
     expect(element(`.${classes.ghost}`).querySelector(`[${name}]`), name).toBeNull()
   expect(copy.hasAttribute("data-host-mark")).toBe(false)
   expect(copy.hasAttribute("data-drag-pane")).toBe(false)
-  // The pane itself keeps them.
   expect(element('[data-pane-key="1"] header').hasAttribute("data-host-mark")).toBe(true)
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
   pointer("pointerup", 827, 400)
@@ -1135,7 +1067,6 @@ it("clears a sliver's inline clip when a committed drop releases the preview", a
   sliver.setAttribute("data-sliver", "")
   pane.prepend(sliver)
   await press(60, 16, element('[data-drag-pane="1"]'))
-  // Up pane b's middle: above it. Pane b goes below, shorter, and the sliver is cut.
   for (const y of [400, 300, 200, 100, 30]) {
     pointer("pointermove", 827, y)
     await new Promise((resolve) => setTimeout(resolve, 4))
@@ -1154,7 +1085,6 @@ it("holds each part of a pane to what it keeps to as a preview reshapes it", asy
   const fake = fakeSource(two())
   const root = await mounted(fake)
   await press(60, 16, element('[data-drag-pane="1"]'))
-  // Up pane b's middle: above it. Pane b goes below, wider and shorter.
   for (const y of [400, 300, 200, 100, 30]) {
     pointer("pointermove", 827, y)
     await new Promise((resolve) => setTimeout(resolve, 4))
@@ -1163,12 +1093,9 @@ it("holds each part of a pane to what it keeps to as a preview reshapes it", asy
   expect(said()).toBe("Move above Pane b")
   const origin = (selector: string) =>
     element(`[data-pane-key="2"] ${selector}`).style.transformOrigin
-  // The header its top left; the scroller, unmarked, the top — centred across as the pane grows;
-  // the part marked foot its foot, looked for inside the wrapper marked through.
   expect(origin("[data-split-keeps='top-left']")).toBe("0px 0px")
   expect(origin("[data-split-scroll]")).toBe("273px 0px")
   expect(origin("[data-split-keeps='foot']")).toBe("273px 800px")
-  // The wrapper itself is looked inside, never drawn as a part.
   expect(origin("[data-split-through]")).toBe("")
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
   pointer("pointerup", 827, 30)
@@ -1181,7 +1108,6 @@ it("copies one screen of what the host marks as scrolling", async () => {
   const scroller = element('[data-pane-key="1"] [data-split-scroll]')
   Object.defineProperty(scroller, "scrollTop", { value: 120 })
   await liftOntoTwo()
-  // The scroller's content in the copy, found by the fixture's own shape: the copy keeps no marks.
   const copied = element(`.${classes.ghost} article > div > div > div`)
   expect(copied.style.transform).toBe("translateY(-120px)")
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))

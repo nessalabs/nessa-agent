@@ -22,7 +22,6 @@ afterEach(() => {
   host.remove()
 })
 
-/** A slide the test ends or cancels, standing in for the column's CSS transition. */
 function slide(kind: object = { transitionProperty: "transform" }) {
   let finish = () => {}
   let cancel = () => {}
@@ -78,7 +77,6 @@ it("never parks a column that comes back before its slide ends", async () => {
   await act(async () => frames.runFrame())
   await act(async () => root.render(<Column away={false} slides={() => []} />))
   await act(async () => away.cancel())
-  // A late finish of that slide does not park the column that came back.
   await act(async () => away.finish())
   expect(parked()).toBe(false)
 })

@@ -8,11 +8,6 @@ import { ServiceMark } from "./service-mark"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
 import { useAgent37Gateway } from "./settings-wiring"
 
-/**
- * Agent37's connection, read and changed in one place. Every page that shows
- * it uses this hook, so a status read that a save, removal or unlock has
- * overtaken is dropped here, once, for all of them.
- */
 export function useAgent37Connection() {
   const gateway = useAgent37Gateway()
   const ensure = useVaultUnlock()
@@ -42,7 +37,6 @@ export function useAgent37Connection() {
       current = false
     }
   }, [gateway, round, settled])
-  /** Runs one change; a read still out when it starts can no longer land. */
   const act = async (
     action: (gateway: Agent37Gateway) => Promise<Agent37Status>,
     fallback: (cause: unknown) => string,
@@ -76,7 +70,6 @@ export function useAgent37Connection() {
         (gateway) => gateway.disconnect(),
         () => "Agent37 could not be disconnected. Try again.",
       ),
-    /** Opens the vault, then reads again through the one read above. */
     unlock: () => void ensure().then((open) => open && setRound((n) => n + 1)),
     forgetError: () => setError(""),
     retry: () => {
@@ -86,15 +79,9 @@ export function useAgent37Connection() {
   }
 }
 
-/**
- * Settings › Accounts › Agent37: where it stands and one button. The key is
- * pasted in a dialog that Connect… opens. Which cloud a thread uses is its
- * channel's choice, or the default cloud's (`DefaultCloudRow`).
- */
 export function Agent37Row({
   onChange,
 }: {
-  /** Hears each state the row comes to read, so a page around it can follow. */
   onChange?: (state: Agent37Status["state"]) => void
 } = {}) {
   const {
@@ -148,8 +135,6 @@ export function Agent37Row({
               Disconnect
             </RowAction>
           ) : readFailed && state === undefined ? (
-            // Whether Agent37 is connected is unknown: never offer to
-            // replace a key that may be saved.
             <RowAction data-agent37-action="retry" onClick={retry}>
               Try again
             </RowAction>

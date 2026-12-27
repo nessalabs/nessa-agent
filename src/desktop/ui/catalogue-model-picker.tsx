@@ -20,11 +20,6 @@ import {
 import type { ModelRef } from "../workspace/model/workspace-index"
 import { useMockedAgents } from "../settings"
 
-/**
- * A provider's mark on a small glass tile, like an app icon: the agent's own
- * mark from onboarding where nessa runs one for that provider, and the
- * capitals of its name otherwise.
- */
 function ProviderMark({ id, label }: { id: string; label: string }) {
   const agent = agentForProvider(id)
   return (
@@ -49,11 +44,6 @@ export function ModelMark({
   return known ? <ProviderMark id={known.id} label={known.label} /> : null
 }
 
-/**
- * A provider's mark drawn in `currentColor`, so the picker can colour it: in
- * the provider's own colour on a plain tile, and against it on the chosen
- * model's filled one. A provider with no shipped mark gets its capitals.
- */
 function ProviderGlyph({ id, label }: { id: string; label: string }) {
   const agent = agentForProvider(id)
   const drawing = agent ? agentMarkDrawing(agent) : undefined
@@ -119,7 +109,6 @@ export function ComposerModelPicker({
   fast: { pressed: boolean; onPressedChange: (pressed: boolean) => void }
   disabled?: boolean
   className: string
-  /** Held outside where something other than its chip opens it, such as the composer's + menu. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
@@ -127,8 +116,6 @@ export function ComposerModelPicker({
   useDescribedAgents()
   const levelGroups = levelPickerGroups(models, useMockedAgents())
   const current = value ? listedModel(models, value.provider, value.modelId) : undefined
-  // Where the model cannot change, the others are listed but cannot be chosen;
-  // the model in use still takes another level.
   const groups = onModelChange
     ? levelGroups
     : levelGroups.map((group) => ({
@@ -144,7 +131,6 @@ export function ComposerModelPicker({
       disabled={disabled}
       open={open}
       onOpenChange={onOpenChange}
-      // A sideways trackpad swipe over a model's row moves its thinking level.
       swipeLevels
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
@@ -157,9 +143,6 @@ export function ComposerModelPicker({
       onValueChange={({ providerId, modelId, level }) => {
         const next = listedModel(models, providerId, modelId)
         if (!next) return
-        // Every pick of a model is passed on, the one shown too: while another
-        // client's change is still arriving, choosing the shown model is what
-        // keeps it, and the application decides whether anything must change.
         if (onModelChange) {
           onModelChange({ provider: next.provider, modelId: next.modelId })
         } else if (next.provider !== value?.provider || next.modelId !== value?.modelId) {

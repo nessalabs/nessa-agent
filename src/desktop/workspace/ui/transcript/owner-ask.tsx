@@ -11,27 +11,10 @@ import "./owner-ask.css"
 import { AutoPickLine } from "../chrome/auto-pick"
 import { entry } from "../../application/workspace-state"
 
-/**
- * The decision an agent in this session asked the person, while the session's
- * list row says it is still asked. The chat only says it waits: Decide opens
- * Decisions on it, the one place the person decides, where the brief sits
- * beside the choices. Typing an answer here still answers it; either way the
- * gateway then says nothing is asked and the pointer leaves.
- *
- * An agent's request for more access is the red card, whose round is
- * `AccessRequestHost`'s, the same as the panel's: Approve raises the
- * session's access by the person's own access command, the same as the
- * composer's shield, and answers once the source's conversation says the
- * session runs at it, every fact here as its owner states it.
- */
 export function OwnerAsk({ sessionId }: { sessionId: string }) {
   const dispatch = useWorkspaceDispatch()
   const ask = useWorkspaceSelector((state) => selectSession(state, sessionId)?.ask)
   const working = useWorkspaceSelector((state) => selectAtWork(state, sessionId))
-  // Approve waits while the session's access or model is still changing, or
-  // a model change is left unconfirmed: the chat runs at nothing settled
-  // until then, and settling the change may move it to Ask. (A message does
-  // not wait for an unconfirmed change: its send settles it.)
   const runsAt = useWorkspaceSelector((state) => {
     if (
       modelChanging(state.workspace, sessionId) ||
@@ -41,9 +24,6 @@ export function OwnerAsk({ sessionId }: { sessionId: string }) {
     const access = entry(state.workspace.transcripts, sessionId)?.access
     return access && access.changing === undefined ? access.mode : undefined
   })
-  // Where a change on its way is headed: the source's own, or the person's
-  // choice held for a turn's end or asked of the source. A taken choice is
-  // not one: the source has it, and its conversation says where it landed.
   const underway = useWorkspaceSelector((state) => {
     const choice = entry(state.workspace.accessChoices, sessionId)
     if (choice?.state === "changing") return choice.next ?? choice.mode
@@ -68,9 +48,6 @@ export function OwnerAsk({ sessionId }: { sessionId: string }) {
         revision={revision}
         raise={(mode) =>
           dispatch(chooseAccess({ sessionId, mode, initiator: "person" })).then(
-            // Queued behind a change on its way, it is asked once that
-            // settles: for the card, a change on its way like any other
-            // (`underway` names where it is headed).
             (outcome) =>
               outcome === "queued"
                 ? "taken"

@@ -1,32 +1,5 @@
-/**
- * What the sidebar shows: Tasks — the layout's own sidebar, where a person
- * talks to agents — or Places, one row for each place beside the workspace,
- * with the chosen place's page over the content beside the sidebar. nessa's
- * mark at the sidebar's foot flips between the two
- * (`ui/chrome/sidebar-view.tsx`).
- *
- * Places is a screen of its own, not a view inside the chats: the sidebar
- * lists the places and the place's page stands over everything beside it.
- * Work brought in front turns the window back to Tasks, so nothing opens out
- * of sight under the page; the window's columns changing (the sidebar shown,
- * hidden, dragged or folded, the right panel or the list changed by an agent
- * or the window's width) does not, since the page is not made of them
- * (docs/state/services/desktop/workspace/places-screen.md).
- *
- * This reducer is the one owner of the choice. Every way in or out is an
- * event here, and what a window key does on a page is `pageKey`, so the
- * sidebar, the cover, the titlebar and the keys read one fact. The place is
- * kept while Tasks shows, so flipping back opens the place left.
- *
- * Shared with you is a third: the Tasks sidebar, with a page over the content
- * listing what others shared with the person, or one shared issue or project
- * open in it (`shares/`). It is a page like a place's, so whatever moves the workspace
- * closes it the same way.
- */
-
 import type { LibraryOpening } from "../../library/open-library"
 
-/** The places, in the order the Places view lists them. */
 export const sidebarPlaces = [
   { id: "devices", name: "Devices" },
   { id: "github", name: "Issues" },
@@ -40,38 +13,24 @@ export const pageNames = {
   handoffs: "Handoffs",
 } as const
 
-/** A shared issue, or a shared project, open in Shared with you. */
 export interface SharedOpen {
   readonly kind: "issue" | "project"
   readonly id: string
-  /** The gateway that shared it, when it is not the window's own. */
   readonly gatewayId?: string
 }
 
 export interface SidebarViewState {
   readonly view: "tasks" | "places" | "shared" | "library" | "handoffs" | "app"
-  /** The place Places shows; kept while Tasks shows. */
   readonly place: SidebarPlaceId
-  /** The shared work open in Shared with you, or null for its list; null on any other view. */
   readonly shared: SharedOpen | null
   readonly appId: string | null
   readonly library?: LibraryOpening
 }
 
 export type SidebarViewEvent =
-  /** nessa's mark: Tasks to Places, Places to Tasks. */
   | { readonly type: "flip" }
-  /** A row in Places. */
   | { readonly type: "pick"; readonly place: SidebarPlaceId }
-  /**
-   * The workspace was asked to go somewhere — a workspace key or a switcher
-   * pick, even one asking for what is already in front — or went somewhere
-   * by a notice or an agent: a chat opened or focused, the Agents overview,
-   * a new channel. What it shows is under the place's page, so Tasks comes
-   * back to show it. A change to the window's columns alone is not this.
-   */
   | { readonly type: "workspaceMoved" }
-  /** Shared with you: its list (`open` null), or one shared issue or project in it. */
   | { readonly type: "showShared"; readonly open: SharedOpen | null }
   | { readonly type: "showLibrary"; readonly at?: LibraryOpening }
   | { readonly type: "showHandoffs" }
@@ -165,21 +124,6 @@ function sameOpen(held: SharedOpen | null, next: SharedOpen | null): boolean {
     : held.kind === next.kind && held.id === next.id && held.gatewayId === next.gatewayId
 }
 
-/**
- * What a window key does while a page shows (`view` is not Tasks):
- *
- * - `acts`: it does its work and the page stays (the sidebar's key; the
- *   sidebar is part of the Places screen).
- * - `declined`: it does nothing and the page stays (the right panel's and
- *   the session list's keys: neither is on a page, and their buttons are
- *   not drawn there).
- * - `asks`: it opens the switcher and the page stays; the switcher's pick
- *   is what brings work in front (`workspaceMoved`). Asks on Tasks too.
- *   Search is one of these where the layout has no session list to search,
- *   since there it opens the switcher.
- * - `leaves`: every other key acts on the chats, so it turns the window back
- *   to Tasks, where it acted, even when it brings nothing new.
- */
 export type PageKeyRole = "acts" | "declined" | "asks" | "leaves"
 
 const pageKeyRoles: Readonly<Record<string, PageKeyRole>> = {
@@ -190,7 +134,6 @@ const pageKeyRoles: Readonly<Record<string, PageKeyRole>> = {
   openBeside: "asks",
 }
 
-/** What the window has that changes a key's role: search is a jump where no list shows. */
 export interface PageKeyContext {
   readonly sessionList: boolean
 }

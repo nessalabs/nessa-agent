@@ -1,5 +1,3 @@
-//! Observe native views and callbacks; never publish substitute load facts.
-
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -152,8 +150,6 @@ fn native_url(app: &AppHandle, label: &str) -> Result<Option<String>, String> {
         .ok_or_else(|| format!("native window {label} disappeared"))?;
     let (sender, receiver) = mpsc::channel();
     view.with_webview(move |platform| {
-        // The closure runs on Tauri's owning main thread. The typed getter
-        // represents nil explicitly, unlike the Wry accessor under regression.
         let result = unsafe { platform.inner().cast::<WKWebView>().as_ref() }
             .ok_or_else(|| "Tauri returned a null WKWebView pointer".to_string())
             .and_then(|webview| match unsafe { webview.URL() } {

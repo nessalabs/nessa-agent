@@ -1,7 +1,3 @@
-/**
- * The index commands: read the workspace's index and follow the source.
- * Re-exported by `commands.ts`, the one list.
- */
 import {
   failureReason,
   failureStages,
@@ -23,11 +19,6 @@ const {
   updateReceived,
 } = workspaceActions
 
-/**
- * Reads the index and opens the workspace on it. Open already, it is the
- * resync for whatever the stream lost: a session the index no longer lists
- * is taken out, and the conversations the panes show are read again.
- */
 export function loadWorkspace(): WorkspaceCommand<Promise<void>> {
   return async (dispatch, _getState, { workspace, newId }) => {
     const read = newId()
@@ -35,13 +26,11 @@ export function loadWorkspace(): WorkspaceCommand<Promise<void>> {
     try {
       const index = await workspace.index()
       const unusable = index.sessions.filter((session) => !fromSource(session))
-      // Let go by the reducer; said here, where the source's answer is still at hand.
       if (unusable.length > 0)
         console.warn(
           "The index listed sessions at a revision the source could not have sent",
           unusable.map((session) => session.id),
         )
-      // Left out by the reducer (`consistentIndex`); said here, by id.
       const { contradictions } = consistentIndex(index)
       if (contradicts(contradictions))
         console.warn("The index contradicted itself; left out, by id:", contradictions)
@@ -58,7 +47,6 @@ export function loadWorkspace(): WorkspaceCommand<Promise<void>> {
   }
 }
 
-/** The session an update is of, whichever it is. */
 type SessionUpdate = Exclude<
   WorkspaceUpdate,
   { kind: "resync" | "catalog" | "runtimes" | "chat-places" }
@@ -75,7 +63,6 @@ function sessionOfUpdate(update: SessionUpdate): string {
   }
 }
 
-/** The revision an update carries, whichever it is. */
 function revisionOf(update: SessionUpdate): number {
   switch (update.kind) {
     case "session":
@@ -87,12 +74,6 @@ function revisionOf(update: SessionUpdate): number {
   }
 }
 
-/**
- * Follows the source's changes until the returned function is called. An
- * update at a revision the source could not have sent is let go, and said.
- * A `resync` — the source may have lost updates — reads the index again
- * (`loadWorkspace`), and with it every conversation on screen.
- */
 export function followWorkspace(): WorkspaceCommand<() => void> {
   return (dispatch, _getState, { workspace, newId }) => {
     const stopDescriptions = subscribeAgents(() =>
@@ -118,8 +99,6 @@ export function followWorkspace(): WorkspaceCommand<() => void> {
         return
       }
       if (!fromSource({ revision: revisionOf(update) })) {
-        // Said by what it is and whose, never with what it holds: a transcript
-        // carries the person's words, code and commands.
         console.warn("The workspace source sent an update it could not have sent", {
           kind: update.kind,
           sessionId: sessionOfUpdate(update),
@@ -129,8 +108,7 @@ export function followWorkspace(): WorkspaceCommand<() => void> {
       }
       dispatch(
         update.kind === "session-removed"
-          ? // A removal may empty the last pane, which then starts over.
-            sessionRemoved({
+          ? sessionRemoved({
               sessionId: update.sessionId,
               revision: update.revision,
               draftId: newId(),

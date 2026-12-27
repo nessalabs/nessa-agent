@@ -88,16 +88,12 @@ it("leads with open conversations the list does not name yet, and skips unbound 
 })
 
 it("leaves out a restored tab this window has not read, and names a new one as a row does", () => {
-  // Unread after a reload: it may name a conversation deleted elsewhere, or one
-  // nothing was said in, and "New chat" would be a third name for either.
   expect(rosterRows([tab("c5", fresh)], [], none, "")).toEqual([])
   const unnamed = rosterRows([tab("c6", fresh, { turns: said })], [], none, "")
   expect(unnamed[0]!.title).toBe(UNTITLED)
 })
 
 it("leaves out an open conversation the gateway archived, or that was deleted", () => {
-  // Otherwise archiving the conversation somebody has open would move it to
-  // the top of the list rather than out of it.
   const archivedTab = tab("c1", lisbon, { turns: said })
   const deletedTab = tab("c2", groceries, { readError: "deleted", turns: said })
   expect(rosterRows([archivedTab, deletedTab], [], new Set([lisbon]), "")).toEqual([])
@@ -128,6 +124,5 @@ it("keeps a name somebody chose even when it is the default one", () => {
 })
 
 it("leaves out a row the gateway listed while also listing it as archived", () => {
-  // Two reads a moment apart can each catch one side of an archive.
   expect(rosterRows([], [listed(lisbon)], new Set([lisbon]), "")).toEqual([])
 })

@@ -1,7 +1,3 @@
-/* The calm startup screen. Desktop and setup centre it. The panel keeps
-   the same stack, flush to the start of the window, because that window is
-   a corner of a larger stage. A full window sets data-nessa-startup-overlay. */
-
 [data-nessa-startup-screen] {
   display: grid;
   place-content: center;

@@ -4,7 +4,6 @@ import { JsonTree } from "@nessa-ui/react/json-tree"
 const textClass =
   "m-0 min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-xs"
 
-/** JSON stays structured; stream fields are decoded once for readable terminal output. */
 export function ToolPayload({ text }: { text: string }) {
   const parsed = useMemo(() => {
     try {

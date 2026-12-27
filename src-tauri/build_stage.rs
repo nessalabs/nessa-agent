@@ -1,9 +1,3 @@
-//! Resolves the one stage embedded into a desktop bundle.
-//!
-//! The desktop command gives the UI and host different environment names, but
-//! they describe one fact. This module owns their agreement at the last build
-//! boundary before either half is compiled.
-
 use std::{
     collections::BTreeSet,
     fmt::{Display, Formatter, Result as FormatResult},

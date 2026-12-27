@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The floating card's countdown reads the injected clock again each second.
- * A single `Date.now()` at render leaves the sentence where it started.
- */
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { act } from "react"
@@ -210,7 +206,6 @@ it("offers no answer on a review until it has loaded whole, and offers trying ag
       ...remote,
       reviewsWaiting:
         failed === null ? [] : [{ reviewId: key, toolName: review.toolName, failed }],
-      // A 100 KB Write, once loaded.
       permissions:
         failed === null
           ? [{ ...review, argumentsJson: `{"content":"${"x".repeat(99_986)}"}` }]

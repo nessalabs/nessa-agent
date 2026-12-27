@@ -1,13 +1,3 @@
-//! Keep the system's notices the same as the reviews that are waiting.
-//!
-//! The window hands over each waiting set the gateway pushes, whole. This is
-//! the one place that knows which notices are up, so it diffs the set against
-//! them: it posts what arrived and takes back what left. A window that
-//! reloads, or a socket that dropped and sent the empty set, cannot leave a
-//! notice behind, because the next set it sends is compared against what is
-//! really up, not against what that page remembers. A notice the system did
-//! not take is not recorded, so the next set posts it again.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
@@ -19,25 +9,17 @@ pub(crate) use nessa_desktop_notices::NoticeCenter;
 
 #[derive(Default)]
 struct Up {
-    /// The notices the system took, and what each says.
     shown: HashMap<NoticeId, ReviewNotice>,
-    /// The app is leaving: nothing is posted after the last withdrawal.
     leaving: bool,
 }
 
-/// The notices the system holds for this run.
 pub(crate) struct ReviewNotices {
     center: Arc<dyn NoticeCenter>,
     up: Mutex<Up>,
-    /// Whether this run has asked on its own, so a prompt the person left
-    /// alone is not raised again with every set.
     asked: AtomicBool,
 }
 
 impl ReviewNotices {
-    /// Starts from nothing shown. A previous run's notices name reviews this
-    /// run has not been told about, so they are taken back: the window's
-    /// first set shows again whichever are still waiting.
     pub(crate) fn start(center: Arc<dyn NoticeCenter>) -> Self {
         if let Err(error) = center.withdraw_all() {
             crate::host_log::warn(format!("an earlier run's notices may still be up: {error}"));
@@ -57,18 +39,12 @@ impl ReviewNotices {
         self.center.ask()
     }
 
-    /// Make the notices that are up the ones for `waiting`.
-    ///
-    /// A review waiting while the person has never been asked asks them,
-    /// once a run, where the system has a prompt: that is the moment a
-    /// notice is wanted.
     pub(crate) fn sync(&self, waiting: Vec<ReviewNotice>) {
         if !waiting.is_empty()
             && !self.asked.load(Ordering::Relaxed)
             && self.center.access() == NoticeAccess::NotAsked
         {
             self.asked.store(true, Ordering::Relaxed);
-            // Outside the lock: the person may take a while to answer.
             self.center.ask();
         }
         let mut up = self.lock();
@@ -96,8 +72,6 @@ impl ReviewNotices {
             }
         }
         for (id, notice) in wanted {
-            // Already up. A title that arrived later is not worth a second
-            // alert for the same review.
             if up.shown.contains_key(&id) {
                 continue;
             }
@@ -112,8 +86,6 @@ impl ReviewNotices {
         }
     }
 
-    /// Take every notice back as the app leaves, and post none after. Waits
-    /// at most `within` for the system, so a hung one cannot hold up quitting.
     pub(crate) fn leave(self: &Arc<Self>, within: Duration) {
         let (done, finished) = mpsc::channel();
         let notices = Arc::clone(self);
@@ -134,7 +106,6 @@ impl ReviewNotices {
     }
 
     fn lock(&self) -> MutexGuard<'_, Up> {
-        // The map holds no invariant a panic could break halfway.
         self.up.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -151,7 +122,6 @@ mod tests {
     }
 
     impl RecordingCenter {
-        /// The calls so far, sorted: within one set the order is the map's.
         fn take(&self) -> Vec<String> {
             let mut calls = std::mem::take(&mut *self.calls.lock().unwrap());
             calls.sort();
@@ -223,8 +193,6 @@ mod tests {
 
     #[test]
     fn a_window_that_forgot_still_clears_what_is_up() {
-        // A reloaded page knows nothing of what it showed before; its first
-        // set still settles what the host has up.
         let (center, notices) = started();
         notices.sync(vec![notice("a")]);
         center.take();
@@ -286,7 +254,6 @@ mod tests {
         assert_eq!(center.take(), ["ask", "post a Bash", "post a Bash"]);
     }
 
-    /// Never asked, whatever the person does with the prompt.
     struct IgnoredPrompt(Arc<RecordingCenter>);
 
     impl NoticeCenter for IgnoredPrompt {

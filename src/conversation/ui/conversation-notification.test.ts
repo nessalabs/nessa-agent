@@ -52,11 +52,6 @@ afterEach(async () => {
 
 type Store = ReturnType<typeof makeStore>
 
-/**
- * Two messages refused, then the newer one sent again: the older is offered
- * with an empty draft. The older was refused while the person was already
- * typing the newer, so it was never put back in the draft.
- */
 async function refuseTwiceRetryNewer(
   first: (store: Store, id: string) => MessageContent,
 ) {
@@ -103,7 +98,6 @@ async function refuseTwiceRetryNewer(
   return { store, submit, tab, older, olderNow }
 }
 
-/** The notice for `tab()` as rendered, and its Send Again button. */
 async function renderNotice(store: Store, tab: () => Conversation) {
   await act(async () =>
     root.render(
@@ -135,16 +129,11 @@ async function sendOlderAgain(first: (store: Store, id: string) => MessageConten
   return refused
 }
 
-// docs/state/services/desktop/chat/recover-a-refused-or-unconfirmed-send.md,
-// "Several refused messages", row 2: the older message is offered with an empty
-// draft, and Send Again still sends it.
 it("sends an older refused message as it was refused once a newer one was sent again", async () => {
   const { submit } = await sendOlderAgain(() => textContent("first"))
   expect(submit.mock.calls.at(-1)?.[0]).toMatchObject({ text: "first" })
 })
 
-// Row 8: a file that travels as a path has nothing to upload, so Send Again
-// does not wait for it.
 it("sends an older refused message that points at a file without waiting for an upload", async () => {
   const { submit } = await sendOlderAgain((store, id) => {
     store.dispatch(
@@ -168,7 +157,6 @@ it("sends an older refused message that points at a file without waiting for an 
   })
 })
 
-// Row 9: other work in the draft is never sent as the older message.
 it("does not send work of the person's own in place of an older refused message", async () => {
   const { store, submit, tab, older, olderNow } = await refuseTwiceRetryNewer(() =>
     textContent("first"),
@@ -184,7 +172,6 @@ it("does not send work of the person's own in place of an older refused message"
   expect(olderNow()).toMatchObject({ receipt: "failed" })
 })
 
-// Row 10: a refused message whose draft the person emptied is not sent.
 it("does not send a refused message whose draft the person cleared", async () => {
   const effects = scenarioEffects("echo")
   const create = vi.fn(async () => {
@@ -214,8 +201,6 @@ it("does not send a refused message whose draft the person cleared", async () =>
   expect(tab().draft).toEqual([])
 })
 
-// Row 13: a refused message put back in the draft, then let go for another
-// message that was sent, is never put back again.
 it("does not bring back a refused message the person replaced and sent past", async () => {
   const effects = scenarioEffects("echo")
   let refusals = 1

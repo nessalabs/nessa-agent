@@ -11,8 +11,6 @@ export interface LaunchSourcesClient extends Pick<ClientGroups, "agents"> {
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
-/** One agent's stored choice beside what this run started from. `started`
- * is absent for an agent this gateway does not run. */
 export interface LaunchSourceRow {
   readonly agent: AgentId
   readonly name: string
@@ -32,27 +30,19 @@ export type LaunchSourcesApply =
 
 export interface LaunchSourcesGateway {
   read(): Promise<LaunchSourcesRead>
-  /** Store one agent's choice. `requestId` names this attempt; a retry of
-   * the same attempt passes the same id. */
   set(
     agent: AgentId,
     source: AgentLaunchSource,
     requestId: string,
   ): Promise<LaunchSourceWrite>
-  /** Restart the gateway onto the stored choices, when one is owed. */
   apply(requestId: string): Promise<LaunchSourcesApply>
-  /** Calls `listener` each time the connection a read, set or apply used
-   * comes back, as it does after a restart, so the caller can read again.
-   * Returns a function that stops it. */
   onReconnected(listener: () => void): () => void
 }
 
-/** Whether this agent's processes run the mock on this run. */
 export function runsMock(row: LaunchSourceRow): boolean {
   return row.started === AgentStartedSource.Mock
 }
 
-/** Whether the stored choice waits for a restart to apply. */
 export function waitsForRestart(row: LaunchSourceRow): boolean {
   if (row.started === undefined) return false
   const startedMock = row.started !== AgentStartedSource.Default

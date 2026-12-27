@@ -1,14 +1,3 @@
-/**
- * The document shown until the page's module runs, and what it says when that
- * module never arrives.
- *
- * Vite injects this into `index.html` and `desktop.html`. Until the module
- * runs it is a dark field and the word Loading. If the module never arrives,
- * the same calm screen the running page uses replaces it: the shared line, a
- * code, and icon actions. Neither screen paints the avatar. The filled
- * sentence is logged, not shown. The bootstrap is inline: a held-back script
- * request must not be able to take it with it.
- */
 import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -202,7 +191,6 @@ function bootstrap() {
     </script>`
 }
 
-/** Inject the fallback into an app document that does not have one yet. */
 export function embedLoadFallback(html) {
   if (html.includes("data-nessa-load-fallback")) return html
   if (!html.includes("</head>")) throw new Error("load fallback found no </head>")

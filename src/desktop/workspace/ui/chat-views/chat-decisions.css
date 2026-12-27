@@ -1,9 +1,3 @@
-/*
- * Decisions (`decisions.tsx`). The dot says where a decision stands, in
- * Chat context and in the dialog alike. The dialog is portalled out of the
- * desktop surface, so it takes the kit's theme tokens and type steps, not
- * the surface's own.
- */
 .decisions-dot {
   width: 7px;
   height: 7px;
@@ -27,11 +21,6 @@
   background: none;
 }
 
-/*
- * The dialog fills the window (the kit's Dialog, size "full", with an
- * aside): the list down the side, the chosen decision beside it in a column
- * no wider than reads well. Lines between things are the kit's hairline.
- */
 .decisions-filter {
   width: 100%;
 }
@@ -100,7 +89,6 @@
   background: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
 
-/* The kit's own focus ring (a shadow of --ring), as the dialog's buttons wear it. */
 .decisions-dialog-item:focus-visible,
 .decisions-dialog-settings:focus-visible {
   outline: none;
@@ -118,7 +106,6 @@
   font-size: var(--text-xs);
 }
 
-/* The aside's foot: auto-pick's setting, and the way to it. */
 .decisions-dialog-foot {
   margin: calc(var(--spacing) * 2) calc(var(--spacing) * -3) calc(var(--spacing) * -3);
   padding: calc(var(--spacing) * 1.5);
@@ -177,7 +164,6 @@
   margin: calc(var(--spacing) * 6) auto 0;
 }
 
-/* The expanded card, in a column centred in the dialog's body. */
 .decisions-detail {
   display: flex;
   max-width: 860px;
@@ -263,7 +249,6 @@
   min-width: 0;
 }
 
-/* A choice: its radio, then everything else in the second column. */
 .decisions-choice {
   display: grid;
   width: 100%;
@@ -330,7 +315,6 @@ li[data-dim] > .decisions-choice {
   font-weight: 500;
 }
 
-/* The kit's Kbd, pushed to the head's end. */
 .decisions-choice-key {
   margin-inline-start: auto;
 }
@@ -397,7 +381,6 @@ li[data-dim] > .decisions-choice {
   color: var(--foreground);
 }
 
-/* The answer bar, in the dialog's footer while the chosen decision waits. */
 .decisions-answer {
   display: flex;
   width: 100%;
@@ -418,8 +401,6 @@ li[data-dim] > .decisions-choice {
   margin: 0;
 }
 
-/* Auto-pick (`auto-pick.tsx`): the countdown line under a waiting ask's
- * choices, and "Change my answer" under one it picked. */
 .auto-pick {
   display: flex;
   flex-wrap: wrap;
@@ -440,7 +421,6 @@ li[data-dim] > .decisions-choice {
   color: var(--destructive);
 }
 
-/* A quiet button whose words line up with the banner's text. */
 .auto-pick-change {
   align-self: flex-start;
   margin-inline-start: calc(var(--spacing) * -2);

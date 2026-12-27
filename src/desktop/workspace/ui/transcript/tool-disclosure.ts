@@ -1,14 +1,8 @@
 import { durationToken } from "../../../adapters/motion"
 
-/**
- * The controls that open a tool run, one call, or the calls folded above it.
- * A press on one of these holds the transcript's scroll
- * (`docs/design/transcript-tool-disclosure-scroll.md`).
- */
 const disclosureControl =
   '[data-slot="tool-trace-line"], [data-slot="tool-trace-step"], [data-slot="tool-trace-earlier"], .workspace-message-caption-button'
 
-/** A transition or animation on the trace, including its open and its rows. */
 function traceMoving(trace: Element): boolean {
   const animated = trace as Element & {
     getAnimations?: (options?: { subtree?: boolean }) => { playState: string }[]
@@ -23,22 +17,11 @@ function traceMoving(trace: Element): boolean {
   return animations.some((animation) => animation.playState === "running")
 }
 
-/**
- * Move to the end while the reader is there and no tool disclosure is holding
- * the scroll (`tool-disclosure.test.tsx`). A hold leaves `scrollTop` alone so
- * the clicked header stays and the details open downward.
- */
 export function followTranscriptEnd(scroller: HTMLElement, following: boolean): void {
   if (!following || scroller.hasAttribute("data-disclosure-hold")) return
   scroller.scrollTop = scroller.scrollHeight
 }
 
-/**
- * While a tool disclosure is opening or closing, keep the scroller from
- * following its end and from anchoring to the text below the header.
- * `onRelease` runs once the motion has finished, without moving the scroll
- * (`tool-disclosure.test.tsx`).
- */
 export function watchToolDisclosure(
   scroller: HTMLElement,
   onRelease: () => void,
@@ -61,15 +44,11 @@ export function watchToolDisclosure(
   const arm = (control: Element) => {
     cancelPending()
     holding = true
-    // Before the control's own handler opens it, so the layout that grows
-    // the details already has anchoring off (`transcript.css`).
     scroller.setAttribute("data-disclosure-hold", "")
     const current = view()
     const trace = control.closest("[data-slot='tool-trace']") ?? control
     const motion = durationToken(scroller, "--nessa-motion-duration-normal")
     const started = current.performance.now()
-    // Past the token and after the trace's own motion, then one frame, so
-    // the last layout is still held. A stuck animation cannot hold follow shut.
     const watch = () => {
       if (disposed || !holding) return
       const elapsed = current.performance.now() - started

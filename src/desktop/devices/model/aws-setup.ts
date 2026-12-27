@@ -1,14 +1,12 @@
 import type { AwsProfile } from "./aws-sign-in"
 import { awsGroups, groupOf, type AwsGroupId, type AwsSizes } from "./aws-stack"
 
-/** One resource a change set touches, as far as the page reads it. */
 export interface AwsChange {
   readonly logicalId: string
   readonly action: "add" | "modify" | "remove"
   readonly replaces: boolean
 }
 
-/** Where the gateway says the open setup stands. */
 export type AwsStep =
   | "looking"
   | "foreign"
@@ -25,7 +23,6 @@ export type AwsStep =
   | "undone"
   | "notServing"
 
-/** The open setup, as far as the page reads it. */
 export interface AwsSetupView {
   readonly step: AwsStep
   readonly offer?: "create" | "update"
@@ -33,7 +30,6 @@ export interface AwsSetupView {
   readonly trouble?: object
 }
 
-/** What a change set does to one part of the stack. */
 export interface PartChange {
   readonly id: AwsGroupId
   readonly name: string
@@ -43,7 +39,6 @@ export interface PartChange {
   readonly removed: number
 }
 
-/** A change set by part, in the order the parts are told, parts it leaves alone left out. */
 export function changesByPart(changes: readonly AwsChange[]): readonly PartChange[] {
   return awsGroups.flatMap(({ id, name }) => {
     const own = changes.filter((change) => groupOf(change.logicalId) === id)
@@ -67,7 +62,6 @@ function counted(count: number, word: string): string | undefined {
   return `${count} ${count === 1 ? "resource" : "resources"} ${word}`
 }
 
-/** "3 resources added, 1 resource replaced": what happens to a part, in words. */
 export function partChangeWords(change: PartChange): string {
   return [
     counted(change.added, "added"),
@@ -79,7 +73,6 @@ export function partChangeWords(change: PartChange): string {
     .join(", ")
 }
 
-/** "Database, Files and Keys": the parts a change set leaves as they are. */
 export function untouchedParts(changes: readonly AwsChange[]): string {
   const touched = new Set(changes.map((change) => groupOf(change.logicalId)))
   const names = awsGroups
@@ -90,11 +83,6 @@ export function untouchedParts(changes: readonly AwsChange[]): string {
   return names.length === 0 ? last : `${names.join(", ")} and ${last}`
 }
 
-/**
- * Whether a change set deletes or replaces anything the stack has. A list
- * that was cut short answers only for what it holds: a removal in it is a
- * yes, none in it is not known.
- */
 export function takesAway(
   changes: readonly AwsChange[],
   truncated: boolean,
@@ -117,7 +105,6 @@ export function reviewWords(changes: readonly AwsChange[], truncated: boolean): 
   }
 }
 
-/** The page a setup shows. `profiles`: no setup is open. */
 export type AwsPage =
   | "profiles"
   | "looking"
@@ -162,16 +149,10 @@ export function awsPage(view: AwsSetupView | undefined): AwsPage {
   }
 }
 
-/**
- * Whether the gateway stopped in the middle of a step: the step is one it
- * works on, and it says what went wrong. Nothing more happens until the
- * admin looks again or leaves.
- */
 export function awsStopped(view: AwsSetupView | undefined): boolean {
   return view?.trouble !== undefined && working(view)
 }
 
-/** Whether the gateway is still working on the step, so the page reads it again. */
 export function awsMoving(view: AwsSetupView | undefined): boolean {
   return view !== undefined && view.trouble === undefined && working(view)
 }
@@ -264,17 +245,11 @@ export function workWords(
   }
 }
 
-/** The profiles the gateway read, and whether that is all of them. */
 export interface AwsProfileList<P extends AwsProfile = AwsProfile> {
   readonly items: readonly P[]
   readonly truncated: boolean
 }
 
-/**
- * The profile a setup begins with. A list that was cut short holds only its
- * start, so a name can be typed and outranks the one picked; `listed` is
- * absent for a name the list does not hold. A whole list takes no typed name.
- */
 export function profileToBegin<P extends AwsProfile>(
   list: AwsProfileList<P>,
   chosen: string | undefined,
@@ -288,20 +263,10 @@ export function profileToBegin<P extends AwsProfile>(
   return named === "" ? undefined : { name }
 }
 
-/**
- * Whether `next` is the later of two answers about the setup. Answers carry
- * the order they were asked in: one asked before the answer already shown is
- * dropped, however late it arrives.
- */
 export function laterAnswer(shown: number, asked: number): boolean {
   return asked > shown
 }
 
-/**
- * Something the page asks the gateway for. Not asked or not answered yet,
- * asked and not answered (`refusal` is the gateway's code when it gave one),
- * or known. No answer is never read as an empty one.
- */
 export type Read<T> =
   | { readonly state: "unread" }
   | { readonly state: "failed"; readonly refusal?: string }
@@ -309,7 +274,6 @@ export type Read<T> =
 
 export const unread = { state: "unread" } as const
 
-/** "team.example.com": the name in an https origin, or the text as given when it is none. */
 export function hostOf(origin: string): string {
   try {
     return new URL(origin).host || origin

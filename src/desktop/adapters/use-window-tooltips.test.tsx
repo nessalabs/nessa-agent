@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The window's one tooltip: shown after a rest on a control that asks for
- * one, drawn inside that control's surface with its chord as a key, and gone
- * on a press or Escape.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -55,11 +50,9 @@ it("shows a control's words and chord in its surface after a one-second rest, an
   expect(tooltip()?.closest("[data-surface]")?.getAttribute("data-desktop-theme")).toBe(
     "ember",
   )
-  // Its words are already the control's name: nothing more to describe.
   expect(close.hasAttribute("aria-describedby")).toBe(false)
   close.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
   expect(tooltip()?.hidden).toBe(true)
-  // Pressed, it shows nothing more until the pointer has left it.
   hover(close)
   act(() => vi.advanceTimersByTime(1100))
   expect(tooltip()?.hidden).toBe(true)

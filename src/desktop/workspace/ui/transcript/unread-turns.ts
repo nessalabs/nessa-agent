@@ -10,7 +10,6 @@ export const rowGroup = (row: TranscriptRow): string | undefined => {
   return turn === undefined ? undefined : String(turn)
 }
 
-/** The newest place not read yet, or null when every place before the view is read. */
 export function newestUnread(unread: TranscriptUnread | undefined): number | null {
   if (!unread) return null
   let newest: number | null = null
@@ -20,11 +19,6 @@ export function newestUnread(unread: TranscriptUnread | undefined): number | nul
   return newest
 }
 
-/**
- * The rows shown: from the newest turn back to the newest place not read yet,
- * and no further. A turn the view starts partway through keeps its reply while
- * its head is unread; anything older waits until that place is read.
- */
 export function shownRows(
   messages: readonly Message[],
   unread: TranscriptUnread | undefined,

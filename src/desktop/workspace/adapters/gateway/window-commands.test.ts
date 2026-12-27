@@ -140,7 +140,6 @@ describe("the clients the window publishes on", () => {
     await seen.connected()
     await seen.connected()
     expect(first.handlers).toHaveLength(1)
-    // The connection closed for good: the window publishes on a new client.
     next = Promise.resolve(second.value)
     await seen.connected()
     expect(first.handlers).toHaveLength(0)

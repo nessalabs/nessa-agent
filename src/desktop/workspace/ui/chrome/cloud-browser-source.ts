@@ -6,7 +6,6 @@ import type { BrowserForwardSource } from "../../../browser/browser-forwards"
 import { useGatewayRegistry } from "../../../settings/ui/settings-wiring"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 
-/** Bind the portable browser to this conversation's authenticated gateway. */
 export function useCloudBrowserSource(sessionId: string | null) {
   const registry = useGatewayRegistry()
   const gatewayId = useWorkspaceSelector((state) =>

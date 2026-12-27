@@ -19,9 +19,7 @@ export function fromEditor(content: ChatComposerContent): MessageContent {
   return parts
 }
 
-/** Restore a draft with the original pasted payloads, not their display labels. */
 export function toEditor(content: MessageContent): ChatComposerContent {
-  // Only what the editor can hold. File tiles live beside it, in the draft.
   const editable = content.filter(
     (part) => part.type === "text" || part.type === "pasted-text",
   )

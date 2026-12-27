@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The grid on a host of its own: it renders what the source holds, hands
- * each pane its frame to spread on the host's own root — no element around
- * it — renders again only when the arrangement changes, and carries out a
- * resize, an equalize and a fit through the source, never on a layout of its
- * own.
- */
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
@@ -17,13 +10,8 @@ import { SplitPanes, type ShownPane } from "./split-panes"
 
 let host: HTMLDivElement
 let root: Root
-/** Each grid the page observes, and how to tell it its size changed. */
 const observed: { target: Element; resized: () => void }[] = []
 
-/**
- * jsdom fires animation frames on an interval. A busy loop can run one
- * before a test asks, so the frames here run only when `run` says so.
- */
 function steppedFrames() {
   const queued = new Map<number, FrameRequestCallback>()
   let next = 1
@@ -84,11 +72,6 @@ afterEach(async () => {
   host.remove()
 })
 
-/**
- * A host's source that records what it is asked. It can give what a host may:
- * no room measured (`room: null`), or no layout — told (`change(null)`) or
- * not yet (`withhold()`, as a layout that goes between two events).
- */
 function fakeSource(
   start: PaneLayout | null,
   { room = { width: 1100, height: 800, spare: 0 } }: { room?: PaneRoom | null } = {},
@@ -122,8 +105,6 @@ function fakeSource(
       layout = next
       await act(async () => listeners.forEach((listener) => listener()))
     },
-    // Notifies without wrapping `act`, so a frame callback can run it while
-    // a draw is still queued.
     replace: (next: PaneLayout | null) => {
       layout = next
       for (const listener of listeners) listener()
@@ -164,7 +145,6 @@ const grid = () => {
   return found
 }
 
-/** The frame a column change paints on: three frames after it commits. */
 const nextPaint = async () => {
   await frames.run()
   await frames.run()
@@ -176,7 +156,6 @@ it("puts the frame on the host's own pane root, with nothing around it", async (
   const panes = [...grid().children].filter((child) => child.matches(".host-pane"))
   expect(panes).toHaveLength(2)
   const [first] = panes as HTMLElement[]
-  // The pane root is the grid's child: FLIP and the preview move it, and scale its children back.
   expect(first.parentElement).toBe(grid())
   expect(first.dataset.paneKey).toBe("1")
   expect(first.dataset.flip).toBe("pane")
@@ -200,9 +179,6 @@ it("paints a new arrangement on the frame after it commits", async () => {
   const fake = fakeSource(layout)
   await mounted(fake)
   await fake.change(splitPane(layout, 2, "bottom", "c"))
-  // The commit's own turn keeps the boxes already painted and writes
-  // nothing. The next frame holds a folded sidebar in the row, and so does
-  // the frame after that: a drop's copy lets go, then a column title glides.
   expect(grid().querySelectorAll(".host-pane")).toHaveLength(2)
   expect(host.hasAttribute("data-spare-held")).toBe(false)
   await frames.run()
@@ -226,13 +202,10 @@ it("replaces a draw the source left before that draw commits", async () => {
   await frames.run()
   expect(grid().querySelectorAll(".host-pane")).toHaveLength(2)
   expect(host.hasAttribute("data-spare-held")).toBe(true)
-  // Queued behind the callback that hands React the new boxes, so both run
-  // before that update commits. The source is back on the painted arrangement.
   requestAnimationFrame(() => fake.replace(layout))
   await frames.run()
   expect(grid().querySelectorAll(".host-pane")).toHaveLength(2)
   expect(host.hasAttribute("data-spare-held")).toBe(false)
-  // The grid is still following the source. A later split waits, then paints.
   await fake.change(stacked)
   expect(grid().querySelectorAll(".host-pane")).toHaveLength(2)
   await nextPaint()
@@ -251,8 +224,6 @@ it("does not paint a draw a later callback in that frame replaced", async () => 
   const beside = splitPane(layout, 1, "left", "d")
   requestAnimationFrame(() => fake.replace(beside))
   await frames.run()
-  // The boxes that were about to commit stay off the screen. The replacement
-  // arrangement waits its own three frames, and the spare hold stays up.
   expect(grid().querySelectorAll(".host-pane")).toHaveLength(2)
   expect(host.hasAttribute("data-spare-held")).toBe(true)
   await frames.run()
@@ -278,8 +249,6 @@ it("paints a replaced source's layout though that source never notifies", async 
       </StrictMode>,
     )
   })
-  // The commit keeps the boxes already painted. The new source's columns
-  // were never announced; the grid reads them when it subscribes.
   expect(grid().querySelectorAll(".host-pane")).toHaveLength(2)
   await nextPaint()
   expect(grid().querySelectorAll(".host-pane")).toHaveLength(3)
@@ -293,7 +262,6 @@ it("renders again when the arrangement changes, and not when only focus moves", 
   await fake.change(focusPane(layout, 2))
   expect(renders).toEqual([])
   await fake.change(splitPane(layout, 2, "bottom", "c"))
-  // The commit re-renders the boxes already painted. The new pane waits three frames.
   expect(renders.every((key) => key < 3)).toBe(true)
   expect(host.querySelectorAll(".host-pane")).toHaveLength(2)
   await nextPaint()
@@ -324,7 +292,6 @@ it("resizes, evens and fits through the source", async () => {
   const edge = grid().querySelector<HTMLElement>('[role="separator"]')
   if (!edge) throw new Error("no edge")
   expect(edge.getAttribute("aria-label")).toBe("Resize Columns")
-  // The keyboard moves it: 16px of the two sides' 1092px, from the half each has.
   await act(async () =>
     edge.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
@@ -350,8 +317,6 @@ it("fits outside resize delivery and coalesces notifications before that frame",
     resize()
     resize()
   })
-  // The workspace's first fit starts its own geometry observer on this grid.
-  // Starting it inside this broadcast produces a skipped same-depth observation.
   expect(fake.asked.fitted).toBe(0)
   await frames.run()
   expect(fake.asked.fitted).toBe(1)
@@ -393,13 +358,11 @@ it("asks nothing of an edge moved with no room measured, or with the layout gone
     )
   await nudge()
   expect(unmeasured.asked.resized).toEqual([])
-  // Measured, but the layout gone before the host has said so.
   const gone = fakeSource(two())
   await mounted(gone)
   gone.withhold()
   await nudge()
   expect(gone.asked.resized).toEqual([])
-  // Said: the grid shows the host's empty state on the next frame, and no edge.
   await gone.change(null)
   expect(grid().querySelector('[role="separator"]')).not.toBeNull()
   await nextPaint()

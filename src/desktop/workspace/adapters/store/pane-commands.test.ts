@@ -1,4 +1,3 @@
-/** The pane commands: drafts, the room, widgets, and what a drag commits. */
 import { describe, expect, it } from "vitest"
 
 import { panesOf } from "../../../split-panes/model/pane-layout"
@@ -39,7 +38,6 @@ describe("new sessions and closing", () => {
     expect(store.getState().workspace.drafts[draftId]).toBeDefined()
     store.dispatch(closePane())
     expect(shown(store)).toEqual(["a"])
-    // Nothing was typed in it: it closes with its pane, not kept as a tab.
     expect(store.getState().workspace.drafts[draftId]).toBeUndefined()
   })
 
@@ -65,10 +63,8 @@ describe("the room every change of layout is held to", () => {
     const store = testStore(fakeSource(), () => narrow)
     await store.dispatch(loadWorkspace())
     await settle()
-    // No column fits: a split to the right is refused, whoever asks.
     expect(store.dispatch(newSession({ beside: "right" }))).toBeUndefined()
     expect(shown(store)).toEqual(["a"])
-    // "Beside" with no side named stacks, where a row fits.
     store.dispatch(openBeside({ sessionId: "c" }))
     expect(store.getState().workspace.panes!.columns.map((c) => c.panes.length)).toEqual([
       2,
@@ -85,7 +81,6 @@ describe("the room every change of layout is held to", () => {
     await settle()
     store.dispatch(openBeside({ sessionId: "c", side: "right" }))
     const [first, second] = panesOf(store.getState().workspace.panes!).map((p) => p.key)
-    // A side needs the room: given none, the agent's command measures it.
     const before = measured
     store.dispatch(movePane({ pane: first, target: second, zone: "bottom" }))
     expect(measured).toBe(before + 1)
@@ -121,13 +116,11 @@ describe("the room every change of layout is held to", () => {
     await settle()
     expect(store.dispatch(newSession({ beside: "right" }))).toBeUndefined()
     expect(store.dispatch(canOpenBeside())).toBe(false)
-    // Opening beside with no room takes the focused pane's place, as it says.
     store.dispatch(openBeside({ sessionId: "c" }))
     expect(shown(store)).toEqual(["c"])
   })
 
   it("moves a pane out into a column of its own only where every pane stays readable", async () => {
-    // Two columns of two, as a 1440 × 900 window with both side columns lays them out.
     const room = { width: 840, height: 850, spare: 256 }
     const store = testStore(fakeSource(), () => room)
     await store.dispatch(loadWorkspace())
@@ -138,7 +131,6 @@ describe("the room every change of layout is held to", () => {
     const first = store.getState().workspace.panes!.columns[0].panes[0].key
     expect(store.dispatch(canNudge({ pane: first, direction: "left" }))).toBe(true)
     store.dispatch(nudgePane({ pane: first, direction: "left" }))
-    // Three columns fit only with the sidebar folded, and none is under 300.
     expect(store.getState().workspace.panes!.columns).toHaveLength(3)
     expect(store.getState().workspace.chrome.sidebar.folded).toBe(true)
     expect(Math.min(...widths(store, room.width + room.spare))).toBeGreaterThanOrEqual(
@@ -218,7 +210,6 @@ describe("a widget over the panes is left as the overview is, but for ⌘W", () 
     store.dispatch(closeInFront())
     expect(store.getState().workspace.panes).toBe(panes)
     expect(store.getState().workspace.content).toBe("panes")
-    // Over the panes, ⌘W is the focused pane's again.
     store.dispatch(closeInFront())
     expect(shown(store)).toEqual(["a"])
   })
@@ -320,7 +311,6 @@ describe("what a drag carries into the grid", () => {
     expect(source.holds(paneItemKey(sessionItem("missing")))).toBe(false)
     expect(source.holds(paneItemKey(sessionItem("constructor")))).toBe(false)
     expect(source.holds(paneItemKey(widgetItem({ plugin: "p", id: "d" })))).toBe(false)
-    // A bare session id is no pane item: nothing reads it as one.
     expect(source.holds("d")).toBe(false)
   })
 

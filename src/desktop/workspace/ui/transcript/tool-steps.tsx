@@ -116,11 +116,6 @@ function SubagentSteps({
 
 const chatsIn = (text: string) => <WithChats text={text} still />
 
-/**
- * A step as the trace draws it. A step that says nothing of its status is
- * finished once its turn is; while the turn runs, the last such step is the
- * one at work.
- */
 function traceStep(
   step: StepPart,
   index: number,

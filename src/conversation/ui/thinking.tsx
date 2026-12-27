@@ -1,10 +1,5 @@
 import { ChatTypingIndicator } from "@nessa-ui/react/chat-bubbles"
 
-/**
- * The typing pill. Motion hosts use the design-system indicator (WAAPI pulse).
- * Layout hosts get the same pill without the translate animation — CSS cannot
- * cancel a WAAPI `translate`, and that is what ghosts on a transparent window.
- */
 export function Thinking({ motion }: { motion: boolean }) {
   if (motion) return <ChatTypingIndicator label="Nessa is typing" />
   return (
@@ -25,7 +20,6 @@ export function Thinking({ motion }: { motion: boolean }) {
   )
 }
 
-/** Provider preparation is lifecycle work, before the model can be thinking. */
 export function Starting() {
   return (
     <div
