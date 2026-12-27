@@ -363,7 +363,10 @@ impl CloudBoxes {
             ..after
         };
         match self.store.save(&after) {
-            Ok(()) => Ok(after),
+            Ok(()) => {
+                self.in_use.follows(&after);
+                Ok(after)
+            }
             Err(error) => {
                 let cause = format!("{}: {error}", action.as_str());
                 Err(self.failed(before, CloudBoxAction::RemoveNotSaved, cause, error, who))
@@ -383,7 +386,10 @@ impl CloudBoxes {
             ..after
         };
         match self.store.save(&after) {
-            Ok(()) => Ok(after),
+            Ok(()) => {
+                self.in_use.follows(&after);
+                Ok(after)
+            }
             Err(error) => Err(self.failed(
                 before,
                 CloudBoxAction::NotSaved,

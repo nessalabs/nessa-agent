@@ -136,8 +136,10 @@ its machine is gone and that another one exists.
 A wake takes seconds, so a move or a folder request doesn't wake a box that
 somebody here already uses. All of them share its one connection
 (`cloud_boxes/in_use.rs`). It is given up when nobody holds it, when a call finds it
-lost, when the box is asked to sleep, or when another account is connected. The
-next one who needs the box wakes it. Nothing is compared for a connection that is
+lost, when the saved box no longer runs or no longer stays, when it is asked to
+sleep, or when somebody reaches for it on another account. The next one who needs
+the box wakes it. A move asks for the box at each step, so a box being removed
+is refused between two steps. Nothing is compared for a connection that is
 shared, so a label that goes missing meanwhile is noticed by the list of the
 account, not by the move.
 

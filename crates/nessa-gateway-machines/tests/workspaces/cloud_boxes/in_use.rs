@@ -67,9 +67,10 @@ async fn spec_boxmachine_016_a_box_in_use_is_not_reached_on_another_account_or_o
     let refused = world.boxes.reach(&id, WHO).await.map(drop);
     assert_eq!(refused, Err(CloudBoxError::OnAnotherAccount));
     world.connect(signed_in("saurav"));
+    assert!(!world.boxes.reach(&id, WHO).await.unwrap().was_in_use);
     world.boxes.delete(&id, WHO).await.unwrap();
     assert!(world.boxes.reach(&id, WHO).await.is_err());
-    assert_eq!(wakes(&world), 1);
+    assert_eq!(wakes(&world), 2);
 }
 
 #[tokio::test]
@@ -92,5 +93,6 @@ async fn spec_boxmachine_016_a_box_found_at_rest_is_woken() {
     boat.stop(&own, StopReason::Idle).await.unwrap();
     assert!(world.boxes.sweep().await);
     assert_eq!(world.actions().last(), Some(&"found_at_rest"));
+    world.boxes.wake(&id, WHO).await.unwrap();
     assert!(!world.boxes.reach(&id, WHO).await.unwrap().was_in_use);
 }

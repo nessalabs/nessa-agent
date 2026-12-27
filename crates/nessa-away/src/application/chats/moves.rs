@@ -240,19 +240,16 @@ impl ChatMoves {
 
     async fn is_ready(&self, chat: &str, machine: &str, who: &str) -> Result<(), AwayError> {
         let agent = self.here.card(chat).await?.agent;
-        let machines = &self.aways.machines;
-        let far = machines.reach(machine, who).await?;
-        let mut there = self.copy_there(far.as_ref(), chat).await;
-        if matches!(there, Err(AwayError::Lost(_))) {
-            let far = machines.reach(machine, who).await?;
-            there = self.copy_there(far.as_ref(), chat).await;
-        }
-        let there = there.map_err(|error| match error {
-            AwayError::Refused(_) => {
-                AwayError::Machine("its Nessa can't take a chat yet. Update Nessa there".into())
-            }
-            error => error,
-        })?;
+        let gone = || AwayError::MachineGone;
+        let there = self.seen(chat, machine, who).await;
+        let (there, _far) = there
+            .and_then(|seen| seen.ok_or_else(gone))
+            .map_err(|error| match error {
+                AwayError::Refused(_) => {
+                    AwayError::Machine("its Nessa can't take a chat yet. Update Nessa there".into())
+                }
+                error => error,
+            })?;
         let agents = there.agents.ok_or_else(|| {
             AwayError::Machine("it can't tell which agents are set up there. Try again".into())
         })?;
@@ -480,26 +477,34 @@ impl ChatMoves {
         }
     }
 
+    async fn seen(
+        &self,
+        chat: &str,
+        machine: &str,
+        who: &str,
+    ) -> Result<Option<(shapes::SessionCopy, Arc<dyn FarMachine>)>, AwayError> {
+        let Some(far) = self.far(machine, who).await? else {
+            return Ok(None);
+        };
+        match self.copy_there(far.as_ref(), chat).await {
+            Err(AwayError::Lost(_)) => {}
+            copy => return Ok(Some((copy?, far))),
+        }
+        let Some(far) = self.far(machine, who).await? else {
+            return Ok(None);
+        };
+        let copy = self.copy_there(far.as_ref(), chat).await?;
+        Ok(Some((copy, far)))
+    }
+
     async fn there(
         &self,
         journey: &Journey,
-        reached: Option<Arc<dyn FarMachine>>,
     ) -> Result<(OnTheBox, Option<Arc<dyn FarMachine>>), AwayError> {
-        let chat = &journey.record.chat;
-        let seen = match &reached {
-            Some(far) => Some(self.copy_there(far.as_ref(), chat).await),
-            None => None,
-        };
-        let (copy, far) = match (seen, reached) {
-            (Some(Ok(copy)), Some(far)) => (copy, far),
-            (Some(Err(error)), _) if !matches!(error, AwayError::Lost(_)) => return Err(error),
-            _ => {
-                let who = &journey.record.who;
-                let Some(far) = self.far(&journey.machine, who).await? else {
-                    return Ok((OnTheBox::BoxIsGone, None));
-                };
-                (self.copy_there(far.as_ref(), chat).await?, far)
-            }
+        let record = &journey.record;
+        let seen = self.seen(&record.chat, &journey.machine, &record.who);
+        let Some((copy, far)) = seen.await? else {
+            return Ok((OnTheBox::BoxIsGone, None));
         };
         let copy = match wire::heard(&copy)? {
             None => OnTheBox::NoCopy,
@@ -566,12 +571,12 @@ impl ChatMoves {
     pub async fn go_on(&self, chat: &str) -> Result<ChatRecord, AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
         let mut journey = self.journey(chat)?;
-        let mut reached = None;
+        let mut _in_use = None;
         for _ in 0..STEPS {
             if journey.place.may_run_here() {
                 break;
             }
-            let (there, far) = match self.there(&journey, reached.take()).await {
+            let (there, far) = match self.there(&journey).await {
                 Ok(seen) => seen,
                 Err(error) => {
                     self.troubled(&mut journey, ChatStep::Rest, &error);
@@ -589,7 +594,7 @@ impl ChatMoves {
                 () = self.called_off.asked(chat), if is_going => break,
             };
             let Err(error) = performed else {
-                reached = far;
+                _in_use = far;
                 continue;
             };
             if journey.place.work() == Work::Going && !may_pass(&error) {

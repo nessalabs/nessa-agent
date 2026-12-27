@@ -35,6 +35,12 @@ impl InUse {
             .retain(|id, one| id != box_id.as_str() || !one.ptr_eq(&lost));
     }
 
+    pub(super) fn follows(&self, record: &CloudBoxRecord) {
+        if !record.stays() || record.state() != CloudBoxState::Running {
+            self.ends(&record.box_id);
+        }
+    }
+
     fn of(&self, box_id: &CloudBoxId) -> Option<Arc<dyn IConnection>> {
         self.all().get(box_id.as_str()).and_then(Weak::upgrade)
     }
@@ -64,11 +70,12 @@ impl CloudBoxes {
     }
 
     async fn still_in_use(&self, record: &CloudBoxRecord) -> Option<Arc<dyn IConnection>> {
-        if !record.stays() || record.state() != CloudBoxState::Running {
-            return None;
-        }
         let connection = self.in_use.of(&record.box_id)?;
         let (_, signed_in) = self.load_connection(record.cloud).await.ok()?;
-        (signed_in.account_name() == record.account).then_some(connection)
+        if signed_in.account_name() != record.account {
+            self.in_use.ends(&record.box_id);
+            return None;
+        }
+        Some(connection)
     }
 }
