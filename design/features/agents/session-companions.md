@@ -91,6 +91,7 @@ set last is never left on a chat that is gone.
 | What stands beside a chat | `Companions` in `nessa-conversation`, in memory |
 | Which views a plugin has, and where they may show | the installed package |
 | Whether a plugin may change a chat | Cedar, with the plugin's rights |
+| Whose companion it may set or take away | Cedar, asked after it let the caller change the chat |
 | Whether the big view is open, and on what | the window's `chatDetails` |
 
 ## Verification

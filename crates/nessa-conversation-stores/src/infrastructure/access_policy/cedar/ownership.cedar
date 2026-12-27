@@ -1268,8 +1268,6 @@ when {
     !resource.deleted
 };
 
-// Asked after `conversation.act` let the caller change the chat: these say
-// only whose companion it may be.
 @id("app.companion_own")
 permit (
     principal is NessaConversation::Person,
