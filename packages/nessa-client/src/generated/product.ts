@@ -5890,6 +5890,118 @@ export const SessionPlaceErrorCode = {
 } as const
 export type SessionPlaceErrorCode =
   (typeof SessionPlaceErrorCode)[keyof typeof SessionPlaceErrorCode]
+/** Which side of a handover this gateway is on. given: a chat from here was handed to someone. received: someone's chat was accepted here. */
+export const HandoverSide = { Given: "given", Received: "received" } as const
+export type HandoverSide = (typeof HandoverSide)[keyof typeof HandoverSide]
+/** How far a handover is. asked: the other person hasn't accepted yet. theirs: the other person has the chat. returning: it is on its way back to the one who handed it off. arriving: an accepted chat is being taken in. here: a received chat is open here. over: a received chat went back, and stays here to read. A chat takes messages only when it is here. */
+export const HandoverStage = {
+  Asked: "asked",
+  Theirs: "theirs",
+  Returning: "returning",
+  Arriving: "arriving",
+  Here: "here",
+  Over: "over",
+} as const
+export type HandoverStage = (typeof HandoverStage)[keyof typeof HandoverStage]
+/** One chat that is handed off, or that someone handed to this gateway (handovers.list). A chat that is back with its owner isn't listed. */
+export interface Handover {
+  /** The chat on this gateway. */
+  sessionId: string
+  /** Which side this gateway is on. */
+  side: HandoverSide
+  /** How far it is. */
+  stage: HandoverStage
+  /** The username of the other person. */
+  username: string
+  /** Why the step it is on failed last, in words for the person. The step is tried again by itself. Null when nothing failed. */
+  trouble: string | null
+  /** What the person should know of it, for example that the other person took it back. Null when there is nothing to tell. */
+  told: string | null
+}
+/** The chats of this gateway that are handed off or were received. */
+export interface HandoverList {
+  /** The handovers, in the order of their chats' ids. */
+  items: Handover[]
+  /** False when there are more than are listed, or one could not be read. */
+  complete: boolean
+}
+/** A chat that someone asks the person signed in here to take (handovers.listAsks). */
+export interface HandoverAsk {
+  /** The invitation. */
+  invitationId: string
+  /** The username of the person who asks. */
+  username: string
+  /** The chat's title. Null when it has none, or can't be opened with this gateway's account key. */
+  title: string | null
+  /** How much there is to fetch. */
+  bytes: number
+  /** When it was asked, in Unix milliseconds. */
+  askedAtMs: number
+}
+/** The invitations that wait for an answer of the person signed in here. They are read from Nessa Cloud. */
+export interface HandoverAskList {
+  /** The invitations, the oldest first. */
+  items: HandoverAsk[]
+  /** False when more wait than are listed. */
+  complete: boolean
+  /** Why they can't be read now, in words for the person. Null when they were read. The list is empty when it is set. */
+  trouble: string | null
+}
+/** Hand a chat off to a person (handovers.start). The chat stops taking messages here at once. The rest goes on by itself, also after a restart, and handovers.list shows it. */
+export interface HandoversStartParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat. */
+  sessionId: string
+  /** The username of the person who gets it. */
+  username: string
+}
+/** Take the chat of an invitation (handovers.accept). It answers once the chat is open here, or with why it isn't yet. */
+export interface HandoversAcceptParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The invitation. */
+  invitationId: string
+  /** The project here that the chat goes in, one projects.list returns. Null puts it in none. */
+  projectId: string | null
+}
+/** Say no to an invitation (handovers.decline). */
+export interface HandoversDeclineParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The invitation. */
+  invitationId: string
+}
+/** How a handover should end. cancel: only if the other person hasn't accepted yet. take_back: also when they have, without what they wrote. hand_back: the receiver returns the chat with what was written. */
+export const HandoverWish = {
+  Cancel: "cancel",
+  TakeBack: "take_back",
+  HandBack: "hand_back",
+} as const
+export type HandoverWish = (typeof HandoverWish)[keyof typeof HandoverWish]
+/** End a handover (handovers.end). It goes on by itself, and handovers.list shows it. */
+export interface HandoversEndParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat. */
+  sessionId: string
+  /** How it should end. */
+  wish: HandoverWish
+}
+/** What became of what was asked of a handover. */
+export interface HandoverResult {
+  /** The handover as it stands, or null when there is none. */
+  handover: Handover | null
+  /** Why it isn't done, in words for the person, for example that nobody has this username. When handover is set too, it is tried again by itself. Null when it was done or goes on. */
+  stays: string | null
+}
+/** Why a handover could not be read or changed. session_not_found: there is no such chat for the caller to hand over. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded. */
+export const HandoverErrorCode = {
+  SessionNotFound: "session_not_found",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type HandoverErrorCode = (typeof HandoverErrorCode)[keyof typeof HandoverErrorCode]
 /** Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. unavailable: the vault could not be read or written. audit_unavailable: it could not be recorded. Nothing was done, unless the answer says that the outcome is unknown: then list the keys. vault_locked: unlock the vault first. */
 export const AwayKeyErrorCode = {
   AwayKeyNotTaken: "away_key_not_taken",
@@ -14581,6 +14693,12 @@ export const ProductMethod = {
   FolderCallsAnswer: "folderCalls.answer",
   SessionPlacesList: "sessionPlaces.list",
   SessionPlacesMove: "sessionPlaces.move",
+  HandoversList: "handovers.list",
+  HandoversListAsks: "handovers.listAsks",
+  HandoversStart: "handovers.start",
+  HandoversAccept: "handovers.accept",
+  HandoversDecline: "handovers.decline",
+  HandoversEnd: "handovers.end",
   AgentsList: "agents.list",
   AgentsListDetails: "agents.listDetails",
   AgentsApplyLaunchSources: "agents.applyLaunchSources",
@@ -15340,6 +15458,12 @@ export const productReadyMethods = [
   "folderCalls.answer",
   "sessionPlaces.list",
   "sessionPlaces.move",
+  "handovers.list",
+  "handovers.listAsks",
+  "handovers.start",
+  "handovers.accept",
+  "handovers.decline",
+  "handovers.end",
   "agents.list",
   "agents.listDetails",
   "agents.applyLaunchSources",
@@ -15857,6 +15981,12 @@ export const productMethodGrants = {
   "folderCalls.answer": "machines.manage",
   "sessionPlaces.list": "machines.manage",
   "sessionPlaces.move": "machines.manage",
+  "handovers.list": "machines.manage",
+  "handovers.listAsks": "machines.manage",
+  "handovers.start": "machines.manage",
+  "handovers.accept": "machines.manage",
+  "handovers.decline": "machines.manage",
+  "handovers.end": "machines.manage",
   "agents.list": "agents.read",
   "agents.listDetails": "agents.read",
   "agents.applyLaunchSources": "agents.manage",

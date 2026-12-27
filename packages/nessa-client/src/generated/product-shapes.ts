@@ -325,6 +325,13 @@ export type ProductShapeName =
   | "GuestsGetKeyResult"
   | "GuestsRefreshResult"
   | "GuidePart"
+  | "Handover"
+  | "HandoverAsk"
+  | "HandoverAskList"
+  | "HandoverList"
+  | "HandoverResult"
+  | "HandoverSide"
+  | "HandoverStage"
   | "ImageAttachment"
   | "IncomingElicitationSupport"
   | "InstalledPlugin"
@@ -1020,6 +1027,12 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "folderCalls.answer": ["EmptyResult"],
   "sessionPlaces.list": ["SessionPlaceList"],
   "sessionPlaces.move": ["SessionPlacesMoveResult"],
+  "handovers.list": ["HandoverList"],
+  "handovers.listAsks": ["HandoverAskList"],
+  "handovers.start": ["HandoverResult"],
+  "handovers.accept": ["HandoverResult"],
+  "handovers.decline": ["HandoverResult"],
+  "handovers.end": ["HandoverResult"],
   "agents.list": ["AgentsListResult"],
   "agents.listDetails": ["AgentsListDetailsResult"],
   "agents.applyLaunchSources": ["AgentsApplyLaunchSourcesResult"],
@@ -2076,6 +2089,19 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"untilMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["untilMs"]}',
   GuidePart:
     '{"type":["object"],"additionalProperties":false,"properties":{"title":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"body":{"type":["string"],"minLength":1,"maxLength":4000,"x-utf8MaxBytes":16000},"files":{"type":["array"],"items":{"$ref":"FileRef"},"maxItems":2000,"minItems":1}},"required":["title","body","files"]}',
+  Handover:
+    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"side":{"$ref":"HandoverSide"},"stage":{"$ref":"HandoverStage"},"username":{"type":["string"],"minLength":1,"maxLength":64},"trouble":{"type":["string","null"],"minLength":1,"maxLength":2000},"told":{"type":["string","null"],"minLength":1,"maxLength":2000}},"required":["sessionId","side","stage","username","trouble","told"]}',
+  HandoverAsk:
+    '{"type":["object"],"additionalProperties":false,"properties":{"invitationId":{"type":["string"],"minLength":43,"maxLength":43,"pattern":"^invitation_[0-9a-f]{32}$"},"username":{"type":["string"],"minLength":1,"maxLength":64},"title":{"type":["string","null"],"minLength":1,"maxLength":512},"bytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"askedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["invitationId","username","title","bytes","askedAtMs"]}',
+  HandoverAskList:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"HandoverAsk"},"maxItems":100},"complete":{"type":["boolean"]},"trouble":{"type":["string","null"],"minLength":1,"maxLength":2000}},"required":["items","complete","trouble"]}',
+  HandoverList:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"Handover"},"maxItems":500},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  HandoverResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"handover":{"anyOf":[{"$ref":"Handover"},{"type":["null"]}]},"stays":{"type":["string","null"],"minLength":1,"maxLength":2000}},"required":["handover","stays"]}',
+  HandoverSide: '{"type":["string"],"enum":["given","received"]}',
+  HandoverStage:
+    '{"type":["string"],"enum":["asked","theirs","returning","arriving","here","over"]}',
   ImageAttachment:
     '{"type":["object"],"additionalProperties":false,"properties":{"digest":{"type":["string"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mediaType":{"type":["string"],"enum":["image/png","image/jpeg","image/gif","image/webp"]},"size":{"type":["integer"],"minimum":1,"maximum":5242880}},"required":["digest","mediaType","size"]}',
   IncomingElicitationSupport:

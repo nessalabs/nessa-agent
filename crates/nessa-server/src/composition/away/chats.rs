@@ -21,6 +21,7 @@ use std::{path::PathBuf, sync::Arc};
 const SURFACE: &str = "chat-move";
 const ARRIVES: &str = "chat.arrives";
 const MOVES: &str = "chat.moves";
+const HALTS: &str = "chat.is_with_someone_else";
 const DELETES: &str = "chat.deleted_where_it_began";
 
 pub(super) struct GatewayChats {
@@ -152,6 +153,25 @@ impl ChatsHere for GatewayChats {
         }
     }
 
+    async fn is_in_a_project(&self, chat: &str) -> Result<bool, AwayError> {
+        let id = chat_id(chat)?;
+        let project = self.service.channel_id_of(&id).await.map_err(unread)?;
+        Ok(project.is_some_and(|project| project != ChannelId::default_channel()))
+    }
+
+    async fn title(&self, chat: &str) -> Result<Option<String>, AwayError> {
+        let id = chat_id(chat)?;
+        self.service.saved_title(&id).await.map_err(unread)
+    }
+
+    async fn entitle(&self, chat: &str, title: &str) -> Result<(), AwayError> {
+        let id = chat_id(chat)?;
+        match self.service.arrives_titled(&id, title).await {
+            Ok(()) | Err(ConversationError::InvalidInput) => Ok(()),
+            Err(error) => Err(unread(error)),
+        }
+    }
+
     async fn is_known(&self, chat: &str) -> Result<bool, AwayError> {
         let saved = self.saved.load(&chat_id(chat)?).await.map_err(unread)?;
         Ok(saved.is_some())
@@ -225,6 +245,12 @@ impl ChatsHere for GatewayChats {
             .leave(&chat_id(chat)?, kept)
             .await
             .map_err(stays)?
+    }
+
+    async fn halt(&self, chat: &str, who: &str) -> Result<(), AwayError> {
+        let who = caller(self.organization.clone(), who, HALTS)?;
+        let halted = self.service.halt(&chat_id(chat)?, &who).await;
+        halted.map_err(unread)
     }
 
     async fn settle(

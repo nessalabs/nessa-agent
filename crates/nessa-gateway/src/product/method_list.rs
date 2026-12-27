@@ -111,6 +111,12 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "folderCalls.answer",
     "sessionPlaces.list",
     "sessionPlaces.move",
+    "handovers.list",
+    "handovers.listAsks",
+    "handovers.start",
+    "handovers.accept",
+    "handovers.decline",
+    "handovers.end",
     "agents.list",
     "agents.listDetails",
     "agents.applyLaunchSources",
@@ -632,6 +638,12 @@ pub enum ProductMethod {
     FolderCallsAnswer,
     SessionPlacesList,
     SessionPlacesMove,
+    HandoversList,
+    HandoversListAsks,
+    HandoversStart,
+    HandoversAccept,
+    HandoversDecline,
+    HandoversEnd,
     AgentsList,
     AgentsListDetails,
     AgentsApplyLaunchSources,
@@ -1150,6 +1162,12 @@ impl ProductMethod {
         ProductMethod::FolderCallsAnswer,
         ProductMethod::SessionPlacesList,
         ProductMethod::SessionPlacesMove,
+        ProductMethod::HandoversList,
+        ProductMethod::HandoversListAsks,
+        ProductMethod::HandoversStart,
+        ProductMethod::HandoversAccept,
+        ProductMethod::HandoversDecline,
+        ProductMethod::HandoversEnd,
         ProductMethod::AgentsList,
         ProductMethod::AgentsListDetails,
         ProductMethod::AgentsApplyLaunchSources,
@@ -1670,6 +1688,12 @@ impl ProductMethod {
             "folderCalls.answer" => Some(ProductMethod::FolderCallsAnswer),
             "sessionPlaces.list" => Some(ProductMethod::SessionPlacesList),
             "sessionPlaces.move" => Some(ProductMethod::SessionPlacesMove),
+            "handovers.list" => Some(ProductMethod::HandoversList),
+            "handovers.listAsks" => Some(ProductMethod::HandoversListAsks),
+            "handovers.start" => Some(ProductMethod::HandoversStart),
+            "handovers.accept" => Some(ProductMethod::HandoversAccept),
+            "handovers.decline" => Some(ProductMethod::HandoversDecline),
+            "handovers.end" => Some(ProductMethod::HandoversEnd),
             "agents.list" => Some(ProductMethod::AgentsList),
             "agents.listDetails" => Some(ProductMethod::AgentsListDetails),
             "agents.applyLaunchSources" => Some(ProductMethod::AgentsApplyLaunchSources),
@@ -2190,6 +2214,12 @@ impl ProductMethod {
             ProductMethod::FolderCallsAnswer => "folderCalls.answer",
             ProductMethod::SessionPlacesList => "sessionPlaces.list",
             ProductMethod::SessionPlacesMove => "sessionPlaces.move",
+            ProductMethod::HandoversList => "handovers.list",
+            ProductMethod::HandoversListAsks => "handovers.listAsks",
+            ProductMethod::HandoversStart => "handovers.start",
+            ProductMethod::HandoversAccept => "handovers.accept",
+            ProductMethod::HandoversDecline => "handovers.decline",
+            ProductMethod::HandoversEnd => "handovers.end",
             ProductMethod::AgentsList => "agents.list",
             ProductMethod::AgentsListDetails => "agents.listDetails",
             ProductMethod::AgentsApplyLaunchSources => "agents.applyLaunchSources",
@@ -2709,6 +2739,12 @@ impl ProductMethod {
             ProductMethod::FolderCallsAnswer => Some("machines.manage"),
             ProductMethod::SessionPlacesList => Some("machines.manage"),
             ProductMethod::SessionPlacesMove => Some("machines.manage"),
+            ProductMethod::HandoversList => Some("machines.manage"),
+            ProductMethod::HandoversListAsks => Some("machines.manage"),
+            ProductMethod::HandoversStart => Some("machines.manage"),
+            ProductMethod::HandoversAccept => Some("machines.manage"),
+            ProductMethod::HandoversDecline => Some("machines.manage"),
+            ProductMethod::HandoversEnd => Some("machines.manage"),
             ProductMethod::AgentsList => Some("agents.read"),
             ProductMethod::AgentsListDetails => Some("agents.read"),
             ProductMethod::AgentsApplyLaunchSources => Some("agents.manage"),
@@ -3392,6 +3428,12 @@ impl ProductMethod {
             ProductMethod::FolderCallsAnswer => None,
             ProductMethod::SessionPlacesList => None,
             ProductMethod::SessionPlacesMove => None,
+            ProductMethod::HandoversList => None,
+            ProductMethod::HandoversListAsks => None,
+            ProductMethod::HandoversStart => None,
+            ProductMethod::HandoversAccept => None,
+            ProductMethod::HandoversDecline => None,
+            ProductMethod::HandoversEnd => None,
             ProductMethod::AgentsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Agents,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4351,6 +4393,12 @@ impl ProductMethod {
             ProductMethod::FolderCallsAnswer => false,
             ProductMethod::SessionPlacesList => false,
             ProductMethod::SessionPlacesMove => false,
+            ProductMethod::HandoversList => false,
+            ProductMethod::HandoversListAsks => false,
+            ProductMethod::HandoversStart => false,
+            ProductMethod::HandoversAccept => false,
+            ProductMethod::HandoversDecline => false,
+            ProductMethod::HandoversEnd => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => false,
@@ -4870,6 +4918,12 @@ impl ProductMethod {
             ProductMethod::FolderCallsAnswer => false,
             ProductMethod::SessionPlacesList => false,
             ProductMethod::SessionPlacesMove => false,
+            ProductMethod::HandoversList => false,
+            ProductMethod::HandoversListAsks => false,
+            ProductMethod::HandoversStart => false,
+            ProductMethod::HandoversAccept => false,
+            ProductMethod::HandoversDecline => false,
+            ProductMethod::HandoversEnd => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => false,
@@ -5389,6 +5443,12 @@ impl ProductMethod {
             ProductMethod::FolderCallsAnswer => true,
             ProductMethod::SessionPlacesList => false,
             ProductMethod::SessionPlacesMove => true,
+            ProductMethod::HandoversList => false,
+            ProductMethod::HandoversListAsks => false,
+            ProductMethod::HandoversStart => true,
+            ProductMethod::HandoversAccept => true,
+            ProductMethod::HandoversDecline => true,
+            ProductMethod::HandoversEnd => true,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => true,
@@ -5908,6 +5968,12 @@ impl ProductMethod {
             ProductMethod::FolderCallsAnswer => ProductLane::Requests,
             ProductMethod::SessionPlacesList => ProductLane::Requests,
             ProductMethod::SessionPlacesMove => ProductLane::Requests,
+            ProductMethod::HandoversList => ProductLane::Requests,
+            ProductMethod::HandoversListAsks => ProductLane::Requests,
+            ProductMethod::HandoversStart => ProductLane::Requests,
+            ProductMethod::HandoversAccept => ProductLane::Requests,
+            ProductMethod::HandoversDecline => ProductLane::Requests,
+            ProductMethod::HandoversEnd => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
             ProductMethod::AgentsListDetails => ProductLane::Requests,
             ProductMethod::AgentsApplyLaunchSources => ProductLane::Requests,
@@ -6380,6 +6446,21 @@ impl ProductMethod {
             }
             ProductMethod::SessionPlacesMove => {
                 within::<nessa_contract_machines::methods::SessionPlacesMove>()
+            }
+            ProductMethod::HandoversListAsks => {
+                within::<nessa_contract_machines::methods::HandoversListAsks>()
+            }
+            ProductMethod::HandoversStart => {
+                within::<nessa_contract_machines::methods::HandoversStart>()
+            }
+            ProductMethod::HandoversAccept => {
+                within::<nessa_contract_machines::methods::HandoversAccept>()
+            }
+            ProductMethod::HandoversDecline => {
+                within::<nessa_contract_machines::methods::HandoversDecline>()
+            }
+            ProductMethod::HandoversEnd => {
+                within::<nessa_contract_machines::methods::HandoversEnd>()
             }
             ProductMethod::SessionsSetApprovalMode => {
                 within::<nessa_contract_sessions::methods::SessionsSetApprovalMode>()
@@ -6990,6 +7071,24 @@ impl ProductMethod {
             }
             ProductMethod::SessionPlacesMove => {
                 decodes::<nessa_contract_machines::methods::SessionPlacesMove>(params)
+            }
+            ProductMethod::HandoversList => {
+                decodes::<nessa_contract_machines::methods::HandoversList>(params)
+            }
+            ProductMethod::HandoversListAsks => {
+                decodes::<nessa_contract_machines::methods::HandoversListAsks>(params)
+            }
+            ProductMethod::HandoversStart => {
+                decodes::<nessa_contract_machines::methods::HandoversStart>(params)
+            }
+            ProductMethod::HandoversAccept => {
+                decodes::<nessa_contract_machines::methods::HandoversAccept>(params)
+            }
+            ProductMethod::HandoversDecline => {
+                decodes::<nessa_contract_machines::methods::HandoversDecline>(params)
+            }
+            ProductMethod::HandoversEnd => {
+                decodes::<nessa_contract_machines::methods::HandoversEnd>(params)
             }
             ProductMethod::AgentsList => {
                 decodes::<nessa_contract_machines::methods::AgentsList>(params)

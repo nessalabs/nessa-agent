@@ -28,6 +28,12 @@ pub mod names {
     pub const FOLDER_CALLS_ANSWER: &str = "folderCalls.answer";
     pub const SESSION_PLACES_LIST: &str = "sessionPlaces.list";
     pub const SESSION_PLACES_MOVE: &str = "sessionPlaces.move";
+    pub const HANDOVERS_LIST: &str = "handovers.list";
+    pub const HANDOVERS_LIST_ASKS: &str = "handovers.listAsks";
+    pub const HANDOVERS_START: &str = "handovers.start";
+    pub const HANDOVERS_ACCEPT: &str = "handovers.accept";
+    pub const HANDOVERS_DECLINE: &str = "handovers.decline";
+    pub const HANDOVERS_END: &str = "handovers.end";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_LIST_DETAILS: &str = "agents.listDetails";
     pub const AGENTS_APPLY_LAUNCH_SOURCES: &str = "agents.applyLaunchSources";
@@ -154,6 +160,12 @@ pub mod names {
         FOLDER_CALLS_ANSWER,
         SESSION_PLACES_LIST,
         SESSION_PLACES_MOVE,
+        HANDOVERS_LIST,
+        HANDOVERS_LIST_ASKS,
+        HANDOVERS_START,
+        HANDOVERS_ACCEPT,
+        HANDOVERS_DECLINE,
+        HANDOVERS_END,
         AGENTS_LIST,
         AGENTS_LIST_DETAILS,
         AGENTS_APPLY_LAUNCH_SOURCES,
@@ -532,6 +544,74 @@ pub enum SessionPlacesMoveError {
     SessionNotFound,
 }
 impl ErrorCode for SessionPlacesMoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SessionNotFound => "session_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversListError {}
+impl ErrorCode for HandoversListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversListAsksError {}
+impl ErrorCode for HandoversListAsksError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversStartError {
+    AuditUnavailable,
+    SessionNotFound,
+}
+impl ErrorCode for HandoversStartError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SessionNotFound => "session_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversAcceptError {
+    AuditUnavailable,
+}
+impl ErrorCode for HandoversAcceptError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversDeclineError {
+    AuditUnavailable,
+}
+impl ErrorCode for HandoversDeclineError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversEndError {
+    AuditUnavailable,
+    SessionNotFound,
+}
+impl ErrorCode for HandoversEndError {
     fn code(&self) -> &'static str {
         match *self {
             Self::AuditUnavailable => "audit_unavailable",
@@ -2874,6 +2954,72 @@ impl Method for SessionPlacesMove {
     type Params = shapes::SessionPlacesMoveParams;
     type Answer = shapes::SessionPlacesMoveResult;
     type Error = SessionPlacesMoveError;
+}
+pub struct HandoversList;
+impl Method for HandoversList {
+    const NAME: &'static str = names::HANDOVERS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::HandoverList;
+    type Error = HandoversListError;
+}
+pub struct HandoversListAsks;
+impl Method for HandoversListAsks {
+    const NAME: &'static str = names::HANDOVERS_LIST_ASKS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = NoParams;
+    type Answer = shapes::HandoverAskList;
+    type Error = HandoversListAsksError;
+}
+pub struct HandoversStart;
+impl Method for HandoversStart {
+    const NAME: &'static str = names::HANDOVERS_START;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::HandoversStartParams;
+    type Answer = shapes::HandoverResult;
+    type Error = HandoversStartError;
+}
+pub struct HandoversAccept;
+impl Method for HandoversAccept {
+    const NAME: &'static str = names::HANDOVERS_ACCEPT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::HandoversAcceptParams;
+    type Answer = shapes::HandoverResult;
+    type Error = HandoversAcceptError;
+}
+pub struct HandoversDecline;
+impl Method for HandoversDecline {
+    const NAME: &'static str = names::HANDOVERS_DECLINE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::HandoversDeclineParams;
+    type Answer = shapes::HandoverResult;
+    type Error = HandoversDeclineError;
+}
+pub struct HandoversEnd;
+impl Method for HandoversEnd {
+    const NAME: &'static str = names::HANDOVERS_END;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::HandoversEndParams;
+    type Answer = shapes::HandoverResult;
+    type Error = HandoversEndError;
 }
 pub struct AgentsList;
 impl Method for AgentsList {

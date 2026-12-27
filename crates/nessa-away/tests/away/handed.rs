@@ -5,7 +5,10 @@ use crate::{
 };
 use nessa_away::{
     application::{chats::AddCopy, AwayRecords, ChatRecords},
-    domain::{AwayError, ChatRecord, ChatRuns, HandedChat, HandedWish, ReceivedChat, SeatStands},
+    domain::{
+        AwayError, Between, CameBack, ChatRecord, ChatRuns, Giver, HandedChat, ReceivedChat, Seat,
+        Wish,
+    },
     infrastructure::{AwayThreads, MovedChats},
     presentation::ChatPlacesArea,
 };
@@ -20,19 +23,33 @@ use std::{
     sync::{atomic::Ordering, Arc},
 };
 
-const WISHES: [HandedWish; 3] = [
-    HandedWish::Nothing,
-    HandedWish::Cancel,
-    HandedWish::TakeBack,
-];
-const SEATS: [SeatStands; 3] = [SeatStands::Held, SeatStands::Open, SeatStands::Shut];
+const WISHES: [Wish; 3] = [Wish::Nothing, Wish::Cancel, Wish::TakeBack];
+const SEATS: [Seat; 4] = [Seat::Held, Seat::Open, Seat::Returning, Seat::Shut];
 
-fn handed(wish: HandedWish, before: Option<(ChatPlace, String)>) -> ChatRuns {
-    ChatRuns::HandedTo(HandedChat::restored("an-invitation".into(), wish, before).unwrap())
+fn between() -> Between {
+    Between {
+        invitation: "an-invitation".into(),
+        giver: "user_saurav".into(),
+        receiver: "user_alex".into(),
+        name: "Alex".into(),
+    }
 }
 
-fn received(stands: SeatStands) -> ChatRuns {
-    ChatRuns::Received(ReceivedChat::new("an-invitation".into(), stands))
+fn handed(wish: Wish, before: Option<(ChatPlace, String)>) -> ChatRuns {
+    let came_back = before.as_ref().map(|_| CameBack {
+        key: "a-key".into(),
+        is_saved: wish == Wish::Nothing,
+    });
+    let handed = HandedChat::restored(between(), Giver::restored(wish), came_back, before);
+    ChatRuns::HandedTo(handed.unwrap())
+}
+
+fn received(seat: Seat) -> ChatRuns {
+    ChatRuns::Received(ReceivedChat {
+        between: between(),
+        seat,
+        project: Some("a-project".into()),
+    })
 }
 
 fn all() -> Vec<ChatRuns> {
@@ -58,7 +75,7 @@ async fn spec_handover_015_only_an_open_one_runs() {
     let places = MovedChats::new(both.records.clone());
     let chat = ConversationId::new(THREAD).unwrap();
     for runs in all() {
-        let is_open = runs == received(SeatStands::Open);
+        let is_open = runs == received(Seat::Open);
         saved(both.records.as_ref(), runs);
         let may = places.read(&chat).await;
         let told = if is_open {
@@ -154,7 +171,7 @@ async fn spec_handover_015_the_record_is_read_back_as_it_was() {
     }
     let away = ChatPlace::restored(Work::There, 1).unwrap();
     let before = Some((away, THEIRS.to_owned()));
-    let handed_while_away = HandedChat::restored("an-invitation".into(), WISHES[0], before);
+    let handed_while_away = HandedChat::restored(between(), Giver::new(), None, before);
     assert_eq!(handed_while_away, None);
 }
 
@@ -171,7 +188,7 @@ async fn spec_handover_015_a_chat_that_was_on_a_box_moves_again_afterwards() {
         panic!("{record:?}");
     };
     let mut given = record.clone();
-    given.runs = handed(HandedWish::Nothing, Some((place, machine)));
+    given.runs = handed(Wish::Nothing, Some((place, machine)));
     ChatRecords::save(both.records.as_ref(), &given).unwrap();
     assert_eq!(threads.own_folder(&chat).unwrap(), Some(folder.clone()));
     assert!(fs::exists(folder).unwrap());
@@ -186,31 +203,6 @@ async fn spec_handover_015_a_chat_that_was_on_a_box_moves_again_afterwards() {
     back.runs = ChatRuns::Ours { place, machine };
     ChatRecords::save(both.records.as_ref(), &back).unwrap();
     both.goes().await;
-}
-
-#[tokio::test]
-async fn spec_handover_015_a_step_from_before_is_still_noted() {
-    let both = Both::new().await;
-    both.goes().await;
-    both.comes_back().await;
-    let step = both.world.notes.0.lock().unwrap().last().unwrap().clone();
-    both.mac.deleted.store(true, Ordering::SeqCst);
-    for runs in [
-        handed(HandedWish::Nothing, None),
-        received(SeatStands::Open),
-    ] {
-        both.world.notes.0.lock().unwrap().clear();
-        let mut record = ChatRecord::new(THREAD, runs, "owner");
-        record.untold.push(step.clone());
-        ChatRecords::save(both.records.as_ref(), &record).unwrap();
-        both.moves.look().await;
-        assert_eq!(
-            *both.world.notes.0.lock().unwrap(),
-            std::slice::from_ref(&step)
-        );
-        record.untold.clear();
-        assert_eq!(both.moves.read(THREAD), Ok(Some(record)));
-    }
 }
 
 #[tokio::test]

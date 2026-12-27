@@ -540,6 +540,12 @@ answered_by_areas! {
     FolderCallsAnswer
     SessionPlacesList
     SessionPlacesMove
+    HandoversList
+    HandoversListAsks
+    HandoversStart
+    HandoversAccept
+    HandoversDecline
+    HandoversEnd
 }
 
 pub(super) use answered_by_an_area;

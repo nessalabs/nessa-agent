@@ -575,6 +575,30 @@
     "readOnly": false,
     "destructive": false
   },
+  "handovers.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "handovers.listAsks": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "handovers.start": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "handovers.accept": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "handovers.decline": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "handovers.end": {
+    "readOnly": false,
+    "destructive": false
+  },
   "agents.list": {
     "readOnly": true,
     "destructive": false

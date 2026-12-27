@@ -1114,6 +1114,48 @@
       "destructive": false
     },
     {
+      "name": "handovers.list",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "handovers.listAsks",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "handovers.start",
+      "params": "HandoversStartParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "handovers.accept",
+      "params": "HandoversAcceptParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "handovers.decline",
+      "params": "HandoversDeclineParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "handovers.end",
+      "params": "HandoversEndParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "agents.list",
       "params": null,
       "grant": "agents.read",

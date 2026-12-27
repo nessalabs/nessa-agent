@@ -31,6 +31,10 @@ impl Ledger {
         self.records.remove(chat)
     }
 
+    pub(super) fn note(&self, event: &AwayEvent) -> Result<(), AwayError> {
+        self.audit.record(event)
+    }
+
     pub(super) fn keep(&self, record: &mut ChatRecord, event: AwayEvent) -> Result<(), AwayError> {
         record.untold.push(event);
         self.records.save(record)?;

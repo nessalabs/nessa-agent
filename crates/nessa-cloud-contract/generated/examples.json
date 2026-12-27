@@ -3374,6 +3374,62 @@
           }
         }
       }
+    },
+    {
+      "operation": "readProfileByUsername",
+      "name": "whose username it is",
+      "request": {
+        "path": {
+          "username": "saurav"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "account": "account_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "Ann Example",
+          "verifiedEmails": [
+            "ann@example.com"
+          ],
+          "username": "saurav"
+        }
+      }
+    },
+    {
+      "operation": "readProfileByUsername",
+      "name": "a service that may not ask about accounts",
+      "request": {
+        "path": {
+          "username": "nobody"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readProfileByUsername",
+      "name": "nobody has it",
+      "request": {
+        "path": {
+          "username": "nobody"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
     }
   ],
   "inbox": [
@@ -5236,6 +5292,74 @@
       "answer": {
         "status": 204,
         "body": null
+      }
+    },
+    {
+      "operation": "readPerson",
+      "name": "who invited you",
+      "request": {
+        "path": {
+          "account": "user_ana"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "account": "user_ana",
+          "username": "ana"
+        }
+      }
+    },
+    {
+      "operation": "findPerson",
+      "name": "someone with this username",
+      "request": {
+        "path": {
+          "username": "bo-2"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "account": "user_bo",
+          "username": "bo-2"
+        }
+      }
+    },
+    {
+      "operation": "findPerson",
+      "name": "nobody has it",
+      "request": {
+        "path": {
+          "username": "nobody"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readPerson",
+      "name": "the account was deleted",
+      "request": {
+        "path": {
+          "account": "user_eve"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
       }
     }
   ],

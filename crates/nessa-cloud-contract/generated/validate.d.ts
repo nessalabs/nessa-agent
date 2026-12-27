@@ -155,6 +155,7 @@ export declare const isInvitationState: Validator<Contract.InvitationState>
 export declare const isInvitationWithMissing: Validator<Contract.InvitationWithMissing>
 export declare const isInviteRequest: Validator<Contract.InviteRequest>
 export declare const isInviteRole: Validator<Contract.InviteRole>
+export declare const isInvitedPerson: Validator<Contract.InvitedPerson>
 export declare const isJoinMessageRequest: Validator<Contract.JoinMessageRequest>
 export declare const isJoinedMessage: Validator<Contract.JoinedMessage>
 export declare const isJudgeReportsRequest: Validator<Contract.JudgeReportsRequest>
@@ -411,6 +412,7 @@ export declare const isReadPageFindingPath: Validator<Contract.ReadPageFindingPa
 export declare const isHideFoundPagePath: Validator<Contract.HideFoundPagePath>
 export declare const isListListedPagesQuery: Validator<Contract.ListListedPagesQuery>
 export declare const isReadAccountProfilePath: Validator<Contract.ReadAccountProfilePath>
+export declare const isReadProfileByUsernamePath: Validator<Contract.ReadProfileByUsernamePath>
 export declare const isListInvitationsQuery: Validator<Contract.ListInvitationsQuery>
 export declare const isReadInvitationPath: Validator<Contract.ReadInvitationPath>
 export declare const isAcceptInvitationPath: Validator<Contract.AcceptInvitationPath>
@@ -472,6 +474,8 @@ export declare const isDownloadFilePath: Validator<Contract.DownloadFilePath>
 export declare const isSwitchPagePath: Validator<Contract.SwitchPagePath>
 export declare const isTakeDownPagePath: Validator<Contract.TakeDownPagePath>
 export declare const isReadPageVisitsPath: Validator<Contract.ReadPageVisitsPath>
+export declare const isFindPersonPath: Validator<Contract.FindPersonPath>
+export declare const isReadPersonPath: Validator<Contract.ReadPersonPath>
 export declare const isListReportCasesQuery: Validator<Contract.ListReportCasesQuery>
 export declare const isJudgeReportsPath: Validator<Contract.JudgeReportsPath>
 export declare const isListPageReportsPath: Validator<Contract.ListPageReportsPath>

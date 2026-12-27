@@ -5,8 +5,10 @@
 mod types;
 
 mod limits;
+mod parcels;
 
 pub use limits::ReachedLimit;
+pub use parcels::{MOST_PARCEL_PARTS, MOST_PARCEL_PART_BYTES};
 pub use types::*;
 
 pub const VECTORS: &str = include_str!("../generated/vectors.json");
