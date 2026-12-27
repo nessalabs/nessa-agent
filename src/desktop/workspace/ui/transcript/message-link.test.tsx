@@ -10,11 +10,18 @@ import type { TurnMessage } from "../../model/transcript"
 import { fakeSource, testStore } from "../../testing"
 import { Message } from "./message"
 
+class Observer {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
 let root: Root
 let host: HTMLDivElement
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  Object.assign(globalThis, { ResizeObserver: Observer })
   host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
