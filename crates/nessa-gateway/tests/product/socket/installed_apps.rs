@@ -3314,7 +3314,7 @@ mod admission {
             .record_step(&app, &install, SetupStep::Project, Some(made[0].0.clone()))
             .unwrap();
         Board {
-            state: with_work_areas(
+            state: with_work_areas(crate::product::library_door::tests::with_work_follows(
                 state
                     .with_groups(
                         Arc::new(GroupStore::new(Arc::clone(&gateway.file))),
@@ -3322,7 +3322,8 @@ mod admission {
                     )
                     .with_conversations(Arc::new(conversations))
                     .with_issues(issues),
-            ),
+                None,
+            )),
             own: made[0].0.clone(),
             another: made[1].0.clone(),
             in_own: made[0].1.clone(),

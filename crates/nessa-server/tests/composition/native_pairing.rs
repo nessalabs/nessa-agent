@@ -158,6 +158,7 @@ fn product(file: Arc<RegistryFile>) -> ProductRouteState {
             ),
         },
     )
+    .with_build_version(nessa_gateway_host::env::VERSION)
 }
 
 /// A specific loopback bind on a fixed port. The lifecycle table publishes

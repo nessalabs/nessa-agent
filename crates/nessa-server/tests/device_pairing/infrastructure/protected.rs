@@ -179,6 +179,7 @@ fn sessions_on(
             ),
         },
     )
+    .with_build_version(nessa_gateway_host::env::VERSION)
     .with_passive_read(
         fixture.receivers.clone(),
         metadata.clone(),

@@ -1521,10 +1521,31 @@ async fn waiting_in_a_composed_server(settings: Option<&str>) -> Vec<&'static st
 }
 
 #[tokio::test]
-async fn spec_gwcall_013_only_a_lent_key_waits_in_a_composed_server_that_pairs() {
+async fn spec_gwcall_013_a_lent_key_and_moving_chats_wait_in_a_composed_server_that_pairs() {
     let pairs = r#"{"native":{"listenAddress":"127.0.0.1:0"}}"#;
     let waiting = waiting_in_a_composed_server(Some(pairs)).await;
-    assert_eq!(waiting, ["awayKeys.lend"]);
+    assert_eq!(
+        waiting,
+        [
+            "awayKeys.lend",
+            "folderCalls.answer",
+            "folderCalls.take",
+            "handovers.accept",
+            "handovers.decline",
+            "handovers.end",
+            "handovers.list",
+            "handovers.listAsks",
+            "handovers.start",
+            "sessionCopies.add",
+            "sessionCopies.close",
+            "sessionCopies.delete",
+            "sessionCopies.get",
+            "sessionCopies.open",
+            "sessionCopies.pack",
+            "sessionPlaces.list",
+            "sessionPlaces.move",
+        ]
+    );
 }
 
 #[tokio::test]
@@ -1533,9 +1554,25 @@ async fn spec_gwcall_013_a_lent_key_and_the_organization_statements_wait_without
         waiting_in_a_composed_server(None).await,
         [
             "awayKeys.lend",
+            "folderCalls.answer",
+            "folderCalls.take",
+            "handovers.accept",
+            "handovers.decline",
+            "handovers.end",
+            "handovers.list",
+            "handovers.listAsks",
+            "handovers.start",
             "organization.attestGateway",
             "organization.attestGuest",
             "organization.listKeys",
+            "sessionCopies.add",
+            "sessionCopies.close",
+            "sessionCopies.delete",
+            "sessionCopies.get",
+            "sessionCopies.open",
+            "sessionCopies.pack",
+            "sessionPlaces.list",
+            "sessionPlaces.move",
             "shareOffers.create",
             "shareOffers.list",
             "shareOffers.revoke",

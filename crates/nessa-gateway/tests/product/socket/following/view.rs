@@ -394,6 +394,7 @@ async fn an_answer_not_written_by_its_deadline_closes_the_socket() {
 #[tokio::test]
 async fn deleting_the_conversation_ends_its_follow() {
     let fixture = SubscriptionFixture::new().await;
+    fixture.service.disable_artifacts();
     let mut client = fixture.connect();
     let id = client.follow_view("view", &fixture.id).await;
     client.next().await;

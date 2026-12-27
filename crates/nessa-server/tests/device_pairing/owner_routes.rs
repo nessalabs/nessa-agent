@@ -148,7 +148,8 @@ async fn serve_relaying(
                 nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
             ),
         },
-    );
+    )
+    .with_build_version(nessa_gateway_host::env::VERSION);
     if pairing {
         state = state.with_pairing(Arc::new(PairingOwnerCommands::new(
             fixture.gateway.clone(),

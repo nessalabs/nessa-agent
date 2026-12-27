@@ -448,6 +448,7 @@ impl Harness {
                 ),
             },
         )
+        .with_build_version(nessa_gateway_host::env::VERSION)
         .with_passive_read(
             Arc::new(NoReceivers {
                 credentials: credentials.clone(),

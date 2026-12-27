@@ -431,6 +431,23 @@ fn composed_catalog() -> AgentsListResult {
     .unwrap()
 }
 
+fn with_follows(
+    state: ProductRouteState,
+    grants: Option<(Arc<Devices>, Arc<LocalConversationStore>)>,
+) -> ProductRouteState {
+    let openers = nessa_gateway_frame::FollowOpeners::new()
+        .and(crate::product::library_door::tests::work_follows(
+            &state, None,
+        ))
+        .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
+            as_listed(&state),
+        )))
+        .and(Arc::new(nessa_gateway_people::GrantsFollow::new(
+            grants.map(|(devices, grants)| (devices as _, grants as _)),
+        )));
+    state.with_follow_openers(openers)
+}
+
 impl SubscriptionFixture {
     async fn new() -> Self {
         Self::with_summaries(|metadata| metadata.clone()).await
@@ -521,18 +538,7 @@ impl SubscriptionFixture {
             .with_shown_agents(Arc::new(
                 crate::product::shown_agents::stand_in::ListedAgents::of(composed_catalog()),
             ));
-        let work_opener = crate::product::library_door::tests::work_follows(&state, None);
-        let state = state.with_follow_openers(
-            nessa_gateway_frame::FollowOpeners::new()
-                .and(work_opener)
-                .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
-                    nessa_gateway_machines::agent_programs::ShownAgents {
-                        listing: Some(Arc::new(composed_catalog())),
-                        ..Default::default()
-                    },
-                )))
-                .and(Arc::new(nessa_gateway_people::GrantsFollow::new(None))),
-        );
+        let state = with_follows(state, None);
         let session = authenticate(&state).await;
         let mut fixture = Self {
             state,
@@ -871,20 +877,13 @@ impl SubscriptionFixture {
         policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     ) -> Self {
         let metadata = self.metadata.clone();
-        let shown = as_listed(&self.state);
-        let next = self
-            .state
-            .clone()
-            .with_passive_read(devices.clone(), metadata.clone(), metadata.clone(), policy);
-        let work_opener = crate::product::library_door::tests::work_follows(&next, None);
-        self.state = next.with_follow_openers(
-            nessa_gateway_frame::FollowOpeners::new()
-                .and(work_opener)
-                .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(shown)))
-                .and(Arc::new(nessa_gateway_people::GrantsFollow::new(Some((
-                    devices, metadata,
-                ))))),
+        let next = self.state.clone().with_passive_read(
+            devices.clone(),
+            metadata.clone(),
+            metadata.clone(),
+            policy,
         );
+        self.state = with_follows(next, Some((devices, metadata)));
         if self.state.methods_not_set_up().contains(&"grants.set") {
             self.state = self.state.clone().with_areas(chat_grants(&self.state));
         }
@@ -2148,6 +2147,7 @@ async fn a_drive_grant_lowered_revoked_or_unpaired_drives_no_more() {
 #[tokio::test]
 async fn a_granted_device_is_told_its_conversation_was_deleted() {
     let fixture = SubscriptionFixture::new().await;
+    fixture.service.disable_artifacts();
     fixture.turn("first").await;
     let fixture = fixture.with_devices(this_device(true));
     fixture
@@ -2764,6 +2764,7 @@ async fn message_status_finds_the_callers_own_note_by_its_request() {
 async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
     use nessa_agent_ports::agent_execution::sessions::NoteText;
     let fixture = SubscriptionFixture::new().await;
+    fixture.service.disable_artifacts();
     fixture.turn("first").await;
     let longest = "x".repeat(NoteText::MAX_BYTES);
     let over = "x".repeat(NoteText::MAX_BYTES + 1);
@@ -2872,7 +2873,10 @@ async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
             repository.clone(),
             application_audit.clone(),
         );
-        fixture.state = fixture.state.with_conversations(fixture.service.clone());
+        fixture.state = with_follows(
+            fixture.state.with_conversations(fixture.service.clone()),
+            None,
+        );
         fixture
             .service
             .read(
