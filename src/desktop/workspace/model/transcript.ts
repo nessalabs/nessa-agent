@@ -246,6 +246,7 @@ export interface TurnMessage {
   readonly role: "user" | "agent"
   readonly at: number
   readonly turn?: number
+  readonly retriedAs?: readonly string[]
   readonly parts: readonly Part[]
   /** Latest published execution observed when this local message began. */
   readonly observedInput?: string | null

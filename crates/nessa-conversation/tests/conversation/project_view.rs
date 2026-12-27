@@ -355,6 +355,24 @@ async fn spec_pview_003_a_chat_that_does_not_lead_reads_only_itself() {
         )
         .await;
     assert_eq!(own["items"][0]["said"], "second", "{own}");
+    let turn = own["items"][0]["turnId"].as_str().unwrap();
+    assert_eq!(
+        own["items"][0]["link"],
+        worker.turn_address(turn, false),
+        "{own}"
+    );
+    let found = project
+        .call(&worker, "search_transcript", json!({"query": "first"}))
+        .await;
+    let earlier = &found["items"][0];
+    let replied = earlier["reply"]
+        .as_str()
+        .is_some_and(|reply| !reply.is_empty());
+    assert_eq!(
+        earlier["link"],
+        worker.turn_address(earlier["turnId"].as_str().unwrap(), replied),
+        "{found}"
+    );
 }
 
 #[tokio::test]
