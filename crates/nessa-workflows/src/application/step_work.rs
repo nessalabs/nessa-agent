@@ -36,6 +36,7 @@ pub struct AgentPlace {
     pub workflow: WorkflowId,
     pub name: WorkName,
     pub session: Option<String>,
+    pub begun_by: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +103,7 @@ impl StepWork {
                             tries: kept.life.tries(),
                         },
                         session: session.clone(),
+                        begun_by: kept.begun_by.clone(),
                     },
                     called: kept.workflow.name().to_owned(),
                     asked: asked.clone(),

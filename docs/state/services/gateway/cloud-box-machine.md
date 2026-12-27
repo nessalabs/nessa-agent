@@ -10,6 +10,7 @@ summary: A box asks its cloud for a machine under a key it saved first. A
 sources:
   - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/mod.rs
   - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/bring_up.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/in_use.rs
   - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/remove.rs
   - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/sweep.rs
   - crates/nessa-gateway-machines/src/workspaces/domain/cloud_box.rs
@@ -131,6 +132,16 @@ has the key. That one is empty, and must not pass for the box. So the box
 compares the id before each wake, and a box that was ready also compares which
 gateway answers. It is never set up a second time. If they differ, it says that
 its machine is gone and that another one exists.
+
+A wake takes seconds, so a move or a folder request doesn't wake a box that
+somebody here already uses. All of them share its one connection
+(`cloud_boxes/in_use.rs`). It is given up when nobody holds it, when a call finds it
+lost, when the saved box no longer runs or no longer stays, when it is asked to
+sleep, or when somebody reaches for it on another account. The next one who needs
+the box wakes it. A move asks for the box at each step, so a box being removed
+is refused between two steps. Nothing is compared for a connection that is
+shared, so a label that goes missing meanwhile is noticed by the list of the
+account, not by the move.
 
 "Nothing has the key" isn't yet "gone". A machine can lose its label, or get
 another one, and still cost money. So before a box says that its machine is gone,

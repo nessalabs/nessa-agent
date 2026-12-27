@@ -776,6 +776,16 @@ off has none. These are reads: they wake no agent, and a turn a report started
 may make them too. The rules are in
 [project view](../../design/features/agents/project-view.md).
 
+## Message the project's other chats
+
+In a turn another chat's message started, a report or a project notice,
+`send_message` still works for the chat that leads the project, to the
+project's other chats. Cedar decides each one with
+`conversation.message_project`, from the same fact. `attach` is refused
+there, and after more than ten turns in a row without the person the
+answer is `waits_for_person`. The other thread tools stay refused. The rules are
+in [project messages](../../design/features/agents/project-messages.md).
+
 ## Inspect the calling session
 
 In a live agent turn, call `whoami({})` on `nessa-agents`. The relay binds

@@ -1,5 +1,5 @@
 use super::{
-    conversation_tools::{code, identity},
+    conversation_tools::{code, identity, MAX_ANSWER_BYTES},
     owner_ask::parse,
 };
 use nessa_conversation::application::{
@@ -21,9 +21,9 @@ pub(super) fn definitions() -> Vec<Value> {
     let schema: Value = serde_json::from_str(include_str!("../../../protocol/product/v1.json"))
         .expect("valid product schema");
     let tools = [
-            (WHOAMI, "SessionsGetIdentityParams", "Show this session’s title, selected model and access, fork ancestry, visible child agents, delegating chat and suggested tools. project names the project this chat is in, if any, leadThreadId the chat that leads it, and leads whether that is this one. ownerStartedTurn is false in a turn a report or another person started: create_thread, send_message, subscribe, stop_thread and close_thread are refused in it."),
-            (READ, "SessionsGetTranscriptParams", "Read this chat newest first, or, from the chat that leads a project, another chat of that project by its threadId from list_threads. Copied fork text is included. Set includeTools for reported tool inputs and results. Pass next as before for older turns. A clipped turn has shortened text or tool activity."),
-            (SEARCH, "SessionsSearchTranscriptParams", "Find literal text in this chat's messages and tool activity, ignoring case, or in those of another chat of the project this one leads, by its threadId. Set before to the current turn index to exclude the search itself. Pass next as before even on empty pages until absent."),
+            (WHOAMI, "SessionsGetIdentityParams", "Show this session’s title, selected model and access, fork ancestry, visible child agents, delegating chat and suggested tools. project names the project this chat is in, if any, leadThreadId the chat that leads it, and leads whether that is this one. ownerStartedTurn is false in a turn a report or another person started: create_thread, subscribe, stop_thread and close_thread are refused in it, and so is send_message, except from the chat that leads the project in a turn a report or a project notice started."),
+            (READ, "SessionsGetTranscriptParams", "Read this chat newest first, or, from the chat that leads a project, another chat of that project by its threadId from list_threads. Copied fork text is included. Set includeTools for reported tool inputs and results. Pass next as before for older turns. A clipped turn has shortened text or tool activity. A turn's link opens its reply for the person, or what was said where nothing was answered: to point the person at it, make words of your reply a Markdown link to it, copied exactly, such as [what we decided](link)."),
+            (SEARCH, "SessionsSearchTranscriptParams", "Find literal text in this chat's messages and tool activity, ignoring case, or in those of another chat of the project this one leads, by its threadId. Set before to the current turn index to exclude the search itself. Pass next as before even on empty pages until absent. Use a turn's link as read_transcript says."),
             (ATTACHMENT, "AttachmentsReadParams", "Read an upload by attachmentId from read_transcript. Omit offset for a native image when it fits. Otherwise decode base64 data and continue at nextOffset until absent."),
         ];
     tools
@@ -61,6 +61,25 @@ pub(super) fn thread_named(tool: &str, arguments: &mut Value) -> Result<Option<S
         Some(Value::String(named)) => Ok(Some(named)),
         Some(_) => Err("invalid_request".into()),
     }
+}
+
+fn with_links(id: &ConversationId, mut page: Value) -> Value {
+    let mut size = page.to_string().len();
+    for item in page["items"].as_array_mut().into_iter().flatten() {
+        let Some(turn) = item["turnId"].as_str() else {
+            continue;
+        };
+        let replied = item["reply"]
+            .as_str()
+            .is_some_and(|reply| !reply.is_empty());
+        let link = id.turn_address(turn, replied);
+        size += link.len() + r#","link":"""#.len();
+        if size > MAX_ANSWER_BYTES {
+            break;
+        }
+        item["link"] = link.into();
+    }
+    page
 }
 
 pub(super) enum TranscriptArgs {
@@ -160,13 +179,15 @@ pub(super) async fn run(
                 )
                 .await
                 .map_err(code)?,
-        ),
+        )
+        .map(|page| with_links(id, page)),
         TranscriptArgs::Search(p) => serde_json::to_value(
             service
                 .read_transcript(id, &caller, p.before, p.limit, true, Some(&p.query))
                 .await
                 .map_err(code)?,
-        ),
+        )
+        .map(|page| with_links(id, page)),
         TranscriptArgs::Attachment(p) => {
             let image_budget = if p.offset.is_none() {
                 (nessa_mcp_servers::application::MAX_BUILT_IN_LINE_BYTES - 4096) / 4 * 3
@@ -206,4 +227,30 @@ pub(super) async fn run(
     result
         .map(super::conversation_tools::answer)
         .map_err(|_| "busy".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{with_links, MAX_ANSWER_BYTES};
+    use nessa_conversation_core::ConversationId;
+    use serde_json::{json, Value};
+
+    fn page(turns: usize, said: usize) -> Value {
+        let item = |turn: usize| json!({"turn": turn, "turnId": "(".repeat(256), "said": "a".repeat(said), "reply": "b"});
+        json!({"items": (0..turns).map(item).collect::<Vec<_>>()})
+    }
+
+    #[test]
+    fn spec_thread_017_links_never_push_an_answer_past_its_bound() {
+        let id = ConversationId::new("fcd9bdb0-1111-4222-8333-444455556666").unwrap();
+        let linked = with_links(&id, page(50, 280));
+        assert!(linked.to_string().len() <= MAX_ANSWER_BYTES);
+        assert_eq!(
+            linked["items"][0]["link"],
+            id.turn_address(&"(".repeat(256), true)
+        );
+        assert!(linked["items"][49]["link"].is_null());
+        let copied = json!({"items": [{"turn": 0, "said": "copied", "reply": ""}]});
+        assert_eq!(with_links(&id, copied.clone()), copied);
+    }
 }

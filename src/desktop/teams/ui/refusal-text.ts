@@ -41,8 +41,6 @@ export function refusalText({ code, change }: TeamRefusal): string {
     (change === "rename" || change === "create" || change === "name")
   )
     return "That name can't be used."
-  if (code === "group_root_fixed" && (change === "add" || change === "remove"))
-    return "Everyone in the organization is in the top team."
   return code !== undefined && Object.hasOwn(texts, code)
     ? texts[code as GroupErrorCode | PersonErrorCode]
     : retry
@@ -69,7 +67,7 @@ export function inviteRefusalText({ code, change }: InviteRefusal): string {
 
 export function listRefusalText(error: unknown): string {
   return refusalCode(error) === "not_allowed"
-    ? "Only an admin of this organization manages teams."
+    ? "Only an admin of this organization can see this."
     : retry
 }
 

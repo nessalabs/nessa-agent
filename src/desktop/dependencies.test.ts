@@ -25,6 +25,7 @@ import { fakeSource } from "./workspace/testing"
 /** What a fake client holds for Settings' servers: nothing these tests ask of it. */
 const undescribed = {
   "sessionPlaces.list": () => ({ items: [], complete: true }),
+  "handovers.list": () => ({ items: [], complete: true }),
   "agents.listDetails": () => {
     throw losing()
   },
@@ -619,6 +620,7 @@ describe("the window's workspace", () => {
       const status = { state: "ready" as const, serverAccess }
       return answeringClient({
         "sessionPlaces.list": () => ({ items: [], complete: true }),
+        "handovers.list": () => ({ items: [], complete: true }),
         "agents.listDetails": () => {
           throw losing()
         },
@@ -700,6 +702,7 @@ describe("the window's workspace", () => {
             gateway.client,
             answeringClient({
               "sessionPlaces.list": () => ({ items: [], complete: true }),
+              "handovers.list": () => ({ items: [], complete: true }),
               "agents.listDetails": () => answer as AgentsListDetailsResult,
             }).calls,
           ),
@@ -723,6 +726,7 @@ describe("the window's workspace", () => {
             gateway.client,
             answeringClient({
               "sessionPlaces.list": () => ({ items: [], complete: true }),
+              "handovers.list": () => ({ items: [], complete: true }),
               "agents.listDetails": () => {
                 throw losing()
               },

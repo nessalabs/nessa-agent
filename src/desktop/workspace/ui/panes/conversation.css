@@ -434,6 +434,18 @@
   }
 }
 
+@container (max-width: 340px) {
+  .desktop-composer-row:has(.desktop-composer-companion) {
+    gap: 4px;
+  }
+
+  .desktop-composer-row:has(.desktop-composer-companion)
+    .desktop-chip-model
+    > :is(span:not([aria-hidden]), svg:last-child) {
+    display: none;
+  }
+}
+
 @container (max-width: 150px) {
   .workspace-pane .desktop-composer-row {
     flex-wrap: wrap;

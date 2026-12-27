@@ -515,6 +515,10 @@
       "layer": "domain",
       "only": []
     },
+    "nessa-handover-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-machine-keys": {
       "layer": "adapters",
       "only": ["nessa-data", "nessa-telemetry"]

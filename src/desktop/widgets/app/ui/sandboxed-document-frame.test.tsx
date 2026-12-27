@@ -8,6 +8,7 @@ import {
   pageCall,
   pageForget,
   pageOpen,
+  pagePick,
   pageListening,
   pageActivated,
   pagePressed,
@@ -49,6 +50,7 @@ function recorder() {
     followHeard: () => heard.push({ followHeard: true }),
     attended: () => {},
     open: () => said.push("open"),
+    pick: (id, params) => said.push(`pick ${String(id)} ${JSON.stringify(params)}`),
     left: () => said.push("left"),
   }
   return { link, heard, said }
@@ -189,6 +191,43 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     show()
     expect(posted[0]).toMatch(/theClient\(\)<\/script><p>app<\/p>$/)
     expect(posted[1]).not.toContain("theClient")
+  })
+
+  it("[PLUGIN-025|test|same-font, same-ground] hands the page Nessa's font and the color it stands on", () => {
+    const { link } = recorder()
+    const posted: string[] = []
+    const show = (ground: string, fonts?: string) => {
+      act(() =>
+        root.render(
+          <div style={{ background: "rgb(17, 17, 17)" }}>
+            <div style={{ background: ground }}>
+              <SandboxedDocumentFrame
+                key={ground}
+                html="<p>app</p>"
+                title="App"
+                sandbox={sandbox}
+                bridge={link}
+                injectHostTokens
+                fonts={fonts}
+              />
+            </div>
+          </div>,
+        ),
+      )
+      const inside = container.querySelector("iframe")?.contentWindow as Window
+      vi.spyOn(inside, "postMessage").mockImplementation((message: unknown) => {
+        posted.push((message as { params: { html: string } }).params.html)
+      })
+      say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    }
+    show("rgb(250, 250, 250)", "@font-face{font-family:Nessa}")
+    show("rgba(255, 255, 255, 0.04)")
+    expect(posted[0]).toContain("--background:rgb(250, 250, 250);")
+    expect(posted[0]).toContain("--nessa-page-ground:transparent;")
+    expect(container.querySelector("iframe")?.style.colorScheme).toBe("light")
+    expect(posted[0]).toContain("<style>@font-face{font-family:Nessa}</style>")
+    expect(posted[1]).toContain("--background:rgb(17, 17, 17);")
+    expect(posted[1]).not.toContain("@font-face")
   })
 
   it("says the document left when the frame goes", () => {
@@ -431,6 +470,33 @@ describe("a press in the page (APPPANE-003)", () => {
       refused(6, "invalid_request"),
     )
     expect(asked).toHaveLength(1)
+  })
+
+  it("passes on what a page asks the person for only while it has the keyboard", () => {
+    const { link, said } = recorder()
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>hi</p>"
+          title="Page"
+          sandbox={sandbox}
+          bridge={link}
+        />,
+      ),
+    )
+    proofGiven()
+    const frame = container.querySelector("iframe")
+    const post = vi.mocked((frame?.contentWindow as Window).postMessage)
+    post.mockClear()
+    said.length = 0
+    say({ jsonrpc: "2.0", id: 1, method: pagePick, params: { kind: "model" } })
+    expect(said).toEqual([])
+    expect(post.mock.calls.map(([message]) => message)).toMatchObject([
+      { id: 1, error: { data: { code: "not_focused" } } },
+    ])
+    frame?.focus()
+    say({ jsonrpc: "2.0", id: 2, method: pagePick, params: { kind: "model" } })
+    expect(said).toEqual(['pick 2 {"kind":"model"}'])
   })
 
   it("[APPREF-004|test|pick-lets-its-page-open, newer-pick-stops-an-older-ask] lets a page without the keyboard ask while a pick allows it, before and after the gateway answers", () => {

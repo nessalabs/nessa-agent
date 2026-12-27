@@ -1,5 +1,6 @@
 import type { Applied } from "../../widgets/app/model/json-rpc"
-import type { AppViewPlace } from "../../workspace/model/app-view"
+import type { ShownPlace } from "../../workspace/model/app-view"
+import { pickAskOf, type AppPick, type PickedFolder, type PickedModel } from "./app-pick"
 import { tabAskOf, tabKindsOf, tabMethod, type TabAsk, type TabKind } from "./app-tabs"
 import {
   endsAll,
@@ -30,6 +31,15 @@ export interface FrameCall {
   readonly atLeastMs?: number
 }
 
+export interface BridgePick {
+  readonly document: number
+  readonly id: string | number
+}
+
+export type PickAnswer =
+  | { readonly kind: "picked"; readonly picked: PickedFolder | PickedModel | null }
+  | { readonly kind: "refused"; readonly code: "unavailable" }
+
 export interface BridgeLimits {
   readonly calls: number
   readonly bytes: number
@@ -41,7 +51,9 @@ export const retainedBytesLimit = 8 * 1024 * 1024
 
 export interface BridgeShown {
   readonly view: string
-  readonly place: AppViewPlace
+  readonly place: ShownPlace
+  readonly at?: string
+  readonly sessionId?: string
 }
 
 export interface BridgeContext extends BridgeShown {
@@ -63,6 +75,7 @@ export interface BridgeState {
   readonly tabsDrawn: boolean
   readonly follows: FrameFollows
   readonly yielded: boolean
+  readonly picking: BridgePick | undefined
 }
 
 export type BridgeRefusal =
@@ -73,6 +86,8 @@ export type BridgeRefusal =
   | "too_many_requests"
   | "app_tab_needs_press"
   | "app_tabs_not_drawn"
+  | "app_pick_needs_press"
+  | "app_pick_open"
   | "unavailable"
 
 export type BridgeEvent =
@@ -110,9 +125,21 @@ export type BridgeEvent =
       readonly call: FrameCall
       readonly answer: BridgeAnswer
     }
+  | {
+      readonly type: "pickAsked"
+      readonly document: number
+      readonly id: unknown
+      readonly params: unknown
+    }
+  | {
+      readonly type: "pickAnswered"
+      readonly pick: BridgePick
+      readonly answer: PickAnswer
+    }
   | { readonly type: "documentLeft" }
   | { readonly type: "documentListening"; readonly document: number }
   | { readonly type: "project"; readonly projectId: string | undefined }
+  | { readonly type: "at"; readonly at: string | undefined }
   | { readonly type: "pressed"; readonly document: number }
   | { readonly type: "pressLapsed"; readonly document: number }
   | { readonly type: "tabsDrawn"; readonly drawn: boolean }
@@ -152,6 +179,8 @@ export type BridgeEffect =
   | { readonly kind: "tabRefused"; readonly code: string }
   | { readonly kind: "tabsEnded" }
   | { readonly kind: "asksDropped" }
+  | { readonly kind: "pick"; readonly pick: BridgePick; readonly ask: AppPick }
+  | { readonly kind: "pickDropped" }
   | { readonly kind: "command"; readonly document: number }
 
 export function openBridge(
@@ -174,6 +203,7 @@ export function openBridge(
     tabsDrawn: false,
     follows: noFollows,
     yielded: false,
+    picking: undefined,
   }
 }
 
@@ -380,9 +410,9 @@ export function bridgeStep(
       if (!tab) return [state, refuse(call, "invalid_request")]
       if (!state.pressed) return [state, refuse(call, "app_tab_needs_press")]
       const used = { ...state, pressed: false }
-      return state.tabsDrawn
-        ? taken(used, { ...call, tab })
-        : [used, refuse({ ...call, tab }, "app_tabs_not_drawn")]
+      if (state.tabsDrawn) return taken(used, { ...call, tab })
+      const told = tab.kind === "view" ? call : { ...call, tab }
+      return [used, refuse(told, "app_tabs_not_drawn")]
     }
     case "callForgotten": {
       const { document, id } = event
@@ -490,6 +520,29 @@ export function bridgeStep(
         ? [state, []]
         : [{ ...state, follows }, posted(state, posts)]
     }
+    case "pickAsked": {
+      const { document, id } = event
+      if (document !== state.document) return [state, []]
+      if (typeof id !== "string" && typeof id !== "number") return [state, []]
+      const refusal = (code: BridgeRefusal): readonly BridgeEffect[] => [
+        { kind: "post", document, id, answer: { kind: "error", code, applied: "no" } },
+      ]
+      const ask = pickAskOf(event.params)
+      if (!ask) return [state, refusal("invalid_request")]
+      if (state.picking) return [state, refusal("app_pick_open")]
+      if (!state.pressed) return [state, refusal("app_pick_needs_press")]
+      const pick = { document, id }
+      return [{ ...state, pressed: false, picking: pick }, [{ kind: "pick", pick, ask }]]
+    }
+    case "pickAnswered": {
+      if (state.picking !== event.pick) return [state, []]
+      const { document, id } = event.pick
+      const answer: BridgeAnswer =
+        event.answer.kind === "picked"
+          ? { kind: "result", result: { picked: event.answer.picked } }
+          : { kind: "error", code: event.answer.code, applied: "no" }
+      return [{ ...state, picking: undefined }, [{ kind: "post", document, id, answer }]]
+    }
     case "documentLeft":
       return [
         {
@@ -499,8 +552,13 @@ export function bridgeStep(
           listening: false,
           pressed: false,
           follows: noFollows,
+          picking: undefined,
         },
-        [{ kind: "asksDropped" }, ...stops(state, askedNames(state))],
+        [
+          { kind: "asksDropped" },
+          ...(state.picking ? [{ kind: "pickDropped" } as const] : []),
+          ...stops(state, askedNames(state)),
+        ],
       ]
     case "pressed":
       return event.document === state.document && !state.pressed
@@ -524,6 +582,15 @@ export function bridgeStep(
     case "project": {
       if (event.projectId === state.projectId) return [state, []]
       const next = { ...state, projectId: event.projectId }
+      return [next, contextFor(next)]
+    }
+    case "at": {
+      const { at, ...shown } = state.shown
+      if (event.at === at) return [state, []]
+      const next = {
+        ...state,
+        shown: event.at === undefined ? shown : { ...shown, at: event.at },
+      }
       return [next, contextFor(next)]
     }
   }

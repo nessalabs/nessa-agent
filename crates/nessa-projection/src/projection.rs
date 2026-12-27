@@ -1081,6 +1081,7 @@ impl Projection {
                     .and_then(|snapshot| snapshot.lease.as_ref())
                     .map(lease_view),
                 setup: Vec::new(),
+                companions: Vec::new(),
                 artifacts: Vec::new(),
                 artifacts_total: 0,
                 artifacts_unread: false,

@@ -72,6 +72,8 @@ pub struct ConversationView {
     /// sent, for a conversation that runs on no cloud machine.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub setup: Vec<ConversationSetup>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub companions: Vec<ConversationCompanion>,
     /// Artifacts the conversation recorded, each held when it was recorded,
     /// the newest `nessa_projection::MAX_VIEW_ARTIFACTS`
     /// in the order they were recorded. Empty before any was recorded. A
@@ -1338,6 +1340,20 @@ impl AskUndo {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AskPick {
+    Folder,
+}
+
+impl AskPick {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Folder => "folder",
+        }
+    }
+}
+
 /// How much work a choice is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -1441,6 +1457,7 @@ impl RaisedAccess {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
+                    picks: None,
                 },
                 OwnerAskChoice {
                     label: ACCESS_DECLINE.to_owned(),
@@ -1450,6 +1467,7 @@ impl RaisedAccess {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
+                    picks: None,
                 },
             ],
             recommended: 1,
@@ -1498,6 +1516,14 @@ pub struct OwnerAskChoice {
     pub cons: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picks: Option<AskPick>,
+}
+
+impl OwnerAskChoice {
+    pub fn may_be_sent_for_the_person(&self) -> bool {
+        self.undo == Some(AskUndo::Easy) && self.picks.is_none()
+    }
 }
 
 /// Why an ask was refused: every part has to fit on a card and in a notice.
@@ -1682,7 +1708,7 @@ impl OwnerAsk {
                 return Err(OwnerAskRefusal::AutoPick);
             }
         }
-        if self.auto_pick == Some(AutoPick::Allowed) && !self.recommended_is_easy_to_undo() {
+        if self.auto_pick == Some(AutoPick::Allowed) && !self.recommended_may_be_sent() {
             return Err(OwnerAskRefusal::AutoPick);
         }
         if !is_interaction_key(&self.ask_id) {
@@ -1738,10 +1764,10 @@ impl OwnerAsk {
             .and_then(|choice| choice.undo)
     }
 
-    fn recommended_is_easy_to_undo(&self) -> bool {
+    pub fn recommended_may_be_sent(&self) -> bool {
         self.choices
             .get(usize::from(self.recommended))
-            .is_some_and(|choice| choice.undo == Some(AskUndo::Easy))
+            .is_some_and(OwnerAskChoice::may_be_sent_for_the_person)
     }
 }
 /// Shortest wait before an ask's recommended choice is picked for its owner.
@@ -1899,6 +1925,8 @@ pub const AUTO_PICK_SURFACE: &str = "auto-pick";
 
 pub const HELPER_SURFACE: &str = "decision-helper";
 
+pub const ISSUES_SURFACE: &str = "nessa-issues";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionActor {
@@ -1998,6 +2026,19 @@ pub enum ConversationReorderOutcome {
     Unchanged,
     QueueChanged,
     PriorityConflict,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationCompanion {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
+    pub view: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
 }
 
 /// One opening of a conversation's cloud machine: each step it took.

@@ -957,6 +957,7 @@ impl ConversationService {
                                 approval_mode: Some(existing.approval_mode()),
                                 environment: None,
                                 channel,
+                                begun_by: None,
                                 fork: true,
                                 effort: None,
                             },
@@ -1068,6 +1069,7 @@ impl ConversationService {
                     approval_mode: Some(record.approval_mode()),
                     environment: None,
                     channel,
+                    begun_by: None,
                     fork: true,
                     effort: None,
                 },
@@ -1110,7 +1112,7 @@ impl ConversationService {
             .await;
     }
 
-    async fn list_fork(
+    pub(super) async fn list_fork(
         &self,
         id: &ConversationId,
         copied: Option<&ConversationSummary>,

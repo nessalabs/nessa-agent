@@ -27,6 +27,7 @@ export const methodErrorEnums = {
   AwayKeyErrorCode: ["awayKeys."],
   SessionCopyErrorCode: ["sessionCopies."],
   SessionPlaceErrorCode: ["sessionPlaces."],
+  HandoverErrorCode: ["handovers."],
   SecretErrorCode: ["secrets."],
   AgentRuntimeCommandErrorCode: [
     "agents.list",
@@ -171,6 +172,8 @@ export const methodErrorEnums = {
     "sessions.resetSandbox",
     "sessions.archive",
     "sessions.unarchive",
+    "sessions.setCompanion",
+    "sessions.removeCompanion",
     "sessions.rename",
     "sessions.delete",
     "sessions.listDecisions",
@@ -203,6 +206,8 @@ export const methodErrorEnums = {
   EnterpriseLeaveErrorCode: ["enterprise.leave"],
   EnterpriseJoinErrorCode: enterpriseInviteMethods,
   EnterpriseAdminErrorCode: enterpriseAdminMethods,
+  LinkedFolderErrorCode: ["linkedFolders.", "folderAsks."],
+  MachineFolderErrorCode: ["machineFolders."],
   FolderGrantErrorCode: ["folderGrants.set", "folderGrants.revoke", "folderGrants.list"],
   FollowErrorCode: [
     "records.follow",

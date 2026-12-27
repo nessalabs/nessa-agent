@@ -26,12 +26,12 @@ import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
 import { AgentMark } from "../../../../onboarding/ui/agent-mark"
 import { agentName } from "../../model/workspace-index"
-import { viewSelection } from "../../application/workspace-state"
+import { viewSelection, chatGateway } from "../../application/workspace-state"
 import { sameSelection, type ModelSelection } from "../../model/model-choice"
 import { handoffLine, modelLabel } from "../../model/handoff"
 import { type Handoff, refusedOpening } from "../../model/transcript"
 import { useSessionModels } from "../../adapters/store/remembered-session"
-import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
   visibleGroups,
@@ -47,7 +47,9 @@ import { reportVerb, threadReportOf } from "../../model/thread-report"
 import { appName } from "../../../installed-apps/model/app-name"
 import { openingOf } from "../../model/long-message"
 import { retryCaptionText, saidUnderMessage, type RetryCaption } from "../../model/retry"
-import { ChatPill } from "./chat-pill"
+import { turnOf } from "../../model/message-turn"
+import { ChatPill, WrittenIn } from "./chat-pill"
+import { MessageLink } from "./message-link"
 import {
   CaptionDisclosure,
   MessageCaption,
@@ -149,12 +151,13 @@ const ownWords = (words: ReactNode) => (
  * was only tool runs draws nothing. Memoised on the message itself, so a
  * reply streaming in renders only the message it grows.
  */
-export const Message = memo(function Message({
+function MessageRow({
   sessionId,
   message,
   isNew,
   view = "detailed",
   refusalCard = false,
+  linkable = false,
 }: {
   sessionId: string
   message: MessageValue
@@ -163,7 +166,10 @@ export const Message = memo(function Message({
   /** How much of the agent's work to show; detailed where not said. */
   view?: TranscriptView
   refusalCard?: boolean
+  linkable?: boolean
 }) {
+  const place = linkable ? turnOf(message) : undefined
+  const link = place ? <MessageLink sessionId={sessionId} place={place} /> : null
   if (message.role === "note")
     return (
       <div className="workspace-message" data-role="note" data-new={isNew || undefined}>
@@ -265,7 +271,7 @@ export const Message = memo(function Message({
             />
           </>
         ) : (
-          <SentWords sessionId={sessionId} message={message} />
+          <SentWords sessionId={sessionId} message={message} link={link} />
         )}
         {(message.delivery?.state === "failed" ||
           message.delivery?.state === "waiting") &&
@@ -384,7 +390,18 @@ export const Message = memo(function Message({
       {message.terminal && !message.terminal.onMessage ? (
         <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
       ) : null}
+      {message.working ? null : link}
     </div>
+  )
+}
+
+export const Message = memo(function Message(
+  props: React.ComponentProps<typeof MessageRow>,
+) {
+  return (
+    <WrittenIn value={props.sessionId}>
+      <MessageRow {...props} />
+    </WrittenIn>
   )
 })
 
@@ -438,8 +455,10 @@ function TurnTerminalMark({
   terminal: TurnTerminal
 }) {
   const usage = useUsageAccess()
-  const changes =
-    usage === "open" && parseQualifiedId(sessionId).gatewayId === LOCAL_GATEWAY_ID
+  const isHere = useWorkspaceSelector(
+    (state) => chatGateway(state.workspace, sessionId) === LOCAL_GATEWAY_ID,
+  )
+  const changes = usage === "open" && isHere
   if (terminal.costLimit)
     return (
       <div
@@ -603,7 +622,15 @@ function LocalImages({
   )
 }
 
-function SentWords({ sessionId, message }: { sessionId: string; message: TurnMessage }) {
+function SentWords({
+  sessionId,
+  message,
+  link,
+}: {
+  sessionId: string
+  message: TurnMessage
+  link: ReactNode
+}) {
   const [open, setOpen] = useKeptState("long:open", false)
   const id = useId()
   const written = message.agent ?? message.plugin ?? message.app
@@ -636,7 +663,13 @@ function SentWords({ sessionId, message }: { sessionId: string; message: TurnMes
             : undefined
         }
       />
-      <SentBody sessionId={sessionId} message={message} id={id} folded={long && !open} />
+      <SentBody
+        sessionId={sessionId}
+        message={message}
+        id={id}
+        folded={long && !open}
+        link={link}
+      />
     </>
   )
 }
@@ -646,11 +679,13 @@ function SentBody({
   message,
   id,
   folded,
+  link,
 }: {
   sessionId: string
   message: TurnMessage
   id: string
   folded: boolean
+  link: ReactNode
 }) {
   const parts = message.parts.map((part) =>
     part.kind === "text"
@@ -689,6 +724,7 @@ function SentBody({
           {message.localImages?.length ? (
             <LocalImages sessionId={sessionId} images={message.localImages} />
           ) : null}
+          {link}
         </div>
       ) : null}
     </>

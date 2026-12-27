@@ -13,7 +13,6 @@ import { useArtifactKey, useMarkOpened } from "./use-artifact"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
-import { parseQualifiedId } from "../../model/gateway-id"
 import type { ArtifactChoices, ChatView } from "../../model/chat-details"
 import type { ViewFrame } from "../chat-views/view-frame"
 import { DropdownMenuItems } from "../../../ui/menu"
@@ -30,9 +29,8 @@ export function ArtifactFocus({
   view: ArtifactViewState
   frame: ViewFrame
 }) {
-  const { sessionId, artifactId } = view
+  const { sessionId, gatewayId, artifactId } = view
   const dispatch = useWorkspaceDispatch()
-  const { gatewayId } = parseQualifiedId(sessionId)
   const artifact = useArtifactKey({ gatewayId, artifactId, sessionId })
   useMarkOpened(artifact)
   const published = useWorkspaceSelector(

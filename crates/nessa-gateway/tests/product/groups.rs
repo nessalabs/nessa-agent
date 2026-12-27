@@ -354,8 +354,8 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     assert_eq!(
         members["items"],
         json!([
-            {"membershipId": "membership", "principalId": "principal", "displayName": "Ada"},
-            {"membershipId": "reader-membership", "principalId": "reader", "displayName": "Grace"}
+            {"membershipId": "membership", "principalId": "principal", "role": "admin", "displayName": "Ada"},
+            {"membershipId": "reader-membership", "principalId": "reader", "role": "member", "displayName": "Grace"}
         ])
     );
     assert_eq!(
@@ -435,6 +435,7 @@ fn the_largest_answers_fit_one_frame() {
             .map(|_| GroupMemberView {
                 membership_id: escaped.clone(),
                 principal_id: escaped.clone(),
+                role: nessa_contract_people::shapes::MembershipRole::Member,
                 display_name: Some("\u{1F600}".repeat(64)),
             })
             .collect(),

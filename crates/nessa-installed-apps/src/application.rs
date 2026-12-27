@@ -31,6 +31,7 @@ use nessa_auth::application::ports::PortFuture;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
 use nessa_types::app_rights::PluginRight;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::records::AppRecords;
@@ -400,6 +401,7 @@ pub struct Installed {
     pub source: Option<String>,
     pub views: Vec<AppView>,
     pub commands: Vec<AppCommand>,
+    pub keeps_sessions: bool,
     pub mounted_sidebar: bool,
 }
 
@@ -790,6 +792,7 @@ pub struct InstalledApps {
     /// One install or uninstall at a time, from its first read to its last
     /// record: what a change read is still there when it changes it.
     changes: tokio::sync::Mutex<()>,
+    changed: watch::Sender<u64>,
     /// The room every connection's held transfers share.
     transfer_room: Arc<super::transfer::TransferRoom>,
     versions: Arc<dyn AppVersionPolicyEvaluator>,
@@ -804,7 +807,30 @@ pub struct Checked {
     pub review: Review,
 }
 
+struct Changing<'a> {
+    _held: tokio::sync::MutexGuard<'a, ()>,
+    changed: &'a watch::Sender<u64>,
+}
+
+impl Drop for Changing<'_> {
+    fn drop(&mut self) {
+        self.changed
+            .send_modify(|count| *count = count.wrapping_add(1));
+    }
+}
+
 impl InstalledApps {
+    async fn changing(&self) -> Changing<'_> {
+        Changing {
+            _held: self.changes.lock().await,
+            changed: &self.changed,
+        }
+    }
+
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.changed.subscribe()
+    }
+
     pub fn new(
         store: Box<dyn AppStore>,
         audit: Arc<dyn AppsAudit>,
@@ -818,6 +844,7 @@ impl InstalledApps {
             audit,
             credentials: None,
             changes: tokio::sync::Mutex::new(()),
+            changed: watch::Sender::new(0),
             transfer_room: Arc::default(),
             versions,
             listing_fits,
@@ -1095,7 +1122,7 @@ impl InstalledApps {
         app: &ExtensionAppId,
         expected: Option<&str>,
     ) -> Result<AppSetup, AppsError> {
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         let mut setup = self.read_setup(app).await?;
         if expected.is_some_and(|expected| expected != setup.install_id) {
             return Err(AppsError::NotInstalled);
@@ -1199,7 +1226,7 @@ impl InstalledApps {
             .credentials
             .as_ref()
             .ok_or(AppsError::CredentialsUnavailable)?;
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         let held = {
             let app = app.clone();
             self.with_store(move |store| store.load(&app)).await?
@@ -1297,7 +1324,7 @@ impl InstalledApps {
         permission: PluginRight,
         on: bool,
     ) -> Result<AppPermissions, AppsError> {
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         let held = self.permissions(app.clone()).await?;
         if !held.requested.contains(&permission) {
             return Err(AppsError::PermissionNotRequested);
@@ -1387,7 +1414,7 @@ impl InstalledApps {
         request_id: String,
         app: ExtensionAppId,
     ) -> Result<usize, AppsError> {
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         self.revoke_and_end(
             conversations,
             &caller,
@@ -1564,7 +1591,7 @@ impl InstalledApps {
         request_id: String,
         app: ExtensionAppId,
     ) -> Result<u64, AppsError> {
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         let installed = {
             let app = app.clone();
             self.with_store(move |store| store.load(&app)).await?
@@ -1773,7 +1800,7 @@ impl InstalledApps {
         choice: SetupChoice,
     ) -> Result<(Installed, Option<String>), AppsError> {
         let verified = admit_inline_package(package)?;
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         let team = self.team_rules().await?;
         let review = Review::of(&verified, self.trust(&verified, &team));
         if review.digest != reviewed_digest {
@@ -1796,6 +1823,7 @@ impl InstalledApps {
             source: review.source.clone(),
             views: review.views.clone(),
             commands: review.commands.clone(),
+            keeps_sessions: verified.manifest().keeps_sessions(),
             mounted_sidebar: choice.sidebar,
         };
         // The same bytes already installed: a retry, answered as it was.
@@ -1880,6 +1908,7 @@ impl InstalledApps {
             source: review.source.clone(),
             views: review.views.clone(),
             commands: review.commands.clone(),
+            keeps_sessions: verified.manifest().keeps_sessions(),
             mounted_sidebar: true,
         });
         if !(self.listing_fits)(&listed) {
@@ -1952,7 +1981,7 @@ impl InstalledApps {
         approval: Option<UpdateApproval>,
     ) -> Result<UpdateOutcome, AppsError> {
         let verified = admit_inline_package(package)?;
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         let team = self.team_rules().await?;
         let review = Review::of(&verified, self.trust(&verified, &team));
         if approval
@@ -2174,7 +2203,7 @@ impl InstalledApps {
         sidebar: bool,
     ) -> Result<Installed, AppsError> {
         let app_id = app.as_str().to_owned();
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         let existing = self
             .with_store(|store| store.inventory())
             .await?
@@ -2253,7 +2282,7 @@ impl InstalledApps {
         request_id: String,
         app: ExtensionAppId,
     ) -> Result<String, AppsError> {
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         let app_id = app.as_str().to_owned();
         self.tear_down(
             &caller,
@@ -2420,7 +2449,7 @@ impl InstalledApps {
             ApprovalChange::Withdraw => None,
         };
         let approved = package.is_some();
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         self.settle_drop(&app, &digest).await?;
         let before = self
             .team_rules()
@@ -2634,7 +2663,7 @@ impl InstalledApps {
         source: AppSource,
         blocked: bool,
     ) -> Result<Vec<String>, AppsError> {
-        let _change = self.changes.lock().await;
+        let _change = self.changing().await;
         let before = self
             .team_rules()
             .await?

@@ -38,7 +38,10 @@ pub(super) struct Project {
 
 impl Project {
     pub(super) async fn at_work() -> Self {
-        let fixture = Fixture::new();
+        Self::at_work_in(Fixture::new()).await
+    }
+
+    pub(super) async fn at_work_in(fixture: Fixture) -> Self {
         let audit = Arc::new(RecordedTools::default());
         fixture.service.bind_agent_tool_audit(audit.clone());
         let tools =
@@ -178,6 +181,12 @@ impl Project {
             .clone()
     }
 
+    pub(super) fn last_audited(&self) -> (bool, Vec<String>, Option<String>) {
+        let records = self.audit.0.lock().unwrap();
+        let last = records.last().unwrap();
+        (last.allowed, last.policies.clone(), last.reason.clone())
+    }
+
     async fn listed(&self, arguments: Value) -> Vec<(String, String)> {
         let answer = self.call(&self.lead, "list_threads", arguments).await;
         answer["threads"]
@@ -185,6 +194,8 @@ impl Project {
             .unwrap_or_else(|| panic!("{answer}"))
             .iter()
             .map(|row| {
+                let id = ConversationId::new(row["threadId"].as_str().unwrap()).unwrap();
+                assert_eq!(row["link"], id.address());
                 (
                     row["threadId"].as_str().unwrap().to_owned(),
                     row["state"].as_str().unwrap().to_owned(),
@@ -346,6 +357,35 @@ async fn spec_pview_003_a_chat_that_does_not_lead_reads_only_itself() {
         )
         .await;
     assert_eq!(own["items"][0]["said"], "second", "{own}");
+}
+
+#[tokio::test]
+async fn spec_thread_017_turns_hand_out_their_link() {
+    let mut project = Project::at_work().await;
+    let in_it = project.channel.clone();
+    let worker = project.chat(Some(&in_it), "first").await;
+    let _lead_goes_on = project.finish.take();
+    project.works(&worker, "second").await;
+
+    let own = project.call(&worker, "read_transcript", json!({})).await;
+    let turn = own["items"][0]["turnId"].as_str().unwrap();
+    assert_eq!(
+        own["items"][0]["link"],
+        worker.turn_address(turn, false),
+        "{own}"
+    );
+    let found = project
+        .call(&worker, "search_transcript", json!({"query": "first"}))
+        .await;
+    let earlier = &found["items"][0];
+    let replied = earlier["reply"]
+        .as_str()
+        .is_some_and(|reply| !reply.is_empty());
+    assert_eq!(
+        earlier["link"],
+        worker.turn_address(earlier["turnId"].as_str().unwrap(), replied),
+        "{found}"
+    );
 }
 
 #[tokio::test]

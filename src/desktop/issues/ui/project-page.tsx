@@ -2,6 +2,7 @@ import {
   type ReactNode,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -12,6 +13,8 @@ import {
 import { useDispatch } from "react-redux"
 import type { BrowserControls } from "../../browser/browser-view"
 import { takeKeyboardFromPages } from "../../browser/page-keyboard"
+import { newTabView } from "../../installed-apps/model/app-views"
+import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { publishBrowserTabs } from "../../../host/window"
 import { isMac } from "../../adapters/platform"
 import { useKeyBindings } from "../../adapters/key-bindings"
@@ -68,12 +71,14 @@ import {
   LibraryHost,
   loadLibraryPage,
   loadProjectArtifacts,
-  sessionOf,
+  useChatOfRow,
   type LibraryArtifact,
 } from "../../library"
 import { LibraryPlace } from "../../publish"
 import { SurfaceBoundary, lazySurface } from "../../lazy/lazy-surface"
-import { hasHome, homeOf, spaceOf } from "../model/space"
+import { hasHome, homeOf, projectOfPlace, spaceOf } from "../model/space"
+import { channelOfPlace } from "../adapters/store/project-tabs-root"
+import { selectAppProjects, selectKeepsChats } from "../adapters/store/places-slice"
 import { keepFocusIn } from "./keep-focus"
 import { BrowserTab } from "./browser-tab"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
@@ -83,6 +88,10 @@ import { TabStrip } from "./tab-strip"
 import "./project-page.css"
 
 const projectArtifacts = lazySurface("Artifacts", loadProjectArtifacts)
+const projectHandoffs = lazySurface(
+  "Handoffs",
+  () => import("../../handovers/ui/handoffs-page"),
+)
 const libraryPage = lazySurface("Library", loadLibraryPage)
 const artifactTab = lazySurface("Artifact", () => import("./artifact-tab"))
 
@@ -128,7 +137,14 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     ? null
     : (focusedPage ?? (front?.kind === "browser" ? front.id : paneDrawn))
   const bodyProject = parked ? parked.project : project
-  const stripless = isStripless(project, strip.length, parking.parked.length)
+  const bodyChannel = useIssuesSelector(
+    (root) => projectOfPlace(bodyProject, selectAppProjects(root)) ?? bodyProject,
+  )
+  const handoffsChannel = useIssuesSelector((root) =>
+    channelOfPlace(root as unknown as Parameters<typeof channelOfPlace>[0], bodyProject),
+  )
+  const keepsChats = useIssuesSelector((root) => selectKeepsChats(root, project))
+  const stripless = isStripless(project, strip.length, parking.parked.length, keepsChats)
   useEffect(() => {
     const tabs = heldBrowsers(state.tabs, parking, pageDrawn)
     void publishBrowserTabs(project, tabs)
@@ -172,9 +188,10 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     [],
   )
+  const chatOf = useChatOfRow()
   const openArtifact = useCallback(
     (row: LibraryArtifact) => {
-      const sessionId = sessionOf(row)
+      const sessionId = chatOf(row)
       dispatch(
         openArtifactTab(project, {
           gatewayId: row.gatewayId,
@@ -183,7 +200,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         }) as never,
       )
     },
-    [dispatch, project],
+    [chatOf, dispatch, project],
   )
   const page = useRef<HTMLDivElement>(null)
   const [tabSurface, setTabSurface] = useState<TabSurface>("window")
@@ -245,7 +262,16 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     { over: true },
   )
-  const appHome = front === null && homeOf(project) === "app"
+  const { listing } = useContext(InstalledAppsContext)
+  const space = spaceOf(project)
+  const ownNewTab =
+    space.kind === "app" &&
+    listing.kind === "ready" &&
+    newTabView(listing.apps, space.appId) !== undefined
+  const appHome =
+    front === null
+      ? homeOf(project) === "app"
+      : front.kind === "view" || (front.kind === "new" && ownNewTab)
   const chatShown = front?.kind === "artifact" && front.chat.shown
   useEffect(() => {
     if (!library || !lastInputWasKey()) return
@@ -329,7 +355,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         ) : front.kind === "artifacts" ? (
           <SurfaceBoundary place="inline">
             <Suspense fallback={null}>
-              <projectArtifacts.Surface project={bodyProject} openAlone={openArtifact} />
+              <projectArtifacts.Surface project={bodyChannel} openAlone={openArtifact} />
             </Suspense>
           </SurfaceBoundary>
         ) : front.kind === "tasks" ? (
@@ -350,6 +376,12 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
             onClosePage={toList}
             onOpenThread={openThread}
           />
+        ) : front.kind === "handoffs" ? (
+          <SurfaceBoundary place="inline">
+            <Suspense fallback={null}>
+              <projectHandoffs.Surface channel={handoffsChannel} />
+            </Suspense>
+          </SurfaceBoundary>
         ) : front.kind === "history" ? (
           <ProjectHistory
             onOpen={(url) => workspaceDispatch(openTabFrom(project, { url }))}

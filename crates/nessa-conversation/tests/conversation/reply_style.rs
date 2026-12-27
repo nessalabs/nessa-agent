@@ -86,7 +86,8 @@ fn a_coordinator_answers_itself_continues_a_thread_or_starts_one() {
         "continue that thread with send_message",
         "do not do it yourself: start a thread with create_thread",
         "Pass on what the person asked in their own words, with attach",
-        "Only in a turn the person started can you start, message, wait for or close threads",
+        "Only in a turn the person started can you start, wait for, stop or close threads",
+        "never say the person asked for it or agreed to it",
     ] {
         assert!(job.contains(rule), "missing: {rule}");
     }

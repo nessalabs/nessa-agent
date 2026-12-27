@@ -1,18 +1,43 @@
+import type { AppProject, AppProjects } from "./space"
+
 export interface PlacedApp {
   readonly pluginId: string
   readonly mountedSidebar?: boolean
 }
 
+export interface SetUpApp {
+  readonly pluginId: string
+  readonly keepsSessions?: boolean
+  readonly setup?: { readonly projectId?: string }
+}
+
+export function appProjectsOf(apps: readonly SetUpApp[]): readonly AppProject[] {
+  return apps.flatMap(({ pluginId, keepsSessions, setup }) =>
+    setup?.projectId === undefined
+      ? []
+      : [
+          {
+            appId: pluginId,
+            project: setup.projectId,
+            keepsChats: keepsSessions === true,
+          },
+        ],
+  )
+}
+
 export interface HeldPlace {
   readonly appId: string
   readonly tabs: number
+  readonly shown?: boolean
 }
 
 export function listedApps<A extends PlacedApp>(
   apps: readonly A[],
   held: readonly HeldPlace[],
 ): readonly A[] {
-  const open = new Set(held.filter((place) => place.tabs > 0).map((place) => place.appId))
+  const open = new Set(
+    held.filter(({ tabs, shown }) => tabs > 0 || shown).map(({ appId }) => appId),
+  )
   return apps.filter((app) => app.mountedSidebar === true || open.has(app.pluginId))
 }
 
@@ -22,4 +47,19 @@ export function placesEnded(
 ): readonly string[] {
   const listed = new Set(listedApps(apps, held).map((app) => app.pluginId))
   return held.flatMap(({ appId }) => (listed.has(appId) ? [] : [appId]))
+}
+
+export function ownProjects<P extends { readonly id: string }>(
+  projects: readonly P[],
+  apps: AppProjects,
+  sessions: Readonly<Record<string, { readonly channelId: string }>>,
+): readonly P[] {
+  if (apps.length === 0) return projects
+  const used = new Set(Object.values(sessions).map(({ channelId }) => channelId))
+  const hidden = new Set(
+    apps
+      .filter(({ keepsChats, project }) => keepsChats || !used.has(project))
+      .map(({ project }) => project),
+  )
+  return projects.filter(({ id }) => !hidden.has(id))
 }

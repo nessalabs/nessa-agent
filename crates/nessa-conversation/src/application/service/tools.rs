@@ -4,6 +4,8 @@ pub(in crate::application) mod browser_act;
 pub(super) mod browser_card;
 pub(super) mod browser_reads;
 pub(super) mod directory_tools;
+pub(super) mod linked_folders;
+pub(super) mod project_messages;
 pub(super) mod terminals;
 pub(super) mod workspace_windows;
 
@@ -34,6 +36,8 @@ pub(super) struct ToolsState {
     app_calls: Arc<Semaphore>,
     directory_files: OnceLock<Arc<dyn crate::application::DirectoryFiles>>,
     app_holdings: OnceLock<Arc<dyn crate::application::AppHoldings>>,
+    far_folders: OnceLock<Arc<dyn crate::application::FarFolders>>,
+    folder_asks: Arc<crate::application::FolderAsks>,
 }
 
 impl ToolsState {
@@ -52,6 +56,8 @@ impl ToolsState {
             app_calls: Arc::new(Semaphore::new(app_calls::MAX_APP_CALLS)),
             directory_files: OnceLock::new(),
             app_holdings: OnceLock::new(),
+            far_folders: OnceLock::new(),
+            folder_asks: Arc::default(),
         }
     }
 }

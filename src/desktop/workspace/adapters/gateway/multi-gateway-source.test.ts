@@ -1,3 +1,5 @@
+import type { OutgoingMessage } from "../../application/ports"
+import { emptyTranscript } from "../../model/transcript"
 import { describe, expect, it, vi } from "vitest"
 import {
   LOCAL_GATEWAY_ID,
@@ -91,6 +93,7 @@ function fakeWorkspaceSource(
     setPinned: vi.fn(async () => {}),
     archive: vi.fn(async () => {}),
     rename: vi.fn(async () => {}),
+    removeCompanion: vi.fn(async () => {}),
     fork: vi.fn(async (id: string) => `${id}-fork`),
     delete: vi.fn(async () => {}),
     markRead: vi.fn(async () => {}),
@@ -442,7 +445,7 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
 })
 
 describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
-  const MOVED = qualifyEntityId("cloud-1", "sess-1")
+  const CHAT = "sess-1"
   const at = (work: ChatPlace["work"]): ChatPlace => ({
     sessionId: "sess-1",
     work,
@@ -490,29 +493,37 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
     return { local, cloud, source, heard, go, chatPlaces }
   }
 
-  it("lists it once, in its own project and under its own name", async () => {
+  const words = (messages: number, revision: number) =>
+    ({ ...emptyTranscript(CHAT), publishedTotal: messages, revision }) as Transcript
+
+  it("lists it once, in its own project and under its own name and id", async () => {
     const { source } = setUp("there")
     const index = await source.index()
     expect(index.sessions).toMatchObject([
-      { id: MOVED, channelId: "default", title: "Local chat", gatewayId: "cloud-1" },
+      { id: CHAT, channelId: "default", title: "Local chat", gatewayId: "cloud-1" },
     ])
-    expect(index.listedAs).toEqual({ "sess-1": MOVED })
     expect(index.chatPlaces).toEqual([at("there")])
   })
 
   it("reads and sends where it works, and names, pins and deletes it at home", async () => {
     const { source, local, cloud } = setUp("there")
     await source.index()
-    await source.transcript(MOVED)
-    await source.rename(MOVED, "Better", "person")
-    await source.setPinned(MOVED, true, "person")
-    await source.archive(MOVED, "person")
-    await source.delete(MOVED, "person")
-    expect(cloud.source.transcript).toHaveBeenCalledWith("sess-1", undefined)
-    expect(local.source.rename).toHaveBeenCalledWith("sess-1", "Better", "person")
-    expect(local.source.setPinned).toHaveBeenCalledWith("sess-1", true, "person")
-    expect(local.source.archive).toHaveBeenCalledWith("sess-1", "person")
-    expect(local.source.delete).toHaveBeenCalledWith("sess-1", "person")
+    await source.transcript(CHAT)
+    await source.send({ sessionId: CHAT, text: "hi" } as OutgoingMessage)
+    await source.rename(CHAT, "Better", "person")
+    await source.setPinned(CHAT, true, "person")
+    await source.archive(CHAT, "person")
+    await source.delete(CHAT, "person")
+    source.keepFollowing(CHAT)
+    expect(cloud.source.transcript).toHaveBeenCalledWith(CHAT, undefined)
+    expect(cloud.sent).toMatchObject([{ sessionId: CHAT }])
+    expect(cloud.source.keepFollowing).toHaveBeenLastCalledWith(CHAT)
+    expect(local.source.keepFollowing).toHaveBeenLastCalledWith(null)
+    expect(local.sent).toEqual([])
+    expect(local.source.rename).toHaveBeenCalledWith(CHAT, "Better", "person")
+    expect(local.source.setPinned).toHaveBeenCalledWith(CHAT, true, "person")
+    expect(local.source.archive).toHaveBeenCalledWith(CHAT, "person")
+    expect(local.source.delete).toHaveBeenCalledWith(CHAT, "person")
     expect(cloud.source.delete).not.toHaveBeenCalled()
   })
 
@@ -520,21 +531,22 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
     const { source, local, cloud, heard } = setUp("there")
     const { sessions } = await source.index()
     heard.length = 0
-    const raw = { ...sessions[0]!, id: "sess-1", gatewayId: undefined }
+    const raw = { ...sessions[0]!, gatewayId: undefined }
     cloud.emit({
       kind: "session",
       session: { ...raw, title: "Box name", preview: "working", revision: 2 },
     })
     local.emit({ kind: "session", session: { ...raw, title: "Renamed", revision: 2 } })
     expect(heard).toMatchObject([
-      { session: { id: MOVED, title: "Local chat", preview: "working", revision: 3 } },
-      { session: { id: MOVED, title: "Renamed", preview: "working", revision: 4 } },
+      { session: { id: CHAT, title: "Local chat", preview: "working", revision: 2 } },
+      { session: { id: CHAT, title: "Renamed", preview: "working", revision: 3 } },
     ])
     heard.length = 0
-    cloud.emit({ kind: "session-removed", sessionId: "sess-1", revision: 3 })
-    expect(heard).toEqual([])
-    local.emit({ kind: "session-removed", sessionId: "sess-1", revision: 3 })
-    expect(heard).toEqual([{ kind: "session-removed", sessionId: MOVED, revision: 5 }])
+    cloud.emit({ kind: "session-removed", sessionId: CHAT, revision: 3 })
+    expect(heard).toMatchObject([{ kind: "session", session: { title: "Renamed" } }])
+    heard.length = 0
+    local.emit({ kind: "session-removed", sessionId: CHAT, revision: 3 })
+    expect(heard).toEqual([{ kind: "session-removed", sessionId: CHAT, revision: 5 }])
     heard.length = 0
     cloud.emit({ kind: "session", session: { ...raw, revision: 9 } })
     expect(heard).toEqual([])
@@ -543,33 +555,21 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
   it("a list read before home removed the chat does not bring it back", async () => {
     const { source, local, cloud, heard } = setUp("there")
     const { sessions } = await source.index()
-    const raw = { ...sessions[0]!, id: "sess-1", gatewayId: undefined }
+    const raw = { ...sessions[0]!, gatewayId: undefined }
     const { index } = local.source
     const before = await index()
     let answer = () => {}
     const waits = new Promise<void>((resolve) => (answer = resolve))
     local.source.index = async () => waits.then(() => before)
     const listed = source.index()
-    local.emit({ kind: "session-removed", sessionId: "sess-1", revision: 3 })
+    local.emit({ kind: "session-removed", sessionId: CHAT, revision: 3 })
     answer()
     expect((await listed).sessions).toEqual([])
     heard.length = 0
     cloud.emit({ kind: "session", session: { ...raw, revision: 9 } })
     expect(heard).toEqual([])
     local.emit({ kind: "session", session: { ...raw, title: "Restored", revision: 4 } })
-    expect(heard).toMatchObject([{ session: { id: MOVED, title: "Restored" } }])
-  })
-
-  it("keeps the newest it heard when a list is older than that", async () => {
-    const { source, local, cloud, heard } = setUp("there")
-    const { sessions } = await source.index()
-    const raw = { ...sessions[0]!, id: "sess-1", gatewayId: undefined }
-    cloud.emit({ kind: "session", session: { ...raw, preview: "newest", revision: 20 } })
-    const again = await source.index()
-    expect(again.sessions).toMatchObject([{ preview: "newest", revision: 21 }])
-    heard.length = 0
-    local.emit({ kind: "session", session: { ...raw, title: "Renamed", revision: 2 } })
-    expect(heard).toMatchObject([{ session: { title: "Renamed", revision: 22 } }])
+    expect(heard).toMatchObject([{ session: { id: CHAT, title: "Restored" } }])
   })
 
   it("answers a slow list with the places known by then", async () => {
@@ -583,15 +583,6 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
     go("here")
     answer()
     expect((await listed).chatPlaces).toEqual([at("here")])
-  })
-
-  it("deletes it at home when it just came home and is still listed on the box", async () => {
-    const { source, local, cloud, go } = setUp("there")
-    await source.index()
-    go("here")
-    await source.delete(MOVED, "person")
-    expect(local.source.delete).toHaveBeenCalledWith("sess-1", "person")
-    expect(cloud.source.delete).not.toHaveBeenCalled()
   })
 
   it("reads the list again for a place heard after a list that could not wait for it", async () => {
@@ -614,24 +605,64 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
     )
   })
 
-  it("says the new id with the place, before anything is heard under it", () => {
-    const { heard, go } = setUp("going")
-    go("there")
-    expect(heard[0]).toMatchObject({
-      kind: "chat-places",
-      listedAs: { "sess-1": MOVED },
-    })
-  })
-
-  it("reads the list again only when a place changes the id it is listed under", async () => {
-    const { heard, go } = setUp("here")
+  it("says at once where the chat runs, and reads the list again only then", async () => {
+    const { source, heard, go } = setUp("here")
+    await source.index()
     go("going")
     expect(heard.map((each) => each.kind)).toEqual(["chat-places"])
+    heard.length = 0
     go("there")
-    expect(heard.map((each) => each.kind)).toEqual([
-      "chat-places",
-      "chat-places",
-      "resync",
+    expect(heard).toMatchObject([
+      { kind: "chat-places" },
+      { kind: "session", session: { id: CHAT, gatewayId: "cloud-1", revision: 2 } },
+      { kind: "resync" },
     ])
+  })
+
+  it("drops words from the machine the chat left, and takes the other's as newer", async () => {
+    const { source, local, cloud, heard, go } = setUp("here")
+    await source.index()
+    local.emit({ kind: "transcript", transcript: words(1, 40) })
+    go("there")
+    heard.length = 0
+    local.emit({ kind: "transcript", transcript: words(2, 41) })
+    expect(heard).toEqual([])
+    cloud.emit({ kind: "transcript", transcript: words(3, 2) })
+    go("here")
+    local.emit({ kind: "transcript", transcript: words(4, 42) })
+    expect(
+      heard.flatMap((each) => (each.kind === "transcript" ? [each.transcript] : [])),
+    ).toMatchObject([
+      { sessionId: CHAT, publishedTotal: 3, revision: 42, gatewayId: "cloud-1" },
+      { sessionId: CHAT, publishedTotal: 4, revision: 84, gatewayId: LOCAL_GATEWAY_ID },
+    ])
+  })
+
+  it.each(["answers", "fails"])(
+    "reads the words where the chat is now when the machine it left %s late",
+    async (how) => {
+      const { source, local, cloud, go } = setUp("here")
+      await source.index()
+      let settle = () => {}
+      local.source.transcript = () =>
+        new Promise((resolve, reject) => {
+          settle = () =>
+            how === "answers" ? resolve(words(1, 7)) : reject(new Error("gone"))
+        })
+      cloud.source.transcript = async () => words(2, 1)
+      const read = source.transcript(CHAT)
+      go("there")
+      settle()
+      expect(await read).toMatchObject({ publishedTotal: 2, gatewayId: "cloud-1" })
+    },
+  )
+
+  it("keeps following the chat it was asked to when that chat moves", async () => {
+    const { source, local, cloud, go } = setUp("here")
+    await source.index()
+    source.keepFollowing(CHAT)
+    go("there")
+    expect(cloud.source.keepFollowing).toHaveBeenLastCalledWith(CHAT)
+    expect(local.source.keepFollowing).toHaveBeenLastCalledWith(null)
   })
 })

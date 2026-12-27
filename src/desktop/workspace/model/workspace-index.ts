@@ -147,6 +147,7 @@ export interface OwnerAskChoice {
   readonly pros?: readonly string[]
   readonly cons?: readonly string[]
   readonly detail?: string
+  readonly picks?: "folder"
 }
 
 export type OwnerAskAssumption =
@@ -209,6 +210,7 @@ export interface SessionSummary {
   /** The model the session runs on; its provider decides the agent. */
   readonly model: ModelRef
   readonly status: SessionStatus
+  readonly statusWithoutAsk?: SessionStatus
   /** When it began, in epoch milliseconds. */
   readonly startedAt: number
   /** When anything last happened in it; lists sort by it. */
@@ -257,7 +259,6 @@ export interface WorkspaceIndex {
   readonly channels: readonly Channel[]
   readonly sessions: readonly SessionSummary[]
   readonly chatPlaces?: readonly ChatPlace[]
-  readonly listedAs?: Readonly<Record<string, string>>
 }
 
 /** What an index said that contradicts the rest of it, by id: left out. */
@@ -304,7 +305,6 @@ export function consistentIndex(index: WorkspaceIndex): {
       channels: [...channels.kept.values()],
       sessions: [...sessions.kept.values()],
       chatPlaces: index.chatPlaces,
-      listedAs: index.listedAs,
     },
     contradictions: {
       sections: sections.left,

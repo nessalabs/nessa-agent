@@ -1,3 +1,4 @@
+import { chatsStay } from "../../model/chat-place"
 import type { ChangesReadFileParams, ChangesListParams } from "@nessa/client/internal"
 import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import { expect, it } from "vitest"
@@ -51,7 +52,7 @@ function fake(overrides: Answers = {}) {
   const source = changesGateway(async (gatewayId) => {
     gateways.push(gatewayId)
     return calls
-  })
+  }, chatsStay)
   const sent = <Params>(method: string) =>
     asked.filter((each) => each.method === method).map((each) => each.params as Params)
   return {

@@ -16,7 +16,7 @@ import type {
   Side,
   SideAnswer,
 } from "../../model/changes"
-import { parseQualifiedId } from "../../model/gateway-id"
+import type { ChatIds } from "../../model/chat-place"
 
 export type ChangesCalls = {
   readonly sessions: Pick<
@@ -29,9 +29,10 @@ export const rangeBytes = 32_768
 
 export function changesGateway(
   connected: (gatewayId: string) => Promise<ChangesCalls>,
+  { runsOn }: Pick<ChatIds, "runsOn">,
 ): ChangesSource {
   const reach = async (sessionId: string) => {
-    const { gatewayId, rawId } = parseQualifiedId(sessionId)
+    const { gatewayId, rawId } = runsOn(sessionId)
     return { sessions: (await connected(gatewayId)).sessions, sessionId: rawId }
   }
   return {

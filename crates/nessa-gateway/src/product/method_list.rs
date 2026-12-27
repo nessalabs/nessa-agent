@@ -52,6 +52,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "sessions.close",
     "sessions.archive",
     "sessions.unarchive",
+    "sessions.setCompanion",
+    "sessions.removeCompanion",
     "sessions.rename",
     "sessions.listDecisions",
     "decisions.setAutoPick",
@@ -105,8 +107,16 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "sessionCopies.close",
     "sessionCopies.pack",
     "sessionCopies.delete",
+    "folderCalls.take",
+    "folderCalls.answer",
     "sessionPlaces.list",
     "sessionPlaces.move",
+    "handovers.list",
+    "handovers.listAsks",
+    "handovers.start",
+    "handovers.accept",
+    "handovers.decline",
+    "handovers.end",
     "agents.list",
     "agents.listDetails",
     "agents.applyLaunchSources",
@@ -198,6 +208,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "grants.set",
     "grants.revoke",
     "grants.list",
+    "linkedFolders.add",
+    "linkedFolders.remove",
+    "linkedFolders.list",
+    "folderAsks.answer",
     "folderGrants.set",
     "folderGrants.revoke",
     "folderGrants.list",
@@ -258,6 +272,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "boxes.getProvider",
     "boxes.setProvider",
     "previews.open",
+    "machineFolders.listPlaces",
+    "machineFolders.list",
+    "machineFolders.search",
+    "machineFolders.create",
     "awsSetup.listProfiles",
     "awsSetup.begin",
     "awsSetup.get",
@@ -561,6 +579,8 @@ pub enum ProductMethod {
     SessionsClose,
     SessionsArchive,
     SessionsUnarchive,
+    SessionsSetCompanion,
+    SessionsRemoveCompanion,
     SessionsRename,
     SessionsListDecisions,
     DecisionsSetAutoPick,
@@ -614,8 +634,16 @@ pub enum ProductMethod {
     SessionCopiesClose,
     SessionCopiesPack,
     SessionCopiesDelete,
+    FolderCallsTake,
+    FolderCallsAnswer,
     SessionPlacesList,
     SessionPlacesMove,
+    HandoversList,
+    HandoversListAsks,
+    HandoversStart,
+    HandoversAccept,
+    HandoversDecline,
+    HandoversEnd,
     AgentsList,
     AgentsListDetails,
     AgentsApplyLaunchSources,
@@ -707,6 +735,10 @@ pub enum ProductMethod {
     GrantsSet,
     GrantsRevoke,
     GrantsList,
+    LinkedFoldersAdd,
+    LinkedFoldersRemove,
+    LinkedFoldersList,
+    FolderAsksAnswer,
     FolderGrantsSet,
     FolderGrantsRevoke,
     FolderGrantsList,
@@ -767,6 +799,10 @@ pub enum ProductMethod {
     BoxesGetProvider,
     BoxesSetProvider,
     PreviewsOpen,
+    MachineFoldersListPlaces,
+    MachineFoldersList,
+    MachineFoldersSearch,
+    MachineFoldersCreate,
     AwsSetupListProfiles,
     AwsSetupBegin,
     AwsSetupGet,
@@ -1067,6 +1103,8 @@ impl ProductMethod {
         ProductMethod::SessionsClose,
         ProductMethod::SessionsArchive,
         ProductMethod::SessionsUnarchive,
+        ProductMethod::SessionsSetCompanion,
+        ProductMethod::SessionsRemoveCompanion,
         ProductMethod::SessionsRename,
         ProductMethod::SessionsListDecisions,
         ProductMethod::DecisionsSetAutoPick,
@@ -1120,8 +1158,16 @@ impl ProductMethod {
         ProductMethod::SessionCopiesClose,
         ProductMethod::SessionCopiesPack,
         ProductMethod::SessionCopiesDelete,
+        ProductMethod::FolderCallsTake,
+        ProductMethod::FolderCallsAnswer,
         ProductMethod::SessionPlacesList,
         ProductMethod::SessionPlacesMove,
+        ProductMethod::HandoversList,
+        ProductMethod::HandoversListAsks,
+        ProductMethod::HandoversStart,
+        ProductMethod::HandoversAccept,
+        ProductMethod::HandoversDecline,
+        ProductMethod::HandoversEnd,
         ProductMethod::AgentsList,
         ProductMethod::AgentsListDetails,
         ProductMethod::AgentsApplyLaunchSources,
@@ -1213,6 +1259,10 @@ impl ProductMethod {
         ProductMethod::GrantsSet,
         ProductMethod::GrantsRevoke,
         ProductMethod::GrantsList,
+        ProductMethod::LinkedFoldersAdd,
+        ProductMethod::LinkedFoldersRemove,
+        ProductMethod::LinkedFoldersList,
+        ProductMethod::FolderAsksAnswer,
         ProductMethod::FolderGrantsSet,
         ProductMethod::FolderGrantsRevoke,
         ProductMethod::FolderGrantsList,
@@ -1273,6 +1323,10 @@ impl ProductMethod {
         ProductMethod::BoxesGetProvider,
         ProductMethod::BoxesSetProvider,
         ProductMethod::PreviewsOpen,
+        ProductMethod::MachineFoldersListPlaces,
+        ProductMethod::MachineFoldersList,
+        ProductMethod::MachineFoldersSearch,
+        ProductMethod::MachineFoldersCreate,
         ProductMethod::AwsSetupListProfiles,
         ProductMethod::AwsSetupBegin,
         ProductMethod::AwsSetupGet,
@@ -1575,6 +1629,8 @@ impl ProductMethod {
             "sessions.close" => Some(ProductMethod::SessionsClose),
             "sessions.archive" => Some(ProductMethod::SessionsArchive),
             "sessions.unarchive" => Some(ProductMethod::SessionsUnarchive),
+            "sessions.setCompanion" => Some(ProductMethod::SessionsSetCompanion),
+            "sessions.removeCompanion" => Some(ProductMethod::SessionsRemoveCompanion),
             "sessions.rename" => Some(ProductMethod::SessionsRename),
             "sessions.listDecisions" => Some(ProductMethod::SessionsListDecisions),
             "decisions.setAutoPick" => Some(ProductMethod::DecisionsSetAutoPick),
@@ -1628,8 +1684,16 @@ impl ProductMethod {
             "sessionCopies.close" => Some(ProductMethod::SessionCopiesClose),
             "sessionCopies.pack" => Some(ProductMethod::SessionCopiesPack),
             "sessionCopies.delete" => Some(ProductMethod::SessionCopiesDelete),
+            "folderCalls.take" => Some(ProductMethod::FolderCallsTake),
+            "folderCalls.answer" => Some(ProductMethod::FolderCallsAnswer),
             "sessionPlaces.list" => Some(ProductMethod::SessionPlacesList),
             "sessionPlaces.move" => Some(ProductMethod::SessionPlacesMove),
+            "handovers.list" => Some(ProductMethod::HandoversList),
+            "handovers.listAsks" => Some(ProductMethod::HandoversListAsks),
+            "handovers.start" => Some(ProductMethod::HandoversStart),
+            "handovers.accept" => Some(ProductMethod::HandoversAccept),
+            "handovers.decline" => Some(ProductMethod::HandoversDecline),
+            "handovers.end" => Some(ProductMethod::HandoversEnd),
             "agents.list" => Some(ProductMethod::AgentsList),
             "agents.listDetails" => Some(ProductMethod::AgentsListDetails),
             "agents.applyLaunchSources" => Some(ProductMethod::AgentsApplyLaunchSources),
@@ -1721,6 +1785,10 @@ impl ProductMethod {
             "grants.set" => Some(ProductMethod::GrantsSet),
             "grants.revoke" => Some(ProductMethod::GrantsRevoke),
             "grants.list" => Some(ProductMethod::GrantsList),
+            "linkedFolders.add" => Some(ProductMethod::LinkedFoldersAdd),
+            "linkedFolders.remove" => Some(ProductMethod::LinkedFoldersRemove),
+            "linkedFolders.list" => Some(ProductMethod::LinkedFoldersList),
+            "folderAsks.answer" => Some(ProductMethod::FolderAsksAnswer),
             "folderGrants.set" => Some(ProductMethod::FolderGrantsSet),
             "folderGrants.revoke" => Some(ProductMethod::FolderGrantsRevoke),
             "folderGrants.list" => Some(ProductMethod::FolderGrantsList),
@@ -1781,6 +1849,10 @@ impl ProductMethod {
             "boxes.getProvider" => Some(ProductMethod::BoxesGetProvider),
             "boxes.setProvider" => Some(ProductMethod::BoxesSetProvider),
             "previews.open" => Some(ProductMethod::PreviewsOpen),
+            "machineFolders.listPlaces" => Some(ProductMethod::MachineFoldersListPlaces),
+            "machineFolders.list" => Some(ProductMethod::MachineFoldersList),
+            "machineFolders.search" => Some(ProductMethod::MachineFoldersSearch),
+            "machineFolders.create" => Some(ProductMethod::MachineFoldersCreate),
             "awsSetup.listProfiles" => Some(ProductMethod::AwsSetupListProfiles),
             "awsSetup.begin" => Some(ProductMethod::AwsSetupBegin),
             "awsSetup.get" => Some(ProductMethod::AwsSetupGet),
@@ -2083,6 +2155,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => "sessions.close",
             ProductMethod::SessionsArchive => "sessions.archive",
             ProductMethod::SessionsUnarchive => "sessions.unarchive",
+            ProductMethod::SessionsSetCompanion => "sessions.setCompanion",
+            ProductMethod::SessionsRemoveCompanion => "sessions.removeCompanion",
             ProductMethod::SessionsRename => "sessions.rename",
             ProductMethod::SessionsListDecisions => "sessions.listDecisions",
             ProductMethod::DecisionsSetAutoPick => "decisions.setAutoPick",
@@ -2136,8 +2210,16 @@ impl ProductMethod {
             ProductMethod::SessionCopiesClose => "sessionCopies.close",
             ProductMethod::SessionCopiesPack => "sessionCopies.pack",
             ProductMethod::SessionCopiesDelete => "sessionCopies.delete",
+            ProductMethod::FolderCallsTake => "folderCalls.take",
+            ProductMethod::FolderCallsAnswer => "folderCalls.answer",
             ProductMethod::SessionPlacesList => "sessionPlaces.list",
             ProductMethod::SessionPlacesMove => "sessionPlaces.move",
+            ProductMethod::HandoversList => "handovers.list",
+            ProductMethod::HandoversListAsks => "handovers.listAsks",
+            ProductMethod::HandoversStart => "handovers.start",
+            ProductMethod::HandoversAccept => "handovers.accept",
+            ProductMethod::HandoversDecline => "handovers.decline",
+            ProductMethod::HandoversEnd => "handovers.end",
             ProductMethod::AgentsList => "agents.list",
             ProductMethod::AgentsListDetails => "agents.listDetails",
             ProductMethod::AgentsApplyLaunchSources => "agents.applyLaunchSources",
@@ -2229,6 +2311,10 @@ impl ProductMethod {
             ProductMethod::GrantsSet => "grants.set",
             ProductMethod::GrantsRevoke => "grants.revoke",
             ProductMethod::GrantsList => "grants.list",
+            ProductMethod::LinkedFoldersAdd => "linkedFolders.add",
+            ProductMethod::LinkedFoldersRemove => "linkedFolders.remove",
+            ProductMethod::LinkedFoldersList => "linkedFolders.list",
+            ProductMethod::FolderAsksAnswer => "folderAsks.answer",
             ProductMethod::FolderGrantsSet => "folderGrants.set",
             ProductMethod::FolderGrantsRevoke => "folderGrants.revoke",
             ProductMethod::FolderGrantsList => "folderGrants.list",
@@ -2289,6 +2375,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => "boxes.getProvider",
             ProductMethod::BoxesSetProvider => "boxes.setProvider",
             ProductMethod::PreviewsOpen => "previews.open",
+            ProductMethod::MachineFoldersListPlaces => "machineFolders.listPlaces",
+            ProductMethod::MachineFoldersList => "machineFolders.list",
+            ProductMethod::MachineFoldersSearch => "machineFolders.search",
+            ProductMethod::MachineFoldersCreate => "machineFolders.create",
             ProductMethod::AwsSetupListProfiles => "awsSetup.listProfiles",
             ProductMethod::AwsSetupBegin => "awsSetup.begin",
             ProductMethod::AwsSetupGet => "awsSetup.get",
@@ -2590,6 +2680,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => Some("sessions.change"),
             ProductMethod::SessionsArchive => Some("sessions.change"),
             ProductMethod::SessionsUnarchive => Some("sessions.change"),
+            ProductMethod::SessionsSetCompanion => Some("sessions.change"),
+            ProductMethod::SessionsRemoveCompanion => Some("sessions.change"),
             ProductMethod::SessionsRename => Some("sessions.change"),
             ProductMethod::SessionsListDecisions => Some("sessions.read"),
             ProductMethod::DecisionsSetAutoPick => Some("sessions.change"),
@@ -2643,8 +2735,16 @@ impl ProductMethod {
             ProductMethod::SessionCopiesClose => Some("machines.manage"),
             ProductMethod::SessionCopiesPack => Some("machines.manage"),
             ProductMethod::SessionCopiesDelete => Some("machines.manage"),
+            ProductMethod::FolderCallsTake => Some("machines.manage"),
+            ProductMethod::FolderCallsAnswer => Some("machines.manage"),
             ProductMethod::SessionPlacesList => Some("machines.manage"),
             ProductMethod::SessionPlacesMove => Some("machines.manage"),
+            ProductMethod::HandoversList => Some("machines.manage"),
+            ProductMethod::HandoversListAsks => Some("machines.manage"),
+            ProductMethod::HandoversStart => Some("machines.manage"),
+            ProductMethod::HandoversAccept => Some("machines.manage"),
+            ProductMethod::HandoversDecline => Some("machines.manage"),
+            ProductMethod::HandoversEnd => Some("machines.manage"),
             ProductMethod::AgentsList => Some("agents.read"),
             ProductMethod::AgentsListDetails => Some("agents.read"),
             ProductMethod::AgentsApplyLaunchSources => Some("agents.manage"),
@@ -2736,6 +2836,10 @@ impl ProductMethod {
             ProductMethod::GrantsSet => Some("sharing.manage"),
             ProductMethod::GrantsRevoke => Some("sharing.manage"),
             ProductMethod::GrantsList => Some("sharing.manage"),
+            ProductMethod::LinkedFoldersAdd => Some("sharing.manage"),
+            ProductMethod::LinkedFoldersRemove => Some("sharing.manage"),
+            ProductMethod::LinkedFoldersList => Some("sharing.manage"),
+            ProductMethod::FolderAsksAnswer => Some("sharing.manage"),
             ProductMethod::FolderGrantsSet => Some("sharing.manage"),
             ProductMethod::FolderGrantsRevoke => Some("sharing.manage"),
             ProductMethod::FolderGrantsList => Some("sharing.manage"),
@@ -2796,6 +2900,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => Some("machines.manage"),
             ProductMethod::BoxesSetProvider => Some("machines.manage"),
             ProductMethod::PreviewsOpen => Some("window.manage"),
+            ProductMethod::MachineFoldersListPlaces => Some("machines.manage"),
+            ProductMethod::MachineFoldersList => Some("machines.manage"),
+            ProductMethod::MachineFoldersSearch => Some("machines.manage"),
+            ProductMethod::MachineFoldersCreate => Some("machines.manage"),
             ProductMethod::AwsSetupListProfiles => Some("machines.manage"),
             ProductMethod::AwsSetupBegin => Some("machines.manage"),
             ProductMethod::AwsSetupGet => Some("machines.manage"),
@@ -3157,6 +3265,18 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
+            ProductMethod::SessionsSetCompanion => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sessions,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::SessionsRemoveCompanion => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Sessions,
+                    access: nessa_types::app_rights::AppRightAccess::Change,
+                    reach: nessa_types::app_rights::AppRightReach::Own,
+                })
+            }
             ProductMethod::SessionsRename => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Sessions,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -3304,8 +3424,16 @@ impl ProductMethod {
             ProductMethod::SessionCopiesClose => None,
             ProductMethod::SessionCopiesPack => None,
             ProductMethod::SessionCopiesDelete => None,
+            ProductMethod::FolderCallsTake => None,
+            ProductMethod::FolderCallsAnswer => None,
             ProductMethod::SessionPlacesList => None,
             ProductMethod::SessionPlacesMove => None,
+            ProductMethod::HandoversList => None,
+            ProductMethod::HandoversListAsks => None,
+            ProductMethod::HandoversStart => None,
+            ProductMethod::HandoversAccept => None,
+            ProductMethod::HandoversDecline => None,
+            ProductMethod::HandoversEnd => None,
             ProductMethod::AgentsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Agents,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -3465,6 +3593,10 @@ impl ProductMethod {
             ProductMethod::GrantsSet => None,
             ProductMethod::GrantsRevoke => None,
             ProductMethod::GrantsList => None,
+            ProductMethod::LinkedFoldersAdd => None,
+            ProductMethod::LinkedFoldersRemove => None,
+            ProductMethod::LinkedFoldersList => None,
+            ProductMethod::FolderAsksAnswer => None,
             ProductMethod::FolderGrantsSet => None,
             ProductMethod::FolderGrantsRevoke => None,
             ProductMethod::FolderGrantsList => None,
@@ -3611,6 +3743,10 @@ impl ProductMethod {
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::PreviewsOpen => None,
+            ProductMethod::MachineFoldersListPlaces => None,
+            ProductMethod::MachineFoldersList => None,
+            ProductMethod::MachineFoldersSearch => None,
+            ProductMethod::MachineFoldersCreate => None,
             ProductMethod::AwsSetupListProfiles => None,
             ProductMethod::AwsSetupBegin => None,
             ProductMethod::AwsSetupGet => None,
@@ -4198,6 +4334,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => false,
             ProductMethod::SessionsArchive => false,
             ProductMethod::SessionsUnarchive => false,
+            ProductMethod::SessionsSetCompanion => false,
+            ProductMethod::SessionsRemoveCompanion => false,
             ProductMethod::SessionsRename => false,
             ProductMethod::SessionsListDecisions => false,
             ProductMethod::DecisionsSetAutoPick => false,
@@ -4251,8 +4389,16 @@ impl ProductMethod {
             ProductMethod::SessionCopiesClose => false,
             ProductMethod::SessionCopiesPack => false,
             ProductMethod::SessionCopiesDelete => false,
+            ProductMethod::FolderCallsTake => false,
+            ProductMethod::FolderCallsAnswer => false,
             ProductMethod::SessionPlacesList => false,
             ProductMethod::SessionPlacesMove => false,
+            ProductMethod::HandoversList => false,
+            ProductMethod::HandoversListAsks => false,
+            ProductMethod::HandoversStart => false,
+            ProductMethod::HandoversAccept => false,
+            ProductMethod::HandoversDecline => false,
+            ProductMethod::HandoversEnd => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => false,
@@ -4344,6 +4490,10 @@ impl ProductMethod {
             ProductMethod::GrantsSet => false,
             ProductMethod::GrantsRevoke => false,
             ProductMethod::GrantsList => false,
+            ProductMethod::LinkedFoldersAdd => false,
+            ProductMethod::LinkedFoldersRemove => false,
+            ProductMethod::LinkedFoldersList => false,
+            ProductMethod::FolderAsksAnswer => false,
             ProductMethod::FolderGrantsSet => false,
             ProductMethod::FolderGrantsRevoke => false,
             ProductMethod::FolderGrantsList => false,
@@ -4404,6 +4554,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => false,
             ProductMethod::BoxesSetProvider => false,
             ProductMethod::PreviewsOpen => false,
+            ProductMethod::MachineFoldersListPlaces => false,
+            ProductMethod::MachineFoldersList => false,
+            ProductMethod::MachineFoldersSearch => false,
+            ProductMethod::MachineFoldersCreate => false,
             ProductMethod::AwsSetupListProfiles => false,
             ProductMethod::AwsSetupBegin => false,
             ProductMethod::AwsSetupGet => false,
@@ -4705,6 +4859,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => false,
             ProductMethod::SessionsArchive => false,
             ProductMethod::SessionsUnarchive => false,
+            ProductMethod::SessionsSetCompanion => false,
+            ProductMethod::SessionsRemoveCompanion => false,
             ProductMethod::SessionsRename => false,
             ProductMethod::SessionsListDecisions => true,
             ProductMethod::DecisionsSetAutoPick => false,
@@ -4758,8 +4914,16 @@ impl ProductMethod {
             ProductMethod::SessionCopiesClose => false,
             ProductMethod::SessionCopiesPack => false,
             ProductMethod::SessionCopiesDelete => false,
+            ProductMethod::FolderCallsTake => false,
+            ProductMethod::FolderCallsAnswer => false,
             ProductMethod::SessionPlacesList => false,
             ProductMethod::SessionPlacesMove => false,
+            ProductMethod::HandoversList => false,
+            ProductMethod::HandoversListAsks => false,
+            ProductMethod::HandoversStart => false,
+            ProductMethod::HandoversAccept => false,
+            ProductMethod::HandoversDecline => false,
+            ProductMethod::HandoversEnd => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => false,
@@ -4851,6 +5015,10 @@ impl ProductMethod {
             ProductMethod::GrantsSet => false,
             ProductMethod::GrantsRevoke => false,
             ProductMethod::GrantsList => false,
+            ProductMethod::LinkedFoldersAdd => false,
+            ProductMethod::LinkedFoldersRemove => false,
+            ProductMethod::LinkedFoldersList => false,
+            ProductMethod::FolderAsksAnswer => false,
             ProductMethod::FolderGrantsSet => false,
             ProductMethod::FolderGrantsRevoke => false,
             ProductMethod::FolderGrantsList => false,
@@ -4911,6 +5079,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => false,
             ProductMethod::BoxesSetProvider => false,
             ProductMethod::PreviewsOpen => false,
+            ProductMethod::MachineFoldersListPlaces => false,
+            ProductMethod::MachineFoldersList => false,
+            ProductMethod::MachineFoldersSearch => false,
+            ProductMethod::MachineFoldersCreate => false,
             ProductMethod::AwsSetupListProfiles => false,
             ProductMethod::AwsSetupBegin => false,
             ProductMethod::AwsSetupGet => false,
@@ -5212,6 +5384,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => true,
             ProductMethod::SessionsArchive => true,
             ProductMethod::SessionsUnarchive => true,
+            ProductMethod::SessionsSetCompanion => true,
+            ProductMethod::SessionsRemoveCompanion => true,
             ProductMethod::SessionsRename => true,
             ProductMethod::SessionsListDecisions => false,
             ProductMethod::DecisionsSetAutoPick => true,
@@ -5265,8 +5439,16 @@ impl ProductMethod {
             ProductMethod::SessionCopiesClose => true,
             ProductMethod::SessionCopiesPack => true,
             ProductMethod::SessionCopiesDelete => true,
+            ProductMethod::FolderCallsTake => true,
+            ProductMethod::FolderCallsAnswer => true,
             ProductMethod::SessionPlacesList => false,
             ProductMethod::SessionPlacesMove => true,
+            ProductMethod::HandoversList => false,
+            ProductMethod::HandoversListAsks => false,
+            ProductMethod::HandoversStart => true,
+            ProductMethod::HandoversAccept => true,
+            ProductMethod::HandoversDecline => true,
+            ProductMethod::HandoversEnd => true,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsListDetails => false,
             ProductMethod::AgentsApplyLaunchSources => true,
@@ -5358,6 +5540,10 @@ impl ProductMethod {
             ProductMethod::GrantsSet => true,
             ProductMethod::GrantsRevoke => true,
             ProductMethod::GrantsList => false,
+            ProductMethod::LinkedFoldersAdd => true,
+            ProductMethod::LinkedFoldersRemove => true,
+            ProductMethod::LinkedFoldersList => false,
+            ProductMethod::FolderAsksAnswer => true,
             ProductMethod::FolderGrantsSet => true,
             ProductMethod::FolderGrantsRevoke => true,
             ProductMethod::FolderGrantsList => false,
@@ -5418,6 +5604,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => false,
             ProductMethod::BoxesSetProvider => true,
             ProductMethod::PreviewsOpen => true,
+            ProductMethod::MachineFoldersListPlaces => false,
+            ProductMethod::MachineFoldersList => false,
+            ProductMethod::MachineFoldersSearch => false,
+            ProductMethod::MachineFoldersCreate => true,
             ProductMethod::AwsSetupListProfiles => false,
             ProductMethod::AwsSetupBegin => true,
             ProductMethod::AwsSetupGet => false,
@@ -5719,6 +5909,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => ProductLane::Controls,
             ProductMethod::SessionsArchive => ProductLane::Controls,
             ProductMethod::SessionsUnarchive => ProductLane::Controls,
+            ProductMethod::SessionsSetCompanion => ProductLane::Controls,
+            ProductMethod::SessionsRemoveCompanion => ProductLane::Controls,
             ProductMethod::SessionsRename => ProductLane::Controls,
             ProductMethod::SessionsListDecisions => ProductLane::Requests,
             ProductMethod::DecisionsSetAutoPick => ProductLane::Requests,
@@ -5772,8 +5964,16 @@ impl ProductMethod {
             ProductMethod::SessionCopiesClose => ProductLane::Requests,
             ProductMethod::SessionCopiesPack => ProductLane::Requests,
             ProductMethod::SessionCopiesDelete => ProductLane::Requests,
+            ProductMethod::FolderCallsTake => ProductLane::Requests,
+            ProductMethod::FolderCallsAnswer => ProductLane::Requests,
             ProductMethod::SessionPlacesList => ProductLane::Requests,
             ProductMethod::SessionPlacesMove => ProductLane::Requests,
+            ProductMethod::HandoversList => ProductLane::Requests,
+            ProductMethod::HandoversListAsks => ProductLane::Requests,
+            ProductMethod::HandoversStart => ProductLane::Requests,
+            ProductMethod::HandoversAccept => ProductLane::Requests,
+            ProductMethod::HandoversDecline => ProductLane::Requests,
+            ProductMethod::HandoversEnd => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
             ProductMethod::AgentsListDetails => ProductLane::Requests,
             ProductMethod::AgentsApplyLaunchSources => ProductLane::Requests,
@@ -5865,6 +6065,10 @@ impl ProductMethod {
             ProductMethod::GrantsSet => ProductLane::Requests,
             ProductMethod::GrantsRevoke => ProductLane::Requests,
             ProductMethod::GrantsList => ProductLane::Requests,
+            ProductMethod::LinkedFoldersAdd => ProductLane::Requests,
+            ProductMethod::LinkedFoldersRemove => ProductLane::Requests,
+            ProductMethod::LinkedFoldersList => ProductLane::Requests,
+            ProductMethod::FolderAsksAnswer => ProductLane::Requests,
             ProductMethod::FolderGrantsSet => ProductLane::Requests,
             ProductMethod::FolderGrantsRevoke => ProductLane::Requests,
             ProductMethod::FolderGrantsList => ProductLane::Requests,
@@ -5925,6 +6129,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => ProductLane::Requests,
             ProductMethod::BoxesSetProvider => ProductLane::Requests,
             ProductMethod::PreviewsOpen => ProductLane::Requests,
+            ProductMethod::MachineFoldersListPlaces => ProductLane::Requests,
+            ProductMethod::MachineFoldersList => ProductLane::Requests,
+            ProductMethod::MachineFoldersSearch => ProductLane::Requests,
+            ProductMethod::MachineFoldersCreate => ProductLane::Requests,
             ProductMethod::AwsSetupListProfiles => ProductLane::Requests,
             ProductMethod::AwsSetupBegin => ProductLane::Requests,
             ProductMethod::AwsSetupGet => ProductLane::Requests,
@@ -6233,8 +6441,26 @@ impl ProductMethod {
             ProductMethod::SessionCopiesDelete => {
                 within::<nessa_contract_machines::methods::SessionCopiesDelete>()
             }
+            ProductMethod::FolderCallsTake => {
+                within::<nessa_contract_machines::methods::FolderCallsTake>()
+            }
             ProductMethod::SessionPlacesMove => {
                 within::<nessa_contract_machines::methods::SessionPlacesMove>()
+            }
+            ProductMethod::HandoversListAsks => {
+                within::<nessa_contract_machines::methods::HandoversListAsks>()
+            }
+            ProductMethod::HandoversStart => {
+                within::<nessa_contract_machines::methods::HandoversStart>()
+            }
+            ProductMethod::HandoversAccept => {
+                within::<nessa_contract_machines::methods::HandoversAccept>()
+            }
+            ProductMethod::HandoversDecline => {
+                within::<nessa_contract_machines::methods::HandoversDecline>()
+            }
+            ProductMethod::HandoversEnd => {
+                within::<nessa_contract_machines::methods::HandoversEnd>()
             }
             ProductMethod::SessionsSetApprovalMode => {
                 within::<nessa_contract_sessions::methods::SessionsSetApprovalMode>()
@@ -6669,6 +6895,12 @@ impl ProductMethod {
             ProductMethod::SessionsUnarchive => {
                 decodes::<nessa_contract_sessions::methods::SessionsUnarchive>(params)
             }
+            ProductMethod::SessionsSetCompanion => {
+                decodes::<nessa_contract_sessions::methods::SessionsSetCompanion>(params)
+            }
+            ProductMethod::SessionsRemoveCompanion => {
+                decodes::<nessa_contract_sessions::methods::SessionsRemoveCompanion>(params)
+            }
             ProductMethod::SessionsRename => {
                 decodes::<nessa_contract_sessions::methods::SessionsRename>(params)
             }
@@ -6828,11 +7060,35 @@ impl ProductMethod {
             ProductMethod::SessionCopiesDelete => {
                 decodes::<nessa_contract_machines::methods::SessionCopiesDelete>(params)
             }
+            ProductMethod::FolderCallsTake => {
+                decodes::<nessa_contract_machines::methods::FolderCallsTake>(params)
+            }
+            ProductMethod::FolderCallsAnswer => {
+                decodes::<nessa_contract_machines::methods::FolderCallsAnswer>(params)
+            }
             ProductMethod::SessionPlacesList => {
                 decodes::<nessa_contract_machines::methods::SessionPlacesList>(params)
             }
             ProductMethod::SessionPlacesMove => {
                 decodes::<nessa_contract_machines::methods::SessionPlacesMove>(params)
+            }
+            ProductMethod::HandoversList => {
+                decodes::<nessa_contract_machines::methods::HandoversList>(params)
+            }
+            ProductMethod::HandoversListAsks => {
+                decodes::<nessa_contract_machines::methods::HandoversListAsks>(params)
+            }
+            ProductMethod::HandoversStart => {
+                decodes::<nessa_contract_machines::methods::HandoversStart>(params)
+            }
+            ProductMethod::HandoversAccept => {
+                decodes::<nessa_contract_machines::methods::HandoversAccept>(params)
+            }
+            ProductMethod::HandoversDecline => {
+                decodes::<nessa_contract_machines::methods::HandoversDecline>(params)
+            }
+            ProductMethod::HandoversEnd => {
+                decodes::<nessa_contract_machines::methods::HandoversEnd>(params)
             }
             ProductMethod::AgentsList => {
                 decodes::<nessa_contract_machines::methods::AgentsList>(params)
@@ -7107,6 +7363,18 @@ impl ProductMethod {
             ProductMethod::GrantsList => {
                 decodes::<nessa_contract_people::methods::GrantsList>(params)
             }
+            ProductMethod::LinkedFoldersAdd => {
+                decodes::<nessa_contract_people::methods::LinkedFoldersAdd>(params)
+            }
+            ProductMethod::LinkedFoldersRemove => {
+                decodes::<nessa_contract_people::methods::LinkedFoldersRemove>(params)
+            }
+            ProductMethod::LinkedFoldersList => {
+                decodes::<nessa_contract_people::methods::LinkedFoldersList>(params)
+            }
+            ProductMethod::FolderAsksAnswer => {
+                decodes::<nessa_contract_people::methods::FolderAsksAnswer>(params)
+            }
             ProductMethod::FolderGrantsSet => {
                 decodes::<nessa_contract_people::methods::FolderGrantsSet>(params)
             }
@@ -7284,6 +7552,18 @@ impl ProductMethod {
             }
             ProductMethod::PreviewsOpen => {
                 decodes::<nessa_contract_desk::methods::PreviewsOpen>(params)
+            }
+            ProductMethod::MachineFoldersListPlaces => {
+                decodes::<nessa_contract_machines::methods::MachineFoldersListPlaces>(params)
+            }
+            ProductMethod::MachineFoldersList => {
+                decodes::<nessa_contract_machines::methods::MachineFoldersList>(params)
+            }
+            ProductMethod::MachineFoldersSearch => {
+                decodes::<nessa_contract_machines::methods::MachineFoldersSearch>(params)
+            }
+            ProductMethod::MachineFoldersCreate => {
+                decodes::<nessa_contract_machines::methods::MachineFoldersCreate>(params)
             }
             ProductMethod::AwsSetupListProfiles => {
                 decodes::<nessa_contract_machines::methods::AwsSetupListProfiles>(params)

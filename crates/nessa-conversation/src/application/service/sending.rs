@@ -7,6 +7,7 @@ pub(super) mod notes;
 pub(super) mod person_words;
 pub(super) mod plans;
 pub(super) mod posts;
+pub(super) mod project_notices;
 pub(super) mod resumption;
 pub(super) mod running;
 pub(super) mod scheduled_messages;
@@ -31,6 +32,7 @@ pub(super) struct SendingState {
     turn_origin_audit: Arc<dyn ConversationTurnOriginAudit>,
     /// Agent sends waiting to report their thread's finished turn.
     pub(super) thread_reports: thread_reports::ThreadReports,
+    project_notices: project_notices::ProjectNotices,
     background_tasks: OnceLock<Arc<background_tasks::BackgroundTasks>>,
     /// One-shot continuations after a provider usage limit.
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
@@ -83,6 +85,7 @@ impl SendingState {
         Self {
             turn_origin_audit,
             thread_reports: Default::default(),
+            project_notices: Default::default(),
             background_tasks: OnceLock::new(),
             scheduled_messages: OnceLock::new(),
             credential_devices: OnceLock::new(),

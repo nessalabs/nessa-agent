@@ -1,3 +1,4 @@
+import { chatsStay } from "../../model/chat-place"
 import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it } from "vitest"
 import { decisionsGateway } from "./decisions-gateway"
@@ -6,7 +7,10 @@ const chat = "00000000-0000-4000-8000-000000000001"
 
 function source(answers: Answers) {
   const { calls, asked } = answeringClient(answers)
-  return { reads: decisionsGateway({ connected: async () => calls }), asked }
+  return {
+    reads: decisionsGateway({ chats: chatsStay, connected: async () => calls }),
+    asked,
+  }
 }
 
 const refuses = (code: string) => ({

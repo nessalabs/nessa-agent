@@ -4,6 +4,7 @@ mod answering;
 mod area;
 mod attachments;
 mod changes;
+mod companions;
 #[cfg(feature = "contract-tests")]
 pub mod contract_tests;
 mod conversation_service;
@@ -33,10 +34,14 @@ pub use answering::{AnsweringArea, Asked, Questions, Range, Reviews, Shown};
 pub use area::SessionsArea;
 pub use attachments::{AttachmentsArea, Piece, ServiceUploads, UploadDoor, Uploads};
 pub use changes::{ChangesArea, ChangesRefused, ChatChanges};
+pub use companions::{
+    ChatCompanions, CompanionFailed, CompanionsArea, MAX_AT_BYTES, MAX_STATUS_CHARS,
+    MAX_TITLE_CHARS,
+};
 pub use conversation_service::{
-    CatalogRules, ServiceAnswers, ServiceChanges, ServiceDecisions, ServiceHistory,
-    ServiceProjectRules, ServiceProjects, ServiceReplyStyles, ServiceRunning, ServiceSending,
-    ServiceStepAgents, ServiceUpkeep, SourcesOfIssues,
+    CatalogRules, ServiceAnswers, ServiceChanges, ServiceCompanions, ServiceDecisions,
+    ServiceHistory, ServiceProjectRules, ServiceProjects, ServiceReplyStyles, ServiceRunning,
+    ServiceSending, ServiceStepAgents, ServiceUpkeep, SourcesOfIssues,
 };
 pub use decisions::{
     ChatDecisions, DecisionHelper, DecisionHistory, DecisionsArea, Explanation, LogPage,

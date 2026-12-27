@@ -18,6 +18,21 @@ export type AppOpenings = Readonly<Record<string, readonly AppOpening[]>>
 
 export const noAppOpenings: AppOpenings = {}
 
+export interface AppProject {
+  readonly appId: string
+  readonly project: string
+  readonly keepsChats: boolean
+}
+
+export type AppProjects = readonly AppProject[]
+
+export const noAppProjects: AppProjects = []
+
+export interface AppPlaces {
+  readonly apps: AppOpenings
+  readonly appProjects: AppProjects
+}
+
 export const librarySpace = "~library"
 
 const appPrefix = "~app/"
@@ -54,11 +69,13 @@ const everything: Readonly<Record<OpenKind, boolean>> = {
   task: true,
   chats: true,
   artifacts: true,
+  handoffs: true,
   history: true,
   chat: true,
   terminal: true,
   browser: true,
   artifact: true,
+  view: true,
   new: true,
 }
 
@@ -67,25 +84,62 @@ const opens: Readonly<
 > = {
   project: everything,
   general: { ...everything, artifacts: false },
-  library: { ...everything, tasks: false, task: false, chats: false, terminal: false },
+  library: {
+    ...everything,
+    tasks: false,
+    task: false,
+    chats: false,
+    handoffs: false,
+    terminal: false,
+  },
 }
 
-export function mayOpen(id: string, kind: OpenKind, apps: AppOpenings): boolean {
+const opensWithChats: Readonly<Record<OpenKind, boolean>> = {
+  ...everything,
+  tasks: false,
+  task: false,
+}
+
+const appOf = (projects: AppProjects, id: string): AppProject | undefined => {
+  const space = spaceOf(id)
+  return space.kind === "app"
+    ? projects.find((each) => each.appId === space.appId)
+    : undefined
+}
+
+export function keepsChats(id: string, projects: AppProjects): boolean {
+  return appOf(projects, id)?.keepsChats === true
+}
+
+export function placeOfProject(project: string, projects: AppProjects): string {
+  const app = projects.find((each) => each.keepsChats && each.project === project)
+  return app ? appSpaceOf(app.appId) : project
+}
+
+export function projectOfPlace(id: string, projects: AppProjects): string | null {
+  return spaceOf(id).kind === "project" ? id : (appOf(projects, id)?.project ?? null)
+}
+
+export function appWasAllowed(appId: string, kind: OpenKind, apps: AppOpenings): boolean {
+  const allowed = Object.hasOwn(apps, appId) ? (apps[appId] ?? []) : []
+  return kind !== "new" && allowed.includes(kind === "history" ? "browser" : kind)
+}
+
+export function mayOpen(id: string, kind: OpenKind, places: AppPlaces): boolean {
   const space = spaceOf(id)
   if (space.kind !== "app") return opens[space.kind][kind]
-  const { appId } = space
-  const allowed = appId !== null && Object.hasOwn(apps, appId) ? (apps[appId] ?? []) : []
-  return kind !== "new" && allowed.includes(kind === "history" ? "browser" : kind)
+  if (keepsChats(id, places.appProjects)) return opensWithChats[kind]
+  return space.appId !== null && appWasAllowed(space.appId, kind, places.apps)
 }
 
 export function mayBecome(
   id: string,
   before: ProjectTabs,
   after: ProjectTabs,
-  apps: AppOpenings,
+  places: AppPlaces,
   returning: string | null = null,
 ): boolean {
   if (after.tabs === before.tabs) return true
   const held = new Set([...before.tabs.map((tab) => tab.id), returning])
-  return after.tabs.every((tab) => held.has(tab.id) || mayOpen(id, tab.kind, apps))
+  return after.tabs.every((tab) => held.has(tab.id) || mayOpen(id, tab.kind, places))
 }

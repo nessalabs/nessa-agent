@@ -253,9 +253,9 @@ export default story(
           assert.deepEqual(
             await page.locator(".settings-scope").allTextContents(),
             ["General", "Agents"],
-            "This Mac has no Teams tab",
+            "This Mac has no organization tab",
           )
-          for (const name of ["Teams", "Enterprise"])
+          for (const name of ["Teams", "Organization", "Enterprise"])
             assert.equal(
               await page
                 .locator(".settings-nav-item")

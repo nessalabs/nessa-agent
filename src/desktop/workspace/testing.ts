@@ -1,3 +1,4 @@
+import { companionKey } from "./model/companion"
 import { agentForCatalogProvider, agentChoice } from "../../onboarding/model/onboarding"
 /**
  * What the workspace's tests share: a small index, a source whose
@@ -16,7 +17,12 @@ import type {
 import { defaultFilter, type AgentsFilter } from "./model/overview/filter"
 import type { FailureDiagnostic, WorkspaceFailureReason } from "./model/failure"
 import type { PaneRoom } from "../split-panes/model/pane-sizing"
-import { WorkspaceSourceError, WorkspaceModelError } from "./application/ports"
+import {
+  type ArtifactSource,
+  type TerminalSource,
+  WorkspaceSourceError,
+  WorkspaceModelError,
+} from "./application/ports"
 import { createQuestionFlights } from "./application/question-flights"
 import type {
   WorkspaceIndex,
@@ -24,6 +30,8 @@ import type {
   SessionSummary,
 } from "./model/workspace-index"
 import type { Transcript } from "./model/transcript"
+import type { ArtifactKey } from "./model/artifacts"
+import { parseQualifiedId } from "./model/gateway-id"
 import { atWork, emptyTranscript } from "./model/transcript"
 import { panesOf, type Pane, type PaneLayout } from "../split-panes/model/pane-layout"
 import { paneItemOf } from "./model/pane-item"
@@ -39,6 +47,10 @@ import { LOCAL_GATEWAY_ID } from "./model/gateway-id"
  * `widget <plugin>/<id>` — read through the one codec, as every reader is.
  */
 export { sampleIssuesDashboard }
+
+export function artifactIn(sessionId: string, artifactId: string): ArtifactKey {
+  return { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId, sessionId }
+}
 
 export function shownBy(pane: Pane): string {
   const item = paneItemOf(pane.item)
@@ -383,6 +395,21 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
           session: { ...session, pinned, revision: session.revision + 1 },
         })
       }),
+    removeCompanion: (sessionId, companion, initiator) =>
+      answer("removeCompanion", [sessionId, companion, initiator], () => {
+        const transcript = transcripts.get(sessionId)
+        if (!transcript) throw new WorkspaceSourceError("unknown-session")
+        const gone = companionKey(companion)
+        const next = {
+          ...transcript,
+          companions: transcript.companions?.filter(
+            (each) => companionKey(each) !== gone,
+          ),
+          revision: transcript.revision + 1,
+        }
+        transcripts.set(sessionId, next)
+        emit({ kind: "transcript", transcript: next })
+      }),
     archive: (sessionId, initiator) =>
       answer("archive", [sessionId, initiator], () => {
         const session = summaries.get(sessionId)
@@ -442,6 +469,8 @@ export function testStore(
   source: WorkspaceSource = fakeSource(),
   measure: () => PaneRoom | undefined = () => roomyGrid,
   overviewFilter: RememberedFilter = keptFilter(),
+  artifacts?: ArtifactSource,
+  terminals?: TerminalSource,
 ) {
   let next = 0
   const store = makeDesktopStore({
@@ -451,6 +480,8 @@ export function testStore(
     measure,
     overviewFilter,
     questionFlights: createQuestionFlights(),
+    ...(artifacts ? { artifacts } : {}),
+    ...(terminals ? { terminals } : {}),
   })
   listCatalog(store)
   return store

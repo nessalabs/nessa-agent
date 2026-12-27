@@ -11,10 +11,13 @@ use crate::application::{
     DirectoryDenialReason, DirectoryOperation, DirectoryPolicyAnswer, DirectoryPolicyError,
     DirectoryPolicyEvaluator,
 };
-use crate::domain::{DirectoryCommandRule, DirectoryConstraint, DirectoryRuleEffect};
+use crate::domain::{
+    DirectoryCommandRule, DirectoryConstraint, DirectoryRuleEffect, DirectorySubjectKind,
+};
 use crate::infrastructure::validated::Validated;
 
 struct DirectoryPolicyFacts<'a> {
+    subject: &'static str,
     operation: &'a str,
     within: bool,
     enforced_exec_boundary: bool,
@@ -61,18 +64,20 @@ impl DirectoryBundle {
 impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
     fn evaluate(
         &self,
+        subject: DirectorySubjectKind,
         constraint: Option<&DirectoryConstraint>,
         operation: &DirectoryOperation,
     ) -> Result<DirectoryPolicyAnswer, DirectoryPolicyError> {
         BASE.as_ref()
             .map_err(|()| DirectoryPolicyError::Unavailable)?
-            .evaluate(constraint, operation)
+            .evaluate(subject, constraint, operation)
     }
 }
 
 impl DirectoryPolicyEvaluator for DirectoryBundle {
     fn evaluate(
         &self,
+        subject: DirectorySubjectKind,
         constraint: Option<&DirectoryConstraint>,
         operation: &DirectoryOperation,
     ) -> Result<DirectoryPolicyAnswer, DirectoryPolicyError> {
@@ -118,6 +123,11 @@ impl DirectoryPolicyEvaluator for DirectoryBundle {
             self,
             constraint,
             &DirectoryPolicyFacts {
+                subject: match subject {
+                    DirectorySubjectKind::Principal => "principal",
+                    DirectorySubjectKind::Receiver => "receiver",
+                    DirectorySubjectKind::Project => "project",
+                },
                 operation: operation.name(),
                 within,
                 enforced_exec_boundary,
@@ -158,6 +168,7 @@ fn evaluate(
         .rule_sets
         .get(&(), rules, || command_policies(schema, base, rules))?;
     let mut context = json!({
+        "subject":facts.subject,
         "within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
         "approval":facts.approval,"approver":facts.approver,
         "manage":facts.manage.0,"paired":facts.manage.1,

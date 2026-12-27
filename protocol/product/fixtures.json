@@ -272,6 +272,19 @@
     "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "archive-1"
   },
+  "SessionsSetCompanionParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "requestId": "companion-1",
+    "view": "phone",
+    "title": "iPhone 17e",
+    "status": "Running"
+  },
+  "SessionsRemoveCompanionParams": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "requestId": "companion-2",
+    "pluginId": "phones",
+    "view": "phone"
+  },
   "SessionsRenameParams": {
     "sessionId": "00000000-0000-4000-8000-000000000001",
     "requestId": "rename-1",

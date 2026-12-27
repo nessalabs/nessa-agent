@@ -1,6 +1,6 @@
 //! Source-bound agent conversation tools over the gateway's existing MCP relay.
 use nessa_conversation::application::{
-    derived_id, error_code, event_error_code, project_events, validate_event_cursor,
+    answer_pages, derived_id, error_code, event_error_code, project_events, validate_event_cursor,
     AgentToolRequest, AgentToolSource, ConversationCaller, ConversationError,
     ConversationEventError, ConversationService, EventProgress, PaneConversation, PlaceRefused,
     ReportRegistration, RequestedAgent, RequestedConversation, SourcePermits, SubmissionMode,
@@ -16,18 +16,17 @@ use nessa_conversation::application::{
     ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
     HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
     HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
-    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PROJECT_RULES_TOOL,
-    PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
+    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON,
+    OWN_WORDS_ONLY, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL,
+    REQUEST_ACCESS_TOOL, WAITS_FOR_PERSON,
 };
-use nessa_mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use crate::decision_helper_tools;
 use crate::helper_answers;
 pub use crate::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::owner_ask::{parse, supplied, Ask};
+use nessa_agent_domain::agent_execution::{prompts::UserMessage, sessions::SessionId};
 use nessa_conversation::timer::clock;
-use nessa_agent_domain::agent_execution::{
-    executions::Initiator, prompts::UserMessage, sessions::SessionId,
-};
+use nessa_mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::{
     commands::{
@@ -36,7 +35,7 @@ use nessa_agent_ports::agent_execution::{
     },
     sessions::{
         ArtifactId, CommittedEventCursor, EventRead, EventReadError, EventReadLimits, EventStart,
-        NoteDelivery, NoteState,
+        NoteState,
     },
 };
 use nessa_conversation_core::decision_helper::{
@@ -137,7 +136,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Call `read_window` before `arrange_window` so pane references match the live layout.\n\
 - Use `open_thread`, `focus_pane`, `close_pane`, and `show_panel_tab` to surface active threads to the person.\n\n\
 ## Owner interaction\n\
-- Use `ask_owner` for structured decisions that require human input, instead of your own question tool: add `background` and `steps` when the person needs context to decide.\n\
+- Use `ask_owner` for structured decisions that require human input, instead of your own question tool: add `background` and `steps` when the person needs context to decide. When you need a location, give one choice `picks: \"folder\"` so they pick it in a folder window.\n\
 - Use `request_access` when a turn needs elevated workspace or tool access.\n\n\
 ## Explaining a change\n\
 - Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `revision_moved`, read the changes again.\n\n\
@@ -154,7 +153,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - Pass `where: \"new\"` with `access` auto or full when work is heavy, long or should not touch this computer. Its files go there and come back with every turn, to the branch and folder the answer names under `where`. The project's `.env` and other secret files go along if the project's own ignore rules name them; what changes in them there comes into the thread's folder, not into the project.\n\
 - Commit or review its work in that folder, then merge the branch. Close the thread when it is done: that deletes its machine. The number of such machines is limited; past it the answer is `place_refused`.\n\n\
 ## Concurrency limits\n\
-- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan` and `post_message`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
+- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan` and `post_message`; it cannot start threads or `subscribe`. In the chat that leads a project it can also `send_message` to the project's other threads, as its own words and without `attach`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])
@@ -182,7 +181,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         vec![
             json!({
                 "name": "create_thread",
-                "description": "Create a thread owned by the person whose turn is calling and send it its first message from you, in one call (a message the person types into the new thread first runs before it). Returns its threadId and the executionId of your message's turn; when the turn ends, its report wakes you as a new turn, as send_message's does, or wait for it with subscribe and the executionId. Uses the configured default agent/model unless you name them. It starts in Ask, or in a channel you made at your conversation's approval mode, unless you pass access (ask, auto or full): never above the access this conversation runs at (higher answers access_above_caller and makes nothing; ask the person with request_access first). In a channel you made it stays in your conversation's channel. It works in the project's folder on this computer unless you pass where: new gives it a machine of its own in the person's cloud, and the id of a cloud box they have uses that one. Its project files, uncommitted ones too, then go there before each turn and come back after it, into a branch and folder of its own on this computer, which the answer names under where; merge that branch's work yourself. Such a machine costs the person money while it runs: it stops when the thread is idle and is deleted when the thread is closed, so close_thread each one that is done. It needs access auto or full, since nobody can answer a review there, and a project folder that is a git repository; otherwise the answer is place_refused with the reason and nothing is made. Pass requestId to retry safely within this turn: the same requestId and arguments never make a second thread or send the message twice. If the thread is made but its first message is not confirmed, the answer is first_message_not_sent with the threadId and requestId: call again in this turn with the same requestId, message and attach. From a later turn a used requestId makes nothing and answers request_conflict naming the thread and whether its first message is on record: then send_message it or close_thread it. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, close a thread, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
+                "description": format!("Create a thread owned by the person whose turn is calling and send it its first message from you, in one call (a message the person types into the new thread first runs before it). Returns its threadId and the executionId of your message's turn; when the turn ends, its report wakes you as a new turn, as send_message's does, or wait for it with subscribe and the executionId. Uses the configured default agent/model unless you name them. It starts in Ask, or in a channel you made at your conversation's approval mode, unless you pass access (ask, auto or full): never above the access this conversation runs at (higher answers access_above_caller and makes nothing; ask the person with request_access first). In a channel you made it stays in your conversation's channel. It works in the project's folder on this computer unless you pass where: new gives it a machine of its own in the person's cloud, and the id of a cloud box they have uses that one. Its project files, uncommitted ones too, then go there before each turn and come back after it, into a branch and folder of its own on this computer, which the answer names under where; merge that branch's work yourself. Such a machine costs the person money while it runs: it stops when the thread is idle and is deleted when the thread is closed, so close_thread each one that is done. It needs access auto or full, since nobody can answer a review there, and a project folder that is a git repository; otherwise the answer is place_refused with the reason and nothing is made. Pass requestId to retry safely within this turn: the same requestId and arguments never make a second thread or send the message twice. If the thread is made but its first message is not confirmed, the answer is first_message_not_sent with the threadId and requestId: call again in this turn with the same requestId, message and attach. From a later turn a used requestId makes nothing and answers request_conflict naming the thread and whether its first message is on record: then send_message it or close_thread it. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, close a thread, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.{LINK_USE}"),
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -202,7 +201,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": "send_message",
-                "description": "Send plain text in another thread of the same owner. queued (default) starts a queued turn; steering uses the existing steering semantics; passive records a note without starting or steering a turn. When a queued or steering message's turn ends, a report with the thread's outcome and final reply is queued into this conversation as a new turn (reportsBack: true), so there is no need to poll for it: end your turn and the report wakes you. A turn a report starts cannot send messages, create threads or subscribe, so to hand out more work after the reply, wait for it inside this turn: call subscribe once with this threadId and the returned executionId; the report is then not sent, unless the reply came back cut (replyCut: true) or the report was already queued before that call. Retry with identical thread, text and mode using the same requestId. Passive notes and active submissions retain separate existing operation namespaces.",
+                "description": format!("Send plain text in another thread of the same owner. queued (default) starts a queued turn; steering uses the existing steering semantics; passive records a note without starting or steering a turn. When a queued or steering message's turn ends, a report with the thread's outcome and final reply is queued into this conversation as a new turn (reportsBack: true), so there is no need to poll for it: end your turn and the report wakes you. To use the reply in this turn, call subscribe once with this threadId and the returned executionId; the report is then not sent, unless the reply came back cut (replyCut: true) or the report was already queued before that call. A turn a report starts, or a project notice, cannot create threads or subscribe. It can send messages only if this chat leads its project: to the project's other threads, without attach, and they reach that thread as your words, never as the person's or their approval. After 10 such turns in a row without the person it answers waits_for_person: post, or use ask_owner, and end your turn. Retry with identical thread, text and mode using the same requestId. Passive notes and active submissions retain separate existing operation namespaces.{LINK_USE}"),
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -566,6 +565,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .chain([
             super::plan_tool::definition(),
             super::post_tool::definition(),
+            super::linked_folder_tool::definition(),
             super::project_tools::definition(),
         ])
         .chain(super::change_tools::definitions())
@@ -610,6 +610,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 }
             } else if super::post_tool::is_post_tool(&tool) {
                 match super::post_tool::run(service, source, call, arguments, stop).await {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
+            } else if super::linked_folder_tool::is_linked_folder_tool(&tool) {
+                match super::linked_folder_tool::run(service, source, call, arguments, stop).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
@@ -1260,12 +1265,29 @@ async fn made_elsewhere(
     }
 }
 
+fn own_words_only() -> String {
+    format!(
+        "{OWN_WORDS_ONLY}: the person did not start this turn, so it can't pass on their words; \
+         nothing was sent; say it in your own words, without attach"
+    )
+}
+
+fn waits_for_person() -> String {
+    format!(
+        "{WAITS_FOR_PERSON}: the person has not written for {MOST_TURNS_WITHOUT_PERSON} turns; \
+         nothing was sent; post what they should know, or ask them with ask_owner, and end your \
+         turn"
+    )
+}
+
 fn access_above_caller() -> String {
     format!(
         "{ACCESS_ABOVE_CALLER}: a thread starts at most at the access this chat runs at; nothing \
          was made; ask for less, or ask the person with request_access first"
     )
 }
+
+pub(super) const LINK_USE: &str = " Each thread's link opens it for the person. In your reply a threadId in backticks shows as the thread's title; to use words of your own instead, make them a Markdown link to that link, copied exactly, such as [the Safari fix](link). Use one or the other, not both.";
 
 fn place_refused(why: &PlaceRefused) -> String {
     let why = why.0.trim_end_matches('.');
@@ -1397,6 +1419,7 @@ async fn run(
                         approval_mode: access,
                         environment: args.place.filter(|_| elsewhere),
                         channel: None,
+                        begun_by: None,
                         fork: false,
                         effort,
                     },
@@ -1438,6 +1461,7 @@ async fn run(
             .map_err(|unsent| first_unsent(unsent, &target, &request))?;
             let mut made = json!({
                 "threadId": target.to_string(),
+                "link": target.address(),
                 "requestId": request,
                 "stage": creation_stage(receipt.stage()),
                 "executionId": first.execution,
@@ -1463,32 +1487,29 @@ async fn run(
             let ids = SendIds::of(&source, &request, "");
             let command = identity(&source, &request, "send");
             let source = service
-                .admit_agent_tool(
+                .admit_agent_message(
                     source,
                     call,
-                    tool,
-                    Some(target.clone()),
+                    target.clone(),
                     AgentToolRequest {
                         logical: request.clone(),
                         command,
                     },
+                    !args.attach.is_empty(),
                     stop,
                 )
                 .await
-                .map_err(code)?;
-            let author = source.author().map_err(code)?;
+                .map_err(|error| match error {
+                    ConversationError::WaitsForPerson => waits_for_person(),
+                    ConversationError::OwnWordsOnly => own_words_only(),
+                    error => code(error),
+                })?;
             let mode = match args.mode {
                 SendMode::Queued => SubmissionMode::Queue,
                 SendMode::Steering => SubmissionMode::Steer,
                 SendMode::Passive => {
                     let (note, state) = service
-                        .leave_note(
-                            target.clone(),
-                            source.caller(),
-                            Initiator::Agent(author),
-                            args.message,
-                            NoteDelivery::RecordOnly,
-                        )
+                        .leave_agent_note(&source, target.clone(), args.message)
                         .await
                         .map_err(code)?;
                     let state = match state {
@@ -1498,7 +1519,7 @@ async fn run(
                         NoteState::Retired(_) => "retired",
                     };
                     return Ok(
-                        json!({"threadId":target.to_string(),"requestId":request,"mode":"passive","messageId":note.id.as_str(),"acceptedAtMs":note.accepted_at_ms,"deliveryState":state}),
+                        json!({"threadId":target.to_string(),"link":target.address(),"requestId":request,"mode":"passive","messageId":note.id.as_str(),"acceptedAtMs":note.accepted_at_ms,"deliveryState":state}),
                     );
                 }
             };
@@ -1525,7 +1546,7 @@ async fn run(
             .await;
             let submitted = submitted.map_err(mutation)?;
             Ok(
-                json!({"threadId":target.to_string(),"requestId":request,"mode":args.mode.name(),"executionId":ids.execution,"command":receipt_value(&submitted.progress),"reportsBack":reports}),
+                json!({"threadId":target.to_string(),"link":target.address(),"requestId":request,"mode":args.mode.name(),"executionId":ids.execution,"command":receipt_value(&submitted.progress),"reportsBack":reports}),
             )
         }
         "stop_thread" => {
@@ -2297,7 +2318,7 @@ fn cut_text(text: &str, most: usize) -> (String, bool) {
     (text[..end].to_owned(), true)
 }
 pub(super) fn fits(value: &Value) -> bool {
-    serde_json::to_string(value).is_ok_and(|text| text.len() <= MAX_ANSWER_BYTES)
+    answer_pages::fits_in(MAX_ANSWER_BYTES, value)
 }
 
 /// Where a directory answer starts: past an entry name, or at a byte.
@@ -2306,78 +2327,19 @@ enum Page {
     Offset(usize),
 }
 
-/// The largest `n` in `low..=high` for which `fits(n)`, given `fits(low)`
-/// and that a larger `n` never fits once a smaller one does not.
-pub(super) fn most_that_fits(
-    mut low: usize,
-    mut high: usize,
-    fits: impl Fn(usize) -> bool,
-) -> usize {
-    while low < high {
-        let middle = low + (high - low).div_ceil(2);
-        if fits(middle) {
-            low = middle;
-        } else {
-            high = middle - 1;
-        }
-    }
-    low
+fn listed_page(
+    entries: &[nessa_conversation::application::DirectoryEntry],
+    after: Option<&str>,
+) -> Value {
+    answer_pages::listed_page(MAX_ANSWER_BYTES, entries, after)
 }
 
-/// The entries named after `after`, as many as one answer holds once
-/// encoded; `after` names the last when more are left.
-fn listed_page(entries: &[nessa_conversation::application::DirectoryEntry], after: Option<&str>) -> Value {
-    let start = after.map_or(0, |after| {
-        entries.partition_point(|entry| entry.name.as_str() <= after)
-    });
-    let rest = &entries[start..];
-    let page = |count: usize| {
-        json!({
-            "entries": rest[..count]
-                .iter()
-                .map(|entry| json!({
-                    "name": entry.name,
-                    "kind": if entry.directory { "folder" } else if entry.file { "file" } else { "other" },
-                }))
-                .collect::<Vec<_>>(),
-            "after": (count < rest.len()).then(|| {
-                rest[..count]
-                    .last()
-                    .map_or(after.unwrap_or_default(), |entry| entry.name.as_str())
-            }),
-        })
-    };
-    page(most_that_fits(0, rest.len(), |count| fits(&page(count))))
-}
-
-/// As much of `text` from byte `offset` as one answer holds once encoded,
-/// cut on a character; `next` is where the rest starts.
 pub(super) fn read_page(text: &str, offset: usize) -> Result<Value, String> {
     read_page_into(text, offset, &json!({}))
 }
 
 pub(super) fn read_page_into(text: &str, offset: usize, base: &Value) -> Result<Value, String> {
-    if !text.is_char_boundary(offset) {
-        return Err("bad_offset".to_owned());
-    }
-    let boundary = |mut end: usize| {
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        end
-    };
-    let page = |end: usize| {
-        let end = boundary(end);
-        let mut page = base.clone();
-        page["content"] = json!(&text[offset..end]);
-        page["offset"] = json!(offset);
-        page["bytes"] = json!(text.len());
-        page["next"] = json!((end < text.len()).then_some(end));
-        page
-    };
-    Ok(page(most_that_fits(offset, text.len(), |end| {
-        fits(&page(end))
-    })))
+    answer_pages::read_page(MAX_ANSWER_BYTES, text, offset, base)
 }
 
 /// `read_window`, as the agent reads it: every window, the most recently
@@ -3078,6 +3040,7 @@ mod tests {
             assert!(text.contains("turn a report starts"), "{text}");
             assert!(!text.contains("wakes you to create"), "{text}");
         }
+        assert!(workflows.contains("In the chat that leads a project it can also `send_message`"));
     }
 
     #[test]
@@ -3292,6 +3255,9 @@ mod tests {
                 }
                 "set_change_guide" => {
                     parse::<super::super::change_tools::SetGuide>(arguments).map(|_| ())
+                }
+                "linked_folder" => {
+                    parse::<super::super::linked_folder_tool::UseFolder>(arguments).map(|_| ())
                 }
                 "publish_page" => {
                     parse::<super::super::page_tools::PublishPage>(arguments).map(|_| ())
@@ -3649,6 +3615,25 @@ mod tests {
             Some(nessa_session_view::view::AutoPick::Never)
         );
 
+        let folder = ask(json!({}), json!({"undo": "easy", "picks": "folder"})).unwrap();
+        assert_eq!(
+            folder.choices[0].picks,
+            Some(nessa_session_view::view::AskPick::Folder)
+        );
+        assert_eq!(folder.choices[1].picks, None);
+        assert_eq!(
+            ask(json!({}), json!({"picks": "file"})).unwrap_err(),
+            "parse"
+        );
+        assert_eq!(
+            ask(
+                json!({"autoPick": "allowed"}),
+                json!({"undo": "easy", "picks": "folder"})
+            )
+            .unwrap_err(),
+            "ask_auto_pick"
+        );
+
         for undo in [json!({}), json!({"undo": "costly"}), json!({"undo": "no"})] {
             assert_eq!(
                 ask(json!({"autoPick": "allowed"}), undo).unwrap_err(),
@@ -3782,6 +3767,7 @@ mod tests {
                 "close_thread",
                 "update_plan",
                 "post_message",
+                "linked_folder",
                 "list_threads",
                 "read_changes",
                 "set_change_guide",

@@ -11,6 +11,7 @@ use nessa_app_package::{
 use nessa_apps_core::record::{Cursor, Expected};
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId};
 use nessa_auth_adapters::local::AppStore;
+use nessa_conversation::domain::ChannelId;
 use nessa_installed_apps::application::{reason, AppsError, InstalledApps};
 use nessa_installed_apps::records::RecordsError;
 use nessa_sdk::sessions::SessionId;
@@ -72,12 +73,34 @@ impl AppsByPrincipal {
             None => Ok(Vec::new()),
         }
     }
+
+    async fn project_now(&self, principal: &PrincipalId) -> Result<Option<ChannelId>, AppsError> {
+        let Some(app) = self.app(principal).await? else {
+            return Ok(None);
+        };
+        let setup = match self.apps.read_setup(&app).await {
+            Ok(setup) => setup,
+            Err(AppsError::NotInstalled) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let project = setup.project_id.map(|id| ChannelId::new(&id));
+        project
+            .transpose()
+            .map_err(|_| AppsError::StorageUnavailable)
+    }
 }
 
 impl AppHoldings for AppsByPrincipal {
     fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<PluginRight>> {
         Box::pin(async move {
             self.holds_now(app)
+                .await
+                .map_err(|_| ConversationError::Unavailable)
+        })
+    }
+    fn project_of<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Option<ChannelId>> {
+        Box::pin(async move {
+            self.project_now(app)
                 .await
                 .map_err(|_| ConversationError::Unavailable)
         })

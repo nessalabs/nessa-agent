@@ -101,8 +101,8 @@ const folder = (
 export const nessaIcons: DesktopIconFamily = {
   copy: drawn(
     <>
-      <rect x="7" y="7" width="9" height="10" rx="2" />
-      <path d="M12.5 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v5.5a2 2 0 0 0 2 2h2" />
+      <rect x="6" y="3" width="11.5" height="10.5" rx="2.25" />
+      <path d="M2.75 7.25v7A2.25 2.25 0 0 0 5 16.5h8.25" />
     </>,
   ),
   check: drawn(<path d="M5.25 10.25l3.25 3.25 6.25-6.5" />),
@@ -563,6 +563,12 @@ export const nessaIcons: DesktopIconFamily = {
   ),
   share: drawn(
     <path d="M10 12V3.75M7 6.75l3-3 3 3M5.5 10v4.5c0 .83.67 1.5 1.5 1.5h6c.83 0 1.5-.67 1.5-1.5V10" />,
+  ),
+  handOff: drawn(
+    <path d="M12.25 4.5 16.5 8.75 12.25 13M16.5 8.75H8a4.5 4.5 0 0 0-4.5 4.5v2.25" />,
+  ),
+  handBack: drawn(
+    <path d="M7.75 4.5 3.5 8.75 7.75 13M3.5 8.75H12a4.5 4.5 0 0 1 4.5 4.5v2.25" />,
   ),
   // A circle a quarter filled: under way.
   ongoing: drawn(

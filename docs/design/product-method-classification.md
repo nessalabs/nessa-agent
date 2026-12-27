@@ -165,6 +165,8 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `sessions.close` | `conversation` | Control | Controls | Request(CatalogueWrite) |
 | `sessions.archive` | `conversation` | Control | Controls | Request(CatalogueWrite) |
 | `sessions.unarchive` | `conversation` | Control | Controls | Request(CatalogueWrite) |
+| `sessions.setCompanion` | `conversation` | Control | Controls | Request(CatalogueWrite) |
+| `sessions.removeCompanion` | `conversation` | Control | Controls | Request(CatalogueWrite) |
 | `sessions.rename` | `conversation` | Control | Controls | Request(CatalogueWrite) |
 | `sessions.listDecisions` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 | `decisions.setAutoPick` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |

@@ -8,6 +8,7 @@ use super::*;
 use nessa_auth::application::group_admin::{
     GroupAdmin, GroupResources, OwnerWorkStores, WorkStore,
 };
+use nessa_auth::domain::MembershipRole;
 use std::sync::{Arc, Mutex};
 
 fn organization() -> OrganizationId {
@@ -158,6 +159,41 @@ fn the_root_team_holds_every_person_in_the_organization() {
     people.sort();
     assert!(!everyone.is_empty());
     assert_eq!(everyone, people, "the root lists exactly who reaches it");
+}
+
+#[test]
+fn spec_group_011_a_member_has_their_organization_role_in_every_group() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, root, base) = store(&directory);
+    let mut at = change(&store, base, create("design", &root)).unwrap();
+    let view = group_store(&store).groups_sync(&organization()).unwrap();
+    for membership in [
+        view.members[0].membership.clone(),
+        MembershipId::new("reader-membership").unwrap(),
+    ] {
+        let add = GroupChange::AddMember {
+            id: id("design"),
+            membership,
+        };
+        at = change(&store, at, add).unwrap();
+    }
+    let view = group_store(&store).groups_sync(&organization()).unwrap();
+    let roles = |group: &GroupId| {
+        let mut roles: Vec<_> = view
+            .members
+            .iter()
+            .filter(|member| &member.group == group)
+            .map(|member| (member.principal.as_str(), member.role))
+            .collect();
+        roles.sort_by_key(|(person, _)| *person);
+        roles
+    };
+    let owner = ("owner", MembershipRole::Admin);
+    assert_eq!(roles(&root), [owner]);
+    assert_eq!(
+        roles(&id("design")),
+        [owner, ("reader", MembershipRole::Member)]
+    );
 }
 
 #[test]

@@ -4134,3 +4134,49 @@ async fn spec_plugin_006_an_outcome_that_cannot_be_recorded_holds_up_no_other() 
         "calendar"
     );
 }
+
+#[tokio::test]
+async fn spec_companion_003_a_view_stands_beside_chats_while_declared_and_installed() {
+    use nessa_types::app_rights::PluginRight;
+    let (_folder, apps, _) = apps_with_credentials();
+    let (plain, _) = version_of(&apps, "1.0.0", &["sessions.change"], &[], None).await;
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&STANDARD.decode(&plain.manifest_base64).unwrap()).unwrap();
+    manifest["views"] = serde_json::json!([
+        {"id": "phone", "title": "Phone", "places": ["focus"]},
+        {"id": "list", "title": "List", "places": ["pane"]},
+    ]);
+    let package = InlinePackage {
+        manifest_base64: STANDARD.encode(serde_json::to_vec(&manifest).unwrap()),
+        assets: plain.assets.clone(),
+    };
+    let digest = apps.review(&package).await.unwrap().digest;
+    let asked = ["phone", "list", "other"].map(|view| (id("notes"), view.to_owned()));
+    let none = Ok(vec![false; 3]);
+    assert_eq!(apps.stand_beside_chats(&asked).await, none);
+    let mut changes = apps.changes();
+    live_notes(&apps, &package, &digest, vec![]).await;
+    assert!(changes.has_changed().unwrap());
+    let stand = apps.stand_beside_chats(&asked).await;
+    assert_eq!(stand, Ok(vec![true, false, false]));
+
+    changes.borrow_and_update();
+    apps.set_permission(
+        owner(),
+        None,
+        "permission".to_owned(),
+        id("notes"),
+        PluginRight::SessionsChange,
+        false,
+    )
+    .await
+    .unwrap();
+    assert!(changes.has_changed().unwrap());
+
+    changes.borrow_and_update();
+    apps.uninstall(owner(), None, "u1".into(), id("notes"))
+        .await
+        .unwrap();
+    assert!(changes.has_changed().unwrap());
+    assert_eq!(apps.stand_beside_chats(&asked).await, none);
+}

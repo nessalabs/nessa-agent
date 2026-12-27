@@ -10,7 +10,7 @@ use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, Perso
 use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
 use nessa_auth::domain::{
     Group, GroupChange, GroupId, GroupName, GroupRefusal, GroupStatus, MembershipId,
-    OrganizationId, Owner, PersonName, PrincipalId,
+    MembershipRole, OrganizationId, Owner, PersonName, PrincipalId,
 };
 use nessa_contract_people::methods::{
     GroupsAddMember, GroupsCreate, GroupsDelete, GroupsList, GroupsListMembers,
@@ -61,8 +61,8 @@ impl GroupAdmin for Registry {
                     named("root", None, "All"),
                 ],
                 members: vec![
-                    member("ada-here", "ada", "Ada"),
-                    member("ben-here", "ben", "Ben"),
+                    member("ada-here", "ada", "Ada", MembershipRole::Admin),
+                    member("ben-here", "ben", "Ben", MembershipRole::Member),
                 ],
             })
         })
@@ -203,12 +203,13 @@ fn group(id: &str) -> GroupId {
     GroupId::new(id).unwrap()
 }
 
-fn member(membership: &str, principal: &str, name: &str) -> GroupMember {
+fn member(membership: &str, principal: &str, name: &str, role: MembershipRole) -> GroupMember {
     GroupMember {
         group: group("design"),
         membership: MembershipId::new(membership).unwrap(),
         principal: PrincipalId::new(principal).unwrap(),
         name: Some(PersonName::new(name).unwrap()),
+        role,
     }
 }
 
@@ -257,6 +258,17 @@ async fn members_carry_the_names_people_have_now() {
             .collect();
         assert_eq!((page.revision, seen), (revision, expected.to_vec()));
     }
+}
+
+#[tokio::test]
+async fn spec_group_011_members_carry_their_role() {
+    let page: GroupsListMembersResult = world(Names::default())
+        .ask::<GroupsListMembers>(json!({ "groupId": "design" }))
+        .await
+        .unwrap();
+    let seen = serde_json::to_value(page).unwrap();
+    assert_eq!(seen["items"][0]["role"], "admin");
+    assert_eq!(seen["items"][1]["role"], "member");
 }
 
 #[tokio::test]

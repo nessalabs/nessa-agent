@@ -6,6 +6,7 @@ use std::{
 
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
+use nessa_auth::application::app_credential::is_app_principal;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     error_code, ConversationCaller, ConversationError, ConversationService, RequestedConversation,
@@ -46,6 +47,7 @@ struct Session {
     turn: String,
     owner: Owner,
     surface: String,
+    begun_by: String,
 }
 
 impl Session {
@@ -55,6 +57,7 @@ impl Session {
             workflow,
             name,
             session,
+            begun_by,
         } = place;
         let own = || named(name, "session");
         let id = ConversationId::new(&session.clone().unwrap_or_else(own));
@@ -64,6 +67,7 @@ impl Session {
             turn: named(name, "turn"),
             owner: owner.clone(),
             surface: format!("{WORKFLOW_SURFACE_PREFIX}{}", workflow.as_str()),
+            begun_by: begun_by.clone(),
         })
     }
 
@@ -149,12 +153,35 @@ async fn begin(
     session: &Session,
     text: String,
 ) -> Result<(), StepProblem> {
+    let begun_by = PrincipalId::new(&session.begun_by)
+        .map_err(|_| StepProblem::Broken("who began the run".into()))?;
+    if !is_app_principal(&begun_by) {
+        return start(service, session, begun_by, text).await;
+    }
+    let app = ConversationCaller {
+        principal_id: begun_by.clone(),
+        ..session.caller("begin")?
+    };
+    service
+        .while_unfenced(&app, start(service, session, begun_by, text))
+        .await
+        .map_err(|error| refused(&error))?
+}
+
+async fn start(
+    service: &ConversationService,
+    session: &Session,
+    app: PrincipalId,
+    text: String,
+) -> Result<(), StepProblem> {
     if session.is_own {
+        let caller = session.caller("open")?;
         let asked = RequestedConversation {
+            begun_by: Some(app),
             approval_mode: Some(ConversationApprovalMode::Auto),
             ..RequestedConversation::default()
         };
-        let opened = service.create(session.id.clone(), session.caller("open")?, asked);
+        let opened = service.create(session.id.clone(), caller, asked);
         opened.await.map_err(|error| refused(&error))?;
     }
     let begun = service.execution_saved(&session.id, &session.turn).await;

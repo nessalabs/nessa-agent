@@ -25,6 +25,7 @@ import {
 import { VirtualStack, type VirtualStackHandle } from "@nessa-ui/react/virtual-stack"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import {
+  selectChatPlace,
   selectAnswer,
   selectOutbox,
   selectTranscriptFailure,
@@ -38,6 +39,7 @@ import {
 import { ProviderSignIn } from "./provider-sign-in"
 import { OpeningRefused } from "./opening-refused"
 import { PlanInChat, useTravelToPlan } from "./plan-in-chat"
+import { FolderAskCard } from "./folder-ask-card"
 import { PublishAskCard } from "./publish-ask-card"
 import { ApprovalCard } from "./approval-card"
 import { LiveRow } from "./live-row"
@@ -48,6 +50,7 @@ import { type Message as MessageValue, refusedOpening } from "../../model/transc
 import { TranscriptHeading } from "./transcript-heading"
 import { useTranscriptViewPreference } from "../../adapters/storage/transcript-view-preference"
 import "./transcript.css"
+import { useTurnVisit } from "./turn-visit"
 import { QuoteSelection } from "./quote-selection"
 import { readFailureCopy } from "../failure-copy"
 import { watchToolDisclosure } from "./tool-disclosure"
@@ -165,12 +168,13 @@ function rowOffset(
   row: HTMLElement,
   align: RowAlign,
   stay: number,
+  above: number,
 ): number {
   const frame = scroller.getBoundingClientRect()
   const box = row.getBoundingClientRect()
   const wanted =
     align === "top"
-      ? scroller.scrollTop + box.top - frame.top - rowMargin
+      ? scroller.scrollTop + box.top - frame.top - above
       : align === "bottom"
         ? scroller.scrollTop + box.bottom - frame.top + rowMargin - scroller.clientHeight
         : stay
@@ -260,6 +264,9 @@ export const Transcript = memo(function Transcript({
   )
   const failure = useRememberedValue(sessionId, liveFailure)
   const model = useRememberedSession(sessionId)?.model
+  const asksForFolder = useWorkspaceSelector(
+    (state) => !!selectChatPlace(state, sessionId)?.folderAsk,
+  )
   const waitsForApproval = useWorkspaceSelector((state) =>
     Boolean(
       transcript?.approvals.some(({ id }) => {
@@ -396,19 +403,21 @@ export const Transcript = memo(function Transcript({
   const returning = useRef<(() => void) | null>(null)
   useEffect(() => () => returning.current?.(), [])
   const travel = useCallback(
-    (edge: "start" | "end" | HTMLElement) => {
+    (edge: "start" | "end" | HTMLElement, context = 0) => {
       const scroller = scrollRef.current
       if (!scroller) return
       returning.current?.()
       const view = scroller.ownerDocument.defaultView ?? window
-      const align = edge instanceof HTMLElement ? rowAlign(scroller, edge) : "stay"
+      const nearest = edge instanceof HTMLElement ? rowAlign(scroller, edge) : "stay"
+      const align = context > 0 && nearest === "bottom" ? "top" : nearest
+      const above = Math.max(rowMargin, scroller.clientHeight * context)
       const stay = scroller.scrollTop
       const target = () =>
         edge === "end"
           ? scroller.scrollHeight - scroller.clientHeight
           : edge === "start"
             ? 0
-            : rowOffset(scroller, edge, align, stay)
+            : rowOffset(scroller, edge, align, stay, above)
       const interrupts = ["touchstart", "pointerdown", "keydown"] as const
       let frame = 0
       let quiet = 0
@@ -726,6 +735,21 @@ export const Transcript = memo(function Transcript({
     pumpRef.current()
   }, [])
 
+  const visit = useTurnVisit({
+    sessionId,
+    rows,
+    loaded,
+    earlier: edgeKey,
+    reading: earlierLoading,
+    readEarlier: loadEarlierNow,
+    travel,
+    scrollRef,
+  })
+  const kept = useMemo(
+    () => (visit.keep.length === 0 ? keptRows : [...keptRows, ...visit.keep]),
+    [keptRows, visit.keep],
+  )
+
   const sizes = useMemo(() => sizesFor(`${sessionId}\u0000${view}`), [sessionId, view])
   const holdEnd = useCallback(
     () => scrollRef.current?.hasAttribute("data-disclosure-hold") === true,
@@ -750,11 +774,25 @@ export const Transcript = memo(function Transcript({
           isNew={isNew}
           view={view}
           refusalCard={refusalCard}
+          linkable
         />
       )
     },
     [sessionId, view, refusalCard],
   )
+
+  const unreadNote = failure ? (
+    <div className="workspace-transcript-note" role="status">
+      <p>{readFailureCopy(failure, "conversation")}</p>
+      <button
+        type="button"
+        className="workspace-button"
+        onClick={() => dispatch(retryTranscript({ sessionId }))}
+      >
+        Try Again
+      </button>
+    </div>
+  ) : null
 
   return (
     // The way back to the latest sits on the scroller's foot, half over the composer.
@@ -777,18 +815,7 @@ export const Transcript = memo(function Transcript({
             lease={transcript?.lease}
             hidden={edge !== null}
           />
-          {failure && !loaded ? (
-            <div className="workspace-transcript-note" role="status">
-              <p>{readFailureCopy(failure, "conversation")}</p>
-              <button
-                type="button"
-                className="workspace-button"
-                onClick={() => dispatch(retryTranscript({ sessionId }))}
-              >
-                Try Again
-              </button>
-            </div>
-          ) : null}
+          {loaded ? null : unreadNote}
           {historyNotices(transcript?.history, { pagesEarlier: true }).map((notice) => (
             <div
               key={notice.kind}
@@ -833,10 +860,24 @@ export const Transcript = memo(function Transcript({
             onLayout={onLayout}
             growsUp={growsUp}
             sizes={sizes}
-            keep={keptRows}
+            keep={kept}
           >
             {drawRow}
           </VirtualStack>
+          {visit.note ? (
+            <div
+              className="workspace-transcript-note"
+              role="status"
+              data-linked-message={visit.note}
+            >
+              <p>
+                {visit.note === "finding"
+                  ? "Finding the linked message…"
+                  : "The linked message couldn’t be found in this chat."}
+              </p>
+            </div>
+          ) : null}
+          {loaded ? unreadNote : null}
           {own && usageLimit?.usageLimit ? (
             <UsageLimitCard
               limit={usageLimit.usageLimit}
@@ -873,7 +914,7 @@ export const Transcript = memo(function Transcript({
             waitsFor={
               !own
                 ? undefined
-                : transcript?.questions?.length
+                : transcript?.questions?.length || asksForFolder
                   ? "answer"
                   : waitsForApproval
                     ? "approval"
@@ -899,6 +940,7 @@ export const Transcript = memo(function Transcript({
             />
           ))}
           {own ? <OwnerAsk sessionId={sessionId} /> : null}
+          {own ? <FolderAskCard sessionId={sessionId} /> : null}
           {/* One card for each review, in the order the source lists them:
             each loads, retries and is answered on its own. */}
           {own && model

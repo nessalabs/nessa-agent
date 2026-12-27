@@ -33,6 +33,7 @@ export const chat = {
   pendingModelSwitch: "[data-pending-model-switch]",
   handoffLine: '[data-role="handoff"]',
   threadReport: '[data-role="thread-report"]',
+  chatLink: (id: string) => `[data-chat-link="${id}"]`,
   chatPill: (id: string) => `[data-chat-pill="${id}"]`,
   approvalCard: ".workspace-approval",
   reviewCard: (review: string) =>

@@ -1,4 +1,6 @@
+import type { CompanionRef } from "../model/companion"
 import type { ChatPlace } from "../model/chat-place"
+import type { Handover, HandoverAsks, HandoverWish } from "../model/handover"
 import type { CloudKind } from "../model/cloud-box"
 import type { ChatFate } from "../model/session-lifecycle"
 import type { LibraryAsk, LibraryPage } from "../model/artifact-library"
@@ -194,7 +196,6 @@ export type WorkspaceUpdate =
   | {
       readonly kind: "chat-places"
       readonly places: readonly ChatPlace[]
-      readonly listedAs: Readonly<Record<string, string>>
     }
   | {
       readonly kind: "catalog"
@@ -350,6 +351,11 @@ export interface WorkspaceSource {
    * title to change and is refused `unknown-session`.
    */
   rename(sessionId: string, title: string, initiator: Initiator): Promise<void>
+  removeCompanion(
+    sessionId: string,
+    companion: CompanionRef,
+    initiator: Initiator,
+  ): Promise<void>
   /**
    * Starts a new session from a copy of this one's turns, on its model and
    * access, and answers its id once its summary has reached subscribers.
@@ -606,6 +612,48 @@ export interface ChatPlaces {
   move(sessionId: string, boxId: string | null): Promise<string | null>
 }
 
+export interface Handovers {
+  current(): readonly Handover[]
+  read(): Promise<readonly Handover[]>
+  subscribe(listener: (handovers: readonly Handover[]) => void): () => void
+  readonly asks: {
+    look(): Promise<void>
+    follow(listener: (asks: HandoverAsks) => void): () => void
+  }
+  start(sessionId: string, username: string): Promise<string | null>
+  end(sessionId: string, wish: HandoverWish): Promise<string | null>
+  accept(
+    invitationId: string,
+    projectId: string | null,
+  ): Promise<{ readonly sessionId: string | null; readonly stays: string | null }>
+  decline(invitationId: string): Promise<string | null>
+}
+
+export type LinkedFolderFailure =
+  | "gone"
+  | "too-many"
+  | "not-a-folder"
+  | "not-found"
+  | "not-supported"
+  | "not-allowed"
+  | "unavailable"
+
+export class LinkedFolderError extends Error {
+  readonly failure: LinkedFolderFailure
+  constructor(failure: LinkedFolderFailure, options?: ErrorOptions) {
+    super(`Linked folders: ${failure}`, options)
+    this.name = "LinkedFolderError"
+    this.failure = failure
+  }
+}
+
+export interface LinkedFolders {
+  list(channelId: string): Promise<readonly string[]>
+  link(channelId: string, path: string): Promise<void>
+  unlink(channelId: string, path: string): Promise<void>
+  answer(askId: string, allow: boolean): Promise<void>
+}
+
 export interface CloudPlaces {
   chosen(): Promise<CloudKind>
   connect(
@@ -753,6 +801,8 @@ export interface WorkspaceDependencies {
   /** Where it runs, for a project switched to the cloud; absent, it is not offered. */
   readonly cloudPlaces?: CloudPlaces
   readonly chatPlaces?: ChatPlaces
+  readonly handovers?: Handovers
+  readonly linkedFolders?: LinkedFolders
   /** The system's pickers for a channel's paths; absent where there are none. */
   readonly paths?: PathPicker
   readonly terminals?: TerminalSource

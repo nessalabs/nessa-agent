@@ -3,6 +3,7 @@ import {
   advancedMode,
   gateway,
   mock,
+  person,
   settingsPanel,
   story,
   waitFor,
@@ -16,8 +17,12 @@ export default story(
   {
     rule: "MACC-006",
     scenario: "no-key-says-where-to-add-one",
-    needs: ["world.local", "world.window.chromium"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    needs: ["world.hosted", "world.window.chromium"],
+    world: {
+      gateway: gateway.hosted(),
+      people: { owner: person({ role: "owner" }) },
+      agents: { codex: mock.codex() },
+    },
   },
   async ({ people, agents, seed, abort }) => {
     const owner = await people.owner.app()
@@ -79,11 +84,7 @@ export default story(
 
     await unsent.locator("[data-unsent-model-keys]").click({ timeout: STEP_MS })
     const settings = page.locator(settingsPanel)
-    await settings
-      .locator(".teams-list")
-      .getByRole("button", { name: root.name })
-      .first()
-      .click({ timeout: STEP_MS })
+    await settings.locator("[data-settings-organization]").waitFor({ timeout: STEP_MS })
     const row = settings.locator('[data-model-keys] [data-model-key="openai"]')
     const shown = await waitFor(
       async () => ({

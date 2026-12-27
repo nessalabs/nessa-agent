@@ -19,7 +19,10 @@ import type { FolderSource } from "./library"
 import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
+import { linkedFoldersGateway } from "./workspace/adapters/gateway/linked-folders-gateway"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
+import { handovers } from "./workspace/adapters/gateway/handovers"
+import { chatIds, chatsStay } from "./workspace/model/chat-place"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
 import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
@@ -153,6 +156,8 @@ import {
   type HeldFileReader,
 } from "../conversation"
 import { monotonicElapsed } from "../clock"
+import { machineFoldersWhenUsed } from "./folder-picker/adapters/when-used"
+import type { MachineFoldersSource } from "./folder-picker/application/ports"
 import { sampleSecretsGateway, secretsGateway, type SecretsGateway } from "./secrets"
 import {
   voiceGateway,
@@ -242,6 +247,7 @@ import {
   type DesktopGatewayRegistry,
   LOCAL_GATEWAY_ID,
   multiGatewaySource,
+  routesOf,
   multiTerminalGateway,
   multiChannelGateway,
   remoteGatewayStore,
@@ -324,6 +330,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
   readonly secrets: SecretsGateway
+  readonly machineFolders?: MachineFoldersSource
   readonly githubFeed: ConnectedFeed | undefined
   /**
    * The saved voice key: Settings manages it, and Talk asks for it before a
@@ -635,12 +642,32 @@ export function createDesktopDependencies(
           },
         })
       : undefined
+  const handedOver = source
+    ? handovers({
+        connected: () => source.connected(),
+        after,
+        onAttention: (run) => {
+          const stop = pageShown(document)(run)
+          window.addEventListener("focus", run)
+          return () => {
+            stop()
+            window.removeEventListener("focus", run)
+          }
+        },
+        isVisible: () => document.visibilityState === "visible",
+      })
+    : undefined
+  const chats =
+    gatewayRegistry && moves
+      ? chatIds(routesOf(gatewayRegistry, moves), moves.subscribe)
+      : chatsStay
   const workspace =
     options.workspace ??
     (gatewayRegistry
       ? multiGatewaySource(
           reached ? withReachedGateways(gatewayRegistry, reached) : gatewayRegistry,
           moves,
+          handedOver,
         )
       : undefined) ??
     source ??
@@ -704,7 +731,7 @@ export function createDesktopDependencies(
         if (guest) return (await guest).files
         if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
         return gatewayRegistry.remoteFiles(gatewayId)
-      })
+      }, chats)
     : async (_holder, file) => {
         const text = sampleArtifacts?.bytes(file.digest)
         if (text === undefined) throw new HeldFileReadError("not-held")
@@ -788,6 +815,7 @@ export function createDesktopDependencies(
       ? (listener) => activeWorkspace.subscribe(() => listener())
       : undefined,
     subscribeChanges: (listener) => workspace.subscribe(listener),
+    chats,
   })
   const settingsGateways = (
     connected: () => Promise<WindowGatewayClient>,
@@ -800,7 +828,12 @@ export function createDesktopDependencies(
       agentRuntimes: agentRuntimesGateway({ connected: calls }),
       decisionSettings: decisionSettingsGateway(gatewayInsights.helperOn(gatewayId)),
       boat: boatGateway(calls, open),
-      nessaCloud: nessaCloudGateway(calls, open),
+      nessaCloud: nessaCloudGateway(calls, open, undefined, () => {
+        const isHere = gatewayId() === LOCAL_GATEWAY_ID
+        return (status) => {
+          if (isHere) handedOver?.asks.signedInAs(status)
+        }
+      }),
       cloud: {
         usage: gatewayUsage({ connected: calls, changes: [windowReturns(window)] }),
         accountKey: gatewayAccountKey({
@@ -891,7 +924,11 @@ export function createDesktopDependencies(
       ? permissionRulesGateway({ connected: () => source.connected(), newId })
       : undefined,
     vault: options.vault ?? (source ? gatewayVault(() => source.connected()) : undefined),
+    linkedFolders: source
+      ? linkedFoldersGateway({ connected: () => source.connected() })
+      : samples?.moves?.linkedFolders,
     chatPlaces: moves ?? samples?.moves?.chatPlaces,
+    handovers: handedOver ?? samples?.handovers,
     cloudPlaces:
       source && gatewayRegistry
         ? cloudPlaces({
@@ -924,6 +961,13 @@ export function createDesktopDependencies(
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     githubFeed: source ? () => source.connected() : undefined,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
+    machineFolders: source
+      ? machineFoldersWhenUsed(async () =>
+          (
+            await import("./folder-picker/adapters/gateway/machine-folders")
+          ).gatewayMachineFolders(callsAt, newId),
+        )
+      : samples?.machineFolders,
     secrets: source ? secretsGateway(() => source.connected()) : sampleSecretsGateway(),
     voiceKey: source
       ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
@@ -940,7 +984,7 @@ export function createDesktopDependencies(
       : (samples?.channels ?? options.channels),
     paths: options.paths,
     terminals: gatewayRegistry
-      ? multiTerminalGateway(gatewayRegistry)
+      ? multiTerminalGateway(gatewayRegistry, chats)
       : samples?.terminals,
     // What the window shows, for the person's agents, and the changes they
     // ask of it: only a gateway has any.
@@ -982,6 +1026,7 @@ export function createDesktopDependencies(
     decisions: source
       ? decisionsGateway({
           connected: callsAt,
+          chats,
         })
       : samples?.decisions,
     decisionInsights: source ? gatewayInsights : samples?.decisionInsights,
@@ -1022,7 +1067,7 @@ export function createDesktopDependencies(
             newId,
           })
         : undefined),
-    changes: source ? changesGateway(callsAt) : samples?.changes,
+    changes: source ? changesGateway(callsAt, chats) : samples?.changes,
     heldFiles,
   }
 }

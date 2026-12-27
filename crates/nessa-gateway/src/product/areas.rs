@@ -84,7 +84,9 @@ answered_by_areas! {
     QuestionsRead
     SessionsGetWebhookCursor
     SessionsResetWebhookCursor
+    SessionsRemoveCompanion
     SessionsRename
+    SessionsSetCompanion
     SessionsArchive
     SessionsUnarchive
     SessionsDelete
@@ -261,6 +263,10 @@ answered_by_areas! {
     SharesListReceived
     SharesListSessions
     SharesGetCandidates
+    LinkedFoldersAdd
+    LinkedFoldersRemove
+    LinkedFoldersList
+    FolderAsksAnswer
     FolderGrantsSet
     FolderGrantsRevoke
     FolderGrantsList
@@ -387,6 +393,7 @@ answered_by_areas! {
     PluginsWriteTransfer
     PluginsReadTransfer
     MachinesGetOverview
+    MachineFoldersListPlaces MachineFoldersList MachineFoldersSearch MachineFoldersCreate
     RemoteGatewaysList
     RemoteGatewaysAdd
     RemoteGatewaysRemove
@@ -529,8 +536,16 @@ answered_by_areas! {
     SessionCopiesClose
     SessionCopiesPack
     SessionCopiesDelete
+    FolderCallsTake
+    FolderCallsAnswer
     SessionPlacesList
     SessionPlacesMove
+    HandoversList
+    HandoversListAsks
+    HandoversStart
+    HandoversAccept
+    HandoversDecline
+    HandoversEnd
 }
 
 pub(super) use answered_by_an_area;

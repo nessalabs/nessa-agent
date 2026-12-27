@@ -429,6 +429,20 @@
       "lane": "controls",
       "result": "SessionMutationResult"
     },
+    "sessions.setCompanion": {
+      "params": "SessionsSetCompanionParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "sessions.removeCompanion": {
+      "params": "SessionsRemoveCompanionParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
     "sessions.rename": {
       "params": "SessionsRenameParams",
       "grant": "sessions.change",
@@ -779,6 +793,18 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "folderCalls.take": {
+      "params": "FolderCallsTakeParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "FolderCallsTakeResult"
+    },
+    "folderCalls.answer": {
+      "params": "FolderCallsAnswerParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "sessionPlaces.list": {
       "params": null,
       "grant": "machines.manage",
@@ -790,6 +816,42 @@
       "grant": "machines.manage",
       "lane": "requests",
       "result": "SessionPlacesMoveResult"
+    },
+    "handovers.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverList"
+    },
+    "handovers.listAsks": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverAskList"
+    },
+    "handovers.start": {
+      "params": "HandoversStartParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
+    "handovers.accept": {
+      "params": "HandoversAcceptParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
+    "handovers.decline": {
+      "params": "HandoversDeclineParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
+    "handovers.end": {
+      "params": "HandoversEndParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
     },
     "agents.list": {
       "params": null,
@@ -1360,6 +1422,30 @@
       "lane": "requests",
       "result": "GrantsListResult"
     },
+    "linkedFolders.add": {
+      "params": "LinkedFoldersAddParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "LinkedFolder"
+    },
+    "linkedFolders.remove": {
+      "params": "LinkedFoldersRemoveParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "linkedFolders.list": {
+      "params": "LinkedFoldersListParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "LinkedFolderList"
+    },
+    "folderAsks.answer": {
+      "params": "FolderAsksAnswerParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "folderGrants.set": {
       "params": "FolderGrantsSetParams",
       "grant": "sharing.manage",
@@ -1743,6 +1829,30 @@
       "grant": "window.manage",
       "lane": "requests",
       "result": "PreviewOpenResult"
+    },
+    "machineFolders.listPlaces": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineFoldersListPlacesResult"
+    },
+    "machineFolders.list": {
+      "params": "MachineFoldersListParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineFoldersListResult"
+    },
+    "machineFolders.search": {
+      "params": "MachineFoldersSearchParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineFoldersSearchResult"
+    },
+    "machineFolders.create": {
+      "params": "MachineFoldersCreateParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineEntry"
     },
     "awsSetup.listProfiles": {
       "params": null,

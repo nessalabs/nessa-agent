@@ -19,7 +19,7 @@ export function ProjectContextMenu({
   id: string
   pinned: boolean
   onOpen: () => void
-  onPin: () => void
+  onPin?: () => void
   children: ReactNode
 }) {
   const frame = useWorkspaceFrame()
@@ -31,10 +31,12 @@ export function ProjectContextMenu({
           <DesktopIcon name="open" />
           Open
         </MenuItem>
-        <MenuItem onSelect={onPin}>
-          <DesktopIcon name={pinned ? "unpin" : "pin"} />
-          {pinned ? "Unpin from sidebar" : "Pin to sidebar"}
-        </MenuItem>
+        {onPin ? (
+          <MenuItem onSelect={onPin}>
+            <DesktopIcon name={pinned ? "unpin" : "pin"} />
+            {pinned ? "Unpin from sidebar" : "Pin to sidebar"}
+          </MenuItem>
+        ) : null}
         <MenuSeparator />
         <MenuItem onSelect={() => frame.openChannelSettings(id, {})}>
           <DesktopIcon name="preferences" />

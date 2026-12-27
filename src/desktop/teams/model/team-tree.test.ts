@@ -56,11 +56,10 @@ describe("team tree", () => {
     expect(subtreeOf(t, "nowhere")).toEqual([])
   })
 
-  it("starts with the root and its children open, deeper teams folded", () => {
+  it("[GROUP-011|test|the-list-leaves-out-everyone] starts with the first teams open and deeper teams folded, without the team that holds everyone", () => {
     const t = tree()
     const rows = visibleRows(t, initiallyOpen(t))
     expect(ids(rows)).toEqual([
-      "labs",
       "design",
       "product",
       "brand",
@@ -69,7 +68,7 @@ describe("team tree", () => {
       "support",
     ])
     const product = rows.find((row) => row.team.groupId === "product")
-    expect(product).toMatchObject({ depth: 2, inside: 1, open: false })
+    expect(product).toMatchObject({ depth: 1, inside: 1, open: false })
     expect(rows.find((row) => row.team.groupId === "support")).toMatchObject({
       inside: 0,
       open: false,
@@ -85,15 +84,16 @@ describe("team tree", () => {
   it("finds teams by name with the names above them", () => {
     const found = findTeams(tree(), "  MOB ")
     expect(found.map((each) => [each.team.groupId, each.above])).toEqual([
-      ["mobile", ["Labs", "Design", "Product"]],
+      ["mobile", ["Design", "Product"]],
     ])
     expect(findTeams(tree(), " ")).toEqual([])
+    expect(findTeams(tree(), "labs")).toEqual([])
   })
 
   it("lists every team in tree order, whatever its depth", () => {
     const rows = everyTeam(tree())
-    expect(ids(rows)).toEqual(subtreeOf(tree(), "labs"))
-    expect(rows.find((each) => each.team.groupId === "mobile")?.depth).toBe(3)
+    expect(ids(rows)).toEqual(subtreeOf(tree(), "labs").slice(1))
+    expect(rows.find((each) => each.team.groupId === "mobile")?.depth).toBe(2)
   })
 
   it("shows five people and counts the rest", () => {

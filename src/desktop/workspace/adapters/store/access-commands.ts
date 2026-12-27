@@ -20,7 +20,6 @@ import {
 } from "../../application/ports"
 import { accessAskedOfSource } from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
-import { listedNow } from "../../model/chat-place"
 import { atWork } from "../../model/transcript"
 import { entry } from "../../application/workspace-state"
 import type { WorkspaceCommand } from "./commands"
@@ -52,25 +51,24 @@ function askSource(
   requeue = false,
 ): WorkspaceCommand<Promise<AccessOutcome>> {
   return async (dispatch, getState, { workspace }) => {
-    const now = () => listedNow(getState().workspace.listedAs, sessionId)
     dispatch(accessChanging({ sessionId, mode }))
     try {
       await workspace.setAccess(sessionId, mode, initiator)
-      dispatch(accessTaken({ sessionId: now(), mode }))
+      dispatch(accessTaken({ sessionId, mode }))
       return "taken"
     } catch (error) {
       const code =
         error instanceof WorkspaceSourceError ? error.diagnostic?.code : undefined
       dispatch(
         accessRefused({
-          sessionId: now(),
+          sessionId,
           mode,
           reason: failureReason(error),
           ...(code === undefined ? {} : { code }),
           requeue,
         }),
       )
-      return entry(getState().workspace.accessChoices, now())?.state === "pending"
+      return entry(getState().workspace.accessChoices, sessionId)?.state === "pending"
         ? "pending"
         : "refused"
     }

@@ -1,11 +1,15 @@
 import { createContext, useContext, type ReactNode } from "react"
-import type { AppViewEntry, AppViewPlace } from "../model/app-view"
+import type { AppViewEntry, ShownPlace } from "../model/app-view"
 
 export interface ShownApp {
   readonly appId: string
   readonly view?: string
-  readonly place: AppViewPlace
+  readonly place: ShownPlace
+  readonly at?: string
+  readonly tab?: string
+  readonly sessionId?: string
   readonly onPressed?: () => void
+  readonly onOpened?: () => void
 }
 
 export type AppContentRenderer = (shown: ShownApp) => ReactNode

@@ -10,6 +10,7 @@ import sideChatHtml from "../../../../packages/nessa-client/examples/side-chat/i
 import sideChatManifest from "../../../../packages/nessa-client/examples/side-chat/manifest.json?raw"
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
 import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
+import ownNewTabHtml from "./sample-own-new-tab.html?raw"
 import type { InstalledAppsGateway } from "./installed-apps-gateway"
 import { offAfter } from "../model/setup-sheet"
 import { wholeAppView, type DeclaredView } from "../model/app-views"
@@ -30,7 +31,9 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 const labHtml =
-  "<!doctype html><title>Lab notes</title><h1>Lab notes</h1><p>No experiments yet.</p>"
+  "<!doctype html><title>Lab notes</title><h1>Lab notes</h1><p>No experiments yet.</p>" +
+  `<button onclick="nessa.pick({ kind: 'folder', asks: 'Where are your notes?' })">Choose a folder</button> ` +
+  `<button onclick="nessa.pick({ kind: 'model' })">Choose a model</button>`
 
 const labViews: readonly DeclaredView[] = [
   { id: "main", title: "Lab notes", places: ["sidebar", "pane"], opens: "here" },
@@ -40,11 +43,17 @@ const labViews: readonly DeclaredView[] = [
     places: ["pane"],
     opens: "beside",
   },
+  { id: "bench", title: "Bench", places: ["focus"], opens: "here" },
 ]
 
 const labCommands: InstalledPlugin["commands"] = [
   { id: "note", title: "Add to lab notes", on: ["session"], view: "main" },
   { id: "compare", title: "Compare with results", on: ["session"], view: "results" },
+]
+
+const ownNewTabViews: readonly DeclaredView[] = [
+  { id: "home", title: "Student workspace", places: ["sidebar"], opens: "here" },
+  { id: "new", title: "New", places: ["newTab"], opens: "here" },
 ]
 
 async function pageManifest(
@@ -125,11 +134,15 @@ export function sampleInstalledApps({
   pinned = before,
   unfinished = [],
   outdated = [],
+  projects = {},
+  ownNewTab = false,
 }: {
   readonly installed?: readonly string[]
   readonly pinned?: readonly string[]
   readonly unfinished?: readonly string[]
   readonly outdated?: readonly string[]
+  readonly projects?: Readonly<Record<string, string>>
+  readonly ownNewTab?: boolean
 } = {}): InstalledAppsGateway {
   const installed = new Set(before)
   const mounted = new Set(pinned)
@@ -140,7 +153,12 @@ export function sampleInstalledApps({
   let cached: Promise<ReadonlyMap<string, CheckedAppPackage>> | undefined
   const packages = () =>
     (cached ??= Promise.all([
-      buildPackage(studentManifest, studentHtml),
+      ownNewTab
+        ? pageManifest(STUDENT, ownNewTabHtml, ownNewTabViews, [
+            "sessions.change",
+            "window.change",
+          ]).then((manifest) => buildPackage(manifest, ownNewTabHtml))
+        : buildPackage(studentManifest, studentHtml),
       pageManifest(LAB, labHtml, labViews, [
         "artifacts.change",
         "window.change",
@@ -163,6 +181,7 @@ export function sampleInstalledApps({
   }
   const listed = async (appId: string): Promise<InstalledPlugin> => {
     const { review } = await packageOf(appId)
+    const project = Object.hasOwn(projects, appId) ? projects[appId] : undefined
     return {
       pluginId: appId,
       packageVersion: old.has(appId) ? "0.0.9" : review.packageVersion,
@@ -172,6 +191,12 @@ export function sampleInstalledApps({
       ...(outdated.includes(appId)
         ? { setup: { step: "live" as const, trust: "nessa" as const } }
         : {}),
+      ...(project === undefined
+        ? {}
+        : {
+            keepsSessions: true as const,
+            setup: { step: "live" as const, trust: "nessa" as const, projectId: project },
+          }),
       ...(mounted.has(appId) ? { mountedSidebar: true as const } : {}),
       ...(unfinished.includes(appId)
         ? { setup: { step: "row" as const, trust: "nessa" as const } }

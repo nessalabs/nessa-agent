@@ -2,7 +2,7 @@
 //! question decided by it.
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    AgentBillings, ConversationAccessPolicyEvaluator, EgressAsk, RequestShape,
+    AgentBillings, CompanionOf, ConversationAccessPolicyEvaluator, EgressAsk, RequestShape,
     SandboxEgressPolicyEvaluator, ShareTarget,
 };
 use crate::domain::Capabilities;
@@ -927,6 +927,12 @@ fn context(
             ])?,
         ));
     }
+    if ask.request.person_words {
+        pairs.push((
+            "personWords".to_owned(),
+            RestrictedExpression::new_bool(true),
+        ));
+    }
     if let Some(settle) = ask.request.settle {
         let mut fields = vec![
             ("actor", string(settle.actor.as_str())),
@@ -1052,6 +1058,21 @@ fn context(
                     .map(|right| string(right.as_str())),
             ),
         ));
+    }
+    if let Some(person) = ask.request.app_acts_for {
+        pairs.push(("appActsFor".to_owned(), reference(person_uid(person)?)));
+    }
+    if let (Some(of), AccessSubject::Person { principal, .. }) =
+        (ask.request.companion_of, ask.subject)
+    {
+        let mut fields = vec![(
+            "askedByApp",
+            RestrictedExpression::new_bool(is_app_principal(principal)),
+        )];
+        if let CompanionOf::App(app) = of {
+            fields.push(("app", string(app.as_str())));
+        }
+        pairs.push(("companion".to_owned(), record(fields)?));
     }
     if let Some(owner) = ask.request.chat_owner {
         pairs.push((
@@ -1184,6 +1205,7 @@ fn app_fact(app: &AppReach) -> Result<(&'static str, RestrictedExpression), Unav
     Ok((
         "app",
         record([
+            ("id", string(app.app.as_str())),
             ("actsFor", reference(person_uid(&app.acts_for)?)),
             (
                 "rights",

@@ -1,4 +1,4 @@
-use crate::support::*;
+use crate::{folders::folder_runs, support::*};
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::{
     ExecutionSessionId, ProviderContext, SessionId,
@@ -8,11 +8,11 @@ use nessa_agent_ports::agent_execution::sessions::{
     CommittedEventData, EventRead, EventReadLimits, EventStart, SessionChange, SessionSaveUnit,
     SessionStorage,
 };
-use nessa_away::presentation::{ChatCopiesArea, ChatPlacesArea};
+use nessa_away::presentation::{ChatCopiesArea, ChatPlacesArea, FolderCallsArea};
 use nessa_away::{
     application::{
         chats::SaveLeaving, Ask, Asker, AwayRecords, ChatCopies, ChatMoves, ChatRecords,
-        ChatStands, ChatsHere, Handed, Histories, MoveSettings, Place,
+        ChatStands, ChatsHere, FolderCalls, FolderRuns, Handed, Histories, MoveSettings, Place,
     },
     domain::{AwayError, ChatCard, ChatRecord, ChatRoot, ChatRuns},
     infrastructure::{AwayThreads, FileChatRecords, MovedChats},
@@ -20,8 +20,9 @@ use nessa_away::{
 use nessa_away_core::{ChatPlace, Stands, Work};
 use nessa_contract_machines::{
     methods::{
-        SessionCopiesAdd, SessionCopiesClose, SessionCopiesDelete, SessionCopiesGet,
-        SessionCopiesOpen, SessionCopiesPack, SessionPlacesList, SessionPlacesMove,
+        FolderCallsAnswer, FolderCallsTake, SessionCopiesAdd, SessionCopiesClose,
+        SessionCopiesDelete, SessionCopiesGet, SessionCopiesOpen, SessionCopiesPack,
+        SessionPlacesList, SessionPlacesMove,
     },
     shapes,
 };
@@ -31,12 +32,14 @@ use nessa_gateway_frame::{
     testing::{ask, owner, person, Happened, Said},
     Caller,
 };
-use nessa_session_store::{pack_history, unpack_history, HistoryFileError, RecordStorage};
+use nessa_session_store::{
+    pack_history, unpack_history, unpack_history_as, HistoryFileError, RecordStorage,
+};
 use serde_json::{json, Value};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     time::Duration,
@@ -67,6 +70,11 @@ impl Histories for StoredHistories {
         unpacked.map_err(not_carried)
     }
 
+    async fn unpack_as(&self, chat: &str, folder: &Path) -> Result<(), AwayError> {
+        let unpacked = unpack_history_as(self.0.as_ref(), session(chat)?, folder).await;
+        unpacked.map_err(not_carried)
+    }
+
     async fn erase(&self, chat: &str) -> Result<(), AwayError> {
         let kept = self.0.open_existing(session(chat)?).await.unwrap();
         if let Some(kept) = kept {
@@ -84,13 +92,15 @@ pub struct Side {
     pub began_here: AtomicBool,
     pub deleted: AtomicBool,
     pub erases: AtomicBool,
+    pub halts: AtomicUsize,
     pub unseen: AtomicBool,
+    pub title: Mutex<Option<String>>,
     pub settles: Mutex<Vec<Option<String>>>,
     folder: Option<PathBuf>,
 }
 
 impl Side {
-    fn new(card: Option<ChatCard>, folder: Option<PathBuf>) -> Arc<Self> {
+    pub fn new(card: Option<ChatCard>, folder: Option<PathBuf>) -> Arc<Self> {
         Arc::new(Self {
             cards: Mutex::new(card),
             at_work: Mutex::new(false),
@@ -99,7 +109,9 @@ impl Side {
             began_here: AtomicBool::new(false),
             deleted: AtomicBool::new(false),
             erases: AtomicBool::new(false),
+            halts: AtomicUsize::new(0),
             unseen: AtomicBool::new(false),
+            title: Mutex::default(),
             settles: Mutex::default(),
             folder,
         })
@@ -130,6 +142,16 @@ impl ChatsHere for Side {
     }
     async fn folder(&self, _: &str) -> Result<Option<PathBuf>, AwayError> {
         Ok(self.folder.clone())
+    }
+    async fn is_in_a_project(&self, _: &str) -> Result<bool, AwayError> {
+        Ok(self.folder.is_some())
+    }
+    async fn title(&self, _: &str) -> Result<Option<String>, AwayError> {
+        Ok(self.title.lock().unwrap().clone())
+    }
+    async fn entitle(&self, _: &str, title: &str) -> Result<(), AwayError> {
+        *self.title.lock().unwrap() = Some(title.to_owned());
+        Ok(())
     }
     async fn is_known(&self, _: &str) -> Result<bool, AwayError> {
         let has_card = self.cards.lock().unwrap().is_some();
@@ -163,11 +185,19 @@ impl ChatsHere for Side {
     ) -> Result<bool, AwayError> {
         Ok(who.principal == sender && who.organization == "org")
     }
+    async fn is_at_work(&self, _: &str) -> Result<bool, AwayError> {
+        Ok(*self.at_work.lock().unwrap())
+    }
     async fn may_leave(&self, _: &str) -> Result<(), AwayError> {
         self.quiet()?;
         if self.starts_work.load(Ordering::SeqCst) {
             *self.at_work.lock().unwrap() = true;
         }
+        Ok(())
+    }
+    async fn halt(&self, _: &str, _: &str) -> Result<(), AwayError> {
+        self.quiet()?;
+        self.halts.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
     async fn leave(&self, _: &str, saved: SaveLeaving<'_>) -> Result<(), AwayError> {
@@ -196,7 +226,7 @@ impl ChatsHere for Side {
     }
 }
 
-fn card(model: &str) -> ChatCard {
+pub fn card(model: &str) -> ChatCard {
     ChatCard {
         agent: "claude".into(),
         model: model.into(),
@@ -205,8 +235,9 @@ fn card(model: &str) -> ChatCard {
 }
 
 pub struct TheirBox {
-    area: ChatCopiesArea,
-    records: Arc<FileChatRecords>,
+    pub area: ChatCopiesArea,
+    pub folders: FolderCallsArea,
+    pub records: Arc<FileChatRecords>,
     pub side: Arc<Side>,
     pub storage: Arc<RecordStorage>,
 }
@@ -231,6 +262,10 @@ impl TheirBox {
             world.notes.clone(),
         ));
         let there = Arc::new(Self {
+            folders: FolderCallsArea {
+                calls: Arc::new(FolderCalls::new(records.clone())),
+                copies: copies.clone(),
+            },
             area: ChatCopiesArea { copies },
             records,
             side,
@@ -241,6 +276,10 @@ impl TheirBox {
         let mut boxes = world.cloud.boxes.lock().unwrap();
         boxes.insert(machine.into(), Stands::MayRun);
         there
+    }
+
+    pub fn loses_its_record(&self) {
+        ChatRecords::remove(self.records.as_ref(), THREAD).unwrap();
     }
 
     async fn stands(&self) -> shapes::SessionCopyStands {
@@ -256,6 +295,8 @@ impl TheirBox {
             "sessionCopies.close" => ask::<SessionCopiesClose>(area, caller, params).await,
             "sessionCopies.pack" => ask::<SessionCopiesPack>(area, caller, params).await,
             "sessionCopies.delete" => ask::<SessionCopiesDelete>(area, caller, params).await,
+            "folderCalls.take" => ask::<FolderCallsTake>(&self.folders, caller, params).await,
+            "folderCalls.answer" => ask::<FolderCallsAnswer>(&self.folders, caller, params).await,
             other => panic!("{other} isn't a method of a box"),
         }
     }
@@ -271,17 +312,21 @@ impl FarChats for TheirBox {
     }
 }
 
-struct Both {
-    world: World,
-    mac: Arc<Side>,
+pub struct Both {
+    pub world: World,
+    pub mac: Arc<Side>,
     storage: Arc<RecordStorage>,
-    there: Arc<TheirBox>,
-    moves: Arc<ChatMoves>,
-    records: Arc<FileChatRecords>,
+    pub there: Arc<TheirBox>,
+    pub moves: Arc<ChatMoves>,
+    pub records: Arc<FileChatRecords>,
 }
 
 impl Both {
-    async fn new() -> Self {
+    fn no_folders(&self) -> Arc<FolderRuns> {
+        folder_runs(self, Arc::default())
+    }
+
+    pub async fn new() -> Self {
         let world = World::new();
         let at = world.dir.path().canonicalize().unwrap();
         let mac = Side::new(Some(card("a-model")), Some(world.project.clone()));
@@ -363,20 +408,32 @@ impl Both {
         tokio::time::sleep(Duration::from_millis(1100)).await;
     }
 
-    async fn goes(&self) {
+    pub async fn goes(&self) {
         self.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
         self.moves.go_on(THREAD).await.unwrap();
         assert_eq!(self.runs().await, (false, true));
     }
 
-    async fn comes_back(&self) {
+    pub fn sends_more(&self, how_many: usize) {
+        let record = self.record();
+        for number in 0..how_many {
+            let chat = format!("00000000-0000-4000-8000-{number:012}");
+            let record = ChatRecord {
+                chat,
+                ..record.clone()
+            };
+            ChatRecords::save(self.records.as_ref(), &record).unwrap();
+        }
+    }
+
+    pub async fn comes_back(&self) {
         self.moves.come_home(THREAD, "owner").await.unwrap();
         self.moves.go_on(THREAD).await.unwrap();
         assert_eq!(self.runs().await, (true, false));
     }
 }
 
-async fn say(storage: &RecordStorage, id: SessionId, text: &str) {
+pub async fn say(storage: &RecordStorage, id: SessionId, text: &str) {
     let lease = storage.open(id.clone()).await.unwrap();
     let loaded = lease.load().await.unwrap();
     let context = ProviderContext::recorded_after(ExecutionSessionId::new(text).unwrap(), 0);
@@ -398,7 +455,7 @@ async fn say(storage: &RecordStorage, id: SessionId, text: &str) {
         .unwrap();
 }
 
-async fn said(storage: &RecordStorage, id: SessionId) -> Vec<String> {
+pub async fn said(storage: &RecordStorage, id: SessionId) -> Vec<String> {
     let limits = EventReadLimits::new(256, 1024 * 1024).unwrap();
     let mut events = storage.events(id, EventStart::Beginning).await.unwrap();
     let mut said = Vec::new();
@@ -432,7 +489,7 @@ fn id() -> SessionId {
     SessionId::new(THREAD).unwrap()
 }
 
-fn moves(
+pub fn moves(
     world: &World,
     mac: &Arc<Side>,
     storage: &Arc<RecordStorage>,
@@ -483,6 +540,76 @@ async fn spec_chatmove_002_a_chat_goes_and_comes_back_whole() {
 }
 
 #[tokio::test]
+async fn spec_chatmove_002_a_move_wakes_the_box_once_for_all_its_steps() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    let wakes = || *both.world.cloud.wakes.lock().unwrap();
+    let before = wakes();
+    both.moves.go_on(THREAD).await.unwrap();
+    assert_eq!(wakes() - before, 1);
+    assert_eq!(both.work(), (Work::There, 1));
+}
+
+#[tokio::test]
+async fn spec_chatmove_003_a_connection_lost_between_steps_is_made_again() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    let (reached, release) = both.world.cloud.far.holds("sessionCopies.add");
+    let goes_on = both.moves.go_on(THREAD);
+    let is_cut = async {
+        reached.notified().await;
+        let mut loses = both.world.cloud.far.loses.lock().unwrap();
+        loses.push("sessionCopies.get");
+        drop(loses);
+        release.send(()).unwrap();
+    };
+    let (went, ()) = tokio::join!(goes_on, is_cut);
+    assert_eq!(went.unwrap().trouble, None);
+    assert_eq!(both.work(), (Work::There, 1));
+}
+
+#[tokio::test]
+async fn spec_chatmove_002_a_box_removed_between_steps_is_found_gone_at_once() {
+    for still_answers in [true, false] {
+        let both = Both::new().await;
+        both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+        let cloud = &both.world.cloud;
+        let (reached, release) = cloud.far.holds("sessionCopies.add");
+        let is_removed = async {
+            reached.notified().await;
+            cloud.boxes.lock().unwrap().clear();
+            if !still_answers {
+                cloud.far.loses.lock().unwrap().push("sessionCopies.get");
+            }
+            release.send(()).unwrap();
+        };
+        let (went, ()) = tokio::join!(both.moves.go_on(THREAD), is_removed);
+        assert_eq!(went.unwrap().trouble, None);
+        assert_eq!(both.work().0, Work::Home);
+        assert_eq!(both.runs().await, (true, false));
+    }
+}
+
+#[tokio::test]
+async fn spec_chatmove_003_a_box_silent_at_the_first_look_is_asked_once_more() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    let far = &both.world.cloud.far;
+    far.loses.lock().unwrap().push("sessionCopies.get");
+    let went = both.moves.go_on(THREAD).await.unwrap();
+    assert_eq!(went.trouble, None);
+    assert_eq!(both.work(), (Work::There, 1));
+}
+
+#[tokio::test]
+async fn spec_chatmove_001_a_silent_box_is_asked_once_more_before_a_chat_stays() {
+    let both = Both::new().await;
+    let far = &both.world.cloud.far;
+    far.loses.lock().unwrap().push("sessionCopies.get");
+    both.goes().await;
+}
+
+#[tokio::test]
 async fn spec_chatmove_003_a_restart_at_every_step_carries_on() {
     for method in [
         "projects.create",
@@ -496,9 +623,11 @@ async fn spec_chatmove_003_a_restart_at_every_step_carries_on() {
             let mut both = Both::new().await;
             let far = both.world.cloud.far.clone();
             let mut cut = 0;
-            let loses = |far: &Far| match after {
-                true => far.answers_lost.lock().unwrap().push(method),
-                false => far.loses.lock().unwrap().push(method),
+            let is_asked_again = method == "sessionCopies.get";
+            let times = if is_asked_again { 2 } else { 1 };
+            let loses = |far: &Far| {
+                let list = if after { &far.answers_lost } else { &far.loses };
+                list.lock().unwrap().extend(vec![method; times]);
             };
             both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
             loses(&far);
@@ -566,6 +695,7 @@ async fn spec_chatmove_012_a_deleted_chat_is_deleted_there_too() {
     assert!(both.kept().unwrap().trouble.is_some());
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     let list = ask::<SessionPlacesList>(&area, &signed_in("owner"), json!({})).await;
     assert_eq!(list, Ok(json!({ "items": [], "complete": true })));
@@ -881,6 +1011,7 @@ async fn one_chat_that_can_not_be_read_leaves_the_list_incomplete() {
     both.mac.unseen.store(true, Ordering::SeqCst);
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     let list = ask::<SessionPlacesList>(&area, &signed_in("owner"), json!({})).await;
     assert_eq!(list, Ok(json!({ "items": [], "complete": false })));
@@ -891,6 +1022,7 @@ async fn spec_chatmove_003_a_chat_the_box_was_not_told_to_open_opens_later() {
     let both = Both::new().await;
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     let far = &both.world.cloud.far;
     let lost = AwayError::Lost("no answer".into());
@@ -1079,6 +1211,7 @@ async fn a_person_asks_for_a_move_and_sees_where_the_chat_runs() {
     let both = Both::new().await;
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     let me = signed_in("owner");
     let nowhere = ask::<SessionPlacesList>(&area, &me, json!({})).await;
@@ -1090,6 +1223,7 @@ async fn a_person_asks_for_a_move_and_sees_where_the_chat_runs() {
         "boxId": THEIRS,
         "trouble": null,
         "told": null,
+        "folderAsk": null,
     });
     assert_eq!(gone, Ok(json!({ "place": going, "stays": null })));
     let again = ask::<SessionPlacesMove>(&area, &me, asks(Some(THEIRS))).await;
@@ -1116,6 +1250,7 @@ async fn a_chat_that_stays_says_why_and_nothing_was_changed() {
     let both = Both::new().await;
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     *both.mac.at_work.lock().unwrap() = true;
     let stays = ask::<SessionPlacesMove>(&area, &signed_in("owner"), asks(Some(THEIRS))).await;
@@ -1129,6 +1264,7 @@ async fn spec_chatmove_010_only_the_owner_moves_a_chat() {
     let both = Both::new().await;
     let area = ChatPlacesArea {
         moves: both.moves.clone(),
+        folders: both.no_folders(),
     };
     let other = signed_in("somebody-else");
     let asked = ask::<SessionPlacesMove>(&area, &other, asks(Some(THEIRS))).await;

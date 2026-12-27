@@ -35,6 +35,8 @@ eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 
 [dependencies]
 nessa-auth-adapters = { workspace = true }
+nessa-cloud-contract = { path = "../nessa-cloud-contract" }
+nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-contract-people = { path = "../nessa-contract-people" }
@@ -164,7 +166,7 @@ nessa-sandbox = { path = "../nessa-sandbox" }
 
 [target.'cfg(unix)'.dependencies]
 nessa-machine-keys = { path = "../nessa-machine-keys" }
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063" }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "871aa346e45dd5c9632f7117483c4fc15c4a0f59" }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 # `nessa env serve` runs command leases' commands in process scopes of their
@@ -180,7 +182,6 @@ nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-cloud-client = { path = "../nessa-cloud-client", features = ["http", "stand-in"] }
-nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.

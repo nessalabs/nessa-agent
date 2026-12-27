@@ -1,4 +1,5 @@
 import type { OpenedImage } from "../../../conversation"
+import type { CompanionRef } from "./companion"
 
 export type ArtifactMode = "viewing" | "editing"
 
@@ -39,6 +40,7 @@ export type ChatView =
     })
   | (ViewBase & {
       readonly kind: "artifact"
+      readonly gatewayId: string
       readonly artifactId: string
       readonly artifact: ArtifactChoices
     })
@@ -48,10 +50,7 @@ export type ChatView =
       readonly chosen: SidebarChoice
     })
   | (ViewBase & { readonly kind: "image"; readonly image: OpenedImage })
-
-export function showsFiles({ kind }: Pick<ChatView, "kind">): boolean {
-  return kind === "outputs" || kind === "artifact" || kind === "image"
-}
+  | (ViewBase & { readonly kind: "companion"; readonly companion: CompanionRef })
 
 export type ChatViewRequest =
   | {
@@ -63,8 +62,14 @@ export type ChatViewRequest =
   | { readonly kind: "changes"; readonly sessionId: string }
   | { readonly kind: "image"; readonly sessionId: string; readonly image: OpenedImage }
   | {
+      readonly kind: "companion"
+      readonly sessionId: string
+      readonly companion: CompanionRef
+    }
+  | {
       readonly kind: "artifact"
       readonly sessionId: string
+      readonly gatewayId: string
       readonly artifactId: string
       readonly choices?: Partial<ArtifactChoices>
     }
@@ -116,6 +121,7 @@ export function chatViewOf(request: ChatViewRequest): ChatView {
         ...base,
         sideChat: true,
         kind: "artifact",
+        gatewayId: request.gatewayId,
         artifactId: request.artifactId,
         artifact: { ...firstArtifactChoices, ...request.choices },
       }
@@ -123,6 +129,8 @@ export function chatViewOf(request: ChatViewRequest): ChatView {
       return { ...base, kind: "changes", mode: "overview", chosen: "unset" }
     case "image":
       return { ...base, kind: "image", image: request.image }
+    case "companion":
+      return { ...base, sideChat: true, kind: "companion", companion: request.companion }
   }
 }
 

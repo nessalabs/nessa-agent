@@ -1,5 +1,6 @@
 use nessa_contract_people::methods::{
-    FolderGrantsListError, FolderGrantsRevokeError, FolderGrantsSetError,
+    FolderAsksAnswerError, FolderGrantsListError, FolderGrantsRevokeError, FolderGrantsSetError,
+    LinkedFoldersAddError, LinkedFoldersListError, LinkedFoldersRemoveError,
 };
 use nessa_conversation::application::{FolderGrantError, WalkRefusal};
 use nessa_gateway_frame::Refused;
@@ -10,12 +11,28 @@ use super::invalid;
 pub(super) trait FromFolders: Sized {
     fn unusable(folder: WalkRefusal) -> Option<Self>;
 
+    fn gone() -> Option<Self> {
+        None
+    }
+
+    fn too_many() -> Option<Self> {
+        None
+    }
+
     fn asked(error: FolderGrantError) -> Refused<Self> {
         match error {
             FolderGrantError::Invalid => invalid(),
             FolderGrantError::NotAllowed => Refused::Shared(SharedRefusal::NotAllowed),
             FolderGrantError::NotRecorded => Refused::Shared(SharedRefusal::Unavailable),
             FolderGrantError::Unusable(folder) => Self::unusable(folder).map_or(
+                Refused::Shared(SharedRefusal::Unavailable),
+                Refused::Because,
+            ),
+            FolderGrantError::TooMany => Self::too_many().map_or(
+                Refused::Shared(SharedRefusal::Unavailable),
+                Refused::Because,
+            ),
+            FolderGrantError::Gone => Self::gone().map_or(
                 Refused::Shared(SharedRefusal::Unavailable),
                 Refused::Because,
             ),
@@ -37,6 +54,8 @@ impl FromFolders for FolderGrantsSetError {
             WalkRefusal::Unsupported => Some(Self::FolderNotSupported),
             WalkRefusal::Leaves
             | WalkRefusal::NotFolder
+            | WalkRefusal::Exists
+            | WalkRefusal::Changed
             | WalkRefusal::TooLarge
             | WalkRefusal::Io => None,
         }
@@ -58,6 +77,60 @@ impl NamesADevice for FolderGrantsRevokeError {
 }
 
 impl FromFolders for FolderGrantsListError {
+    fn unusable(_: WalkRefusal) -> Option<Self> {
+        None
+    }
+}
+
+impl FromFolders for LinkedFoldersAddError {
+    fn unusable(folder: WalkRefusal) -> Option<Self> {
+        match folder {
+            WalkRefusal::Missing => Some(Self::PathNotFound),
+            WalkRefusal::Special | WalkRefusal::NotFolder => Some(Self::NotAFolder),
+            WalkRefusal::Unsupported => Some(Self::FolderNotSupported),
+            WalkRefusal::Leaves
+            | WalkRefusal::Exists
+            | WalkRefusal::Changed
+            | WalkRefusal::TooLarge
+            | WalkRefusal::Io => None,
+        }
+    }
+
+    fn too_many() -> Option<Self> {
+        Some(Self::TooManyFolders)
+    }
+}
+
+impl FromFolders for FolderAsksAnswerError {
+    fn unusable(folder: WalkRefusal) -> Option<Self> {
+        match folder {
+            WalkRefusal::Missing => Some(Self::PathNotFound),
+            WalkRefusal::Special | WalkRefusal::NotFolder => Some(Self::NotAFolder),
+            WalkRefusal::Unsupported => Some(Self::FolderNotSupported),
+            WalkRefusal::Leaves
+            | WalkRefusal::Exists
+            | WalkRefusal::Changed
+            | WalkRefusal::TooLarge
+            | WalkRefusal::Io => None,
+        }
+    }
+
+    fn too_many() -> Option<Self> {
+        Some(Self::TooManyFolders)
+    }
+
+    fn gone() -> Option<Self> {
+        Some(Self::FolderAskGone)
+    }
+}
+
+impl FromFolders for LinkedFoldersRemoveError {
+    fn unusable(_: WalkRefusal) -> Option<Self> {
+        None
+    }
+}
+
+impl FromFolders for LinkedFoldersListError {
     fn unusable(_: WalkRefusal) -> Option<Self> {
         None
     }

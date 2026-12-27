@@ -26,12 +26,15 @@ import {
   sampleArtifactSeeds,
   sampleChanges,
   sampleChatPlaces,
+  sampleHandovers,
   sampleDecisions,
   sampleDecisionInsights,
   sampleDecisionsCall,
   sampleStepAgents,
   sampleTrips,
   sampleWidgetSession,
+  sampleAppProject,
+  sampleAppProjectScene,
   sampleWorkspaceIndex,
   type InMemoryArtifacts,
   type InMemorySource,
@@ -46,6 +49,8 @@ import type { InMemoryFolders } from "./library/adapters/in-memory/in-memory-fol
 import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
 import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
+import type { MachineFoldersSource } from "./folder-picker/application/ports"
+import { sampleMachineFolders } from "./folder-picker/adapters/in-memory/sample-machine-folders"
 import { sampleInstalledApps } from "./installed-apps/adapters/sample-installed-apps"
 import type {
   ChangesSource,
@@ -81,10 +86,12 @@ export interface SampleParts {
   readonly artifacts: InMemoryArtifacts
   readonly terminals: TerminalSource
   readonly installedApps: InstalledAppsGateway
+  readonly machineFolders: MachineFoldersSource
   readonly cloud?: CloudSources
   readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
   readonly moves?: SampleChatPlaces
+  readonly handovers?: NonNullable<WorkspaceDependencies["handovers"]>
 }
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
@@ -95,7 +102,12 @@ export function sampleWorkspaceFor(search: string): SampleWorkspace {
   const scene = sampleCloudScene(search)
   const docs = sampleDocScene(search)
   const moves = sampleChatPlaces(search)
-  return (timers) => sampleParts(timers, scene, docs, moves)
+  const appProject = sampleAppProjectScene(search)
+  const handed = sampleHandovers(search)
+  return (timers) => ({
+    ...sampleParts(timers, scene, docs, moves, appProject),
+    ...(handed ? { handovers: handed(timers) } : {}),
+  })
 }
 
 function sampleParts(
@@ -103,6 +115,7 @@ function sampleParts(
   scene: ReturnType<typeof sampleCloudScene>,
   docs: ReturnType<typeof sampleDocScene>,
   moves: SampleChatPlaces | undefined,
+  appProject: ReturnType<typeof sampleAppProjectScene>,
 ): SampleParts {
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
@@ -116,7 +129,10 @@ function sampleParts(
   const folders: InMemoryFolders | undefined = scene
     ? sampleFolders({ now, after, weather: () => scene.weather }, artifacts)
     : undefined
-  const plain = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
+  const plain = inMemorySource(
+    { now, after },
+    sampleWorkspaceIndex(now(), trips ?? appProject),
+  )
   const source = moves?.moved(plain) ?? plain
   return {
     source,
@@ -160,9 +176,16 @@ function sampleParts(
         }
       : {}),
     terminals: inMemoryTerminals({ now }),
+    machineFolders: sampleMachineFolders({ now: now() }),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes", "side-chat"],
-      pinned: ["student-workspace"],
+      pinned: appProject?.pinned === false ? [] : ["student-workspace"],
+      ...(appProject
+        ? {
+            projects: { "student-workspace": sampleAppProject },
+            ownNewTab: appProject.ownNewTab,
+          }
+        : {}),
     }),
     ...(scene
       ? {

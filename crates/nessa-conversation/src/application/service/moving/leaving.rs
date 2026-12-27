@@ -141,6 +141,10 @@ impl ConversationService {
         Ok(())
     }
 
+    pub async fn is_at_work(&self, id: &ConversationId) -> Result<bool, ConversationError> {
+        Ok(self.has_threads_at_work(id).await || self.holds_work(id).await?)
+    }
+
     async fn leads_its_project(&self, id: &ConversationId) -> Result<bool, ConversationError> {
         let (Some(store), Some(channel)) = (self.channel_store(), self.channel_id_of(id).await?)
         else {
@@ -184,6 +188,21 @@ impl ConversationService {
             }
         }
         saved.await.map_err(NotLeft::Failed)
+    }
+
+    pub async fn halt(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        let has_slot = self.inner.conversations.lock().await.contains_key(id);
+        let is_open = has_slot || self.marked(id).is_some();
+        if !is_open && !self.background_task_runs_for(id) {
+            return Ok(());
+        }
+        let _admission = self.admit().await?;
+        let actor = caller.actor()?;
+        self.stop_conversation_work(caller, &actor, id).await
     }
 
     async fn has_a_choice_pending(&self, id: &ConversationId) -> Result<bool, ConversationError> {

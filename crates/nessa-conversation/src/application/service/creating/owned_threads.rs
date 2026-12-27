@@ -127,6 +127,7 @@ impl Preparation {
                 .map(ChannelId::new)
                 .transpose()
                 .map_err(|_| ConversationError::InvalidInput)?,
+            begun_by: None,
             fork: false,
             effort: self
                 .effort
@@ -1326,6 +1327,12 @@ impl ConversationService {
                     .is_some()
             {
                 return Err(MutationFailure::Target(ConversationError::Unavailable));
+            }
+            if !source.owner_initiated() {
+                service
+                    .check_project_message(&source, &target)
+                    .await
+                    .map_err(MutationFailure::Target)?;
             }
             let started = target.clone();
             let submitted = service

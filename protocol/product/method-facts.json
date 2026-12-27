@@ -782,6 +782,16 @@
       "changes": true,
       "repeat": "once"
     },
+    "sessions.setCompanion": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [{ "group": "reachingAChat" }, "plugin_limit_reached"]
+    },
+    "sessions.removeCompanion": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [{ "group": "reachingAChat" }]
+    },
     "sessions.rename": {
       "changes": true,
       "repeat": "once"
@@ -1155,12 +1165,58 @@
       "errors": ["audit_unavailable", "copy_not_now"],
       "answeredWithin": 120
     },
+    "folderCalls.take": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [],
+      "answeredWithin": 60
+    },
+    "folderCalls.answer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
     "sessionPlaces.list": {
       "changes": false,
       "repeat": "safe",
       "errors": []
     },
     "sessionPlaces.move": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "session_not_found"],
+      "answeredWithin": 120
+    },
+    "handovers.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "handovers.listAsks": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [],
+      "answeredWithin": 120
+    },
+    "handovers.start": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "session_not_found"],
+      "answeredWithin": 120
+    },
+    "handovers.accept": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable"],
+      "answeredWithin": 120
+    },
+    "handovers.decline": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable"],
+      "answeredWithin": 120
+    },
+    "handovers.end": {
       "changes": true,
       "repeat": "once",
       "errors": ["audit_unavailable", "session_not_found"],
@@ -2021,6 +2077,37 @@
       "repeat": "safe",
       "errors": ["session_deleted", "session_not_found"]
     },
+    "linkedFolders.add": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "too_many_folders",
+        "not_a_folder",
+        "path_not_found",
+        "folder_not_supported"
+      ]
+    },
+    "linkedFolders.remove": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "linkedFolders.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "folderAsks.answer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "too_many_folders",
+        "folder_ask_gone",
+        "not_a_folder",
+        "path_not_found",
+        "folder_not_supported"
+      ]
+    },
     "folderGrants.set": {
       "changes": true,
       "repeat": "remembered",
@@ -2572,6 +2659,35 @@
       "changes": true,
       "repeat": "once",
       "errors": ["preview_unavailable", "preview_service_unavailable", "preview_limit"]
+    },
+    "machineFolders.listPlaces": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "machineFolders.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["path_not_found", "not_a_folder", "folder_denied"]
+    },
+    "machineFolders.search": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["path_not_found", "not_a_folder", "folder_denied"]
+    },
+    "machineFolders.create": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-gateway-machines/tests/machine_folders.rs::spec_machfolder_004_a_repeat_makes_nothing_more"
+      ],
+      "errors": [
+        "path_not_found",
+        "not_a_folder",
+        "folder_denied",
+        "folder_exists",
+        "folder_name_refused"
+      ]
     },
     "awsSetup.listProfiles": {
       "changes": false,

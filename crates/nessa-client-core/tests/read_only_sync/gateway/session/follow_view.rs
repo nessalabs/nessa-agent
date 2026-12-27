@@ -95,6 +95,7 @@ pub(crate) fn blank(text: &str) -> SessionView {
         runtime: None,
         lease: None,
         setup: None,
+        companions: None,
         artifacts: Vec::new(),
         artifacts_total: 0,
         artifacts_unread: None,

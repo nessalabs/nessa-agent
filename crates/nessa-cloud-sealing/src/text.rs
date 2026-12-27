@@ -19,14 +19,15 @@ pub fn from_text_32(text: &str) -> Result<[u8; 32], SealingProblem> {
         .map_err(|_| SealingProblem::Malformed)
 }
 
+pub(crate) fn hash_text(hash: &[u8]) -> String {
+    hash.iter().fold(String::from("sha256:"), |mut text, byte| {
+        text.push_str(&format!("{byte:02x}"));
+        text
+    })
+}
+
 pub(crate) fn digest_text(bytes: &[u8]) -> String {
-    let hash = digest(&SHA256, bytes);
-    hash.as_ref()
-        .iter()
-        .fold(String::from("sha256:"), |mut text, byte| {
-            text.push_str(&format!("{byte:02x}"));
-            text
-        })
+    hash_text(digest(&SHA256, bytes).as_ref())
 }
 
 pub fn digest_bytes(digest: &str) -> Result<[u8; 32], SealingProblem> {

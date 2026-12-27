@@ -23,7 +23,9 @@ import {
   type BridgeRefusal,
   type BridgeShown,
   type FrameCall,
+  type PickAnswer,
 } from "../model/frame-bridge"
+import type { AppPick } from "../model/app-pick"
 import type { TabAsk, TabKind } from "../model/app-tabs"
 import type { PickedCommand } from "../../workspace/model/chat-command"
 import {
@@ -54,10 +56,21 @@ export interface FrameTabs {
   dropped(): void
 }
 
+export interface FramePicks {
+  ask(ask: AppPick, answer: (answer: PickAnswer) => void): void
+  dropped(): void
+}
+
+const noPicks: FramePicks = {
+  ask: (_, answer) => answer({ kind: "refused", code: "unavailable" }),
+  dropped: () => {},
+}
+
 export const commandNotification = pageMessages.command
 
 export interface FrameBridge extends FrameBridgeLink {
   project(projectId: string | undefined): void
+  at(at: string | undefined): void
   tabsDrawn(drawn: boolean): void
   commandWaiting(): void
   attended(): void
@@ -124,6 +137,7 @@ export function frameBridge(
   takeCommand: () => PickedCommand | undefined = () => undefined,
   after: After = afterTimeout,
   isAttended: () => boolean = () => true,
+  picks: FramePicks = noPicks,
 ): FrameBridge {
   let state = openBridge(appId, shown, {
     calls: pendingLimit,
@@ -212,6 +226,11 @@ export function frameBridge(
         tabs.ended()
       } else if (effect.kind === "asksDropped") {
         tabs.dropped()
+      } else if (effect.kind === "pick") {
+        const { pick, ask } = effect
+        picks.ask(ask, (answer) => dispatch({ type: "pickAnswered", pick, answer }))
+      } else if (effect.kind === "pickDropped") {
+        picks.dropped()
       } else if (effect.kind === "command") {
         const picked = takeCommand()
         if (picked)
@@ -245,6 +264,7 @@ export function frameBridge(
     followHeard: () => dispatch({ type: "followHeard", document: state.document }),
     commandWaiting: () => dispatch({ type: "commandWaiting" }),
     project: (projectId) => dispatch({ type: "project", projectId }),
+    at: (at) => dispatch({ type: "at", at }),
     pressed: () => {
       const { document } = state
       keepPress()
@@ -271,6 +291,8 @@ export function frameBridge(
         params: reference,
       })
     },
+    pick: (id, params) =>
+      dispatch({ type: "pickAsked", document: state.document, id, params }),
     left: () => {
       post = undefined
       dispatch({ type: "documentLeft" })
@@ -280,6 +302,7 @@ export function frameBridge(
       for (const { name } of state.follows.open) stopFollow(state.document, name)
       ended = true
       keepPress()
+      if (state.picking) picks.dropped()
       post = undefined
       if (sessions?.release(appId, holder)) tabs.ended()
     },

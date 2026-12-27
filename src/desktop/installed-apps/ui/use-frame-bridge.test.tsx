@@ -200,3 +200,36 @@ it("[APPREF-004|test|acting-elsewhere-ends-it] ends what a pick lets a page open
   guard.end()
   for (const each of [field, plain, guardedPage]) each.remove()
 })
+
+it("[COMPANION-007|test|page-told-its-chat] tells a page shown large which chat it stands beside", async () => {
+  function Beside({ at }: { at: string }) {
+    const bridge = useFrameBridge(page.appId, page.view, "focus", {
+      at,
+      sessionId: "chat-1",
+    })
+    useEffect(() => {
+      if (bridge) bridges.focus = bridge
+    }, [bridge])
+    return null
+  }
+  const shows = (at: string) =>
+    act(async () =>
+      root.render(
+        <InstalledAppsContext.Provider value={defaults}>
+          <Beside at={at} />
+        </InstalledAppsContext.Provider>,
+      ),
+    )
+  await shows("udid-1")
+  const posted: unknown[] = []
+  bridges.focus?.opened((message) => posted.push(message))
+  bridges.focus?.listening()
+  await shows("udid-2")
+  expect(posted).toEqual(
+    ["udid-1", "udid-2"].map((at) => ({
+      jsonrpc: "2.0",
+      method: "nessa/app-context",
+      params: { view: page.view, place: "focus", at, sessionId: "chat-1" },
+    })),
+  )
+})

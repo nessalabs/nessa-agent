@@ -3374,6 +3374,62 @@
           }
         }
       }
+    },
+    {
+      "operation": "readProfileByUsername",
+      "name": "whose username it is",
+      "request": {
+        "path": {
+          "username": "saurav"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "account": "account_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "Ann Example",
+          "verifiedEmails": [
+            "ann@example.com"
+          ],
+          "username": "saurav"
+        }
+      }
+    },
+    {
+      "operation": "readProfileByUsername",
+      "name": "a service that may not ask about accounts",
+      "request": {
+        "path": {
+          "username": "nobody"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readProfileByUsername",
+      "name": "nobody has it",
+      "request": {
+        "path": {
+          "username": "nobody"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
     }
   ],
   "inbox": [
@@ -3768,6 +3824,1540 @@
             "message": "Shown in logs only",
             "feature": "webhooks",
             "forEveryone": true
+          }
+        }
+      }
+    }
+  ],
+  "invitations": [
+    {
+      "operation": "listInvitations",
+      "name": "one waits",
+      "request": {},
+      "answer": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "invitation": "invitation_11111111111111111111111111111111",
+              "kind": "chat",
+              "from": "user_ana",
+              "to": "user_bo",
+              "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "waiting",
+              "revision": 4,
+              "madeAtMs": 1798300000000,
+              "sinceMs": 1798300000004,
+              "out": {
+                "key": "key_77777777777777777777777777777777",
+                "lockedFor": 1,
+                "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+                "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+                "signedWith": 1,
+                "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+                "state": "ready",
+                "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+                "bytes": 79,
+                "goesAtMs": 1798559200004
+              }
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "operation": "listInvitations",
+      "name": "a cursor that is gone",
+      "request": {
+        "query": {
+          "after": "djE6NDI"
+        }
+      },
+      "answer": {
+        "status": 410,
+        "body": {
+          "error": {
+            "code": "cursor_expired",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readInvitation",
+      "name": "it was handed back",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "returned",
+          "revision": 8,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000008,
+          "toDevice": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "out": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "taken",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          },
+          "back": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "ready",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "goesAtMs": 1798559200008,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "readInvitation",
+      "name": "someone else's",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "offerInvitation",
+      "name": "the first time",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "kind": "chat",
+          "to": "user_bo",
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": {
+            "invitation": "invitation_11111111111111111111111111111111",
+            "kind": "chat",
+            "from": "user_ana",
+            "to": "user_bo",
+            "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "state": "packing",
+            "revision": 1,
+            "madeAtMs": 1798300000000,
+            "sinceMs": 1798300000001,
+            "out": {
+              "key": "key_77777777777777777777777777777777",
+              "lockedFor": 1,
+              "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+              "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+              "signedWith": 1,
+              "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+              "state": "packing",
+              "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+              "bytes": 79,
+              "goesAtMs": 1798559200000,
+              "parts": [
+                {
+                  "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                  "bytes": 43
+                },
+                {
+                  "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                  "bytes": 36
+                }
+              ]
+            }
+          },
+          "missing": [
+            "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+            "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9"
+          ]
+        }
+      }
+    },
+    {
+      "operation": "offerInvitation",
+      "name": "every part is there",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "kind": "chat",
+          "to": "user_bo",
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": {
+            "invitation": "invitation_11111111111111111111111111111111",
+            "kind": "chat",
+            "from": "user_ana",
+            "to": "user_bo",
+            "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "state": "waiting",
+            "revision": 4,
+            "madeAtMs": 1798300000000,
+            "sinceMs": 1798300000004,
+            "out": {
+              "key": "key_77777777777777777777777777777777",
+              "lockedFor": 1,
+              "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+              "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+              "signedWith": 1,
+              "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+              "state": "ready",
+              "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+              "bytes": 79,
+              "goesAtMs": 1798559200004,
+              "parts": [
+                {
+                  "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                  "bytes": 43
+                },
+                {
+                  "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                  "bytes": 36
+                }
+              ]
+            }
+          },
+          "missing": []
+        }
+      }
+    },
+    {
+      "operation": "offerInvitation",
+      "name": "from another computer",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "kind": "chat",
+          "to": "user_bo",
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "offerInvitation",
+      "name": "nobody to invite",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "kind": "chat",
+          "to": "user_bo",
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "offerInvitation",
+      "name": "too much",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "kind": "chat",
+          "to": "user_bo",
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "over_limit",
+            "message": "Shown in logs only",
+            "limit": "stored_bytes",
+            "allowed": 100,
+            "used": 90,
+            "asked": 79,
+            "tierHelps": true,
+            "whileNew": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "offerInvitation",
+      "name": "paused",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "kind": "chat",
+          "to": "user_bo",
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "feature_paused",
+            "message": "Shown in logs only",
+            "feature": "copies",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "cancelInvitation",
+      "name": "while it waits",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "to": "user_bo"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "cancelled",
+          "revision": 5,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000005,
+          "out": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "expired",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "cancelInvitation",
+      "name": "too late",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "to": "user_bo"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "accepted",
+          "revision": 5,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000005,
+          "toDevice": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "out": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "taken",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "cancelInvitation",
+      "name": "for someone else than it was",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "to": "user_eve"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "cancelInvitation",
+      "name": "someone else's",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "to": "user_bo"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "acceptInvitation",
+      "name": "on this computer",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "accepted",
+          "revision": 5,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000005,
+          "toDevice": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "out": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "taken",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "acceptInvitation",
+      "name": "another computer has it",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "acceptInvitation",
+      "name": "someone else's",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "declineInvitation",
+      "name": "while it waits",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "declined",
+          "revision": 5,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000005,
+          "out": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "expired",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "declineInvitation",
+      "name": "someone else's",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "takeBackInvitation",
+      "name": "without the other person",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "taken_back",
+          "revision": 6,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000006,
+          "toDevice": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "out": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "taken",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "takeBackInvitation",
+      "name": "someone else's",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "returnInvitation",
+      "name": "the first time",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": {
+            "invitation": "invitation_11111111111111111111111111111111",
+            "kind": "chat",
+            "from": "user_ana",
+            "to": "user_bo",
+            "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "state": "accepted",
+            "revision": 6,
+            "madeAtMs": 1798300000000,
+            "sinceMs": 1798300000005,
+            "toDevice": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "out": {
+              "key": "key_77777777777777777777777777777777",
+              "lockedFor": 1,
+              "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+              "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+              "signedWith": 1,
+              "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+              "state": "taken",
+              "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+              "bytes": 79,
+              "parts": [
+                {
+                  "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                  "bytes": 43
+                },
+                {
+                  "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                  "bytes": 36
+                }
+              ]
+            },
+            "back": {
+              "key": "key_77777777777777777777777777777777",
+              "lockedFor": 1,
+              "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+              "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+              "signedWith": 1,
+              "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+              "state": "packing",
+              "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+              "bytes": 79,
+              "goesAtMs": 1798559200000,
+              "parts": [
+                {
+                  "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                  "bytes": 43
+                },
+                {
+                  "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                  "bytes": 36
+                }
+              ]
+            }
+          },
+          "missing": [
+            "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+            "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9"
+          ]
+        }
+      }
+    },
+    {
+      "operation": "returnInvitation",
+      "name": "every part is there",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": {
+            "invitation": "invitation_11111111111111111111111111111111",
+            "kind": "chat",
+            "from": "user_ana",
+            "to": "user_bo",
+            "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "state": "returned",
+            "revision": 8,
+            "madeAtMs": 1798300000000,
+            "sinceMs": 1798300000008,
+            "toDevice": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "out": {
+              "key": "key_77777777777777777777777777777777",
+              "lockedFor": 1,
+              "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+              "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+              "signedWith": 1,
+              "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+              "state": "taken",
+              "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+              "bytes": 79,
+              "parts": [
+                {
+                  "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                  "bytes": 43
+                },
+                {
+                  "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                  "bytes": 36
+                }
+              ]
+            },
+            "back": {
+              "key": "key_77777777777777777777777777777777",
+              "lockedFor": 1,
+              "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+              "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+              "signedWith": 1,
+              "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+              "state": "ready",
+              "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+              "bytes": 79,
+              "goesAtMs": 1798559200008,
+              "parts": [
+                {
+                  "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                  "bytes": 43
+                },
+                {
+                  "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                  "bytes": 36
+                }
+              ]
+            }
+          },
+          "missing": []
+        }
+      }
+    },
+    {
+      "operation": "returnInvitation",
+      "name": "another computer has it",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "returnInvitation",
+      "name": "someone else's",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "returnInvitation",
+      "name": "too much",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "over_limit",
+            "message": "Shown in logs only",
+            "limit": "stored_bytes",
+            "allowed": 100,
+            "used": 90,
+            "asked": 79,
+            "tierHelps": true,
+            "whileNew": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "returnInvitation",
+      "name": "paused",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "feature_paused",
+            "message": "Shown in logs only",
+            "feature": "copies",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "takeReturn",
+      "name": "saved for good",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "key": "key_77777777777777777777777777777777"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "returned",
+          "revision": 9,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000008,
+          "toDevice": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "out": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "taken",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          },
+          "back": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "taken",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "takeReturn",
+      "name": "another computer has it",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "key": "key_77777777777777777777777777777777"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "takeReturn",
+      "name": "someone else's",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111"
+        },
+        "body": {
+          "key": "key_77777777777777777777777777777777"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "putParcelPart",
+      "name": "stored",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "way": "out",
+          "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+          "bytes": 43
+        }
+      }
+    },
+    {
+      "operation": "putParcelPart",
+      "name": "not the sender's computer",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "way": "out",
+          "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "putParcelPart",
+      "name": "no longer needed",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "way": "out",
+          "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "putParcelPart",
+      "name": "other bytes",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "way": "out",
+          "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba"
+        }
+      },
+      "answer": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "wrong_digest",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "putParcelPart",
+      "name": "larger than a part",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "way": "out",
+          "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba"
+        }
+      },
+      "answer": {
+        "status": 413,
+        "body": {
+          "error": {
+            "code": "too_large",
+            "message": "Shown in logs only",
+            "allowedBytes": 8388636
+          }
+        }
+      }
+    },
+    {
+      "operation": "putParcelPart",
+      "name": "paused",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "way": "out",
+          "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "feature_paused",
+            "message": "Shown in logs only",
+            "feature": "copies",
+            "forEveryone": true
+          }
+        }
+      }
+    },
+    {
+      "operation": "readParcelPart",
+      "name": "sealed bytes",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "way": "out",
+          "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": null
+      }
+    },
+    {
+      "operation": "readParcelPart",
+      "name": "its bytes are gone",
+      "request": {
+        "path": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "way": "out",
+          "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "listBlockedPeople",
+      "name": "one",
+      "request": {},
+      "answer": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "account": "user_eve",
+              "sinceMs": 1798300000000
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "operation": "listBlockedPeople",
+      "name": "a cursor that is gone",
+      "request": {
+        "query": {
+          "after": "djE6NDI"
+        }
+      },
+      "answer": {
+        "status": 410,
+        "body": {
+          "error": {
+            "code": "cursor_expired",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "blockPerson",
+      "name": "blocked",
+      "request": {
+        "path": {
+          "account": "user_eve"
+        }
+      },
+      "answer": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "operation": "unblockPerson",
+      "name": "not blocked any more",
+      "request": {
+        "path": {
+          "account": "user_eve"
+        }
+      },
+      "answer": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "operation": "readPerson",
+      "name": "who invited you",
+      "request": {
+        "path": {
+          "account": "user_ana"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "account": "user_ana",
+          "username": "ana"
+        }
+      }
+    },
+    {
+      "operation": "findPerson",
+      "name": "someone with this username",
+      "request": {
+        "path": {
+          "username": "bo-2"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "account": "user_bo",
+          "username": "bo-2"
+        }
+      }
+    },
+    {
+      "operation": "findPerson",
+      "name": "nobody has it",
+      "request": {
+        "path": {
+          "username": "nobody"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readPerson",
+      "name": "the account was deleted",
+      "request": {
+        "path": {
+          "account": "user_eve"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
           }
         }
       }

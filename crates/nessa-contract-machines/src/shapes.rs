@@ -693,6 +693,83 @@ impl SessionWork {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum FolderCallAction {
+    #[serde(rename = "ask")]
+    Ask,
+    #[serde(rename = "list")]
+    List,
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "write")]
+    Write,
+    #[serde(rename = "edit")]
+    Edit,
+}
+impl FolderCallAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::List => "list",
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Edit => "edit",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderCall {
+    pub call_id: String,
+    pub session_id: String,
+    pub action: FolderCallAction,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_text: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderCallsTakeParams {
+    pub request_id: String,
+    pub session_ids: Vec<String>,
+    pub working_call_ids: Vec<String>,
+    pub wait_seconds: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderCallsTakeResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub call: Option<FolderCall>,
+    pub ended_call_ids: Vec<String>,
+    pub at_work: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderCallsAnswerParams {
+    pub request_id: String,
+    pub call_id: String,
+    pub done: bool,
+    pub said: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionFolderAsk {
+    pub ask_id: String,
+    pub path: String,
+    pub why: String,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionPlace {
@@ -704,6 +781,8 @@ pub struct SessionPlace {
     pub trouble: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub told: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub folder_ask: Option<SessionFolderAsk>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -746,6 +825,161 @@ impl SessionPlaceErrorCode {
     }
 }
 impl nessa_product_values::ErrorCode for SessionPlaceErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum HandoverSide {
+    #[serde(rename = "given")]
+    Given,
+    #[serde(rename = "received")]
+    Received,
+}
+impl HandoverSide {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Given => "given",
+            Self::Received => "received",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum HandoverStage {
+    #[serde(rename = "asked")]
+    Asked,
+    #[serde(rename = "theirs")]
+    Theirs,
+    #[serde(rename = "returning")]
+    Returning,
+    #[serde(rename = "arriving")]
+    Arriving,
+    #[serde(rename = "here")]
+    Here,
+    #[serde(rename = "over")]
+    Over,
+}
+impl HandoverStage {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Asked => "asked",
+            Self::Theirs => "theirs",
+            Self::Returning => "returning",
+            Self::Arriving => "arriving",
+            Self::Here => "here",
+            Self::Over => "over",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Handover {
+    pub session_id: String,
+    pub side: HandoverSide,
+    pub stage: HandoverStage,
+    pub username: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub trouble: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub told: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoverList {
+    pub items: Vec<Handover>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoverAsk {
+    pub invitation_id: String,
+    pub username: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub title: Option<String>,
+    pub bytes: u64,
+    pub asked_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoverAskList {
+    pub items: Vec<HandoverAsk>,
+    pub complete: bool,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub trouble: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoversStartParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub username: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoversAcceptParams {
+    pub request_id: String,
+    pub invitation_id: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub project_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoversDeclineParams {
+    pub request_id: String,
+    pub invitation_id: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum HandoverWish {
+    #[serde(rename = "cancel")]
+    Cancel,
+    #[serde(rename = "take_back")]
+    TakeBack,
+    #[serde(rename = "hand_back")]
+    HandBack,
+}
+impl HandoverWish {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cancel => "cancel",
+            Self::TakeBack => "take_back",
+            Self::HandBack => "hand_back",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoversEndParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub wish: HandoverWish,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoverResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub handover: Option<Handover>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub stays: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum HandoverErrorCode {
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl HandoverErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SessionNotFound => "session_not_found",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for HandoverErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -1831,6 +2065,127 @@ impl nessa_product_values::ErrorCode for CloudErrorCode {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudChoice {
     pub cloud: Cloud,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MachinePlaceKind {
+    #[serde(rename = "home")]
+    Home,
+    #[serde(rename = "desktop")]
+    Desktop,
+    #[serde(rename = "documents")]
+    Documents,
+    #[serde(rename = "downloads")]
+    Downloads,
+}
+impl MachinePlaceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Desktop => "desktop",
+            Self::Documents => "documents",
+            Self::Downloads => "downloads",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachinePlace {
+    pub kind: MachinePlaceKind,
+    pub name: String,
+    pub path: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersListPlacesResult {
+    pub items: Vec<MachinePlace>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MachineEntryKind {
+    #[serde(rename = "folder")]
+    Folder,
+    #[serde(rename = "file")]
+    File,
+}
+impl MachineEntryKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Folder => "folder",
+            Self::File => "file",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineEntry {
+    pub name: String,
+    pub path: String,
+    pub kind: MachineEntryKind,
+    pub repository: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersListParams {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersListResult {
+    pub path: String,
+    pub items: Vec<MachineEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersSearchParams {
+    pub path: String,
+    pub words: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersSearchResult {
+    pub items: Vec<MachineEntry>,
+    pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersCreateParams {
+    pub request_id: String,
+    pub path: String,
+    pub name: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MachineFolderErrorCode {
+    #[serde(rename = "path_not_found")]
+    PathNotFound,
+    #[serde(rename = "not_a_folder")]
+    NotAFolder,
+    #[serde(rename = "folder_denied")]
+    FolderDenied,
+    #[serde(rename = "folder_exists")]
+    FolderExists,
+    #[serde(rename = "folder_name_refused")]
+    FolderNameRefused,
+}
+impl MachineFolderErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+            Self::FolderDenied => "folder_denied",
+            Self::FolderExists => "folder_exists",
+            Self::FolderNameRefused => "folder_name_refused",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for MachineFolderErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsSetupErrorCode {

@@ -28,6 +28,7 @@ import {
 } from "../../../ui/menu"
 import { useTranscriptViewPreference } from "../../adapters/storage/transcript-view-preference"
 import { transcriptViews, type TranscriptView } from "../../model/transcript-view"
+import { HandoverItems } from "../handover/handover-items"
 import { ChatCommandItems } from "../chat-commands"
 import { useTerminalSource } from "../terminals/terminal-source"
 import { useOpenTerminal } from "../terminals/use-open-terminal"
@@ -103,6 +104,9 @@ export function PaneMenuItems({
     dispatch(newSession({ beside, target: pane }))
   return (
     <>
+      <HandoverItems sessionId={sessionId}>
+        <MenuSeparator />
+      </HandoverItems>
       <MenuItem disabled={!fits("right")} onSelect={() => split("right")}>
         <DesktopIcon name="splitRight" />
         Split Right

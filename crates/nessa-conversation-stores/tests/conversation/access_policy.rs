@@ -8,7 +8,7 @@
 //! behaviour now that the Rust is gone.
 use super::*;
 use crate::application::{
-    AccessAction, AgentBilling, AgentBillings, OwnerAccess, PairedAccess, PairedParty,
+    AccessAction, AgentBilling, AgentBillings, CompanionOf, OwnerAccess, PairedAccess, PairedParty,
     PairedRefusal, ThreadAccess,
 };
 use crate::domain::Creation;
@@ -18,6 +18,7 @@ use crate::domain::{
 use nessa_agent_domain::agent_execution::executions::{
     AgentSource, ExecutionId, GrantInitiator, Initiator, SharedInitiator,
 };
+use nessa_auth::application::app_credential::{AppReach, AppReaches, AppRights};
 use nessa_auth::application::resource_shares::ShareRole;
 use nessa_auth::domain::{
     Action, Grant, MembershipRole, OrganizationId, PrincipalId, Resource, ResourceId,
@@ -26,6 +27,7 @@ use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::DecisionActor;
 use nessa_types::agents::AgentId;
+use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -364,6 +366,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::DecisionScreen
             | AccessAction::HelperContextRead
             | AccessAction::ReadProject
+            | AccessAction::MessageProject
             | AccessAction::HelperNotesWrite => AccessSubject::AgentTurn {
                 organization: &org,
                 principal: &owner,
@@ -1161,12 +1164,72 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
         true,
         "full"
     )));
+    needs.set(PluginRight::ArtifactsChange);
     for action in [
         AccessAction::AskOwner,
         AccessAction::RequestAccess,
         AccessAction::PublishFile,
     ] {
         assert!(!allowed(&ask(action, &made(false), &org, &app, true, auto)));
+    }
+}
+
+#[test]
+fn spec_appchats_006_an_apps_agent_publishes_only_with_the_apps_right_to_change_artifacts() {
+    let policy = policy();
+    let (org, elsewhere, app, guest) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("app-lab"),
+        principal("guest"),
+    );
+    let made =
+        |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
+    let ask = |chat: &Conversation,
+               organization: &OrganizationId,
+               principal: &PrincipalId,
+               owner_initiated,
+               held: PluginRight| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization,
+                principal,
+                owner_initiated,
+                conversation: "source",
+                is_helper: false,
+            },
+            action: AccessAction::PublishFile,
+            resource: AccessResource::of(chat),
+            held: None,
+            request: RequestShape {
+                app_holds: Some(&[held]),
+                app_needs: Some(PluginRight::ArtifactsChange),
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
+    for right in PluginRight::ALL {
+        for asked in [true, false] {
+            assert_eq!(
+                allowed(&ask(&made(false), &org, &app, asked, right)),
+                right.includes(PluginRight::ArtifactsChange),
+                "{right:?}"
+            );
+        }
+    }
+    let held = PluginRight::ArtifactsChange;
+    assert_eq!(
+        allowed_by(&ask(&made(false), &org, &app, false, held)),
+        Some(&["app.agent_publishes".to_owned()][..])
+    );
+    for (chat, organization, principal) in [
+        (made(false), &org, &guest),
+        (made(false), &elsewhere, &app),
+        (made(true), &org, &app),
+        (conversation("org", "owner", false), &org, &app),
+    ] {
+        assert!(!allowed(&ask(&chat, organization, principal, true, held)));
     }
 }
 
@@ -1481,6 +1544,143 @@ fn spec_workflow_031_a_due_workflow_starts_as_its_maker_may_now() {
     assert!(may("owner", own("owner"), Some(&changes[..])));
     assert!(!may("owner", own("owner"), Some(&reads[..])));
     assert!(!may("owner", own("owner"), Some(&[])));
+}
+
+#[test]
+fn spec_companion_003_a_view_is_shown_while_its_app_may_change_the_chat() {
+    let policy = policy();
+    let may_for = |acts_for: Option<&str>,
+                   chat: &Conversation,
+                   organization_id: &str,
+                   who: &str,
+                   app_holds| {
+        let acts_for = acts_for.map(principal);
+        let (org, who) = (organization(organization_id), principal(who));
+        let decision = policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &org,
+                principal: &who,
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+            },
+            action: AccessAction::CompanionShow,
+            resource: AccessResource::of(chat),
+            held: None,
+            request: RequestShape {
+                app_holds,
+                app_acts_for: acts_for.as_ref(),
+                ..RequestShape::default()
+            },
+            target: None,
+        });
+        assert_ne!(decision, AccessDecision::Deny(AccessDenial::Unavailable));
+        allowed(&decision)
+    };
+    let may = |chat: &Conversation, organization_id: &str, who: &str, app_holds| {
+        may_for(Some("owner"), chat, organization_id, who, app_holds)
+    };
+    let everywhere = [PluginRight::SessionsChangeEverywhere];
+    let own = [PluginRight::SessionsChange];
+    let reads = [PluginRight::SessionsReadEverywhere];
+    let persons = conversation("org", "owner", false);
+    assert!(may(&persons, "org", "app", Some(&everywhere[..])));
+    for acts_for in [Some("another"), Some("app"), None] {
+        assert!(
+            !may_for(acts_for, &persons, "org", "app", Some(&everywhere[..])),
+            "{acts_for:?}"
+        );
+    }
+    for refused in [Some(&own[..]), Some(&reads[..]), Some(&[][..]), None] {
+        assert!(!may(&persons, "org", "app", refused), "{refused:?}");
+    }
+    assert!(!may(&persons, "other", "app", Some(&everywhere[..])));
+    let deleted = conversation("org", "owner", true);
+    assert!(!may(&deleted, "org", "app", Some(&everywhere[..])));
+    let team = nessa_auth::domain::GroupId::new("team").unwrap();
+    let given_to_a_team = Conversation::new(
+        persons.id().clone(),
+        Creation::new(
+            nessa_auth::domain::Owner::new(
+                organization("org"),
+                nessa_auth::domain::OwnerRef::Group(team),
+            ),
+            principal("owner"),
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
+        AgentId::CLAUDE,
+        ConversationModelId::new("test-model").unwrap(),
+        ConversationApprovalMode::Ask,
+    );
+    assert!(!may(&given_to_a_team, "org", "app", Some(&everywhere[..])));
+    let made = persons.in_project_made_for(Some(principal("app")));
+    assert!(may(&made, "org", "app", Some(&own[..])));
+    assert!(!may(&made, "org", "another", Some(&own[..])));
+    assert!(!may(&made, "org", "app", Some(&reads[..])));
+}
+
+#[test]
+fn spec_companion_001_002_a_plugin_changes_its_own_and_a_person_only_removes() {
+    let policy = policy().with_apps(Arc::new(PhonesApp));
+    let (phones, other) = (
+        ExtensionAppId::new("phones").unwrap(),
+        ExtensionAppId::new("other").unwrap(),
+    );
+    let live = conversation("org", "owner", false);
+    let may = |action, chat: &Conversation, org: &str, who: &str, of| {
+        let (org, who) = (organization(org), principal(who));
+        let mut ask = AccessAsk::person(action, chat, &org, &who);
+        ask.request.companion_of = of;
+        let decision = policy.evaluate(&ask);
+        assert_ne!(decision, AccessDecision::Deny(AccessDenial::Unavailable));
+        allowed(&decision)
+    };
+    let (set, remove) = (AccessAction::CompanionSet, AccessAction::CompanionRemove);
+    let (own, others, nessas) = (
+        Some(CompanionOf::App(&phones)),
+        Some(CompanionOf::App(&other)),
+        Some(CompanionOf::Nessa),
+    );
+    for (who, of, may_set, may_remove) in [
+        ("app:owner:phones", own, true, true),
+        ("app:owner:phones", others, false, false),
+        ("app:owner:phones", nessas, false, false),
+        ("app:owner:phones", None, false, false),
+        ("app:owner:gone", own, false, false),
+        ("owner", own, false, true),
+        ("owner", nessas, false, true),
+        ("owner", None, false, false),
+    ] {
+        assert_eq!(may(set, &live, "org", who, of), may_set, "{who} {of:?}");
+        assert_eq!(
+            may(remove, &live, "org", who, of),
+            may_remove,
+            "{who} {of:?}"
+        );
+        let deleted = conversation("org", "owner", true);
+        for action in [set, remove] {
+            assert!(!may(action, &deleted, "org", who, of));
+            assert!(!may(action, &live, "elsewhere", who, of));
+        }
+    }
+}
+
+struct PhonesApp;
+
+impl AppReaches for PhonesApp {
+    fn reach(
+        &self,
+        _: &OrganizationId,
+        app: &PrincipalId,
+        _: u64,
+    ) -> Result<Option<AppReach>, AccessError> {
+        Ok((app.as_str() == "app:owner:phones").then(|| AppReach {
+            app: ExtensionAppId::new("phones").unwrap(),
+            acts_for: principal("owner"),
+            rights: AppRights::new(PluginRight::SessionsChange, &[]),
+        }))
+    }
 }
 
 #[test]
@@ -2675,30 +2875,39 @@ fn a_turn_closes_only_a_thread_its_own_thread_created() {
 }
 
 #[test]
-fn only_the_lead_reads_its_projects_chats() {
+fn only_the_lead_reads_and_messages_its_projects_chats() {
     let policy = policy();
     let (org, elsewhere) = (organization("org"), organization("elsewhere"));
     let (owner, someone) = (principal("owner"), principal("someone"));
     let live = conversation("org", "owner", false);
-    let ask = |chat: &Conversation, lead, organization, principal, owner_initiated, is_helper| {
-        policy.evaluate(&AccessAsk {
-            subject: AccessSubject::AgentTurn {
-                organization,
-                principal,
-                owner_initiated,
-                conversation: "lead",
-                is_helper,
-            },
-            action: AccessAction::ReadProject,
-            resource: AccessResource::in_project_of(chat, lead),
-            held: None,
-            request: RequestShape::default(),
-            target: None,
-        })
-    };
-    for owner_initiated in [true, false] {
+    let ask =
+        |action, chat: &Conversation, lead, organization, principal, owner_initiated, is_helper| {
+            policy.evaluate(&AccessAsk {
+                subject: AccessSubject::AgentTurn {
+                    organization,
+                    principal,
+                    owner_initiated,
+                    conversation: "lead",
+                    is_helper,
+                },
+                action,
+                resource: AccessResource::in_project_of(chat, lead),
+                held: None,
+                request: RequestShape::default(),
+                target: None,
+            })
+        };
+    let cases = [
+        (AccessAction::ReadProject, "owner.read_project"),
+        (AccessAction::MessageProject, "owner.message_project"),
+    ];
+    for (owner_initiated, (action, permit)) in [true, false]
+        .into_iter()
+        .flat_map(|initiated| cases.map(|case| (initiated, case)))
+    {
         assert_eq!(
             allowed_by(&ask(
+                action,
                 &live,
                 Some("lead"),
                 &org,
@@ -2706,7 +2915,7 @@ fn only_the_lead_reads_its_projects_chats() {
                 owner_initiated,
                 false
             )),
-            Some(&["owner.read_project".to_owned()][..])
+            Some(&[permit.to_owned()][..])
         );
         for (chat, lead, organization, principal, is_helper) in [
             (&live, Some("another"), &org, &owner, false),
@@ -2738,6 +2947,7 @@ fn only_the_lead_reads_its_projects_chats() {
             ),
         ] {
             assert!(!allowed(&ask(
+                action,
                 chat,
                 lead,
                 organization,
@@ -2747,13 +2957,41 @@ fn only_the_lead_reads_its_projects_chats() {
             )));
         }
     }
-    assert!(!allowed(&person(
-        &policy,
-        AccessAction::ReadProject,
-        &live,
-        "org",
-        "owner"
-    )));
+    let own_words = |lead, person_words| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization: &org,
+                principal: &owner,
+                owner_initiated: false,
+                conversation: "lead",
+                is_helper: false,
+            },
+            action: AccessAction::MessageProject,
+            resource: AccessResource::in_project_of(&live, lead),
+            held: None,
+            request: RequestShape {
+                person_words,
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
+    assert!(allowed(&own_words(Some("lead"), false)));
+    assert_eq!(
+        own_words(Some("lead"), true),
+        AccessDecision::Deny(AccessDenial::Forbidden {
+            policies: vec!["agent.message_project_own_words".to_owned()]
+        })
+    );
+    for lead in [Some("another"), None] {
+        assert_eq!(
+            own_words(lead, true),
+            AccessDecision::Deny(AccessDenial::NotPermitted)
+        );
+    }
+    for (action, _) in cases {
+        assert!(!allowed(&person(&policy, action, &live, "org", "owner")));
+    }
 }
 
 #[test]
@@ -5286,4 +5524,31 @@ fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
             &Paired::default()
         )));
     }
+}
+
+#[test]
+fn spec_review_010_a_folder_choice_is_never_easy_for_the_voice_or_the_helper() {
+    let ask = |picks: Option<&str>| {
+        let mut choice = serde_json::json!({
+            "label": "Choose a folder", "consequence": "I start there.", "undo": "easy",
+        });
+        if let Some(picks) = picks {
+            choice["picks"] = picks.into();
+        }
+        serde_json::from_value::<nessa_session_view::view::OwnerAsk>(serde_json::json!({
+            "askId": "0123456789abcdef0123456789abcdef",
+            "question": "Where is the code?",
+            "choices": [choice, {"label": "Nothing", "consequence": "I write it here."}],
+            "recommended": 0,
+            "reason": "It is there already.",
+            "askedAtMs": 5,
+        }))
+        .unwrap()
+    };
+    let easy = |picks| {
+        let answer = "Choose a folder. /home/ada/code on my computer";
+        crate::application::VoiceSettleFact::of(&ask(picks), answer, true).choice_easy
+    };
+    assert!(easy(None));
+    assert!(!easy(Some("folder")));
 }

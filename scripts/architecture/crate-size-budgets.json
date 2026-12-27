@@ -3,15 +3,15 @@
   "nessa-agent-engine": 25918,
   "nessa-agent-ports": 33394,
   "nessa-app": 88829,
-  "nessa-auth": 22350,
-  "nessa-auth-adapters": 28327,
+  "nessa-auth": 22356,
+  "nessa-auth-adapters": 28359,
   "nessa-client-core": 30474,
-  "nessa-conversation": 78359,
-  "nessa-conversation-stores": 37937,
+  "nessa-conversation": 80995,
+  "nessa-conversation-stores": 38309,
   "nessa-enterprise": 23521,
-  "nessa-gateway": 43778,
+  "nessa-gateway": 44131,
   "nessa-gateway-desk": 26181,
-  "nessa-gateway-machines": 40073,
-  "nessa-gateway-sessions": 21576,
-  "nessa-server": 47661
+  "nessa-gateway-machines": 40785,
+  "nessa-gateway-sessions": 21889,
+  "nessa-server": 48541
 }

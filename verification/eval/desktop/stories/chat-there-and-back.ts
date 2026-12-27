@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { sendText } from "../../src/client-steps.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
@@ -11,6 +11,12 @@ import { pretendBoxCloud } from "../pretend-box-cloud.ts"
 const MOVE_MS = 60_000
 const THERE = "Do this on the box."
 const HOME_AGAIN = "Do this at home again."
+
+const wakesIn = (directory: string) =>
+  readdirSync(directory, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith("cloud-boxes-audit/events.jsonl"))
+    .flatMap((name) => readFileSync(join(directory, name), "utf8").split("\n"))
+    .filter((line) => line.includes('"woken"')).length
 
 const codeOf = (error: unknown) => (error as { readonly code?: string }).code
 
@@ -26,6 +32,7 @@ export default story(
   },
   async (context) => {
     assert.ok(context.world.gateway)
+    const { directory } = context.world.gateway
     const { abort } = context
     const cloud = pretendBoxCloud(context.world.gateway.namespace, {
       ANTHROPIC_API_KEY: "sk-ant-made-up-0123456789-abcdef-0",
@@ -56,10 +63,13 @@ export default story(
       const move = (to: string | null) =>
         machines.moveSessionPlace({ sessionId, boxId: to })
 
+      const wakesBefore = wakesIn(directory)
       const asked = await move(boxId)
       assert.equal(asked.stays, null)
       assert.equal(asked.place?.work, "going")
       await is("there")
+      const wakes = wakesIn(directory) - wakesBefore
+      assert.ok(wakes >= 1 && wakes <= 2, `one move woke the box ${wakes} times`)
 
       await assert.rejects(sendText(client, sessionId, "Not here."), (error) => {
         assert.equal(codeOf(error), "environment_not_configured")

@@ -28,7 +28,7 @@ describe("with nothing declared", () => {
       "style-src": ["'self'", "'unsafe-inline'"],
       "connect-src": ["'none'"],
       "img-src": ["'self'", "data:"],
-      "font-src": ["'self'"],
+      "font-src": ["'self'", "data:"],
       "media-src": ["'self'", "data:"],
       "frame-src": ["'none'"],
       "object-src": ["'none'"],

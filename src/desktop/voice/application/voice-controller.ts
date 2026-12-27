@@ -151,7 +151,7 @@ const decisionsToolWords: Readonly<Record<CallActAnswer, string>> = {
   "already-sent": "That one was already sent. Want me to send a change?",
   moved: "moved",
   "easy-only":
-    "That choice is not easy to undo; it is filled in on screen for the person to send.",
+    "Only the person sends that choice, since it is not easy to undo or needs a folder; it is on screen for them.",
   "nothing-filled": "Nothing is picked for that ask yet.",
   "nothing-held": "Nothing is currently held for that ask.",
   "no-such-choice": "no_such_choice",

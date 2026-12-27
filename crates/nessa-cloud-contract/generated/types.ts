@@ -252,9 +252,23 @@ export type BeingDeleted = {
   readonly message: string
 }
 
+export type BlockedPerson = {
+  readonly account: AccountId
+  readonly sinceMs: TimeMs
+}
+
+export type BlockedPersonPage = {
+  readonly items: readonly (BlockedPerson)[]
+  readonly next: Cursor | null
+}
+
 export type ByteCount = number
 
 export type Bytes32 = string
+
+export type CancelInvitationRequest = {
+  readonly to: AccountId
+}
 
 export type CannotOpen = {
   readonly code: "cannot_open"
@@ -755,6 +769,65 @@ export type InvalidRequest = {
   readonly field?: string
 }
 
+export type Invitation = {
+  readonly invitation: InvitationId
+  readonly kind: InvitationKind
+  readonly from: AccountId
+  readonly to: AccountId
+  readonly fromDevice: DeviceId
+  readonly toDevice?: DeviceId
+  readonly state: InvitationState
+  readonly revision: Revision
+  readonly madeAtMs: TimeMs
+  readonly sinceMs: TimeMs
+  readonly out?: Parcel
+  readonly back?: Parcel
+}
+
+export type InvitationEntry = {
+  readonly invitation: InvitationId
+  readonly kind: InvitationKind
+  readonly from: AccountId
+  readonly to: AccountId
+  readonly fromDevice: DeviceId
+  readonly toDevice?: DeviceId
+  readonly state: InvitationState
+  readonly revision: Revision
+  readonly madeAtMs: TimeMs
+  readonly sinceMs: TimeMs
+  readonly out?: ParcelEntry
+  readonly back?: ParcelEntry
+}
+
+export type InvitationFields = {
+  readonly invitation: InvitationId
+  readonly kind: InvitationKind
+  readonly from: AccountId
+  readonly to: AccountId
+  readonly fromDevice: DeviceId
+  readonly toDevice?: DeviceId
+  readonly state: InvitationState
+  readonly revision: Revision
+  readonly madeAtMs: TimeMs
+  readonly sinceMs: TimeMs
+}
+
+export type InvitationId = `invitation_${string}`
+
+export type InvitationKind = "chat"
+
+export type InvitationPage = {
+  readonly items: readonly (InvitationEntry)[]
+  readonly next: Cursor | null
+}
+
+export type InvitationState = "packing" | "waiting" | "accepted" | "declined" | "cancelled" | "expired" | "returned" | "taken_back" | "gone"
+
+export type InvitationWithMissing = {
+  readonly invitation: Invitation
+  readonly missing: readonly (Digest)[]
+}
+
 export type InviteRequest = {
   readonly requestId: RequestId
   readonly email: string
@@ -762,6 +835,11 @@ export type InviteRequest = {
 }
 
 export type InviteRole = "view" | "comment" | "edit" | "build"
+
+export type InvitedPerson = {
+  readonly account: AccountId
+  readonly username: Username | null
+}
 
 export type JoinMessageRequest = {
   readonly kind: "join"
@@ -972,6 +1050,16 @@ export type NewAccountLimits = {
 
 export type NewPageReach = ToEveryone | ToLinkHolders | ToListedPeople
 
+export type NewParcel = {
+  readonly key: KeyId
+  readonly lockedFor: AccountKeyVersion
+  readonly locked: LockedSecret
+  readonly label: Base64Url
+  readonly signedWith: AccountKeyVersion
+  readonly signature: Signature
+  readonly parts: readonly (ParcelPart)[]
+}
+
 export type NotFound = {
   readonly code: "not_found"
   readonly message: string
@@ -991,6 +1079,12 @@ export type NotLinkOnly = {
 export type NotLive = {
   readonly code: "not_live"
   readonly message: string
+}
+
+export type OfferInvitationRequest = {
+  readonly kind: InvitationKind
+  readonly to: AccountId
+  readonly parcel: NewParcel
 }
 
 export type OneLine = string
@@ -1267,6 +1361,56 @@ export type PageVisits = {
   readonly readAtMs: TimeMs
 }
 
+export type Parcel = {
+  readonly key: KeyId
+  readonly lockedFor: AccountKeyVersion
+  readonly locked: LockedSecret
+  readonly label: Base64Url
+  readonly signedWith: AccountKeyVersion
+  readonly signature: Signature
+  readonly state: ParcelState
+  readonly contents: ContentsDigest
+  readonly bytes: ByteCount
+  readonly goesAtMs?: TimeMs
+  readonly parts: readonly (ParcelPart)[]
+}
+
+export type ParcelEntry = {
+  readonly key: KeyId
+  readonly lockedFor: AccountKeyVersion
+  readonly locked: LockedSecret
+  readonly label: Base64Url
+  readonly signedWith: AccountKeyVersion
+  readonly signature: Signature
+  readonly state: ParcelState
+  readonly contents: ContentsDigest
+  readonly bytes: ByteCount
+  readonly goesAtMs?: TimeMs
+}
+
+export type ParcelLabel = {
+  readonly title: string
+  readonly bytes: ByteCount
+}
+
+export type ParcelPart = {
+  readonly digest: Digest
+  readonly bytes: ByteCount
+}
+
+export type ParcelSeal = {
+  readonly key: KeyId
+  readonly lockedFor: AccountKeyVersion
+  readonly locked: LockedSecret
+  readonly label: Base64Url
+  readonly signedWith: AccountKeyVersion
+  readonly signature: Signature
+}
+
+export type ParcelState = "packing" | "ready" | "taken" | "expired" | "lost"
+
+export type ParcelWay = "out" | "back"
+
 export type PartsMissing = {
   readonly code: "parts_missing"
   readonly message: string
@@ -1506,6 +1650,10 @@ export type RestoreSaveRequest = {
   readonly revision: Revision
 }
 
+export type ReturnInvitationRequest = {
+  readonly parcel: NewParcel
+}
+
 export type ReviewedPage = {
   readonly page: PageId
   readonly standing: FindingStanding
@@ -1632,7 +1780,7 @@ export type ServiceFeature = "publishing" | "live" | "copies" | "webhooks"
 
 export type ServiceName = string
 
-export type ServicePart = "devices" | "pages" | "live" | "copies" | "keys" | "webhooks" | "reports" | "unlocks" | "profile" | "settings" | "boards" | "sign_in_service"
+export type ServicePart = "devices" | "pages" | "live" | "copies" | "keys" | "webhooks" | "reports" | "unlocks" | "profile" | "settings" | "boards" | "invitations" | "sign_in_service"
 
 export type ServiceSettingChange = {
   readonly kind: "service"
@@ -1811,6 +1959,10 @@ export type TakeDownPageRequest = {
   readonly revision: Revision
 }
 
+export type TakeReturnRequest = {
+  readonly key: KeyId
+}
+
 export type TakenDown = {
   readonly state: "taken_down"
   readonly sinceMs: TimeMs
@@ -1973,6 +2125,19 @@ export type ChangeOwnSettingsPath = {
   readonly account: AccountId
 }
 
+export type ListBlockedPeopleQuery = {
+  readonly after?: Cursor
+  readonly limit?: number
+}
+
+export type BlockPersonPath = {
+  readonly account: AccountId
+}
+
+export type UnblockPersonPath = {
+  readonly account: AccountId
+}
+
 export type ListCopiesQuery = {
   readonly gateway?: DeviceId
   readonly after?: Cursor
@@ -2063,6 +2228,59 @@ export type ListListedPagesQuery = {
 
 export type ReadAccountProfilePath = {
   readonly account: AccountId
+}
+
+export type ReadProfileByUsernamePath = {
+  readonly username: Username
+}
+
+export type ListInvitationsQuery = {
+  readonly after?: Cursor
+  readonly limit?: number
+}
+
+export type ReadInvitationPath = {
+  readonly invitation: InvitationId
+}
+
+export type AcceptInvitationPath = {
+  readonly invitation: InvitationId
+}
+
+export type CancelInvitationPath = {
+  readonly invitation: InvitationId
+}
+
+export type DeclineInvitationPath = {
+  readonly invitation: InvitationId
+}
+
+export type OfferInvitationPath = {
+  readonly invitation: InvitationId
+}
+
+export type PutParcelPartPath = {
+  readonly invitation: InvitationId
+  readonly way: ParcelWay
+  readonly digest: Digest
+}
+
+export type ReadParcelPartPath = {
+  readonly invitation: InvitationId
+  readonly way: ParcelWay
+  readonly digest: Digest
+}
+
+export type ReturnInvitationPath = {
+  readonly invitation: InvitationId
+}
+
+export type TakeReturnPath = {
+  readonly invitation: InvitationId
+}
+
+export type TakeBackInvitationPath = {
+  readonly invitation: InvitationId
 }
 
 export type ListApprovalsQuery = {
@@ -2286,6 +2504,14 @@ export type ReadPageVisitsPath = {
   readonly page: PageId
 }
 
+export type FindPersonPath = {
+  readonly username: Username
+}
+
+export type ReadPersonPath = {
+  readonly account: AccountId
+}
+
 export type ListReportCasesQuery = {
   readonly state?: ReportCaseState
   readonly after?: Cursor
@@ -2427,6 +2653,27 @@ export type Operations = {
     readonly body: ChangeOwnSettingsRequest
     readonly answer: OwnSettingsRecord
     readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+  }
+  listBlockedPeople: {
+    readonly path: null
+    readonly query: ListBlockedPeopleQuery
+    readonly body: null
+    readonly answer: BlockedPersonPage
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | CursorExpired | SlowDown | TemporarilyUnavailable
+  }
+  blockPerson: {
+    readonly path: BlockPersonPath
+    readonly query: null
+    readonly body: null
+    readonly answer: null
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
+  }
+  unblockPerson: {
+    readonly path: UnblockPersonPath
+    readonly query: null
+    readonly body: null
+    readonly answer: null
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
   }
   listCopies: {
     readonly path: null
@@ -2587,6 +2834,90 @@ export type Operations = {
     readonly query: null
     readonly body: AskToOpenPageRequest
     readonly answer: AskedToOpenPage
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  readProfileByUsername: {
+    readonly path: ReadProfileByUsernamePath
+    readonly query: null
+    readonly body: null
+    readonly answer: AccountProfile
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  listInvitations: {
+    readonly path: null
+    readonly query: ListInvitationsQuery
+    readonly body: null
+    readonly answer: InvitationPage
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | CursorExpired | SlowDown | TemporarilyUnavailable
+  }
+  readInvitation: {
+    readonly path: ReadInvitationPath
+    readonly query: null
+    readonly body: null
+    readonly answer: Invitation
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  acceptInvitation: {
+    readonly path: AcceptInvitationPath
+    readonly query: null
+    readonly body: null
+    readonly answer: Invitation
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  cancelInvitation: {
+    readonly path: CancelInvitationPath
+    readonly query: null
+    readonly body: CancelInvitationRequest
+    readonly answer: Invitation
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  declineInvitation: {
+    readonly path: DeclineInvitationPath
+    readonly query: null
+    readonly body: null
+    readonly answer: Invitation
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  offerInvitation: {
+    readonly path: OfferInvitationPath
+    readonly query: null
+    readonly body: OfferInvitationRequest
+    readonly answer: InvitationWithMissing
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | OverLimit | FeaturePaused | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  putParcelPart: {
+    readonly path: PutParcelPartPath
+    readonly query: null
+    readonly body: Bytes
+    readonly answer: ParcelPart
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | FeaturePaused | NotFound | TooLarge | WrongDigest | SlowDown | TemporarilyUnavailable
+  }
+  readParcelPart: {
+    readonly path: ReadParcelPartPath
+    readonly query: null
+    readonly body: null
+    readonly answer: Bytes
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  returnInvitation: {
+    readonly path: ReturnInvitationPath
+    readonly query: null
+    readonly body: ReturnInvitationRequest
+    readonly answer: InvitationWithMissing
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | OverLimit | FeaturePaused | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  takeReturn: {
+    readonly path: TakeReturnPath
+    readonly query: null
+    readonly body: TakeReturnRequest
+    readonly answer: Invitation
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  takeBackInvitation: {
+    readonly path: TakeBackInvitationPath
+    readonly query: null
+    readonly body: null
+    readonly answer: Invitation
     readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
   }
   getAccountKey: {
@@ -2960,6 +3291,20 @@ export type Operations = {
     readonly answer: PageVisits
     readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
+  findPerson: {
+    readonly path: FindPersonPath
+    readonly query: null
+    readonly body: null
+    readonly answer: InvitedPerson
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  readPerson: {
+    readonly path: ReadPersonPath
+    readonly query: null
+    readonly body: null
+    readonly answer: InvitedPerson
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+  }
   reportPage: {
     readonly path: null
     readonly query: null
@@ -3162,6 +3507,21 @@ export const routes = {
     "path": "/_api/v1/accounts/{account}/settings",
     "status": 200
   },
+  "listBlockedPeople": {
+    "method": "GET",
+    "path": "/_api/v1/blocked-people",
+    "status": 200
+  },
+  "blockPerson": {
+    "method": "POST",
+    "path": "/_api/v1/blocked-people/{account}/block",
+    "status": 204
+  },
+  "unblockPerson": {
+    "method": "POST",
+    "path": "/_api/v1/blocked-people/{account}/unblock",
+    "status": 204
+  },
   "listCopies": {
     "method": "GET",
     "path": "/_api/v1/copies",
@@ -3275,6 +3635,66 @@ export const routes = {
   "askToOpenPage": {
     "method": "POST",
     "path": "/_api/v1/identity/page-codes",
+    "status": 200
+  },
+  "readProfileByUsername": {
+    "method": "GET",
+    "path": "/_api/v1/identity/usernames/{username}",
+    "status": 200
+  },
+  "listInvitations": {
+    "method": "GET",
+    "path": "/_api/v1/invitations",
+    "status": 200
+  },
+  "readInvitation": {
+    "method": "GET",
+    "path": "/_api/v1/invitations/{invitation}",
+    "status": 200
+  },
+  "acceptInvitation": {
+    "method": "POST",
+    "path": "/_api/v1/invitations/{invitation}/accept",
+    "status": 200
+  },
+  "cancelInvitation": {
+    "method": "POST",
+    "path": "/_api/v1/invitations/{invitation}/cancel",
+    "status": 200
+  },
+  "declineInvitation": {
+    "method": "POST",
+    "path": "/_api/v1/invitations/{invitation}/decline",
+    "status": 200
+  },
+  "offerInvitation": {
+    "method": "POST",
+    "path": "/_api/v1/invitations/{invitation}/offer",
+    "status": 200
+  },
+  "putParcelPart": {
+    "method": "PUT",
+    "path": "/_api/v1/invitations/{invitation}/parcels/{way}/parts/{digest}",
+    "status": 200
+  },
+  "readParcelPart": {
+    "method": "GET",
+    "path": "/_api/v1/invitations/{invitation}/parcels/{way}/parts/{digest}",
+    "status": 200
+  },
+  "returnInvitation": {
+    "method": "POST",
+    "path": "/_api/v1/invitations/{invitation}/return",
+    "status": 200
+  },
+  "takeReturn": {
+    "method": "POST",
+    "path": "/_api/v1/invitations/{invitation}/return/taken",
+    "status": 200
+  },
+  "takeBackInvitation": {
+    "method": "POST",
+    "path": "/_api/v1/invitations/{invitation}/take-back",
     "status": 200
   },
   "getAccountKey": {
@@ -3540,6 +3960,16 @@ export const routes = {
   "readPageVisits": {
     "method": "GET",
     "path": "/_api/v1/pages/{page}/visits",
+    "status": 200
+  },
+  "findPerson": {
+    "method": "GET",
+    "path": "/_api/v1/people/named/{username}",
+    "status": 200
+  },
+  "readPerson": {
+    "method": "GET",
+    "path": "/_api/v1/people/{account}",
     "status": 200
   },
   "reportPage": {

@@ -152,6 +152,10 @@ impl PackageManifest {
         &self.requested_capabilities
     }
 
+    pub fn keeps_sessions(&self) -> bool {
+        asks_to_change_sessions(&self.requested_capabilities)
+    }
+
     /// What the package asks for on this computer: notifications, a tray
     /// item, and running its program when it has a server. Asking grants
     /// nothing (`DesktopGrants`).
@@ -372,7 +376,11 @@ pub(crate) fn validate_declarations(
     if server.is_some() {
         desktop.insert(DesktopRequest::LocalCode);
     }
-    let views = validate_views(input.views, server.is_some())?;
+    let views = validate_views(
+        input.views,
+        server.is_some(),
+        asks_to_change_sessions(&requested_capabilities),
+    )?;
     let commands = validate_commands(input.commands, &views)?;
     let source = input
         .source
@@ -394,6 +402,12 @@ pub(crate) fn validate_declarations(
         assets,
         json,
     })
+}
+
+fn asks_to_change_sessions(requested: &BTreeSet<PluginRight>) -> bool {
+    requested
+        .iter()
+        .any(|right| right.included().contains(&PluginRight::SessionsChange))
 }
 
 fn canonical(path: &str) -> bool {

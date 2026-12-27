@@ -6,6 +6,7 @@ import { FailureArt, FailureState } from "@nessa-ui/react/failure-art"
 import { hasNativeHost, saveFile } from "../../../host"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { CopyErrorDetails } from "../../ui/copy-error-details"
+import { appPageFonts } from "./app-page-fonts"
 import { SandboxedDocumentFrame } from "../../widgets/app/ui/sandboxed-document-frame"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import { workspaceShortcuts } from "../../workspace/ui/layouts/shortcuts"
@@ -17,9 +18,10 @@ import { prepareMountedPackage } from "../model/mounted-package"
 import { listedDigest, seeListedDigest, unseenVersion } from "../model/mounted-version"
 import { InstalledAppsContext } from "./installed-apps-context"
 import "./mounted-app-page.css"
-import type { AppViewPlace } from "../../workspace/model/app-view"
+import type { ShownPlace } from "../../workspace/model/app-view"
 import { appName } from "../model/app-name"
 import { sidebarView, wholeAppView } from "../model/app-views"
+import { AppPick, useAppPicks } from "./app-pick"
 import { useFrameBridge } from "./use-frame-bridge"
 import { useOpenReference } from "./use-open-reference"
 
@@ -42,12 +44,20 @@ export function MountedAppPage({
   appId,
   view: named,
   place = "sidebar",
+  at,
+  tab,
+  sessionId,
   onPressed,
+  onOpened,
 }: {
   appId: string
   view?: string
-  place?: AppViewPlace
+  place?: ShownPlace
+  at?: string
+  tab?: string
+  sessionId?: string
   onPressed?: () => void
+  onOpened?: () => void
 }) {
   const { gateway, sandbox, installable, listing, requestId } =
     useContext(InstalledAppsContext)
@@ -59,14 +69,21 @@ export function MountedAppPage({
       : undefined
   const view = named ?? (listed && sidebarView(listed)?.id) ?? wholeAppView.id
   const removed: MountPhase | undefined =
-    place !== "pane" || listing.kind !== "ready"
+    place === "sidebar" || listing.kind !== "ready"
       ? undefined
       : listed === undefined
         ? { kind: "not_installed" }
-        : listed.views.some((each) => each.id === view)
+        : place === "tab" || listed.views.some((each) => each.id === view)
           ? undefined
           : { kind: "view_removed" }
-  const bridge = useFrameBridge(appId, view, place)
+  const { picks, picking, closed } = useAppPicks()
+  const bridge = useFrameBridge(appId, view, place, {
+    at,
+    tab,
+    sessionId,
+    onOpened,
+    picks,
+  })
   const openReference = useOpenReference({ appId, view }, place)
   const [loaded, setPhase] = useState<MountPhase>(() =>
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
@@ -126,7 +143,7 @@ export function MountedAppPage({
       .then(async (checked) => {
         if (cancelled) return
         if (
-          place === "pane" &&
+          (place === "pane" || place === "focus") &&
           !checked.review.views.some((declared) => declared.id === view)
         ) {
           setPhase({ kind: "view_removed" })
@@ -191,6 +208,7 @@ export function MountedAppPage({
 
   return (
     <div className="mounted-app-page" data-mounted-app={appId} data-place={place}>
+      {picking ? <AppPick picking={picking} closed={closed} /> : null}
       <div className="mounted-app-body">
         {phase.kind === "ready" && sandbox ? (
           <SandboxedDocumentFrame
@@ -201,7 +219,11 @@ export function MountedAppPage({
             className="mounted-app-frame"
             injectHostTokens
             onOpenLink={(url) => void openExternalLink(url)}
-            onOpen={openReference.open}
+            onOpen={(reference, opens) => {
+              const refused = openReference.open(reference, opens)
+              if (refused === undefined) onOpened?.()
+              return refused
+            }}
             openPass={openReference.pass}
             onSaveFile={({ filename, mime, content }) =>
               void saveFile(new Blob([content], { type: mime }), filename).catch(
@@ -222,6 +244,7 @@ export function MountedAppPage({
             onCrashed={() => setPhase({ kind: "crashed" })}
             bridge={bridge}
             client={pageClient}
+            fonts={appPageFonts}
             dataAttributes={{ "data-mounted-app-frame": appId }}
           />
         ) : phase.kind === "loading" ? (

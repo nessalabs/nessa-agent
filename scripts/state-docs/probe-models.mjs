@@ -20,6 +20,7 @@ import { probes as decisionCall } from "./probes/decision-call.mjs"
 import { probes as issuesAgents } from "./probes/issues-agents.mjs"
 import { probes as createThread } from "./probes/create-thread.mjs"
 import { probes as turnPosts } from "./probes/turn-posts.mjs"
+import { probes as projectNotices } from "./probes/project-notices.mjs"
 import { probes as issuesGithub } from "./probes/issues-github.mjs"
 import { probes as projectTabs } from "./probes/project-tabs.mjs"
 import { probes as projectChats } from "./probes/project-chats.mjs"
@@ -94,6 +95,7 @@ import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as chatMove } from "./probes/chat-move.mjs"
+import { probes as linkedFolder } from "./probes/linked-folder.mjs"
 import { probes as awayThread } from "./probes/away-thread.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as browserPageCover } from "./probes/browser-page-cover.mjs"
@@ -235,6 +237,7 @@ const probes = [
   ...issuesAgents,
   ...createThread,
   ...turnPosts,
+  ...projectNotices,
   ...issuesGithub,
   ...projectTabs,
   ...projectChats,
@@ -307,6 +310,7 @@ const probes = [
   ...cloudBoxMachine,
   ...awayPlace,
   ...chatMove,
+  ...linkedFolder,
   ...awayThread,
   ...threadKey,
   ...browserTabPreview,

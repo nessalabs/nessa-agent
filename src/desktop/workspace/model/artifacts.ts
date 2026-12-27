@@ -1,13 +1,9 @@
-import { parseQualifiedId } from "./gateway-id"
+import type { FilePart } from "./transcript"
 
 export interface ArtifactKey {
   readonly gatewayId: string
   readonly artifactId: string
   readonly sessionId?: string
-}
-
-export function artifactIn(sessionId: string, artifactId: string): ArtifactKey {
-  return { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId, sessionId }
 }
 
 export function artifactIdentity({ gatewayId, artifactId }: ArtifactKey): string {
@@ -54,6 +50,27 @@ export interface ArtifactVersion {
   readonly author: ArtifactAuthor
   readonly recordedAt: number
   readonly commentId?: string
+}
+
+export function fileOfVersion({
+  artifactId,
+  version,
+  name,
+  title,
+  digest,
+  mediaType,
+  size,
+}: ArtifactVersion): FilePart {
+  return {
+    kind: "file",
+    artifactId,
+    version,
+    name,
+    ...(title === undefined ? {} : { title }),
+    digest,
+    mediaType,
+    size,
+  }
 }
 
 export interface ArtifactThreadEdit {

@@ -674,6 +674,10 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
   line-height: 24px;
 }
 
+.decision-doc-note {
+  overflow-wrap: anywhere;
+}
+
 .decision-doc-why {
   max-width: 72ch;
   margin: 6px 0 0;
@@ -762,6 +766,12 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
   padding: 40px 16px 24px;
   background: linear-gradient(to bottom, transparent, var(--decisions-fill) 55%);
   pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .decision-pill-dock {
+    margin-inline: -16px;
+  }
 }
 
 .decision-pill-dock > * {
@@ -968,6 +978,7 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
 
 .decision-pill-input {
   width: 420px;
+  min-width: 0;
   max-width: 52vw;
   height: 38px;
   padding: 0 6px 0 14px;

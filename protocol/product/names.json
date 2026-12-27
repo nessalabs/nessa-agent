@@ -98,6 +98,18 @@
       "area": "people",
       "client": "sharing"
     },
+    "folderAsks": {
+      "one": "folderAsk",
+      "many": "folderAsks",
+      "area": "people",
+      "client": "sharing"
+    },
+    "linkedFolders": {
+      "one": "linkedFolder",
+      "many": "linkedFolders",
+      "area": "people",
+      "client": "sharing"
+    },
     "folderGrants": {
       "one": "folderGrant",
       "many": "folderGrants",
@@ -131,6 +143,12 @@
     "agent37": {
       "one": "agent37",
       "many": "agent37",
+      "area": "machines",
+      "client": "machines"
+    },
+    "machineFolders": {
+      "one": "machineFolder",
+      "many": "machineFolders",
       "area": "machines",
       "client": "machines"
     },
@@ -231,9 +249,23 @@
       "client": "machines",
       "permission": "machines"
     },
+    "folderCalls": {
+      "one": "folderCall",
+      "many": "folderCalls",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
     "sessionPlaces": {
       "one": "sessionPlace",
       "many": "sessionPlaces",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
+    "handovers": {
+      "one": "handover",
+      "many": "handovers",
       "area": "machines",
       "client": "machines",
       "permission": "machines"
@@ -502,6 +534,7 @@
     "connect": "Join this Nessa to an outside service.",
     "copy": "Make another one like it.",
     "create": "Make a new thing.",
+    "decline": "Say no to an invitation.",
     "delete": "End the thing. It is gone.",
     "deny": "Say no to what somebody asked.",
     "detach": "Stop showing it in a view.",
@@ -569,6 +602,7 @@
     "stop": "End work that is running.",
     "suspend": "Shut out for now.",
     "sync": "Fetch what is new now.",
+    "take": "Get the next piece of work. Nobody else gets it.",
     "unarchive": "Bring back from the archive.",
     "uninstall": "Take a plugin and all it holds away.",
     "unlink": "Undo a link.",
@@ -1079,6 +1113,30 @@
       "permission": "sharing.manage",
       "right": null
     },
+    "linkedFolders.add": {
+      "area": "people",
+      "client": "sharing.addLinkedFolder",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "linkedFolders.remove": {
+      "area": "people",
+      "client": "sharing.removeLinkedFolder",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "linkedFolders.list": {
+      "area": "people",
+      "client": "sharing.listLinkedFolders",
+      "permission": "sharing.manage",
+      "right": null
+    },
+    "folderAsks.answer": {
+      "area": "people",
+      "client": "sharing.answerFolderAsk",
+      "permission": "sharing.manage",
+      "right": null
+    },
     "folderGrants.list": {
       "area": "people",
       "client": "sharing.listFolderGrants",
@@ -1280,6 +1338,30 @@
     "awsSetup.goBack": {
       "area": "machines",
       "client": "machines.goBackAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.listPlaces": {
+      "area": "machines",
+      "client": "machines.listMachineFolderPlaces",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.list": {
+      "area": "machines",
+      "client": "machines.listMachineFolders",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.search": {
+      "area": "machines",
+      "client": "machines.searchMachineFolder",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.create": {
+      "area": "machines",
+      "client": "machines.createMachineFolder",
       "permission": "machines.manage",
       "right": null
     },
@@ -1517,6 +1599,18 @@
       "permission": "machines.manage",
       "right": null
     },
+    "folderCalls.take": {
+      "area": "machines",
+      "client": "machines.takeFolderCall",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "folderCalls.answer": {
+      "area": "machines",
+      "client": "machines.answerFolderCall",
+      "permission": "machines.manage",
+      "right": null
+    },
     "sessionPlaces.list": {
       "area": "machines",
       "client": "machines.listSessionPlaces",
@@ -1526,6 +1620,42 @@
     "sessionPlaces.move": {
       "area": "machines",
       "client": "machines.moveSessionPlace",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.list": {
+      "area": "machines",
+      "client": "machines.listHandovers",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.listAsks": {
+      "area": "machines",
+      "client": "machines.listHandoverAsks",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.start": {
+      "area": "machines",
+      "client": "machines.startHandover",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.accept": {
+      "area": "machines",
+      "client": "machines.acceptHandover",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.decline": {
+      "area": "machines",
+      "client": "machines.declineHandover",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.end": {
+      "area": "machines",
+      "client": "machines.endHandover",
       "permission": "machines.manage",
       "right": null
     },
@@ -1911,6 +2041,12 @@
       "permission": "sessions.history",
       "right": null
     },
+    "sessions.removeCompanion": {
+      "area": "sessions",
+      "client": "sessions.removeCompanion",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
     "sessions.rename": {
       "area": "sessions",
       "client": "sessions.rename",
@@ -1959,6 +2095,12 @@
       "client": "sessions.setApprovalMode",
       "permission": "sessions.change",
       "right": null
+    },
+    "sessions.setCompanion": {
+      "area": "sessions",
+      "client": "sessions.setCompanion",
+      "permission": "sessions.change",
+      "right": "sessions.change"
     },
     "sessions.setModel": {
       "area": "sessions",
@@ -3291,7 +3433,8 @@
       "area": "desk",
       "client": "window.openTab",
       "permission": "window.change",
-      "right": "window.change"
+      "right": "window.change",
+      "calledBy": ["experiments"]
     },
     "window.publish": {
       "area": "desk",

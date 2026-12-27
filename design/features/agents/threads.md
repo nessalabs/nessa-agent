@@ -61,7 +61,9 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 
 - Only a turn the person started may use the thread tools; a turn a report
   starts cannot hand out more work (`owner.agent_tools`; SWARM rules cover the
-  multi-thread behaviour under faults).
+  multi-thread behaviour under faults). One exception: a project's lead may
+  message the project's other chats in it
+  ([project messages](project-messages.md)).
 
 ## Requirements
 
@@ -108,6 +110,24 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
   Model rules: gateway-create-thread-first-message#FirstMessageOnce, gateway-create-thread-first-message#TruthfulAnswer, gateway-create-thread-first-message#NoMessageWithoutThread
   Required scenarios: create-sends-first-message
   Tier: pr
+- **THREAD-015**: `create_thread`, `send_message` and `list_threads` answer each thread's `link`, `nessa://session/<threadId>`, and say how a reply links its own words to it, in place of the id in backticks (THREAD-012). They say it, not the launch text, because the launch text is part of how a saved agent session is recognised. A chat's address is written in one place on the server and read in one place in the window, and both are held to the same samples.
+  Required scenarios: tools-hand-out-the-link
+  Tier: pr
+- **THREAD-016**: Words a reply links to a chat's address are drawn as those words, with the chat's agent mark before them and the chat's real title on hover, and pressing them opens that chat (beside, with Command or Control held). The address means a chat on the server the reply's chat runs on, or on the one that chat began on. This holds for the desktop window's own transcripts; elsewhere the words stay plain. An address that names no chat the window has, or no place at all, leaves plain words, and no `nessa:` address reaches the browser. A press only opens: it sends and changes nothing.
+  Required scenarios: own-words-open-the-chat
+  Tier: pr
+- **THREAD-017**: `read_transcript` and `search_transcript` give each saved turn a `link`, `nessa://session/<threadId>/turn/<turnId>`, with `/reply` after it where the turn was answered, and say how a reply links its own words to it. Signs in a turn's id are percent-encoded, so the address holds inside a Markdown link. Copied fork text has no turn of its own and no link. A link that would push the answer past its size bound is left out, the oldest turns' first.
+  Required scenarios: turns-hand-out-their-link
+  Tier: pr
+- **THREAD-018**: Pressing a link to one message opens its chat as THREAD-016 does, brings that message into view and marks it briefly. When it is among earlier turns not read yet, they are read until it is there, and the chat says it is looking. A turn that was sent again is the message it became, and a turn with only one half is that half. When the message can't be found the chat stays open at its latest and says so. The reader scrolling or pressing in the chat ends the search. It happens once per press: opening the chat again another way does not bring it back.
+  Required scenarios: finds-the-message, goes-to-the-message, message-opens-in-window
+  Tier: pr
+- **THREAD-019**: A chat's menu has Copy Link, which puts the chat's address on the clipboard. The address holds no server name: it opens where the reader's window knows that chat.
+  Required scenarios: copies-the-link
+  Tier: pr
+- **THREAD-020**: Pointing at a message in an open chat, or moving the keyboard to it, shows a copy icon: beside the person's own message, under an agent's reply that has ended. It puts the message's address on the clipboard, `nessa://session/<threadId>/turn/<turnId>`, with `/reply` for a reply, and shows for a moment that it did or could not. Pressed, that address opens the same message (THREAD-018). A message that is not a turn yet, a note and copied fork text have none. It takes no room of its own, so nothing moves when it shows.
+  Required scenarios: names-the-message, copies-a-message-link, message-link-copied-in-window
+  Tier: pr
 
 ## Plan
 
@@ -119,6 +139,27 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - [x] `eval` Story
   `verification/eval/desktop/stories/thread-agent-told-to-name-threads.ts` on
   a local world with mock Claude, which echoes the system prompt it was given.
+- [x] `unit` `spec_thread_015_tools_hand_out_the_link` in
+  `crates/nessa-conversation/tests/conversation/agent_tools.rs`, and the
+  shared samples `protocol/product/samples/chat-address.json`, read by
+  `src/desktop/model/chat-address.test.ts`.
+- [x] `unit` The linked words, in
+  `src/desktop/workspace/ui/transcript/chat-pill.test.tsx`.
+- [x] `eval` Story `verification/eval/turns/stories/thread-linked-by-own-words.ts`
+  on a local world in Chromium and WebKit with mock Codex.
+- [x] `unit` A turn's link in `crates/nessa-conversation/tests/conversation/project_view.rs`,
+  and its size bound in `crates/nessa-conversation/src/mcp_servers/transcript_tools.rs`.
+- [x] `unit` Finding and showing one message, in
+  `src/desktop/workspace/model/message-turn.test.ts` and
+  `src/desktop/workspace/ui/transcript/turn-visit.test.tsx`; Copy Link, in
+  `src/desktop/workspace/ui/session-list/session-list.test.tsx`.
+- [x] `unit` Copying one message's link, in
+  `src/desktop/workspace/model/message-turn.test.ts` and
+  `src/desktop/workspace/ui/transcript/message-link.test.tsx`.
+- [x] `eval` Story `verification/eval/turns/stories/thread-message-link-copied.ts`
+  on a local world in Chromium and WebKit with mock Codex.
+- [x] `eval` Story `verification/eval/turns/stories/thread-message-linked.ts`
+  on a local world in Chromium and WebKit with mock Codex.
 - [x] `eval` Story `verification/eval/turns/stories/thread-named-as-pill.ts`
   on a local world with the Chromium window and mock Codex.
 - [x] `eval` Story `verification/eval/turns/stories/thread-create-sends-first-message.ts`

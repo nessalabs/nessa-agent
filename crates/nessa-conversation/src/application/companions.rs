@@ -1,0 +1,174 @@
+use super::{ConversationError, ConversationFuture, LiveChanges};
+use nessa_auth::domain::PrincipalId;
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::view::ConversationCompanion;
+use nessa_types::app_identity::ExtensionAppId;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+};
+
+pub const MAX_COMPANIONS: usize = 8;
+
+pub trait CompanionViews: Send + Sync {
+    fn declared<'a>(
+        &'a self,
+        views: &'a [(ExtensionAppId, String)],
+    ) -> ConversationFuture<'a, Vec<bool>>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum CompanionOwner {
+    Nessa,
+    App(ExtensionAppId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompanionKey {
+    pub owner: CompanionOwner,
+    pub view: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompanionWords {
+    pub at: Option<String>,
+    pub title: String,
+    pub status: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Companion {
+    pub key: CompanionKey,
+    pub words: CompanionWords,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptCompanion {
+    pub companion: Companion,
+    pub set_by: PrincipalId,
+    pub set_for: PrincipalId,
+}
+
+impl Companion {
+    pub fn view(self) -> ConversationCompanion {
+        ConversationCompanion {
+            plugin_id: match self.key.owner {
+                CompanionOwner::Nessa => None,
+                CompanionOwner::App(app) => Some(app.as_str().to_owned()),
+            },
+            view: self.key.view,
+            at: self.words.at,
+            title: self.words.title,
+            status: self.words.status,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompanionsFull;
+
+#[derive(Debug)]
+pub enum CompanionError {
+    NotAllowed,
+    Chat(ConversationError),
+}
+
+impl From<ConversationError> for CompanionError {
+    fn from(error: ConversationError) -> Self {
+        Self::Chat(error)
+    }
+}
+
+type ByChat = HashMap<ConversationId, Vec<KeptCompanion>>;
+
+#[derive(Default)]
+pub struct Companions {
+    by_chat: Mutex<ByChat>,
+    order: tokio::sync::Mutex<()>,
+    views: OnceLock<Arc<dyn CompanionViews>>,
+}
+
+impl Companions {
+    pub fn bind_views(&self, views: Arc<dyn CompanionViews>) {
+        let _ = self.views.set(views);
+    }
+
+    pub fn views(&self) -> Option<Arc<dyn CompanionViews>> {
+        self.views.get().cloned()
+    }
+
+    fn with<R>(&self, f: impl FnOnce(&mut ByChat) -> R) -> R {
+        f(&mut self.by_chat.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub fn kept(&self, chat: &ConversationId) -> Vec<KeptCompanion> {
+        self.with(|chats| chats.get(chat).cloned().unwrap_or_default())
+    }
+
+    pub async fn in_order(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.order.lock().await
+    }
+
+    pub fn has_no_room(&self, chat: &ConversationId, key: &CompanionKey) -> bool {
+        self.with(|chats| {
+            chats.get(chat).is_some_and(|kept| {
+                kept.len() >= MAX_COMPANIONS && kept.iter().all(|one| &one.companion.key != key)
+            })
+        })
+    }
+
+    pub fn set(
+        &self,
+        chat: &ConversationId,
+        companion: KeptCompanion,
+    ) -> Result<bool, CompanionsFull> {
+        self.with(|chats| {
+            let kept = chats.entry(chat.clone()).or_default();
+            let key = &companion.companion.key;
+            if let Some(one) = kept.iter_mut().find(|one| &one.companion.key == key) {
+                let changed = *one != companion;
+                *one = companion;
+                return Ok(changed);
+            }
+            if kept.len() >= MAX_COMPANIONS {
+                return Err(CompanionsFull);
+            }
+            kept.push(companion);
+            Ok(true)
+        })
+    }
+
+    pub fn remove(&self, chat: &ConversationId, key: &CompanionKey) -> bool {
+        self.with(|chats| {
+            let Some(kept) = chats.get_mut(chat) else {
+                return false;
+            };
+            let before = kept.len();
+            kept.retain(|one| &one.companion.key != key);
+            let removed = kept.len() < before;
+            if kept.is_empty() {
+                chats.remove(chat);
+            }
+            removed
+        })
+    }
+
+    pub async fn forget(&self, chat: &ConversationId) {
+        let _order = self.in_order().await;
+        self.with(|chats| chats.remove(chat));
+    }
+
+    #[cfg(test)]
+    pub fn is_empty(&self) -> bool {
+        self.with(|chats| chats.is_empty())
+    }
+
+    pub fn wake(&self, changes: &LiveChanges) {
+        let chats: Vec<_> = self.with(|chats| chats.keys().cloned().collect());
+        chats.iter().for_each(|chat| changes.publish(chat));
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/conversation/companions.rs"]
+mod tests;

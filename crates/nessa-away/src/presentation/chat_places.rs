@@ -1,6 +1,6 @@
 use super::{asker, chat_of, logged};
 use crate::{
-    application::ChatMoves,
+    application::{ChatMoves, FolderRuns},
     domain::{AwayError, ChatRecord, ChatRuns},
 };
 use async_trait::async_trait;
@@ -10,18 +10,20 @@ use nessa_contract_machines::{
         SessionPlacesList, SessionPlacesListError, SessionPlacesMove, SessionPlacesMoveError,
     },
     shapes::{
-        SessionPlace, SessionPlaceList, SessionPlacesMoveParams, SessionPlacesMoveResult,
-        SessionWork,
+        SessionFolderAsk, SessionPlace, SessionPlaceList, SessionPlacesMoveParams,
+        SessionPlacesMoveResult, SessionWork,
     },
 };
-use nessa_gateway_frame::{reason, Caller, Handle, Refused, Routes};
+use nessa_gateway_frame::{fit, reason, Caller, Handle, Refused, Routes};
 use nessa_product_values::{NoParams, SharedRefusal};
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use std::sync::Arc;
 
 const LISTED: usize = 500;
 
 pub struct ChatPlacesArea {
     pub moves: Arc<ChatMoves>,
+    pub folders: Arc<FolderRuns>,
 }
 
 fn shown(record: ChatRecord) -> Option<SessionPlace> {
@@ -41,6 +43,7 @@ fn shown(record: ChatRecord) -> Option<SessionPlace> {
         box_id: (work != SessionWork::Here).then_some(machine),
         trouble: record.trouble,
         told: record.told,
+        folder_ask: None,
     })
 }
 
@@ -58,8 +61,21 @@ impl ChatPlacesArea {
             .on::<SessionPlacesMove, _>(&area)
     }
 
+    fn shown(&self, record: ChatRecord) -> Option<SessionPlace> {
+        let ask = self.folders.asks(&record.chat);
+        let folder_ask = ask.map(|ask| SessionFolderAsk {
+            ask_id: ask.id,
+            path: ask.path,
+            why: ask.why,
+        });
+        shown(record).map(|place| SessionPlace {
+            folder_ask,
+            ..place
+        })
+    }
+
     fn place(&self, chat: &str) -> Result<Option<SessionPlace>, AwayError> {
-        Ok(self.moves.read(chat)?.and_then(shown))
+        Ok(self.moves.read(chat)?.and_then(|record| self.shown(record)))
     }
 
     async fn moved(&self, chat: &str, to: Option<&str>, who: &str) -> Result<(), AwayError> {
@@ -97,7 +113,7 @@ impl Handle<SessionPlacesList> for ChatPlacesArea {
         let mut complete = unreadable.is_empty();
         for record in records {
             let chat = record.chat.clone();
-            let Some(place) = shown(record) else {
+            let Some(place) = self.shown(record) else {
                 continue;
             };
             match self.moves.may_move(&chat, &asker(caller)).await {
@@ -109,13 +125,17 @@ impl Handle<SessionPlacesList> for ChatPlacesArea {
                     continue;
                 }
             }
-            if items.len() == LISTED {
-                complete = false;
-                break;
-            }
             items.push(place);
         }
-        items.sort_by(|a, b| a.session_id.cmp(&b.session_id));
+        if !items.is_empty() {
+            self.folders.notice();
+        }
+        items.sort_by_key(|item: &SessionPlace| {
+            let is_here = item.work == SessionWork::Here;
+            (is_here, item.session_id.clone())
+        });
+        let (items, all_fit) = fit(items, LISTED, LISTED_ROOM_BYTES);
+        let complete = complete && all_fit;
         Ok(SessionPlaceList { items, complete })
     }
 }

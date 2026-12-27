@@ -1,7 +1,7 @@
 import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it } from "vitest"
 import { LibraryRefused, type LibraryAsk } from "../../model/artifact-library"
-import { artifactIn } from "../../model/artifacts"
+import { artifactIn } from "../../testing"
 import type { ClientGroups } from "@nessa/client/internal"
 import { artifactsGateway } from "./artifacts-gateway"
 import { gatewayChannel } from "./gateway-views"

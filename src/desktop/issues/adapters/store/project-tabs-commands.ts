@@ -7,10 +7,10 @@ import {
 import {
   sessionOf,
   type WorkspaceState,
+  chatGateway,
 } from "../../../workspace/application/workspace-state"
 import {
   LOCAL_GATEWAY_ID,
-  parseQualifiedId,
   qualifyEntityId,
   readsFrom,
 } from "../../../workspace/model/gateway-id"
@@ -21,7 +21,7 @@ import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
 import { channelOfPlace, leadOf, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
 import { generalSpaceOf } from "../../model/general-tabs"
-import { librarySpace, spaceOf } from "../../model/space"
+import { librarySpace, placeOfProject, projectOfPlace } from "../../model/space"
 
 export function showProject(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
@@ -72,7 +72,7 @@ export function holdsChat(state: WorkspaceState, sessionId: string | null): bool
 }
 
 export function readsChats(state: WorkspaceState, sessionId: string): boolean {
-  const { gatewayId } = parseQualifiedId(sessionId)
+  const gatewayId = chatGateway(state, sessionId)
   const gateway = Object.hasOwn(state.gateways, gatewayId)
     ? state.gateways[gatewayId]
     : undefined
@@ -167,21 +167,24 @@ function mayOpenChat(state: unknown, space: string): boolean {
   return selectMayOpen(state as { issues: { places: PlacesState } }, space, "chat")
 }
 
-function isProject(space: string): boolean {
-  return spaceOf(space).kind === "project"
+type PlacesRoot = Parameters<typeof channelOfPlace>[0]
+
+function projectAt(state: unknown, space: string): string | null {
+  return projectOfPlace(space, (state as PlacesRoot).issues.places.appProjects)
 }
 
 export function newChatTab(project: string): WorkspaceCommand {
   return (dispatch, getState) => {
     if (!mayOpenChat(getState(), project)) return
-    if (isProject(project)) dispatch(newSession({ channelId: project, fresh: true }))
+    const channelId = projectAt(getState(), project)
+    if (channelId !== null) dispatch(newSession({ channelId, fresh: true }))
     else dispatch(chatInPlace(project))
   }
 }
 
 function chatInPlace(space: string, newTab?: string): WorkspaceCommand<string | null> {
   return (dispatch, getState, { newId }) => {
-    const channelId = channelOfPlace(getState().workspace, space)
+    const channelId = channelOfPlace(getState() as unknown as PlacesRoot, space)
     const sessionId = dispatch(newSession({ channelId, fresh: true }))
     if (!sessionId) return null
     if (newTab === undefined) dispatch(placesActions.newTabAdded({ project: space }))
@@ -221,6 +224,13 @@ export function askAboutPage(space: string, url: string): WorkspaceCommand {
   }
 }
 
+function leadShownIn(state: PlacesRoot, project: string): string | undefined {
+  const { appProjects } = state.issues.places
+  return placeOfProject(project, appProjects) === project
+    ? leadOf(state.workspace, project)
+    : undefined
+}
+
 export function pickChat(
   project: string,
   sessionId: string,
@@ -232,7 +242,7 @@ export function pickChat(
         project,
         sessionId,
         inTab,
-        lead: leadOf(getState().workspace, project) === sessionId,
+        lead: leadShownIn(getState() as unknown as PlacesRoot, project) === sessionId,
         draftId: newId(),
       }),
     )
@@ -253,7 +263,8 @@ export function chooseInNewTab(
 ): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
     const lead =
-      choice.kind === "chat" && leadOf(getState().workspace, project) === choice.sessionId
+      choice.kind === "chat" &&
+      leadShownIn(getState() as unknown as PlacesRoot, project) === choice.sessionId
     dispatch(
       placesActions.newTabChosen({
         project,
@@ -268,12 +279,13 @@ export function chooseInNewTab(
 export function newChatInNewTab(project: string, tab: string): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
     if (!mayOpenChat(getState(), project)) return
-    if (!isProject(project)) {
+    const channelId = projectAt(getState(), project)
+    if (channelId === null) {
       dispatch(chatInPlace(project, tab))
       return
     }
     dispatch(placesActions.tabClosed({ project, tab, draftId: newId() }))
-    dispatch(newSession({ channelId: project, fresh: true }))
+    dispatch(newSession({ channelId, fresh: true }))
   }
 }
 
@@ -289,12 +301,12 @@ export function askInNewChat(
 ): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
     if (!mayOpenChat(getState(), project)) return
-    if (!isProject(project)) {
+    const channelId = projectAt(getState(), project)
+    if (channelId === null) {
       const sessionId = dispatch(chatInPlace(project, closing))
       if (sessionId) dispatch(sendOrKeep(sessionId, text))
       return
     }
-    const channelId = channelOfPlace(getState().workspace, project)
     const sessionId = dispatch(newSession({ channelId, fresh: true }))
     if (!sessionId) return
     if (closing)

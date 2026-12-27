@@ -24,7 +24,7 @@ import { pendingAccess } from "../../application/usecases/access"
 import { applyPendingAccess } from "./access-commands"
 import {
   entry,
-  isHeldSomewhere,
+  isReadWhereItRuns,
   sessionOf,
   type WorkspaceState,
 } from "../../application/workspace-state"
@@ -118,11 +118,11 @@ export function workspaceEffects(
     effect: (_action, api) => {
       const state = api.getState().workspace
       for (const sessionId of [...reading.keys()])
-        if (!isHeldSomewhere(state, sessionId)) reading.delete(sessionId)
+        if (!sessionOf(state, sessionId)) reading.delete(sessionId)
       for (const sessionId of shownSessionIds(state)) {
         // Held, being read, or refused: a refused read waits to be asked for again.
         if (
-          entry(state.transcripts, sessionId) ||
+          isReadWhereItRuns(state, sessionId) ||
           entry(state.transcriptFailures, sessionId)
         )
           continue

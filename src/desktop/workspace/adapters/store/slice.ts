@@ -1,9 +1,12 @@
+import type { TurnPlace } from "../../../model/chat-address"
 import type { ArtifactAsk } from "../../model/artifacts"
 import type { AppViewRef } from "../../model/pane-item"
 import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { HeldRuntimes } from "../../model/agent-runtimes"
 import { stepPreview, type LinkPreviewEvent } from "../../../browser/model/link-preview"
 import type { ChatPlace } from "../../model/chat-place"
+import type { Handover, HandoverAsks } from "../../model/handover"
+import * as handovers from "../../application/usecases/handovers"
 import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
 import {
@@ -51,6 +54,8 @@ import type {
 import type { StageMismatch, WorkspaceFailureReason } from "../../model/failure"
 import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import {
+  type HandoverAnswer,
+  type HandoverDialog,
   entry,
   initialWorkspace,
   keepShownFailures,
@@ -58,6 +63,7 @@ import {
   type ComposerSelection,
   type ContentView,
   type WorkspaceState,
+  outputsAt,
 } from "../../application/workspace-state"
 import * as navigation from "../../application/usecases/navigation"
 import * as overview from "../../application/usecases/overview"
@@ -81,7 +87,7 @@ import * as rowEditing from "../../application/usecases/row-editing"
 import * as window from "../../application/usecases/window"
 import type { WindowArrangement } from "../../model/shown-window"
 import type { ShareDraft, ShareGrant, SharingChoices } from "../../model/sharing"
-import type { ShareChange } from "../../application/workspace-state"
+import type { ShareChange, TurnAsked } from "../../application/workspace-state"
 
 type Payload<T> = PayloadAction<T>
 
@@ -123,7 +129,12 @@ const workspaceSlice = createSlice({
       { payload }: Payload<{ sessionId: string; file: FilePart }>,
     ) => ({
       ...state,
-      outputPins: pinOutput(state.outputPins, payload.sessionId, payload.file),
+      outputPins: pinOutput(
+        state.outputPins,
+        payload.sessionId,
+        outputsAt(state, payload.sessionId),
+        payload.file,
+      ),
     }),
     outputUnpinned: (
       state,
@@ -136,7 +147,10 @@ const workspaceSlice = createSlice({
       const outputPins = keptPins(
         state.outputPins,
         (sessionId) => state.removed.some((removal) => removal.sessionId === sessionId),
-        (sessionId) => entry(state.transcripts, sessionId),
+        (sessionId) => {
+          const listing = entry(state.transcripts, sessionId)
+          return listing && { ...listing, gatewayId: outputsAt(state, sessionId) }
+        },
       )
       return outputPins === state.outputPins ? state : { ...state, outputPins }
     },
@@ -150,8 +164,12 @@ const workspaceSlice = createSlice({
     // Panes
     focusPane: (state, { payload }: Payload<{ pane: PaneKey }>) =>
       panes.focusPane(state, payload.pane),
-    openSession: (state, { payload }: Payload<{ sessionId: string; pane?: PaneKey }>) =>
-      panes.openSession(state, payload),
+    openSession: (
+      state,
+      { payload }: Payload<{ sessionId: string; pane?: PaneKey; turn?: TurnPlace }>,
+    ) => panes.openSession(state, payload),
+    turnShown: (state, { payload }: Payload<{ asked: TurnAsked }>) =>
+      panes.turnShown(state, payload.asked),
     openTerminal: (state, { payload }: Payload<{ terminalId: string; pane?: PaneKey }>) =>
       panes.openTerminal(state, payload),
     openApp: (state, { payload }: Payload<OpenedApp>) => panes.openApp(state, payload),
@@ -165,7 +183,6 @@ const workspaceSlice = createSlice({
         payload,
       }: Payload<{
         places: readonly ChatPlace[]
-        listedAs: Readonly<Record<string, string>>
       }>,
     ) => updates.chatPlacesHeard(state, payload),
     chatMoveChanged: (
@@ -175,6 +192,21 @@ const workspaceSlice = createSlice({
       ...state,
       chatMoves: { ...state.chatMoves, [payload.sessionId]: payload.move },
     }),
+    handoversHeard: (state, { payload }: Payload<{ handovers: readonly Handover[] }>) =>
+      handovers.handoversHeard(state, payload.handovers),
+    handoverAsksHeard: (state, { payload }: Payload<{ asks: HandoverAsks }>) =>
+      handovers.asksHeard(state, payload.asks),
+    handoverSaid: (
+      state,
+      { payload }: Payload<{ sessionId: string; said: string | null }>,
+    ) => handovers.handoverSaid(state, payload),
+    handoverAnswered: (
+      state,
+      { payload }: Payload<{ invitationId: string; answer: HandoverAnswer | null }>,
+    ) => handovers.handoverAnswered(state, payload),
+    handoverAsked: (state, { payload }: Payload<HandoverDialog>) =>
+      handovers.dialogShown(state, payload),
+    handoverDialogClosed: (state) => handovers.dialogShown(state, null),
     placeChanged: (
       state,
       { payload }: Payload<{ channelId: string; place: PlaceSwitch }>,
@@ -238,6 +270,7 @@ const workspaceSlice = createSlice({
         side?: Side
         room: PaneRoom | undefined
         replace?: boolean
+        turn?: TurnPlace
       }>,
     ) => panes.openBeside(state, payload),
     openedTerminalBeside: (
@@ -827,6 +860,7 @@ export function initialWorkspaceFrom({
   outputs,
   sharing,
   chatPlaces,
+  linkedFolders,
   channels,
   paths,
   activeWorkspace,
@@ -837,6 +871,7 @@ export function initialWorkspaceFrom({
   | "outputs"
   | "sharing"
   | "chatPlaces"
+  | "linkedFolders"
   | "channels"
   | "paths"
   | "activeWorkspace"
@@ -849,6 +884,7 @@ export function initialWorkspaceFrom({
     overview: { ...initialWorkspace.overview, filter: overviewFilter.read() },
     shareable: sharing !== undefined,
     chatsMove: chatPlaces !== undefined,
+    foldersLink: linkedFolders !== undefined,
     channelMaking: {
       creatable: channels !== undefined,
       pickable: paths !== undefined,

@@ -5,6 +5,7 @@
 //! it. Special files are refused without blocking. This adapter returns
 //! facts and I/O errors; every allow and deny is the application's.
 use crate::application::{DirectoryFiles, WalkRefusal, WalkedPath};
+use std::path::{Component, PathBuf};
 
 pub struct LocalDirectoryFiles;
 
@@ -20,6 +21,28 @@ impl DirectoryFiles for LocalDirectoryFiles {
             .map_err(|_| WalkRefusal::Unsupported)
     }
 
+    fn place(&self, path: &str) -> Option<String> {
+        let path = match path.strip_prefix('~') {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+                std::env::home_dir()?.join(rest.trim_start_matches('/'))
+            }
+            _ => PathBuf::from(path),
+        };
+        let steps_back = |part| matches!(part, Component::ParentDir);
+        if !path.is_absolute() || path.components().any(steps_back) {
+            return None;
+        }
+        let there = path.ancestors().find_map(|at| {
+            let found = std::fs::canonicalize(at).ok()?;
+            let rest = path.strip_prefix(at).ok()?;
+            Some(match rest.as_os_str().is_empty() {
+                true => found,
+                false => found.join(rest),
+            })
+        })?;
+        there.into_os_string().into_string().ok()
+    }
+
     fn walk(&self, root: &str, path: &str) -> Result<Box<dyn WalkedPath>, WalkRefusal> {
         imp::walk(root, path)
     }
@@ -32,6 +55,7 @@ mod imp {
     use std::ffi::CString;
     use std::io::{Read, Write};
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::fs::FileExt;
 
     const DIRECTORY: libc::c_int =
         libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
@@ -51,6 +75,7 @@ mod imp {
             Some(libc::ELOOP | libc::EMLINK) => WalkRefusal::Leaves,
             Some(libc::ENOTDIR) => WalkRefusal::NotFolder,
             Some(libc::ENOENT) => WalkRefusal::Missing,
+            Some(libc::EEXIST) => WalkRefusal::Exists,
             Some(libc::ENXIO | libc::EOPNOTSUPP | libc::ENODEV | libc::EISDIR) => {
                 WalkRefusal::Special
             }
@@ -78,6 +103,10 @@ mod imp {
     /// Whether `name` in `parent` is a symlink. Some systems refuse a
     /// no-follow folder open of one as "not a folder"; it still leads out.
     fn is_link(parent: &OwnedFd, name: &CString) -> bool {
+        stat_at(parent, name).is_ok_and(|stat| stat.st_mode & libc::S_IFMT == libc::S_IFLNK)
+    }
+
+    fn stat_at(parent: &OwnedFd, name: &CString) -> Result<libc::stat, WalkRefusal> {
         let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
         // SAFETY: a valid directory descriptor, a NUL-terminated name and
         // space for one `stat`.
@@ -88,9 +117,12 @@ mod imp {
                 stat.as_mut_ptr(),
                 libc::AT_SYMLINK_NOFOLLOW,
             )
-        } == 0;
+        };
+        if found != 0 {
+            return Err(refusal(std::io::Error::last_os_error()));
+        }
         // SAFETY: fstatat succeeded and filled it.
-        found && unsafe { stat.assume_init() }.st_mode & libc::S_IFMT == libc::S_IFLNK
+        Ok(unsafe { stat.assume_init() })
     }
 
     fn stat(fd: &OwnedFd) -> Result<libc::stat, WalkRefusal> {
@@ -249,6 +281,54 @@ mod imp {
         }
 
         fn write(&self, bytes: &[u8]) -> Result<(), WalkRefusal> {
+            self.put(bytes, 0)
+        }
+
+        fn create(&self, bytes: &[u8]) -> Result<(), WalkRefusal> {
+            self.put(bytes, libc::O_EXCL)
+        }
+
+        fn replace(&self, was: &[u8], bytes: &[u8]) -> Result<(), WalkRefusal> {
+            let name = self.name.as_ref().ok_or(WalkRefusal::Special)?;
+            let flags = libc::O_RDWR | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
+            let held = open_at(&self.parent, name, flags)?;
+            let before = regular(&held)?;
+            let file = std::fs::File::from(held);
+            let mut now = Vec::new();
+            (&file)
+                .take(was.len() as u64 + 1)
+                .read_to_end(&mut now)
+                .map_err(|_| WalkRefusal::Io)?;
+            self.still_inside()?;
+            let named = stat_at(&self.parent, name)?;
+            if now != was || as_saved(&named) != as_saved(&before) {
+                return Err(WalkRefusal::Changed);
+            }
+            if fill(&file, bytes).is_err() {
+                let _ = fill(&file, was);
+                return Err(WalkRefusal::Io);
+            }
+            match stat_at(&self.parent, name) {
+                Ok(after) if after.st_ino == before.st_ino => Ok(()),
+                _ => Err(WalkRefusal::Changed),
+            }
+        }
+    }
+
+    fn fill(file: &std::fs::File, bytes: &[u8]) -> std::io::Result<()> {
+        file.write_all_at(bytes, 0)?;
+        file.set_len(bytes.len() as u64)?;
+        file.sync_all()
+    }
+
+    fn as_saved(stat: &libc::stat) -> impl PartialEq {
+        let named = (stat.st_dev, stat.st_ino, stat.st_size);
+        let written = (stat.st_mtime, stat.st_mtime_nsec);
+        (named, written, stat.st_ctime, stat.st_ctime_nsec)
+    }
+
+    impl Walked {
+        fn put(&self, bytes: &[u8], only: libc::c_int) -> Result<(), WalkRefusal> {
             let name = self.name.as_ref().ok_or(WalkRefusal::Special)?;
             self.still_inside()?;
             // Not truncated at open: a special file is refused before
@@ -260,7 +340,8 @@ mod imp {
                     | libc::O_CREAT
                     | libc::O_NOFOLLOW
                     | libc::O_NONBLOCK
-                    | libc::O_CLOEXEC,
+                    | libc::O_CLOEXEC
+                    | only,
             )?;
             regular(&fd)?;
             self.still_inside()?;

@@ -9,7 +9,7 @@ pub use boat_sign_in::{
 };
 pub use cloud_boxes::{
     BoxFuture, BoxHomes, BoxSetup, BoxTiming, CloudBoxAction, CloudBoxAudit, CloudBoxAuditEvent,
-    CloudBoxBackend, CloudBoxStore, CloudBoxes, GatewayProbe, SetUp, ENSURED_BOX_NAME,
+    CloudBoxBackend, CloudBoxStore, CloudBoxes, GatewayProbe, Reached, SetUp, ENSURED_BOX_NAME,
 };
 pub use workspaces::{
     Agent37Enrollment, BoxCloud, ChoiceCause, CloudChoice, RecoveryAudit, RecoveryEvent, Settings,

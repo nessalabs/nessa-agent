@@ -2,7 +2,7 @@
 
 ## User intent
 
-An organization admin opens Settings › Teams › Usage & limits and sees what
+An organization admin opens Settings › Usage & limits and sees what
 the organization spent in a period, by team and by person: cost and limit
 only, with nothing else in the table. The admin sets, changes or removes
 a cost limit on the organization, a team or a person, from that table or

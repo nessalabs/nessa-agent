@@ -643,6 +643,9 @@ impl CompositionRoot {
                 if let Err(error) = service.resume_thread_reports().await {
                     tracing::error!(%error, "saved thread reports could not be read to resume them");
                 }
+                if let Err(error) = service.resume_project_notices().await {
+                    tracing::error!(%error, "saved project notices could not be read to resume them");
+                }
             }));
         }
         if let Some(service) = conversations.clone() {

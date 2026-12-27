@@ -114,7 +114,8 @@
   line-height: 1.2;
 }
 
-.channel-settings .settings-group + .settings-group {
+.channel-settings .settings-group + .settings-group,
+.channel-settings .settings-group + [data-linked-folders] {
   margin-top: 28px;
 }
 
@@ -167,6 +168,11 @@ html:not(.dark) .channel-settings-page .teams-card {
   font-size: var(--desktop-text-footnote);
 }
 
+[data-linked-folder] {
+  overflow-wrap: anywhere;
+}
+
+[data-linked-folders] > .channel-settings-failure,
 [data-step-agents] > .channel-settings-failure {
   padding: 10px 0 0;
 }

@@ -24,6 +24,10 @@ export default story(
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
     await page.setViewportSize({ width: 1600, height: 900 })
+    await page.evaluate(() =>
+      window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+    )
+    await page.reload()
     await openSettings(page, abort, "Plugins")
     await pressAdd(page, WORKFLOWS, shipped.digest)
     await page
@@ -42,13 +46,35 @@ export default story(
       { requestId: randomUUID() },
     )
     await closeSettings(page, abort)
-    await page.locator(".sidebar-mounted-app").filter({ hasText: "Workflows" }).click()
+    await page
+      .locator(".issues-side")
+      .getByText("Workflows", { exact: true })
+      .first()
+      .click()
     const app = page
       .frameLocator(`iframe[data-mounted-app-frame="${WORKFLOWS}"]`)
       .frameLocator("iframe")
 
     const pick = app.getByRole("dialog", { name: "Add a step" })
-    await app.getByRole("button", { name: "Start from nothing" }).click()
+    const box = app.getByRole("textbox", { name: "What should happen" })
+    await box.waitFor()
+    assert.equal(
+      await app.getByRole("heading", { name: "What should run by itself?" }).count(),
+      1,
+      "WORKFLOW-035 nothing-yet",
+    )
+    await app.getByRole("button", { name: /^Check refunds/ }).click()
+    assert.match(
+      await box.inputValue(),
+      /^When I press Run/,
+      "WORKFLOW-035 an-example-fills-the-box",
+    )
+    assert.deepEqual(
+      (await owner.workflows.list({})).items,
+      [],
+      "WORKFLOW-035 an example sends nothing",
+    )
+    await app.getByRole("button", { name: "Build it yourself" }).click()
     await app.locator('[data-step="start"] .port').click()
     await pick.getByRole("button", { name: "Ask an agent" }).click()
     const card = app.getByRole("dialog", { name: "Step" })
@@ -92,8 +118,11 @@ export default story(
     await world.agent(AGENT).queueTurn(says("Hello, Maya."))
     await app.getByRole("button", { name: "Run", exact: true }).click()
     await app.getByText("It's your turn").waitFor()
-    if (!(await card.getByRole("button", { name: "Yes" }).isVisible()))
-      await app.getByRole("button", { name: "Answer" }).click()
+    const size = page.viewportSize()!
+    await page.setViewportSize({ ...size, height: 500 })
+    await app.getByRole("button", { name: "Read all" }).click()
+    await page.setViewportSize(size)
+    await app.getByRole("button", { name: "Answer" }).click()
     await card.getByText("Hello, Maya.").waitFor()
     await card.getByRole("button", { name: "Yes" }).click()
     await app.getByRole("button", { name: "Run again" }).waitFor()
@@ -108,12 +137,25 @@ export default story(
     await app.getByRole("button", { name: "Run again" }).click()
     await app.getByRole("button", { name: "Stop", exact: true }).waitFor()
     await app.locator('[data-step="agent1"]').click()
-    await card.getByText("Its chat is in your list of chats.").waitFor()
+    const setUp = await activity(owner, WORKFLOWS)
+    assert.ok(setUp?.setup?.projectId)
     assert.deepEqual(
-      (await owner.sessions.list({})).items.map(({ title }) => title),
-      ["Say hello."],
-      "WORKFLOW-021 the-agents-chat-is-listed",
+      (await owner.sessions.list({})).items.map(({ title, projectId }) => ({
+        title,
+        projectId,
+      })),
+      [{ title: "Say hello.", projectId: setUp.setup.projectId }],
+      "WORKFLOW-036 in-the-plugins-project",
     )
+    await card.getByRole("button", { name: "Open its chat" }).click()
+    const front = page.getByRole("tab", { selected: true })
+    await waitFor(
+      () => front.first().textContent(),
+      (shown) => shown?.includes("Say hello.") === true,
+      abort,
+      "WORKFLOW-036 opened-from-the-page",
+    )
+    await page.getByRole("tab", { name: "Workflows" }).click()
     await app.getByRole("button", { name: "Stop", exact: true }).click()
     await app.getByRole("button", { name: "Run again" }).waitFor()
 
@@ -134,6 +176,23 @@ export default story(
       abort,
       "WORKFLOW-034: the time to be taken away",
     )
+
+    const name = app.getByRole("button", { name: "My workflow", exact: true })
+    const menu = app.getByRole("dialog", { name: "Workflows" })
+    await name.click()
+    await menu.getByRole("button", { name: "New workflow" }).click()
+    await app.getByRole("button", { name: "My workflow 2", exact: true }).click()
+    await menu.getByRole("button", { name: /^My workflow When you press Run/ }).click()
+    await waitFor(
+      () => name.count(),
+      (count) => count === 1,
+      abort,
+      "WORKFLOW-035 names-and-switches",
+    )
+    await name.click()
+    await menu.waitFor()
+    await name.click()
+    await menu.waitFor({ state: "hidden" })
     assert.deepEqual(opened.errors(), [])
   },
 )

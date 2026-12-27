@@ -43,7 +43,7 @@ use nessa_auth::{
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::{
     nudge,
-    view::{AUTO_PICK_SURFACE, HELPER_SURFACE},
+    view::{AUTO_PICK_SURFACE, HELPER_SURFACE, ISSUES_SURFACE},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -176,6 +176,13 @@ pub enum ChainEnd {
     Cut,
     /// The next turn is in a thread this caller cannot read, or is not saved.
     Unreadable,
+}
+
+pub(in crate::application::service) fn owner_wrote(
+    initiator: &Initiator,
+    origin: &TurnOrigin,
+) -> bool {
+    matches!(initiator, Initiator::Owner) && matches!(origin, TurnOrigin::Person { .. })
 }
 
 impl ConversationService {
@@ -512,6 +519,9 @@ impl<'a> Origins<'a> {
         }
         if surface == HELPER_SURFACE {
             return Ok(TurnOrigin::DecisionHelper);
+        }
+        if surface == ISSUES_SURFACE {
+            return Ok(TurnOrigin::Internal);
         }
         let device = self.device(surface).await?;
         if device == Device::Unknown {

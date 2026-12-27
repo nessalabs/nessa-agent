@@ -1,8 +1,9 @@
 import { useMemo } from "react"
 import { messageTooLong } from "../../adapters/store/commands"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectChatMoving } from "../../adapters/store/selectors"
+import { selectChatMoving, selectHandover } from "../../adapters/store/selectors"
 import type { ComposerDraft } from "../../application/workspace-state"
+import { standing, takesMessages } from "../../model/handover"
 import { quotedMessageText, type QuotedPassage } from "../../model/quoted-selections"
 import type { ComposerNote } from "../../../ui/composer"
 import { messageTooLongCopy } from "../failure-copy"
@@ -18,10 +19,13 @@ export function useUnsendable(
 ): ComposerNote | undefined {
   const text = draft?.text ?? ""
   const isMoving = useWorkspaceSelector((state) => selectChatMoving(state, sessionId))
+  const handover = useWorkspaceSelector((state) => selectHandover(state, sessionId))
   return useMemo(() => {
+    if (handover && !takesMessages(handover))
+      return { tone: "neutral", text: standing(handover) }
     if (isMoving) return { tone: "neutral", text: movingCopy }
     return messageTooLong(quotedMessageText(quotes, text))
       ? { tone: "warning", text: messageTooLongCopy }
       : undefined
-  }, [isMoving, quotes, text])
+  }, [handover, isMoving, quotes, text])
 }

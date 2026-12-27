@@ -1,11 +1,12 @@
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::GroupsView;
-use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
+use nessa_auth::domain::{GroupId, MembershipRole as HeldRole, OrganizationId, PrincipalId};
 use nessa_contract_people::methods::{
     GroupsList, GroupsListError, GroupsListMembers, GroupsListMembersError,
 };
 use nessa_contract_people::shapes::{
     GroupMemberView, GroupView, GroupsListMembersParams, GroupsListMembersResult, GroupsListResult,
+    MembershipRole,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{NoParams, SharedRefusal};
@@ -100,6 +101,10 @@ fn members(view: GroupsView, group: &GroupId) -> Option<GroupsListMembersResult>
                 membership_id: member.membership.as_str().to_owned(),
                 principal_id: member.principal.as_str().to_owned(),
                 display_name: member.name.map(|name| name.as_str().to_owned()),
+                role: match member.role {
+                    HeldRole::Admin => MembershipRole::Admin,
+                    HeldRole::Member => MembershipRole::Member,
+                },
             })
             .collect(),
         group_id: group.as_str().to_owned(),

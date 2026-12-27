@@ -1,3 +1,5 @@
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { chatGateway } from "../../application/workspace-state"
 import {
   createContext,
   useContext,
@@ -169,12 +171,15 @@ export function useChanges(
   { readOnOpen }: { readOnOpen: boolean },
 ): Changes | null {
   const reads = useContext(ChangesContext)
+  const gatewayId = useWorkspaceSelector((state) =>
+    chatGateway(state.workspace, sessionId),
+  )
   const state = useSyncExternalStore(reads?.subscribe ?? unsubscribed, () =>
     reads ? reads.get(sessionId) : noChanges,
   )
   useEffect(() => {
     if (readOnOpen) reads?.refresh(sessionId)
-  }, [reads, sessionId, readOnOpen])
+  }, [reads, sessionId, gatewayId, readOnOpen])
   return useMemo(
     () =>
       reads

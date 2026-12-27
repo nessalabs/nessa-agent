@@ -14,6 +14,7 @@ export interface Joined {
   readonly sessions: readonly SessionSummary[]
   /** Each twin's index id, to its root's: for sessions that arrive later. */
   readonly roots: ReadonlyMap<string, string>
+  readonly chatIn: ReadonlyMap<string, string>
   readonly copies: ReadonlySet<string>
 }
 
@@ -96,6 +97,7 @@ export function joinProjects(
     channels: joined,
     sessions: sessions.map((session) => rooted(session, roots)),
     roots,
+    chatIn,
     copies: new Set(
       sessions
         .filter(

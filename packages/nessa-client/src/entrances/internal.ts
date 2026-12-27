@@ -121,7 +121,7 @@ export type {
 export { heldConversationList } from "../protocol/held-conversation-list.js"
 export type { SessionsListFollowed } from "../generated/product.js"
 export { FOLLOW_STEADY_MS } from "../domain/model/follow.js"
-export { VoiceCallPlace } from "../generated/product.js"
+export { TabKind, VoiceCallPlace } from "../generated/product.js"
 export type {
   OrganizationAttestGatewayParams,
   OrganizationProveGatewayParams,

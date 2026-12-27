@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { loadWorkspace, openSession } from "../../../workspace/adapters/store/commands"
+import {
+  followWorkspace,
+  loadWorkspace,
+  openSession,
+} from "../../../workspace/adapters/store/commands"
 import {
   selectFocusedSessionId,
   selectInFront,
@@ -8,7 +12,6 @@ import {
 import { paneIds, paneShowingItem } from "../../../workspace/application/workspace-state"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import { appItem, paneItemKey, terminalItem } from "../../../workspace/model/pane-item"
-import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import type { TerminalEntry } from "../../../workspace/model/terminal"
 import {
   fakeSource,
@@ -842,55 +845,22 @@ describe("no project is no place of its own", () => {
 
 describe("a chat that moved to a cloud machine", () => {
   it("CHATMOVE-009: keeps its tab, in front and in its place", async () => {
-    const index = testIndex()
-    const source = fakeSource(index)
-    let isMoved = false
-    const there = qualifyEntityId("gw-box", "a")
-    source.index = async () =>
-      isMoved
-        ? {
-            ...index,
-            sessions: index.sessions.map((each) =>
-              each.id === "a" ? { ...each, id: there } : each,
-            ),
-            listedAs: { a: there },
-          }
-        : index
+    const source = fakeSource(testIndex())
     const store = testStore(source)
     await store.dispatch(loadWorkspace())
+    store.dispatch(followWorkspace())
     store.dispatch(showProject("desktop"))
     fromNewTab(store, "desktop", { kind: "chats" })
     store.dispatch(pickChat("desktop", "a", false))
-    const tabs = () => tabsOf(store.getState().issues.places, "desktop")
-    const before = tabs().tabs.length
-    isMoved = true
-    await store.dispatch(loadWorkspace())
-    await settle()
-    expect(tabs().tabs).toHaveLength(before)
-    expect(tabs().front).toBe(`chat:${there}`)
-    expect(selectFocusedSessionId(store.getState())).toBe(there)
-  })
-
-  it("CHATMOVE-009: stays open over the list of chats", async () => {
-    const index = testIndex()
-    const source = fakeSource(index)
-    const there = qualifyEntityId("gw-box", "a")
-    const store = testStore(source)
-    await store.dispatch(loadWorkspace())
-    store.dispatch(showProject("desktop"))
-    fromNewTab(store, "desktop", { kind: "chats" })
-    store.dispatch(peekChat("desktop", "a"))
-    source.index = async () => ({
-      ...index,
-      sessions: index.sessions.map((each) =>
-        each.id === "a" ? { ...each, id: there } : each,
-      ),
-      listedAs: { a: there },
+    const before = tabsOf(store.getState().issues.places, "desktop")
+    const session = store.getState().workspace.sessions["a"]!
+    source.emit({
+      kind: "session",
+      session: { ...session, gatewayId: "gw-box", revision: session.revision + 1 },
     })
-    await store.dispatch(loadWorkspace())
     await settle()
-    expect(tabsOf(store.getState().issues.places, "desktop").tabs).toEqual([
-      { kind: "chats", id: "chats", peek: there },
-    ])
+    expect(store.getState().workspace.sessions["a"]?.gatewayId).toBe("gw-box")
+    expect(tabsOf(store.getState().issues.places, "desktop")).toEqual(before)
+    expect(selectFocusedSessionId(store.getState())).toBe("a")
   })
 })

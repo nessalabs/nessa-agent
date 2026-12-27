@@ -13,6 +13,8 @@ pub const DEFAULT_VIEW_ID: &str = "main";
 pub enum ViewPlace {
     Sidebar,
     Pane,
+    NewTab,
+    Focus,
 }
 
 impl ViewPlace {
@@ -20,6 +22,8 @@ impl ViewPlace {
         match self {
             Self::Sidebar => "sidebar",
             Self::Pane => "pane",
+            Self::NewTab => "newTab",
+            Self::Focus => "focus",
         }
     }
 
@@ -27,6 +31,8 @@ impl ViewPlace {
         match value {
             "sidebar" => Some(Self::Sidebar),
             "pane" => Some(Self::Pane),
+            "newTab" => Some(Self::NewTab),
+            "focus" => Some(Self::Focus),
             _ => None,
         }
     }
@@ -104,6 +110,7 @@ pub(crate) struct ViewDeclaration {
 pub(crate) fn validate_views(
     declared: Option<Vec<ViewDeclaration>>,
     runs_a_program: bool,
+    keeps_sessions: bool,
 ) -> Result<Vec<AppView>, PackageError> {
     let declared = match declared {
         None if runs_a_program => return Ok(Vec::new()),
@@ -118,10 +125,12 @@ pub(crate) fn validate_views(
     }
     let mut ids = BTreeSet::new();
     let mut in_sidebar = 0;
+    let mut in_new_tab = 0;
     let mut views = Vec::with_capacity(declared.len());
     for view in declared {
         let places = places(&view.places)?;
         in_sidebar += usize::from(places.contains(&ViewPlace::Sidebar));
+        in_new_tab += usize::from(places.contains(&ViewPlace::NewTab));
         let opens = match view.opens.as_deref() {
             None => ViewOpens::Here,
             Some(word) => ViewOpens::from_declaration(word).ok_or(PackageError::InvalidViews)?,
@@ -137,7 +146,7 @@ pub(crate) fn validate_views(
             opens,
         });
     }
-    if in_sidebar > 1 {
+    if in_sidebar > 1 || in_new_tab > in_sidebar || (in_new_tab > 0 && !keeps_sessions) {
         return Err(PackageError::InvalidViews);
     }
     Ok(views)

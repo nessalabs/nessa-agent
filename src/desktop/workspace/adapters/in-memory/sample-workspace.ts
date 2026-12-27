@@ -128,6 +128,7 @@ export function sampleWorkspace(
                 id: `${sample.id}-${index + 1}`,
                 role,
                 at: ago(minutes),
+                turn: index,
                 parts,
                 ...asked,
               },
@@ -148,6 +149,7 @@ export function sampleWorkspace(
           revision: 1,
           ...(sample.runtime ? { runtime: sample.runtime } : {}),
           ...(sample.lease ? { lease: sample.lease } : {}),
+          ...(sample.companions ? { companions: sample.companions } : {}),
           ...(sample.published ? { published: sample.published } : {}),
         },
       ]

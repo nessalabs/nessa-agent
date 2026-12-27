@@ -23,7 +23,8 @@ import { useWorkspaceSelector } from "../../workspace"
 import { useOutputsMenu } from "../../workspace/ui/chat-views/outputs-menu"
 import type { PageLink } from "../../publish/model/page"
 import { folderKey } from "../model/library-folders"
-import { fileOf, sessionOf, type LibraryRow } from "../model/library-row"
+import { fileOf, type LibraryRow } from "../model/library-row"
+import { useChatOfRow } from "./use-chat-of-row"
 import { copyOfRow, pageOfRow } from "../model/library-where"
 import { rowActions, type RowAction } from "../model/row-actions"
 import type { LibraryShelf } from "./use-library-shelf"
@@ -55,7 +56,7 @@ export function RowShell({
   children: ReactNode
 }) {
   const { folders, tiles } = shelf
-  const session = sessionOf(row)
+  const session = useChatOfRow()(row)
   const after = useAfterMenuCloses()
   const more = useRef<HTMLButtonElement>(null)
   const { menu, dialogs } = useOutputsMenu({
@@ -150,10 +151,10 @@ function RowItems({
   rename: () => void
 }) {
   const write = useClipboardWrite()
-  const inChat = useWorkspaceSelector((state) => {
-    const sessionId = sessionOf(row)
-    return sessionId !== undefined && selectOpensChat(state, row.gatewayId, sessionId)
-  })
+  const chat = useChatOfRow()(row)
+  const inChat = useWorkspaceSelector(
+    (state) => chat !== undefined && selectOpensChat(state, row.gatewayId, chat),
+  )
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
   const copy = async (url: string) => {

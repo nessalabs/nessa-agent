@@ -24,6 +24,12 @@ export {
 export {
   type PageCommand,
   type PageContext,
+  type PageFolder,
+  type PageModel,
+  type PagePickedModel,
+  type PagePick,
+  type PagePicked,
+  type PagePickedFolder,
   type PageReference,
   type PageTheme,
 } from "./protocol/page-messages.js"
@@ -664,6 +670,7 @@ export {
 } from "./generated/product.js"
 export { PersonErrorCode, type PeopleRenameResult } from "./generated/product.js"
 export {
+  LinkedFolderErrorCode,
   LibraryErrorCode,
   type ArtifactFolder,
   type ArtifactPlace,
@@ -698,7 +705,9 @@ export type {
   DeviceDisk,
   DeviceMachine,
   MachinesGetOverviewResult,
+  MachineEntry,
 } from "./generated/product.js"
+export { MachineEntryKind } from "./generated/product.js"
 export type { RemoteGateway, RemoteGatewaysListResult } from "./generated/product.js"
 export type {
   ReplyStyleChoice,
@@ -715,6 +724,8 @@ export {
   Agent37ErrorCode,
   BoatErrorCode,
   type BoatStatus,
+  type LinkedFolder,
+  type SessionFolderAsk,
   type SessionPlace,
   type BoatSignInState,
   type Agent37Status,

@@ -26,8 +26,6 @@ import {
   settingsCategoryKind,
   settingsNavSection,
   settingsResultKey,
-  settingsScope,
-  settingsScopes,
   type SettingsCategoryId,
   type SettingsCategoryKind,
   type SettingsMatch,
@@ -74,6 +72,7 @@ const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   webhooks: "share",
   people: "teams",
   teams: "teams",
+  organization: "workspace",
   enterprise: "teams",
   usage: "timer",
 }
@@ -167,7 +166,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     scope: SettingsScopeId
     label: string
     items: { match: SettingsMatch; index: number }[]
-  }[] = settingsScopes
+  }[] = scopes
     .map((each) => ({
       scope: each.id,
       label: each.label,
@@ -235,11 +234,12 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                     role="tab"
                     className="settings-scope"
                     data-scope={item.id}
+                    {...(item.id === "teams" ? tooltip(item.label) : {})}
                     aria-selected={item.id === scope}
                     tabIndex={item.id === scope ? 0 : -1}
                     onClick={() => chooseScope(item.id)}
                   >
-                    {item.label}
+                    <span className="settings-scope-label">{item.label}</span>
                   </button>
                 ))}
               </div>
@@ -294,7 +294,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                 {groupedResults.map((group) => (
                   <Fragment key={group.scope}>
                     <li className="settings-nav-group" role="presentation">
-                      {settingsScope(group.scope).label}
+                      {group.label}
                     </li>
                     {group.items.map(({ match, index }) => (
                       <li key={settingsResultKey(match)}>
