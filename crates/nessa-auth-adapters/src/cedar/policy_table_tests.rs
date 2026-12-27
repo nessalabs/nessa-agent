@@ -35,7 +35,7 @@ struct Target {
     owner: Option<&'static str>,
     panel: Option<&'static str>,
     account: Option<&'static str>,
-    call: Option<AppCall>,
+    call: Option<Box<AppCall>>,
 }
 
 #[derive(Clone, Debug)]
@@ -90,9 +90,20 @@ fn app_call(
     rights: &[PluginRight],
     asks: &[&str],
 ) -> Target {
+    app_call_with_grant(Some("sessions.change"), (group, access), reach, rights, asks)
+}
+
+fn app_call_with_grant(
+    grant: Option<&str>,
+    (group, access): (Group, Access),
+    reach: Reach,
+    rights: &[PluginRight],
+    asks: &[&str],
+) -> Target {
     Target {
-        call: Some(AppCall {
+        call: Some(Box::new(AppCall {
             method: "any.method".to_owned(),
+            grant: grant.map(str::to_owned),
             rights: rights.to_vec(),
             need: Some((
                 AppMethodRight {
@@ -104,15 +115,16 @@ fn app_call(
             )),
             asks: asks.iter().map(|each| (*each).to_owned()).collect(),
             usage: None,
-        }),
+        })),
         ..gateway()
     }
 }
 
 fn app_use(method: &str, conversations: u64, running: u64, starts_run: bool) -> Target {
     Target {
-        call: Some(AppCall {
+        call: Some(Box::new(AppCall {
             method: method.to_owned(),
+            grant: None,
             rights: vec![],
             need: None,
             asks: vec![],
@@ -121,7 +133,7 @@ fn app_use(method: &str, conversations: u64, running: u64, starts_run: bool) -> 
                 running,
                 starts_run,
             }),
-        }),
+        })),
         ..gateway()
     }
 }
@@ -151,7 +163,7 @@ fn resource(target: &Target) -> Resource {
         resource = resource.with_account_person(PrincipalId::new(person).unwrap());
     }
     if let Some(call) = &target.call {
-        resource = nessa_auth::for_stores::with_app_call(resource, call.clone());
+        resource = nessa_auth::for_stores::with_app_call(resource, (**call).clone());
     }
     resource
 }
@@ -581,15 +593,20 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
             foreign,
         ),
     ));
-    rows.push(allow(
-        "app-session-enters",
-        Ask::Actor(app_actor(), "appCredential.enter", gateway()),
-    ));
+    for role in [Member, Admin] {
+        rows.push(allow(
+            "app-session-enters",
+            Ask::Actor(
+                Actor {
+                    role,
+                    ..app_actor()
+                },
+                "appCredential.enter",
+                gateway(),
+            ),
+        ));
+    }
     for refused in [
-        Actor {
-            role: Admin,
-            ..app_actor()
-        },
         Actor {
             issuance: IssuanceCause::AdminIssue,
             ..app_actor()
@@ -684,13 +701,14 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
             call(
                 app_actor(),
                 Target {
-                    call: Some(AppCall {
+                    call: Some(Box::new(AppCall {
                         method: "sessions.delete".to_owned(),
+                        grant: None,
                         rights: vec![right],
                         need: None,
                         asks: vec![],
                         usage: None,
-                    }),
+                    })),
                     ..gateway()
                 },
             ),
@@ -699,6 +717,66 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
     rows.push(deny(
         "app-method-without-a-right",
         call(app_actor(), gateway()),
+    ));
+    let admin_app = Actor {
+        role: Admin,
+        ..app_actor()
+    };
+    rows.push(deny(
+        "app-calls-its-right",
+        call(
+            admin_app.clone(),
+            app_call_with_grant(
+                None,
+                (Group::Usage, Access::Change),
+                Reach::Everywhere,
+                &[PluginRight::Everything],
+                &[],
+            ),
+        ),
+    ));
+    rows.push(allow(
+        "app-admin-grant-follows-role",
+        call(
+            admin_app.clone(),
+            app_call_with_grant(
+                Some("usage.manage"),
+                (Group::Usage, Access::Change),
+                Reach::Everywhere,
+                &[PluginRight::Everything],
+                &[],
+            ),
+        ),
+    ));
+    for grant in MANAGE {
+        rows.push(deny(
+            "app-admin-grant-follows-role",
+            call(
+                app_actor(),
+                app_call_with_grant(
+                    Some(grant),
+                    (Group::Usage, Access::Change),
+                    Reach::Everywhere,
+                    &[PluginRight::Everything],
+                    &[],
+                ),
+            ),
+        ));
+    }
+    let work_target = app_call_with_grant(
+        Some("sessions.read"),
+        CREATES_CHAT,
+        Reach::Own,
+        &[PluginRight::Everything],
+        &[],
+    );
+    rows.push(allow(
+        "app-admin-grant-follows-role",
+        call(admin_app, work_target.clone()),
+    ));
+    rows.push(allow(
+        "app-admin-grant-follows-role",
+        call(app_actor(), work_target),
     ));
 }
 
@@ -1192,6 +1270,11 @@ fn spec_appchats_003_only_an_app_that_changes_every_chat_starts_one_at_full_acce
     holds("app-full-access");
 }
 
+#[test]
+fn spec_authz_006_app_admin_grant_follows_role() {
+    holds("app-admin-grant-follows-role");
+}
+
 const ROLE_CLOSED: &str =
     "MembershipRole has only member and admin, so no request reaches a third role";
 const APP_PATH_FENCED: &str =
@@ -1209,6 +1292,7 @@ fn every_access_policy_mutant_breaks_a_row() {
         unguarded("nessa_account.its_person_only", "accountPerson"),
         unguarded("app_call.shape", "appAsks"),
         unguarded("app_call.shape", "appRights"),
+        unguarded("app_call.admin_only", "appGrant"),
         unguarded("app_call.right", "appRights"),
         unguarded("app_call.right", "appGroup"),
         unguarded("app_call.right", "appAccess"),

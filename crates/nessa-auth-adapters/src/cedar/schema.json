@@ -107,6 +107,10 @@
               "type": "String",
               "required": false
             },
+            "appGrant": {
+              "type": "String",
+              "required": false
+            },
             "appRights": {
               "type": "Set",
               "element": {

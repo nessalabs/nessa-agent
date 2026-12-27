@@ -182,6 +182,7 @@ impl AppCallAsk {
 #[derive(Clone, Copy, Debug)]
 pub struct AppCallFacts<'a> {
     pub method: &'a str,
+    pub grant: &'a str,
     pub right: AppMethodRight,
     pub reach: AppRightReach,
     pub asks: &'a [AppCallAsk],
@@ -228,6 +229,7 @@ impl AdmitAppCall<'_> {
         )
         .with_app_call(AppCall {
             method: call.method.to_owned(),
+            grant: Some(call.grant.to_owned()),
             rights: binding.rights().iter().collect(),
             need: Some((call.right, call.reach)),
             asks: call
@@ -302,6 +304,7 @@ impl AdmitAppUsage<'_> {
                 AppCall::SENDS
             }
             .to_owned(),
+            grant: None,
             rights: binding.rights().iter().collect(),
             need: None,
             asks: Vec::new(),

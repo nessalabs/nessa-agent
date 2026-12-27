@@ -301,7 +301,6 @@ permit (
 )
 when {
     principal.active &&
-    principal.role == "member" &&
     principal.issuance == "app_issue" &&
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId })
 };
@@ -337,6 +336,20 @@ unless {
             ])))
 };
 
+@id("app_call.admin_only")
+forbid (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.role != "admin" &&
+    resource has appGrant &&
+    [
+        "account.manage", "accountKey.change", "accountKey.read", "agents.manage", "cloud.manage", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage"
+    ].contains(resource.appGrant)
+};
+
 @id("app_call.right")
 permit (
     principal is Nessa::Actor,
@@ -347,7 +360,7 @@ when {
     principal.active &&
     principal.issuance == "app_issue" &&
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appRights && resource has appGroup && resource has appAccess && resource has appReach &&
+    resource has appRights && resource has appGroup && resource has appAccess && resource has appReach && resource has appGrant &&
     (resource.appRights.contains({ group: resource.appGroup, access: resource.appAccess, reach: resource.appReach }) ||
      resource.appRights.contains({ group: resource.appGroup, access: "change", reach: resource.appReach }) ||
      resource.appRights.contains({ group: resource.appGroup, access: resource.appAccess, reach: "everywhere" }) ||

@@ -200,7 +200,9 @@ pub(super) async fn still_admits(
     reach: AppRightReach,
     asks: &[AppCallAsk],
 ) -> Result<bool, AccessError> {
-    let Some(right) = right_of(method) else {
+    let Some((grant, right)) =
+        ProductMethod::parse(method).and_then(|parsed| parsed.grant().zip(parsed.right()))
+    else {
         return Ok(false);
     };
     timeout(
@@ -210,6 +212,7 @@ pub(super) async fn still_admits(
             session,
             AppCallFacts {
                 method,
+                grant,
                 right,
                 reach,
                 asks,

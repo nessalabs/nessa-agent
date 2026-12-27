@@ -158,6 +158,12 @@ impl ResourceAttributes<'_> {
                 "appMethod".to_owned(),
                 RestrictedExpression::new_string(call.method.clone()),
             );
+            if let Some(grant) = &call.grant {
+                attrs.insert(
+                    "appGrant".to_owned(),
+                    RestrictedExpression::new_string(grant.clone()),
+                );
+            }
             attrs.insert(
                 "appRights".to_owned(),
                 RestrictedExpression::new_set(
