@@ -1241,8 +1241,8 @@ permit (
 )
 when {
     context has appHolds &&
-    ((context.appHolds.contains("sessions.change.everywhere") &&
-      resource.ownerKind == "person") ||
+    ((context.appHolds.contains("sessions.change.everywhere") && context has appActsFor &&
+      resource.owner == context.appActsFor) ||
      (context.appHolds.contains("sessions.change") &&
       resource has madeFor &&
       resource.madeFor == principal.id &&

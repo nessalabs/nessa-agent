@@ -71,8 +71,8 @@ set last is never left on a chat that is gone.
   Required scenarios: set, set-again, undeclared-view, other-chat, person-refused
 - **COMPANION-002**: `sessions.removeCompanion` takes one away, and answers whether there was one. A plugin takes away its own; a person takes away any in a chat they may change.
   Required scenarios: plugin-removes-its-own, plugin-cannot-remove-anothers, person-lets-go, nothing-there
-- **COMPANION-003**: A chat's view lists its companions, the one set first first. A change is told to everyone who follows the chat. One whose plugin is not installed, no longer declares the view, or may not change that chat is left out, and followers hear that too.
-  Required scenarios: listed-in-order, followers-told, plugin-removed, right-turned-off
+- **COMPANION-003**: A chat's view lists its companions, the one set first first. A change is told to everyone who follows the chat. One whose plugin is not installed, no longer declares the view, or may not change that chat is left out, and followers hear that too. So is one set for a person whose chat it no longer is, unless the chat is the plugin's own.
+  Required scenarios: listed-in-order, followers-told, plugin-removed, right-turned-off, chat-given-to-another
 - **COMPANION-004**: A chat has at most 8 companions. One more is refused `plugin_limit_reached` with nothing changed. Deleting a chat takes them along, also when one is being set at that moment. One that may no longer be shown gives its place to a new one. The most there can be fit the chat's view: older turns give way.
   Required scenarios: ninth-refused, place-given-up, gone-with-the-chat, set-during-delete
 - **COMPANION-005**: A manifest's view may name the place `focus` ([APPPANE-001](../desktop/app-panes.md)). A view that names only `focus` is not offered for a pane, a sidebar row or a tab.

@@ -142,6 +142,11 @@
             },
             "required": false
           },
+          "appActsFor": {
+            "type": "Entity",
+            "name": "Owner",
+            "required": false
+          },
           "appNeedsOneOf": {
             "type": "Set",
             "element": {

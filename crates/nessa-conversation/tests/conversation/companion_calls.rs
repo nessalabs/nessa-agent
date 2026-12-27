@@ -1,8 +1,10 @@
 use super::*;
 use crate::application::{
     AppHoldings, Companion, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
-    ConversationFuture, MAX_COMPANIONS,
+    ConversationFuture, ConversationRepository, OwnerTransfer, MAX_COMPANIONS,
 };
+use nessa_auth::application::owner_moves::OwnerMoves;
+use nessa_auth::domain::{GroupId, Owner, OwnerRef};
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;
 
@@ -132,10 +134,33 @@ impl Beside {
             .await
     }
 
+    async fn moves(&self, from: OwnerRef, to: OwnerRef) {
+        let person = caller("person", "give");
+        let of = |subject| Owner::new(person.organization_id.clone(), subject);
+        let transfer = OwnerTransfer {
+            from: of(from),
+            to: of(to),
+            initiator: person.principal_id.clone(),
+            surface: "panel".into(),
+            action: "give".into(),
+            at_ms: 5,
+        };
+        let moving = OwnerMoves::default().moving().await;
+        let moved = self
+            .fixture
+            .metadata
+            .transfer(&self.chat, &transfer, &moving);
+        assert!(moved.await.unwrap());
+    }
+
     async fn shown(&self) -> Vec<String> {
+        self.shown_to("person").await
+    }
+
+    async fn shown_to(&self, who: &str) -> Vec<String> {
         self.fixture
             .service
-            .read(self.chat.clone(), caller("person", "read"))
+            .read(self.chat.clone(), caller(who, "read"))
             .await
             .unwrap()
             .companions
@@ -171,6 +196,19 @@ async fn spec_companion_003_right_turned_off_and_followers_told() {
     assert!(heard.has_changed().unwrap());
     assert!(beside.shown().await.is_empty());
     *beside.views.holds_nothing.lock().unwrap() = false;
+    assert_eq!(beside.shown().await, ["iPhone"]);
+}
+
+#[tokio::test]
+async fn spec_companion_003_not_shown_once_the_chat_is_anothers() {
+    let beside = Beside::a_chat().await;
+    beside.sets("person", "phone", "iPhone").await.unwrap();
+    let person = |who: &str| OwnerRef::Person(PrincipalId::new(who).unwrap());
+    let team = OwnerRef::Group(GroupId::new("team").unwrap());
+    beside.moves(person("person"), team.clone()).await;
+    beside.moves(team, person("another")).await;
+    assert!(beside.shown_to("another").await.is_empty());
+    beside.moves(person("another"), person("person")).await;
     assert_eq!(beside.shown().await, ["iPhone"]);
 }
 

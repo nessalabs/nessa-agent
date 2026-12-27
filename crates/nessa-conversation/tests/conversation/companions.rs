@@ -20,6 +20,7 @@ fn companion(app: Option<&str>, view: &str, title: &str) -> KeptCompanion {
             },
         },
         set_by: PrincipalId::new("app").unwrap(),
+        set_for: PrincipalId::new("person").unwrap(),
     }
 }
 

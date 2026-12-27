@@ -46,6 +46,7 @@ pub struct Companion {
 pub struct KeptCompanion {
     pub companion: Companion,
     pub set_by: PrincipalId,
+    pub set_for: PrincipalId,
 }
 
 impl Companion {
@@ -113,7 +114,7 @@ impl Companions {
             let kept = chats.entry(chat.clone()).or_default();
             let key = &companion.companion.key;
             if let Some(one) = kept.iter_mut().find(|one| &one.companion.key == key) {
-                let changed = one.companion.words != companion.companion.words;
+                let changed = *one != companion;
                 *one = companion;
                 return Ok(changed);
             }

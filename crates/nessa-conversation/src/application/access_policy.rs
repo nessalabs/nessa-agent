@@ -649,6 +649,7 @@ pub struct RequestShape<'a> {
     pub rule_change: Option<RuleChangeFact>,
     pub app_holds: Option<&'a [PluginRight]>,
     pub app_needs: Option<PluginRight>,
+    pub app_acts_for: Option<&'a PrincipalId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

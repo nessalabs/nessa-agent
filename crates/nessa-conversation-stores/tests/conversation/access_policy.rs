@@ -1487,7 +1487,12 @@ fn spec_workflow_031_a_due_workflow_starts_as_its_maker_may_now() {
 #[test]
 fn spec_companion_003_a_view_is_shown_while_its_app_may_change_the_chat() {
     let policy = policy();
-    let may = |chat: &Conversation, organization_id: &str, who: &str, app_holds| {
+    let may_for = |acts_for: Option<&str>,
+                   chat: &Conversation,
+                   organization_id: &str,
+                   who: &str,
+                   app_holds| {
+        let acts_for = acts_for.map(principal);
         let (org, who) = (organization(organization_id), principal(who));
         let decision = policy.evaluate(&AccessAsk {
             subject: AccessSubject::Person {
@@ -1500,6 +1505,7 @@ fn spec_companion_003_a_view_is_shown_while_its_app_may_change_the_chat() {
             held: None,
             request: RequestShape {
                 app_holds,
+                app_acts_for: acts_for.as_ref(),
                 ..RequestShape::default()
             },
             target: None,
@@ -1507,11 +1513,20 @@ fn spec_companion_003_a_view_is_shown_while_its_app_may_change_the_chat() {
         assert_ne!(decision, AccessDecision::Deny(AccessDenial::Unavailable));
         allowed(&decision)
     };
+    let may = |chat: &Conversation, organization_id: &str, who: &str, app_holds| {
+        may_for(Some("owner"), chat, organization_id, who, app_holds)
+    };
     let everywhere = [PluginRight::SessionsChangeEverywhere];
     let own = [PluginRight::SessionsChange];
     let reads = [PluginRight::SessionsReadEverywhere];
     let persons = conversation("org", "owner", false);
     assert!(may(&persons, "org", "app", Some(&everywhere[..])));
+    for acts_for in [Some("another"), Some("app"), None] {
+        assert!(
+            !may_for(acts_for, &persons, "org", "app", Some(&everywhere[..])),
+            "{acts_for:?}"
+        );
+    }
     for refused in [Some(&own[..]), Some(&reads[..]), Some(&[][..]), None] {
         assert!(!may(&persons, "org", "app", refused), "{refused:?}");
     }

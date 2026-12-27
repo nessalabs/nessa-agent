@@ -67,7 +67,7 @@ impl ConversationService {
             _ => Vec::new(),
         }
         .into_iter();
-        let mut decided: HashMap<&PrincipalId, bool> = HashMap::new();
+        let mut decided: HashMap<(&PrincipalId, &PrincipalId), bool> = HashMap::new();
         let mut standing = Vec::with_capacity(kept.len());
         for one in kept {
             if one.companion.key.owner == CompanionOwner::Nessa {
@@ -78,11 +78,11 @@ impl ConversationService {
                 standing.push(false);
                 continue;
             }
-            let shown = match decided.get(&one.set_by) {
+            let shown = match decided.get(&(&one.set_by, &one.set_for)) {
                 Some(shown) => *shown,
                 None => {
-                    let shown = self.may_show_companion(record, &one.set_by).await?;
-                    decided.insert(&one.set_by, shown);
+                    let shown = self.may_show_companion(record, one).await?;
+                    decided.insert((&one.set_by, &one.set_for), shown);
                     shown
                 }
             };
@@ -94,16 +94,17 @@ impl ConversationService {
     async fn may_show_companion(
         &self,
         record: &Conversation,
-        app: &PrincipalId,
+        kept: &KeptCompanion,
     ) -> Result<bool, ConversationError> {
-        let holds = self.rights_of_app(app).await?;
+        let holds = self.rights_of_app(&kept.set_by).await?;
         let mut ask = AccessAsk::person(
             AccessAction::CompanionShow,
             record,
             record.organization(),
-            app,
+            &kept.set_by,
         );
         ask.request.app_holds = Some(&holds);
+        ask.request.app_acts_for = Some(&kept.set_for);
         match self.inner.access_policy.evaluate(&ask) {
             AccessDecision::Allow { .. } => Ok(true),
             AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
@@ -149,6 +150,7 @@ impl ConversationService {
             let record = service.may_change(&id, &caller).await?;
             let kept = KeptCompanion {
                 companion,
+                set_for: service.catalogue_person(&caller)?,
                 set_by: caller.principal_id.clone(),
             };
             let stands = service.standing(&record, slice::from_ref(&kept)).await?;

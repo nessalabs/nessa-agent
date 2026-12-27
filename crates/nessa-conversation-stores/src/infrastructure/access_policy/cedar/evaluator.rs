@@ -1059,6 +1059,9 @@ fn context(
             ),
         ));
     }
+    if let Some(person) = ask.request.app_acts_for {
+        pairs.push(("appActsFor".to_owned(), reference(person_uid(person)?)));
+    }
     if let Some(owner) = ask.request.chat_owner {
         pairs.push((
             "chat".to_owned(),
