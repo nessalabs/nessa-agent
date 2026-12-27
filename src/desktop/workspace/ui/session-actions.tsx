@@ -29,6 +29,7 @@ import { MenuItem, MenuSeparator, MenuShortcut } from "../../ui/menu"
 import { isMac } from "../../adapters/platform"
 import { commandKey, commandLabel } from "../../model/keyboard"
 import { ChatCommandItems } from "./chat-commands"
+import { CopyLinkItem } from "./copy-link"
 import { sharedHere, useSharePeople } from "./share-people"
 
 /**
@@ -161,6 +162,7 @@ export function SessionMenuItems({
         <DesktopIcon name="fork" />
         Fork
       </MenuItem>
+      <CopyLinkItem sessionId={sessionId} disabled={!begun} />
       {/* Sharing is the gateway's: a window without one offers none, and a
           session it has not spoken of has no conversation to share yet. */}
       {sharePeople ? (

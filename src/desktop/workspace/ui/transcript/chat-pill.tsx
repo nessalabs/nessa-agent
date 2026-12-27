@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react"
 import { ReactReduxContext } from "react-redux"
+import type { TurnPlace } from "../../../model/chat-address"
 import type { SessionSummary } from "../../model/workspace-index"
 import { openBeside, openSession } from "../../adapters/store/commands"
 import { chatIdsIn } from "../../model/chat-id"
@@ -99,10 +100,12 @@ export function ProseChatId({ id, still = false }: { id: string; still?: boolean
 
 export function ChatLink({
   chatId,
+  turn,
   address,
   children,
 }: {
   chatId: string
+  turn?: TurnPlace
   address: string
   children: ReactNode
 }) {
@@ -121,8 +124,8 @@ export function ChatLink({
         event.preventDefault()
         store?.dispatch(
           event.metaKey || event.ctrlKey
-            ? openBeside({ sessionId })
-            : openSession({ sessionId }),
+            ? openBeside({ sessionId, turn })
+            : openSession({ sessionId, turn }),
         )
       }}
       onAuxClick={(event) => event.preventDefault()}

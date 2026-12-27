@@ -1,3 +1,4 @@
+import type { TurnPlace } from "../../model/chat-address"
 import type { LinkPreview } from "../../browser/model/link-preview"
 import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { HeldRuntimes } from "../model/agent-runtimes"
@@ -305,6 +306,7 @@ export interface WorkspaceState {
    * would open its tab again at once.
    */
   readonly panelled: readonly string[]
+  readonly turnAsked: TurnAsked | null
   /**
    * How many times something asked the window to show the right panel — a
    * widget opened into it. The window shows the panel when this changes;
@@ -406,6 +408,11 @@ export interface WorkspaceState {
   readonly tabLayouts: Readonly<Record<string, PaneLayout | null>>
   readonly linkPreview: LinkPreview | null
   readonly pageStarts: Readonly<Record<string, PageStart>>
+}
+
+export interface TurnAsked {
+  readonly sessionId: string
+  readonly place: TurnPlace
 }
 
 export interface PageStart {
@@ -589,6 +596,7 @@ export const initialWorkspace: WorkspaceState = {
   panes: null,
   panels: {},
   panelled: [],
+  turnAsked: null,
   panelAsked: 0,
   panelSet: { count: 0, open: false },
   view: { channelId: "" },

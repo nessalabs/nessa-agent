@@ -300,6 +300,19 @@ describe("[THREAD-016|test|own-words-open-the-chat] words an agent links to a ch
     },
   )
 
+  it.each([{}, { metaKey: true }])(
+    "asks for the one message its address names, opened with %o",
+    async (held) => {
+      const s = await draw("[what we decided](nessa://session/b/turn/t%201/reply)")
+      press(link("b"), held)
+      expect(paneIds(s.getState().workspace.panes)).toContain("b")
+      expect(s.getState().workspace.turnAsked).toEqual({
+        sessionId: "b",
+        place: { turnId: "t 1", reply: true },
+      })
+    },
+  )
+
   it.each([
     "nessa://session/nowhere",
     "nessa://session/constructor",
