@@ -1,7 +1,6 @@
 //! An installed app's credential, issued, checked and revoked in a real
 //! local registry, as the gateway composes it.
 use super::*;
-use nessa_auth::adapters::local::BootstrapRequest;
 use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
@@ -9,6 +8,7 @@ use nessa_auth::application::dto::{
 use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::application::session::{AuthenticateAppSession, AuthenticateSession};
 use nessa_auth::domain::AudienceId;
+use nessa_auth_adapters::local::BootstrapRequest;
 use nessa_types::app_rights::PluginRight;
 
 struct Registry {

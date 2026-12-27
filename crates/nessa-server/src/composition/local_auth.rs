@@ -70,10 +70,6 @@ use nessa_attachments::application::{AttachmentService, HeldReads};
 #[cfg(unix)]
 use nessa_attachments::infrastructure::ModelImageNormalizer;
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{HostedBootstrapRequest, LocalCredentialStore},
-    },
     application::{
         credential_admin::{
             CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
@@ -87,6 +83,10 @@ use nessa_auth::{
         ports::{AccessError, Clock, PortFuture},
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{HostedBootstrapRequest, LocalCredentialStore},
 };
 use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
@@ -434,7 +434,8 @@ pub(super) async fn product_state(
             None => workspaces,
         };
         let cloud_aws = (config.hosted_identity().is_none()
-            && config.served_origin() == nessa_browser_sessions::served_origin::ServedOrigin::Loopback)
+            && config.served_origin()
+                == nessa_browser_sessions::served_origin::ServedOrigin::Loopback)
             .then(|| super::cloud_aws::compose(aws_releases, namespace.join("aws-setup-audit")))
             .flatten();
         let cloud_boxes = Arc::new(
@@ -550,11 +551,11 @@ pub(super) async fn product_state(
     let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
         visitor_closures.clone();
     let guest_calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy> = Arc::new(
-        nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new()
+        nessa_auth_adapters::cedar::guest_call::CedarGuestCallPolicy::new()
             .map_err(|_| RunError::Agent("the guest call policy did not load".into()))?,
     );
     let link_uses: Arc<dyn nessa_auth::application::org_link::LinkUsePolicy> = Arc::new(
-        nessa_auth::adapters::cedar::guest_bridge::CedarLinkUsePolicy::new()
+        nessa_auth_adapters::cedar::guest_bridge::CedarLinkUsePolicy::new()
             .map_err(|_| RunError::Agent("the link use policy did not load".into()))?,
     );
     let session_journal: Arc<dyn nessa_auth::application::session::SessionJournal> = Arc::new(
@@ -1440,7 +1441,9 @@ pub(super) async fn product_state(
         )),
     );
     let visitor_origin = match config.served_origin() {
-        nessa_browser_sessions::served_origin::ServedOrigin::Public(origin) => origin.as_str().to_owned(),
+        nessa_browser_sessions::served_origin::ServedOrigin::Public(origin) => {
+            origin.as_str().to_owned()
+        }
         nessa_browser_sessions::served_origin::ServedOrigin::Loopback => String::new(),
     };
     product = product.with_visitor(Arc::new(nessa_gateway::product::visitor::VisitorRuntime {
@@ -1474,7 +1477,7 @@ pub(super) async fn product_state(
                 )),
                 org_offers,
                 Arc::new(
-                    nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
+                    nessa_auth_adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
                         .map_err(setup_error)?,
                 ),
                 Arc::new(SystemClock),

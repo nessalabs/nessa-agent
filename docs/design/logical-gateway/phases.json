@@ -129,8 +129,8 @@
       "repository": "nessalabs/nessa-agent",
       "owns": [
         "crates/nessa-deployment/src/application/",
-        "crates/nessa-auth/src/adapters/local/registry.rs",
-        "crates/nessa-auth/src/adapters/local/registry/",
+        "crates/nessa-auth-adapters/src/local/registry.rs",
+        "crates/nessa-auth-adapters/src/local/registry/",
         "crates/nessa-auth/src/application/ports.rs",
         "crates/nessa-auth/src/application/credential_admin.rs",
         "crates/nessa-session-store/src/record.rs",

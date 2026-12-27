@@ -3,8 +3,6 @@ use super::socket::{
     route_fixture::{fixture, snapshot_with},
 };
 use super::state::ProductRouteState;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_auth::application::credential_admin::{CredentialIssuePurpose, IssueCredentialRequest};
 use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
@@ -14,6 +12,8 @@ use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, Work
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_contract_people::shapes::{
     GroupMemberView, GroupView, GroupsListMembersResult, GroupsListResult,
 };

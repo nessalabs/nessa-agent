@@ -8,7 +8,7 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::Conversation;
 use crate::product::ProductDependencies;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::{
     AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier, PortFuture,
     VerifiedCredential,

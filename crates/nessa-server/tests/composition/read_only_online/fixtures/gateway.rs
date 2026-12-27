@@ -11,8 +11,6 @@ use crate::conversation::application::{
 use crate::conversation::domain::Conversation;
 use crate::conversation::domain::Creation;
 use crate::product::{ProductDependencies, ProductRouteState};
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_auth::adapters::pairing::{FilePairingState, ManualCode, OsEntropy};
 use nessa_auth::application::credential_admin::RevokeCredentialRequest;
 use nessa_auth::application::dto::{
@@ -20,6 +18,8 @@ use nessa_auth::application::dto::{
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
 use nessa_auth::application::pairing::OwnerPhoneReservation;
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_conversation_stores::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
     NessaRecordReadSource, NessaRecordWatches,
@@ -279,7 +279,7 @@ async fn gateway_child() {
         LocalCredentialStore::open(
             root,
             "credentials.json",
-            std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap(),
     );
@@ -543,7 +543,7 @@ async fn gateway_child() {
         // First start: pair this test's device through the real listener.
         Some(evidence) => {
             let session = AuthenticateSession {
-                policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+                policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 verifier: auth.as_ref(),
                 access: auth.as_ref(),
                 clock: &SystemClock,

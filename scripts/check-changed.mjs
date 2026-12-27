@@ -111,7 +111,11 @@ const GROUPS = [
     commands: ["server:fmt:check", "server:clippy", "server:test"],
   },
   {
-    prefixes: ["crates/nessa-local-storage/", "crates/nessa-auth/"],
+    prefixes: [
+      "crates/nessa-local-storage/",
+      "crates/nessa-auth/",
+      "crates/nessa-auth-adapters/",
+    ],
     commands: ["auth:fmt:check", "auth:clippy", "auth:test"],
   },
   {

@@ -7,5 +7,6 @@
 
 pub mod application;
 pub mod domain;
+pub mod for_stores;
 
 pub mod adapters;

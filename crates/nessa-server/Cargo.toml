@@ -34,6 +34,7 @@ terminals = ["nessa-gateway-desk/terminals"]
 eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 
 [dependencies]
+nessa-auth-adapters = { workspace = true }
 nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-contract-people = { path = "../nessa-contract-people" }

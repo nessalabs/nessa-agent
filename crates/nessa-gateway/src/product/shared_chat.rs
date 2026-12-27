@@ -1168,8 +1168,6 @@ mod tests {
 
     use async_trait::async_trait;
     use nessa_agent_domain::agent_execution::executions::Initiation;
-    use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-    use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::dto::{
         CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
         OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
@@ -1177,6 +1175,8 @@ mod tests {
     use nessa_auth::application::ports::Clock;
     use nessa_auth::application::session::AuthenticateSession;
     use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+    use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+    use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_product_values::shapes::SessionSummary;
     use nessa_projection::{CommittedCursor, Projection};
     use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};

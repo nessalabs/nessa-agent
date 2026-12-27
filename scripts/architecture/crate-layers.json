@@ -473,6 +473,9 @@
     "nessa-agent-tools": {
       "layer": "adapters"
     },
+    "nessa-auth-adapters": {
+      "layer": "adapters"
+    },
     "nessa-browser-sessions": {
       "layer": "use cases",
       "only": ["nessa-auth", "nessa-types"]

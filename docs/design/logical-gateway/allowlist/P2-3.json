@@ -2,7 +2,7 @@
   {
     "path": "crates/nessa-gateway/src/core/error.rs",
     "rule": "vendor",
-    "count": 9,
+    "count": 8,
     "since": "2026-12-03"
   },
   {

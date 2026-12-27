@@ -157,7 +157,7 @@ fn bridges() -> (GuestBridges, Arc<Wall>) {
             open,
             wall.clone(),
             Arc::new(NoDial),
-            Arc::new(nessa_auth::adapters::cedar::guest_bridge::CedarLinkUsePolicy::new().unwrap()),
+            Arc::new(nessa_auth_adapters::cedar::guest_bridge::CedarLinkUsePolicy::new().unwrap()),
         ),
         wall,
     )

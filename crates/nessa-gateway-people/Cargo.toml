@@ -30,6 +30,7 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+nessa-auth-adapters = { workspace = true }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }

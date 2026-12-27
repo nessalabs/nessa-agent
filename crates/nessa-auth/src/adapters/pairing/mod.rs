@@ -36,6 +36,11 @@ pub use tls::{
 /// and base64 overhead. Protected product framing has separate directional bounds.
 pub const MAX_ENROLLMENT_MESSAGE_BYTES: usize = 4096;
 
+#[cfg(any(test, feature = "contract-tests"))]
+#[allow(missing_docs)]
+#[path = "tests/io.rs"]
+pub mod test_io;
+
 #[cfg(test)]
 pub(crate) mod tests;
 

@@ -5,22 +5,19 @@ use crate::application::{
     RegistrationIntent, RegistrationIntents,
 };
 use async_trait::async_trait;
-use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
+use nessa_auth::application::{
+    credential_admin::{
+        CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome,
+        IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialRequest,
     },
-    application::{
-        credential_admin::{
-            CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome,
-            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialRequest,
-        },
-        dto::{
-            CredentialGrantDto, InitiatorDto, MembershipInputDto, MembershipRoleDto,
-            MembershipStateDto, OrganizationInputDto, PrincipalInputDto, PrincipalKindDto,
-            ResourceDto,
-        },
+    dto::{
+        CredentialGrantDto, InitiatorDto, MembershipInputDto, MembershipRoleDto,
+        MembershipStateDto, OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
     },
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, LocalCredentialStore},
 };
 
 struct Registered {

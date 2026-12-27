@@ -60,6 +60,11 @@ import {
   readsCatalogFile,
 } from "./architecture/catalog-files.mjs"
 import {
+  authForStoresDependencyViolations,
+  authForStoresFailures,
+  namesAuthForStores,
+} from "./architecture/auth-for-stores.mjs"
+import {
   engineRunnerNameFailures,
   namesEngineRunner,
 } from "./architecture/engine-runner-names.mjs"
@@ -144,9 +149,12 @@ const rustTargetRoots = metadata.packages.flatMap((pkg) =>
   pkg.targets.map((target) => rel(target.src_path)),
 )
 const rustTests = testCodeFiles(rustSources, rustTargetRoots)
-for (const pkg of metadata.packages)
+for (const pkg of metadata.packages) {
   for (const violation of policyEngineDependencyViolations(pkg.dependencies))
     fail(pkg.manifest_path, violation)
+  for (const violation of authForStoresDependencyViolations(pkg.dependencies))
+    fail(pkg.manifest_path, violation)
+}
 for (const failure of coreCrateViolations(metadata.packages, rustSources, root))
   failures.push(failure)
 for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
@@ -624,7 +632,13 @@ for (const crate of readdirSync(join(root, "crates"))) {
   }
 }
 
-for (const failure of logicalGatewayFailures(root, rustSources)) failures.push(failure)
+for (const failure of logicalGatewayFailures(
+  root,
+  rustSources,
+  undefined,
+  rustTargetRoots,
+))
+  failures.push(failure)
 for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
 {
   const linked = linkedPackages(metadata.packages)
@@ -664,6 +678,7 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     readFileSync(join(root, path), "utf8"),
   ))
     failures.push(failure)
+  const authForStoresNames = []
   const mcpClientNames = []
   const engineRunnerNames = []
   const rustProduct = []
@@ -673,11 +688,13 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
       continue
     const text = readFileSync(join(root, file), "utf8")
     if (readsCatalogFile(file, text)) catalogSources[file] = text
+    if (namesAuthForStores(file, text)) authForStoresNames.push(file)
     if (namesMcpClient(file, text, rustTests.has(file))) mcpClientNames.push(file)
     if (isRustProduct(file) && !rustTests.has(file)) rustProduct.push([file, text])
     if (namesEngineRunner(file, text, rustTests.has(file))) engineRunnerNames.push(file)
   }
   for (const failure of catalogFileFailures(catalogSources)) failures.push(failure)
+  failures.push(...authForStoresFailures(authForStoresNames))
   failures.push(...mcpClientNameFailures(mcpClientNames))
   failures.push(...engineRunnerNameFailures(engineRunnerNames))
   failures.push(...sdkRootFailures(rustProduct))

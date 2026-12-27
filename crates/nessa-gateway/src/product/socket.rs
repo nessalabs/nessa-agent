@@ -1103,8 +1103,6 @@ mod tests {
     use nessa_agent_ports::agent_execution::sessions::{
         SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage,
     };
-    use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-    use nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
     use nessa_auth::application::credential_admin::{CredentialAdmin, CredentialListing};
     use nessa_auth::application::ports::{
         AccessReader, AccessSnapshot, Clock, CredentialVerifier, PolicyEvaluator, PortFuture,
@@ -1114,6 +1112,8 @@ mod tests {
         AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
         MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
     };
+    use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+    use nessa_auth_adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
     use nessa_contract_sessions::shapes::{
         RecordPageRequest, RecordWireRecord, SessionsListRecordsResult,
     };
@@ -5413,11 +5413,11 @@ mod tests {
     /// and the same frame asking for an ordinary grant is issued.
     #[tokio::test]
     async fn the_store_refuses_an_unsupported_issue_as_a_credential_conflict() {
-        use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
         use nessa_auth::application::dto::{
             MembershipInputDto, MembershipRoleDto, MembershipStateDto, OrganizationInputDto,
             PrincipalInputDto, PrincipalKindDto,
         };
+        use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
         let directory = tempfile::tempdir().unwrap();
         let auth = directory.path().join("auth");
         nessa_local_storage::create_directory(&auth).unwrap();
@@ -5499,13 +5499,13 @@ mod tests {
 
     #[tokio::test]
     async fn credential_issue_window_mints_for_catalogue_owner_and_rejects_bad_client() {
-        use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
         use nessa_auth::application::credential_admin::{IssueWindowRequest, WindowCredentials};
         use nessa_auth::application::dto::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
             OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
         };
         use nessa_auth::application::ports::Clock;
+        use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
 
         struct At(u64);
         impl Clock for At {

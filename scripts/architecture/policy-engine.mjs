@@ -144,7 +144,7 @@ function braceDepths(text) {
 export function moduleDeclarations(
   path,
   source,
-  { ownsDirectory = false, testOnly = false } = {},
+  { ownsDirectory = false, testOnly = false, isTestCfg = hasTestCfg } = {},
 ) {
   const file = normalizedPath(path)
   const masked = maskRustNonCode(source)
@@ -157,7 +157,7 @@ export function moduleDeclarations(
   for (const match of source.matchAll(DECLARATION)) {
     const at = match.index + match[0].search(/\S/)
     if (masked[at] !== source[at] || depth[at] !== 0) continue
-    const test = hasTestCfg(match[1])
+    const test = isTestCfg(match[1])
     if (testOnly && !test) continue
     const pathAttribute = /#\[path\s*=\s*"([^"]+)"\s*\]/.exec(match[1])
     modules.push(
@@ -187,17 +187,20 @@ export function moduleDeclarations(
  * reached only through a `cfg(test)` declaration: test code. A file loaded
  * both ways is product code, because the product build compiles it.
  */
-export function testCodeFiles(sources, roots = []) {
+export function testCodeFiles(sources, roots = [], { isTestCfg = hasTestCfg } = {}) {
   // A file loaded through #[path] owns its own directory, so its own
   // declarations resolve only once the #[path] loads are known.
   const byPath = new Set()
   for (const [path, source] of sources)
-    for (const candidates of moduleDeclarations(path, source))
+    for (const candidates of moduleDeclarations(path, source, { isTestCfg }))
       for (const candidate of candidates) if (candidate.byPath) byPath.add(candidate.path)
   const declarations = new Map(
     [...sources].map(([path, source]) => [
       path,
-      moduleDeclarations(path, source, { ownsDirectory: byPath.has(path) }).flat(),
+      moduleDeclarations(path, source, {
+        ownsDirectory: byPath.has(path),
+        isTestCfg,
+      }).flat(),
     ]),
   )
   const declared = new Set(

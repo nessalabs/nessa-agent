@@ -13,10 +13,6 @@ use crate::server::entrypoint::http;
 use crate::webhooks::infrastructure::{ConfiguredWebhook, WebhookRuntime};
 use futures_util::{FutureExt, SinkExt, StreamExt};
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
-    },
     application::{
         credential_admin::{
             CredentialAdmin, CredentialAdminError, CredentialIssuePurpose, CredentialListing,
@@ -30,6 +26,10 @@ use nessa_auth::{
         ports::{AccessReader, Clock, PortFuture},
     },
     domain::{AudienceId, CredentialId, IssuanceCause, OrganizationId, PrincipalId, ResourceId},
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, LocalCredentialStore},
 };
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, CedarOwnerPhonePolicyEvaluator, GrantWritePause,
@@ -459,7 +459,12 @@ impl Harness {
         let desk = super::desk_area::desk(&state, None, host);
         let chats = super::areas::chat_grants(&state);
         let sessions = super::sessions_area::sessions(&state, None);
-        let state = state.with_areas(credential_routes.join(chats).join(sessions).join(desk.routes));
+        let state = state.with_areas(
+            credential_routes
+                .join(chats)
+                .join(sessions)
+                .join(desk.routes),
+        );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let (stop, stopped) = oneshot::channel();

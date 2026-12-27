@@ -118,7 +118,6 @@ mod hosted {
     use super::super::groups::{call, code, registry, session_without_areas, with_people_area};
     use super::super::socket::{close_reason, current_identity};
     use super::super::state::ProductRouteState;
-    use nessa_auth::adapters::local::LocalCredentialStore;
     use nessa_auth::application::directory_feed::{
         ApplyOutcome, DirectoryMember, DirectorySnapshot, FeedCursor, SnapshotKind,
     };
@@ -137,6 +136,7 @@ mod hosted {
     };
     use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
     use nessa_auth::domain::MembershipRole;
+    use nessa_auth_adapters::local::LocalCredentialStore;
     use nessa_gateway_people::Roster;
     use nessa_product_values::shapes::ConnectionCloseReason;
     use serde_json::{json, Value};

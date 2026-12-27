@@ -1,13 +1,13 @@
 //! Discovery key agreement on the pinned session, and the LAN announcement
 //! that carries one rotating token per paired peer. Neither path enrolls.
 use nessa_auth::{
-    adapters::local::{GrantorPeer, LocalCredentialStore},
     application::ports::Clock,
     domain::{
         pairing::{DeviceKey, PublicIntent},
         CredentialId,
     },
 };
+use nessa_auth_adapters::local::{GrantorPeer, LocalCredentialStore};
 use nessa_client_core::pairing::NativeClientError;
 use nessa_peer_gateways::{
     application::{

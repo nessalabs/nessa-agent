@@ -185,3 +185,24 @@ pub trait AuthRevisionSource: Send + Sync {
     /// latest revision after any notification.
     fn subscribe(&self) -> Result<std::sync::mpsc::Receiver<u64>, AccessError>;
 }
+
+impl From<super::credential_registry::LocalStoreError> for CredentialAdminError {
+    fn from(error: super::credential_registry::LocalStoreError) -> Self {
+        use super::credential_registry::LocalStoreError;
+        match error {
+            LocalStoreError::Conflict => Self::Conflict,
+            LocalStoreError::Capacity => Self::Capacity,
+            LocalStoreError::NotFound => Self::NotFound,
+            LocalStoreError::OriginRecoveryRequired => Self::OriginRecoveryRequired,
+            LocalStoreError::NameRequired => Self::NameRequired,
+            LocalStoreError::PersonLinksUnavailable
+            | LocalStoreError::Locked
+            | LocalStoreError::Deposed
+            | LocalStoreError::NotInitialized
+            | LocalStoreError::AlreadyInitialized
+            | LocalStoreError::Corrupt
+            | LocalStoreError::InvalidRegistry { .. }
+            | LocalStoreError::Io(_) => Self::Unavailable,
+        }
+    }
+}

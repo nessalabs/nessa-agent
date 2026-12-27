@@ -1,4 +1,4 @@
-pub(crate) mod io;
+pub(crate) use super::test_io as io;
 use super::*;
 use crate::{
     application::pairing::PrivateKeyMaterial,
@@ -7,37 +7,15 @@ use crate::{
 use io::native_channels;
 #[cfg(unix)]
 use io::{message_lengths, CryptoFixtureTransport};
-use opaque_ke::rand::{CryptoRng, Error, RngCore};
 use std::{
     net::TcpStream,
-    num::NonZeroU32,
     sync::atomic::{AtomicBool, Ordering},
 };
 #[cfg(unix)]
 use std::{os::unix::net::UnixStream, thread, time::Duration};
 use zeroize::Zeroizing;
 
-pub(crate) struct Entropy;
-impl RngCore for Entropy {
-    fn next_u32(&mut self) -> u32 {
-        let mut bytes = [0; 4];
-        self.fill_bytes(&mut bytes);
-        u32::from_le_bytes(bytes)
-    }
-    fn next_u64(&mut self) -> u64 {
-        let mut bytes = [0; 8];
-        self.fill_bytes(&mut bytes);
-        u64::from_le_bytes(bytes)
-    }
-    fn fill_bytes(&mut self, bytes: &mut [u8]) {
-        self.try_fill_bytes(bytes).unwrap();
-    }
-    fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), Error> {
-        getrandom::fill(bytes)
-            .map_err(|_| Error::from(NonZeroU32::new(Error::CUSTOM_START).unwrap()))
-    }
-}
-impl CryptoRng for Entropy {}
+pub(crate) use io::Entropy;
 fn public() -> PublicIntent {
     PublicIntent::new(
         InvitationId::new([1; 16]),

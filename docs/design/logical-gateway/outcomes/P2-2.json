@@ -30,7 +30,7 @@
   {
     "id": "S11",
     "item": "`auth/credentials.v1.json` `LocalCredentialStore`",
-    "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
+    "sites": ["crates/nessa-auth-adapters/src/local/registry.rs"],
     "parts": [
       {
         "outcome": "port",
@@ -364,7 +364,7 @@
   {
     "id": "A5",
     "item": "`credentials.lock` + `registry` mutex + `published` copy",
-    "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
+    "sites": ["crates/nessa-auth-adapters/src/local/registry.rs"],
     "parts": [
       {
         "outcome": "port",
@@ -378,7 +378,7 @@
   {
     "id": "A6",
     "item": "`admission` RwLock / `AccessAdmission::hold`",
-    "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
+    "sites": ["crates/nessa-auth-adapters/src/local/registry.rs"],
     "parts": [
       {
         "outcome": "leader"
@@ -390,7 +390,7 @@
   {
     "id": "A7",
     "item": "`subscribers` + `publish_revision`",
-    "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
+    "sites": ["crates/nessa-auth-adapters/src/local/registry.rs"],
     "parts": [
       {
         "outcome": "port",
@@ -404,7 +404,7 @@
   {
     "id": "A8",
     "item": "registry `stage_gates` (invitation stages) **[new]**",
-    "sites": ["crates/nessa-auth/src/adapters/local/registry.rs"],
+    "sites": ["crates/nessa-auth-adapters/src/local/registry.rs"],
     "parts": [
       {
         "outcome": "port",

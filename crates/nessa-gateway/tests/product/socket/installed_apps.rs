@@ -2581,7 +2581,7 @@ mod admission {
         VersionDecision, VersionFacts,
     };
     use nessa_apps_core::source::AppSource;
-    use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
+    use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::app_credential::{
         AppCredentialSnapshot, AppCredentials, AppReach, AppReaches, AppRights, IssueAppCredential,
     };
