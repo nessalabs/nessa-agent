@@ -32,15 +32,15 @@ pub struct MoveSettings {
 }
 
 pub struct ChatMoves {
-    aways: Arc<Aways>,
-    here: Arc<dyn ChatsHere>,
-    histories: Arc<dyn Histories>,
-    handed: Handed,
-    ledger: Ledger,
-    settings: MoveSettings,
-    locks: Locks,
+    pub(super) aways: Arc<Aways>,
+    pub(super) here: Arc<dyn ChatsHere>,
+    pub(super) histories: Arc<dyn Histories>,
+    pub(super) handed: Handed,
+    pub(super) ledger: Ledger,
+    pub(super) settings: MoveSettings,
+    pub(super) locks: Locks,
     called_off: CalledOff,
-    wakes: Notify,
+    pub(super) wakes: Notify,
 }
 
 #[derive(Default)]
@@ -906,7 +906,7 @@ impl ChatMoves {
     async fn look_at(&self, record: &ChatRecord) -> Result<(), AwayError> {
         let waits = now_ms() < record.waits_until_ms;
         let is_first = self.called_off.has(&record.chat);
-        if matches!(record.runs, ChatRuns::Visits(_)) || (waits && !is_first) {
+        if !matches!(record.runs, ChatRuns::Ours { .. }) || (waits && !is_first) {
             return Ok(());
         }
         if !record.untold.is_empty() {

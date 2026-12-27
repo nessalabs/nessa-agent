@@ -1,0 +1,283 @@
+use async_trait::async_trait;
+use nessa_account_key::{
+    application::{Over, SignedIn, StoreProblem},
+    infrastructure::cloud::CloudCalls,
+};
+use nessa_away::{
+    application::{InvitationDesk, SignedInAs},
+    domain::AwayError,
+};
+use nessa_cloud_client::{
+    CallError, CallProblem, CloudRequest, Method, RequestProblem, SignedCalls, Target,
+};
+use nessa_cloud_contract::{
+    CancelInvitationRequest, Invitation, InvitationKind, InvitationPage, InvitationState,
+    InvitationWithMissing, InvitedPerson, NewParcel, OfferInvitationRequest, ParcelWay, Refusal,
+    ReturnInvitationRequest, Route, TakeReturnRequest, ACCEPT_INVITATION, CANCEL_INVITATION,
+    DECLINE_INVITATION, FIND_PERSON, LIST_INVITATIONS, OFFER_INVITATION, PUT_PARCEL_PART,
+    READ_INVITATION, READ_PARCEL_PART, READ_PERSON, RETURN_INVITATION, TAKE_BACK_INVITATION,
+    TAKE_RETURN,
+};
+use serde::{de::DeserializeOwned, Serialize};
+use std::sync::Arc;
+
+const MOST_ANSWER_BYTES: usize = 8 * 1024 * 1024;
+const MOST_PART_BYTES: usize = 9 * 1024 * 1024;
+const MOST_PAGES: usize = 20;
+const NOT_FOUND: &str = "it isn't there any more";
+
+pub(super) struct CloudDesk {
+    pub(super) signed_in: Arc<SignedIn>,
+    pub(super) calls: CloudCalls,
+}
+
+fn cannot_be_sent(_: RequestProblem) -> AwayError {
+    AwayError::Cloud("this can't be asked".into())
+}
+
+fn refusal(refusal: &Refusal) -> AwayError {
+    let why = match refusal {
+        Refusal::NotFound { .. } => NOT_FOUND,
+        Refusal::OverLimit { .. } | Refusal::TooLarge { .. } => {
+            "there is no room left for it in your account"
+        }
+        Refusal::FeaturePaused { .. } => "handing chats over is paused for everyone",
+        Refusal::Forbidden { .. } => "another of your computers has this chat",
+        _ => "it was refused",
+    };
+    AwayError::Cloud(why.into())
+}
+
+fn problem(error: CallError) -> AwayError {
+    match error.into_problem() {
+        CallProblem::Refused(refused) => refusal(&refused),
+        CallProblem::SignInRequired | CallProblem::SignInEnded => {
+            AwayError::NoSignIn("Sign in to Nessa on this computer again".into())
+        }
+        CallProblem::SlowDown { .. } => AwayError::Cloud("it was asked too often".into()),
+        CallProblem::AnswerNotUnderstood | CallProblem::AnswerTooLarge => {
+            AwayError::Cloud("its answer can't be read. Update Nessa".into())
+        }
+        CallProblem::CannotBeSent => cannot_be_sent(RequestProblem::UnusablePart),
+        _ => AwayError::Cloud("it can't be reached".into()),
+    }
+}
+
+fn found<T>(answer: Result<T, AwayError>) -> Result<Option<T>, AwayError> {
+    match answer {
+        Ok(found) => Ok(Some(found)),
+        Err(AwayError::Cloud(why)) if why == NOT_FOUND => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn read<Answer: DeserializeOwned>(bytes: &[u8]) -> Result<Answer, AwayError> {
+    serde_json::from_slice(bytes)
+        .map_err(|_| AwayError::Cloud("its answer can't be read. Update Nessa".into()))
+}
+
+fn way_word(way: ParcelWay) -> &'static str {
+    match way {
+        ParcelWay::Out => "out",
+        ParcelWay::Back => "back",
+    }
+}
+
+impl CloudDesk {
+    async fn now(&self) -> Result<Option<(SignedInAs, Arc<dyn SignedCalls>)>, AwayError> {
+        let locked = || AwayError::NoSignIn("Nessa's vault is locked on this computer".into());
+        let pass = self
+            .signed_in
+            .pass()
+            .await
+            .map_err(|problem| match problem {
+                StoreProblem::Locked => locked(),
+                _ => AwayError::Record("the sign-in can't be read".into()),
+            })?;
+        let holding = match pass.map(|pass| pass.holds()) {
+            Some(Ok(holding)) => holding,
+            Some(Err(Over::VaultLocked)) => return Err(locked()),
+            Some(Err(Over::SignedOut)) | None => return Ok(None),
+        };
+        let session = holding.pass().session().clone();
+        let me = SignedInAs {
+            account: session.account,
+            device: session.device,
+        };
+        Ok(Some((
+            me,
+            Arc::new(self.calls.with(holding.pass().clone())),
+        )))
+    }
+
+    async fn asks(&self) -> Result<Arc<dyn SignedCalls>, AwayError> {
+        let now = self.now().await?;
+        now.map(|(_, calls)| calls)
+            .ok_or_else(|| AwayError::NoSignIn("Sign in to Nessa on this computer".into()))
+    }
+
+    async fn get<Answer: DeserializeOwned>(
+        &self,
+        route: Route,
+        values: &[(&str, &str)],
+        query: &[(&str, &str)],
+    ) -> Result<Answer, AwayError> {
+        let target = Target::of_route(route, values, query).map_err(cannot_be_sent)?;
+        let request = CloudRequest::get(target).answered_by_at_most(MOST_ANSWER_BYTES);
+        read(&self.asks().await?.send(&request).await.map_err(problem)?)
+    }
+
+    async fn post<Body: Serialize + Sync, Answer: DeserializeOwned>(
+        &self,
+        route: Route,
+        invitation: &str,
+        body: &Body,
+    ) -> Result<Answer, AwayError> {
+        let target = Target::of_route(route, &[("invitation", invitation)], &[]);
+        let request = CloudRequest::json(Method::Post, target.map_err(cannot_be_sent)?, body)
+            .map_err(cannot_be_sent)?
+            .answered_by_at_most(MOST_ANSWER_BYTES);
+        read(&self.asks().await?.send(&request).await.map_err(problem)?)
+    }
+
+    async fn tells(&self, route: Route, invitation: &str) -> Result<(), AwayError> {
+        let target = Target::of_route(route, &[("invitation", invitation)], &[]);
+        let request = CloudRequest::without_body(Method::Post, target.map_err(cannot_be_sent)?)
+            .answered_by_at_most(MOST_ANSWER_BYTES);
+        let sent = self.asks().await?.send(&request).await;
+        sent.map(drop).map_err(problem)
+    }
+}
+
+#[async_trait]
+impl InvitationDesk for CloudDesk {
+    async fn signed_in(&self) -> Result<Option<SignedInAs>, AwayError> {
+        Ok(self.now().await?.map(|(me, _)| me))
+    }
+
+    async fn person(&self, account: &str) -> Result<Option<InvitedPerson>, AwayError> {
+        found(self.get(READ_PERSON, &[("account", account)], &[]).await)
+    }
+
+    async fn named(&self, username: &str) -> Result<Option<InvitedPerson>, AwayError> {
+        found(self.get(FIND_PERSON, &[("username", username)], &[]).await)
+    }
+
+    async fn read(&self, invitation: &str) -> Result<Option<Invitation>, AwayError> {
+        let values = [("invitation", invitation)];
+        found(self.get(READ_INVITATION, &values, &[]).await)
+    }
+
+    async fn received(&self) -> Result<Vec<Invitation>, AwayError> {
+        let me = self.signed_in().await?.map(|me| me.account);
+        let mut waiting = Vec::new();
+        let mut after: Option<String> = None;
+        for _ in 0..MOST_PAGES {
+            let query: Vec<_> = after
+                .iter()
+                .map(|after| ("after", after.as_str()))
+                .collect();
+            let page: InvitationPage = self.get(LIST_INVITATIONS, &[], &query).await?;
+            for one in page.items {
+                let is_mine = Some(&one.to) == me.as_ref();
+                if is_mine && one.state == InvitationState::Waiting {
+                    waiting.extend(self.read(&one.invitation).await?);
+                }
+            }
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        Ok(waiting)
+    }
+
+    async fn offer(
+        &self,
+        invitation: &str,
+        to: &str,
+        parcel: &NewParcel,
+    ) -> Result<InvitationWithMissing, AwayError> {
+        let body = OfferInvitationRequest {
+            kind: InvitationKind::Chat,
+            to: to.to_owned(),
+            parcel: parcel.clone(),
+        };
+        let offered = found(self.post(OFFER_INVITATION, invitation, &body).await)?;
+        offered.ok_or_else(|| AwayError::Cloud("they can't be asked. Cancel it".into()))
+    }
+
+    async fn cancel(&self, invitation: &str, to: &str) -> Result<(), AwayError> {
+        let body = CancelInvitationRequest { to: to.to_owned() };
+        let cancelled: Invitation = self.post(CANCEL_INVITATION, invitation, &body).await?;
+        drop(cancelled);
+        Ok(())
+    }
+
+    async fn accept(&self, invitation: &str) -> Result<(), AwayError> {
+        self.tells(ACCEPT_INVITATION, invitation).await
+    }
+
+    async fn decline(&self, invitation: &str) -> Result<(), AwayError> {
+        self.tells(DECLINE_INVITATION, invitation).await
+    }
+
+    async fn take_back(&self, invitation: &str) -> Result<(), AwayError> {
+        self.tells(TAKE_BACK_INVITATION, invitation).await
+    }
+
+    async fn give_back(
+        &self,
+        invitation: &str,
+        parcel: &NewParcel,
+    ) -> Result<InvitationWithMissing, AwayError> {
+        let body = ReturnInvitationRequest {
+            parcel: parcel.clone(),
+        };
+        self.post(RETURN_INVITATION, invitation, &body).await
+    }
+
+    async fn say_taken(&self, invitation: &str, key: &str) -> Result<(), AwayError> {
+        let body = TakeReturnRequest {
+            key: key.to_owned(),
+        };
+        let taken: Invitation = self.post(TAKE_RETURN, invitation, &body).await?;
+        drop(taken);
+        Ok(())
+    }
+
+    async fn put_part(
+        &self,
+        invitation: &str,
+        way: ParcelWay,
+        digest: &str,
+        sealed: Vec<u8>,
+    ) -> Result<(), AwayError> {
+        let values = [
+            ("invitation", invitation),
+            ("way", way_word(way)),
+            ("digest", digest),
+        ];
+        let target = Target::of_route(PUT_PARCEL_PART, &values, &[]).map_err(cannot_be_sent)?;
+        let request = CloudRequest::put_bytes(target, sealed);
+        let sent = self.asks().await?.send(&request).await;
+        sent.map(drop).map_err(problem)
+    }
+
+    async fn part(
+        &self,
+        invitation: &str,
+        way: ParcelWay,
+        digest: &str,
+    ) -> Result<Vec<u8>, AwayError> {
+        let values = [
+            ("invitation", invitation),
+            ("way", way_word(way)),
+            ("digest", digest),
+        ];
+        let target = Target::of_route(READ_PARCEL_PART, &values, &[]).map_err(cannot_be_sent)?;
+        let request = CloudRequest::get(target).answered_by_at_most(MOST_PART_BYTES);
+        let sent = self.asks().await?.send(&request).await;
+        found(sent.map_err(problem))?.ok_or_else(|| AwayError::Parcel(NOT_FOUND.into()))
+    }
+}

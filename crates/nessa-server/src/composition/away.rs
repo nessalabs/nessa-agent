@@ -2,12 +2,16 @@ mod box_machines;
 mod chats;
 mod folders;
 mod histories;
+mod invitation_desk;
 mod key_sign_ins;
+mod parcel_keys;
 
 use self::{
     box_machines::BoxMachines, chats::GatewayChats, folders::GatewayFolders,
-    histories::StoredHistories, key_sign_ins::KeySignIns,
+    histories::StoredHistories, invitation_desk::CloudDesk, key_sign_ins::KeySignIns,
+    parcel_keys::AccountParcelKeys,
 };
+use super::account_key::AccountKey;
 use crate::{
     conversation::application::{ConversationRepository, ConversationService, OtherMachines},
     core::RunError,
@@ -18,14 +22,14 @@ use nessa_auth::domain::{OrganizationId, ResourceId};
 use nessa_away::{
     application::{
         AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, FolderCalls, FolderRunSettings,
-        FolderRuns, Handed, MoveSettings, ThreadStands, Threads,
+        FolderRuns, Handed, Handovers, MoveSettings, ThreadStands, Threads,
     },
     domain::AwayError,
     infrastructure::{
         AwayThreads, Carrier, FileAwayAudit, FileAwayRecords, FileChatRecords, GitWorktrees,
         MovedChats,
     },
-    presentation::{ChatCopiesArea, ChatPlacesArea, FolderCallsArea},
+    presentation::{ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea},
 };
 use nessa_gateway_frame::Routes;
 use nessa_gateway_machines::{
@@ -40,6 +44,7 @@ use std::{
     time::Duration,
 };
 
+const ANSWER_LOOK: Duration = Duration::from_secs(60);
 const LONGEST_LOOK: Duration = Duration::from_secs(30);
 const FIRST_WAIT: Duration = Duration::from_secs(5);
 const QUIET_AFTER: Duration = Duration::from_secs(90);
@@ -102,6 +107,24 @@ pub(super) struct Moving {
     pub(super) copies: Arc<ChatCopies>,
     pub(super) folders: Arc<FolderRuns>,
     calls: Arc<FolderCalls>,
+    handovers: Option<Arc<Handovers>>,
+}
+
+impl Moving {
+    pub(super) fn hands_over(&mut self, account: &AccountKey) -> Arc<Handovers> {
+        let handovers = Arc::new(Handovers::new(
+            self.moves.clone(),
+            Arc::new(CloudDesk {
+                signed_in: account.signed_in.clone(),
+                calls: account.calls.clone(),
+            }),
+            Arc::new(AccountParcelKeys(account.parts.keeper.clone())),
+            account.entropy.clone(),
+            ANSWER_LOOK,
+        ));
+        self.handovers = Some(handovers.clone());
+        handovers
+    }
 }
 
 impl Away {
@@ -163,6 +186,7 @@ impl Away {
             copies,
             folders,
             calls,
+            handovers: None,
         }
     }
 }
@@ -174,6 +198,7 @@ pub(super) fn routes(moving: Option<Moving>) -> Routes {
             copies,
             folders,
             calls,
+            handovers,
         }) => ChatPlacesArea { moves, folders }
             .routes()
             .join(
@@ -183,10 +208,16 @@ pub(super) fn routes(moving: Option<Moving>) -> Routes {
                 }
                 .routes(),
             )
-            .join(ChatCopiesArea { copies }.routes()),
+            .join(ChatCopiesArea { copies }.routes())
+            .join(
+                handovers.map_or_else(HandoversArea::not_set_up, |handovers| {
+                    HandoversArea(handovers).routes()
+                }),
+            ),
         None => ChatPlacesArea::not_set_up()
             .join(FolderCallsArea::not_set_up())
-            .join(ChatCopiesArea::not_set_up()),
+            .join(ChatCopiesArea::not_set_up())
+            .join(HandoversArea::not_set_up()),
     }
 }
 

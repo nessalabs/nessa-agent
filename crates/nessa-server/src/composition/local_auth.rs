@@ -1168,6 +1168,12 @@ pub(super) async fn product_state(
     );
     #[cfg(unix)]
     {
+        if let (Some(moving), Some(cloud)) = (&mut moving_chats, &nessa_cloud) {
+            let handovers = moving.hands_over(&cloud.account_key);
+            leader
+                .scheduler()
+                .spawn("handed_chats", Box::pin(handovers.keep_looking()));
+        }
         product = product.with_areas(super::away::routes(moving_chats));
     }
     product = product.with_areas(away_key_routes).with_areas(

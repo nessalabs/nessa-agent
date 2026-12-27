@@ -32,7 +32,9 @@ use nessa_gateway_frame::{
     testing::{ask, owner, person, Happened, Said},
     Caller,
 };
-use nessa_session_store::{pack_history, unpack_history, HistoryFileError, RecordStorage};
+use nessa_session_store::{
+    pack_history, unpack_history, unpack_history_as, HistoryFileError, RecordStorage,
+};
 use serde_json::{json, Value};
 use std::{
     path::{Path, PathBuf},
@@ -68,6 +70,11 @@ impl Histories for StoredHistories {
         unpacked.map_err(not_carried)
     }
 
+    async fn unpack_as(&self, chat: &str, folder: &Path) -> Result<(), AwayError> {
+        let unpacked = unpack_history_as(self.0.as_ref(), session(chat)?, folder).await;
+        unpacked.map_err(not_carried)
+    }
+
     async fn erase(&self, chat: &str) -> Result<(), AwayError> {
         let kept = self.0.open_existing(session(chat)?).await.unwrap();
         if let Some(kept) = kept {
@@ -86,12 +93,13 @@ pub struct Side {
     pub deleted: AtomicBool,
     pub erases: AtomicBool,
     pub unseen: AtomicBool,
+    pub title: Mutex<Option<String>>,
     pub settles: Mutex<Vec<Option<String>>>,
     folder: Option<PathBuf>,
 }
 
 impl Side {
-    fn new(card: Option<ChatCard>, folder: Option<PathBuf>) -> Arc<Self> {
+    pub fn new(card: Option<ChatCard>, folder: Option<PathBuf>) -> Arc<Self> {
         Arc::new(Self {
             cards: Mutex::new(card),
             at_work: Mutex::new(false),
@@ -101,6 +109,7 @@ impl Side {
             deleted: AtomicBool::new(false),
             erases: AtomicBool::new(false),
             unseen: AtomicBool::new(false),
+            title: Mutex::default(),
             settles: Mutex::default(),
             folder,
         })
@@ -131,6 +140,16 @@ impl ChatsHere for Side {
     }
     async fn folder(&self, _: &str) -> Result<Option<PathBuf>, AwayError> {
         Ok(self.folder.clone())
+    }
+    async fn is_in_a_project(&self, _: &str) -> Result<bool, AwayError> {
+        Ok(self.folder.is_some())
+    }
+    async fn title(&self, _: &str) -> Result<Option<String>, AwayError> {
+        Ok(self.title.lock().unwrap().clone())
+    }
+    async fn entitle(&self, _: &str, title: &str) -> Result<(), AwayError> {
+        *self.title.lock().unwrap() = Some(title.to_owned());
+        Ok(())
     }
     async fn is_known(&self, _: &str) -> Result<bool, AwayError> {
         let has_card = self.cards.lock().unwrap().is_some();
@@ -407,7 +426,7 @@ impl Both {
     }
 }
 
-async fn say(storage: &RecordStorage, id: SessionId, text: &str) {
+pub async fn say(storage: &RecordStorage, id: SessionId, text: &str) {
     let lease = storage.open(id.clone()).await.unwrap();
     let loaded = lease.load().await.unwrap();
     let context = ProviderContext::recorded_after(ExecutionSessionId::new(text).unwrap(), 0);
@@ -429,7 +448,7 @@ async fn say(storage: &RecordStorage, id: SessionId, text: &str) {
         .unwrap();
 }
 
-async fn said(storage: &RecordStorage, id: SessionId) -> Vec<String> {
+pub async fn said(storage: &RecordStorage, id: SessionId) -> Vec<String> {
     let limits = EventReadLimits::new(256, 1024 * 1024).unwrap();
     let mut events = storage.events(id, EventStart::Beginning).await.unwrap();
     let mut said = Vec::new();
@@ -463,7 +482,7 @@ fn id() -> SessionId {
     SessionId::new(THREAD).unwrap()
 }
 
-fn moves(
+pub fn moves(
     world: &World,
     mac: &Arc<Side>,
     storage: &Arc<RecordStorage>,

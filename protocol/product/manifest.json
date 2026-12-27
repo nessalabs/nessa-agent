@@ -803,6 +803,42 @@
       "lane": "requests",
       "result": "SessionPlacesMoveResult"
     },
+    "handovers.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverList"
+    },
+    "handovers.listAsks": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverAskList"
+    },
+    "handovers.start": {
+      "params": "HandoversStartParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
+    "handovers.accept": {
+      "params": "HandoversAcceptParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
+    "handovers.decline": {
+      "params": "HandoversDeclineParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
+    "handovers.end": {
+      "params": "HandoversEndParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
     "agents.list": {
       "params": null,
       "grant": "agents.read",

@@ -1110,7 +1110,7 @@ impl ConversationService {
             .await;
     }
 
-    async fn list_fork(
+    pub(super) async fn list_fork(
         &self,
         id: &ConversationId,
         copied: Option<&ConversationSummary>,

@@ -836,6 +836,11 @@ export type InviteRequest = {
 
 export type InviteRole = "view" | "comment" | "edit" | "build"
 
+export type InvitedPerson = {
+  readonly account: AccountId
+  readonly username: Username | null
+}
+
 export type JoinMessageRequest = {
   readonly kind: "join"
   readonly held: Held | null
@@ -2225,6 +2230,10 @@ export type ReadAccountProfilePath = {
   readonly account: AccountId
 }
 
+export type ReadProfileByUsernamePath = {
+  readonly username: Username
+}
+
 export type ListInvitationsQuery = {
   readonly after?: Cursor
   readonly limit?: number
@@ -2493,6 +2502,14 @@ export type TakeDownPagePath = {
 
 export type ReadPageVisitsPath = {
   readonly page: PageId
+}
+
+export type FindPersonPath = {
+  readonly username: Username
+}
+
+export type ReadPersonPath = {
+  readonly account: AccountId
 }
 
 export type ListReportCasesQuery = {
@@ -2818,6 +2835,13 @@ export type Operations = {
     readonly body: AskToOpenPageRequest
     readonly answer: AskedToOpenPage
     readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  readProfileByUsername: {
+    readonly path: ReadProfileByUsernamePath
+    readonly query: null
+    readonly body: null
+    readonly answer: AccountProfile
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
   }
   listInvitations: {
     readonly path: null
@@ -3267,6 +3291,20 @@ export type Operations = {
     readonly answer: PageVisits
     readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
+  findPerson: {
+    readonly path: FindPersonPath
+    readonly query: null
+    readonly body: null
+    readonly answer: InvitedPerson
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  readPerson: {
+    readonly path: ReadPersonPath
+    readonly query: null
+    readonly body: null
+    readonly answer: InvitedPerson
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+  }
   reportPage: {
     readonly path: null
     readonly query: null
@@ -3599,6 +3637,11 @@ export const routes = {
     "path": "/_api/v1/identity/page-codes",
     "status": 200
   },
+  "readProfileByUsername": {
+    "method": "GET",
+    "path": "/_api/v1/identity/usernames/{username}",
+    "status": 200
+  },
   "listInvitations": {
     "method": "GET",
     "path": "/_api/v1/invitations",
@@ -3917,6 +3960,16 @@ export const routes = {
   "readPageVisits": {
     "method": "GET",
     "path": "/_api/v1/pages/{page}/visits",
+    "status": 200
+  },
+  "findPerson": {
+    "method": "GET",
+    "path": "/_api/v1/people/named/{username}",
+    "status": 200
+  },
+  "readPerson": {
+    "method": "GET",
+    "path": "/_api/v1/people/{account}",
     "status": 200
   },
   "reportPage": {

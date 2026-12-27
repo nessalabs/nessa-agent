@@ -970,6 +970,13 @@ pub enum InviteRole {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct InvitedPerson {
+    pub account: AccountId,
+    pub username: Option<Username>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct JudgeReportsRequest {
     pub request_id: RequestId,
     pub revision: Revision,
@@ -2952,6 +2959,11 @@ pub const ASK_TO_OPEN_PAGE: Route = Route {
     path: "/_api/v1/identity/page-codes",
 };
 
+pub const READ_PROFILE_BY_USERNAME: Route = Route {
+    method: "GET",
+    path: "/_api/v1/identity/usernames/{username}",
+};
+
 pub const LIST_INVITATIONS: Route = Route {
     method: "GET",
     path: "/_api/v1/invitations",
@@ -3270,6 +3282,16 @@ pub const TAKE_DOWN_PAGE: Route = Route {
 pub const READ_PAGE_VISITS: Route = Route {
     method: "GET",
     path: "/_api/v1/pages/{page}/visits",
+};
+
+pub const FIND_PERSON: Route = Route {
+    method: "GET",
+    path: "/_api/v1/people/named/{username}",
+};
+
+pub const READ_PERSON: Route = Route {
+    method: "GET",
+    path: "/_api/v1/people/{account}",
 };
 
 pub const REPORT_PAGE: Route = Route {
