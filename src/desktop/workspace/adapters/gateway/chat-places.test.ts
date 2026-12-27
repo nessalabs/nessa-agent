@@ -91,9 +91,18 @@ describe("CHATMOVE-013: hearing where chats are", () => {
 
   it("reads once more when asked during a read, so no answer is older than its question", async () => {
     const { places, listSessionPlaces } = setUp({ items: [] })
+    let answer = () => {}
+    listSessionPlaces.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ items: [], complete: true })
+        }),
+    )
     const first = places.read()
     await vi.waitFor(() => expect(listSessionPlaces).toHaveBeenCalledTimes(1))
-    await Promise.all([first, places.read(), places.read()])
+    const others = [places.read(), places.read()]
+    answer()
+    await Promise.all([first, ...others])
     expect(listSessionPlaces).toHaveBeenCalledTimes(2)
   })
 

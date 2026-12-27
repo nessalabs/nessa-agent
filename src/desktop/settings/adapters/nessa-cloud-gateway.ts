@@ -155,12 +155,21 @@ export function nessaCloudGateway(
   connected: () => Promise<NessaCloudCalls>,
   open: (url: string) => void,
   pollMs = 2000,
+  listening: () => (status: NessaCloudStatus) => void = () => () => {},
 ): NessaCloudGateway {
+  const told = async (
+    ask: (cloud: NessaCloudCalls["cloud"]) => Promise<NessaCloudStatus>,
+  ) => {
+    const hear = listening()
+    const status = await ask((await connected()).cloud)
+    hear(status)
+    return status
+  }
   return {
-    read: async () => (await connected()).cloud.getStatus(),
-    signIn: async () => (await connected()).cloud.signIn(),
-    cancelSignIn: async () => (await connected()).cloud.cancelSignIn(),
-    disconnect: async () => (await connected()).cloud.disconnect(),
+    read: () => told((cloud) => cloud.getStatus()),
+    signIn: () => told((cloud) => cloud.signIn()),
+    cancelSignIn: () => told((cloud) => cloud.cancelSignIn()),
+    disconnect: () => told((cloud) => cloud.disconnect()),
     open,
     pollMs,
   }

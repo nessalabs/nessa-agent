@@ -69,6 +69,7 @@ const everything: Readonly<Record<OpenKind, boolean>> = {
   task: true,
   chats: true,
   artifacts: true,
+  handoffs: true,
   history: true,
   chat: true,
   terminal: true,
@@ -83,7 +84,14 @@ const opens: Readonly<
 > = {
   project: everything,
   general: { ...everything, artifacts: false },
-  library: { ...everything, tasks: false, task: false, chats: false, terminal: false },
+  library: {
+    ...everything,
+    tasks: false,
+    task: false,
+    chats: false,
+    handoffs: false,
+    terminal: false,
+  },
 }
 
 const opensWithChats: Readonly<Record<OpenKind, boolean>> = {

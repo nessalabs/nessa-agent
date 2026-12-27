@@ -26,6 +26,7 @@ import {
   sampleArtifactSeeds,
   sampleChanges,
   sampleChatPlaces,
+  sampleHandovers,
   sampleDecisions,
   sampleDecisionInsights,
   sampleDecisionsCall,
@@ -90,6 +91,7 @@ export interface SampleParts {
   readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
   readonly moves?: SampleChatPlaces
+  readonly handovers?: NonNullable<WorkspaceDependencies["handovers"]>
 }
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
@@ -101,7 +103,11 @@ export function sampleWorkspaceFor(search: string): SampleWorkspace {
   const docs = sampleDocScene(search)
   const moves = sampleChatPlaces(search)
   const appProject = sampleAppProjectScene(search)
-  return (timers) => sampleParts(timers, scene, docs, moves, appProject)
+  const handed = sampleHandovers(search)
+  return (timers) => ({
+    ...sampleParts(timers, scene, docs, moves, appProject),
+    ...(handed ? { handovers: handed(timers) } : {}),
+  })
 }
 
 function sampleParts(

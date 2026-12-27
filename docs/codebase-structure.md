@@ -3740,6 +3740,13 @@ say of it, `adapters/gateway/chat-places.ts` reads where chats are, `adapters/st
 moves one with the steps in `cloud-steps.ts`, which a project's switch uses too, and
 `ui/chrome/chat-place.tsx` and `cloud-sign.tsx` show it.
 
+A chat handed to a person is `model/handover.ts` there: who may write, what is offered and
+what is said. `adapters/gateway/handovers.ts` reads what is handed over and who asks, over
+the same `followed-list.ts` as the places, and `adapters/store/handover-commands.ts` gives
+the orders. `ui/handover/` is the bar, the dialogs and the menu items, and
+`src/desktop/handovers/` the Handoffs of a project, a tab of its
+New tab, with a sidebar row for the layouts that have no New tab.
+
 ## Cloud copies
 
 A computer's encrypted copies in Nessa Cloud are made, removed and read by

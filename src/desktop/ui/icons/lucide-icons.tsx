@@ -1,5 +1,6 @@
 import {
   Quote,
+  Reply,
   RotateCcw,
   CircleAlert,
   Library,
@@ -50,6 +51,7 @@ import {
   FileText,
   FlaskConical,
   Folder,
+  Forward,
   FolderPlus,
   GitFork,
   Info,
@@ -253,6 +255,8 @@ export const lucideIcons: DesktopIconFamily = {
   bookmark: lucide(Bookmark),
   fork: lucide(GitFork),
   share: lucide(Share),
+  handOff: lucide(Forward),
+  handBack: lucide(Reply),
   ongoing: lucide(CircleDotDashed),
   anyTime: lucide(Clock),
   today: lucide(CalendarCheck),

@@ -34,7 +34,11 @@ export const sidebarPlaces = [
 
 export type SidebarPlaceId = (typeof sidebarPlaces)[number]["id"]
 
-export const pageNames = { shared: "Shared with you", library: "Library" } as const
+export const pageNames = {
+  shared: "Shared with you",
+  library: "Library",
+  handoffs: "Handoffs",
+} as const
 
 /** A shared issue, or a shared project, open in Shared with you. */
 export interface SharedOpen {
@@ -45,7 +49,7 @@ export interface SharedOpen {
 }
 
 export interface SidebarViewState {
-  readonly view: "tasks" | "places" | "shared" | "library" | "app"
+  readonly view: "tasks" | "places" | "shared" | "library" | "handoffs" | "app"
   /** The place Places shows; kept while Tasks shows. */
   readonly place: SidebarPlaceId
   /** The shared work open in Shared with you, or null for its list; null on any other view. */
@@ -70,6 +74,7 @@ export type SidebarViewEvent =
   /** Shared with you: its list (`open` null), or one shared issue or project in it. */
   | { readonly type: "showShared"; readonly open: SharedOpen | null }
   | { readonly type: "showLibrary"; readonly at?: LibraryOpening }
+  | { readonly type: "showHandoffs" }
   | { readonly type: "showApp"; readonly appId: string }
   | { readonly type: "closeApp" }
   | { readonly type: "appRemoved"; readonly appId: string }
@@ -135,6 +140,10 @@ function stepSidebarView(
             appId: null,
             ...(event.at ? { library: event.at } : {}),
           }
+    case "showHandoffs":
+      return state.view === "handoffs"
+        ? state
+        : { ...state, view: "handoffs", shared: null, appId: null }
     case "showApp":
       return state.view === "app" && state.appId === event.appId
         ? state

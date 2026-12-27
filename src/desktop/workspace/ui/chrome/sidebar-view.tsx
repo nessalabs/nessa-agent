@@ -155,7 +155,7 @@ export function usePageInFront(): boolean {
   return view !== null && onPageView(view.state)
 }
 
-export type PageId = SidebarPlaceId | "shared" | "library" | "app"
+export type PageId = SidebarPlaceId | "shared" | "library" | "handoffs" | "app"
 
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
 const MountedAppIds = createContext<readonly string[] | undefined>(undefined)
@@ -340,6 +340,8 @@ export function PlaceView() {
       <PlacePage place="shared">{views.shared}</PlacePage>
     ) : view?.state.view === "library" ? (
       <PlacePage place="library">{views.library}</PlacePage>
+    ) : view?.state.view === "handoffs" ? (
+      <PlacePage place="handoffs">{views.handoffs}</PlacePage>
     ) : view?.state.view === "places" ? (
       <PlacePage place={view.state.place}>{views[view.state.place]}</PlacePage>
     ) : null
@@ -392,7 +394,7 @@ function PlacePage({
   }, [active])
   const name =
     label ??
-    (place === "shared" || place === "library"
+    (place === "shared" || place === "library" || place === "handoffs"
       ? pageNames[place]
       : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place))
   if (!active) {

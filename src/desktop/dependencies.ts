@@ -21,6 +21,7 @@ import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
 import { linkedFoldersGateway } from "./workspace/adapters/gateway/linked-folders-gateway"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
+import { handovers } from "./workspace/adapters/gateway/handovers"
 import { chatIds, chatsStay } from "./workspace/model/chat-place"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
@@ -641,6 +642,21 @@ export function createDesktopDependencies(
           },
         })
       : undefined
+  const handedOver = source
+    ? handovers({
+        connected: () => source.connected(),
+        after,
+        onAttention: (run) => {
+          const stop = pageShown(document)(run)
+          window.addEventListener("focus", run)
+          return () => {
+            stop()
+            window.removeEventListener("focus", run)
+          }
+        },
+        isVisible: () => document.visibilityState === "visible",
+      })
+    : undefined
   const chats =
     gatewayRegistry && moves
       ? chatIds(routesOf(gatewayRegistry, moves), moves.subscribe)
@@ -651,6 +667,7 @@ export function createDesktopDependencies(
       ? multiGatewaySource(
           reached ? withReachedGateways(gatewayRegistry, reached) : gatewayRegistry,
           moves,
+          handedOver,
         )
       : undefined) ??
     source ??
@@ -811,7 +828,12 @@ export function createDesktopDependencies(
       agentRuntimes: agentRuntimesGateway({ connected: calls }),
       decisionSettings: decisionSettingsGateway(gatewayInsights.helperOn(gatewayId)),
       boat: boatGateway(calls, open),
-      nessaCloud: nessaCloudGateway(calls, open),
+      nessaCloud: nessaCloudGateway(calls, open, undefined, () => {
+        const isHere = gatewayId() === LOCAL_GATEWAY_ID
+        return (status) => {
+          if (isHere) handedOver?.asks.signedInAs(status)
+        }
+      }),
       cloud: {
         usage: gatewayUsage({ connected: calls, changes: [windowReturns(window)] }),
         accountKey: gatewayAccountKey({
@@ -906,6 +928,7 @@ export function createDesktopDependencies(
       ? linkedFoldersGateway({ connected: () => source.connected() })
       : samples?.moves?.linkedFolders,
     chatPlaces: moves ?? samples?.moves?.chatPlaces,
+    handovers: handedOver ?? samples?.handovers,
     cloudPlaces:
       source && gatewayRegistry
         ? cloudPlaces({

@@ -64,6 +64,13 @@ import {
   placeOfChat,
   type ChatPlace,
 } from "../model/chat-place"
+import {
+  handoverOf,
+  signedOut,
+  takesMessages,
+  type Handover,
+  type HandoverAsks,
+} from "../model/handover"
 import { keepShownDrafts, type Draft } from "../model/session-lifecycle"
 import type { ChatPanel } from "../model/chat-panel"
 import { noChatDetails, type ChatDetails } from "../model/chat-details"
@@ -167,6 +174,34 @@ export function isChatMoving(
   const place = placeOfChat(state.chatPlaces, sessionId)
   const move = entry(state.chatMoves, sessionId)
   return move?.phase === "committing" || (place !== undefined && isMoving(place))
+}
+
+export function isChatHeld(
+  state: Pick<WorkspaceState, "chatPlaces" | "chatMoves" | "handover">,
+  sessionId: string,
+): boolean {
+  return (
+    isChatMoving(state, sessionId) ||
+    !takesMessages(handoverOf(state.handover.chats, sessionId))
+  )
+}
+
+export interface HandoverDesk {
+  readonly chats: Readonly<Record<string, Handover>>
+  readonly said: Readonly<Record<string, string>>
+  readonly asks: HandoverAsks
+  readonly answers: Readonly<Record<string, HandoverAnswer>>
+  readonly dialog: HandoverDialog | null
+}
+
+export interface HandoverAnswer {
+  readonly isWaiting: boolean
+  readonly said: string | null
+}
+
+export interface HandoverDialog {
+  readonly sessionId: string
+  readonly asks: "hand-off" | "take-back"
 }
 
 export interface WorkspaceState {
@@ -378,6 +413,7 @@ export interface WorkspaceState {
   readonly foldersLink: boolean
   readonly chatPlaces: Readonly<Record<string, ChatPlace>>
   readonly chatMoves: Readonly<Record<string, PlaceSwitch>>
+  readonly handover: HandoverDesk
   /**
    * The title being renamed where it stands, and what is typed so far
    * (`usecases/row-editing.ts`). The window's, not the row's: a row is drawn
@@ -626,6 +662,7 @@ export const initialWorkspace: WorkspaceState = {
   foldersLink: false,
   chatPlaces: {},
   chatMoves: {},
+  handover: { chats: {}, said: {}, asks: signedOut, answers: {}, dialog: null },
   renaming: null,
   deleteAsked: null,
   shareChange: null,
@@ -1202,6 +1239,12 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     conversationRevisions: without(state.conversationRevisions, sessionId),
     transcriptFailures: without(state.transcriptFailures, sessionId),
     outbox: without(state.outbox, sessionId),
+    handover: {
+      ...state.handover,
+      said: without(state.handover.said, sessionId),
+      dialog:
+        state.handover.dialog?.sessionId === sessionId ? null : state.handover.dialog,
+    },
     answers: without(state.answers, sessionId),
     chosenModels: without(state.chosenModels, sessionId),
     stagedModels: without(state.stagedModels, sessionId),

@@ -16,6 +16,7 @@ export {
   sampleChatPlaces,
   type SampleChatPlaces,
 } from "./adapters/in-memory/sample-chat-places"
+export { sampleHandovers } from "./adapters/in-memory/sample-handovers"
 export { sampleDecisions } from "./adapters/in-memory/sample-decisions"
 export { sampleDecisionInsights } from "./adapters/in-memory/sample-decision-insights"
 export { sampleDecisionsCall } from "./adapters/in-memory/sample-decisions-call"
