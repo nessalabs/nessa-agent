@@ -115,6 +115,13 @@ ones. It errs on the side of asking again. A new sign-in that arrives while the
 vault is locked is for the same account and is saved without this step, so the
 request stays for the owner to answer.
 
+## When the gateway stops in between
+
+The count lives in memory. A gateway that stops after it committed a checked ask and
+before it read the count again leaves that one request Claimed. After a restart it
+waits like a request made before the sign-out could not be written: at most 15
+minutes, and only the owner can allow it.
+
 ## Rollback
 
 The stored cause `SignedOut` is one an older build does not know, and it refuses
@@ -135,9 +142,10 @@ that can't be written, a second sign-in, and a gateway that stops in between.
 ## Evidence and exclusions
 
 `spec_ndev_073` is three tests: signing out, an end by Nessa Cloud and another
-sign-in each reach the waiting requests through the real `NessaCloudConnections`,
-after checks have stopped; a waiting introduction made over native TLS ends and its
-phone is told; and, in the domain, every other phase and kind is left alone.
-`spec_ndev_074` ends the sign-in between the check and the commit on purpose;
+sign-in each reach a stand-in that counts the waiting requests, through the real
+`NessaCloudConnections`, after checks have stopped; an introduction made over native
+TLS ends with the cause `signed_out` and leaves the owner's snapshot; and, in the
+domain, every other phase and kind is left alone. `spec_ndev_074` ends the sign-in
+between the check and the commit on purpose, and its phone hears `cancelled`;
 `spec_ndev_075` covers an allowed phone and a pairing by code. Their rules are in
 [the feature file](../../../../design/features/gateway/nessa-cloud-devices.md).
