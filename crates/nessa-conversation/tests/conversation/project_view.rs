@@ -355,6 +355,17 @@ async fn spec_pview_003_a_chat_that_does_not_lead_reads_only_itself() {
         )
         .await;
     assert_eq!(own["items"][0]["said"], "second", "{own}");
+}
+
+#[tokio::test]
+async fn spec_thread_017_turns_hand_out_their_link() {
+    let mut project = Project::at_work().await;
+    let in_it = project.channel.clone();
+    let worker = project.chat(Some(&in_it), "first").await;
+    let _lead_goes_on = project.finish.take();
+    project.works(&worker, "second").await;
+
+    let own = project.call(&worker, "read_transcript", json!({})).await;
     let turn = own["items"][0]["turnId"].as_str().unwrap();
     assert_eq!(
         own["items"][0]["link"],

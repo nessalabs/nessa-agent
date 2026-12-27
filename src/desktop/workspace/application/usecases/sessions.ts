@@ -127,6 +127,7 @@ export function messageSent(
       : startingRun(state, sessionId)
   return {
     ...started,
+    turnAsked: started.turnAsked?.sessionId === sessionId ? null : started.turnAsked,
     composerText: selection?.draft
       ? without(started.composerText, sessionId)
       : started.composerText,

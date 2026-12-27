@@ -39,7 +39,7 @@ export function useTurnVisit({
   earlier: string | null
   reading: boolean
   readEarlier: () => void
-  travel: (row: HTMLElement, context: number) => void
+  travel: (to: "end" | HTMLElement, context?: number) => void
   scrollRef: RefObject<HTMLElement | null>
 }): { readonly keep: readonly string[]; readonly note: VisitNote } {
   const dispatch = useWorkspaceDispatch()
@@ -75,7 +75,7 @@ export function useTurnVisit({
   useEffect(() => {
     const scroller = scrollRef.current
     if (!asked || !scroller) return
-    const signs = ["pointerdown", "touchstart", "wheel"] as const
+    const signs = ["pointerdown", "touchstart", "wheel", "keydown"] as const
     for (const sign of signs) scroller.addEventListener(sign, leave, { passive: true })
     return () => {
       for (const sign of signs) scroller.removeEventListener(sign, leave)
@@ -104,5 +104,8 @@ export function useTurnVisit({
       : stuck === asked
         ? "missing"
         : "finding"
+  useLayoutEffect(() => {
+    if (note !== null) travel("end")
+  }, [note, travel])
   return { keep: found.keys, note }
 }

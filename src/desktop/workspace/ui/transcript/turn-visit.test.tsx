@@ -11,6 +11,7 @@ import {
   followWorkspace,
   loadWorkspace,
   openSession,
+  sendMessage,
 } from "../../adapters/store/commands"
 import { inputId, replyId } from "../../model/message-turn"
 import {
@@ -141,8 +142,13 @@ describe("[THREAD-018|test|goes-to-the-message] a link to one message", () => {
 
   it("says so when the chat has no such message, and goes there if it arrives", async () => {
     const { go, source } = await shown(turns(0, 2, 1))
+    const scroller = host.querySelector<HTMLElement>(".workspace-transcript") as HTMLElement
+    Object.defineProperty(scroller, "scrollHeight", { value: 1000 })
+    Object.defineProperty(scroller, "clientHeight", { value: 100 })
+    scroller.scrollTop = 0
     await go("t2")
     expect(note()).toBe("missing")
+    await vi.waitFor(() => expect(scroller.scrollTop).toBe(900))
     expect(linked()).toEqual([])
     await act(async () => {
       source.emit({ kind: "transcript", transcript: turns(0, 3, 2) })
@@ -162,7 +168,7 @@ describe("[THREAD-018|test|goes-to-the-message] a link to one message", () => {
     expect(source.loadEarlier).toHaveBeenCalledTimes(1)
   })
 
-  it.each(["wheel", "pointerdown"])(
+  it.each(["wheel", "pointerdown", "keydown"])(
     "lets go when the reader moves (%s)",
     async (sign) => {
       const { go, asked } = await shown(turns(0, 2, 1))
@@ -174,6 +180,19 @@ describe("[THREAD-018|test|goes-to-the-message] a link to one message", () => {
       expect(note()).toBeUndefined()
     },
   )
+
+  it("is forgotten when the person sends a message", async () => {
+    const { go, asked, store } = await shown(turns(0, 2, 1))
+    await go("t9")
+    await act(async () => {
+      void store.dispatch(
+        sendMessage({ sessionId: "b", text: "go on", initiator: "person" }),
+      )
+      await settle()
+    })
+    expect(asked()).toBeNull()
+    expect(note()).toBeUndefined()
+  })
 
   it("is forgotten when the chat is opened without a message", async () => {
     const { go, asked, store } = await shown(turns(0, 2, 1))
