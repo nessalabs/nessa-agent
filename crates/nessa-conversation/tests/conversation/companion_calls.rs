@@ -56,6 +56,10 @@ impl AppHoldings for Views {
             })
         })
     }
+
+    fn project_of<'a>(&'a self, _: &'a PrincipalId) -> ConversationFuture<'a, Option<ChannelId>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 async fn delete(service: &ConversationService, id: &ConversationId) {
@@ -207,7 +211,10 @@ async fn spec_companion_003_not_shown_once_the_chat_is_anothers() {
     let team = OwnerRef::Group(GroupId::new("team").unwrap());
     beside.moves(person("person"), team.clone()).await;
     beside.moves(team, person("another")).await;
-    assert!(beside.shown_to("another").await.is_empty());
+    for unread in [false, true, false] {
+        *beside.views.unread.lock().unwrap() = unread;
+        assert!(beside.shown_to("another").await.is_empty());
+    }
     beside.moves(person("another"), person("person")).await;
     assert_eq!(beside.shown().await, ["iPhone"]);
 }
@@ -220,7 +227,7 @@ async fn spec_companion_004_place_given_up_only_when_known_to_be_gone() {
         beside.sets("person", &view, &view).await.unwrap();
     }
     *beside.views.unread.lock().unwrap() = true;
-    assert_eq!(beside.shown().await.len(), MAX_COMPANIONS);
+    assert!(beside.shown().await.is_empty());
     assert!(matches!(
         beside.sets("person", "ninth", "Ninth").await,
         Err(ConversationError::Unavailable)

@@ -60,7 +60,7 @@ set last is never left on a chat that is gone.
 | The big view is open and its companion goes | The big view says so, and the chat stays at its side |
 | What it shows (`at`) changes while the big view is open | The page is told, and is not loaded again |
 | The person lets go, closes the big view and opens another before the answer | The other stays open |
-| What the plugin holds can't be read just now | What stands is still shown, and one more is refused `unavailable` |
+| What the plugin holds can't be read just now | Its companion is left out until it can, and one more is refused `unavailable`. None loses its place |
 | The chat is archived, and comes back | Its companions are still there |
 | The chat moves to another machine | It has none there. A plugin on that machine puts its own beside it |
 | The gateway starts again | No chat has a companion |
