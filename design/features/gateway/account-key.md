@@ -93,6 +93,8 @@ This file holds what the gateway decides. The charts and models are in
   Required scenarios: a-friend-does-not-follow-a-thief-either, a-friend-who-was-told-the-new-number-still-goes-back, a-friend-stays-when-reading-their-keys-took-too-long
 - **ACCTKEY-032**: The key of a page's link says in its name that it is one. It is part of every link people already have, so it is not replaced: when the account key changes, the same key is locked for the new one and signed again, and builders go on with it. Nessa's servers never get it, also while server access is on. Only a key whose list no longer counts, because a removed or a thief's device signed it, is replaced. A removed device that knew the link still knows the key.
   Required scenarios: a-links-key-stays-the-same-and-goes-to-no-server, a-removed-device-can-not-choose-a-links-key
+- **ACCTKEY-033**: What one person sends another under an invitation opens only for that person, on any of their devices, and only when the sender's account key signed exactly it, for that invitation and that way. A person whose key changed is asked about again first, by the rule for sharing. What was locked for a key that was replaced since still opens. What the older key signed doesn't open, and says so. Work that comes back is then sent again; a chat that is offered has to be cancelled and offered again.
+  Required scenarios: a-parcel-opens-for-the-person-it-is-for-and-only-from-who-sent-it, a-key-that-was-replaced-since-opens-what-was-locked-and-signs-nothing
 
 ## Known limits
 

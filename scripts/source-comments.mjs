@@ -16,6 +16,7 @@ export const cleanRust = [
   "crates/nessa-cloud-client-core/",
   "crates/nessa-copies-core/",
   "crates/nessa-copies/",
+  "crates/nessa-handover-core/",
   "crates/nessa-builders/",
   "crates/nessa-builders-core/",
   "crates/nessa-docs/",
