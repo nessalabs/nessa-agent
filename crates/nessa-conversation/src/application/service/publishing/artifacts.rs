@@ -23,8 +23,8 @@ use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationView;
 use std::sync::Arc;
 
+use nessa_chat_ports::MAX_DOCUMENT_BYTES;
 pub use nessa_chat_ports::{AppArtifactSave, MAX_APP_ARTIFACT_BYTES};
-const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Debug)]
 pub enum ReadFolderFileError {
@@ -110,7 +110,8 @@ impl ConversationService {
             }
             super::super::ConversationFolder::Missing => return Err(ReadFolderFileError::NoFolder),
         };
-        let too_large = || ReadFolderFileError::Folder(crate::application::FolderFileRefusal::TooLarge);
+        let too_large =
+            || ReadFolderFileError::Folder(crate::application::FolderFileRefusal::TooLarge);
         let mut file = files
             .open(&folder, path)
             .await
@@ -119,7 +120,12 @@ impl ConversationService {
             return Err(too_large());
         }
         let mut bytes = Vec::new();
-        while let Some(chunk) = file.chunks.next().await.map_err(ReadFolderFileError::Folder)? {
+        while let Some(chunk) = file
+            .chunks
+            .next()
+            .await
+            .map_err(ReadFolderFileError::Folder)?
+        {
             if bytes.len() + chunk.len() > most {
                 return Err(too_large());
             }

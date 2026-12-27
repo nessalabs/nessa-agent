@@ -6,8 +6,8 @@ use crate::relay::{
     application::{Relay, RelayEntropy, RelayLimits, RelayProofs},
     infrastructure::Ed25519Proofs,
 };
-use nessa_timer::manual::ManualTimer;
 use nessa_auth::{adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial};
+use nessa_timer::manual::ManualTimer;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use tokio::{
     io::{duplex, AsyncReadExt, AsyncWriteExt, DuplexStream},
@@ -522,11 +522,11 @@ async fn a_lasting_registration_starts_the_waits_over() {
 async fn an_away_phone_is_told_the_new_tunnel_address_through_the_relay() {
     use crate::relay::gateway::infrastructure::TcpRelayDial;
     use crate::relay::infrastructure::serve_tcp;
-    use nessa_timer::TokioTimer;
     use nessa_client_core::tunnel::{published_address, OriginLookup};
     use nessa_device_pairing::tunnel::application::MemoryDeviceSecrets;
     use nessa_protocol::relay::{PublishedOrigin, RelayAddress};
     use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
+    use nessa_timer::TokioTimer;
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();

@@ -166,7 +166,12 @@ fn spec_ndev_021_an_introduction_commits_one_claimed_record_for_the_owner() {
     drop(f.devices);
     drop(f.store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(record.id()).unwrap(), record);
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(record.id())
+            .unwrap(),
+        record
+    );
     assert!(matches!(
         DeviceStore::new(Arc::clone(reopened.file())).pending_pairings().unwrap().as_ref(),
         [pending] if pending == &record

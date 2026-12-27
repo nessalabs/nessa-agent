@@ -1,8 +1,8 @@
-use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 
 pub const HEALTH: &str = "/health";
 

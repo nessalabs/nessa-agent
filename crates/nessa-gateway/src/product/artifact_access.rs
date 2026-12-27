@@ -8,11 +8,10 @@ use super::artifacts::own_session;
 use super::read_access::{admit_command_target, admit_conversation, peer_artifact_read};
 use super::shared_chat::refuse_write;
 use super::state::ProductRouteState;
-use nessa_chat_artifacts::CommentReader;
 use crate::conversation::application::{
-    error_code, trace_refusal_causes, AccessAction, ConversationCaller,
-    ConversationError,
+    error_code, trace_refusal_causes, AccessAction, ConversationCaller, ConversationError,
 };
+use nessa_chat_artifacts::CommentReader;
 
 pub struct ArtifactAccess(ProductRouteState);
 

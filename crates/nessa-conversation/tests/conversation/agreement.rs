@@ -186,8 +186,8 @@ fn a_tool_states_the_mcp_name_and_structured_result_bounds_the_view_keeps() {
 #[test]
 fn an_app_calls_schema_states_the_bounds_the_gateway_keeps() {
     use crate::application::RESOURCE_TICKET_LIFETIME_MS;
-    use nessa_mcp_servers::domain::{MAX_APP_ARGUMENTS_BYTES, MAX_APP_RESULT_BYTES};
     use nessa_agent_domain::mcp_apps::MAX_UI_HTML_BYTES;
+    use nessa_mcp_servers::domain::{MAX_APP_ARGUMENTS_BYTES, MAX_APP_RESULT_BYTES};
     let schema = schema();
     let defs = &schema["$defs"];
     let arguments = &defs["McpAppsCallToolParams"]["properties"]["argumentsJson"];

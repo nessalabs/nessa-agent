@@ -14,7 +14,6 @@ use nessa_aws::{
     AwsCredentials, AwsKeys, InstanceRoleKeys, StaticKeys, METADATA_SERVICE,
 };
 use nessa_gateway_host::env::{Environment, HostedSandboxes, SandboxCompute};
-use nessa_sandbox_host::sandbox_runner::{RunnerHub, SANDBOX_RUNNER_PATH};
 use nessa_sandbox::{
     application::{
         ControllerError, PresignedDownload, PresignedUpload, RunnerArchives, RunnerSnapshot,
@@ -24,6 +23,7 @@ use nessa_sandbox::{
     infrastructure::{snapshot_id, StoredSecrets},
     EgressRule, HostName, InstanceKey, SandboxSize, SnapshotRef,
 };
+use nessa_sandbox_host::sandbox_runner::{RunnerHub, SANDBOX_RUNNER_PATH};
 
 use crate::core::RunError;
 

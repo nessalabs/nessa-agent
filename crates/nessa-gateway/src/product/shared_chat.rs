@@ -1191,9 +1191,7 @@ mod tests {
 
     use super::{OpenedReplica, SharedChats};
     use crate::app::dependencies::RuntimeDependencies;
-    use crate::conversation::application::{
-        AccessAction, ConversationCaller, ConversationLimits,
-    };
+    use crate::conversation::application::{AccessAction, ConversationCaller, ConversationLimits};
     use crate::product::chat_access::tests::dispatch;
     use crate::product::{ArtifactAccess, ChatAccess, ProductDependencies, ProductRouteState};
     use nessa_gateway_frame::{testing::admitted, AdmittedAs};
@@ -1441,9 +1439,7 @@ mod tests {
         let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
         let file = Arc::new(RegistryFile::open(&root, "credentials.json", policy.clone()).unwrap());
         let devices = Arc::new(DeviceStore::new(Arc::clone(&file)));
-        let auth = Arc::new(
-            SignInStore::new(Arc::clone(&file)),
-        );
+        let auth = Arc::new(SignInStore::new(Arc::clone(&file)));
         let grant = |action: &str| CredentialGrantDto {
             action: action.into(),
             resource: ResourceDto {

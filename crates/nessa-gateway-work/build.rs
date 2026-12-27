@@ -1,4 +1,3 @@
-//! Publish the GitHub relay wire/storage bounds from their checked-in contract.
 use std::{env, fs, path::PathBuf};
 
 fn main() {

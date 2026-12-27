@@ -34,7 +34,10 @@ const sampleBudgets = () => ({
 })
 
 test("[SIZE-001] crates at or under 20,000 pass without a budget and listed crates pass at their limit", () => {
-  assert.deepEqual(crateSizeFailures(sampleSizes(), sampleBudgets(), sampleManifests()), [])
+  assert.deepEqual(
+    crateSizeFailures(sampleSizes(), sampleBudgets(), sampleManifests()),
+    [],
+  )
 })
 
 test("[SIZE-001] an unlisted crate one line over 20,000 fails", () => {
@@ -78,9 +81,19 @@ test("[SIZE-001] missing or invalid measured sizes fail closed", () => {
   const sizes = new Map([["nessa-big", 25_000]])
   const missing = crateSizeFailures(sizes, { "nessa-big": 25_000 }, manifests)
   assert.equal(missing.length, 1)
-  assert.match(missing[0], /crates\/nessa-missing\/Cargo\.toml: missing measured line count/)
+  assert.match(
+    missing[0],
+    /crates\/nessa-missing\/Cargo\.toml: missing measured line count/,
+  )
 
-  for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "100", Number.MAX_SAFE_INTEGER + 1]) {
+  for (const bad of [
+    -1,
+    1.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    "100",
+    Number.MAX_SAFE_INTEGER + 1,
+  ]) {
     const broken = new Map([
       ["nessa-big", 25_000],
       ["nessa-bad", bad],
@@ -101,7 +114,18 @@ test("[SIZE-002] a crate in budgets that is not in the workspace fails", () => {
 })
 
 test("[SIZE-002] invalid limits, empty budgets, and non-object budgets fail closed", () => {
-  for (const bad of [0, -5, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, "25000", null, undefined, true]) {
+  for (const bad of [
+    0,
+    -5,
+    1.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.MAX_SAFE_INTEGER + 1,
+    "25000",
+    null,
+    undefined,
+    true,
+  ]) {
     const failures = crateSizeFailures(sampleSizes(), {
       "nessa-app": 80_000,
       "nessa-big": bad,
@@ -125,7 +149,10 @@ test("[SIZE-002] parseCrateSizeBudgets fails closed on missing, malformed, or in
     assert.match(result.failures[0], /^custom\/budgets\.json:/)
   }
 
-  const badValue = parseCrateSizeBudgets('{"nessa-big": 0, "nessa-app": -1}', "custom/budgets.json")
+  const badValue = parseCrateSizeBudgets(
+    '{"nessa-big": 0, "nessa-app": -1}',
+    "custom/budgets.json",
+  )
   assert.equal(badValue.budgets, null)
   assert.equal(badValue.failures.length, 2)
   assert.match(badValue.failures[0], /^custom\/budgets\.json: "nessa-big"/)
@@ -157,7 +184,14 @@ test("[SIZE-003] missing or corrupt base fails closed naming base.ref", () => {
   assert.equal(missing.length, 1)
   assert.match(missing[0], /origin\/refactor/)
 
-  for (const badTable of [null, undefined, [], "bad", { "nessa-big": 0 }, { "nessa-big": 1.5 }]) {
+  for (const badTable of [
+    null,
+    undefined,
+    [],
+    "bad",
+    { "nessa-big": 0 },
+    { "nessa-big": 1.5 },
+  ]) {
     const corrupt = crateSizeFailures(sampleSizes(), sampleBudgets(), sampleManifests(), {
       ref: "origin/refactor",
       table: badTable,
@@ -173,7 +207,10 @@ test("[SIZE-003] unchanged or lowered limits pass; raised limits or new limits o
     table: { "nessa-app": 80_000, "nessa-big": 25_000 },
   }
 
-  assert.deepEqual(crateSizeFailures(sampleSizes(), sampleBudgets(), sampleManifests(), base), [])
+  assert.deepEqual(
+    crateSizeFailures(sampleSizes(), sampleBudgets(), sampleManifests(), base),
+    [],
+  )
 
   const loweredSizes = sampleSizes()
   loweredSizes.set("nessa-big", 24_000)
@@ -194,7 +231,10 @@ test("[SIZE-003] unchanged or lowered limits pass; raised limits or new limits o
     base,
   )
   assert.equal(raised.length, 1)
-  assert.match(raised[0], /nessa-big limit rose from 25,000 to 25,001 against origin\/refactor/)
+  assert.match(
+    raised[0],
+    /nessa-big limit rose from 25,000 to 25,001 against origin\/refactor/,
+  )
   assert.match(raised[0], /limits may only fall/)
 
   const addedHigh = crateSizeFailures(
@@ -204,7 +244,10 @@ test("[SIZE-003] unchanged or lowered limits pass; raised limits or new limits o
     base,
   )
   assert.equal(addedHigh.length, 1)
-  assert.match(addedHigh[0], /nessa-edge was added with limit 20,001 against origin\/refactor/)
+  assert.match(
+    addedHigh[0],
+    /nessa-edge was added with limit 20,001 against origin\/refactor/,
+  )
 
   const addedTight = crateSizeFailures(
     sampleSizes(),
@@ -232,7 +275,12 @@ test("[SIZE-003] removing a budget entry is allowed only for deleted crates or g
     ["nessa-capped", 15_000],
   ])
   assert.deepEqual(
-    crateSizeFailures(graduatedSizes, { "nessa-app": 80_000, "nessa-capped": 15_000 }, new Map(), base),
+    crateSizeFailures(
+      graduatedSizes,
+      { "nessa-app": 80_000, "nessa-capped": 15_000 },
+      new Map(),
+      base,
+    ),
     [],
   )
 
@@ -258,7 +306,10 @@ test("[SIZE-003] removing a budget entry is allowed only for deleted crates or g
     base,
   )
   assert.equal(loosenCap.length, 1)
-  assert.match(loosenCap[0], /nessa-capped \(limit 15,000 at origin\/refactor\) cannot be removed/)
+  assert.match(
+    loosenCap[0],
+    /nessa-capped \(limit 15,000 at origin\/refactor\) cannot be removed/,
+  )
 })
 
 test("[SIZE-003] inherited keys on base.table do not spoof previous limits", () => {

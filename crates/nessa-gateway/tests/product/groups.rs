@@ -13,7 +13,9 @@ use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_adapters::local::{BootstrapRequest, GroupStore, PeopleStore, RegistryFile, SignInStore};
+use nessa_auth_adapters::local::{
+    BootstrapRequest, GroupStore, PeopleStore, RegistryFile, SignInStore,
+};
 use nessa_contract_people::shapes::{
     GroupMemberView, GroupView, GroupsListMembersResult, GroupsListResult,
 };
@@ -200,9 +202,7 @@ pub(crate) async fn session_without_areas(
     let sign_in = Arc::new(SignInStore::new(Arc::clone(&file)));
     let groups = Arc::new(GroupStore::new(Arc::clone(&file)));
     let people = Arc::new(PeopleStore::new(file));
-    let state = state
-        .with_groups(groups, sign_in)
-        .with_people(people);
+    let state = state.with_groups(groups, sign_in).with_people(people);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),

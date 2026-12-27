@@ -69,28 +69,29 @@ pub(super) async fn compose(
         )
         .await,
     );
-    let live = if crate::github_relay::infrastructure::relay_configuration(environment.stage.as_str())
-        .is_ok_and(|relay| relay.client_id == app.client_id && relay.app_slug == app.slug)
-    {
-        match (
-            super::github_relay::http(),
-            super::github_relay::store(environment, vault),
-        ) {
-            (Ok(http), Ok(store)) => Some(Arc::new(Relay::new(
-                Arc::new(
-                    crate::github_relay::infrastructure::ConnectedGithubCredentials::new(
-                        http,
-                        connections.clone(),
-                        app,
+    let live =
+        if crate::github_relay::infrastructure::relay_configuration(environment.stage.as_str())
+            .is_ok_and(|relay| relay.client_id == app.client_id && relay.app_slug == app.slug)
+        {
+            match (
+                super::github_relay::http(),
+                super::github_relay::store(environment, vault),
+            ) {
+                (Ok(http), Ok(store)) => Some(Arc::new(Relay::new(
+                    Arc::new(
+                        crate::github_relay::infrastructure::ConnectedGithubCredentials::new(
+                            http,
+                            connections.clone(),
+                            app,
+                        ),
                     ),
-                ),
-                store,
-            ))),
-            _ => None,
-        }
-    } else {
-        None
-    };
+                    store,
+                ))),
+                _ => None,
+            }
+        } else {
+            None
+        };
     Some(GithubComposition {
         connections,
         install_url,

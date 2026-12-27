@@ -1,5 +1,5 @@
-use nessa_github::domain::AccessToken;
 use crate::github_relay::domain::{Binding, Event, Failure, Page};
+use nessa_github::domain::AccessToken;
 #[async_trait::async_trait]
 pub trait GitHubCredentials: Send + Sync {
     async fn token(&self) -> Result<AccessToken, Failure>;
@@ -38,8 +38,6 @@ pub trait RelayReporter: Send + Sync {
     fn task_failed(&self);
 }
 
-/// Returns the persisted key; missing keys for an encrypted inbox refuse access.
-/// Implementations perform blocking OS work on the store's blocking thread.
 pub trait InboxKeySource: Send + Sync {
     fn load(&self) -> Result<std::sync::Arc<nessa_data::local::DatabaseKey>, Failure>;
 }

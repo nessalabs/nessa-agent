@@ -136,7 +136,9 @@ fn signed_original_replay_requires_original_intent_and_keeps_one_record() {
     .is_err());
     assert_eq!(f.devices.pending_pairings().unwrap().len(), 1);
     assert_eq!(
-        f.devices.read_owner_phone(&f.request, &fresh, &Time).unwrap(),
+        f.devices
+            .read_owner_phone(&f.request, &fresh, &Time)
+            .unwrap(),
         approved
     );
 }
@@ -191,7 +193,8 @@ fn signed_original_cold_registry_preserves_approval_and_rejects_removed_history(
     drop(f.store);
     let cold = open_store(path.clone()).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(cold.file())).find_owner_phone(request.source(), request.id())
+        DeviceStore::new(Arc::clone(cold.file()))
+            .find_owner_phone(request.source(), request.id())
             .unwrap(),
         approved
     );

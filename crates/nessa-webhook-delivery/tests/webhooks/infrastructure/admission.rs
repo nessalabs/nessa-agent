@@ -67,11 +67,14 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         let private = root.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
-        let credentials = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
-            &private,
-            "auth.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        ).unwrap()));
+        let credentials = SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &private,
+                "auth.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ));
         let org = OrganizationId::new("org").unwrap();
         let owner = PrincipalId::new("owner").unwrap();
         let gateway = Resource::new(org.clone(), ResourceId::new("gateway").unwrap());

@@ -287,6 +287,7 @@ pub enum ChatRevisePreflight {
 }
 
 pub const MAX_APP_ARTIFACT_BYTES: usize = 8 * 1024;
+pub const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
 const APP_ARTIFACT_TYPES: [&str; 2] = ["text/markdown", "text/plain"];
 
 fn validate_app_artifact(
@@ -649,7 +650,10 @@ mod tests {
             Err(ChatPortError::LeaseEnded)
         }
 
-        async fn folder(&self, _conversation: &ConversationId) -> Result<ChatFolder, ChatPortError> {
+        async fn folder(
+            &self,
+            _conversation: &ConversationId,
+        ) -> Result<ChatFolder, ChatPortError> {
             Ok(ChatFolder::Missing)
         }
 

@@ -23,7 +23,7 @@ tokio = { version = "1", features = ["net", "rt", "rt-multi-thread", "sync", "ti
 tracing = "0.1"
 
 [dev-dependencies]
-nessa-auth-adapters = { workspace = true, features = ["contract-tests"] }
+nessa-auth-adapters = { path = "../nessa-auth-adapters", features = ["contract-tests"] }
 nessa-auth = { path = "../nessa-auth", features = ["contract-tests"] }
 nessa-cognito-aws = { path = ".", features = ["fake"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }

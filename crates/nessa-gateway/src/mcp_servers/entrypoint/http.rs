@@ -18,7 +18,6 @@ pub const TICKET_HEADER: &str = "x-nessa-resource-ticket";
 /// MCP Apps extension names it with.
 pub const CONTENT_TYPE: &str = "text/html;profile=mcp-app";
 
-/// All the resource route is given: the ticket redeemer, and the audit each
 /// redemption is recorded in, when MCP servers are composed. It has no use
 /// for sessions, credentials, or conversations, and cannot reach them.
 #[derive(Clone)]

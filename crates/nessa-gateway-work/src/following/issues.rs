@@ -21,9 +21,7 @@ use nessa_issues::{
     domain::{Issue, ProjectId},
 };
 use nessa_issues_wire::{source_view, sync_status, wire_card};
-use nessa_product_values::{
-    limits::FOLLOW_ASK_AGAIN_MS, shapes::FollowErrorCode, SharedRefusal,
-};
+use nessa_product_values::{limits::FOLLOW_ASK_AGAIN_MS, shapes::FollowErrorCode, SharedRefusal};
 use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
@@ -62,11 +60,7 @@ pub trait IssuesFollowDoor: Send + Sync {
         method: &'static str,
     ) -> Result<Option<IssueBoardAccess>, IssueFollowUnavailable>;
 
-    async fn plugin_reads(
-        &self,
-        owner: &Owner,
-        project: &ProjectId,
-    ) -> Result<(), IssueErrorCode>;
+    async fn plugin_reads(&self, owner: &Owner, project: &ProjectId) -> Result<(), IssueErrorCode>;
 
     async fn project_allowed(
         &self,

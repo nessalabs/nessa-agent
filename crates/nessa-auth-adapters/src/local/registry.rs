@@ -80,14 +80,14 @@ use windows::{
 use windows::{RESERVED_ROOM, WINDOW_LIMIT};
 mod pairing;
 pub use app_credentials::AppStore;
-pub use groups::GroupStore;
-pub use org_rules::OrganizationStore;
-pub use people::PeopleStore;
 use app_credentials::{
     approved_app_binding, check_app_registration, AppIssueCommit, AppProof, StoredAppScope,
 };
-pub use pairing::{DeviceCredentialVerifier, DeviceStore, GrantorPeer};
+pub use groups::GroupStore;
+pub use org_rules::OrganizationStore;
 use pairing::StoredPairing;
+pub use pairing::{DeviceCredentialVerifier, DeviceStore, GrantorPeer};
+pub use people::PeopleStore;
 
 const ISSUES_CREDENTIALS: &str = "organization.manage";
 
@@ -1506,7 +1506,8 @@ impl SignInStore {
         **slot = Some(next.clone());
         self.publish_snapshot(next)?;
         self.publish_revision(revision);
-        self.file.reconcile_person_links(slot.as_ref().ok_or(LocalStoreError::Corrupt)?)?;
+        self.file
+            .reconcile_person_links(slot.as_ref().ok_or(LocalStoreError::Corrupt)?)?;
         Ok(RevokeCredentialOutcome {
             revision,
             revocation,
@@ -3369,9 +3370,7 @@ mod tests {
         (root, path.strip_prefix(root).unwrap())
     }
 
-    pub(super) fn open_store(
-        path: impl AsRef<Path>,
-    ) -> Result<SignInStore, LocalStoreError> {
+    pub(super) fn open_store(path: impl AsRef<Path>) -> Result<SignInStore, LocalStoreError> {
         let path = path.as_ref();
         let (root, relative) = trusted_root(path);
         RegistryFile::open(
@@ -3529,7 +3528,10 @@ mod tests {
         drop(store);
         let reopened = open_store(&path).unwrap();
         let reopened_devices = DeviceStore::new(Arc::clone(reopened.file()));
-        assert_eq!(reopened_devices.read_pairing(record.id()).unwrap(), terminal);
+        assert_eq!(
+            reopened_devices.read_pairing(record.id()).unwrap(),
+            terminal
+        );
         assert!(ready(reopened.verify(&bootstrap.evidence, &audience)).is_ok());
         let bytes: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert!(bytes["credentials"][0]["verifier"].is_string());
@@ -4590,13 +4592,19 @@ mod tests {
             credential_id: "owner-credential".into(),
             revoked_at: 150,
         };
-        store.file.fail_before_replace.store(true, Ordering::Release);
+        store
+            .file
+            .fail_before_replace
+            .store(true, Ordering::Release);
         assert!(store.revoke_sync(request.clone()).is_err());
         assert_eq!(fs::read(&path).unwrap(), before);
         assert!(
             ready(store.verify(&owner.evidence, &AudienceId::new("gateway-1").unwrap())).is_ok()
         );
-        store.file.fail_before_replace.store(false, Ordering::Release);
+        store
+            .file
+            .fail_before_replace
+            .store(false, Ordering::Release);
         assert_eq!(store.revoke_sync(request.clone()).unwrap().revision, 2);
         assert_eq!(store.revoke_sync(request).unwrap().revision, 2);
     }
@@ -4649,7 +4657,10 @@ mod tests {
         let path = root.path().join("auth/credentials.v1.json");
         let store = open_store(&path).unwrap();
         let original = store.bootstrap(bootstrap()).unwrap();
-        store.file.fail_directory_sync.store(true, Ordering::Release);
+        store
+            .file
+            .fail_directory_sync
+            .store(true, Ordering::Release);
         assert!(store
             .revoke_sync(RevokeCredentialRequest {
                 request_id: "revoke-uncertain".into(),
@@ -5131,15 +5142,24 @@ mod tests {
         store.bootstrap(bootstrap()).unwrap();
         let request = revoke("revoke-owner", "owner-credential", 150);
 
-        store.file.fail_before_replace.store(true, Ordering::Release);
+        store
+            .file
+            .fail_before_replace
+            .store(true, Ordering::Release);
         assert!(store.revoke_sync(request.clone()).is_err());
-        store.file.fail_before_replace.store(false, Ordering::Release);
+        store
+            .file
+            .fail_before_replace
+            .store(false, Ordering::Release);
         assert_eq!(transitions(&store).len(), 1);
         drop(store);
         let store = open_store(&path).unwrap();
         assert_eq!(transitions(&store).len(), 1);
 
-        store.file.fail_directory_sync.store(true, Ordering::Release);
+        store
+            .file
+            .fail_directory_sync
+            .store(true, Ordering::Release);
         assert!(store.revoke_sync(request.clone()).is_err());
         drop(store);
         let store = open_store(&path).unwrap();
@@ -5490,8 +5510,8 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn concurrent_writes_across_distinct_stores_sharing_one_registry_file_keep_monotonic_revisions()
-    {
+    async fn concurrent_writes_across_distinct_stores_sharing_one_registry_file_keep_monotonic_revisions(
+    ) {
         use nessa_auth::application::group_admin::{
             GroupAdmin, GroupChangeRequest, OwnerWorkStores, WorkStore,
         };

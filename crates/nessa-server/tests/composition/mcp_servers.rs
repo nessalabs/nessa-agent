@@ -85,7 +85,11 @@ fn the_built_in_server_is_handed_over_beside_the_configured_and_takes_its_name()
             "mcp-relay",
             "/s.sock",
             name,
-            nessa_conversation_local::mcp_servers::infrastructure::built_in_digest(&key, tools.as_ref()).as_str(),
+            nessa_conversation_local::mcp_servers::infrastructure::built_in_digest(
+                &key,
+                tools.as_ref()
+            )
+            .as_str(),
         ]
     );
     // Without it, the configured server of that name is handed over again.
@@ -537,7 +541,8 @@ impl nessa_conversation_local::mcp_servers::infrastructure::TeamRelay for EveryC
 /// The composed relay, told every chat is a person's, as composition tells
 /// it once the conversation service is up.
 fn wired(composed: &super::McpComposition) {
-    let relay: Arc<dyn nessa_conversation_local::mcp_servers::infrastructure::TeamRelay> = Arc::new(EveryChatPersonal);
+    let relay: Arc<dyn nessa_conversation_local::mcp_servers::infrastructure::TeamRelay> =
+        Arc::new(EveryChatPersonal);
     assert!(composed.team.set(relay).is_ok());
 }
 
@@ -1990,9 +1995,9 @@ async fn a_composed_gateways_dropped_context_is_written_by_its_recorder() {
 #[tokio::test]
 async fn duplicate_built_in_names_are_refused_before_configured_servers_are_taken() {
     let namespace = tempfile::tempdir().unwrap();
-    let tools = nessa_agent_tools::conversation_tools::ConversationTools::new(
-        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
-    );
+    let tools = nessa_agent_tools::conversation_tools::ConversationTools::new(std::sync::Arc::new(
+        nessa_types::agents::AgentRegistry::compiled(),
+    ));
     let mut config = agents(vec![server("configured", &[])]);
     let result = compose(
         &mut config,

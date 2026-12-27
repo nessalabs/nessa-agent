@@ -821,7 +821,8 @@ mod tests {
     }
 
     fn test_config(dir: &std::path::Path) -> Environment {
-        let env = nessa_gateway_host::env::MockEnv::new().set("NESSA_DATA_DIR", dir.to_string_lossy());
+        let env =
+            nessa_gateway_host::env::MockEnv::new().set("NESSA_DATA_DIR", dir.to_string_lossy());
         Environment::load(&env).unwrap()
     }
 

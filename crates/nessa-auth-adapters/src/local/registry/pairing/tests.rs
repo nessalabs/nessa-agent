@@ -1,9 +1,8 @@
-use super::DeviceStore;
 use super::super::{
     tests::{bootstrap, grant, open_store, ready},
-    BootstrapRequest, DeviceProofBinding, SignInStore, LocalStoreError, Registry,
-    StoredProof,
+    BootstrapRequest, DeviceProofBinding, LocalStoreError, Registry, SignInStore, StoredProof,
 };
+use super::DeviceStore;
 use crate::cedar::CedarPolicyEvaluator;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use nessa_auth::adapters::pairing::test_io::Entropy;
@@ -298,12 +297,20 @@ fn confirmation_refuses_mismatched_public(public_for: impl FnOnce(PublicIntent) 
     drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), prior);
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(id)
+            .unwrap(),
+        prior
+    );
     drop(reopened);
     drop(directory);
 
     let canonical = enrolled_claim();
-    let claimed = canonical.devices.read_pairing(canonical.record.id()).unwrap();
+    let claimed = canonical
+        .devices
+        .read_pairing(canonical.record.id())
+        .unwrap();
     assert_eq!(claimed.phase(), PairingPhase::Claimed);
     assert_eq!(claimed.charged_attempts(), 1);
     assert_eq!(claimed.intent(), canonical.record.intent());
@@ -504,7 +511,8 @@ fn device_admission_reads_committed_snapshot_during_pairing_mutation() {
     let proof = fixture.channel.device_proof();
     let (entered, early, mutation, verification) = thread::scope(|threads| {
         let release = ReleasePairingMutation(Some(release_tx));
-        let mutation = threads.spawn(|| fixture.devices.expire_pairing_if_due(neighbor.id(), &clock));
+        let mutation =
+            threads.spawn(|| fixture.devices.expire_pairing_if_due(neighbor.id(), &clock));
         let entered = entered_rx.recv_timeout(Duration::from_secs(2));
         let verification = threads.spawn(|| {
             let result = ready(
@@ -661,7 +669,12 @@ fn native_key_publication_and_canonical_explicit_revoke_agree() {
     drop(fixture.devices);
     drop(fixture.store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), terminal);
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(id)
+            .unwrap(),
+        terminal
+    );
 }
 #[test]
 fn owner_recovery_preserves_read_only_key_binding() {
@@ -714,7 +727,12 @@ fn owner_recovery_preserves_read_only_key_binding() {
     drop(fixture.devices);
     drop(fixture.store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), active);
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(id)
+            .unwrap(),
+        active
+    );
 }
 
 #[test]
@@ -767,7 +785,12 @@ fn runtime_restart_and_expiry_preserve_first_cause_and_active_credentials() {
         PairingPolicy::initial(),
     )
     .unwrap();
-    ready(fixture.devices.create_pairing(&available, &admission, &Time)).unwrap();
+    ready(
+        fixture
+            .devices
+            .create_pairing(&available, &admission, &Time),
+    )
+    .unwrap();
     fixture
         .devices
         .reserve_attempt(
@@ -857,10 +880,28 @@ fn runtime_restart_and_expiry_preserve_first_cause_and_active_credentials() {
     drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(ended.id()).unwrap(), ended);
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(active.id()).unwrap(), active);
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(expired.id()).unwrap(), expired);
-    assert!(DeviceStore::new(Arc::clone(reopened.file())).pending_pairings().unwrap().is_empty());
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(ended.id())
+            .unwrap(),
+        ended
+    );
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(active.id())
+            .unwrap(),
+        active
+    );
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(expired.id())
+            .unwrap(),
+        expired
+    );
+    assert!(DeviceStore::new(Arc::clone(reopened.file()))
+        .pending_pairings()
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
@@ -935,7 +976,9 @@ fn missing_key_with_terminal_history_refuses() {
     assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     let key = PrivateKeyMaterial::new(Zeroizing::new([10; 32]));
     assert_eq!(
-        fixture.devices.publish_first_gateway_key(&keys, &key, &Time),
+        fixture
+            .devices
+            .publish_first_gateway_key(&keys, &key, &Time),
         Err(PairingStoreError::GatewayKeyHistoryExists)
     );
     assert!(keys
@@ -950,7 +993,12 @@ fn missing_key_with_terminal_history_refuses() {
         DeviceStore::new(Arc::clone(reopened.file())).publish_first_gateway_key(&keys, &key, &Time),
         Err(PairingStoreError::GatewayKeyHistoryExists)
     );
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(terminal.id()).unwrap(), terminal);
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(terminal.id())
+            .unwrap(),
+        terminal
+    );
 }
 #[test]
 fn first_key_publication_holds_current_history_admission() {
@@ -1394,10 +1442,12 @@ fn expired_stages_keep_reserved_identity_and_published_activation_is_not_expired
         let path = fixture.directory.path().join("native/credentials.v1.json");
         let final_record = fixture.devices.read_pairing(fixture.record.id()).unwrap();
         drop(fixture.devices);
-    drop(fixture.store);
+        drop(fixture.store);
         let reopened = open_store(&path).unwrap();
         assert_eq!(
-            DeviceStore::new(Arc::clone(reopened.file())).read_pairing(final_record.id()).unwrap(),
+            DeviceStore::new(Arc::clone(reopened.file()))
+                .read_pairing(final_record.id())
+                .unwrap(),
             final_record
         );
         let before = std::fs::read(&path).unwrap();
@@ -1651,7 +1701,9 @@ fn no_receiver_proof_refuses_other_registry_and_retains_original_completion() {
     drop(proof);
     let reopened = open_store(&original_path).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(original.record.id()).unwrap(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(original.record.id())
+            .unwrap(),
         cleaned
     );
     assert_eq!(std::fs::read(&foreign_path).unwrap(), foreign_before);
@@ -1738,7 +1790,12 @@ fn no_receiver_completion_refuses_receiver_arriving_after_absent_proof() {
     ));
     drop(proof);
     let reopened = open_store(path).unwrap();
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), cleaned);
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(id)
+            .unwrap(),
+        cleaned
+    );
     drop(reopened);
     drop(directory);
 
@@ -2191,7 +2248,10 @@ fn reopen_refuses_duplicate_staged_identity_and_unactivated_ordinary_issuance() 
     std::fs::write(&path, serde_json::to_vec(&original).unwrap()).unwrap();
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(fixture.record.id())
+            .unwrap()
+            .phase(),
         PairingPhase::Staging
     );
 }
@@ -2256,7 +2316,10 @@ fn public_reopen_refuses_conflicting_credential_metadata() {
     std::fs::write(&path, &original_bytes).unwrap();
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(fixture.record.id())
+            .unwrap()
+            .phase(),
         PairingPhase::Active
     );
 }
@@ -2347,7 +2410,10 @@ fn public_reopen_refuses_malformed_original_issuance() {
     std::fs::write(&path, &original_bytes).unwrap();
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(fixture.record.id())
+            .unwrap()
+            .phase(),
         PairingPhase::Active
     );
 }
@@ -2493,7 +2559,12 @@ fn authorized_pairing_commands_refuse_otherwise_valid_foreign_intent() {
     drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), active);
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(id)
+            .unwrap(),
+        active
+    );
     drop(reopened);
     drop(directory);
 }
@@ -2704,7 +2775,12 @@ fn alternate_store_requires_original_issuer(original_has_issuer: bool) {
     drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), staged);
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(id)
+            .unwrap(),
+        staged
+    );
     drop(reopened);
     drop(directory);
 }
@@ -2859,7 +2935,9 @@ fn equal_revision_alternate_gateway_admission_requires_current_issuer_audience()
     drop(store);
     let reopened = open_store(path).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(original_record.id()).unwrap(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(original_record.id())
+            .unwrap(),
         original_record
     );
     drop(reopened);
@@ -3057,7 +3135,12 @@ fn create_and_reopen_admission(
     drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(record.id()).unwrap(), *record);
+    assert_eq!(
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(record.id())
+            .unwrap(),
+        *record
+    );
     drop(reopened);
     drop(directory);
 }
@@ -3301,7 +3384,10 @@ fn public_reopen_refuses_invalid_and_foreign_organization() {
     std::fs::write(&path, &original_bytes).unwrap();
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(fixture.record.id())
+            .unwrap()
+            .phase(),
         PairingPhase::Active
     );
 }
@@ -3381,7 +3467,10 @@ fn pairing_binding_requires_original_identity_even_with_another_real_issuance() 
     std::fs::write(&original_path, &original_bytes).unwrap();
     let reopened = open_store(&original_path).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(original.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(original.record.id())
+            .unwrap()
+            .phase(),
         PairingPhase::Active
     );
     assert_eq!(std::fs::read(&other_path).unwrap(), other_bytes);
@@ -3417,7 +3506,10 @@ fn public_reopen_refuses_revocation_before_original_issuance() {
     std::fs::write(&path, &retired_bytes).unwrap();
     let reopened = open_store(&path).unwrap();
     assert!(matches!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(fixture.record.id())
+            .unwrap()
+            .phase(),
         PairingPhase::Terminal
     ));
     assert_eq!(std::fs::read(&path).unwrap(), retired_bytes);
@@ -3486,7 +3578,10 @@ fn public_reopen_validates_original_consent_and_history_bound() {
     std::fs::write(&path, &original_bytes).unwrap();
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(fixture.record.id())
+            .unwrap()
+            .phase(),
         PairingPhase::Approved
     );
 }
@@ -3526,7 +3621,9 @@ fn active_cancellation_preserves_original_revocation_and_retry() {
     drop(fixture.store);
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(fixture.record.id())
+            .unwrap(),
         original
     );
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
@@ -3550,7 +3647,9 @@ fn cancelled_registry_refuses_contradictions(changes: &[fn(&mut serde_json::Valu
     for change in changes {
         let reopened = open_store(&path).unwrap();
         assert_eq!(
-            DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap(),
+            DeviceStore::new(Arc::clone(reopened.file()))
+                .read_pairing(fixture.record.id())
+                .unwrap(),
             terminal
         );
         drop(reopened);
@@ -3566,7 +3665,9 @@ fn cancelled_registry_refuses_contradictions(changes: &[fn(&mut serde_json::Valu
         std::fs::write(&path, &original).unwrap();
         let restored = open_store(&path).unwrap();
         assert_eq!(
-            DeviceStore::new(Arc::clone(restored.file())).read_pairing(fixture.record.id()).unwrap(),
+            DeviceStore::new(Arc::clone(restored.file()))
+                .read_pairing(fixture.record.id())
+                .unwrap(),
             terminal
         );
         drop(restored);
@@ -3699,7 +3800,10 @@ fn a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key() {
     drop(fixture.store);
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file()))
+            .read_pairing(fixture.record.id())
+            .unwrap()
+            .phase(),
         PairingPhase::Active
     );
 }

@@ -20,7 +20,9 @@ export function parseCrateSizeBudgets(rawText, label = CRATE_SIZE_BUDGETS) {
   if (typeof rawText !== "string") {
     return {
       budgets: null,
-      failures: [`${label}: missing or unreadable; expected a JSON object of line limits`],
+      failures: [
+        `${label}: missing or unreadable; expected a JSON object of line limits`,
+      ],
     }
   }
   let parsed
@@ -54,7 +56,9 @@ export function parseCrateSizeBudgets(rawText, label = CRATE_SIZE_BUDGETS) {
       failures.push(`${label}: "${name}" must have a positive whole-number line limit`)
     }
   }
-  return failures.length > 0 ? { budgets: null, failures } : { budgets: parsed, failures: [] }
+  return failures.length > 0
+    ? { budgets: null, failures }
+    : { budgets: parsed, failures: [] }
 }
 
 function baseMonotonicityFailures(sizes, budgets, base) {
@@ -101,7 +105,9 @@ function baseMonotonicityFailures(sizes, budgets, base) {
     const previous = base.table[name]
     const actual = sizes.get(name)
     const graduated =
-      previous > CRATE_SIZE_LIMIT && isNonNegativeSize(actual) && actual <= CRATE_SIZE_LIMIT
+      previous > CRATE_SIZE_LIMIT &&
+      isNonNegativeSize(actual) &&
+      actual <= CRATE_SIZE_LIMIT
     if (!graduated) {
       failures.push(
         `${CRATE_SIZE_BUDGETS}: ${name} (limit ${count(previous)} at ${base.ref}) cannot be removed from ${CRATE_SIZE_BUDGETS} while still in the workspace unless it was grandfathered above ${count(CRATE_SIZE_LIMIT)} and is now at or under ${count(CRATE_SIZE_LIMIT)}. Split code out instead of raising or removing the limit`,
@@ -133,18 +139,24 @@ export function crateSizeFailures(sizes, budgets, manifests = new Map(), base = 
   for (const name of budgetKeys) {
     const limit = budgets[name]
     if (!isPositiveLimit(limit)) {
-      failures.push(`${CRATE_SIZE_BUDGETS}: "${name}" must have a positive whole-number line limit`)
+      failures.push(
+        `${CRATE_SIZE_BUDGETS}: "${name}" must have a positive whole-number line limit`,
+      )
       continue
     }
     if (!sizes.has(name)) {
-      failures.push(`${CRATE_SIZE_BUDGETS}: ${name} is not a crate of the workspace; take it off`)
+      failures.push(
+        `${CRATE_SIZE_BUDGETS}: ${name} is not a crate of the workspace; take it off`,
+      )
     }
   }
 
   for (const [name, actual] of sizes) {
     const where = manifests.get(name) ?? name
     if (!isNonNegativeSize(actual)) {
-      failures.push(`${where}: measured line count for ${name} is not a non-negative whole number`)
+      failures.push(
+        `${where}: measured line count for ${name} is not a non-negative whole number`,
+      )
       continue
     }
     if (Object.hasOwn(budgets, name)) {

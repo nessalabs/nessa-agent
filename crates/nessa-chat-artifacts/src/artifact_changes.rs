@@ -142,7 +142,12 @@ impl ChatArtifacts {
             let actor = caller.actor()?;
             let steady = service.facts().owners_steady().await;
             let standing = match service
-                .admit_owned(ChatArtifactAction::ArtifactUnlink, &caller, artifact, &steady)
+                .admit_owned(
+                    ChatArtifactAction::ArtifactUnlink,
+                    &caller,
+                    artifact,
+                    &steady,
+                )
                 .await
             {
                 Err(ChatPortError::ArtifactNotFound) => {

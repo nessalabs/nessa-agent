@@ -67,10 +67,7 @@ async fn native_create_claim_approve_and_reopen_status() {
         .unwrap();
     assert_eq!(created.record().phase(), PairingPhase::Available);
     assert_eq!(
-        fixture
-            .devices
-            .read_pairing(created.record().id())
-            .unwrap(),
+        fixture.devices.read_pairing(created.record().id()).unwrap(),
         *created.record()
     );
     let (address, stop, listener, connections) = fixture.listener().await;
@@ -324,10 +321,7 @@ async fn native_pending_save_failure_sends_no_claim_and_retry_recovers() {
     connections.shutdown().await;
     let (address, stop, listener, connections) = fixture.listener().await;
     // The attempt was charged and settled without a claim: no KE3 was sent.
-    let settled = fixture
-        .devices
-        .read_pairing(created.record().id())
-        .unwrap();
+    let settled = fixture.devices.read_pairing(created.record().id()).unwrap();
     assert_eq!(settled.phase(), PairingPhase::Available);
     assert_eq!(settled.charged_attempts(), 1);
     assert!(settled.claim_binding().is_none());
@@ -499,10 +493,7 @@ async fn native_restart_ends_available_setup_and_preserves_key() {
     fixture.gateway.shutdown().await;
     let fixture = fixture.reopen().await;
     assert_eq!(fixture.gateway.identity().public_spki(), pin);
-    let ended = fixture
-        .devices
-        .read_pairing(created.record().id())
-        .unwrap();
+    let ended = fixture.devices.read_pairing(created.record().id()).unwrap();
     assert_eq!(ended.phase(), PairingPhase::Terminal);
     assert_eq!(ended.terminal().unwrap().0, TerminalCause::Restarted);
     assert_eq!(
@@ -844,11 +835,7 @@ async fn native_wrong_codes_are_charged_within_the_attempt_bound() {
     assert!(matches!(enrolled.unwrap(), NativePairingStatus::Claimed(_)));
     served.unwrap();
     assert_eq!(
-        fixture
-            .devices
-            .read_pairing(id)
-            .unwrap()
-            .charged_attempts(),
+        fixture.devices.read_pairing(id).unwrap().charged_attempts(),
         bound
     );
 
@@ -913,10 +900,7 @@ async fn native_expired_and_used_codes_are_refused_without_a_claim() {
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
     let (enrolled, _) = one_exchange(&fixture, &first, code).await;
     assert!(matches!(enrolled.unwrap(), NativePairingStatus::Claimed(_)));
-    let claimed = fixture
-        .devices
-        .read_pairing(created.record().id())
-        .unwrap();
+    let claimed = fixture.devices.read_pairing(created.record().id()).unwrap();
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
     let (enrolled, served) = one_exchange(&fixture, &second_client, code).await;
     assert_eq!(enrolled.unwrap_err(), NativeClientError::Refused);
@@ -925,10 +909,7 @@ async fn native_expired_and_used_codes_are_refused_without_a_claim() {
         NativeConnectionFailure::Runtime(PairingRuntimeError::NoInvitation)
     );
     assert_eq!(
-        fixture
-            .devices
-            .read_pairing(created.record().id())
-            .unwrap(),
+        fixture.devices.read_pairing(created.record().id()).unwrap(),
         claimed
     );
     assert!(second.load_pending().unwrap().is_none());
@@ -1385,11 +1366,7 @@ async fn native_out_of_order_requests_are_refused_before_an_attempt_is_charged()
         assert!(matches!(reply.unwrap(), NativePairingReply::Refused));
         assert_eq!(served.unwrap_err().failure, NativeConnectionFailure::Phase);
         assert_eq!(
-            fixture
-                .devices
-                .read_pairing(id)
-                .unwrap()
-                .charged_attempts(),
+            fixture.devices.read_pairing(id).unwrap().charged_attempts(),
             0
         );
     }
@@ -1407,11 +1384,7 @@ async fn native_out_of_order_requests_are_refused_before_an_attempt_is_charged()
         NativePairingReply::Challenge { .. }
     ));
     assert_eq!(
-        fixture
-            .devices
-            .read_pairing(id)
-            .unwrap()
-            .charged_attempts(),
+        fixture.devices.read_pairing(id).unwrap().charged_attempts(),
         1
     );
     fixture.gateway.shutdown().await;
@@ -1876,11 +1849,7 @@ async fn native_failed_store_writes_stay_visible() {
         ))
     );
     assert_eq!(
-        fixture
-            .devices
-            .read_pairing(id)
-            .unwrap()
-            .charged_attempts(),
+        fixture.devices.read_pairing(id).unwrap().charged_attempts(),
         0
     );
 
@@ -2020,10 +1989,7 @@ async fn native_committed_claim_is_reported_without_a_later_read() {
     };
     served.unwrap();
     store.refuse(None);
-    let record = fixture
-        .devices
-        .read_pairing(created.record().id())
-        .unwrap();
+    let record = fixture.devices.read_pairing(created.record().id()).unwrap();
     assert_eq!(record.phase(), PairingPhase::Claimed);
     assert_eq!(
         record.claim_binding().map(|(attempt, _)| attempt),
@@ -2811,10 +2777,7 @@ async fn a_client_refuses_an_invitation_for_another_kind_of_party() {
         .unwrap();
         assert_eq!(refused.unwrap_err(), NativeClientError::OtherEnrollee);
         assert!(store.load_pending().unwrap().is_none());
-        let record = fixture
-            .devices
-            .read_pairing(created.record().id())
-            .unwrap();
+        let record = fixture.devices.read_pairing(created.record().id()).unwrap();
         assert_eq!(record.charged_attempts(), 0);
         assert_eq!(record.phase(), PairingPhase::Available);
         client.shutdown().await;

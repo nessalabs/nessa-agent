@@ -36,8 +36,8 @@ use tokio::sync::{watch, Semaphore};
 
 pub use events::ChatEvents;
 pub use list::{ConversationList, LIST_GATHERS};
-pub use nessa_gateway_frame::MOST_EVENT_READERS;
 pub(super) use nessa_gateway_frame::not_admitted;
+pub use nessa_gateway_frame::MOST_EVENT_READERS;
 pub use turn::OneTurn;
 pub use view::{ChatView, Viewer};
 
@@ -75,7 +75,12 @@ impl PartialEq for LiveRoute {
 
 impl Eq for LiveRoute {}
 
-pub type FollowedView = (SessionView, Option<CommittedCursor>, Option<LiveRoute>, bool);
+pub type FollowedView = (
+    SessionView,
+    Option<CommittedCursor>,
+    Option<LiveRoute>,
+    bool,
+);
 pub type FollowListScope = (
     Reader,
     PrincipalId,

@@ -1,7 +1,7 @@
 //! What a credential was issued to comes from its stored proof: a bearer
 //! token, or the pairing its device key was issued under.
+use super::super::{DeviceProofBinding, StoredProof};
 use super::DeviceStore;
-use super::super::{DeviceProofBinding,  StoredProof};
 use nessa_auth::{
     application::{
         pairing::{CredentialDevice, CredentialDeviceSource},

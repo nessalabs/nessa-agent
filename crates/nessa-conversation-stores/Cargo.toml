@@ -37,13 +37,13 @@ nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-auth = { path = "../nessa-auth" }
-nessa-auth-adapters = { workspace = true, optional = true }
+nessa-auth-adapters = { path = "../nessa-auth-adapters", optional = true }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-artifacts = { path = "../nessa-artifacts", optional = true }
 nessa-attachments = { path = "../nessa-attachments", optional = true }
-nessa-chat-artifacts = { workspace = true, optional = true }
+nessa-chat-artifacts = { path = "../nessa-chat-artifacts", optional = true }
 nessa-docs = { path = "../nessa-docs", optional = true }
 nessa-projection = { path = "../nessa-projection", optional = true }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
@@ -83,15 +83,15 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
-nessa-auth-adapters = { workspace = true }
+nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-docs = { path = "../nessa-docs" }
-nessa-chat-artifacts = { workspace = true }
+nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
 nessa-projection = { path = "../nessa-projection" }
 zeroize = "=1.9.0"
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
-nessa-mcp-servers = { workspace = true }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }

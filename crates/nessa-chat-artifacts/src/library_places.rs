@@ -173,8 +173,7 @@ impl ChatArtifacts {
                 .await;
             match changed {
                 Err(
-                    gone @ (ChatPortError::LibraryFolderNotFound
-                    | ChatPortError::ArtifactNotFound),
+                    gone @ (ChatPortError::LibraryFolderNotFound | ChatPortError::ArtifactNotFound),
                 ) => service.arranged_before(&caller, change).await?.ok_or(gone),
                 changed => changed,
             }

@@ -17,7 +17,7 @@ nessa-deployment = { path = "../nessa-deployment" }
 nessa-github = { path = "../nessa-github" }
 nessa-github-access = { path = "../nessa-github-access" }
 nessa-local-storage = { path = "../nessa-local-storage" }
-nessa-mcp-servers = { workspace = true }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-sandbox = { path = "../nessa-sandbox" }

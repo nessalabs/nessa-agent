@@ -30,13 +30,13 @@ use super::super::{
     ConversationCaller, ConversationError, ConversationService, SubmissionMode, SubmittedMessage,
     Writer,
 };
-use super::settled_turns::{
-    in_record, invocation, Ended, Found, SettledHistory, SETTLING_LOOKS, SETTLING_LOOK_DELAY,
-};
 #[cfg(any(test, feature = "test-support"))]
 use super::settled_turns::outcome;
 #[cfg(test)]
 use super::settled_turns::settled;
+use super::settled_turns::{
+    in_record, invocation, Ended, Found, SettledHistory, SETTLING_LOOKS, SETTLING_LOOK_DELAY,
+};
 use crate::application::{AgentToolSource, ConversationFuture};
 use crate::timer::clock;
 #[cfg(any(test, feature = "test-support"))]

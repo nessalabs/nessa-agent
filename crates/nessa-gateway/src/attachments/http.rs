@@ -1,4 +1,3 @@
-use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 use crate::server::entrypoint::origin::{self, with_cors};
 use axum::{
     body::{Body, BodyDataStream},
@@ -15,6 +14,7 @@ use nessa_attachments::{
     },
     domain::Attachment,
 };
+use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 use serde_json::json;
 
 /// The header that carries a ticket. A header, not a query parameter, so the

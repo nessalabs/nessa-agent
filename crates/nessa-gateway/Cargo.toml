@@ -34,13 +34,13 @@ tempfile = { version = "3", optional = true }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
-nessa-mcp-servers = { workspace = true }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
-nessa-chat-artifacts = { workspace = true }
-nessa-chat-ports = { workspace = true }
+nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
+nessa-chat-ports = { path = "../nessa-chat-ports" }
 nessa-conversation = { path = "../nessa-conversation" }
-nessa-auth-adapters = { workspace = true, optional = true }
+nessa-auth-adapters = { path = "../nessa-auth-adapters", optional = true }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", optional = true }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-changes = { path = "../nessa-changes" }
@@ -90,7 +90,7 @@ jsonschema = { version = "0.60.2", default-features = false }
 
 [dev-dependencies]
 nessa-agent-launch = { path = "../nessa-agent-launch" }
-nessa-auth-adapters = { workspace = true }
+nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }

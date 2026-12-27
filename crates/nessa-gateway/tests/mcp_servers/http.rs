@@ -6,11 +6,11 @@ use crate::conversation::application::McpAppAuditPhase;
 use crate::conversation::application::McpAppInitiator;
 use crate::conversation::application::{ResourceTickets, RESOURCE_TICKET_LIFETIME_MS};
 use crate::mcp_servers::domain::ResourceTicketDigest;
+use axum::body::to_bytes;
 use nessa_conversation_local::mcp_servers::infrastructure::ticket_test_support::app_initiator;
 use nessa_conversation_local::mcp_servers::infrastructure::ticket_test_support::{
     app, conversation, held, issued, Fixture, CONVERSATION,
 };
-use axum::body::to_bytes;
 
 const PAGE: &[u8] = b"<!doctype html><title>chart</title><p>exactly these bytes";
 

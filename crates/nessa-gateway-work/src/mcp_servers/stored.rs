@@ -10,11 +10,9 @@ use nessa_contract_work::shapes::{
     McpServersConfigTooLargeDetails, McpServersDeleteParams, McpServersListResult,
     McpServersSaveParams, McpServersWriteResult,
 };
-use nessa_mcp_servers::application::{Edited, LiveSetOutcome};
-use nessa_mcp_servers::domain::{
-    RemoteServerSave, ServerEdit, ServerSave, StdioServer,
-};
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_mcp_servers::application::{Edited, LiveSetOutcome};
+use nessa_mcp_servers::domain::{RemoteServerSave, ServerEdit, ServerSave, StdioServer};
 use nessa_product_values::{NoParams, SharedRefusal};
 use uuid::Uuid;
 

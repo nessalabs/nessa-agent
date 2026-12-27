@@ -1,7 +1,7 @@
 //! The discovery field on a peer pairing record. It is not a pairing phase
 //! and it does not enroll anyone.
+use super::super::{LocalStoreError, Registry};
 use super::DeviceStore;
-use super::super::{ LocalStoreError, Registry};
 use nessa_auth::domain::pairing::{
     ConsentClass, DeviceKey, InvitationId, PairingPhase, PublicIntent,
 };

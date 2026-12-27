@@ -2,7 +2,6 @@
 //! an app's call waits `MCP_APP_CALL_TIMEOUT_MS` and its read `MCP_APP_READ_TIMEOUT_MS`, over
 //! a real server's session, measured on a clock that records every wait.
 use super::SessionApps;
-use nessa_conversation::application::{McpAppFailure, McpApps};
 use nessa_acp::sessions::StdioMcpServer;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::mcp_apps::UiResourceUri;
@@ -13,6 +12,7 @@ use nessa_agent_ports::agent_execution::mcp_servers::{
 use nessa_agent_ports::clock::{
     manual::ManualClock, Clock, ClockInstant, ClockSleep, RuntimeClock,
 };
+use nessa_conversation::application::{McpAppFailure, McpApps};
 use nessa_mcp_client::McpServers;
 use nessa_product_values::limits::{MCP_APP_CALL_TIMEOUT_MS, MCP_APP_READ_TIMEOUT_MS};
 use serde_json::json;

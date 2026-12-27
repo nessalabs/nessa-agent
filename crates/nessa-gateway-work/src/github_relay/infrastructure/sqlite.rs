@@ -55,11 +55,6 @@ impl SqliteRelayStore {
 pub(super) fn failure(_: nessa_data::local::rusqlite::Error) -> Failure {
     Failure::Storage
 }
-/// Drops the oldest rows down to the contract's `auditRows`. Call it in the
-/// transaction that inserted, before commit. The new row has the greatest id,
-/// so `direct_gap_and_acceptance_keep_each_audit_store_within_its_cap` still
-/// reads that transition's target, cause, actor, and cursors.
-/// `trim_binding_audit` is the same rule for generation evidence.
 pub(super) fn trim_event_audit(
     tx: &nessa_data::local::rusqlite::Transaction,
 ) -> Result<(), Failure> {

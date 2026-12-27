@@ -813,11 +813,7 @@ impl IssueAccess {
             .map_err(|_| IssueErrorCode::Unavailable)
     }
 
-    pub async fn admit_method(
-        &self,
-        session: &AuthenticatedSession,
-        method: &str,
-    ) -> Told<bool> {
+    pub async fn admit_method(&self, session: &AuthenticatedSession, method: &str) -> Told<bool> {
         use nessa_product_values::{ErrorCode, SharedRefusal};
         match admit_now(&self.0, session, method).await {
             Ok(_) => Ok(true),

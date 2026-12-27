@@ -732,8 +732,6 @@ async fn cleanup_audit_failure_refuses_disable_and_preserves_selection() {
     assert_eq!(store.events(&binding).await.unwrap().len(), 1);
 }
 
-/// Count requests through the actual follower and SQLite store over a virtual
-/// quiet day. The budget excludes event-triggered downloads and DO invocations.
 #[tokio::test]
 async fn a_quiet_day_uses_360_http_requests_per_repository() {
     use crate::github_relay::application::{
@@ -1107,9 +1105,6 @@ fn cursor_audit(cause: &str, initiator: &str, before: i64, after: i64) -> Cursor
     }
 }
 
-/// ADR 1185. Both stores start at `auditRows`. Each direct gap, repeated gap,
-/// and CLI acceptance is checked before any later selection or page commit
-/// can trim `audit` for them.
 #[tokio::test]
 async fn direct_gap_and_acceptance_keep_each_audit_store_within_its_cap() {
     let directory = tempfile::tempdir().unwrap();

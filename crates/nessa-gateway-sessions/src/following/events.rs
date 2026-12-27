@@ -42,10 +42,7 @@ pub(super) struct EventsCheck {
 impl FollowCheck for EventsCheck {
     type Proof = ConversationCaller;
 
-    async fn check(
-        &self,
-        session: &AuthenticatedSession,
-    ) -> Result<ConversationCaller, NotRead> {
+    async fn check(&self, session: &AuthenticatedSession) -> Result<ConversationCaller, NotRead> {
         self.door
             .admit_conversation(session, &self.conversation)
             .await
@@ -284,10 +281,7 @@ fn service(
 
 pub(super) fn valid_follow_params(asked: &SessionsFollowParams) -> bool {
     let valid_from = matches!(asked.from.as_deref(), None | Some("first"));
-    let valid_kinds = asked
-        .kinds
-        .as_deref()
-        .is_none_or(are_kinds);
+    let valid_kinds = asked.kinds.as_deref().is_none_or(are_kinds);
     valid_from && valid_kinds
 }
 

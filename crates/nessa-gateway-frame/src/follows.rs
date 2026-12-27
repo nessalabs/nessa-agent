@@ -277,12 +277,7 @@ impl ReadyFollow {
         }
     }
 
-    pub fn guarded<P, S, C>(
-        follow_id: String,
-        after: Option<String>,
-        source: S,
-        check: C,
-    ) -> Self
+    pub fn guarded<P, S, C>(follow_id: String, after: Option<String>, source: S, check: C) -> Self
     where
         P: Send + Sync + 'static,
         S: Followed<Caller = Admitted<P>>,
@@ -357,7 +352,9 @@ impl FollowOpeners {
     }
 
     pub fn method(&self, name: &str) -> Option<&'static str> {
-        self.by_method.get_key_value(name).map(|(&method, _)| method)
+        self.by_method
+            .get_key_value(name)
+            .map(|(&method, _)| method)
     }
 
     pub fn open(&self, ask: FollowAsk) -> Option<Result<ReadyFollow, &'static str>> {

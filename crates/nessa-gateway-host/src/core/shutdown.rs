@@ -6,15 +6,15 @@
 //! once, in [`ShutdownReport::stage`]. The rows this module answers to are the
 //! shutdown report and review-audit tables (SR1–SR12, RA1–RA9) in
 //! `docs/design/authorized-record-reads.md`.
-use nessa_conversation::application::{
-    CatalogueReadError, ConversationError, RecordReadError, ReviewNoticeAuditFailure,
-};
-use nessa_gateway::mcp_servers::application::Unfinished;
 use nessa_attachments::application::ArtifactReadError;
 use nessa_auth::application::{
     credential_admin::CredentialAdminError, pairing::PairingWorkerFault,
 };
+use nessa_conversation::application::{
+    CatalogueReadError, ConversationError, RecordReadError, ReviewNoticeAuditFailure,
+};
 use nessa_device_pairing::infrastructure::PairingRuntimeError;
+use nessa_gateway::mcp_servers::application::Unfinished;
 use std::error::Error;
 use std::fmt::{Debug, Display, Formatter, Result as FmtResult};
 

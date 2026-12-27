@@ -1,13 +1,13 @@
 //! Production storage and MCP regressions for report binding and final settlement.
 use super::*;
-use nessa_conversation::application::ThreadReportStore;
-use nessa_conversation_stores::infrastructure::{DurableAgentToolAudit, LocalThreadReports};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorageLease, StorageFuture,
 };
+use nessa_conversation::application::ThreadReportStore;
+use nessa_conversation_stores::infrastructure::{DurableAgentToolAudit, LocalThreadReports};
 
 async fn settled_reports(store: &LocalThreadReports) {
     tokio::time::timeout(Duration::from_secs(5), async {

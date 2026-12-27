@@ -691,13 +691,14 @@ async fn first_issue_worker_panic_seals_admission_and_does_not_confirm_cleanup()
     // Actual cold open: old product/router/runtime/Auth/outbox handles have
     // dropped. No current seed is supplied; replay owns the original intent.
     let private = root.path().join("private");
-    let credentials = Arc::new(
-        SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
+    let credentials = Arc::new(SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        ).unwrap())),
-    );
+        )
+        .unwrap(),
+    )));
     let clock = Arc::new(Time::new(2000));
     let store = Arc::new(
         SqlOutbox::open(
@@ -1247,13 +1248,14 @@ async fn cold_runtime_without_seeds_replays_webhook_history_before_ordinary_rout
     drop(client);
     f.close().await.unwrap();
     let private = root.path().join("private");
-    let credentials = Arc::new(
-        SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
+    let credentials = Arc::new(SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        ).unwrap())),
-    );
+        )
+        .unwrap(),
+    )));
     let clock = Arc::new(Time::new(3000));
     let store = Arc::new(
         SqlOutbox::open(

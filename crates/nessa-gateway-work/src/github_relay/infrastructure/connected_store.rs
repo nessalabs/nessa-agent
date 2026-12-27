@@ -1,5 +1,3 @@
-//! Followers see only bindings for the current sign-in. Selection/deletion
-//! and cursor commits are serialized by SQLite's immediate transactions.
 use crate::github_relay::{
     application::{ConnectedGithub, LiveEventStore, RelayStore},
     domain::{Binding, Event, Failure, Page},

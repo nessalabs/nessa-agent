@@ -2,12 +2,12 @@ use super::{
     conversation_tools::{code, identity, MAX_ANSWER_BYTES},
     owner_ask::parse,
 };
+use nessa_contract_sessions::shapes::{
+    AttachmentsReadParams, SessionsGetTranscriptParams, SessionsSearchTranscriptParams,
+};
 use nessa_conversation::application::{
     transcript::{ATTACHMENT, READ, SEARCH, WHOAMI},
     AgentToolRequest, ConversationError, ConversationService,
-};
-use nessa_contract_sessions::shapes::{
-    AttachmentsReadParams, SessionsGetTranscriptParams, SessionsSearchTranscriptParams,
 };
 use nessa_conversation_core::ConversationId;
 use serde_json::{json, Value};

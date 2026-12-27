@@ -1,7 +1,5 @@
+use super::super::{DeviceProofBinding, Registry, StoredCredential, StoredProof};
 use super::DeviceStore;
-use super::super::{
-    DeviceProofBinding,  Registry, StoredCredential, StoredProof,
-};
 use nessa_auth::{
     application::{
         pairing::DeviceConnectionProof,

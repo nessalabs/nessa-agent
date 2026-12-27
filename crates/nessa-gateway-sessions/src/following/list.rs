@@ -20,15 +20,11 @@ use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, ListChange, ListScope, Reader,
     WatchCatalogue, WatchRecords,
 };
-use nessa_conversation::asks_wire::told_ask;
+use nessa_conversation::asks_wire::{told_ask, wire_plan, wire_questions};
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
 use nessa_product_values::limits::FOLLOW_ASK_AGAIN_MS;
-use nessa_product_values::shapes::{SessionPlanProgress, SessionQuestionEntry};
 use nessa_product_values::SharedRefusal;
-use nessa_session_view::{
-    domain::ConversationId,
-    view::{ConversationListEntry, ConversationQuestionEntry, ListedPlan},
-};
+use nessa_session_view::{domain::ConversationId, view::ConversationListEntry};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -526,7 +522,10 @@ impl Reading<'_> {
 
     async fn shared(&self, shown: bool) -> Result<(Vec<Value>, bool), NotRead> {
         let (rows, complete) = if shown {
-            self.door.list_shared(self.archived).await.map_err(not_read)?
+            self.door
+                .list_shared(self.archived)
+                .await
+                .map_err(not_read)?
         } else {
             (Vec::new(), true)
         };
@@ -569,26 +568,6 @@ fn wire_live(entry: ConversationListEntry) -> Option<SessionLive> {
         questions: wire_questions(entry.questions),
     };
     (live.running || live.plan.is_some() || live.questions.is_some()).then_some(live)
-}
-
-fn wire_questions(questions: Vec<ConversationQuestionEntry>) -> Option<Vec<SessionQuestionEntry>> {
-    (!questions.is_empty()).then(|| {
-        questions
-            .into_iter()
-            .map(|entry| SessionQuestionEntry {
-                question_set_id: entry.question,
-                message: entry.message,
-            })
-            .collect()
-    })
-}
-
-fn wire_plan(plan: ListedPlan) -> SessionPlanProgress {
-    SessionPlanProgress {
-        completed: plan.completed.into(),
-        in_progress: plan.in_progress.into(),
-        total: plan.total.into(),
-    }
 }
 
 fn say_where_they_are_now(told: &mut [(Vec<u64>, Told)], listed: Vec<ConversationListEntry>) {

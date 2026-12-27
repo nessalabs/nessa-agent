@@ -66,8 +66,8 @@ impl OpensFollows for AgentsFollow {
         if ask.method != AGENTS_FOLLOW {
             return Err(SharedRefusal::NotSupported.code());
         }
-        let follow: AgentsFollowParams = serde_json::from_value(ask.params)
-            .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+        let follow: AgentsFollowParams =
+            serde_json::from_value(ask.params).map_err(|_| SharedRefusal::InvalidRequest.code())?;
         Ok(ReadyFollow::new(
             follow.follow_id,
             None,

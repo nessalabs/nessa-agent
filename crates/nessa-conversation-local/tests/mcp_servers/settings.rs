@@ -4,15 +4,6 @@
 //! as a whole file under the lock, and the live set replaced only after a
 //! publish. And `inspect` (rows I6 and I7, and its audit, here; I1–I4
 //! against real server processes beside the inspector, I5 at the socket).
-use nessa_mcp_servers::application::{
-    AuditedServer, EditProblem, InspectCut, InspectFailure, InspectedTool, Inspection,
-    LiveSetOutcome, McpServerAction, McpServerAuditPhase, McpServerCause, McpServerOutcome,
-    McpServerSettingsError, ServerNames, ServerProblem, INSPECT_BOUNDS,
-};
-use nessa_mcp_servers::domain::{
-    stored_revision, ConfigurationKey, ConfiguredMcpServer, ServerEdit, ServerSave, StdioServer,
-    StoredMcpServer,
-};
 use crate::mcp_servers::infrastructure::settings_test_support::{
     config, entry, initiator, inspected_over, key, live, managed, server, settings_at_full_size,
     settings_for, settings_over, settings_started_with, LeapingClock, MemoryFiles, RecordingAudit,
@@ -22,6 +13,15 @@ use crate::mcp_servers::infrastructure::{sdk_server, LaunchSettings, LOCK_WAIT};
 use nessa_acp::sessions::MAX_MCP_SERVERS;
 use nessa_agent_ports::clock::RuntimeClock;
 use nessa_mcp_client::MCP_SESSION_VARIABLE;
+use nessa_mcp_servers::application::{
+    AuditedServer, EditProblem, InspectCut, InspectFailure, InspectedTool, Inspection,
+    LiveSetOutcome, McpServerAction, McpServerAuditPhase, McpServerCause, McpServerOutcome,
+    McpServerSettingsError, ServerNames, ServerProblem, INSPECT_BOUNDS,
+};
+use nessa_mcp_servers::domain::{
+    stored_revision, ConfigurationKey, ConfiguredMcpServer, ServerEdit, ServerSave, StdioServer,
+    StoredMcpServer,
+};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -492,7 +492,10 @@ impl nessa_mcp_servers::application::LiveServerSet for HeldLive {
     fn problem(&self, stored: &[StoredMcpServer]) -> Option<ServerProblem> {
         self.live.problem(stored)
     }
-    fn replace(&self, stored: &[StoredMcpServer]) -> Result<(), nessa_mcp_servers::application::LiveSetKept> {
+    fn replace(
+        &self,
+        stored: &[StoredMcpServer],
+    ) -> Result<(), nessa_mcp_servers::application::LiveSetKept> {
         self.replacing.store(true, Ordering::SeqCst);
         let gate = self.gate.lock().unwrap().take();
         if let Some(gate) = gate {
@@ -516,24 +519,25 @@ async fn a_second_writer_waits_for_the_first_writers_live_replace() {
     let audit = Arc::new(RecordingAudit::default());
     let (release, gate) = std::sync::mpsc::channel();
     let held = Arc::new(std::sync::Mutex::new(None::<Arc<HeldLive>>));
-    let (settings, servers) = crate::mcp_servers::infrastructure::settings_test_support::settings_through(
-        files.clone(),
-        audit,
-        Arc::new(RuntimeClock::new()),
-        Arc::new(ScriptedInspector::default()),
-        {
-            let held = held.clone();
-            move |live| {
-                let live = Arc::new(HeldLive {
-                    live,
-                    replacing: Default::default(),
-                    gate: std::sync::Mutex::new(Some(gate)),
-                });
-                *held.lock().unwrap() = Some(live.clone());
-                live
-            }
-        },
-    );
+    let (settings, servers) =
+        crate::mcp_servers::infrastructure::settings_test_support::settings_through(
+            files.clone(),
+            audit,
+            Arc::new(RuntimeClock::new()),
+            Arc::new(ScriptedInspector::default()),
+            {
+                let held = held.clone();
+                move |live| {
+                    let live = Arc::new(HeldLive {
+                        live,
+                        replacing: Default::default(),
+                        gate: std::sync::Mutex::new(Some(gate)),
+                    });
+                    *held.lock().unwrap() = Some(live.clone());
+                    live
+                }
+            },
+        );
     let live_set = held.lock().unwrap().clone().unwrap();
     let settings = Arc::new(settings);
     let revision = settings.list().await.unwrap().revision;
@@ -1354,7 +1358,10 @@ fn the_drain_bound_is_inside_the_supervisors_stop_window() {
         Arc::new(RecordingAudit::default()),
     );
     let bound = settings.drain_bound();
-    assert_eq!(bound, nessa_mcp_servers::application::drain_bound(LOCK_WAIT));
+    assert_eq!(
+        bound,
+        nessa_mcp_servers::application::drain_bound(LOCK_WAIT)
+    );
     assert!(bound < INSPECT_BOUNDS.deadline, "{bound:?}");
     assert!(bound <= SUPERVISOR_STOP_WINDOW / 4, "{bound:?}");
 }
@@ -1376,7 +1383,10 @@ impl nessa_mcp_servers::application::LiveServerSet for PanickingLive {
         assert!(!self.before_publish, "a fault before the publish");
         self.live.problem(stored)
     }
-    fn replace(&self, _: &[StoredMcpServer]) -> Result<(), nessa_mcp_servers::application::LiveSetKept> {
+    fn replace(
+        &self,
+        _: &[StoredMcpServer],
+    ) -> Result<(), nessa_mcp_servers::application::LiveSetKept> {
         panic!("a fault after the publish")
     }
     fn withdraw(&self, _: &str) -> Result<bool, nessa_mcp_servers::application::LiveSetKept> {
@@ -1420,18 +1430,19 @@ async fn a_panic_after_the_publish_answers_applied_and_before_it_storage_unavail
     for before in [false, true] {
         let files = MemoryFiles::holding(config(vec![entry("a")]));
         let audit = Arc::new(RecordingAudit::default());
-        let (settings, _) = crate::mcp_servers::infrastructure::settings_test_support::settings_through(
-            files.clone(),
-            audit.clone(),
-            Arc::new(LeapingClock::default()),
-            Arc::new(PanickingInspector { launched: !before }),
-            |live| {
-                Arc::new(PanickingLive {
-                    live,
-                    before_publish: before,
-                })
-            },
-        );
+        let (settings, _) =
+            crate::mcp_servers::infrastructure::settings_test_support::settings_through(
+                files.clone(),
+                audit.clone(),
+                Arc::new(LeapingClock::default()),
+                Arc::new(PanickingInspector { launched: !before }),
+                |live| {
+                    Arc::new(PanickingLive {
+                        live,
+                        before_publish: before,
+                    })
+                },
+            );
         let revision = settings.list().await.unwrap().revision;
         let answered = settings
             .edit(initiator(), revision.clone(), save("b"))
@@ -1857,7 +1868,10 @@ fn a_remote_url_is_the_sdks_to_accept() {
 fn inspecting(
     files: Arc<MemoryFiles>,
     audit: Arc<RecordingAudit>,
-) -> (nessa_mcp_servers::application::McpServerSettings, Arc<ScriptedInspector>) {
+) -> (
+    nessa_mcp_servers::application::McpServerSettings,
+    Arc<ScriptedInspector>,
+) {
     let inspector = Arc::new(ScriptedInspector::default());
     let (settings, _) = inspected_over(
         files,

@@ -21,7 +21,10 @@ use nessa_auth::{
     },
     domain::{pairing::TerminalCause, Action, AudienceId, OrganizationId, Resource, ResourceId},
 };
-use nessa_auth_adapters::{cedar::CedarPolicyEvaluator, local::{DeviceStore, RegistryFile, SignInStore}};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{DeviceStore, RegistryFile, SignInStore},
+};
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_protocol::pairing::wire::NativePairingStatus;
@@ -933,7 +936,9 @@ async fn recovered_old_owner_can_pair_devices() {
             RegistryFile::open(
                 data.join("ci/auth"),
                 "credentials.v1.json",
-                std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+                std::sync::Arc::new(
+                    nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+                ),
             )
             .unwrap(),
         ));

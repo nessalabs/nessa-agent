@@ -22,8 +22,12 @@ async fn opening_the_vault_lends_it_to_the_account_keys() {
     let kept = compose_with(&namespace, Arc::new(NoDeviceKeys));
     let vault = kept.vault.clone();
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-    let access =
-        nessa_auth_adapters::local::RegistryFile::open(namespace.join("auth"), "credentials.json", policy.clone()).map(|file| SignInStore::new(std::sync::Arc::new(file)));
+    let access = nessa_auth_adapters::local::RegistryFile::open(
+        namespace.join("auth"),
+        "credentials.json",
+        policy.clone(),
+    )
+    .map(|file| SignInStore::new(std::sync::Arc::new(file)));
     let organization = OrganizationId::new("acme").unwrap();
     let cloud = nessa_cloud::compose(nessa_cloud::Inputs {
         namespace: &namespace,

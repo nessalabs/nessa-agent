@@ -1,7 +1,30 @@
 use nessa_product_values::shapes::{
     OwnerAsk, OwnerAskAccess, OwnerAskAssumption, OwnerAskChoice, OwnerAskRuleRef,
+    SessionPlanProgress, SessionQuestionEntry,
 };
 use nessa_session_view::view;
+
+pub fn wire_questions(
+    questions: Vec<view::ConversationQuestionEntry>,
+) -> Option<Vec<SessionQuestionEntry>> {
+    (!questions.is_empty()).then(|| {
+        questions
+            .into_iter()
+            .map(|entry| SessionQuestionEntry {
+                question_set_id: entry.question,
+                message: entry.message,
+            })
+            .collect()
+    })
+}
+
+pub fn wire_plan(plan: view::ListedPlan) -> SessionPlanProgress {
+    SessionPlanProgress {
+        completed: plan.completed.into(),
+        in_progress: plan.in_progress.into(),
+        total: plan.total.into(),
+    }
+}
 
 pub fn told_ask(ask: view::OwnerAsk) -> OwnerAsk {
     OwnerAsk {

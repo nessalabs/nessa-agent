@@ -36,8 +36,6 @@ pub struct RelayConfiguration {
     pub app_id: u64,
     pub client_id: String,
 }
-/// The same compiled public table is used by every gateway. The packaged host
-/// supplies its embedded stage; no runtime URL override or stage fallback exists.
 pub fn relay_configuration(stage: &str) -> Result<RelayConfiguration, Failure> {
     let table: std::collections::BTreeMap<String, Option<RelayConfiguration>> =
         serde_json::from_str(include_str!(
@@ -143,7 +141,7 @@ impl RelayWatch {
         request.headers_mut().insert(RUN_HEADER, run_id);
         let limits = WebSocketConfig::default()
             .max_message_size(Some(CHANGED.len()))
-            .max_frame_size(Some(125)); // RFC 6455 control frames may carry 125 bytes.
+            .max_frame_size(Some(125));
         let (socket, _) = nessa_timer::clock::timeout(
             Duration::from_secs(15),
             tokio_tungstenite::connect_async_with_config(request, Some(limits), false),

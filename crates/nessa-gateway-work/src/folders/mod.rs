@@ -7,10 +7,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_artifacts::application::Arranged;
+use nessa_chat_artifacts::{FoldersPage, LibraryChange};
 use nessa_contract_work::methods::{
     FoldersCreate, FoldersDelete, FoldersList, FoldersMove, FoldersRename,
 };
-use nessa_chat_artifacts::{FoldersPage, LibraryChange};
 use nessa_conversation::application::ConversationCaller;
 use nessa_conversation::domain::ChannelId;
 use nessa_gateway_frame::{Caller, Refused, Routes};

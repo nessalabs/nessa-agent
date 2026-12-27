@@ -5,6 +5,12 @@
 //! Most tests that use these run on Unix only, as the live set does; a
 //! helper only those tests use is compiled only there, so no other target
 //! sees dead code (`clippy --all-targets -D warnings` on Windows).
+use crate::mcp_servers::infrastructure::{
+    ConfigCheck, ConfigFiles, ConfigJsonStore, LaunchSettings, LiveMcpServers, Published,
+};
+use nessa_agent_ports::clock::{Clock, ClockInstant, ClockSleep, RuntimeClock};
+use nessa_mcp_authorization::application::PermissiveHandoff;
+use nessa_mcp_client::McpServers;
 use nessa_mcp_servers::application::ListFits;
 #[cfg(unix)]
 use nessa_mcp_servers::application::McpServerInitiator;
@@ -16,12 +22,6 @@ use nessa_mcp_servers::application::{
 use nessa_mcp_servers::domain::{
     ConfigurationKey, ConfiguredMcpServer, StdioServer, StoredMcpServer, MANAGED_SERVER_NAME,
 };
-use crate::mcp_servers::infrastructure::{
-    ConfigCheck, ConfigFiles, ConfigJsonStore, LaunchSettings, LiveMcpServers, Published,
-};
-use nessa_agent_ports::clock::{Clock, ClockInstant, ClockSleep, RuntimeClock};
-use nessa_mcp_authorization::application::PermissiveHandoff;
-use nessa_mcp_client::McpServers;
 use serde_json::{json, Map, Value};
 use std::{
     collections::BTreeMap,

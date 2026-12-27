@@ -854,7 +854,11 @@ mod tests {
             [PluginRight::RecordsRead]
         );
         assert_eq!(
-            app_store(&store).app_binding(&app_b, 120).unwrap().app().as_str(),
+            app_store(&store)
+                .app_binding(&app_b, 120)
+                .unwrap()
+                .app()
+                .as_str(),
             "notes"
         );
         assert!(matches!(
@@ -1231,7 +1235,8 @@ mod tests {
             ("app-b", "notes", PluginRight::RecordsRead),
         ] {
             let IssueCredentialOutcome::Issued { evidence, .. } =
-                ready(app_store(&store).issue_app(&owner, request(id, name, op), &clock, &policy)).unwrap()
+                ready(app_store(&store).issue_app(&owner, request(id, name, op), &clock, &policy))
+                    .unwrap()
             else {
                 panic!("one new app credential")
             };
@@ -1349,8 +1354,13 @@ mod tests {
                 metadata,
                 transitions,
                 ..
-            } = ready(app_store(&store).issue_app(&owner, request(id, "calendar", operation), &clock, &policy))
-                .unwrap()
+            } = ready(app_store(&store).issue_app(
+                &owner,
+                request(id, "calendar", operation),
+                &clock,
+                &policy,
+            ))
+            .unwrap()
             else {
                 panic!("each distinct credential has a fresh issue receipt")
             };
@@ -1459,7 +1469,9 @@ mod tests {
         };
         let organization = owner.context().organization_id().clone();
         assert_eq!(
-            crate::local::GroupStore::new(Arc::clone(store.file())).closure(&organization, &app).unwrap_err(),
+            crate::local::GroupStore::new(Arc::clone(store.file()))
+                .closure(&organization, &app)
+                .unwrap_err(),
             AccessError::Denied,
             "an app is in no team, the whole organization's included"
         );
@@ -1496,7 +1508,10 @@ mod tests {
             ));
             assert_eq!(called.is_ok(), reaches, "{standing:?}");
             assert_eq!(
-                app_store(&store).reach(&organization, &app, 120).unwrap().is_some(),
+                app_store(&store)
+                    .reach(&organization, &app, 120)
+                    .unwrap()
+                    .is_some(),
                 reaches
             );
         }
@@ -1522,8 +1537,13 @@ mod tests {
         .unwrap();
         let issue = |id: &str, capability| {
             let IssueCredentialOutcome::Issued { metadata, .. } =
-                ready(app_store(&store).issue_app(&owner, request(id, "notes", capability), &clock, &policy))
-                    .unwrap()
+                ready(app_store(&store).issue_app(
+                    &owner,
+                    request(id, "notes", capability),
+                    &clock,
+                    &policy,
+                ))
+                .unwrap()
             else {
                 panic!("issued once")
             };
@@ -1532,7 +1552,8 @@ mod tests {
         let person = owner.context().principal_id().clone();
         let organization = owner.context().organization_id().clone();
         let app = issue("app-a", PluginRight::SessionsChangeEverywhere);
-        let reach = |principal: &PrincipalId, at| app_store(&store).reach(&organization, principal, at);
+        let reach =
+            |principal: &PrincipalId, at| app_store(&store).reach(&organization, principal, at);
         let held = reach(&app, 120).unwrap().unwrap();
         assert_eq!(held.app.as_str(), "notes");
         assert_eq!(held.acts_for, person);
@@ -1772,7 +1793,10 @@ mod tests {
             )),
             Err(LocalStoreError::Conflict)
         ));
-        store.file.fail_before_replace.store(true, Ordering::Release);
+        store
+            .file
+            .fail_before_replace
+            .store(true, Ordering::Release);
         assert!(matches!(
             ready(app_store(&store).issue_app(
                 &owner,

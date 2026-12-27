@@ -8,8 +8,6 @@ use std::{
 };
 use tokio::task::JoinSet;
 
-/// Retires removed generations and joins failed tasks. Dropping this future
-/// drops its JoinSet, which aborts the remaining followers.
 pub async fn serve(
     source: Arc<dyn RelayLiveSource>,
     store: Arc<dyn RelayStore>,
@@ -75,7 +73,6 @@ pub async fn serve(
             }
             Err(error) => reporter.storage_failed(&error),
         }
-        // Observe task panics; normal followers run until this owner is dropped.
         while let Some(Some(result)) = tasks.join_next().now_or_never() {
             if result.is_err_and(|error| !error.is_cancelled()) {
                 reporter.task_failed();
@@ -84,7 +81,6 @@ pub async fn serve(
         wait.wait(Duration::from_secs(5)).await;
     }
 }
-/// Subscribe before the second catch-up read; renew to recover a lost wake-up.
 pub async fn follow(
     source: &dyn RelayLiveSource,
     store: &dyn RelayStore,
@@ -96,8 +92,6 @@ pub async fn follow(
     let mut retry = 1u64;
     loop {
         let result=async {
-            // Obtain a ticket, subscribe, then re-read: the second read closes
-            // the catch-up/watch race even if the first notification was lost.
             let mut watch={
                 let ticket=zeroize::Zeroizing::new(catch_up(source,store,binding,credentials).await?.ticket);
                 source.watch(&ticket).await?

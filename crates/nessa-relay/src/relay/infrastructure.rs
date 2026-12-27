@@ -1,6 +1,5 @@
 //! The relay's listening socket and its random source.
 use super::application::{OrgAdmission, Relay, RelayEntropy, RelayProofs};
-use nessa_timer::Timer;
 use nessa_auth::{
     adapters::{
         org_statement::open,
@@ -14,6 +13,7 @@ use nessa_auth::{
     },
 };
 use nessa_protocol::relay::{Credential, GatewayKey};
+use nessa_timer::Timer;
 use socket2::{SockRef, TcpKeepalive};
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio::{

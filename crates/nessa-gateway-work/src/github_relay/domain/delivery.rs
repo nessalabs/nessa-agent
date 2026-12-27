@@ -1,4 +1,3 @@
-/// The immutable account/repository binding selected by the local owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
     generation: uuid::Uuid,
@@ -84,7 +83,6 @@ pub enum Failure {
     Offline,
     RateLimited,
     InvalidResponse,
-    /// Protected storage is sealed; wait for the app to unlock it.
     VaultLocked,
     Storage,
     Capacity,
@@ -101,7 +99,6 @@ impl std::fmt::Display for Failure {
 }
 impl std::error::Error for Failure {}
 impl Page {
-    /// Response correlation and monotonicity precede durable effects.
     pub fn validate(&self, binding: &Binding, after: i64) -> Result<(), Failure> {
         if self.user_id != binding.user_id() {
             return Err(Failure::IdentityChanged);

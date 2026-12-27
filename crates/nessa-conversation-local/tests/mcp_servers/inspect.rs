@@ -5,16 +5,16 @@
 //! reads; and shutdown's stop (rows I8 and I9) and the close within the
 //! deadline (I10). Every inspection stops its server before it answers.
 use super::McpServerInspector;
-use nessa_mcp_servers::application::{
-    InspectBounds, InspectCut, InspectFailure, InspectStop, InspectedUi, LaunchBegun,
-    ServerInspector, ServerProblem,
-};
-use nessa_mcp_servers::domain::{ConfiguredMcpServer, StdioServer, StoredMcpServer};
 use crate::mcp_servers::infrastructure::settings_test_support::ManualClock;
 use crate::mcp_servers::infrastructure::LaunchSettings;
 use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
 use nessa_agent_ports::clock::RuntimeClock;
 use nessa_mcp_client::McpServers;
+use nessa_mcp_servers::application::{
+    InspectBounds, InspectCut, InspectFailure, InspectStop, InspectedUi, LaunchBegun,
+    ServerInspector, ServerProblem,
+};
+use nessa_mcp_servers::domain::{ConfiguredMcpServer, StdioServer, StoredMcpServer};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 const BOUNDS: InspectBounds = InspectBounds {

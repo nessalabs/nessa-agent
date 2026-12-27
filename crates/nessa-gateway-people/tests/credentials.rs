@@ -218,7 +218,9 @@ fn world() -> World {
     let auth = home.path().join("auth");
     nessa_local_storage::create_directory(&auth).unwrap();
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-    let store = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(&auth, "credentials.json", policy).unwrap()));
+    let store = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(&auth, "credentials.json", policy).unwrap(),
+    ));
     let kai = PrincipalInputDto {
         id: "kai".to_owned(),
         kind: PrincipalKindDto::Human,

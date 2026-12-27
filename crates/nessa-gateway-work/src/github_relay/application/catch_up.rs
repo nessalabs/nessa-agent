@@ -1,7 +1,5 @@
 use super::{GitHubCredentials, RelaySource, RelayStore};
 use crate::github_relay::domain::{Binding, Failure, Page};
-/// Each page commits before requesting another. A bounded pass yields to shutdown
-/// and live notifications; another pass resumes from the committed cursor.
 pub async fn catch_up(
     source: &dyn RelaySource,
     store: &dyn RelayStore,

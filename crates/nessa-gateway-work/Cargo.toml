@@ -14,8 +14,8 @@ nessa-app-package = { path = "../nessa-app-package", features = ["disposable-sto
 nessa-apps-core = { path = "../nessa-apps-core" }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-auth = { path = "../nessa-auth" }
-nessa-chat-artifacts = { workspace = true }
-nessa-chat-ports = { workspace = true }
+nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
+nessa-chat-ports = { path = "../nessa-chat-ports" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-data = { path = "../nessa-data", features = ["encryption"] }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
@@ -27,7 +27,7 @@ nessa-github-access = { path = "../nessa-github-access" }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
-nessa-mcp-servers = { workspace = true }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-product-codecs = { path = "../nessa-product-codecs" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }

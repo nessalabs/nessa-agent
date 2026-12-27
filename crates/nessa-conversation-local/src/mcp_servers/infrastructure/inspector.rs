@@ -1,14 +1,14 @@
 use super::live_set::{problem, LaunchSettings};
-use nessa_mcp_servers::application::{
-    InspectBounds, InspectCut, InspectFailure, InspectFuture, InspectStop, InspectedTool,
-    InspectedUi, Inspection, LaunchBegun, ServerInspector,
-};
-use nessa_mcp_servers::domain::StoredMcpServer;
 use nessa_agent_domain::mcp_apps::UiResourceUri;
 use nessa_agent_ports::agent_execution::mcp_servers::{
     McpError, McpOnceOpener, McpServerLaunch, OpenMcpSession, RemoteMcpServer,
 };
 use nessa_agent_ports::clock::Clock;
+use nessa_mcp_servers::application::{
+    InspectBounds, InspectCut, InspectFailure, InspectFuture, InspectStop, InspectedTool,
+    InspectedUi, Inspection, LaunchBegun, ServerInspector,
+};
+use nessa_mcp_servers::domain::StoredMcpServer;
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Inspections on the live set's SDK client — registered there, so the

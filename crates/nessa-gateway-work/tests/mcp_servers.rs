@@ -4,12 +4,6 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
-use nessa_mcp_servers::application::{
-    EditProblem, Edited, InspectCut, InspectFailure, InspectedTool, InspectedUi, Inspection,
-    ListedServer, LiveSetOutcome, McpServerAuditPhase, McpServerInitiator, McpServerOutcome,
-    McpServerSettingsError, ServerList, ServerProblem,
-};
-use nessa_mcp_servers::domain::{ServerEdit, StdioServer};
 use nessa_conversation_local::mcp_servers::infrastructure::settings_test_support::{
     absolute, config, entry, inspected_over, settings_at_full_size, settings_for, LeapingClock,
     MemoryFiles, RecordingAudit, ScriptedInspector,
@@ -20,6 +14,12 @@ use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::mcp_servers::{list_fits, McpServersArea, SignIns, StoredServers};
 use nessa_mcp_authorization::application::{AuthorizeAnswer, ListedAuthorization, RevokeAnswer};
 use nessa_mcp_authorization::domain::RemoteObservation;
+use nessa_mcp_servers::application::{
+    EditProblem, Edited, InspectCut, InspectFailure, InspectedTool, InspectedUi, Inspection,
+    ListedServer, LiveSetOutcome, McpServerAuditPhase, McpServerInitiator, McpServerOutcome,
+    McpServerSettingsError, ServerList, ServerProblem,
+};
+use nessa_mcp_servers::domain::{ServerEdit, StdioServer};
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use serde_json::{json, Value};
 use uuid::Uuid;

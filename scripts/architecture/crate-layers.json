@@ -285,12 +285,7 @@
     },
     "nessa-chat-artifacts": {
       "layer": "use cases",
-      "beside": [
-        "nessa-artifacts",
-        "nessa-auth",
-        "nessa-docs",
-        "nessa-projection"
-      ]
+      "beside": ["nessa-artifacts", "nessa-auth", "nessa-docs", "nessa-projection"]
     },
     "nessa-client-core": {
       "layer": "use cases",

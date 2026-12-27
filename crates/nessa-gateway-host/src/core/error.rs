@@ -8,11 +8,11 @@
 //! Re-exported at `crate::core::RunError`.
 
 use super::ShutdownFailure;
-#[cfg(test)]
-use nessa_conversation::application::ConversationError;
 use crate::env::EnvironmentError;
 use nessa_auth::application::credential_registry::{CredentialRegistryAuditError, LocalStoreError};
 use nessa_auth::application::pairing::PrivateStateError;
+#[cfg(test)]
+use nessa_conversation::application::ConversationError;
 use nessa_data::local::{rusqlite, OpenError};
 use nessa_device_pairing::infrastructure::{GatewayIdentityError, PairingRuntimeError};
 use std::fmt;

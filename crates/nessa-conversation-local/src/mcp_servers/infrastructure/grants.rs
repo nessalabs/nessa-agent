@@ -4,11 +4,11 @@
 //! opens is that conversation's. The grant handed to the binding is the
 //! owner's own (`McpOwner::stand_in_grant`), so it also carries the results
 //! that open's stand-ins forward (#435).
-use nessa_mcp_servers::domain::{session_token, TokenDigest};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::mcp_servers::{
     McpOwner, StandInGrant, StandInGrants, MCP_SESSION_VARIABLE,
 };
+use nessa_mcp_servers::domain::{session_token, TokenDigest};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},

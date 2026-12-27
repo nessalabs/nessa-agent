@@ -64,7 +64,8 @@ impl OwnerPhoneStore for DeviceStore {
         clock: &'a dyn Clock,
     ) -> PortFuture<'a, PairingRecord, PairingStoreError> {
         Box::pin(async move {
-            let mut slot = self.file
+            let mut slot = self
+                .file
                 .waited_mutation_registry()
                 .await
                 .map_err(|_| PairingStoreError::Unavailable)?;
@@ -102,7 +103,8 @@ impl OwnerPhoneStore for DeviceStore {
             {
                 return Err(PairingStoreError::Domain(PairingError::Invalid));
             }
-            self.file.config
+            self.file
+                .config
                 .validate_pairing_count(
                     current
                         .pairings
@@ -142,11 +144,13 @@ impl OwnerPhoneStore for DeviceStore {
                 .revision
                 .checked_add(1)
                 .ok_or(PairingStoreError::Domain(PairingError::Capacity))?;
-            self.file.persist(&next)
+            self.file
+                .persist(&next)
                 .map_err(|_| PairingStoreError::Unavailable)?;
             let revision = next.revision;
             *slot = Some(next.clone());
-            self.file.publish_snapshot(next)
+            self.file
+                .publish_snapshot(next)
                 .map_err(|_| PairingStoreError::Unavailable)?;
             self.file.publish_revision(revision);
             Ok(record)
@@ -157,7 +161,8 @@ impl OwnerPhoneStore for DeviceStore {
         source: &OwnerPhoneSource,
         id: OwnerPhoneRequestId,
     ) -> Result<OwnerPhoneOriginalReceipt, PairingStoreError> {
-        let slot = self.file
+        let slot = self
+            .file
             .registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
@@ -172,7 +177,8 @@ impl OwnerPhoneStore for DeviceStore {
         admission: &PairingAdmission,
         clock: &dyn Clock,
     ) -> Result<OwnerPhoneOriginalReceipt, PairingStoreError> {
-        let slot = self.file
+        let slot = self
+            .file
             .registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
@@ -205,7 +211,8 @@ impl OwnerPhoneStore for DeviceStore {
         fingerprint: &[u8; 32],
         proof: &DeviceConnectionProof,
     ) -> Result<OwnerPhoneOriginalReceipt, PairingStoreError> {
-        let slot = self.file
+        let slot = self
+            .file
             .registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;

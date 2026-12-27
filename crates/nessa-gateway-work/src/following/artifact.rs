@@ -98,9 +98,9 @@ impl OneArtifact {
 
 fn port_error_code(error: &ChatPortError) -> SessionErrorCode {
     match error {
-        ChatPortError::NotFound
-        | ChatPortError::ArtifactNotFound
-        | ChatPortError::Unauthorized => SessionErrorCode::SessionNotFound,
+        ChatPortError::NotFound | ChatPortError::ArtifactNotFound | ChatPortError::Unauthorized => {
+            SessionErrorCode::SessionNotFound
+        }
         ChatPortError::Deleted => SessionErrorCode::SessionDeleted,
         ChatPortError::InvalidInput => SessionErrorCode::InvalidRequest,
         ChatPortError::MethodUnavailable => SessionErrorCode::NotSupported,

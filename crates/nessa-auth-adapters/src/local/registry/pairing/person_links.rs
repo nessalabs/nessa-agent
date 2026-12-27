@@ -1,8 +1,8 @@
 //! Bridge the registry's one serialized history to the grant owner's effect.
-use super::DeviceStore;
 use super::super::{
     domain_credential, principal_kind, revocation_of, LocalStoreError, Registry, RegistryFile,
 };
+use super::DeviceStore;
 use nessa_auth::application::{
     pairing::{PairingLinkEvidence, PairingLinkSource, PairingPersonLinks, PersonLinkError},
     revocation::CredentialRevocation,
@@ -80,7 +80,10 @@ impl PairingLinkSource for DeviceStore {
         &self,
         effect: &mut dyn FnMut(&[PairingLinkEvidence]) -> Result<(), PersonLinkError>,
     ) -> Result<(), PersonLinkError> {
-        let slot = self.file.registry().map_err(|_| PersonLinkError::Unavailable)?;
+        let slot = self
+            .file
+            .registry()
+            .map_err(|_| PersonLinkError::Unavailable)?;
         let registry = slot.as_ref().ok_or(PersonLinkError::Unavailable)?;
         effect(&evidence(registry)?)
     }

@@ -1,32 +1,9 @@
 //! Source-bound agent conversation tools over the gateway's existing MCP relay.
-use nessa_conversation::application::{
-    answer_pages, derived_id, error_code, event_error_code, project_events, validate_event_cursor,
-    AgentToolRequest, AgentToolSource, ConversationCaller, ConversationError,
-    ConversationEventError, ConversationService, EventProgress, PaneConversation, PlaceRefused,
-    ReportRegistration, RequestedAgent, RequestedConversation, SourcePermits, SubmissionMode,
-    SubmissionSettled, SubmittedCommand, SubmittedMessage, SubmittedPersonWords, ThreadEvent,
-    ThreadReport, ThreadStart, ThreadTurn, WindowControlError, WindowControlVia, WindowReading,
-    WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
-};
-use nessa_chat_artifacts::{ChatArtifacts, PublishOver};
-use nessa_conversation::application::{
-    format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DecisionScreenInput,
-    DecisionScreenOutcome, DirectoryToolAnswer, DirectoryToolRequest, HelperNotesEditInput,
-    HelperProposeRuleInput, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER,
-    ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
-    HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
-    HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
-    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON,
-    OWN_WORDS_ONLY, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL, WAITS_FOR_PERSON,
-};
 use crate::decision_helper_tools;
 use crate::helper_answers;
 pub use crate::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::owner_ask::{parse, supplied, Ask};
 use nessa_agent_domain::agent_execution::{prompts::UserMessage, sessions::SessionId};
-use nessa_conversation::timer::clock;
-use nessa_mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::{
     commands::{
@@ -38,12 +15,35 @@ use nessa_agent_ports::agent_execution::{
         NoteState,
     },
 };
+use nessa_chat_artifacts::{ChatArtifacts, PublishOver};
+use nessa_conversation::application::{
+    answer_pages, derived_id, error_code, event_error_code, project_events, validate_event_cursor,
+    AgentToolRequest, AgentToolSource, ConversationCaller, ConversationError,
+    ConversationEventError, ConversationService, EventProgress, PaneConversation, PlaceRefused,
+    ReportRegistration, RequestedAgent, RequestedConversation, SourcePermits, SubmissionMode,
+    SubmissionSettled, SubmittedCommand, SubmittedMessage, SubmittedPersonWords, ThreadEvent,
+    ThreadReport, ThreadStart, ThreadTurn, WindowControlError, WindowControlVia, WindowReading,
+    WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
+};
+use nessa_conversation::application::{
+    format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DecisionScreenInput,
+    DecisionScreenOutcome, DirectoryToolAnswer, DirectoryToolRequest, HelperNotesEditInput,
+    HelperProposeRuleInput, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER,
+    ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
+    HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
+    HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
+    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON,
+    OWN_WORDS_ONLY, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL,
+    REQUEST_ACCESS_TOOL, WAITS_FOR_PERSON,
+};
+use nessa_conversation::timer::clock;
 use nessa_conversation_core::decision_helper::{
     MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES, MAX_SCREENING_REASON_BYTES,
     MAX_WHY_YOU_BYTES,
 };
 use nessa_conversation_core::project_rules::{MAX_RULE_SOURCE_LABEL_BYTES, MAX_RULE_TEXT_BYTES};
 use nessa_conversation_core::ConversationId;
+use nessa_mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::{
     RaisedAccess, MAX_ASK_ASSUMPTIONS, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_JSON_BYTES,
@@ -645,13 +645,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 }
             } else if super::artifact_tools::is_artifact_tool(&tool) {
                 match super::artifact_tools::run(
-                    service,
-                    artifacts,
-                    source,
-                    call,
-                    tool,
-                    arguments,
-                    stop,
+                    service, artifacts, source, call, tool, arguments, stop,
                 )
                 .await
                 {

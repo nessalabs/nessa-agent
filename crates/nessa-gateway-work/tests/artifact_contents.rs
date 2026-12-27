@@ -10,13 +10,13 @@ use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PersonName, PrincipalId};
-use nessa_contract_work::methods::{
-    ArtifactsAddComment, ArtifactsAddReply, ArtifactsAddVersion as Revise, ArtifactsGet,
-    ArtifactsListComments, ArtifactsListReplies, ArtifactsListVersions, ArtifactsResolveComment,
-};
 use nessa_chat_artifacts::{
     ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView, CommentAnswer,
     CommentAsk, CommentReader,
+};
+use nessa_contract_work::methods::{
+    ArtifactsAddComment, ArtifactsAddReply, ArtifactsAddVersion as Revise, ArtifactsGet,
+    ArtifactsListComments, ArtifactsListReplies, ArtifactsListVersions, ArtifactsResolveComment,
 };
 use nessa_conversation::application::{
     ArtifactRevise, ConversationCaller, ConversationLimits, ConversationService,

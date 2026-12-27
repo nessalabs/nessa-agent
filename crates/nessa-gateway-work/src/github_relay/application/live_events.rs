@@ -1,5 +1,3 @@
-//! Explicit opt-in for the gateway's existing GitHub sign-in. The private
-//! store fences imports with the same transaction that removes bindings.
 use super::{GitHubCredentials, RelayStore};
 use crate::github_relay::domain::{Binding, Failure};
 use std::sync::Arc;
@@ -11,9 +9,6 @@ pub trait ConnectedGithub: GitHubCredentials {
 }
 #[async_trait::async_trait]
 pub trait LiveEventStore: RelayStore {
-    /// Replace the complete opt-in atomically, retaining matching cursors.
-    /// An empty selection disables and removes local events. Records name
-    /// the authenticated caller, never a token.
     async fn select(
         &self,
         generation: u64,
@@ -22,7 +17,6 @@ pub trait LiveEventStore: RelayStore {
         accept_gaps: bool,
     ) -> Result<(), Failure>;
 }
-/// Owns the last commit boundary when an unlock may change during selection IO.
 pub trait LiveSelectionAdmission: Send + Sync {
     fn commit_in_generation(
         &self,

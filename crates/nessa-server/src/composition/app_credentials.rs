@@ -1,6 +1,5 @@
 //! Installed apps' own credentials, kept in the same local credential
 //! registry as every other credential: issued through its app path
-//! (`AppStore::issue_app`, which asks Cedar
 //! `appCredential.issue` of the owner), revoked through the credential
 //! admin, and checked by the same store when an app signs in.
 use std::sync::Arc;

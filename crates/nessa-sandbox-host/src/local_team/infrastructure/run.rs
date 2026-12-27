@@ -26,9 +26,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::watch;
 
-use nessa_agent_ports::local_programs::{LocalPrograms, ProgramStart};
 use crate::local_team::{GateEffect, TurnGate};
 use crate::sandbox_runner::{turn_claims, RunningTurnFacts, SandboxConversations};
+use nessa_agent_ports::local_programs::{LocalPrograms, ProgramStart};
 
 pub const TOKEN_SOCKET_VARIABLE: &str = "NESSA_TOKEN_SOCKET";
 const REVOKE_RETRY: Duration = Duration::from_secs(1);

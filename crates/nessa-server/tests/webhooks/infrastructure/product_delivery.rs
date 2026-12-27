@@ -746,13 +746,14 @@ struct ColdRuntime {
 }
 async fn cold_runtime(root: &std::path::Path, now: u64, http: Arc<dyn WebhookHttp>) -> ColdRuntime {
     let private = root.join("private");
-    let credentials = Arc::new(
-        SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
+    let credentials = Arc::new(SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        ).unwrap())),
-    );
+        )
+        .unwrap(),
+    )));
     let clock = Arc::new(Time::new(now));
     let store = Arc::new(
         SqlOutbox::open(

@@ -1,7 +1,7 @@
 use super::leader::{Leader, LIVE_DOCS};
 use crate::conversation::application::ConversationAccessPolicyEvaluator;
-use nessa_chat_artifacts::MAX_DOCUMENT_BYTES;
 use nessa_artifacts::application::ArtifactStore;
+use nessa_chat_artifacts::MAX_DOCUMENT_BYTES;
 use nessa_docs::{
     application::{keep_tended, DocPorts, LiveDocs},
     infrastructure::{follow_removals, ArtifactVersions, OsDraws, SqlDocLog, WallClock, YrsMerge},

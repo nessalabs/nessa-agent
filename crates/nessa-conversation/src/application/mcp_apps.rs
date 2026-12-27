@@ -349,9 +349,6 @@ impl Redemption {
     }
 }
 
-/// Redeems a held resource ticket once, handing back its bytes and audit
-/// context. Implemented by the ticket store in `nessa-conversation-local` and
-/// wired into the HTTP resource route by `nessa-server`.
 pub trait ResourceTicketRedeemer: Send + Sync {
     fn redeem(&self, ticket: &[u8]) -> Option<Redemption>;
 }

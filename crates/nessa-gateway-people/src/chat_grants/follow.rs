@@ -4,9 +4,7 @@ use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_people::methods::names::GRANTS_FOLLOW;
 use nessa_contract_people::shapes::{GrantFollowed, GrantHeld, GrantsFollowParams};
-use nessa_conversation::application::{
-    binding_of, GrantLogPlace, ReceiverAuthority, ShareGrants,
-};
+use nessa_conversation::application::{binding_of, GrantLogPlace, ReceiverAuthority, ShareGrants};
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
 use nessa_gateway_frame::{none_is_null, FollowAsk, OpensFollows, ReadyFollow};
 use nessa_product_values::{ErrorCode, SharedRefusal};
@@ -111,8 +109,8 @@ impl OpensFollows for GrantsFollow {
             return Err(SharedRefusal::NotSupported.code());
         }
         none_is_null(&ask.params, &["after"])?;
-        let follow: GrantsFollowParams = serde_json::from_value(ask.params)
-            .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+        let follow: GrantsFollowParams =
+            serde_json::from_value(ask.params).map_err(|_| SharedRefusal::InvalidRequest.code())?;
         Ok(ReadyFollow::new(
             follow.follow_id,
             follow.after,

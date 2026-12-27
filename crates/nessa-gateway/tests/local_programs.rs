@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use nessa_acp::harness_process::SupervisedHarness;
 use nessa_agent_ports::agent_execution::{agents::AgentError, providers::HarnessProcess};
 use nessa_agent_ports::local_programs::{

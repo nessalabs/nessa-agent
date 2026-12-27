@@ -215,7 +215,9 @@ fn composed(
     settings: &HostedIdentity,
     file: Arc<nessa_auth_adapters::local::RegistryFile>,
 ) -> HostedSignIn {
-    let sign_in = Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(&file)));
+    let sign_in = Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(
+        &file,
+    )));
     let people = Arc::new(nessa_auth_adapters::local::PeopleStore::new(file));
     HostedSignIn::compose(
         settings,
@@ -379,7 +381,9 @@ async fn spec_idp_006_a_composed_cognito_gateway_sends_an_admins_invite_to_the_p
             ("NESSA_IDENTITY_API_URL", &fake.endpoint()),
         ]),
         "organization",
-        Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(&members))),
+        Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(
+            &members,
+        ))),
         Arc::new(nessa_auth_adapters::local::PeopleStore::new(members)),
         Arc::new(At),
         EPOCH,
@@ -455,7 +459,9 @@ async fn a_listing_with_no_manager_leaves_people_to_the_registry() {
     let hosted = HostedSignIn::compose_with(
         &pool_settings(&[]),
         "organization",
-        Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(&members))),
+        Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(
+            &members,
+        ))),
         Arc::new(nessa_auth_adapters::local::PeopleStore::new(members)),
         Arc::new(At),
         EPOCH,
@@ -496,7 +502,9 @@ async fn a_listing_is_read_every_five_seconds_and_a_nudge_wakes_it_no_sooner_tha
     let hosted = HostedSignIn::compose_with(
         &pool_settings(&[]),
         "organization",
-        Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(&members))),
+        Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(
+            &members,
+        ))),
         Arc::new(nessa_auth_adapters::local::PeopleStore::new(members)),
         Arc::new(At),
         EPOCH,

@@ -195,10 +195,7 @@ async fn owner_route_create_orders_code_after_commit() {
     assert!(status.get("claimedDeviceKey").is_none());
     assert!(status.get("terminal").is_none());
     let id: [u8; 16] = serde_json::from_value(invitation(status)).unwrap();
-    let record = fixture
-        .devices
-        .read_pairing(InvitationId::new(id))
-        .unwrap();
+    let record = fixture.devices.read_pairing(InvitationId::new(id)).unwrap();
     assert_eq!(record.phase(), PairingPhase::Available);
     assert_eq!(status["expiresAtMs"], record.expires_at_ms());
     assert_eq!(status["createdAtMs"], record.created_at_ms());

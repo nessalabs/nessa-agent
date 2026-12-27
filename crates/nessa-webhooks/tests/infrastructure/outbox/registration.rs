@@ -33,11 +33,14 @@ impl Registered {
         let root = tempfile::tempdir().unwrap();
         let private = root.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
-        let auth = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
-            &private,
-            "auth.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        ).unwrap()));
+        let auth = SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &private,
+                "auth.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ));
         let _boot = auth
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),

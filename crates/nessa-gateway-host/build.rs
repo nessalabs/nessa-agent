@@ -1,4 +1,3 @@
-//! Publish the release version the app's updater carries as this build's version.
 use std::fs;
 fn main() {
     let release = "../../src-tauri/tauri.conf.json";

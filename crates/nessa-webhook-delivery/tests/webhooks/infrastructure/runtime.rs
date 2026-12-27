@@ -87,13 +87,14 @@ fn runtime_with_outbox() -> (
     let root = tempfile::tempdir().unwrap();
     let private = root.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    let credentials = Arc::new(
-        SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
+    let credentials = Arc::new(SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        ).unwrap())),
-    );
+        )
+        .unwrap(),
+    )));
     let clock = Arc::new(Time);
     let store = Arc::new(
         SqlOutbox::open(

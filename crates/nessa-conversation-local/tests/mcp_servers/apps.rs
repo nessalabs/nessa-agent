@@ -1,7 +1,7 @@
 //! What an app's call is told of each way the SDK's session can fail (#348).
 use super::failure;
-use nessa_conversation::application::{McpAppError, McpAppFailure};
 use nessa_acp::sessions::McpServerProblem;
+use nessa_conversation::application::{McpAppError, McpAppFailure};
 use nessa_mcp_client::McpError;
 
 #[test]

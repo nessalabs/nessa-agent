@@ -327,7 +327,11 @@ async fn spec_artstore_011_a_policy_that_cannot_answer_is_unavailable_and_not_mi
     library.shared.down.store(true, Ordering::SeqCst);
     let answer = library
         .artifacts
-        .artifact_versions(&ArtifactReach::Artifact, &chat_person(READER, "read"), &plan())
+        .artifact_versions(
+            &ArtifactReach::Artifact,
+            &chat_person(READER, "read"),
+            &plan(),
+        )
         .await;
     assert!(matches!(answer, Err(ChatPortError::Unavailable)));
 }

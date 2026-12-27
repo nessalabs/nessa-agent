@@ -246,12 +246,12 @@ pub use review_notice_audit::{
 mod review_notice_selection;
 pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};
 mod service;
+#[cfg(unix)]
+pub use service::reading::transcript;
 #[cfg(any(test, feature = "test-support"))]
 pub use service::{
     project_notice_delivery_id_for_test, report_outcomes_for_test, report_text_for_test, TestWriter,
 };
-#[cfg(unix)]
-pub use service::reading::transcript;
 mod settings_audit;
 mod signed_in;
 pub use settings_audit::{
@@ -313,9 +313,8 @@ pub use mcp_apps::{
     ContextDrop, DroppedContexts, HeldResource, McpAppAsk, McpAppAudit, McpAppAuditPhase,
     McpAppAuditRecord, McpAppError, McpAppFailure, McpAppFuture, McpAppInitiator, McpAppOutcome,
     McpAppPorts, McpAppRef, McpAppWithdrawal, McpApps, Redemption, ResourceTicketRedeemer,
-    ResourceTickets, TicketEnd, TicketRefusal,
-    TrustNotKept, TrustedApps, MAX_HELD_RESOURCE_BYTES, MAX_HELD_TICKETS,
-    RESOURCE_TICKET_LIFETIME_MS,
+    ResourceTickets, TicketEnd, TicketRefusal, TrustNotKept, TrustedApps, MAX_HELD_RESOURCE_BYTES,
+    MAX_HELD_TICKETS, RESOURCE_TICKET_LIFETIME_MS,
 };
 pub use nessa_agent_engine::handles::{ReviewError, SendError};
 pub use passive_read::access_refusal;
@@ -410,9 +409,6 @@ pub use resource_shares::{
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
-    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, MAX_APP_ARTIFACT_BYTES,
-};
-pub use service::{
     cut_decision_reason, fold_overview, is_against_recommendation, DecisionAgentGuess,
     DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry, DecisionLogPageResult,
     DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
@@ -460,6 +456,9 @@ pub use service::{
     SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding,
     UnsettledEnable, UsageLimitSnapshot, WaitingNotice, APP_ARTIFACT_READS, MAX_APP_CALLS,
     MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
+};
+pub use service::{
+    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, MAX_APP_ARTIFACT_BYTES,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope};
 pub use service::{ChangesFailure, ConversationChanges};

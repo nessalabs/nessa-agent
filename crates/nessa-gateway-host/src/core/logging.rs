@@ -31,6 +31,7 @@ const DEFAULT_FILTER: &str = concat!(
     "nessa_app_package=off,",
     "nessa_apps_core=off,",
     "nessa_auth=off,",
+    "nessa_auth_adapters=off,",
     "nessa_browser_contracts=off,",
     "nessa_builders=off,",
     "nessa_client_core=off,",

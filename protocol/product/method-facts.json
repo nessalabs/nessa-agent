@@ -3816,7 +3816,7 @@
       "changes": true,
       "repeat": "remembered",
       "proofs": [
-        "crates/nessa-conversation/tests/conversation/artifact_library/places.rs::spec_folder_009_a_new_artifact_needs_no_chat_and_is_made_once"
+        "crates/nessa-chat-artifacts/tests/artifact_library/places.rs::spec_folder_009_a_new_artifact_needs_no_chat_and_is_made_once"
       ],
       "errors": [
         "artifact_not_found",

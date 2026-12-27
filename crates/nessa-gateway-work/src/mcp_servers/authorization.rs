@@ -5,9 +5,9 @@ use nessa_contract_work::shapes::{
     McpServersAuditUnavailableDetails, McpServersAuthorizeParams, McpServersAuthorizeResult,
     McpServersRevokeParams, McpServersRevokeResult,
 };
-use nessa_mcp_servers::application::McpServerSettingsError;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_mcp_authorization::application::AuthorizeAnswer;
+use nessa_mcp_servers::application::McpServerSettingsError;
 use nessa_product_values::SharedRefusal;
 use uuid::Uuid;
 

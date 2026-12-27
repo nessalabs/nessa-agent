@@ -7,7 +7,7 @@ use nessa_auth::{
         CredentialId,
     },
 };
-use nessa_auth_adapters::local::{GrantorPeer, DeviceStore};
+use nessa_auth_adapters::local::{DeviceStore, GrantorPeer};
 use nessa_client_core::pairing::NativeClientError;
 use nessa_peer_gateways::{
     application::{

@@ -1,4 +1,3 @@
-//! Coordinates provider reads and local atomic page commits through injected ports.
 mod catch_up;
 mod follow;
 mod ports;

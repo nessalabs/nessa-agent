@@ -4084,9 +4084,6 @@
       "artifacts.change": "artifacts.change",
       "owner.surface": "window.own"
     },
-    "webhook_places.rs": {
-      "sessions.history": "sessions.history"
-    },
     "hook_chats.rs": {
       "sessions.change": "sessions.change"
     }

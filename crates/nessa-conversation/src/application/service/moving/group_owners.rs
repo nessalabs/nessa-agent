@@ -180,7 +180,6 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)
     }
 
-
     pub(in crate::application::service) fn opener(
         record: &Conversation,
         caller: &ConversationCaller,

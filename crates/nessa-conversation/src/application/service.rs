@@ -34,6 +34,7 @@ use super::{
 };
 use crate::application::ConversationAgentSwitch;
 use crate::domain::{Conversation, ConversationDeletion, ToolSource};
+pub use chat_ports::{APP_ARTIFACT_READS, OWNER_ARTIFACT_READ, SHARE_READ};
 use creating::opening_resources::OpeningResources;
 pub use creating::owned_threads::CREATE_STEP;
 pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
@@ -84,7 +85,6 @@ use nessa_session_view::view::{
 };
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
-pub use chat_ports::{APP_ARTIFACT_READS, OWNER_ARTIFACT_READ, SHARE_READ};
 pub use publishing::artifacts::{AppArtifactSave, ArtifactRevise, MAX_APP_ARTIFACT_BYTES};
 pub use reading::changes::{ChangesFailure, ConversationChanges};
 pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope};
@@ -2486,7 +2486,6 @@ fn awaits_uploaded_input(snapshot: Option<&SessionSnapshot>) -> bool {
             })
     })
 }
-
 
 pub use reading::activity::{Drain, GatewayActivity};
 pub use reading::event_read::{

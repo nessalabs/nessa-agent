@@ -1580,11 +1580,14 @@ async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idem
             forbidden.display()
         );
     }
-    let store = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
-        auth,
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    ).unwrap()));
+    let store = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            auth,
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     let persisted = store.identity().unwrap();
     assert_eq!(persisted.gateway_id, first_gateway.id().as_str());
     assert_eq!(
@@ -1621,11 +1624,14 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     super::super::serving_restore::install_serving_stores(&hosted_namespace, &live).unwrap();
     let hosted_auth = dir.path().join("hosted-auth");
     nessa_local_storage::create_directory(&hosted_auth).unwrap();
-    let hosted_store = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
-        hosted_auth,
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    ).unwrap()));
+    let hosted_store = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            hosted_auth,
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     hosted_store
         .bootstrap_hosted(HostedBootstrapRequest {
             gateway_id: "gw_hosted_restore".into(),
@@ -1653,11 +1659,14 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     super::super::serving_restore::install_serving_stores(&local_namespace, &live).unwrap();
     let local_auth = dir.path().join("local-auth");
     nessa_local_storage::create_directory(&local_auth).unwrap();
-    let local_store = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
-        local_auth,
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    ).unwrap()));
+    let local_store = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            local_auth,
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     local_store
         .bootstrap(BootstrapRequest {
             gateway_id: "gw_local_restore".into(),
@@ -1820,7 +1829,8 @@ async fn spec_follow_027_places_carry_the_stores_name() {
         .unwrap();
     let stores = leader.store_incarnation().to_string().replace('-', "");
     let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
-    let kept = std::fs::read_to_string(nessa_gateway_host::env::incarnation_file(namespace)).unwrap();
+    let kept =
+        std::fs::read_to_string(nessa_gateway_host::env::incarnation_file(namespace)).unwrap();
     assert_eq!(kept.replace('-', ""), stores);
     let name = format!("{:?}", product.routes.follow_name);
     assert!(name.contains(&format!("\"{stores}\"")), "{name}");

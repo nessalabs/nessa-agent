@@ -258,7 +258,12 @@ fn a_resync_reconciles_with_the_list_and_refuses_older_tokens_of_strangers() {
     );
     assert_eq!(membership(&store, &kept).role(), MembershipRole::Admin);
     assert!(!membership(&store, &dropped).is_active());
-    assert_eq!(ready(people_store(&store).feed_state()).unwrap().resynced_at, Some(1_000));
+    assert_eq!(
+        ready(people_store(&store).feed_state())
+            .unwrap()
+            .resynced_at,
+        Some(1_000)
+    );
     assert_eq!(
         admit(&store, &identity("user_3", ExternalRole::Member, 1_050), 1),
         Err(AccessError::Unavailable)
@@ -270,9 +275,7 @@ fn external(store: &SignInStore) -> ExternalState {
     store.registry().unwrap().as_ref().unwrap().external.clone()
 }
 
-fn changes(
-    store: &SignInStore,
-) -> Vec<(String, Option<Standing>, Standing, ExternalCause)> {
+fn changes(store: &SignInStore) -> Vec<(String, Option<Standing>, Standing, ExternalCause)> {
     external(store)
         .transitions
         .into_iter()
@@ -769,13 +772,15 @@ fn a_resync_of_many_people_indexes_the_rows_once() {
         .map(|at| listed(&format!("user_{at}"), ExternalRole::Member, None))
         .collect();
     assert_eq!(
-        ready(people_store(&store).resync(None, &listing(everyone.clone(), "aa", 1_000), 1)).unwrap(),
+        ready(people_store(&store).resync(None, &listing(everyone.clone(), "aa", 1_000), 1))
+            .unwrap(),
         ApplyOutcome::Applied
     );
     let half: Vec<DirectoryMember> = everyone.into_iter().step_by(2).collect();
     let expected = FeedCursor::listing("aa").unwrap();
     assert_eq!(
-        ready(people_store(&store).resync(Some(&expected), &listing(half, "bb", 2_000), 1)).unwrap(),
+        ready(people_store(&store).resync(Some(&expected), &listing(half, "bb", 2_000), 1))
+            .unwrap(),
         ApplyOutcome::Applied
     );
     let state = external(&store);

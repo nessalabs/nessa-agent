@@ -288,10 +288,7 @@ test("test code and test-support modules may name adapter crates, without false 
 
   const wrongDir = new Map([
     ["crates/nessa-x/src/lib.rs", "mod foo;\nmod bar;\n"],
-    [
-      "crates/nessa-x/src/foo.rs",
-      '#[cfg(feature = "test-support")] mod bar;\n',
-    ],
+    ["crates/nessa-x/src/foo.rs", '#[cfg(feature = "test-support")] mod bar;\n'],
     ["crates/nessa-x/src/bar.rs", "use nessa_data::local::Store;\n"],
   ])
   assert.equal(

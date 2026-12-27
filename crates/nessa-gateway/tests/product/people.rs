@@ -168,11 +168,7 @@ mod hosted {
         source: Option<MembershipSource>,
         role: MembershipRole,
         directory: &tempfile::TempDir,
-    ) -> (
-        ProductRouteState,
-        AuthenticatedSession,
-        Arc<RegistryFile>,
-    ) {
+    ) -> (ProductRouteState, AuthenticatedSession, Arc<RegistryFile>) {
         let store = registry(directory);
         let (state, session) = session_without_areas(role, store.clone()).await;
         let roster = source.map(|source| Roster {
@@ -221,10 +217,7 @@ mod hosted {
         }
     }
 
-    fn served_by(
-        state: &ProductRouteState,
-        store: &Arc<RegistryFile>,
-    ) -> ProductRouteState {
+    fn served_by(state: &ProductRouteState, store: &Arc<RegistryFile>) -> ProductRouteState {
         let mut real = state.clone();
         real.access = Arc::new(SignInStore::new(Arc::clone(store)));
         real
@@ -441,8 +434,10 @@ mod hosted {
             enterprise_person: None,
         };
         let audience = nessa_auth::domain::AudienceId::new("gateway").unwrap();
-        let Admitted::Credential(credential) =
-            people.admit(&identity, &audience, &admission).await.unwrap()
+        let Admitted::Credential(credential) = people
+            .admit(&identity, &audience, &admission)
+            .await
+            .unwrap()
         else {
             panic!("the list shows this person");
         };

@@ -1,8 +1,8 @@
+use nessa_agent_ports::agent_execution::mcp_servers::MAX_MCP_SERVER_NAME_BYTES;
 use nessa_mcp_servers::domain::{
     stored_revision, ConfigurationKey, ConfiguredMcpServer, RemoteConfigured, StdioServer,
     StoredMcpServer,
 };
-use nessa_agent_ports::agent_execution::mcp_servers::MAX_MCP_SERVER_NAME_BYTES;
 use serde::{
     de::{MapAccess, Visitor},
     Deserialize, Deserializer, Serialize,

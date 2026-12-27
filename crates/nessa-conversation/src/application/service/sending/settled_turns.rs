@@ -1,6 +1,4 @@
-use super::super::{
-    ConversationCaller, ConversationError, ConversationService, LiveConversation,
-};
+use super::super::{ConversationCaller, ConversationError, ConversationService, LiveConversation};
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, InvocationStage, MessageKind, Resumption, SchedulingCause,
 };

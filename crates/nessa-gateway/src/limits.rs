@@ -6,7 +6,6 @@
 //! schema publishes. `docs/limits.md` is that catalogue rendered, and the
 //! test beside this module refuses a copy that has drifted.
 use crate::conversation::application::DISCOVERY_STEPS_PER_READ;
-use nessa_chat_artifacts::MAX_DOCUMENT_BYTES;
 use crate::conversation::application::{
     MAX_ADMITTED_POLICIES, MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
@@ -29,6 +28,7 @@ use nessa_agent_ports::agent_execution::sessions::{NoteRecord, NoteText};
 use nessa_app_package::MAX_PAGE_RECORDS;
 use nessa_attachments::application::HeldReads;
 use nessa_attachments::domain::Attachment;
+use nessa_chat_artifacts::MAX_DOCUMENT_BYTES;
 use nessa_contract_people::limits::MAX_SHARE_PAGE;
 use nessa_contract_work::limits::{LIBRARY_PAGE_BYTES, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS};
 use nessa_docs_core::admission::{

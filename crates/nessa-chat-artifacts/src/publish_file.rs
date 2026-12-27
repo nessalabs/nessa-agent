@@ -13,14 +13,12 @@ use nessa_artifacts::{
     },
     domain::{Refusal, WholeWriter},
 };
-use nessa_chat_ports::{
-    media_type_for, ChatFolder, ChatPortError, FileChunks, FolderFileRefusal,
-};
+use nessa_chat_ports::{media_type_for, ChatFolder, ChatPortError, FileChunks, FolderFileRefusal};
 use nessa_docs::application::{NewText, Save};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 
-pub const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
+pub use nessa_chat_ports::MAX_DOCUMENT_BYTES;
 
 pub const MAX_PUBLISHES: usize = 4;
 

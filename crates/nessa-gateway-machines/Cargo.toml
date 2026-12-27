@@ -81,7 +81,7 @@ nessa-keychain = { path = "../nessa-keychain" }
 security-framework = "3.7"
 
 [dev-dependencies]
-nessa-auth-adapters = { workspace = true }
+nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-aws-setup = { path = "../nessa-aws-setup", features = ["fake"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-acp = { path = "../nessa-acp" }

@@ -41,7 +41,10 @@ pub(super) fn sessions(
         places: door.clone(),
         calls,
         service: conversation.service.as_deref().cloned(),
-        rules: conversation.permission_rules.clone().map(|r| r as Arc<dyn PermissionRuleCatalog>),
+        rules: conversation
+            .permission_rules
+            .clone()
+            .map(|r| r as Arc<dyn PermissionRuleCatalog>),
         issues: product.issues.as_ref().and_then(|i| i.sources().cloned()),
         teams: product.accounts.group_admission.clone(),
         attachments: product.files.attachments.clone(),

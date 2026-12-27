@@ -681,11 +681,10 @@ mod tests {
             &state.follow_openers,
             "custom.follow"
         ));
-        let state = state.with_follow_openers(FollowOpeners::new().and(Arc::new(
-            CustomMethodOpener {
+        let state =
+            state.with_follow_openers(FollowOpeners::new().and(Arc::new(CustomMethodOpener {
                 opened: opened.clone(),
-            },
-        )));
+            })));
         assert!(ConnectionFollows::handles(
             &state.follow_openers,
             "custom.follow"

@@ -294,7 +294,8 @@ impl OrganizationStore {
         })?;
         let revision = registry.revision;
         **slot = Some(registry.clone());
-        self.file.publish_snapshot(registry)
+        self.file
+            .publish_snapshot(registry)
             .map_err(|_| RuleChangeError::Unavailable)?;
         self.file.publish_revision(revision);
         Ok(revision)
@@ -361,7 +362,8 @@ impl OrganizationStore {
         })?;
         let revision = registry.revision;
         **slot = Some(registry.clone());
-        self.file.publish_snapshot(registry)
+        self.file
+            .publish_snapshot(registry)
             .map_err(|_| RuleChangeError::Unavailable)?;
         self.file.publish_revision(revision);
         Ok(revision)
@@ -401,7 +403,8 @@ impl OrganizationStore {
         })?;
         let revision = registry.revision;
         **slot = Some(registry.clone());
-        self.file.publish_snapshot(registry)
+        self.file
+            .publish_snapshot(registry)
             .map_err(|_| RuleChangeError::Unavailable)?;
         self.file.publish_revision(revision);
         Ok(revision)
@@ -414,13 +417,15 @@ impl OrganizationRegistry for OrganizationStore {
         organization: &'a OrganizationId,
     ) -> PortFuture<'a, OrganizationSnapshot> {
         Box::pin(async move {
-            self.file.with_published_registry(|registry| snapshot_of(registry, organization))
+            self.file
+                .with_published_registry(|registry| snapshot_of(registry, organization))
         })
     }
 
     fn set_rule<'a>(&'a self, request: RuleChangeRequest) -> PortFuture<'a, u64, RuleChangeError> {
         Box::pin(async move {
-            let mut slot = self.file
+            let mut slot = self
+                .file
                 .waited_slot()
                 .await
                 .map_err(|_| RuleChangeError::Unavailable)?;
@@ -430,7 +435,8 @@ impl OrganizationRegistry for OrganizationStore {
 
     fn note_leave<'a>(&'a self, request: LeaveRequest) -> PortFuture<'a, u64, RuleChangeError> {
         Box::pin(async move {
-            let mut slot = self.file
+            let mut slot = self
+                .file
                 .waited_slot()
                 .await
                 .map_err(|_| RuleChangeError::Unavailable)?;
@@ -445,7 +451,8 @@ impl OrganizationRegistry for OrganizationStore {
         outcome: LeaveOutcome,
     ) -> PortFuture<'a, u64, RuleChangeError> {
         Box::pin(async move {
-            let mut slot = self.file
+            let mut slot = self
+                .file
                 .waited_slot()
                 .await
                 .map_err(|_| RuleChangeError::Unavailable)?;

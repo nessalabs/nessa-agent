@@ -1,16 +1,16 @@
 use super::project_view::{by_report, Project};
 use super::*;
-use nessa_conversation::application::{
-    project_notice_delivery_id_for_test, PersonMessage, PinnedStart, ProjectNoticeStore,
-    TestWriter as Writer,
-};
-use nessa_conversation::domain::{ReplyStyle, StyleRole};
 use nessa_agent_domain::agent_execution::{
     executions::{
         AgentSource, ExecutionId, Initiation, Initiator, InvocationStage, SharedInitiator,
     },
     prompts::MessageSender,
 };
+use nessa_conversation::application::{
+    project_notice_delivery_id_for_test, PersonMessage, PinnedStart, ProjectNoticeStore,
+    TestWriter as Writer,
+};
+use nessa_conversation::domain::{ReplyStyle, StyleRole};
 use nessa_session_view::view::{AUTO_PICK_SURFACE, HELPER_SURFACE, ISSUES_SURFACE};
 use serde_json::Value;
 use std::time::Duration;

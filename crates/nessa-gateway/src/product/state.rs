@@ -795,10 +795,7 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_artifacts(
-        mut self,
-        artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
-    ) -> Self {
+    pub fn with_artifacts(mut self, artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>) -> Self {
         self.conversation.artifacts = Some(artifacts);
         self
     }

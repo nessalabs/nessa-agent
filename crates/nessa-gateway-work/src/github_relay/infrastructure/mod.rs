@@ -1,4 +1,3 @@
-//! GitHub CLI credential, HTTPS/WebSocket and private SQLite adapters.
 mod credentials;
 mod sqlite;
 mod transport;

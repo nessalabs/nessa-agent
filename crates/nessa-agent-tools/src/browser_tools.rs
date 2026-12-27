@@ -163,7 +163,8 @@ pub(super) async fn run_effect(
             if args.read_after == Some(true) {
                 return Err("read_unavailable".into());
             }
-            nessa_conversation::domain::Site::parse(&args.site).ok_or_else(|| "invalid_site".to_owned())?;
+            nessa_conversation::domain::Site::parse(&args.site)
+                .ok_or_else(|| "invalid_site".to_owned())?;
             let steps = args.steps.iter().map(step).collect::<Result<Vec<_>, _>>()?;
             let batch =
                 ActBatch::try_new(steps, false).map_err(|_| "invalid_request".to_owned())?;
@@ -280,10 +281,7 @@ pub(super) struct ReadArgs {
     tab: String,
     #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     document: Option<String>,
-    #[serde(
-        default,
-        deserialize_with = "crate::owner_ask::supplied_word"
-    )]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied_word")]
     shape: Option<ReadShapeArg>,
     #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     request_id: Option<String>,

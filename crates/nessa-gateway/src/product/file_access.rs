@@ -152,9 +152,9 @@ async fn read_published(
 fn port_error_code(error: &nessa_chat_ports::ChatPortError) -> SessionErrorCode {
     use nessa_chat_ports::ChatPortError;
     match error {
-        ChatPortError::NotFound
-        | ChatPortError::ArtifactNotFound
-        | ChatPortError::Unauthorized => SessionErrorCode::SessionNotFound,
+        ChatPortError::NotFound | ChatPortError::ArtifactNotFound | ChatPortError::Unauthorized => {
+            SessionErrorCode::SessionNotFound
+        }
         ChatPortError::Deleted => SessionErrorCode::SessionDeleted,
         ChatPortError::InvalidInput => SessionErrorCode::InvalidRequest,
         ChatPortError::MethodUnavailable => SessionErrorCode::NotSupported,

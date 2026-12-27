@@ -1,4 +1,3 @@
-//! Producer JSON crosses the real HTTP decoder into encrypted catch-up storage.
 use super::{HttpRelaySource, RelayConfiguration};
 use crate::github_relay::{
     application::{catch_up, InboxKeySource, RelaySource, RelayStore},
@@ -50,8 +49,6 @@ async fn server(status: StatusCode, body: Value) -> Server {
         }),
     );
     let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    // Exercise HTTP decoding through the injected client without changing the
-    // public constructor's HTTPS-only production-origin validation.
     Server {
         source: HttpRelaySource {
             http: Client::builder()
@@ -398,7 +395,6 @@ async fn watch_peer(frames: Vec<u8>) -> (super::RelayWatch, JoinHandle<()>) {
 async fn watch_rejects_oversized_frames_from_the_header() {
     use futures_util::StreamExt;
     use tokio_tungstenite::tungstenite::Error;
-    // Advertise 256 bytes with no payload: refusal must precede waiting for it.
     for opcode in [0x81, 0x82] {
         let (mut watch, task) = watch_peer(vec![opcode, 126, 1, 0]).await;
         let result = tokio::time::timeout(Duration::from_secs(2), watch.0.next()).await;
@@ -412,7 +408,6 @@ async fn watch_rejects_oversized_frames_from_the_header() {
 async fn watch_bounds_fragment_assembly() {
     use futures_util::StreamExt;
     use tokio_tungstenite::tungstenite::Error;
-    // Both frames fit the frame bound; the assembled 20-byte message must fail.
     let mut fragments = vec![0x01, 10];
     fragments.extend_from_slice(&[b'x'; 10]);
     fragments.extend_from_slice(&[0x80, 10]);

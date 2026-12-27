@@ -106,7 +106,6 @@ fn validate_target_snapshot_rejects_each_mismatch() {
     let target = valid_target();
     let gateway = valid_gateway();
 
-    // 1. credential id mismatch
     let s = build_snapshot(
         "cred-other",
         "hook-1",
@@ -123,7 +122,6 @@ fn validate_target_snapshot_rejects_each_mismatch() {
         Err(TargetInvalid)
     );
 
-    // 2. credential principal mismatch
     let s = build_snapshot(
         "cred-1",
         "hook-other",
@@ -140,7 +138,6 @@ fn validate_target_snapshot_rejects_each_mismatch() {
         Err(TargetInvalid)
     );
 
-    // 3. credential organization mismatch
     let s = build_snapshot(
         "cred-1",
         "hook-1",
@@ -157,7 +154,6 @@ fn validate_target_snapshot_rejects_each_mismatch() {
         Err(TargetInvalid)
     );
 
-    // 4. audience id mismatch against gateway
     let s = build_snapshot(
         "cred-1",
         "hook-1",
@@ -174,7 +170,6 @@ fn validate_target_snapshot_rejects_each_mismatch() {
         Err(TargetInvalid)
     );
 
-    // 5. credential organization mismatch against gateway organization
     let other_gateway = Resource::new(
         OrganizationId::new("org-other").unwrap(),
         ResourceId::new("gw-1").unwrap(),
@@ -184,7 +179,6 @@ fn validate_target_snapshot_rejects_each_mismatch() {
         Err(TargetInvalid)
     );
 
-    // 6. membership principal mismatch
     let s = build_snapshot(
         "cred-1",
         "hook-1",
@@ -201,7 +195,6 @@ fn validate_target_snapshot_rejects_each_mismatch() {
         Err(TargetInvalid)
     );
 
-    // 7. membership organization mismatch
     let s = build_snapshot(
         "cred-1",
         "hook-1",
@@ -218,7 +211,6 @@ fn validate_target_snapshot_rejects_each_mismatch() {
         Err(TargetInvalid)
     );
 
-    // 8. inactive membership
     let s = build_snapshot(
         "cred-1",
         "hook-1",
@@ -235,7 +227,6 @@ fn validate_target_snapshot_rejects_each_mismatch() {
         Err(TargetInvalid)
     );
 
-    // 9. expired credential at now_seconds
     assert_eq!(
         validate_target_snapshot(&valid_snapshot(), &target, &gateway, 200),
         Err(TargetInvalid)

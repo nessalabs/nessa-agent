@@ -1,8 +1,8 @@
 use super::*;
 use crate::relay::infrastructure::Ed25519Proofs;
-use nessa_timer::{manual::ManualTimer, Moment};
 use nessa_auth::{adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial};
 use nessa_protocol::relay::wire::read_frame;
+use nessa_timer::{manual::ManualTimer, Moment};
 use std::{
     sync::atomic::{AtomicU8, Ordering},
     time::Duration,

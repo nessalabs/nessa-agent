@@ -653,16 +653,16 @@ mod tests {
         use nessa_auth::application::session::AuthenticateSession;
         use nessa_auth::domain::{AudienceId, ResourceId};
         use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-        use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
+        use nessa_auth_adapters::local::{
+            BootstrapRequest, DeviceStore, RegistryFile, SignInStore,
+        };
         use nessa_types::http_origin::HttpOrigin;
 
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("auth");
         nessa_local_storage::create_directory(&root).unwrap();
         let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-        let file = Arc::new(
-            RegistryFile::open(&root, "credentials.json", policy.clone()).unwrap(),
-        );
+        let file = Arc::new(RegistryFile::open(&root, "credentials.json", policy.clone()).unwrap());
         let auth = Arc::new(SignInStore::new(Arc::clone(&file)));
         let devices = Arc::new(DeviceStore::new(file));
         let issued = auth

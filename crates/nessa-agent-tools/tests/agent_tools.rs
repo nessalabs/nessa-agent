@@ -3,11 +3,11 @@
 
 use nessa_agent_domain::agent_execution::executions::InvocationStage;
 use nessa_agent_engine::agent_execution::agents::Phase;
-use nessa_agent_engine::handles::Turn;
-use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_engine::agent_execution::subagents::{
     LiveCapacity, OwnershipCoordinator, OwnershipDependencies,
 };
+use nessa_agent_engine::handles::Turn;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::sessions::{RuntimeMessageCommitClock, SessionStorage};
 use nessa_agent_ports::agent_execution::subagents::OwnershipStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -16,7 +16,6 @@ use nessa_conversation::application::{
     ConversationError, ConversationLimits, ConversationRepository, ConversationService,
     Environments, ProviderSessionErasers, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
-use nessa_session_view::view::ConversationDisposition;
 use nessa_conversation_core::ConversationId;
 use nessa_conversation_stores::conversation_test_support::{
     only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider,
@@ -24,6 +23,7 @@ use nessa_conversation_stores::conversation_test_support::{
 };
 use nessa_conversation_stores::infrastructure::{DurableOwnershipAudit, LocalConversationStore};
 use nessa_session_store::{RecordStorage, SqliteOwnershipStore};
+use nessa_session_view::view::ConversationDisposition;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -226,7 +226,10 @@ async fn opened(
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             if provider.open_calls.load(Ordering::SeqCst) >= 1 {
-                let agent = service.test_resolve_agent(target, &caller("create")).await.unwrap();
+                let agent = service
+                    .test_resolve_agent(target, &caller("create"))
+                    .await
+                    .unwrap();
                 if agent.state().phase() == Phase::Ready {
                     break;
                 }
@@ -256,7 +259,10 @@ async fn finish_turn(
                 .iter()
                 .any(|id| id == execution);
             if started {
-                let agent = service.test_resolve_agent(target, &caller("create")).await.unwrap();
+                let agent = service
+                    .test_resolve_agent(target, &caller("create"))
+                    .await
+                    .unwrap();
                 let settled = agent
                     .session()
                     .snapshot()
@@ -331,7 +337,6 @@ async fn hold_turn(
     release
 }
 
-
 mod parent_stop {
     use super::*;
 
@@ -372,25 +377,25 @@ async fn conversation_tools_serves_sep_2640_skills_through_relay() {
     use nessa_agent_domain::mcp_skills::EXTENSION;
     use nessa_agent_ports::clock::RuntimeClock;
     use nessa_agent_tools::conversation_tools::ConversationTools;
-    use nessa_mcp_servers::application::BuiltInServer;
-    use nessa_mcp_servers::domain::ConfigurationKey;
     use nessa_conversation_local::mcp_servers::infrastructure::{
         built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello, OsTokens, Relay,
     };
     use nessa_mcp_client::McpServers;
+    use nessa_mcp_servers::application::BuiltInServer;
+    use nessa_mcp_servers::domain::ConfigurationKey;
     use serde_json::{json, Value};
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-    let served_server: Arc<dyn BuiltInServer> = ConversationTools::new(Arc::new(
-        nessa_types::agents::AgentRegistry::compiled(),
-    ));
+    let served_server: Arc<dyn BuiltInServer> =
+        ConversationTools::new(Arc::new(nessa_types::agents::AgentRegistry::compiled()));
     let key = ConfigurationKey::new([7; 32]);
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new("session-agents").unwrap());
     let token = grant.environment()[0].1.clone();
     let relay = Arc::new(
-        Relay::new(Arc::new(servers), grants.clone(), key.clone()).with_built_in(served_server.clone()),
+        Relay::new(Arc::new(servers), grants.clone(), key.clone())
+            .with_built_in(served_server.clone()),
     );
     let digest = built_in_digest(&key, served_server.as_ref());
     let (client, server) = tokio::io::duplex(1 << 20);

@@ -13,7 +13,6 @@ use nessa_conversation::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelResources,
 };
-use nessa_mcp_servers::application::BuiltInServer;
 use nessa_conversation_stores::conversation_test_support::{self, ProviderFactory};
 use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
@@ -21,6 +20,7 @@ use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_work::workflows::{
     ServiceAgents, ServiceMakers, ShownWorkflows, WorkflowTools, WorkflowsArea,
 };
+use nessa_mcp_servers::application::BuiltInServer;
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_types::{agents::AgentId, app_identity::ExtensionAppId, app_rights::PluginRight};

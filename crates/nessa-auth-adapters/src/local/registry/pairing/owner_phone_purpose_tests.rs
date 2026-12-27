@@ -342,7 +342,11 @@ mod original_projection;
 fn a_credential_says_what_it_was_issued_to_even_after_revocation() {
     use nessa_auth::application::pairing::{CredentialDevice, CredentialDeviceSource};
     let device = |store: &SignInStore, id: &str| {
-        ready(DeviceStore::new(Arc::clone(store.file())).credential_device(&CredentialId::new(id).unwrap())).unwrap()
+        ready(
+            DeviceStore::new(Arc::clone(store.file()))
+                .credential_device(&CredentialId::new(id).unwrap()),
+        )
+        .unwrap()
     };
     let f = signed_fixture();
     active_signed(&f);

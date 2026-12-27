@@ -795,11 +795,7 @@ impl ChatArtifacts {
                 },
                 ask: VersionAsk::Publish,
                 request: Some(request),
-                version: self.draft(
-                    media_type,
-                    ArtifactSource::App { app: save.app },
-                    actor,
-                ),
+                version: self.draft(media_type, ArtifactSource::App { app: save.app }, actor),
             })
             .await
             .map_err(store_error)?;

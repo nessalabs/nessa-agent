@@ -5398,11 +5398,14 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let auth = directory.path().join("auth");
         nessa_local_storage::create_directory(&auth).unwrap();
-        let store = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
-            &auth,
-            "credentials.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        ).unwrap()));
+        let store = SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &auth,
+                "credentials.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ));
         store
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -5515,13 +5518,14 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let auth = directory.path().join("auth");
         nessa_local_storage::create_directory(&auth).unwrap();
-        let store = Arc::new(
-            SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
+        let store = Arc::new(SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
                 &auth,
                 "credentials.json",
                 Arc::new(CedarPolicyEvaluator::new().unwrap()),
-            ).unwrap())),
-        );
+            )
+            .unwrap(),
+        )));
         let grant = |action: &str| CredentialGrantDto {
             action: action.into(),
             resource: ResourceDto {

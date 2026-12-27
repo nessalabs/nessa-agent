@@ -551,11 +551,14 @@ async fn first_expiry_and_actual_auth_revocation_remain_distinct_after_retiremen
         }
         let private = f._root.path().join("private");
         drop(f.auth);
-        let auth = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
-            &private,
-            "auth.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        ).unwrap()));
+        let auth = SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &private,
+                "auth.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ));
         assert_eq!(
             auth.read(&id).await.unwrap().revocation_fact().unwrap(),
             Some(&fact)

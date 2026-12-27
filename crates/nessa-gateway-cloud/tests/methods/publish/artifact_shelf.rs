@@ -20,8 +20,8 @@ use crate::nessa_cloud::seat::{knows_accounts, Seat};
 use crate::{PageBuilding, SignedInBuilding};
 use futures_util::FutureExt;
 use nessa_builders::infrastructure::stand_in::{StandInKeys, StandInService, StandInWire};
-use nessa_cloud_client::{stand_in::ACCOUNT_HEADER, CloudRequest, SignedCalls, Target};
 use nessa_chat_artifacts::{ChatArtifacts, LibraryChange};
+use nessa_cloud_client::{stand_in::ACCOUNT_HEADER, CloudRequest, SignedCalls, Target};
 use nessa_conversation::application::{
     ConversationCaller, ConversationLimits, ConversationService,
 };
@@ -691,11 +691,7 @@ async fn spec_pagebuild_024_a_page_is_filed_for_the_person_who_asked() {
     let request = here
         .pages
         .signed_in_as(here.publishing.signed.session().await);
-    let shelf = ArtifactShelf::new(
-        here.artifacts.clone(),
-        Arc::new(request),
-        Arc::new(|| 7),
-    );
+    let shelf = ArtifactShelf::new(here.artifacts.clone(), Arc::new(request), Arc::new(|| 7));
     *here.publishing.signed.0.lock().unwrap() = Ok(Session {
         account: Account {
             id: "user_2".into(),

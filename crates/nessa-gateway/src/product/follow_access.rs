@@ -59,7 +59,16 @@ impl ChatAccess {
             cursor,
             live_route,
             copied,
-        } = read_view(self.state(), service, session, chat, request_id, opening, granted).await?;
+        } = read_view(
+            self.state(),
+            service,
+            session,
+            chat,
+            request_id,
+            opening,
+            granted,
+        )
+        .await?;
         Ok((view, cursor, live_route, copied))
     }
 
@@ -133,7 +142,11 @@ impl ChatAccess {
             .into_iter()
             .filter_map(|grant| {
                 let held = grant.held?;
-                Some((grant.conversation_id, held.capabilities, held.policy_revision))
+                Some((
+                    grant.conversation_id,
+                    held.capabilities,
+                    held.policy_revision,
+                ))
             })
             .collect();
         Ok(Some(entries))

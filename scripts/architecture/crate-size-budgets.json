@@ -4,14 +4,14 @@
   "nessa-agent-ports": 33394,
   "nessa-app": 88829,
   "nessa-auth": 22356,
-  "nessa-auth-adapters": 28359,
+  "nessa-auth-adapters": 28618,
   "nessa-client-core": 30474,
-  "nessa-conversation": 80995,
+  "nessa-conversation": 81018,
   "nessa-conversation-stores": 38309,
   "nessa-enterprise": 23521,
   "nessa-gateway": 44131,
   "nessa-gateway-desk": 26181,
   "nessa-gateway-machines": 40785,
   "nessa-gateway-sessions": 21889,
-  "nessa-server": 48541
+  "nessa-server": 48544
 }

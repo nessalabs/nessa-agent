@@ -463,7 +463,10 @@ impl GroupStore {
         &self,
         organization: &OrganizationId,
     ) -> Result<GroupsView, GroupAdminError> {
-        let slot = self.file.registry().map_err(|_| GroupAdminError::Unavailable)?;
+        let slot = self
+            .file
+            .registry()
+            .map_err(|_| GroupAdminError::Unavailable)?;
         let registry = slot.as_ref().ok_or(GroupAdminError::Unavailable)?;
         let tree = tree(registry, organization).map_err(|_| GroupAdminError::Unavailable)?;
         let member = |group: &GroupId, membership: &MembershipId| {
@@ -574,7 +577,8 @@ impl GroupStore {
         })?;
         let revision = registry.revision;
         **slot = Some(registry.clone());
-        self.file.publish_snapshot(registry)
+        self.file
+            .publish_snapshot(registry)
             .map_err(|_| GroupAdminError::Unavailable)?;
         self.file.publish_revision(revision);
         Ok(GroupChangeOutcome { revision })
@@ -588,7 +592,8 @@ impl GroupAdmin for GroupStore {
         principal: &'a PrincipalId,
     ) -> PortFuture<'a, OwnerReach, AccessError> {
         Box::pin(async move {
-            self.file.with_published_registry(|registry| owner_reach(registry, organization, principal))
+            self.file
+                .with_published_registry(|registry| owner_reach(registry, organization, principal))
         })
     }
 
@@ -605,7 +610,8 @@ impl GroupAdmin for GroupStore {
         resources: &'a OwnerWorkStores,
     ) -> PortFuture<'a, GroupChangeOutcome, GroupAdminError> {
         Box::pin(async move {
-            let mut slot = self.file
+            let mut slot = self
+                .file
                 .waited_slot()
                 .await
                 .map_err(|_| GroupAdminError::Unavailable)?;

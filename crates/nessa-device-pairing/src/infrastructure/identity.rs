@@ -165,7 +165,10 @@ mod tests {
     }
 
     impl PairingStore for RecordingRegistry {
-        fn validate_same_person_owner(&self, _intent: &ConsentIntent) -> Result<(), PairingStoreError> {
+        fn validate_same_person_owner(
+            &self,
+            _intent: &ConsentIntent,
+        ) -> Result<(), PairingStoreError> {
             unreachable!("unexpected validate_same_person_owner call")
         }
 

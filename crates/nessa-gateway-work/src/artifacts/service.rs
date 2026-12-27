@@ -146,14 +146,8 @@ mod tests {
                 ChatPortError::LibraryFolderNotFound,
                 ArtifactRule::FolderNotFound,
             ),
-            (
-                ChatPortError::LibraryOtherOwner,
-                ArtifactRule::OtherOwner,
-            ),
-            (
-                ChatPortError::LibraryKindChanged,
-                ArtifactRule::KindChanged,
-            ),
+            (ChatPortError::LibraryOtherOwner, ArtifactRule::OtherOwner),
+            (ChatPortError::LibraryKindChanged, ArtifactRule::KindChanged),
             (ChatPortError::Quota, ArtifactRule::StorageFull),
             (ChatPortError::OutputsFull, ArtifactRule::LinksFull),
             (
@@ -165,7 +159,10 @@ mod tests {
         ] {
             assert_eq!(failed(error), Failed::Refused(rule));
         }
-        for lost in [ChatPortError::Unavailable, ChatPortError::Storage("io".into())] {
+        for lost in [
+            ChatPortError::Unavailable,
+            ChatPortError::Storage("io".into()),
+        ] {
             assert_eq!(failed(lost), Failed::Lost);
         }
     }

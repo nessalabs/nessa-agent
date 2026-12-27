@@ -23,7 +23,7 @@ nessa-product-values = { path = "../nessa-product-values" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
-nessa-chat-ports = { workspace = true }
+nessa-chat-ports = { path = "../nessa-chat-ports" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-changes = { path = "../nessa-changes" }
@@ -34,7 +34,7 @@ nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
-nessa-mcp-servers = { workspace = true }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
 nessa-protocol = { path = "../nessa-protocol" }
@@ -59,7 +59,7 @@ url = "2"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
-nessa-auth-adapters = { workspace = true }
+nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-data = { path = "../nessa-data", features = ["encryption"] }
@@ -71,7 +71,7 @@ tempfile = "3"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
-nessa-chat-artifacts = { workspace = true }
+nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
 nessa-docs = { path = "../nessa-docs" }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 nessa-acp = { path = "../nessa-acp" }

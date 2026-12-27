@@ -135,5 +135,7 @@ fn names_are_read_for_members_and_nobody_else() {
         vec![(people[0].clone(), PersonName::new("Grace Hopper").unwrap())]
     );
     let elsewhere = OrganizationId::new("org-2").unwrap();
-    assert!(ready(people_store(&store).names(&elsewhere, &people)).unwrap().is_empty());
+    assert!(ready(people_store(&store).names(&elsewhere, &people))
+        .unwrap()
+        .is_empty());
 }

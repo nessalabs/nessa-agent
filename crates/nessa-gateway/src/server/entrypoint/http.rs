@@ -1,7 +1,6 @@
 use super::agents as agents_handler;
 use crate::attachments::http as attachments_handler;
 use crate::browser_session::entrypoint as browser;
-use nessa_browser_sessions::served_origin::BearerOrigin;
 use crate::health::entrypoint::handler as health_handler;
 use crate::mcp_servers::entrypoint::consent;
 use crate::mcp_servers::entrypoint::github_app;
@@ -13,6 +12,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put, Router};
+use nessa_browser_sessions::served_origin::BearerOrigin;
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
 /// Every RPC path uses the same mandatory authentication and authorization flow.

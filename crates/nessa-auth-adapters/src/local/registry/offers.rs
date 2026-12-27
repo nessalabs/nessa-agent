@@ -1,6 +1,7 @@
 use super::{
     groups::{membership_of, person_of, tree},
-    org_rules::OrganizationStore, LocalStoreError, Registry,
+    org_rules::OrganizationStore,
+    LocalStoreError, Registry,
 };
 use nessa_auth::{
     application::{
@@ -608,7 +609,8 @@ impl OrganizationStore {
         operation: Operation,
         change: impl FnOnce(&mut Registry, &PrincipalId, &MembershipId) -> Result<T, OfferRefusal>,
     ) -> Result<T, OfferRefusal> {
-        let mut slot = self.file
+        let mut slot = self
+            .file
             .waited_slot()
             .await
             .map_err(|_| OfferRefusal::Unavailable)?;
@@ -635,7 +637,8 @@ impl OrganizationStore {
         })?;
         let revision = registry.revision;
         *slot = Some(registry.clone());
-        self.file.publish_snapshot(registry)
+        self.file
+            .publish_snapshot(registry)
             .map_err(|_| OfferRefusal::Unavailable)?;
         self.file.publish_revision(revision);
         Ok(answer)
@@ -646,11 +649,12 @@ impl OrganizationStore {
         read: impl FnOnce(&Registry) -> Result<T, OfferRefusal>,
     ) -> Result<T, OfferRefusal> {
         let mut answer = None;
-        self.file.with_published_registry(|registry| {
-            answer = Some(read(registry));
-            Ok(())
-        })
-        .map_err(|_| OfferRefusal::Unavailable)?;
+        self.file
+            .with_published_registry(|registry| {
+                answer = Some(read(registry));
+                Ok(())
+            })
+            .map_err(|_| OfferRefusal::Unavailable)?;
         answer.unwrap_or(Err(OfferRefusal::Unavailable))
     }
 }

@@ -17,8 +17,8 @@ nessa-cloud-client = { path = "../nessa-cloud-client" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-contract-cloud = { path = "../nessa-contract-cloud" }
-nessa-chat-artifacts = { workspace = true }
-nessa-chat-ports = { workspace = true }
+nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
+nessa-chat-ports = { path = "../nessa-chat-ports" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-copies = { path = "../nessa-copies" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
@@ -56,7 +56,7 @@ uuid = { version = "1", features = ["v4"] }
 zeroize = "=1.9.0"
 
 [dev-dependencies]
-nessa-auth-adapters = { workspace = true }
+nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
 nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }

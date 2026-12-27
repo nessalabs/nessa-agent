@@ -128,7 +128,9 @@ impl nessa_auth::application::group_admin::GroupResources for Nothing {
 }
 
 fn team(store: &SignInStore, name: &str, member: Option<&str>) -> GroupId {
-    let view = GroupStore::new(Arc::clone(store.file())).groups_sync(&org()).unwrap();
+    let view = GroupStore::new(Arc::clone(store.file()))
+        .groups_sync(&org())
+        .unwrap();
     let root = view
         .groups
         .iter()

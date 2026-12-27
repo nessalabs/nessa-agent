@@ -96,7 +96,10 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
             .unwrap();
     });
     assert!(
-        DeviceStore::new(Arc::clone(&registry)).pending_pairings().unwrap().is_empty(),
+        DeviceStore::new(Arc::clone(&registry))
+            .pending_pairings()
+            .unwrap()
+            .is_empty(),
         "positive must begin without seeded consent"
     );
     tokio::task::block_in_place(|| {
@@ -146,7 +149,10 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
         );
     });
     assert!(
-        DeviceStore::new(Arc::clone(&registry)).pending_pairings().unwrap().is_empty(),
+        DeviceStore::new(Arc::clone(&registry))
+            .pending_pairings()
+            .unwrap()
+            .is_empty(),
         "completed setup leaves no unfinished enrollment"
     );
     serving.abort();

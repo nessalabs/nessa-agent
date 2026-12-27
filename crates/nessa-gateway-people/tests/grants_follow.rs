@@ -145,7 +145,10 @@ fn open_validates_method_and_params() {
 
     assert_eq!(
         opener
-            .open(ask(GRANTS_FOLLOW, json!({ "followId": "g1", "after": null })))
+            .open(ask(
+                GRANTS_FOLLOW,
+                json!({ "followId": "g1", "after": null })
+            ))
             .err(),
         Some(SharedRefusal::InvalidRequest.code())
     );

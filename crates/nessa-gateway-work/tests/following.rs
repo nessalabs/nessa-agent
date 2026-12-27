@@ -664,7 +664,9 @@ async fn issues_follow_checks_nulls_guard_app_parity_and_also_may_errors() {
     let Then::Rest { facts, .. } = read.then else {
         panic!("expected rest");
     };
-    assert!(facts.iter().any(|fact| fact["source"]["projectId"] == "default"));
+    assert!(facts
+        .iter()
+        .any(|fact| fact["source"]["projectId"] == "default"));
     assert!(facts.iter().any(|fact| !fact["github"]["reads"].is_null()));
     assert_eq!(
         *door.admit_calls.lock().unwrap(),

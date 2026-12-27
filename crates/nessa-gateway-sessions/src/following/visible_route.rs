@@ -1,6 +1,3 @@
-//! Derives live-route demand from the existing view and window owners.
-//! A follow outlives pane focus. Window publication releases the
-//! lease even while the view awaits a socket write.
 use nessa_conversation::application::WindowFocus;
 use nessa_session_view::domain::ConversationId;
 use tokio::sync::watch;

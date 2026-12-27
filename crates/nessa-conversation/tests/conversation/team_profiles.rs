@@ -1126,10 +1126,10 @@ async fn spec_artstore_013_erasing_an_owner_spares_what_a_half_done_transfer_gav
 
 #[tokio::test]
 async fn spec_conn_008_profile_stand_ins() {
-    use nessa_mcp_servers::application::{TeamSession, TeamStandIn};
     use nessa_mcp_authorization::application::team_connectors::{
         ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector, TeamConnectors,
     };
+    use nessa_mcp_servers::application::{TeamSession, TeamStandIn};
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
     let org = OrganizationId::new("org").unwrap();
     let connector = |id: &str, name: &str, url: &str| TeamConnector {
@@ -1595,7 +1595,10 @@ async fn spec_artstore_012_an_edit_by_the_artifacts_id_asks_the_new_owner_and_ho
     stranger.principal_id = PrincipalId::new("stranger").unwrap();
     assert!(matches!(
         half.artifacts
-            .editable_artifact(&nessa_chat_ports::ChatCaller::from(&stranger), half.artifact)
+            .editable_artifact(
+                &nessa_chat_ports::ChatCaller::from(&stranger),
+                half.artifact
+            )
             .await,
         Err(nessa_chat_ports::ChatPortError::ArtifactNotFound)
     ));

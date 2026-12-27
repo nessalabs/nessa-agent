@@ -111,7 +111,9 @@ impl ChatArtifacts {
             {
                 Ok(_) => return Ok(artifact),
                 Err(ChatPortError::Unavailable) => unsure = true,
-                Err(ChatPortError::NotFound | ChatPortError::Deleted | ChatPortError::Unauthorized) => {}
+                Err(
+                    ChatPortError::NotFound | ChatPortError::Deleted | ChatPortError::Unauthorized,
+                ) => {}
                 Err(error) => return Err(error),
             }
         }

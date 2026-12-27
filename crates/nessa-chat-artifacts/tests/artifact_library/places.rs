@@ -77,14 +77,13 @@ impl Library {
         FolderId::parse(&made.unwrap().item).unwrap()
     }
 
-    async fn make(
-        &self,
-        who: &str,
-        name: &str,
-        place: Place,
-    ) -> Result<Artifact, ChatPortError> {
+    async fn make(&self, who: &str, name: &str, place: Place) -> Result<Artifact, ChatPortError> {
         self.artifacts
-            .create_artifact(chat_person(who, &format!("make {name}")), called(name), place)
+            .create_artifact(
+                chat_person(who, &format!("make {name}")),
+                called(name),
+                place,
+            )
             .await
     }
 

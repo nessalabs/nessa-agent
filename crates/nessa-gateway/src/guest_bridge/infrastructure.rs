@@ -23,12 +23,9 @@ pub const GUEST_KEY_DIRECTORY: &str = "native-guest";
 
 const RELAY_CONNECT: Duration = Duration::from_secs(5);
 
-/// Why the gateway's native guest key could not be restored or created.
 #[derive(Debug)]
 pub enum GuestKeyFailure {
-    /// Opening or writing the private pairing state failed.
     PrivateState(PrivateStateError),
-    /// Restoring or generating the native guest identity failed.
     Identity(GatewayIdentityError),
 }
 

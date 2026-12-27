@@ -5,8 +5,6 @@ use super::{
     built_in_digest, read_line, team_digest, write_line, Answer, ConversationGrants, Hello,
     Refusal, Relay, TeamSlot,
 };
-use nessa_mcp_servers::application::{BuiltInFuture, BuiltInServer, TeamSession, TeamStandIn};
-use nessa_mcp_servers::domain::ConfigurationKey;
 use crate::mcp_servers::infrastructure::OsTokens;
 use crate::mcp_servers::infrastructure::TeamRelay;
 use nessa_acp::sessions::{StandInGrants, StdioMcpServer};
@@ -18,6 +16,8 @@ use nessa_agent_ports::clock::RuntimeClock;
 use nessa_auth::domain::OrganizationId;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_mcp_client::McpServers;
+use nessa_mcp_servers::application::{BuiltInFuture, BuiltInServer, TeamSession, TeamStandIn};
+use nessa_mcp_servers::domain::ConfigurationKey;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;

@@ -75,7 +75,9 @@ async fn published_over(
     let metadata = Arc::new(
         LocalConversationStore::open(&root.join("metadata.sqlite3"))
             .unwrap()
-            .with_access_policy(nessa_conversation_stores::conversation_test_support::access_policy()),
+            .with_access_policy(
+                nessa_conversation_stores::conversation_test_support::access_policy(),
+            ),
     );
     let mut provider_sessions = ProviderSessionErasers::default();
     provider_sessions.register(nessa_types::agents::AgentId::CODEX, Arc::new(Erased));
@@ -1040,13 +1042,9 @@ async fn spec_workarea_025_a_saved_reply_that_cannot_be_read_back_may_have_happe
     let reach = || ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked);
     let say = |action: &'static str, ask: CommentAsk| {
         let who = nessa_chat_ports::ChatCaller::from(&caller(action));
-        fixture.artifacts.write_artifact_comment(
-            reach(),
-            who.clone(),
-            who,
-            artifact,
-            ask,
-        )
+        fixture
+            .artifacts
+            .write_artifact_comment(reach(), who.clone(), who, artifact, ask)
     };
     let started = say(
         "start",
@@ -1078,12 +1076,21 @@ async fn spec_workarea_025_a_saved_reply_that_cannot_be_read_back_may_have_happe
     )
     .await;
     assert!(
-        matches!(lost, Err(nessa_chat_ports::ChatPortError::OnceItHappened(_))),
+        matches!(
+            lost,
+            Err(nessa_chat_ports::ChatPortError::OnceItHappened(_))
+        ),
         "{lost:?}"
     );
     let kept = fixture
         .artifacts
-        .artifact_replies(reach(), chat_caller("read"), artifact, thread, u64::MAX >> 1)
+        .artifact_replies(
+            reach(),
+            chat_caller("read"),
+            artifact,
+            thread,
+            u64::MAX >> 1,
+        )
         .await
         .unwrap();
     assert_eq!(kept.page.replies.len(), 1);
@@ -1259,8 +1266,8 @@ async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads
 #[cfg(unix)]
 #[tokio::test]
 async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts() {
-    use nessa_conversation::application::SubmittedArtifact;
     use nessa_agent_domain::agent_execution::prompts::ArtifactShown;
+    use nessa_conversation::application::SubmittedArtifact;
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -1513,9 +1520,9 @@ async fn transcript_tools_are_bound_to_the_calling_chat() {
 mod publish_page_tests;
 #[tokio::test]
 async fn spec_dhlp_001_the_helper_reads_the_start_of_an_artifact_and_says_when_it_is_cut() {
+    use nessa_auth::domain::{Owner, PrincipalId};
     use nessa_conversation::application::ConversationSummaries;
     use nessa_conversation::domain::{Conversation, ConversationRole, Creation};
-    use nessa_auth::domain::{Owner, PrincipalId};
     use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
     use nessa_types::agents::AgentId;
     let fixture = published().await;
@@ -1614,9 +1621,9 @@ fn with_bytes_faults(
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_artstore_012_a_publish_during_a_transfer_stays_one_document() {
-    use nessa_conversation::application::OwnerTransfer;
     use nessa_artifacts::infrastructure::{BytesFault, Faults, Gate};
     use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    use nessa_conversation::application::OwnerTransfer;
     let faults = Faults::default();
     let fixture = published_over(with_bytes_faults(faults.clone())).await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
@@ -1890,7 +1897,11 @@ async fn spec_artstore_012_half_finished_chat_deletion_recovers_via_finish_delet
     faults.next(RecordsFault::Offline);
     let incomplete = fixture
         .service
-        .delete_with(fixture.source.clone(), caller("delete-chat"), DeleteMode::Delete)
+        .delete_with(
+            fixture.source.clone(),
+            caller("delete-chat"),
+            DeleteMode::Delete,
+        )
         .await;
     assert!(
         matches!(

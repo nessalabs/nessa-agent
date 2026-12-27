@@ -87,7 +87,8 @@ fn sign_in_as(
         at,
         enterprise_person: None,
     };
-    match ready(people_store(store).admit(who, &AudienceId::new("gateway-1").unwrap(), &admission))? {
+    match ready(people_store(store).admit(who, &AudienceId::new("gateway-1").unwrap(), &admission))?
+    {
         Admitted::Credential(credential) => Ok(credential),
         Admitted::Unlisted => panic!("only a listing answers unlisted"),
     }
@@ -238,7 +239,10 @@ fn spec_idp_002_a_withdrawn_invite_lets_nobody_in() {
         Err(HostedPeopleError::NotFound),
         "the replaced invite is gone, and its id withdraws nothing"
     );
-    assert_eq!(ready(people_store(&store).list_invites(&act(1_001))).unwrap()[0].id, again);
+    assert_eq!(
+        ready(people_store(&store).list_invites(&act(1_001))).unwrap()[0].id,
+        again
+    );
     ready(people_store(&store).withdraw(&again, &act(1_001))).unwrap();
     assert_eq!(
         sign_in(
@@ -492,7 +496,11 @@ fn spec_idp_002_roster_operations_are_refused_for_another_source_and_below_the_f
         let person = PrincipalId::new("owner").unwrap();
         assert!(!people_store(&store).manages(source));
         assert_eq!(
-            ready(HostedPeople::invite(&people_store(&store), request(), &other)),
+            ready(HostedPeople::invite(
+                &people_store(&store),
+                request(),
+                &other
+            )),
             Err(HostedPeopleError::ManagedByProvider)
         );
         assert_eq!(
@@ -519,9 +527,18 @@ fn spec_idp_002_roster_operations_are_refused_for_another_source_and_below_the_f
     assert!(external(&store).is_empty());
     assert!(people_store(&store).manages(MembershipSource::Roster));
     let newer = act_of(1_000, 2, MembershipSource::Roster);
-    ready(HostedPeople::invite(&people_store(&store), request(), &newer)).unwrap();
+    ready(HostedPeople::invite(
+        &people_store(&store),
+        request(),
+        &newer,
+    ))
+    .unwrap();
     assert_eq!(
-        ready(HostedPeople::invite(&people_store(&store), request(), &act(1_001))),
+        ready(HostedPeople::invite(
+            &people_store(&store),
+            request(),
+            &act(1_001)
+        )),
         Err(HostedPeopleError::Deposed)
     );
     assert_eq!(
@@ -553,7 +570,10 @@ fn spec_idp_002_the_first_admin_is_seeded_only_into_an_empty_roster() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
     let first = email("first@example.com");
-    assert_eq!(ready(people_store(&store).seed_first_admin(&first, 1_000, 1)), Ok(true));
+    assert_eq!(
+        ready(people_store(&store).seed_first_admin(&first, 1_000, 1)),
+        Ok(true)
+    );
     assert_eq!(
         ready(people_store(&store).seed_first_admin(&email("second@example.com"), 1_001, 1)),
         Ok(false),
@@ -704,9 +724,7 @@ fn spec_idp_006_a_principal_resolves_to_the_subject_its_row_holds() {
     );
 }
 
-fn invite_evidence(
-    store: &SignInStore,
-) -> Vec<(String, InviteChange, ExternalInitiator, u64)> {
+fn invite_evidence(store: &SignInStore) -> Vec<(String, InviteChange, ExternalInitiator, u64)> {
     external(store)
         .invite_transitions
         .iter()

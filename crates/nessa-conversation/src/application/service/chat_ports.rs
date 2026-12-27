@@ -43,7 +43,11 @@ impl ChatFactsHost {
         }
     }
 
-    fn library_reach(&self, conversation: &Conversation, caller: &ConversationCaller) -> LibraryReachOutcome {
+    fn library_reach(
+        &self,
+        conversation: &Conversation,
+        caller: &ConversationCaller,
+    ) -> LibraryReachOutcome {
         let ask = AccessAsk::person(
             AccessAction::ArtifactRead,
             conversation,
@@ -168,9 +172,7 @@ pub(super) fn port_error(error: ConversationError) -> ChatPortError {
         ConversationError::Library(LibraryRefusal::FolderNotFound) => {
             ChatPortError::LibraryFolderNotFound
         }
-        ConversationError::Library(LibraryRefusal::FolderLoop) => {
-            ChatPortError::LibraryFolderLoop
-        }
+        ConversationError::Library(LibraryRefusal::FolderLoop) => ChatPortError::LibraryFolderLoop,
         ConversationError::Library(LibraryRefusal::Full) => ChatPortError::LibraryFull,
         ConversationError::Library(LibraryRefusal::OtherOwner) => ChatPortError::LibraryOtherOwner,
         ConversationError::Library(LibraryRefusal::KindChanged) => {

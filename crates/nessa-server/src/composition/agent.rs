@@ -50,12 +50,12 @@ use crate::conversation::application::{ConversationAgent, ProviderSessionErasers
 #[cfg(any(unix, test))]
 use crate::core::RunError;
 use crate::mcp_servers::domain::StoredMcpServer;
-use nessa_conversation_local::mcp_servers::infrastructure::stored_servers;
 #[cfg(unix)]
 use nessa_auth::application::ports::Clock;
 #[cfg(unix)]
 use nessa_catalog::application::CatalogReader;
 use nessa_catalog::application::CatalogSnapshot;
+use nessa_conversation_local::mcp_servers::infrastructure::stored_servers;
 #[cfg(unix)]
 use nessa_sdk::acp::sessions::AcpConfig;
 use nessa_sdk::permissions::{PermissionDeadlinePolicy, MAX_PERMISSION_DEADLINE};

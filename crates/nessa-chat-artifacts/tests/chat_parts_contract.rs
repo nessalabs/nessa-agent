@@ -45,7 +45,9 @@ impl StubFacts {
 #[async_trait]
 impl ChatFacts for StubFacts {
     async fn admit(&self) -> Result<ChatAdmission, ChatPortError> {
-        Ok(ChatAdmission::new(self.admission.clone().read_owned().await))
+        Ok(ChatAdmission::new(
+            self.admission.clone().read_owned().await,
+        ))
     }
 
     async fn owners_steady(&self) -> ChatOwnersSteady {
@@ -239,7 +241,12 @@ async fn app_namespaced_chat_deletion_matches_same_owner_identically() {
     )
     .await;
     store
-        .link(art_app_b, chat_app_a.clone(), actor("user-1", "link-b"), 101)
+        .link(
+            art_app_b,
+            chat_app_a.clone(),
+            actor("user-1", "link-b"),
+            101,
+        )
         .await
         .expect("link b into app_a chat");
 
@@ -337,8 +344,6 @@ async fn owner_changed_and_leave_project_complete_while_owner_moving_is_held() {
     )
     .await;
 
-    // Hold the exclusive OwnerMoving write lock before calling owner_changed and leave_project.
-    // Neither hook may acquire owners_steady() (read lock), or this would self-deadlock.
     let _owner_moving = owner_moves.write().await;
 
     tokio::time::timeout(
@@ -428,7 +433,10 @@ async fn faulted_chat_deleted_recovers_idempotently_on_retry() {
         p.inner.chat_deleted(e).await
     };
 
-    assert_eq!(attempt(&parts, &event).await, Err(ChatPortError::Unavailable));
+    assert_eq!(
+        attempt(&parts, &event).await,
+        Err(ChatPortError::Unavailable)
+    );
     assert!(
         store.artifact(art_id).await.expect("read").is_some(),
         "artifact stays intact while chat_deleted fails"

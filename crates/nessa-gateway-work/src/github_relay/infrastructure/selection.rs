@@ -1,5 +1,3 @@
-//! One transaction changes the complete live-event selection, including
-//! deletion evidence. A failed write leaves the previous selection intact.
 use super::sqlite::{failure, trim_binding_audit, trim_event_audit, SqliteRelayStore};
 use crate::github_relay::{
     application::LiveEventStore,

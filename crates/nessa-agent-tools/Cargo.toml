@@ -12,13 +12,13 @@ nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-changes = { path = "../nessa-changes" }
-nessa-chat-artifacts = { workspace = true }
-nessa-chat-ports = { workspace = true }
+nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
+nessa-chat-ports = { path = "../nessa-chat-ports" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-docs-core = { path = "../nessa-docs-core" }
-nessa-mcp-servers = { workspace = true }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
 nessa-publish-core = { path = "../nessa-publish-core" }

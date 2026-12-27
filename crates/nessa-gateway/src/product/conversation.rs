@@ -6,16 +6,16 @@ use crate::conversation::application::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, OwnerRef, PrincipalId};
+use nessa_chat_artifacts::artifact_wire::{artifact_people, name_artifacts};
 use nessa_contract_sessions::shapes::{
     SessionObserveCursor, SessionView as WireConversationView, SessionsListAllResult,
     SessionsListResult,
 };
-use nessa_chat_artifacts::artifact_wire::{artifact_people, name_artifacts};
-use nessa_conversation::asks_wire::told_ask;
+use nessa_conversation::asks_wire::{told_ask, wire_plan, wire_questions};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::shapes::{
-    ApprovalMode as WireApprovalMode, ApprovalModeChoice, SessionPlanProgress, SessionSummary,
+    ApprovalMode as WireApprovalMode, ApprovalModeChoice, SessionSummary,
 };
 use nessa_projection::CommittedCursor;
 use nessa_protocol::product::passive_read::decimal_u64;
@@ -750,29 +750,6 @@ pub fn wire_summary(entry: nessa_session_view::view::ConversationListEntry) -> S
 
 fn row_ids(rows: &[SessionSummary]) -> impl Iterator<Item = &str> {
     rows.iter().map(|row| row.session_id.as_str())
-}
-
-/// The questions a row lists, on the wire only when there are some.
-fn wire_questions(
-    questions: Vec<nessa_session_view::view::ConversationQuestionEntry>,
-) -> Option<Vec<nessa_product_values::shapes::SessionQuestionEntry>> {
-    (!questions.is_empty()).then(|| {
-        questions
-            .into_iter()
-            .map(|entry| nessa_product_values::shapes::SessionQuestionEntry {
-                question_set_id: entry.question,
-                message: entry.message,
-            })
-            .collect()
-    })
-}
-
-fn wire_plan(plan: nessa_session_view::view::ListedPlan) -> SessionPlanProgress {
-    SessionPlanProgress {
-        completed: plan.completed.into(),
-        in_progress: plan.in_progress.into(),
-        total: plan.total.into(),
-    }
 }
 
 fn clone_observe_cursor(cursor: &SessionObserveCursor) -> SessionObserveCursor {

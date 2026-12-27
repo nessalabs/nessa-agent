@@ -76,8 +76,7 @@ async fn open_and_read_agents_picture() {
     let read = ready.source.read(&caller, None).await.unwrap();
     assert!(read.start);
     assert_eq!(read.changes.len(), 1);
-    let listed: AgentsListResult =
-        serde_json::from_value(read.changes[0].change.clone()).unwrap();
+    let listed: AgentsListResult = serde_json::from_value(read.changes[0].change.clone()).unwrap();
     assert_eq!(listed.native_hooks.claude, NativeHooksChoice::Off);
 }
 

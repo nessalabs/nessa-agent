@@ -96,9 +96,6 @@ impl HostProductFixture {
     }
 }
 
-/// Dispatch one prepared surface call against a fixture member session, either
-/// with the default member grants (`granted = true`) or narrowed to only
-/// `sessions.history` (`granted = false`).
 pub async fn surface_dispatch_fixture(
     granted: bool,
     method: &str,

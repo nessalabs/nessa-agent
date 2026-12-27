@@ -1,10 +1,10 @@
+use crate::owner_ask::parse;
+use nessa_changes::application::{ChangesError, ChangesRead};
 use nessa_conversation::application::{
     AgentToolRequest, ChangesFailure, ConversationChanges, ConversationService, READ_CHANGES_TOOL,
     SET_CHANGE_GUIDE_TOOL,
 };
 use nessa_conversation::changes_wire as wire;
-use crate::owner_ask::parse;
-use nessa_changes::application::{ChangesError, ChangesRead};
 use nessa_conversation_core::ConversationId;
 use serde::Deserialize;
 use serde_json::{json, Value};

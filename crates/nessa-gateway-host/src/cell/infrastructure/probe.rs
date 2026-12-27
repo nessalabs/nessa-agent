@@ -1,7 +1,7 @@
 use crate::cell::child::Probe;
 use crate::env::GATEWAY_SOCKET;
-use nessa_gateway::server::entrypoint::origin::HEALTH;
 use async_trait::async_trait;
+use nessa_gateway::server::entrypoint::origin::HEALTH;
 use nessa_timer::clock;
 use std::path::{Path, PathBuf};
 use std::time::Duration;

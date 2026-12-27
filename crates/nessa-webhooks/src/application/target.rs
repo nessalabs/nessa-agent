@@ -15,8 +15,6 @@ pub struct Target {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TargetInvalid;
 
-/// Shared binding check for an already-held current Auth snapshot. This grants
-/// no resource permission and acquires no second credential admission fence.
 pub fn validate_target_snapshot(
     snapshot: &AccessSnapshot,
     target: &Target,

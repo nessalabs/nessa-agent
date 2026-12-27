@@ -1,5 +1,5 @@
+use super::super::Registry;
 use super::DeviceStore;
-use super::super::{ Registry};
 use super::{super::windows::catalogue_membership, projection::StoredPairing};
 use nessa_auth::{
     application::{
@@ -120,7 +120,8 @@ impl DeviceStore {
                 now,
             )
             .map_err(store)?;
-        self.file.config
+        self.file
+            .config
             .validate_pairing_count(
                 current
                     .pairings
@@ -171,7 +172,11 @@ impl IntroductionStore for DeviceStore {
         Box::pin(async move {
             let failed = IntroductionFailure::Store(PairingStoreError::Unavailable);
             let prepared = {
-                let slot = self.file.waited_mutation_registry().await.map_err(|_| failed)?;
+                let slot = self
+                    .file
+                    .waited_mutation_registry()
+                    .await
+                    .map_err(|_| failed)?;
                 let current = slot.as_ref().ok_or(failed)?;
                 self.prepare_introduction(
                     current,
@@ -189,7 +194,11 @@ impl IntroductionStore for DeviceStore {
                 .introduced(&audited)
                 .await
                 .map_err(|()| IntroductionFailure::Unaudited)?;
-            let mut slot = self.file.waited_mutation_registry().await.map_err(|_| failed)?;
+            let mut slot = self
+                .file
+                .waited_mutation_registry()
+                .await
+                .map_err(|_| failed)?;
             let current = slot.as_ref().ok_or(failed)?;
             let (record, next) = match self.prepare_introduction(
                 current,

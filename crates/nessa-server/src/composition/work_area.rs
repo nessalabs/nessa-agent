@@ -3,13 +3,13 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
+use nessa_chat_artifacts::CommentReader;
 use nessa_contract_work::methods::names;
 use nessa_contract_work::shapes::{
     IssueErrorCode, IssueProvidersCheckParams, IssueProvidersCloseIssueParams, IssueSlotName,
     IssueStartLead, IssueSyncStatus, IssuesCallSlotParams, IssuesCallSlotResult,
     IssuesOpenSlotResult, IssuesSyncSourceParams, ProviderCloseOutcome,
 };
-use nessa_chat_artifacts::CommentReader;
 use nessa_conversation::application::ConversationCaller;
 use nessa_gateway::product::{
     ArtifactAccess, BoardAccess, FileAccess, IssueAccess, IssueBoard, ProductRouteState,
@@ -419,11 +419,7 @@ impl IssuesFollowDoor for ToIssues {
             .map_err(|_| IssueFollowUnavailable)
     }
 
-    async fn plugin_reads(
-        &self,
-        owner: &Owner,
-        project: &ProjectId,
-    ) -> Result<(), IssueErrorCode> {
+    async fn plugin_reads(&self, owner: &Owner, project: &ProjectId) -> Result<(), IssueErrorCode> {
         self.0.plugin_reads(owner, project).await
     }
 

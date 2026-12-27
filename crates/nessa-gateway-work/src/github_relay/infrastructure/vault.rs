@@ -6,8 +6,6 @@ use nessa_data::local::DatabaseKey;
 use nessa_vault::application::SecretStore;
 use std::{io::Read, path::PathBuf, sync::Arc};
 
-/// The inbox key has a different lifetime from GitHub sign-in. A process-shared
-/// lock prevents two starters from overwriting each other's newly minted key.
 pub struct VaultInboxKey {
     path: PathBuf,
     secret: Arc<dyn SecretStore>,
@@ -30,8 +28,6 @@ impl InboxKeySource for VaultInboxKey {
         let bytes = match self.secret.read().map_err(secret_failure)? {
             Some(bytes) => bytes,
             None => {
-                // Only a missing/empty/legacy plaintext inbox may mint a key.
-                // Encrypted bytes without their existing key are not reset.
                 match nessa_local_storage::open(&self.path, nessa_local_storage::OpenMode::Read) {
                     Ok(mut file) => {
                         let length = file.metadata().map_err(|_| Failure::Storage)?.len();
@@ -74,7 +70,6 @@ fn secret_failure(problem: nessa_vault::application::SecretUnavailable) -> Failu
     }
 }
 
-/// Holds the vault generation through the inbox's short SQLite commit.
 pub struct VaultSelectionAdmission(pub Arc<nessa_vault::application::Vault>);
 impl LiveSelectionAdmission for VaultSelectionAdmission {
     fn commit_in_generation(

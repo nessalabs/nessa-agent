@@ -137,13 +137,6 @@ function skip(reason, remedy) {
   throw new StoodDown(reason)
 }
 
-/**
- * The stage/instance namespace, resolved the way the server resolves it in
- * `crates/nessa-gateway-host/src/env/paths.rs` — that file is the contract; this
- * mirrors it because a `.mjs` script cannot call into the Rust crate.
- *
- * @returns {string} absolute namespace root, the directory holding `auth/`
- */
 export function namespaceRoot(env = process.env, home = homedir()) {
   const stage = env.NESSA_STAGE ?? "dev"
   const instance = env.NESSA_INSTANCE

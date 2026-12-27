@@ -126,11 +126,7 @@ impl IssuesFollowDoor for ToIssuesFollow {
             .map_err(|_| IssueFollowUnavailable)
     }
 
-    async fn plugin_reads(
-        &self,
-        owner: &Owner,
-        project: &ProjectId,
-    ) -> Result<(), IssueErrorCode> {
+    async fn plugin_reads(&self, owner: &Owner, project: &ProjectId) -> Result<(), IssueErrorCode> {
         self.0.plugin_reads(owner, project).await
     }
 

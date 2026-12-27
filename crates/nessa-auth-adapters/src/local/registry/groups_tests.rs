@@ -19,11 +19,7 @@ fn id(value: &str) -> GroupId {
     GroupId::new(value).unwrap()
 }
 
-fn change(
-    store: &SignInStore,
-    base: u64,
-    change: GroupChange,
-) -> Result<u64, GroupAdminError> {
+fn change(store: &SignInStore, base: u64, change: GroupChange) -> Result<u64, GroupAdminError> {
     change_with(store, base, change, &holding(empty()))
 }
 
@@ -146,7 +142,9 @@ fn the_root_team_holds_every_person_in_the_organization() {
         .map(|member| member.principal.as_str().to_owned())
         .collect();
     everyone.sort();
-    let reach = ready(group_store(&store).owners(&organization(), &PrincipalId::new("owner").unwrap())).unwrap();
+    let reach =
+        ready(group_store(&store).owners(&organization(), &PrincipalId::new("owner").unwrap()))
+            .unwrap();
     let mut people: Vec<_> = reach
         .groups
         .iter()
@@ -456,7 +454,9 @@ fn the_closure_follows_membership_and_drops_a_disabled_one() {
     )
     .unwrap();
     let reader = PrincipalId::new("reader").unwrap();
-    let closure = group_store(&store).closure(&organization(), &reader).unwrap();
+    let closure = group_store(&store)
+        .closure(&organization(), &reader)
+        .unwrap();
     assert_eq!(closure.revision, revision);
     assert_eq!(closure.groups, vec![root.clone(), id("web"), id("design")]);
     assert_eq!(
@@ -511,7 +511,14 @@ async fn a_change_waits_for_held_effects() {
     let waker = std::task::Waker::noop();
     let mut context = std::task::Context::from_waker(waker);
     assert!(pending.as_mut().poll(&mut context).is_pending());
-    assert_eq!(group_store(&store).groups_sync(&organization()).unwrap().groups.len(), 1);
+    assert_eq!(
+        group_store(&store)
+            .groups_sync(&organization())
+            .unwrap()
+            .groups
+            .len(),
+        1
+    );
     drop(held);
     assert!(matches!(
         pending.as_mut().poll(&mut context),
@@ -538,13 +545,20 @@ fn a_schema_two_registry_is_given_its_root_and_keeps_its_identity() {
     let root = {
         let store = open_store(&path).unwrap();
         assert_eq!(store.gateway_id().unwrap(), "gateway-1");
-        group_store(&store).groups_sync(&organization()).unwrap().groups[0]
+        group_store(&store)
+            .groups_sync(&organization())
+            .unwrap()
+            .groups[0]
             .id
             .clone()
     };
     let store = open_store(&path).unwrap();
     assert_eq!(
-        group_store(&store).groups_sync(&organization()).unwrap().groups[0].id,
+        group_store(&store)
+            .groups_sync(&organization())
+            .unwrap()
+            .groups[0]
+            .id,
         root,
         "the root made on conversion is saved, not made again"
     );

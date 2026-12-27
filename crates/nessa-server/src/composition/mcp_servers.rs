@@ -104,11 +104,13 @@ impl McpComposition {
             self.ticket_recorder = Some(AuditRecorder {
                 what: "ticket ends",
                 stop,
-                task: tokio::spawn(nessa_conversation_local::mcp_servers::infrastructure::audit_ticket_ends(
-                    events,
-                    audit.clone(),
-                    stopping,
-                )),
+                task: tokio::spawn(
+                    nessa_conversation_local::mcp_servers::infrastructure::audit_ticket_ends(
+                        events,
+                        audit.clone(),
+                        stopping,
+                    ),
+                ),
             });
         }
         let (dropped, drops) = unbounded_channel();

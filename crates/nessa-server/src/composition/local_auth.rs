@@ -84,8 +84,8 @@ use nessa_auth::{
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{
-        AppStore, DeviceStore, GroupStore, HostedBootstrapRequest, SignInStore,
-        OrganizationStore, PeopleStore, RegistryFile,
+        AppStore, DeviceStore, GroupStore, HostedBootstrapRequest, OrganizationStore, PeopleStore,
+        RegistryFile, SignInStore,
     },
 };
 use nessa_browser_session_store::PersistentSessions;

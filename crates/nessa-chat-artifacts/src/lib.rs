@@ -40,11 +40,11 @@ pub use publish_file::{
     PUBLISH_READ,
 };
 
+use nessa_agent_ports::agent_execution::sessions::LeaseWrite;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_chat_ports::{LeaseWriteWork, WritingApp};
 use nessa_conversation_core::ConversationId;
 use nessa_docs::application::LiveDocs;
-use nessa_agent_ports::agent_execution::sessions::LeaseWrite;
 use std::any::Any;
 use std::collections::HashMap;
 use std::future::Future;
@@ -93,10 +93,7 @@ impl ChatArtifacts {
     }
 
     pub fn artifact_store(&self) -> Option<&ArtifactStore> {
-        self.inner
-            .artifact_store
-            .get()
-            .map(|bound| &bound.store)
+        self.inner.artifact_store.get().map(|bound| &bound.store)
     }
 
     pub fn bind_live_docs(&self, docs: Arc<LiveDocs>) {
@@ -179,7 +176,8 @@ pub(crate) async fn run_under_lease<T: Send + 'static>(
     lease: &LeaseWrite,
     work: impl Future<Output = T> + Send + 'static,
 ) -> Result<T, ChatPortError> {
-    let boxed: LeaseWriteWork = Box::pin(async move { Box::new(work.await) as Box<dyn Any + Send> });
+    let boxed: LeaseWriteWork =
+        Box::pin(async move { Box::new(work.await) as Box<dyn Any + Send> });
     let result = facts.while_lease_writes(conversation, lease, boxed).await?;
     result
         .downcast::<T>()

@@ -224,7 +224,8 @@ impl PeopleStore {
         })?;
         let revision = registry.revision;
         **slot = Some(registry.clone());
-        self.file.publish_snapshot(registry)
+        self.file
+            .publish_snapshot(registry)
             .map_err(|_| PersonAdminError::Unavailable)?;
         self.file.publish_revision(revision);
         Ok(revision)
@@ -234,7 +235,8 @@ impl PeopleStore {
 impl PersonAdmin for PeopleStore {
     fn rename<'a>(&'a self, request: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError> {
         Box::pin(async move {
-            let mut slot = self.file
+            let mut slot = self
+                .file
                 .waited_slot()
                 .await
                 .map_err(|_| PersonAdminError::Unavailable)?;
@@ -248,21 +250,22 @@ impl PersonAdmin for PeopleStore {
         people: &'a [PrincipalId],
     ) -> PortFuture<'a, BTreeMap<PrincipalId, PersonName>, PersonAdminError> {
         Box::pin(async move {
-            self.file.with_published_registry(|registry| {
-                Ok(people
-                    .iter()
-                    .filter(|person| {
-                        registry.memberships.iter().any(|membership| {
-                            membership.organization_id == organization.as_str()
-                                && membership.principal_id == person.as_str()
+            self.file
+                .with_published_registry(|registry| {
+                    Ok(people
+                        .iter()
+                        .filter(|person| {
+                            registry.memberships.iter().any(|membership| {
+                                membership.organization_id == organization.as_str()
+                                    && membership.principal_id == person.as_str()
+                            })
                         })
-                    })
-                    .filter_map(|person| {
-                        name_of(registry, person.as_str()).map(|name| (person.clone(), name))
-                    })
-                    .collect())
-            })
-            .map_err(|_| PersonAdminError::Unavailable)
+                        .filter_map(|person| {
+                            name_of(registry, person.as_str()).map(|name| (person.clone(), name))
+                        })
+                        .collect())
+                })
+                .map_err(|_| PersonAdminError::Unavailable)
         })
     }
 }

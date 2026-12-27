@@ -12,13 +12,13 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName};
 use nessa_artifacts::application::{Arranged, Artifact};
 use nessa_artifacts::domain::Place;
+use nessa_chat_artifacts::{
+    ArtifactChatsPage, ArtifactReach, LibraryAsk, LibraryChange, LibraryPage,
+};
 use nessa_contract_work::methods::{
     ArtifactsCreateBlank, ArtifactsDelete, ArtifactsLinkSession, ArtifactsList,
     ArtifactsListSessions, ArtifactsMarkOpened, ArtifactsMove, ArtifactsRename,
     ArtifactsUnlinkSession,
-};
-use nessa_chat_artifacts::{
-    ArtifactChatsPage, ArtifactReach, LibraryAsk, LibraryChange, LibraryPage,
 };
 use nessa_conversation::application::ConversationCaller;
 use nessa_gateway_frame::{Caller, Refused, Routes};
