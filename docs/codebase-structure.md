@@ -1345,7 +1345,7 @@ calls of one connection.
 | `crates/nessa-sandbox-host` | Sandbox runner hub (`sandbox_runner`: WebSocket route, runner frames, egress policy, turn-token/git-credential minting, MCP channels, and runs) and local team host (`local_team`: turn gate, unix-socket token helper, and local team runs) adapters |
 | `crates/nessa-webhook-delivery` | Outbound webhook delivery adapter (`webhooks`): admission against current credential and share facts, principal share, canonical record source, and the serial `WebhookRuntime` that drives delivery |
 | `crates/nessa-host-release` | Which Nessa build another machine may install: the signed manifest of a release, checked against the updater's key. `nessa host` and Cloud Boxes both ask it, and it reads no network |
-| `crates/nessa-processes` | What the operating system says about a process: its parent, start, account and folder |
+| `crates/nessa-processes` | What the operating system says about a process: its parent, start, account and folder; and a process with everything it starts as one group: held until it is recorded, asked whether it still runs, and ended |
 
 ```text
 Request ──Lanes──▶ Admitted ──Gate──▶ Caller + params ──Handle<M>──▶ answer or refusal

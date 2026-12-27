@@ -63,6 +63,9 @@ The source is [several accounts per agent](../../../docs/design/agent-accounts.m
 - **AACCT-008**: An agent process that a killed gateway left running is ended before the gateway serves again, and that run's process records are deleted.
   Required scenarios: left-agent-process-ended
   Tier: pr
+- **AACCT-009**: What an account's process started and left running is ended when that process's opening ends, and the account's sign-out waits for it, on macOS, Linux and Windows alike.
+  Required scenarios: what-a-process-left-behind-is-ended
+  Tier: pr
 
 ## Divergence rows
 
@@ -78,6 +81,7 @@ table test over the policy string, with every `@id` policy mutated, is
 
 ## Plan
 
+- [x] `windows` A job object for every agent process and sign-out on Windows (`nessa_processes::jobs`), and the sign-out turned on there (#1965).
 - [ ] `cedar` A `from_sources` constructor for the agent account policy evaluator, table tests with every `@id` mutated, divergence rows.
 - [ ] `stories` Stories for AACCT-001 to AACCT-006; the registry ones (AACCT-001, AACCT-002, AACCT-005's default) first.
 - [x] `delete` The old step agentAccounts, with its receipt.

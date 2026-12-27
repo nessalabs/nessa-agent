@@ -4,6 +4,21 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 use std::path::PathBuf;
 
+pub mod groups;
+#[cfg(unix)]
+mod hold;
+#[cfg(windows)]
+pub mod jobs;
+
+#[cfg(unix)]
+pub use hold::Hold;
+
+#[derive(Debug)]
+pub enum NotStarted<R> {
+    Refused(R),
+    Failed(std::io::Error),
+}
+
 /// One process, as the operating system describes it now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessFacts {

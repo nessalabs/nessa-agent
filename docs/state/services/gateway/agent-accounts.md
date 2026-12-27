@@ -18,6 +18,9 @@ sources:
   - crates/nessa-gateway-machines/src/agents/application/ports.rs
   - crates/nessa-conversation/src/application/service/ending/parking.rs
   - crates/nessa-acp/src/process.rs
+  - crates/nessa-processes/src/groups.rs
+  - crates/nessa-processes/src/hold.rs
+  - crates/nessa-processes/src/jobs.rs
   - crates/nessa-agent-ports/src/agent_execution/providers/executable_use.rs
 sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
 diagramLinks: {}
@@ -440,6 +443,28 @@ step is the only way it ends. If the start served first, a removal could run
 its logout and delete the folder while an old harness still reads it. If the
 start trusted old harnesses to exit and a removal waited for their records, a
 followed chat's old harness could keep the removal waiting for good.
+
+### Process groups on Windows
+
+Windows has no process groups that outlive their leader, so every agent process
+and every sign-out runs in a job object of its own
+(`nessa_processes::jobs`; `nessa_processes::groups` asks and ends on every
+system). Everything the process starts stays in
+the job, and a job can be counted and ended as a whole, also when the process
+itself has gone.
+
+| Step | macOS and Linux | Windows |
+|---|---|---|
+| Held until the record names it | forked, waits on a pipe before it runs its program | started suspended, put in its job, then let run |
+| Does it still run? | the leader, or a member started after it | the job counts at least one process |
+| End it | a kill signal to the group | the job is terminated |
+| The gateway is killed | the group keeps running; the next start ends it | Windows ends the job with the gateway that held it |
+
+So on Windows the next start finds nothing to end and only deletes the records.
+Killed while a new process is still outside its job, the gateway leaves that
+process suspended: it has run nothing and never will. A program an agent put in
+the background on purpose is ended too, also one that would have left its group
+on macOS or Linux.
 
 ### A sign-in left open during a removal
 
