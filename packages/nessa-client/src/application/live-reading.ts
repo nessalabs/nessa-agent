@@ -1,15 +1,11 @@
-import type { LiveFeedEnd, LiveFeedReader } from "../ports/live-feeds.js"
+import type {
+  LiveFeedEnd,
+  LiveFeedReader,
+  LivePackets,
+  LiveReading,
+} from "../ports/live-feeds.js"
 
-export interface LiveReading {
-  packet(packet: Uint8Array<ArrayBuffer>): void
-  ended(why: LiveFeedEnd): void
-  leave(): void
-}
-
-export function liveReading(
-  reader: LiveFeedReader,
-  source: { took(): void; close(): void },
-): LiveReading {
+export function liveReading(reader: LiveFeedReader, source: LivePackets): LiveReading {
   let over = false
   let turn = Promise.resolve()
   let hurry = () => {}

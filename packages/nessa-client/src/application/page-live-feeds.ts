@@ -1,10 +1,10 @@
-import type { LiveFeeds } from "../ports/live-feeds.js"
+import type { LiveFeeds, LiveReading } from "../ports/live-feeds.js"
 import {
   pageMessages,
   type PageLiveSaid,
   type PageLiveTold,
 } from "../protocol/page-messages.js"
-import { liveReading, type LiveReading } from "./live-reading.js"
+import { liveReading } from "./live-reading.js"
 import type { PageLink } from "./page-link.js"
 
 export function pageLiveFeeds(link: PageLink): LiveFeeds {

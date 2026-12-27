@@ -1,6 +1,6 @@
-import type { LiveFeedEnd as GatewayEnd } from "../generated/product.js"
+import type { LiveFeedEnd } from "../domain/live-feed-end.js"
 
-export type LiveFeedEnd = GatewayEnd | "busy" | "lost" | "failed"
+export type { LiveFeedEnd }
 
 export interface LiveFeedReader {
   packet(packet: Uint8Array<ArrayBuffer>): void | Promise<void>
@@ -14,3 +14,16 @@ export interface LiveFeed {
 export interface LiveFeeds {
   open(ticket: string, reader: LiveFeedReader): LiveFeed
 }
+
+export interface LiveReading {
+  packet(packet: Uint8Array<ArrayBuffer>): void
+  ended(why: LiveFeedEnd): void
+  leave(): void
+}
+
+export interface LivePackets {
+  took(): void
+  close(): void
+}
+
+export type ReadLive = (from: LivePackets) => LiveReading

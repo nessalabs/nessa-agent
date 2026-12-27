@@ -1,7 +1,8 @@
 import { afterEach, expect, it } from "vitest"
 import { WebSocketServer, type WebSocket as Peer } from "ws"
 import { liveFeedUrl } from "../application/gateway-http.js"
-import type { LiveFeedEnd } from "../ports/live-feeds.js"
+import { liveReading } from "../application/live-reading.js"
+import type { LiveFeedEnd, LiveFeedReader } from "../ports/live-feeds.js"
 import { openLiveFeed } from "./live-feed.js"
 
 const servers: WebSocketServer[] = []
@@ -48,11 +49,14 @@ function reader(packet: (bytes: number[]) => void | Promise<void> = () => {}) {
   }
 }
 
+const open = (socket: WebSocket, page: LiveFeedReader) =>
+  openLiveFeed(socket, "secret", (from) => liveReading(page, from))
+
 it("[FEED-007|test|waits-for-the-reader] says a packet was taken only when the reader is done with it", async () => {
   const { url, heard, peer } = await gateway()
   const done: (() => void)[] = []
   const page = reader(() => new Promise((taken) => done.push(taken)))
-  openLiveFeed(new WebSocket(url), "secret", page)
+  open(new WebSocket(url), page)
   const from = await peer
   expect(heard).toEqual(["secret"])
   from.send(Uint8Array.of(1))
@@ -74,7 +78,7 @@ it.each([
   async (code, reason, why) => {
     const { url, peer } = await gateway()
     const page = reader()
-    openLiveFeed(new WebSocket(url), "secret", page)
+    open(new WebSocket(url), page)
     const from = await peer
     from.send(Uint8Array.of(9))
     from.close(code, reason)
@@ -87,7 +91,7 @@ it.each([
 it("[FEED-007|test|told-why] tells a reader that is stuck why it ended, after what was left", async () => {
   const { url, heard, peer } = await gateway()
   const page = reader(() => new Promise(() => {}))
-  openLiveFeed(new WebSocket(url), "secret", page)
+  open(new WebSocket(url), page)
   const from = await peer
   from.send(Uint8Array.of(1))
   from.send(Uint8Array.of(2))
@@ -103,7 +107,7 @@ it("[FEED-007|test|told-why] tells a reader that is stuck why it ended, after wh
 it("[FEED-007|test|closed-by-reader] uses up its ticket when it is closed before it was open", async () => {
   const { url, heard, peer } = await gateway()
   const page = reader()
-  openLiveFeed(new WebSocket(url), "secret", page).close()
+  open(new WebSocket(url), page).close()
   const from = await peer
   await new Promise((done) => from.once("close", done))
   expect(heard).toEqual(["secret"])
@@ -112,7 +116,7 @@ it("[FEED-007|test|closed-by-reader] uses up its ticket when it is closed before
 
 it("[FEED-007|test|told-why] says lost when nothing answers", async () => {
   const page = reader()
-  openLiveFeed(new WebSocket("ws://127.0.0.1:9/live"), "secret", page)
+  open(new WebSocket("ws://127.0.0.1:9/live"), page)
   await soon(() => page.ends.length > 0)
   expect(page.ends).toEqual(["lost"])
 })
@@ -122,7 +126,7 @@ it("[FEED-007|test|told-why] ends a feed whose reader fails", async () => {
   const page = reader(() => {
     throw new Error("no picture")
   })
-  openLiveFeed(new WebSocket(url), "secret", page)
+  open(new WebSocket(url), page)
   const from = await peer
   const closed = new Promise((done) => from.once("close", done))
   from.send(Uint8Array.of(1))
@@ -134,7 +138,7 @@ it("[FEED-007|test|told-why] ends a feed whose reader fails", async () => {
 it("[FEED-007|test|closed-by-reader] is not told of an end it made", async () => {
   const { url, peer } = await gateway()
   const page = reader()
-  const feed = openLiveFeed(new WebSocket(url), "secret", page)
+  const feed = open(new WebSocket(url), page)
   const from = await peer
   const closed = new Promise((done) => from.once("close", done))
   feed.close()

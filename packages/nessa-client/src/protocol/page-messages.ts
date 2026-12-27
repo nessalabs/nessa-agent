@@ -1,5 +1,5 @@
 import type { WindowShowParams } from "../generated/product.js"
-import type { LiveFeedEnd } from "../ports/live-feeds.js"
+import type { LiveFeedEnd } from "../domain/live-feed-end.js"
 
 export const pageMessages = {
   call: "nessa/call",

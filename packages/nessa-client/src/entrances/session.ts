@@ -26,6 +26,7 @@ import { attachmentUploadUrl } from "../application/attachment-upload.js"
 import type { AttachmentUploadRequest } from "../ports/attachment-upload.js"
 import { fetchAttachmentUpload } from "../transport/attachment-upload.js"
 import { liveFeedUrl } from "../application/gateway-http.js"
+import { liveReading } from "../application/live-reading.js"
 import type { LiveFeeds } from "../ports/live-feeds.js"
 import { openLiveFeed } from "../transport/live-feed.js"
 import { mcpResourceUrl } from "../application/mcp-resource-fetch.js"
@@ -175,7 +176,9 @@ export async function establishManagedSession(options: NessaClientConnectOptions
     live: {
       open(ticket, reader) {
         if (managed.url)
-          return openLiveFeed(new WebSocket(liveFeedUrl(managed.url)), ticket, reader)
+          return openLiveFeed(new WebSocket(liveFeedUrl(managed.url)), ticket, (from) =>
+            liveReading(reader, from),
+          )
         queueMicrotask(() => reader.ended?.("lost"))
         return { close: () => {} }
       },
