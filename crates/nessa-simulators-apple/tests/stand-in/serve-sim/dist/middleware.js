@@ -1,0 +1,89 @@
+import { appendFileSync, existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import process from "node:process"
+import { text } from "node:stream/consumers"
+
+import { WebSocketServer } from "ws"
+
+const folder = process.env.NESSA_STAND_IN_PHONES
+const node = (ref, role, label, x, y, w, h) => ({
+  ref,
+  role,
+  label,
+  enabled: true,
+  frame: { x, y, w, h },
+})
+const usual = {
+  width: 1206,
+  height: 2622,
+  orientation: "portrait",
+  screen: { width: 400, height: 800 },
+  nodes: [
+    node("@e1", "heading", "Settings", 0, 80, 400, 40),
+    node("@e2", "button", "General", 20, 200, 360, 40),
+  ],
+}
+const world = () => {
+  const file = join(folder, "screen.json")
+  return { ...usual, ...(existsSync(file) ? JSON.parse(readFileSync(file)) : {}) }
+}
+
+export function simMiddleware({ basePath, device, authToken }) {
+  const note = (line) =>
+    appendFileSync(join(folder, `${device}.log`), `${JSON.stringify(line)}\n`)
+  note({ opened: process.pid })
+  const helper = `${basePath}/helper/${device}`
+  const knows = ({ headers }) => headers.authorization === `Bearer ${authToken}`
+  const seen = new Set()
+  const middleware = async (asked, answer, next) => {
+    const say = (status, body) => {
+      answer.writeHead(status, { "content-type": "application/json" })
+      answer.end(JSON.stringify(body))
+    }
+    if (!knows(asked)) return say(401, { error: "unauthorized" })
+    const { width, height, orientation, screen, nodes, dies, hangs } = world()
+    if (asked.url === `${helper}/config`) return say(200, { width, height, orientation })
+    if (asked.url === `${helper}/ax/snapshot`) {
+      if (hangs) return
+      if (dies) process.exit(1)
+      seen.clear()
+      for (const { ref } of nodes) seen.add(ref)
+      return say(200, { screen, nodes })
+    }
+    if (asked.url === `${helper}/ax/act`) {
+      const ref = `@${JSON.parse(await text(asked)).ref}`
+      if (dies) process.exit(1)
+      if (!seen.has(ref)) return say(404, { error: "unknown_ref", message: "unknown" })
+      if (!nodes.some((each) => each.ref === ref))
+        return say(409, { error: "stale_ref", message: `${ref} is gone` })
+      note({ tapped: ref })
+      return say(200, { ok: true })
+    }
+    if (asked.url === `${basePath}/pasteboard?device=${device}`) {
+      note({ pasteboard: JSON.parse(await text(asked)).text })
+      return say(200, { ok: true })
+    }
+    next()
+  }
+  const inputs = new WebSocketServer({ noServer: true })
+  middleware.handleUpgrade = (asked, socket, head) => {
+    if (!knows(asked) || asked.url !== `${helper}/ws`)
+      return socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n")
+    inputs.handleUpgrade(asked, socket, head, (line) => {
+      line.on("message", (data) => {
+        const { ack, ...message } = JSON.parse(data.subarray(1).toString())
+        const { refuses, dies } = world()
+        if (dies) process.exit(1)
+        const ok = refuses === undefined || message.type !== refuses
+        if (ok) note({ input: data[0], ...message })
+        line.send(
+          Buffer.concat([
+            Buffer.from([0x84]),
+            Buffer.from(JSON.stringify(ok ? { ack, ok } : { ack, ok, error: "refused" })),
+          ]),
+        )
+      })
+    })
+  }
+  return middleware
+}

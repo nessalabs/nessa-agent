@@ -50,11 +50,11 @@ const KEPT_VARIABLES: [&str; 7] = [
     "TEMP",
 ];
 
-fn program(named_by: &str, usual: &str) -> PathBuf {
+pub(super) fn program(named_by: &str, usual: &str) -> PathBuf {
     std::env::var_os(named_by).map_or_else(|| usual.into(), PathBuf::from)
 }
 
-fn program_env(host: Arc<dyn HostEnvironment>) -> ProgramEnv {
+pub(super) fn program_env(host: Arc<dyn HostEnvironment>) -> ProgramEnv {
     Arc::new(move || {
         let inherited = std::env::var_os("PATH").unwrap_or_default();
         let process: Vec<_> = std::env::split_paths(&inherited).collect();

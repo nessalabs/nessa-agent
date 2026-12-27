@@ -4332,6 +4332,8 @@ export const PluginRight = {
   ProjectsChangeEverywhere: "projects.change.everywhere",
   ComputeReadEverywhere: "compute.read.everywhere",
   ComputeChangeEverywhere: "compute.change.everywhere",
+  SimulatorsReadEverywhere: "simulators.read.everywhere",
+  SimulatorsChangeEverywhere: "simulators.change.everywhere",
   WorkflowsReadEverywhere: "workflows.read.everywhere",
   WorkflowsChangeEverywhere: "workflows.change.everywhere",
   Everything: "everything",
@@ -13602,6 +13604,155 @@ export const TabErrorCode = {
   Busy: "busy",
 } as const
 export type TabErrorCode = (typeof TabErrorCode)[keyof typeof TabErrorCode]
+/** Whether a simulator is on, as Apple's Simulator says. */
+export const SimulatorPower = {
+  Off: "off",
+  Starting: "starting",
+  On: "on",
+  Stopping: "stopping",
+} as const
+export type SimulatorPower = (typeof SimulatorPower)[keyof typeof SimulatorPower]
+/** What this computer lacks for simulators. mac: simulators run only on a Mac. xcode: Xcode is not installed or not chosen. system: Xcode has no iOS to run. helper: serve-sim, which reads the screen and does input, is not installed. */
+export const SimulatorsMissing = {
+  Mac: "mac",
+  Xcode: "xcode",
+  System: "system",
+  Helper: "helper",
+} as const
+export type SimulatorsMissing = (typeof SimulatorsMissing)[keyof typeof SimulatorsMissing]
+/** Attached to a refusal coded simulators_not_ready. */
+export interface SimulatorsNotReadyDetails {
+  /** The first thing missing. */
+  missing: SimulatorsMissing
+}
+/** Attached to a refusal coded simulator_failed. */
+export interface SimulatorFailedDetails {
+  /** Why, in the words of Apple's Simulator or of the helper. At most 600 characters. */
+  reason: string
+}
+/** Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_failed: Apple's Simulator or the helper failed; details say why. */
+export const SimulatorErrorCode = {
+  SimulatorsNotReady: "simulators_not_ready",
+  SimulatorNotFound: "simulator_not_found",
+  SimulatorOff: "simulator_off",
+  SimulatorStopped: "simulator_stopped",
+  SimulatorElementGone: "simulator_element_gone",
+  SimulatorFailed: "simulator_failed",
+} as const
+export type SimulatorErrorCode =
+  (typeof SimulatorErrorCode)[keyof typeof SimulatorErrorCode]
+/** One iPhone or iPad that Apple's Simulator has on this computer. */
+export interface Simulator {
+  /** Its id, as Apple's Simulator gives it. */
+  simulatorId: string
+  /** Its name, such as iPhone 17. */
+  name: string
+  /** The system it runs, such as iOS 26.2. */
+  system: string
+  /** Whether it is on. */
+  power: SimulatorPower
+}
+/** The iOS simulators on this computer (simulators.list): those that are on first, then the newest system. */
+export interface Simulators {
+  /** The simulators. At most 200. */
+  items: Simulator[]
+  /** False when some did not fit. */
+  complete: boolean
+  /** The first thing this computer lacks. Absent when simulators can be used. */
+  missing?: SimulatorsMissing
+}
+/** One simulator (simulators.getScreen). */
+export interface SimulatorParams {
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+}
+/** Turn one simulator on or off (simulators.start, simulators.stop). */
+export interface SimulatorPowerParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+}
+/** A place on a simulator's screen, in ten-thousandths of its width and height the way it is turned now. The middle is 5000, 5000. */
+export interface SimulatorSpot {
+  /** From the left edge, 0, to the right edge, 10000. */
+  x: number
+  /** From the top edge, 0, to the bottom edge, 10000. */
+  y: number
+}
+/** One thing on a simulator's screen. */
+export interface SimulatorElement {
+  /** Its name for simulators.tap. It holds until the screen is read again. */
+  elementId: string
+  /** What it is, such as button. */
+  role: string
+  /** Its words. Absent when it has none. */
+  label?: string
+  /** What it holds, such as the text in a field. Absent when it holds nothing. */
+  value?: string
+  /** Whether it can be used. */
+  enabled: boolean
+  /** Its left edge, in ten-thousandths of the screen's width. */
+  x: number
+  /** Its top edge, in ten-thousandths of the screen's height. */
+  y: number
+  /** Its width, in ten-thousandths of the screen's. */
+  width: number
+  /** Its height, in ten-thousandths of the screen's. */
+  height: number
+}
+/** What is on a simulator's screen (simulators.getScreen). */
+export interface SimulatorScreen {
+  /** Its elements, in the order a screen reader goes through them. */
+  items: SimulatorElement[]
+  /** False when some did not fit. */
+  complete: boolean
+}
+/** Touch a simulator's screen (simulators.tap). Exactly one of elementId and spot is given; anything else is refused invalid_request. An element is looked up again right before the touch. */
+export interface SimulatorTapParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** An element from the last simulators.getScreen. */
+  elementId?: string
+  /** A place on the screen. */
+  spot?: SimulatorSpot
+}
+/** Move a finger over a simulator's screen (simulators.drag). */
+export interface SimulatorDragParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** Where the finger goes down. */
+  from: SimulatorSpot
+  /** Where it is lifted. */
+  to: SimulatorSpot
+  /** How long it takes. Left out, 300. */
+  milliseconds?: number
+}
+/** Paste text into the field in use on a simulator (simulators.type). It replaces what the simulator's clipboard held. */
+export interface SimulatorTypeParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** The text. It is kept in no log and no record. */
+  text: string
+}
+/** A button of the phone. side locks and wakes it. */
+export const SimulatorButton = { Home: "home", Side: "side" } as const
+export type SimulatorButton = (typeof SimulatorButton)[keyof typeof SimulatorButton]
+/** Press a button of a simulator (simulators.press). */
+export interface SimulatorPressParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The simulator, from simulators.list. */
+  simulatorId: string
+  /** The button. */
+  button: SimulatorButton
+}
 /** A provider that rents machines. boat is the account signed in for cloud boxes and has no GPUs. */
 export const ComputeCloud = { Boat: "boat", Modal: "modal", Lambda: "lambda" } as const
 export type ComputeCloud = (typeof ComputeCloud)[keyof typeof ComputeCloud]
@@ -15096,6 +15247,14 @@ export const ProductMethod = {
   ComputeJobsStart: "computeJobs.start",
   ComputeJobsGet: "computeJobs.get",
   ComputeJobsStop: "computeJobs.stop",
+  SimulatorsList: "simulators.list",
+  SimulatorsGetScreen: "simulators.getScreen",
+  SimulatorsStart: "simulators.start",
+  SimulatorsStop: "simulators.stop",
+  SimulatorsTap: "simulators.tap",
+  SimulatorsDrag: "simulators.drag",
+  SimulatorsType: "simulators.type",
+  SimulatorsPress: "simulators.press",
   WorkflowsList: "workflows.list",
   WorkflowsFollowList: "workflows.followList",
   WorkflowsGet: "workflows.get",
@@ -15202,6 +15361,11 @@ export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRigh
   ],
   "compute.read.everywhere": ["compute.read.everywhere"],
   "compute.change.everywhere": ["compute.read.everywhere", "compute.change.everywhere"],
+  "simulators.read.everywhere": ["simulators.read.everywhere"],
+  "simulators.change.everywhere": [
+    "simulators.read.everywhere",
+    "simulators.change.everywhere",
+  ],
   "workflows.read.everywhere": ["workflows.read.everywhere"],
   "workflows.change.everywhere": [
     "workflows.read.everywhere",
@@ -15245,6 +15409,8 @@ export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRigh
     "projects.change.everywhere",
     "compute.read.everywhere",
     "compute.change.everywhere",
+    "simulators.read.everywhere",
+    "simulators.change.everywhere",
     "workflows.read.everywhere",
     "workflows.change.everywhere",
     "everything",
@@ -15275,6 +15441,8 @@ export const appRightsStartOff: readonly PluginRight[] = [
   "projects.change.everywhere",
   "compute.read.everywhere",
   "compute.change.everywhere",
+  "simulators.read.everywhere",
+  "simulators.change.everywhere",
   "workflows.read.everywhere",
   "workflows.change.everywhere",
   "everything",
@@ -15333,6 +15501,7 @@ export const managePermissions = [
   "plugins.manage",
   "sessions.manage",
   "sharing.manage",
+  "simulators.manage",
   "terminals.manage",
   "usage.manage",
   "voice.manage",
@@ -15861,6 +16030,14 @@ export const productReadyMethods = [
   "computeJobs.start",
   "computeJobs.get",
   "computeJobs.stop",
+  "simulators.list",
+  "simulators.getScreen",
+  "simulators.start",
+  "simulators.stop",
+  "simulators.tap",
+  "simulators.drag",
+  "simulators.type",
+  "simulators.press",
   "workflows.list",
   "workflows.followList",
   "workflows.get",
@@ -16384,6 +16561,14 @@ export const productMethodGrants = {
   "computeJobs.start": "compute.manage",
   "computeJobs.get": "compute.manage",
   "computeJobs.stop": "compute.manage",
+  "simulators.list": "simulators.manage",
+  "simulators.getScreen": "simulators.manage",
+  "simulators.start": "simulators.manage",
+  "simulators.stop": "simulators.manage",
+  "simulators.tap": "simulators.manage",
+  "simulators.drag": "simulators.manage",
+  "simulators.type": "simulators.manage",
+  "simulators.press": "simulators.manage",
   "workflows.list": "workflows.read",
   "workflows.followList": "workflows.read",
   "workflows.get": "workflows.read",

@@ -1,0 +1,109 @@
+import { randomBytes } from "node:crypto"
+import { chmodSync, mkdtempSync, rmSync } from "node:fs"
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import type { Socket } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import process from "node:process"
+import { createInterface } from "node:readline"
+import { setTimeout as wait } from "node:timers/promises"
+import { pathToFileURL } from "node:url"
+
+import { NotDone, type Asked } from "./asked"
+import { now } from "./composition/clock"
+import { Simulator } from "./simulator"
+import { ask, InputLine } from "./wire"
+
+interface Middleware {
+  (asked: IncomingMessage, answer: ServerResponse, next: () => void): void
+  handleUpgrade(asked: IncomingMessage, socket: Socket, head: Buffer): void
+}
+
+interface ServeSim {
+  simMiddleware(options: {
+    basePath: string
+    device: string
+    allowExec: boolean
+    authToken: string
+    requireTokenOnLoopback: boolean
+    servesDevice: (device: string) => Promise<boolean>
+  }): Middleware
+}
+
+const basePath = "/sim"
+
+const say = (line: object) => process.stdout.write(`${JSON.stringify(line)}\n`)
+
+async function open(library: string, device: string): Promise<Simulator> {
+  const { simMiddleware } = (await import(
+    pathToFileURL(join(library, "dist", "middleware.js")).href
+  )) as ServeSim
+  const secret = randomBytes(32).toString("base64url")
+  const folder = mkdtempSync(join(tmpdir(), "nessa-sim-"))
+  process.on("exit", () => rmSync(folder, { recursive: true, force: true }))
+  const socketPath = join(folder, "s")
+  const middleware = simMiddleware({
+    basePath,
+    device,
+    allowExec: false,
+    authToken: secret,
+    requireTokenOnLoopback: true,
+    servesDevice: async (asked) => asked === device,
+  })
+  const server = createServer((asked, answer) =>
+    middleware(asked, answer, () => {
+      answer.writeHead(404)
+      answer.end()
+    }),
+  )
+  server.on("upgrade", (asked, socket: Socket, head) =>
+    middleware.handleUpgrade(asked, socket, head),
+  )
+  await new Promise<void>((done, failed) => {
+    server.on("error", failed)
+    server.listen(socketPath, done)
+  })
+  chmodSync(socketPath, 0o600)
+  const reach = { socketPath, secret }
+  const helper = `${basePath}/helper/${encodeURIComponent(device)}`
+  return new Simulator({
+    get: (path) => ask(reach, `${helper}${path}`),
+    post: (path, sent) => ask(reach, `${helper}${path}`, sent),
+    pasteboard: (sent) =>
+      ask(reach, `${basePath}/pasteboard?device=${encodeURIComponent(device)}`, sent),
+    input: new InputLine(reach, `${helper}/ws`),
+    wait: (ms) => wait(ms),
+    now,
+    run: randomBytes(4).toString("hex"),
+  })
+}
+
+async function answered(simulator: Simulator, asked: Asked): Promise<object> {
+  try {
+    return { id: asked.id, ok: (await simulator.answer(asked)) ?? {} }
+  } catch (error) {
+    return {
+      id: asked.id,
+      why: error instanceof NotDone ? error.why : "perhapsDone",
+      words: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+for (const method of ["log", "info", "debug"] as const) console[method] = console.error
+const [library = "", device = ""] = process.argv.slice(2)
+const lines = createInterface({ input: process.stdin })
+lines.on("close", () => process.exit(0))
+const simulator = open(library, device)
+simulator.then(
+  () => say({ ready: true }),
+  (error: unknown) => {
+    say({ ready: false, words: error instanceof Error ? error.message : String(error) })
+    process.exitCode = 1
+    lines.close()
+  },
+)
+lines.on("line", (line) => {
+  const asked = JSON.parse(line) as Asked
+  void simulator.then((ready) => answered(ready, asked)).then(say, () => {})
+})

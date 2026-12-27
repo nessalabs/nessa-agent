@@ -39,6 +39,7 @@ export const methodErrorEnums = {
     "agents.setEnabled",
   ],
   PluginRecordErrorCode: ["records."],
+  SimulatorErrorCode: ["simulators."],
   WorkflowErrorCode: ["workflows.", "workflowRuns."],
   ArtifactErrorCode: [
     "artifacts.read",

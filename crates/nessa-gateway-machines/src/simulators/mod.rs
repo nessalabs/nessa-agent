@@ -1,0 +1,215 @@
+use std::{sync::Arc, time::Duration};
+
+use async_trait::async_trait;
+use nessa_contract_machines::methods::{
+    SimulatorsDrag, SimulatorsDragError, SimulatorsGetScreen, SimulatorsGetScreenError,
+    SimulatorsList, SimulatorsListError, SimulatorsPress, SimulatorsPressError, SimulatorsStart,
+    SimulatorsStartError, SimulatorsStop, SimulatorsStopError, SimulatorsTap, SimulatorsTapError,
+    SimulatorsType, SimulatorsTypeError,
+};
+use nessa_contract_machines::shapes::{
+    SimulatorButton, SimulatorDragParams, SimulatorParams, SimulatorPowerParams,
+    SimulatorPressParams, SimulatorScreen, SimulatorSpot, SimulatorTapParams, SimulatorTypeParams,
+    Simulators as Listed,
+};
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_values::{shapes::EmptyResult, NoParams, MAX_REQUEST_ID_BYTES};
+use nessa_simulators::{
+    application::{Request, Simulators},
+    domain::{Ask, Button, SimulatorId, Spot, LONGEST_DRAG, LONGEST_TEXT},
+};
+
+mod audit;
+mod refusals;
+mod told;
+
+pub use audit::DurableSimulatorAudit;
+use refusals::{Failed, Odd};
+
+const USUAL_DRAG: Duration = Duration::from_millis(300);
+const WHOLE: u64 = 10_000;
+
+pub struct SimulatorsArea {
+    pub simulators: Arc<Simulators>,
+}
+
+impl SimulatorsArea {
+    pub fn routes(self) -> Routes {
+        let area = Arc::new(self);
+        Routes::new()
+            .on::<SimulatorsList, _>(&area)
+            .on::<SimulatorsGetScreen, _>(&area)
+            .on::<SimulatorsStart, _>(&area)
+            .on::<SimulatorsStop, _>(&area)
+            .on::<SimulatorsTap, _>(&area)
+            .on::<SimulatorsDrag, _>(&area)
+            .on::<SimulatorsType, _>(&area)
+            .on::<SimulatorsPress, _>(&area)
+    }
+
+    async fn input<E>(
+        &self,
+        request: Request,
+        simulator: &str,
+        ask: Ask,
+    ) -> Result<EmptyResult, Refused<E>>
+    where
+        Refused<E>: From<Odd> + From<Failed>,
+    {
+        self.simulators
+            .act(request, id(simulator)?, ask)
+            .await
+            .map_err(Failed)?;
+        Ok(EmptyResult {})
+    }
+}
+
+fn id(text: &str) -> Result<SimulatorId, Odd> {
+    SimulatorId::parse(text).ok_or(Odd)
+}
+
+fn request(caller: &Caller, id: String) -> Result<Request, Odd> {
+    if !(1..=MAX_REQUEST_ID_BYTES).contains(&id.len()) {
+        return Err(Odd);
+    }
+    let by = caller.principal().as_str().to_owned();
+    Ok(Request { id, by })
+}
+
+fn spot(SimulatorSpot { x, y }: SimulatorSpot) -> Result<Spot, Odd> {
+    let part = |length: u64| length as f64 / WHOLE as f64;
+    Spot::new(part(x), part(y)).ok_or(Odd)
+}
+
+#[async_trait]
+impl Handle<SimulatorsList> for SimulatorsArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<Listed, Refused<SimulatorsListError>> {
+        Ok(told::simulators(
+            self.simulators.list().await.map_err(Failed)?,
+        ))
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsGetScreen> for SimulatorsArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        params: SimulatorParams,
+    ) -> Result<SimulatorScreen, Refused<SimulatorsGetScreenError>> {
+        let simulator = id(&params.simulator_id)?;
+        let elements = self.simulators.screen(&simulator).await.map_err(Failed)?;
+        Ok(told::screen(elements))
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsStart> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorPowerParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsStartError>> {
+        let request = request(caller, params.request_id)?;
+        let simulator = id(&params.simulator_id)?;
+        self.simulators
+            .start(request, simulator)
+            .await
+            .map_err(Failed)?;
+        Ok(EmptyResult {})
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsStop> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorPowerParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsStopError>> {
+        let request = request(caller, params.request_id)?;
+        let simulator = id(&params.simulator_id)?;
+        self.simulators
+            .stop(request, simulator)
+            .await
+            .map_err(Failed)?;
+        Ok(EmptyResult {})
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsTap> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorTapParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsTapError>> {
+        let ask = match (params.element_id, params.spot) {
+            (Some(element), None) => Ask::TapElement(element),
+            (None, Some(at)) => Ask::TapSpot(spot(at)?),
+            _ => return Err(Odd.into()),
+        };
+        let request = request(caller, params.request_id)?;
+        self.input(request, &params.simulator_id, ask).await
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsDrag> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorDragParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsDragError>> {
+        let time = params
+            .milliseconds
+            .map_or(USUAL_DRAG, Duration::from_millis);
+        if time.is_zero() || time > LONGEST_DRAG {
+            return Err(Odd.into());
+        }
+        let ask = Ask::Drag {
+            from: spot(params.from)?,
+            to: spot(params.to)?,
+            time,
+        };
+        let request = request(caller, params.request_id)?;
+        self.input(request, &params.simulator_id, ask).await
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsType> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorTypeParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsTypeError>> {
+        if params.text.is_empty() || params.text.len() > LONGEST_TEXT {
+            return Err(Odd.into());
+        }
+        let request = request(caller, params.request_id)?;
+        self.input(request, &params.simulator_id, Ask::Type(params.text))
+            .await
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsPress> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorPressParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsPressError>> {
+        let button = match params.button {
+            SimulatorButton::Home => Button::Home,
+            SimulatorButton::Side => Button::Side,
+        };
+        let request = request(caller, params.request_id)?;
+        self.input(request, &params.simulator_id, Ask::Press(button))
+            .await
+    }
+}

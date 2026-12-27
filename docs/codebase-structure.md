@@ -1001,6 +1001,21 @@ the plugin in `packages/nessa-client/examples/workflows`: `app/desk.ts` holds it
 (`crates/nessa-gateway/src/product/following/workflows.rs` tells them),
 `app/writers.ts` asks an agent to write and follows its chat, `app/model` is pure and `app/screen` draws.
 
+`crates/nessa-simulators` uses the iOS simulators of this Mac
+([rules](../design/features/gateway/simulators.md), #2978). `domain/` holds the
+values and the order of a list; `application/simulators.rs` lets one thing
+happen at a time on one simulator, and a stop cut in. The programs it needs are
+behind the ports in `application/ports.rs`, and `crates/nessa-simulators-apple`
+runs them: `xcrun.rs` asks Apple's Simulator which there are and turns them on
+and off, and `node_helper.rs` runs one Node program for each simulator in use.
+That program is `packages/simulator-helper`, built into `helper.mjs` there by
+`pnpm --dir packages/simulator-helper build`; it
+reads the screen and does input through serve-sim, which it loads from a folder.
+`crates/nessa-gateway-machines/src/simulators` answers the `simulators.*` calls
+and keeps the record of each turn on and off, and
+`crates/nessa-server/src/composition/simulators.rs` wires it. `crates/nessa-simulators-apple/tests/stand-in`
+has an `xcrun` and a serve-sim for a machine with no Xcode.
+
 `crates/nessa-compute` rents machines from Boat, Modal and Lambda
 ([rules](../design/features/gateway/compute.md), #2595). `domain/` holds the
 values and the plan of a group; `application/compute.rs` starts, stops and

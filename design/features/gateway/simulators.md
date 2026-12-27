@@ -1,0 +1,143 @@
+# Simulators: an iPhone on this Mac that people, chats and plugins can use
+
+## User intent
+
+Saurav, 2026-12-25: "a plan to add simulators to nessa as well sim-serve is the
+one i thin which provides this streaming capability i only have ios so we can
+have ios to start with"
+([#2978](https://github.com/nessalabs/nessa-agent/issues/2978)).
+
+Saurav, 2026-12-27: "lets support this as a native thing but still yk we can do
+the work so any plugin can get the same level of access as well".
+
+So Nessa owns the calls, and its own screen uses only calls a plugin can be
+given. This document is the calls. The picture is a stream of its own and comes
+after it, as do the steps that install what a Mac lacks.
+
+## The pieces
+
+| Piece | What it is |
+| --- | --- |
+| Simulator | A phone or tablet Apple's Simulator knows, by its id, on or off |
+| Element | One thing on its screen: a name to point at it, its role, words and place |
+| Input | A tap, a drag, text or a button |
+| Helper | Nessa's own small Node program for one simulator that is on. It reads the screen and does the input |
+
+Places on the screen are ten-thousandths of its width and height, whole numbers
+from 0 to 10000, in the way it is turned now. Elements, taps and drags use the same ones, so no caller
+has to know a phone's size.
+
+## Decisions
+
+- **Apple's Simulator keeps the record.** Which simulators there are and which
+  are on is asked of `xcrun simctl` each time. Nessa keeps no list and no state
+  of its own that could disagree with it.
+- **serve-sim does the work on the phone.** It is open source (Apache-2.0),
+  reads the screen, does input and streams the picture. Nessa runs version
+  0.1.50 inside its helper as a library, not as its command.
+- **The helper has no port.** serve-sim's own command opens one that every
+  program on the Mac can use. Nessa's helper listens only on a socket in a
+  folder that no other person of this computer can open, and asks for a secret
+  that was made for this run.
+- **One helper for one simulator, and it ends with Nessa.** It is Nessa's child
+  and ends when its input closes, so it also ends when Nessa crashes. A helper
+  someone started by hand is another program's and is left alone.
+- **A helper is not something a caller sees.** The first call that needs one
+  starts it. A simulator that was on before Nessa opened works the same as one
+  Nessa turned on.
+- **Turning off is the only thing that turns off.** Closing Nessa leaves a
+  simulator on.
+- **One thing at a time on one simulator.** Its calls wait for each other in the
+  order they came. A stop does not wait for a start: it ends it, and refuses
+  what came before it and still waits.
+- **An element that is gone is refused, never guessed at.**
+- **Text is pasted.** Keys reach only what a US keyboard has. The text is in no
+  log and no program's arguments. It replaces what the simulator's own
+  clipboard held.
+- **What the Mac lacks is an answer, not an error.** The list says the first
+  thing missing, so a screen can say what to do about it.
+
+Rejected: serve-sim's own command for each call, since it needs the open port
+and starts Node every time. A table of simulator states in Nessa, since the
+person can turn one off in Apple's window at any time.
+
+## How a call goes
+
+```mermaid
+sequenceDiagram
+    participant C as Window, plugin or agent
+    participant G as Gateway
+    participant H as Helper for this simulator
+    participant S as Apple's Simulator
+    C->>G: simulators.start
+    G->>S: turn it on, wait until it is ready
+    G-->>C: it is on
+    C->>G: simulators.getScreen
+    G->>S: is it on?
+    G->>H: start, the first time
+    H->>S: what is on the screen?
+    H-->>G: elements, each with a name
+    G-->>C: elements
+    C->>G: simulators.tap, element e5
+    G->>H: tap e5
+    H->>S: is e5 still there? then touch it
+    H-->>G: done
+    G-->>C: done
+```
+
+## Requirements
+
+- **SIM-001** [test]: `simulators.list` answers every iOS simulator that can be used, with its id, name, system and whether it is on, those that are on first and then the newest system. At most 200 are listed and `complete` is false when some were left out.
+  Required scenarios: ios-only, on-first, at-most-200
+- **SIM-002** [test]: When something is missing the list names the first of: a Mac, Xcode, a system for the phone, the helper. The simulators that were found are still listed. A call that needs it then changes nothing and says the same.
+  Required scenarios: each-missing-part, calls-refused
+- **SIM-003** [test]: `simulators.start` turns a simulator on and answers when it is ready to use. One that is on is left as it is. Two starts turn it on once. One that takes longer than 3 minutes is answered as perhaps done, however it looks then, and so is a stop.
+  Required scenarios: ready-when-answered, already-on, two-starts, too-slow
+- **SIM-004** [test]: `simulators.stop` turns it off and ends its helper. It cuts a start short. What was asked before the stop and still waits is refused with `simulator_stopped`; what is asked after it is not. A start that was cut, or took too long, is turned off even while it still looks off, also by a later stop when the first could not find it.
+  Required scenarios: stops-a-start, earlier-refused, later-runs, still-looks-off
+- **SIM-005** [test]: `simulators.getScreen` answers what is on the screen, each element with a name, role, words, place and whether it can be used. An answer too large for one call is cut at the end and says so.
+  Required scenarios: elements, cut-when-large
+- **SIM-006** [test]: `simulators.tap` touches an element by name or a place. An element is looked up again right before the touch, and one that is gone or off the screen is refused with `simulator_element_gone` and nothing is touched. A name is good only for the helper that gave it: after another took over, it is gone.
+  Required scenarios: by-name, by-place, gone-refused, helper-replaced
+- **SIM-007** [test]: `simulators.drag`, `simulators.type` and `simulators.press` move a finger from one place to another, put text in the field that is in use, and press the home or side button. A place means the same spot whichever way the phone is turned. When the phone shows a sideways picture and nobody told the helper which way it was turned, nothing is touched and the answer says to turn it upright. A finger that was put down is lifted, also when a step fails.
+  Required scenarios: turned-phone, turned-elsewhere, any-letter, finger-lifted, slow-phone
+- **SIM-008** [test]: Calls on one simulator run one at a time in the order they came. A call on one never waits for another simulator. One that waited 4 minutes, a stop too, is refused as busy and does nothing.
+  Required scenarios: in-order, apart, too-long
+- **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, is let go and the next call starts another. An input it may have done is answered as perhaps done.
+  Required scenarios: ends-with-nessa, next-call-starts-another, perhaps-done
+- **SIM-010** [test]: Only a process that has the run's secret is served by the helper, over a socket only this person of the computer can reach. No port is opened.
+  Required scenarios: no-secret-refused, no-port
+- **SIM-011** [test]: Every call asks Cedar for `simulators.manage`. A plugin can be given `simulators.read` (the list and a screen) and `simulators.change` (the rest), both everywhere, since a simulator belongs to the computer and not to a chat.
+  Required scenarios: rights, member-refused
+- **SIM-012** [test]: Turning one on or off is recorded twice under its request id: who asked and what it was before, ahead of doing it, and then how it ended, also when it fails. So who asked is kept when Nessa ends in between. A start whose first record can't be written is not done; a stop is. When any other record can't be written the caller is not told that it is done, but that it perhaps is. Text that is typed is never recorded.
+  Required scenarios: start-and-stop-recorded, asked-first, record-fails, text-not-recorded
+- **SIM-013** [eval]: A plugin that may use simulators lends its chat a tool, and the chat's agent reads the screen and taps an element with it.
+  Required scenarios: agent-taps-through-a-plugin
+- **SIM-014** [test]: A change with a request id that its caller used before is not done again: the caller gets the first answer, also while the first still runs. The same id for something else is refused. One that did nothing is forgotten, so asking again tries again. The last 1000 are remembered, in memory only, and one that still runs always is.
+  Required scenarios: done-once, nothing-done-tries-again, id-reused, still-running
+
+## Cost
+
+A list is one run of `simctl`, O(n) for n simulators. A call on a simulator is
+one run of `simctl` when no helper is running, and one message to the helper. A
+description is O(e) for e elements. Nessa keeps one lock and at most one Node
+process for each simulator that is in use.
+
+## Not here
+
+- The picture, and touches while a finger moves: a stream of its own.
+- Installing Xcode, a system or serve-sim.
+- Turning the phone, photos and recordings.
+- Android.
+
+## Not tried on a Mac
+
+serve-sim knows how a phone is turned only when it turned it itself. A phone
+turned upside down in Apple's window looks upright to it, so a place on it is
+the wrong one. Turning a phone through Nessa comes with its screen.
+
+A plugin's calls run one at a time, as any plugin's do. So its own stop waits
+for its own start; a person's stop, or another plugin's, does not.
+
+The tests use a stand-in for `xcrun` and one for serve-sim. What serve-sim does
+with a real phone was read in its source, not seen.

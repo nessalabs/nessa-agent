@@ -13,6 +13,7 @@ use tokio::sync::{watch, Semaphore};
 
 use super::app_session::MOST_CALLS_WAITING;
 use super::app_session::{self, session_of_app};
+use super::method_list::ProductMethod;
 use super::session_journal::{AgentsUse, MayGoOn, SocketJournal};
 use super::socket::FULL;
 use super::state::{note_limit, ProductRouteState};
@@ -142,7 +143,14 @@ impl LentTools {
         may_go_on: impl Fn() -> MayGoOn + Send + Sync + 'static,
     ) -> Result<Value, UseRefused> {
         let place = lent.beside.companion.words.at.as_deref();
-        let params = lent_call_params(&lent.tool, place, added).map_err(UseRefused::Input)?;
+        let mut params = lent_call_params(&lent.tool, place, added).map_err(UseRefused::Input)?;
+        let takes_an_id =
+            ProductMethod::parse(lent.tool.method()).is_some_and(ProductMethod::takes_a_request_id);
+        if takes_an_id {
+            params
+                .entry("requestId")
+                .or_insert_with(|| Value::String(uuid::Uuid::new_v4().to_string()));
+        }
         let asked_by = AgentsUse {
             ask: AgentAsk {
                 chat: chat.to_string(),

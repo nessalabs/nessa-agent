@@ -137,6 +137,7 @@ mod runtime_config;
 mod sandbox_audit;
 mod sandbox_meter;
 mod sandboxes;
+mod simulators;
 mod stores;
 mod team_connectors;
 mod team_models;

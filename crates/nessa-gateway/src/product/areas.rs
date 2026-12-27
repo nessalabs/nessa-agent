@@ -310,6 +310,14 @@ answered_by_areas! {
     ComputeJobsStart
     ComputeJobsGet
     ComputeJobsStop
+    SimulatorsList
+    SimulatorsGetScreen
+    SimulatorsStart
+    SimulatorsStop
+    SimulatorsTap
+    SimulatorsDrag
+    SimulatorsType
+    SimulatorsPress
     RecordsList
     RecordsGet
     RecordsSet

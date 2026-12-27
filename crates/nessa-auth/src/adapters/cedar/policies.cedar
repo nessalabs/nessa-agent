@@ -39,6 +39,7 @@ permit (
         Nessa::Action::"plugins.manage",
         Nessa::Action::"sessions.manage",
         Nessa::Action::"sharing.manage",
+        Nessa::Action::"simulators.manage",
         Nessa::Action::"terminals.manage",
         Nessa::Action::"usage.manage",
         Nessa::Action::"voice.manage",
@@ -158,7 +159,7 @@ permit (
 when {
     ["human", "agent", "integration"].contains(principal.kind) &&
     [
-        "account.manage", "accountKey.change", "accountKey.read", "agents.manage", "cloud.manage", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage",
+        "account.manage", "accountKey.change", "accountKey.read", "agents.manage", "cloud.manage", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage",
         "agents.change", "agents.read",
         "artifacts.change", "artifacts.read", "docs.change",
         "docs.read", "issues.change", "issues.read", "machines.read",
@@ -219,7 +220,7 @@ forbid (
 when {
     context.path == "product" &&
     [
-        "account.manage", "accountKey.change", "accountKey.read", "agents.manage", "cloud.manage", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage"
+        "account.manage", "accountKey.change", "accountKey.read", "agents.manage", "cloud.manage", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage"
     ].contains(context.action)
 };
 
