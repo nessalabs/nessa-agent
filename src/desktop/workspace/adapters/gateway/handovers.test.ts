@@ -4,6 +4,7 @@ import {
   ASKS_POLL_MS,
   HANDED_POLL_MS,
   handovers,
+  MORE_ASKS,
   RESTING_POLL_MS,
   SETTLING_POLL_MS,
 } from "./handovers"
@@ -31,9 +32,14 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
     isVisible: true,
     items: [] as ReturnType<typeof handed>[],
     asks: [ask],
+    isWhole: true,
     stays: null as string | null,
   }
-  const listHandoverAsks = vi.fn(async () => ({ items: world.asks, trouble: null }))
+  const listHandoverAsks = vi.fn(async () => ({
+    items: world.asks,
+    complete: world.isWhole,
+    trouble: null,
+  }))
   const listHandovers = vi.fn(async () => ({ items: world.items, complete: true }))
   const ended = vi.fn(async () => ({
     handover: world.items[0] ?? null,
@@ -100,8 +106,8 @@ describe("what is handed over", () => {
     const { world, held } = setUp()
     const heard = vi.fn()
     held.subscribe(heard)
-    world.stays = "nobody on Nessa is called cy"
-    expect(await held.start("c1", "cy")).toBe("nobody on Nessa is called cy")
+    world.stays = "nobody on Nessa is called cyd"
+    expect(await held.start("c1", "cyd")).toBe("nobody on Nessa is called cyd")
     world.stays = null
     world.items = [handed("asked")]
     expect(await held.start("c1", "alex")).toBe(null)
@@ -154,6 +160,20 @@ describe("invitations", () => {
     world.state = "connected"
     for (const run of attention) run()
     await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+  })
+
+  it("a list that doesn't hold all of them says so", async () => {
+    const { world, held } = setUp()
+    world.isWhole = false
+    const heard = vi.fn()
+    held.asks.follow(heard)
+    await vi.waitFor(() =>
+      expect(heard).toHaveBeenLastCalledWith({
+        isSignedIn: true,
+        items: [ask],
+        trouble: MORE_ASKS,
+      }),
+    )
   })
 
   it("an answered invitation is gone from the list without waiting for the minute", async () => {

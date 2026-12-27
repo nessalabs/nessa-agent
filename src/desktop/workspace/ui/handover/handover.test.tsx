@@ -81,7 +81,7 @@ describe("a chat that is handed over", () => {
 describe("the Hand off dialog", () => {
   it("[HANDOVER-011|test|the-dialog-says-what-goes] says what goes before it goes, keeps a refused username with the reason, and closes once asked", async () => {
     const { store, sessionId, start } = await shown()
-    start.mockResolvedValueOnce("nobody on Nessa is called cy")
+    start.mockResolvedValueOnce("nobody on Nessa is called cyd")
     await act(async () => {
       store.dispatch(askToHandOff({ sessionId, asks: "hand-off" }))
     })
@@ -101,8 +101,8 @@ describe("the Hand off dialog", () => {
       await act(async () => dialog()?.querySelector("form")?.requestSubmit())
       await act(() => settle())
     }
-    await send("cy")
-    expect(dialog()?.textContent).toContain("Nobody on Nessa is called cy.")
+    await send("cyd")
+    expect(dialog()?.textContent).toContain("Nobody on Nessa is called cyd.")
     await send("@alex")
     expect(start).toHaveBeenLastCalledWith(sessionId, "alex")
     expect(dialog()).toBe(null)

@@ -8,7 +8,7 @@ import { walkThroughSignIn } from "../sign-in-answer.ts"
 
 const HANDED_MS = 150_000
 const FIRST = "Begin with Ana."
-const THERE = "Go on with Bo."
+const THERE = "Go on with Ben."
 const BAR = "[data-handover-bar]"
 const DIALOG = "[data-handover-dialog]"
 
@@ -84,10 +84,10 @@ export default story(
     const cloud = new PretendInvitations()
     const accounts = [
       await cloud.person("ana", world.server.directory),
-      await cloud.person("bo", theirs.server.directory),
+      await cloud.person("ben", theirs.server.directory),
     ] as const
     try {
-      const [ana, bo] = await Promise.all([
+      const [ana, ben] = await Promise.all([
         computerOf(world, accounts[0].config, abort),
         computerOf(theirs, accounts[1].config, abort),
       ])
@@ -111,7 +111,7 @@ export default story(
       })
       await sendText(ana.client, sessionId, FIRST)
       await waitForTurn(ana.client, sessionId, new Set(), FIRST, abort, FIRST)
-      const windows = [await ana.open(), await bo.open()] as const
+      const windows = [await ana.open(), await ben.open()] as const
       const [hers, his] = [windows[0].page, windows[1].page]
       await hers.getByRole("button", { name: "Trip", exact: true }).click()
       await hers.locator(`[data-session-row$="${sessionId}"]`).first().click()
@@ -123,12 +123,12 @@ export default story(
       const dialog = hers.locator(DIALOG)
       await dialog.getByText("The chat and its messages. Files stay here.").waitFor()
       const username = dialog.getByRole("textbox", { name: "Username" })
-      await username.fill("cy")
+      await username.fill("cyd")
       await username.press("Enter")
-      await dialog.getByText("Nobody on Nessa is called cy.").waitFor()
-      await username.fill("bo")
+      await dialog.getByText("Nobody on Nessa is called cyd.").waitFor()
+      await username.fill("ben")
       await username.press("Enter")
-      await stands(hers, "Waiting for bo")
+      await stands(hers, "Waiting for ben")
       assert.equal(await dialog.count(), 0)
       assert.equal(await composer(hers).count(), 0)
       await reads(hers, FIRST)
@@ -140,14 +140,14 @@ export default story(
       await ask.getByRole("button", { name: "Accept" }).click()
       await composer(his).waitFor({ timeout: HANDED_MS })
       await reads(his, FIRST)
-      await stands(hers, "Handed off to bo")
+      await stands(hers, "Handed off to ben")
 
-      await bo.claude.queueTurn({
-        steps: [{ do: "text", chunks: ["Bo's answer"] }, { do: "end" }],
+      await ben.claude.queueTurn({
+        steps: [{ do: "text", chunks: ["Ben's answer"] }, { do: "end" }],
       })
       await composer(his).fill(THERE)
       await his.getByRole("button", { name: "Send" }).first().click()
-      await reads(his, "Bo's answer")
+      await reads(his, "Ben's answer")
       assert.equal(await hers.locator("[data-pane-key]").getByText(THERE).count(), 0)
 
       await pick(his, "Hand Back to ana")
@@ -156,7 +156,7 @@ export default story(
       await composer(hers).waitFor({ timeout: HANDED_MS })
       assert.equal(await bar(hers).count(), 0)
       await reads(hers, THERE)
-      await reads(hers, "Bo's answer")
+      await reads(hers, "Ben's answer")
 
       for (const each of windows)
         assert.deepEqual(

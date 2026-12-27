@@ -98,8 +98,8 @@ export function acceptHandover({
       answering(invitationId, async () =>
         answerOf(async (held) => {
           const { sessionId, stays } = await held.accept(invitationId, projectId)
-          if (stays === null) taken = sessionId
-          return stays
+          taken = sessionId
+          return sessionId === null ? stays : null
         }, handovers),
       ),
     )

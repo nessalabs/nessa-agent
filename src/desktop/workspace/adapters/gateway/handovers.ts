@@ -11,6 +11,7 @@ import { followedList } from "./followed-list"
 export const SETTLING_POLL_MS = 2_000
 export const HANDED_POLL_MS = 10_000
 export const RESTING_POLL_MS = 60_000
+export const MORE_ASKS = "There are more. Answer some of these to see them"
 export const ASKS_POLL_MS = 60_000
 
 type Calls = {
@@ -116,8 +117,12 @@ function followedAsks({
   const asked = async (): Promise<HandoverAsks> => {
     const { cloud, machines } = await connected()
     if ((await cloud.getStatus()).state !== "connected") return signedOut
-    const { items, trouble } = await machines.listHandoverAsks()
-    return { isSignedIn: true, items: items.map(askFrom), trouble }
+    const { items, complete, trouble } = await machines.listHandoverAsks()
+    return {
+      isSignedIn: true,
+      items: items.map(askFrom),
+      trouble: trouble ?? (complete ? null : MORE_ASKS),
+    }
   }
   const look = async () => {
     const mine = ++looks

@@ -125,7 +125,7 @@ function played(scene: Scene, startedAt: number): Handovers {
       },
     },
     start: async (sessionId, username) => {
-      if (username === "cy") return "nobody on Nessa is called cy"
+      if (username === "cyd") return "nobody on Nessa is called cyd"
       hold([...chats, { ...given("asked"), sessionId, username }])
       return null
     },
