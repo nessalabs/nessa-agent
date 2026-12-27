@@ -213,6 +213,10 @@ fn find(
             let Some(folder) = next.pop_front() else {
                 return Ok(found);
             };
+            if files.now() >= search.until {
+                found.more = true;
+                return Ok(found);
+            }
             match search.look(&folder) {
                 Ok(looked) => break (folder, looked),
                 Err(_) => found.more = true,

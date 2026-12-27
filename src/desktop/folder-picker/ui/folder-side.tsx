@@ -115,7 +115,7 @@ export function FolderSide({
                 <MenuRadioItem key={each.machineId} value={each.machineId}>
                   <span className="folder-machine-choice">
                     {each.name}
-                    <small>{each.about}</small>
+                    {each.about === undefined ? null : <small>{each.about}</small>}
                   </span>
                 </MenuRadioItem>
               ))}

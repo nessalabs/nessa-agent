@@ -271,7 +271,8 @@ export function useFolderView(
     startFolder,
     nameFolder: (name: string) => {
       const naming = freshNow.current
-      if (naming && settling.current === null) setFresh({ ...naming, name })
+      if (naming && settling.current === null)
+        setFresh({ ...naming, name, refused: null })
     },
     settle,
     dropFolder,

@@ -31,7 +31,7 @@ A page draws neither. It never learns what else was in the list, only the choice
   it ask once. This is about the person's attention, so the window owns it.
 - **The window makes no new folder before it has a name.** New folder shows a row
   with its name being typed. Enter, or going elsewhere, makes it, and only then does
-  the window go there. Escape and Cancel leave nothing behind. One is named at a time.
+  the window go there. Escape and Cancel while it is being typed leave nothing behind; one that is being made already stays. One is named at a time.
 - **Files are shown but can't be chosen**, so a person sees where they are.
 - A team server's folders are not offered: they aren't the person's.
 
@@ -62,16 +62,16 @@ stateDiagram-v2
 
 ## Requirements
 
-- **APPPICK-001**: A page that was pressed asks once and is told the folder or the model the person chose, or null when they closed the picker. A model comes with its name and the agent that runs it. A page may ask for a folder on the computer it runs on only.
-  Required scenarios: told-the-choice, closed-is-null, chooses-in-the-window, only-here
+- **APPPICK-001**: A page that was pressed asks once and is told the folder or the model the person chose, or null when they closed the picker without choosing. A thinking level counts as a choice of its model, as in the composer. A model comes with its name and the agent that runs it. A page may ask for a folder on the computer it runs on only.
+  Required scenarios: told-the-choice, closed-is-null, level-counts, chooses-in-the-window, only-here
 - **APPPICK-002**: A page that wasn't pressed, that asks while its picker is open, or that asks for something else is refused with the reason, and nothing opens.
   Required scenarios: needs-a-press, one-at-a-time, unknown-ask
 - **APPPICK-003**: When the page goes, its picker closes, and nobody is told what was chosen after that.
   Required scenarios: page-left
-- **APPPICK-004**: The folder window starts at the folder it was given, else at home. It chooses the folder pressed last, and never a file.
-  Required scenarios: starts-at-home, never-a-file, by-keyboard
-- **APPPICK-005**: A new folder appears where its name belongs, is made once it is named, and is then the chosen one. Escape makes nothing. A refused name stays to be changed, with the reason beside it.
-  Required scenarios: named-in-place, escape-makes-nothing, refused-name-stays
+- **APPPICK-004**: The folder window starts at the folder it was given, else at home. It chooses the folder pressed last, and never a file. During a search it chooses only a folder that was found.
+  Required scenarios: starts-at-home, never-a-file, by-keyboard, only-what-is-found
+- **APPPICK-005**: A new folder appears where its name belongs, is made once it is named, and is then the chosen one. Escape makes nothing. A refused name stays to be changed, with the reason beside it. One whose answer was lost is asked for again as the same request, so it is made once.
+  Required scenarios: named-in-place, escape-makes-nothing, refused-name-stays, lost-answer
 - **APPPICK-006**: A folder or a computer that doesn't answer says why and can be asked again. It can't be chosen, and neither can anything on a computer that left while the window was open.
   Required scenarios: closed-folder, asks-again, computer-left
 

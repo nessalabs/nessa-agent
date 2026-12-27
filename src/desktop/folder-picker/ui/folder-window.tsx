@@ -79,7 +79,11 @@ export default function FolderWindow({
     [spot, naming],
   )
   const choice = choiceState(spot, listings)
-  const mayChoose = machine !== undefined && choice === "ready" && !naming
+  const { found } = view
+  const sought =
+    !searching ||
+    (found?.kind === "found" && found.entries.some(({ path }) => path === chosen))
+  const mayChoose = machine !== undefined && choice === "ready" && !naming && sought
   const note =
     fresh?.refused ??
     (machine !== undefined &&
@@ -91,7 +95,9 @@ export default function FolderWindow({
       ? choice
       : null)
   const choose = () => {
-    if (machine && chosen !== null && mayChoose) onChoose({ machine, path: chosen })
+    if (machine === undefined || chosen === null || !mayChoose) return
+    const path = listedAt(listings, machineId, chosen)?.path ?? chosen
+    onChoose({ machine, path })
   }
   const looksIn = view.home === undefined ? "" : lastName(view.home)
 

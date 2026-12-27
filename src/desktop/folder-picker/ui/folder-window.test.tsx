@@ -154,6 +154,8 @@ describe("the folder window", () => {
     expect(document.body.textContent).toContain("Something here already has this name.")
     expect(field.value).toBe("home-lab")
     expect(document.activeElement).toBe(field)
+    await write(field, "home-lab-2")
+    expect(document.body.textContent).not.toContain("already has this name")
   })
 
   it("[APPPICK-006|unit|closed-folder] can't choose a folder this computer doesn't open", async () => {
@@ -267,6 +269,15 @@ describe("the folder window", () => {
     await press(row(`home-lab${home}/code`))
     await choose()
     expect(onChoose).toHaveBeenCalledWith({ machine: mac, path: `${home}/code/home-lab` })
+  })
+
+  it("[APPPICK-004|unit|only-what-is-found] chooses nothing during a search that doesn't show the chosen folder", async () => {
+    await opened()
+    await press(row("code"))
+    expect(button("Choose").disabled).toBe(false)
+    await write(the<HTMLInputElement>('input[type="search"]'), "home-l")
+    await act(() => new Promise((rest) => setTimeout(rest, searchRestMs + 50)))
+    expect(button("Choose").disabled).toBe(true)
   })
 
   it("[APPPICK-004|unit|by-keyboard] walks the columns with the arrow keys", async () => {

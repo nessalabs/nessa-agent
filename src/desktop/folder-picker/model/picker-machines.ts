@@ -1,7 +1,7 @@
 export interface PickerMachine {
   readonly machineId: string
   readonly name: string
-  readonly about: string
+  readonly about?: string
   readonly cloud: boolean
 }
 
@@ -25,11 +25,14 @@ export function pickerMachines(
     .map(({ gatewayId, label, isLocal, cloudBox }) => ({
       machineId: gatewayId,
       name: label,
-      about: isLocal
-        ? "This computer"
-        : cloudBox === undefined
-          ? "Another computer of yours"
-          : "Your cloud computer",
+      ...(isLocal
+        ? {}
+        : {
+            about:
+              cloudBox === undefined
+                ? "Another computer of yours"
+                : "Your cloud computer",
+          }),
       cloud: cloudBox !== undefined,
     }))
 }

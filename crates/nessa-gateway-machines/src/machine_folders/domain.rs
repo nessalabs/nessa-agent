@@ -1,4 +1,4 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 pub const MAX_PLACES: usize = 4;
 pub const MAX_NAME_LETTERS: usize = 255;
@@ -19,10 +19,11 @@ pub struct WholePath(PathBuf);
 impl WholePath {
     pub fn new(path: &str) -> Option<Self> {
         let path = Path::new(path);
-        let steps_back = path
-            .components()
-            .any(|part| matches!(part, Component::ParentDir));
-        (path.is_absolute() && !steps_back).then(|| Self(path.components().collect()))
+        let leads_elsewhere = path.components().any(|part| match part {
+            Component::Prefix(of) => !matches!(of.kind(), Prefix::Disk(_)),
+            part => matches!(part, Component::ParentDir),
+        });
+        (path.is_absolute() && !leads_elsewhere).then(|| Self(path.components().collect()))
     }
 
     pub fn as_path(&self) -> &Path {

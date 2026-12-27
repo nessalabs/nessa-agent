@@ -289,6 +289,22 @@ async fn spec_machfolder_005_stops_in_time_or_at_enough_and_says_there_may_be_mo
         (names(&found).len(), &found["truncated"]),
         (4, &json!(true))
     );
+    let folders: Vec<_> = (0..100)
+        .map(|each| entry(&format!("b{each:03}"), true))
+        .collect();
+    let mut empty = Pretend::new([("/top", Ok(folders))]);
+    for each in 0..100 {
+        let path = format!("/top/b{each:03}");
+        empty.folders.insert(path.into(), Ok(vec![]));
+    }
+    empty.each_look = Duration::from_millis(15);
+    let found = ask::<MachineFoldersSearch>(&empty.area(), &me(), params())
+        .await
+        .unwrap();
+    assert_eq!(
+        (names(&found).len(), &found["truncated"]),
+        (0, &json!(true))
+    );
     let full = Pretend::new([("/top", Ok(many))]).area();
     let found = ask::<MachineFoldersSearch>(&full, &me(), params())
         .await

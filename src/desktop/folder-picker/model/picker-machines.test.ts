@@ -11,7 +11,7 @@ const reached = [
 it("offers this computer first, then the person's others, and no team server", () => {
   const machines = pickerMachines(reached)
   expect(machines.map(({ name, about, cloud }) => [name, about, cloud])).toEqual([
-    ["This Mac", "This computer", false],
+    ["This Mac", undefined, false],
     ["Boat", "Your cloud computer", true],
     ["Studio", "Another computer of yours", false],
   ])

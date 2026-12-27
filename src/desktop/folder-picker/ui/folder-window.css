@@ -104,8 +104,11 @@
 }
 
 .folder-machine {
+  display: flex;
   flex: none;
-  padding: 10px;
+  align-items: center;
+  height: 52px;
+  padding: 0 10px;
   box-shadow: 0 -1px 0 var(--desktop-hover-strong);
 }
 
@@ -173,6 +176,10 @@
   box-shadow:
     inset 0 1px 0 var(--desktop-hover-strong),
     inset 0 -1px 0 var(--desktop-hover-strong);
+}
+
+.folder-search input {
+  font-size: var(--desktop-text-caption);
 }
 
 .folder-area[data-layout="columns"] {
@@ -306,7 +313,7 @@ li[data-chosen] .folder-glyph {
 
 .folder-none {
   grid-column: 1 / -1;
-  padding: 4px 8px;
+  padding: 4px 7px;
   color: var(--desktop-muted);
 }
 
@@ -331,8 +338,9 @@ li[data-chosen] .folder-glyph {
 .folder-area .folder-naming {
   flex: 1;
   height: 20px;
-  margin: 0 -1px 0 -4px;
-  padding: 0 3px;
+  margin: 0 -1px 0 -3px;
+  padding: 0 3px 2px;
+  line-height: 18px;
   border-radius: 4px;
   background: var(--background);
   color: var(--foreground);
@@ -365,7 +373,7 @@ li[data-chosen] .folder-glyph {
 }
 
 .folder-sheet .folder-path {
-  padding: 0 12px;
+  padding: 0 9px;
 }
 
 .folder-path li,
@@ -377,6 +385,7 @@ li[data-chosen] .folder-glyph {
 
 .folder-path button {
   gap: 5px;
+  padding: 0 3px;
   border-radius: 4px;
 }
 
@@ -401,13 +410,13 @@ li[data-chosen] .folder-glyph {
 }
 
 .folder-path li > svg {
-  margin: 0 5px;
+  margin: 0 2px;
   opacity: 0.6;
 }
 
 .folder-path li:last-child {
   flex-shrink: 0;
-  max-width: 60%;
+  max-width: 45%;
   color: var(--foreground);
 }
 
@@ -416,7 +425,8 @@ li[data-chosen] .folder-glyph {
   flex: none;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  height: 52px;
+  padding: 0 12px;
   box-shadow: 0 -1px 0 var(--desktop-hover-strong);
 }
 
@@ -451,13 +461,15 @@ li[data-chosen] .folder-glyph {
   }
 
   .folder-machine {
-    padding-block: 6px;
+    height: 42px;
   }
 
   .folder-main {
     grid-column: 1 / -1;
   }
+}
 
+@container (max-width: 720px) {
   .folder-search {
     width: 104px;
   }

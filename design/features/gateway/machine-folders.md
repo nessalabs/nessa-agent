@@ -23,9 +23,9 @@ by its own owner.
 
 - **MACHFOLDER-001**: The owner is told the usual places of the computer: the home folder first, then Desktop, Documents and Downloads where they are.
   Required scenarios: usual-places
-- **MACHFOLDER-002**: A folder is listed with its folders and files by name, whatever the case of the letters. Names that begin with a dot are left out. A listing that is longer than one answer goes on from the last name given.
+- **MACHFOLDER-002**: A folder is listed with its folders and files by name, whatever the case of the letters. Names that begin with a dot, and names that are not text, are left out. A listing that is longer than one answer goes on from the last name given.
   Required scenarios: lists-by-name, hidden-left-out, goes-on
-- **MACHFOLDER-003**: A path that is relative, steps back with `..`, is missing, is a file, or that the computer doesn't let Nessa read is refused, each with its own reason.
+- **MACHFOLDER-003**: A path that is relative, steps back with `..`, is a Windows network or device path, is missing, is a file, or that the computer doesn't let Nessa read is refused, each with its own reason.
   Required scenarios: refused-with-reason
 - **MACHFOLDER-004**: A new folder is made only where no other thing has the name. A name that would lead elsewhere is refused. The same request sent again makes nothing more and is told the same folder.
   Required scenarios: makes-one, name-taken, name-refused, repeat-makes-nothing-more

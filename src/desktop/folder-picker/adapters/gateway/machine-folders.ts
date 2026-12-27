@@ -46,7 +46,9 @@ const entryOf = ({
 
 export function gatewayMachineFolders(
   clientOf: (machineId: string) => Promise<Pick<ClientGroups, "machines">>,
+  newId: () => string,
 ): MachineFoldersSource {
+  const unanswered = new Map<string, string>()
   const ask = async <Value>(
     machineId: string,
     call: (machines: ClientGroups["machines"]) => Promise<Value>,
@@ -84,9 +86,15 @@ export function gatewayMachineFolders(
         const { items, truncated } = await machines.searchMachineFolder({ path, words })
         return { entries: items.map(entryOf), more: truncated }
       }),
-    create: (machineId, path, name) =>
-      ask(machineId, async (machines) =>
-        entryOf(await machines.createMachineFolder({ path, name })),
-      ),
+    create: async (machineId, path, name) => {
+      const wanted = JSON.stringify([machineId, path, name])
+      const requestId = unanswered.get(wanted) ?? newId()
+      const made = await ask(machineId, async (machines) =>
+        entryOf(await machines.createMachineFolder({ path, name }, { requestId })),
+      )
+      if (!made.ok && made.why === "unanswered") unanswered.set(wanted, requestId)
+      else unanswered.delete(wanted)
+      return made
+    },
   }
 }

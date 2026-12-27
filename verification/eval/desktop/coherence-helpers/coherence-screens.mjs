@@ -670,6 +670,7 @@ export const screens = [
     name: "app-model-pick",
     page: "/desktop.html",
     ready: css.workspace,
+    scope: '[data-slot="model-level-picker-list"]',
     size: { width: 1280, height: 800 },
     open: (page) =>
       openAppPick(page, "Choose a model", '[data-slot="model-level-picker-row"]'),

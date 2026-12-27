@@ -19,7 +19,7 @@ export default {
 const now = Date.UTC(2026, 11, 26, 20)
 
 const machines: readonly [PickerMachine, PickerMachine] = [
-  { machineId: "local", name: "This Mac", about: "This computer", cloud: false },
+  { machineId: "local", name: "This Mac", cloud: false },
   { machineId: "boat", name: "Boat", about: "Your cloud computer", cloud: true },
 ]
 

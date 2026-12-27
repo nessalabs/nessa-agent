@@ -942,7 +942,7 @@ export function createDesktopDependencies(
       ? machineFoldersWhenUsed(async () =>
           (
             await import("./folder-picker/adapters/gateway/machine-folders")
-          ).gatewayMachineFolders(callsAt),
+          ).gatewayMachineFolders(callsAt, newId),
         )
       : samples?.machineFolders,
     secrets: source ? secretsGateway(() => source.connected()) : sampleSecretsGateway(),
