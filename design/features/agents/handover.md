@@ -25,9 +25,9 @@ and only the packing and the record are shared.
 ## Requirements
 
 - **HANDOVER-014**: A received chat has an ID of its own, and its history is the sender's: only the ID it opens with changes. Taking it in again adds nothing, and what is new in a longer one is added. A chat that holds a history of its own is refused, and so is a damaged file. Nothing is added then.
-  Required scenarios: the-same-history-under-an-id-of-its-own, taking-it-in-again-adds-only-what-is-new, a-history-comes-back-under-its-first-id, a-chat-with-its-own-history-is-refused, a-damaged-file-adds-nothing
+  Required scenarios: the-same-history-under-an-id-of-its-own, taking-it-in-again-adds-only-what-is-new, a-history-comes-back-under-its-first-id, a-chat-with-its-own-history-is-refused, a-damaged-file-adds-nothing, another-record-version-is-refused
 - **HANDOVER-015**: A chat that is handed off does not run here, and a received one runs only once it is open. Neither moves to another machine, no order from another machine changes or deletes it, and it isn't listed as a place. A chat that was on a box before keeps its trips and its boxes, so it can move again afterwards.
-  Required scenarios: only-an-open-one-runs, it-moves-to-no-machine, no-machine-orders-it, the-record-is-read-back-as-it-was, a-chat-that-was-on-a-box-moves-again-afterwards
+  Required scenarios: only-an-open-one-runs, it-moves-to-no-machine, no-machine-orders-it, the-record-is-read-back-as-it-was, a-chat-that-was-on-a-box-moves-again-afterwards, a-step-from-before-is-still-noted
 
 ## Rules of the later steps
 

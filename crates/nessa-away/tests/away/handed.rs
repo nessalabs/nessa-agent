@@ -1,10 +1,10 @@
 use crate::{
-    chats::{signed_in, Both, TheirBox},
+    chats::{card, signed_in, Both, TheirBox},
     folders::folder_runs,
     support::*,
 };
 use nessa_away::{
-    application::{AwayRecords, ChatRecords},
+    application::{chats::AddCopy, AwayRecords, ChatRecords},
     domain::{AwayError, ChatRecord, ChatRuns, HandedChat, HandedWish, SeatStands},
     infrastructure::{AwayThreads, MovedChats},
     presentation::ChatPlacesArea,
@@ -124,10 +124,20 @@ async fn spec_handover_015_no_machine_orders_it() {
                 .await;
             assert!(answer.is_err(), "{method}: {answer:?}");
         }
+        let copy = AddCopy {
+            chat: THREAD.into(),
+            trip: 3,
+            project: "default".into(),
+            card: card("a-model"),
+        };
+        let between_people = "this chat is handed between people, not between machines";
+        let added = there.area.copies.add(&copy, "owner").await;
+        assert_eq!(added, Err(AwayError::Refused(between_people.into())));
         let deletes = "sessionCopies.delete";
-        let _ = there
+        let answer = there
             .asked(&signed_in("owner"), deletes, order(deletes))
             .await;
+        assert!(answer.is_ok(), "{answer:?}");
         there.area.copies.forget_deleted().await;
         assert!(!there.side.deleted.load(Ordering::SeqCst));
         let kept = ChatRecords::read(there.records.as_ref(), THREAD);
@@ -179,4 +189,44 @@ async fn spec_handover_015_a_chat_that_was_on_a_box_moves_again_afterwards() {
     back.runs = ChatRuns::Ours { place, machine };
     ChatRecords::save(both.records.as_ref(), &back).unwrap();
     both.goes().await;
+}
+
+#[tokio::test]
+async fn spec_handover_015_a_step_from_before_is_still_noted() {
+    let both = Both::new().await;
+    both.goes().await;
+    both.comes_back().await;
+    let step = both.world.notes.0.lock().unwrap().last().unwrap().clone();
+    both.mac.deleted.store(true, Ordering::SeqCst);
+    for runs in [
+        handed(HandedWish::Nothing, None),
+        received(SeatStands::Open),
+    ] {
+        both.world.notes.0.lock().unwrap().clear();
+        let mut record = ChatRecord::new(THREAD, runs, "owner");
+        record.untold.push(step.clone());
+        ChatRecords::save(both.records.as_ref(), &record).unwrap();
+        both.moves.look().await;
+        assert_eq!(*both.world.notes.0.lock().unwrap(), [step.clone()]);
+        record.untold.clear();
+        assert_eq!(both.moves.read(THREAD), Ok(Some(record)));
+    }
+}
+
+#[tokio::test]
+async fn a_record_saved_before_the_kinds_for_people_is_still_read() {
+    let both = Both::new().await;
+    let place = ChatPlace::restored(Work::There, 1).unwrap();
+    let machine = THEIRS.to_owned();
+    saved(both.records.as_ref(), ChatRuns::Ours { place, machine });
+    let at = both.world.dir.path().join("nessa/chats");
+    let file = at.join(format!("{THREAD}.json"));
+    let mut kept: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let ours = json!({ "ours": { "place": "home", "trips": 2, "machine": THEIRS } });
+    kept["runs"] = ours;
+    fs::write(&file, serde_json::to_vec(&kept).unwrap()).unwrap();
+    let read = both.moves.read(THREAD).unwrap().unwrap();
+    let place = ChatPlace::restored(Work::Home, 2).unwrap();
+    let machine = THEIRS.to_owned();
+    assert_eq!(read.runs, ChatRuns::Ours { place, machine });
 }

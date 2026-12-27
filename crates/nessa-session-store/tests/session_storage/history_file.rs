@@ -3,7 +3,7 @@ use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::sessions::{SessionSnapshot, SessionStorage};
 use nessa_session_store::{
     pack_history, unpack_history, unpack_history_as, HistoryCopyError, HistoryFileError,
-    RecordStorage,
+    HistoryMark, RecordStorage,
 };
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -138,4 +138,27 @@ async fn spec_handover_014_a_damaged_file_adds_nothing() {
     }
     std::fs::write(&file, whole).unwrap();
     two.takes(&at).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_handover_014_another_record_version_is_refused() {
+    let two = Two::new();
+    let at = two.packed(&two.giver, chat(), "first").await;
+    let file = at.join("history");
+    let whole = std::fs::read(&file).unwrap();
+    let len = u32::from_be_bytes(whole[..4].try_into().unwrap()) as usize;
+    let opening = String::from_utf8(whole[4..4 + len].to_vec()).unwrap();
+    let older = opening.replace("\"schemaVersion\":6", "\"schemaVersion\":5");
+    assert_ne!(older, opening);
+    for (unit, is_taken) in [(older, false), (opening, true)] {
+        let mark = HistoryMark::default().and(unit.as_bytes());
+        let mut packed = u32::try_from(unit.len()).unwrap().to_be_bytes().to_vec();
+        packed.extend(unit.as_bytes());
+        packed.extend(0_u32.to_be_bytes());
+        packed.extend(mark.units.to_be_bytes());
+        packed.extend(mark.digest);
+        std::fs::write(&file, packed).unwrap();
+        assert_eq!(two.takes(&at).await.is_ok(), is_taken);
+        assert_eq!(two.has_nothing().await, !is_taken);
+    }
 }

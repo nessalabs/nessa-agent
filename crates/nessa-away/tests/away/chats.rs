@@ -200,7 +200,7 @@ impl ChatsHere for Side {
     }
 }
 
-fn card(model: &str) -> ChatCard {
+pub fn card(model: &str) -> ChatCard {
     ChatCard {
         agent: "claude".into(),
         model: model.into(),
@@ -288,7 +288,7 @@ impl FarChats for TheirBox {
 
 pub struct Both {
     pub world: World,
-    mac: Arc<Side>,
+    pub mac: Arc<Side>,
     storage: Arc<RecordStorage>,
     pub there: Arc<TheirBox>,
     pub moves: Arc<ChatMoves>,

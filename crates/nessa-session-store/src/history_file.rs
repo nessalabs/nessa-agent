@@ -97,6 +97,9 @@ fn read_end(from: &mut impl Read) -> io::Result<HistoryMark> {
 
 fn opened_as(unit: &[u8], session: &SessionId) -> Result<Vec<u8>, HistoryCopyError> {
     let mut changes = snapshot::decode_semantic_batch(unit, &ProviderContext::Absent)?;
+    if snapshot::encode_semantic_batch(&changes)? != unit {
+        return Err(HistoryCopyError::Unreadable);
+    }
     let Some(SessionChange::Opened { id, .. }) = changes.first_mut() else {
         return Err(HistoryCopyError::Unreadable);
     };
@@ -182,10 +185,13 @@ pub async fn unpack_history(
 /// Like [`unpack_history`], for a history that another session packed: it goes
 /// on in `session`, and only the ID it opens with changes. The file is checked
 /// as its sender packed it. Doing it again adds nothing, and a longer history
-/// of the same beginning adds what is new.
+/// of the same beginning adds what is new. A long history is added in pieces,
+/// so one that fails or stops partway keeps the pieces before it: do it again
+/// or erase `session`.
 ///
 /// # Errors
-/// As for [`unpack_history`], also when `session` holds a history of its own.
+/// As for [`unpack_history`], when the history was packed by another record
+/// version, and when `session` holds a history of its own.
 pub async fn unpack_history_as(
     storage: &dyn SessionStorage,
     session: SessionId,

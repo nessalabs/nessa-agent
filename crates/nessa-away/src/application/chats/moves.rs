@@ -883,13 +883,16 @@ impl ChatMoves {
     async fn look_at(&self, record: &ChatRecord) -> Result<(), AwayError> {
         let waits = now_ms() < record.waits_until_ms;
         let is_first = self.called_off.has(&record.chat);
-        if !matches!(record.runs, ChatRuns::Ours { .. }) || (waits && !is_first) {
+        if matches!(record.runs, ChatRuns::Visits(_)) || (waits && !is_first) {
             return Ok(());
         }
         if !record.untold.is_empty() {
             if let Err(error) = self.tells(&record.chat).await {
                 tracing::warn!(%error, chat = record.chat, "a step of a chat's move is noted later");
             }
+        }
+        if !matches!(record.runs, ChatRuns::Ours { .. }) {
+            return Ok(());
         }
         if self.here.stands(&record.chat).await? != ChatStands::Kept {
             return self.forget(&record.chat).await;
