@@ -35,6 +35,12 @@ impl ConversationId {
         }
         Ok(Self(text))
     }
+
+    /// The address that opens this conversation in a Nessa window. It names a
+    /// place only: it gives nobody access and carries no action.
+    pub fn address(&self) -> String {
+        format!("nessa://session/{self}")
+    }
 }
 
 impl fmt::Debug for ConversationId {

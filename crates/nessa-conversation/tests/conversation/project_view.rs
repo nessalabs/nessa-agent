@@ -192,6 +192,8 @@ impl Project {
             .unwrap_or_else(|| panic!("{answer}"))
             .iter()
             .map(|row| {
+                let id = ConversationId::new(row["threadId"].as_str().unwrap()).unwrap();
+                assert_eq!(row["link"], id.address());
                 (
                     row["threadId"].as_str().unwrap().to_owned(),
                     row["state"].as_str().unwrap().to_owned(),
