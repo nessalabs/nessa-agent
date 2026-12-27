@@ -19,8 +19,6 @@ pub(super) struct UnitDefinition<'a> {
     pub unit: &'a SystemdUnitName,
     pub runtime: &'a Path,
     pub configuration: &'a ServiceConfiguration,
-    /// The stage- and instance-namespaced data directory. The server derives
-    /// the same directory itself from `NESSA_DATA_DIR`, the configured root.
     pub working_directory: &'a Path,
     pub home: &'a Path,
     pub fingerprint: &'a str,
@@ -97,7 +95,6 @@ pub(super) fn render(input: UnitDefinition<'_>) -> Result<RenderedUnit, String> 
     })
 }
 
-/// What a canonical rendered definition says it runs.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct RenderedDeclaration {
     pub fingerprint: String,

@@ -1,5 +1,3 @@
-//! Stop state advanced by callbacks on the native event loop.
-
 #[derive(Default, PartialEq, Eq)]
 pub enum StopPhase {
     #[default]

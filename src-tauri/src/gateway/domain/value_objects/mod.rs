@@ -1,4 +1,3 @@
-//! Immutable, validated values of the gateway context.
 mod lifecycle_journal;
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 pub use lifecycle_journal::LifecycleJournalError;

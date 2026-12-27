@@ -1,6 +1,3 @@
-//! The webview fills the window. Size is still reported, because the page
-//! draws the panel from `--nessa-window-*` rather than from its own viewport.
-
 use tauri::Emitter;
 
 use crate::host::{self, PanelSize};

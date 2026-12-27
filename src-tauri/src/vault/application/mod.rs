@@ -1,4 +1,3 @@
-//! Typed commands consumed by the host; secret input has no Debug implementation.
 pub(crate) mod biometrics;
 pub(crate) mod contract;
 use serde::Deserialize;
@@ -23,8 +22,6 @@ pub struct Command {
     pub operation: Operation,
     pub passphrase: Option<zeroize::Zeroizing<String>>,
     pub code: Option<zeroize::Zeroizing<String>>,
-    /// Unlock and setup only: once the gateway accepts this passphrase, keep
-    /// it for fingerprint unlock (`biometrics`). Never sent to the gateway.
     #[serde(default)]
     pub remember: bool,
 }
@@ -41,8 +38,6 @@ impl Command {
             Operation::UnlockWithRecoveryCode => "unlockWithRecoveryCode",
         }
     }
-    /// Losing the answer after dispatch may hide a durable passphrase change.
-    /// The native timeout and blocking-panic tests enforce this distinction.
     pub fn unconfirmed_failure(&self) -> Failure {
         match self.operation {
             Operation::ChangePassphrase => Failure::VaultChangeUnconfirmed,
@@ -54,15 +49,12 @@ impl Command {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
-    /// No delivery was attempted for change, or an ordinary read/open failed.
     VaultUnavailable,
     VaultBusy,
-    /// A change may have reached storage; the caller must not replay it.
     VaultChangeUnconfirmed,
     VaultRecoveryCodeNotConfirmed,
     Forbidden,
 }
-/// Composition supplies the sole native process/pipe connection. Tests substitute it.
 pub trait VaultConnection: Send + Sync {
     fn next_request(&self) -> u64;
     fn command(&self, request: Command, request_id: u64) -> Result<serde_json::Value, Failure>;

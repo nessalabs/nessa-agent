@@ -1,98 +1,3 @@
-//! Where a clicked link goes.
-//!
-//! Nessa's window is a floating bar with no chrome: no address bar, no back
-//! button, no tab to close. A webview that navigates away from `index.html` has
-//! no way back, so the bar simply becomes whatever page was clicked until the
-//! app is restarted. Hiding and showing the panel does not reload it.
-//!
-//! It is also the wrong place for a page to land. The panel's webview is the
-//! surface the host's commands are granted to (`capabilities/default.json`
-//! names the `main` and `setup` windows), and the links in it come from model
-//! output and from whatever a tool fetched.
-//!
-//! So this allows exactly the origins the app serves its own pages on, hands
-//! the links a person plainly meant — `http`, `https`, `mailto` — to the OS to
-//! open in whatever browser or mail client they actually use, and refuses
-//! everything else without handing it anywhere: `file:`, `data:`, `javascript:`
-//! and unknown custom schemes are all ways to make the OS act on text the agent
-//! produced.
-//!
-//! ```text
-//! click -> decide(url) -> Allow          -> the webview navigates (our own page)
-//!                      -> HandToBrowser  -> Host::open_externally, navigation cancelled
-//!                      -> Refuse         -> cancelled, and the person is told why
-//! ```
-//!
-//! An arrow that stops is not a dead end: cancelling a navigation leaves the
-//! webview exactly where it was, on the page it already has, so a refusal costs
-//! a click rather than the window.
-//!
-//! # The allow-list is the app's own origins, and nothing wider
-//!
-//! Loopback in general is *not* this app. The panel's own traffic to the local
-//! gateway is `fetch` and a WebSocket, which never reach a navigation policy,
-//! so allowing `127.0.0.1` bought nothing — while a model that writes
-//! `[report](http://127.0.0.1:7420/session)` would have stranded the bar on it,
-//! which is the bug this module exists to close. The origins below are the only
-//! ones the app is ever served on:
-//!
-//! | Origin | Where |
-//! |---|---|
-//! | `tauri://localhost` | macOS, and any host serving the app over the custom protocol |
-//! | `http://tauri.localhost` | Linux and Windows, where that protocol is an http host |
-//! | `http://localhost:1420` | the dev server alone, and only in a `tauri dev` build |
-//!
-//! Beside them, the frame an MCP App is drawn in (ADR 344, `app_frame`): the
-//! sandbox proxy on its own scheme ([`crate::app_sandbox::SCHEME`], an http host on
-//! Windows) and the app's document inside it, `about:srcdoc`. Those are not
-//! the app's pages; they are allowed because a frame's load passes through
-//! this policy too, and refusing them would draw no app.
-//!
-//! # Which ways out of the page this actually sees
-//!
-//! The navigation policy is not every exit. Covered on both macOS and Linux:
-//! `<a href>`, `location =`, `<meta refresh>`, form submits, redirect chains
-//! and iframe loads. Not covered: `window.open(...)` on either host,
-//! `<a target="_blank">` on Linux (wry routes it to a new-window handler Tauri
-//! does not set, so it is dropped rather than opened), and a download-flagged
-//! navigation on macOS — `<a download>` or an option-click — which WebKit takes
-//! before the policy handler runs.
-//!
-//! Those are shut elsewhere rather than here, and are recorded so the next
-//! person does not read this module as a complete gate: the CSP sets
-//! `form-action 'none'` and a `frame-src` that names only the MCP Apps sandbox
-//! proxy, and the transcript renders markdown with no raw HTML, so model
-//! output cannot author a `target`, a `download` or a script that calls
-//! `window.open`. A change to either of those re-opens a route past this file.
-//! Nor does the app's own page carry a `download`: a file the person saves
-//! from a conversation goes to the host's save dialog as bytes
-//! (`crate::saving`), never through a `blob:` link, which this refuses.
-//!
-//! The sandbox frame is that one route, opened on purpose: its document is
-//! the proxy, which holds no link of the model's, and the app inside it is
-//! someone else's HTML. The app's policy has `frame-src 'none'` and applies
-//! to the proxy's document too (`src/desktop/widgets/app/model/csp.ts`), so
-//! the app can frame nothing. In a bundled macOS WKWebView probe (#1192),
-//! hostile app documents attempted script navigation, meta refresh and a
-//! document rewrite to HTTP, plus script navigation to HTTPS and `mailto`.
-//! Each attempt produced a CSP violation before this hook saw an external
-//! URL. The script and refresh frames stayed on `about:srcdoc`; the rewrite
-//! was reported as an app departure. A clicked link in the host page did
-//! reach this hook as `HandToBrowser`, confirming the probe observed native
-//! external navigation. The probe used a debug app bundle and the default
-//! MCP app CSP; its screenshots and bounded host logs are in
-//! `verification/desktop/evidence/1192-webkit-navigation/`. This is a
-//! measured result for those attempts, not a claim about every WebKit exit.
-//! The browser fixture checks the same three HTTP escapes in Chromium and
-//! Playwright WebKit (`mcp-apps.mjs --only
-//! escape-navigate,escape-refresh,escape-rewrite` under
-//! `verification/desktop/scripts/`).
-//!
-//! A dropped URL is the other way a page can be made to navigate, and the page
-//! stops that itself in `src/panel/adapters/use-drop-navigation-guard.ts`. One
-//! that got past it would arrive here and be refused or handed out like any
-//! other.
-
 use tauri::{
     plugin::{Builder, TauriPlugin},
     Emitter, Runtime, Url, Webview,
@@ -105,38 +10,24 @@ mod policy;
 use policy::serving;
 pub use policy::{decide, Navigation, Serving};
 
-/// What one navigation leaves behind: whether the webview keeps it, and what
-/// the person is owed when it does not.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Applied {
-    /// The webview navigates. Our own page.
     Navigate,
-    /// Cancelled, and nothing needs saying: it went out to the browser.
     Handed,
-    /// Cancelled, and the click would otherwise have done nothing visible.
     NotOpened(LinkNotOpened),
 }
 
-/// The policy and its effect, with the host injected so both can be tested
-/// together without a webview. [`init`] supplies the real one.
 pub fn apply(host: &dyn Host, url: &Url, serving: Serving) -> Applied {
     match decide(url, serving) {
         Navigation::Allow => Applied::Navigate,
         Navigation::HandToBrowser => match host.open_externally(url.as_str()) {
             Ok(()) => Applied::Handed,
-            // The browser is the person's, not ours: when we cannot reach it
-            // there is nothing left to try, only something to say.
             Err(error) => Applied::NotOpened(LinkNotOpened::failed(url.as_str(), &error)),
         },
         Navigation::Refuse => Applied::NotOpened(LinkNotOpened::refused(url.as_str())),
     }
 }
 
-/// Tells the page a click did nothing, and why.
-///
-/// A packaged macOS app's stderr reaches nobody, and the release Windows build
-/// has no console at all, so stderr alone is a click that silently does
-/// nothing. The line is still written: it is where a bug report finds the URL.
 fn report<R: Runtime>(webview: &Webview<R>, notice: LinkNotOpened) {
     eprintln!("[nessa] {}: {}", notice.reason.as_sentence(), notice.url);
     if let Err(error) = webview.emit(LINK_NOT_OPENED, notice) {
@@ -144,12 +35,6 @@ fn report<R: Runtime>(webview: &Webview<R>, notice: LinkNotOpened) {
     }
 }
 
-/// Applies [`apply`] to every window in the app.
-///
-/// A plugin rather than `WebviewWindowBuilder::on_navigation` because the panel
-/// window is declared in `tauri.conf.json`, so no builder call in this crate
-/// ever sees it. The plugin hook runs for every webview however it was made,
-/// which is also what keeps a window added later from quietly missing this.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("nessa-links")
         .on_navigation(
@@ -191,8 +76,6 @@ mod tests {
         Url::parse(url).expect("a URL the webview could navigate to")
     }
 
-    /// A host that only writes down what it was asked to open, so a test can
-    /// say both what reached the OS and what did not.
     #[derive(Default)]
     struct Opened {
         urls: Mutex<Vec<String>>,
@@ -256,8 +139,6 @@ mod tests {
         }
     }
 
-    /// The dev server is an app origin while `tauri dev` serves the page, and
-    /// somebody else's web address in the app people install.
     #[test]
     fn the_dev_server_is_the_app_only_in_a_dev_build() {
         for url in [
@@ -270,19 +151,13 @@ mod tests {
         }
     }
 
-    /// The whole point of the narrowing: loopback is not this app. A link a
-    /// model wrote to the local gateway, or to anything else listening on this
-    /// machine, would strand the bar on it exactly as an outside page would.
     #[test]
     fn the_rest_of_loopback_is_not_this_app_even_in_dev() {
         for url in [
-            // The gateway the panel itself talks to — over fetch and a
-            // WebSocket, neither of which is a navigation.
             "http://127.0.0.1:7420/session",
             "http://localhost:7420/health",
             "http://localhost:8888/",
             "http://localhost:22/",
-            // Other spellings of 127.0.0.1 that the URL parser normalises.
             "http://127.1/",
             "http://0x7f000001/",
         ] {
@@ -291,8 +166,6 @@ mod tests {
         }
     }
 
-    /// `*.localhost` resolves to loopback on Linux and fails DNS on macOS. Both
-    /// are a stranded bar, and neither is an origin this app is served on.
     #[test]
     fn only_the_protocol_host_itself_is_the_app_under_localhost() {
         for url in [
@@ -301,7 +174,6 @@ mod tests {
             "http://.localhost/",
             "http://ipc.localhost/",
             "http://asset.localhost/Users/someone/Pictures/shot.png",
-            // A real protocol host, but on a port it is never served on.
             "http://tauri.localhost:7420/",
             "https://tauri.localhost/",
         ] {
@@ -321,8 +193,6 @@ mod tests {
         }
     }
 
-    /// Every one of these is a way to make the OS act on text a model wrote, so
-    /// none of them is handed anywhere — refusing is the whole point.
     #[test]
     fn nothing_else_is_opened_at_all() {
         for url in [
@@ -333,8 +203,6 @@ mod tests {
             "vscode://file/Users/someone/.ssh/id_rsa",
             "smb://192.168.1.1/share",
             "ftp://example.com/",
-            // Our own protocols are ours as schemes, not as hostnames under
-            // somebody else's scheme.
             "ssh://tauri.localhost/",
             "asset://localhost/icon.png",
             "ipc://localhost/",
@@ -343,8 +211,6 @@ mod tests {
         }
     }
 
-    /// The dev server's own explanation when a window's document never
-    /// arrived. Exact path, no port, and only while `tauri dev` serves the app.
     #[test]
     fn a_dev_build_may_show_why_its_page_did_not_load() {
         for url in [
@@ -371,8 +237,6 @@ mod tests {
         }
     }
 
-    /// The MCP Apps sandbox proxy, and the app document it loads, are frames
-    /// the window draws; only the proxy's own origin and `about:srcdoc` are.
     #[test]
     fn an_app_s_sandbox_frame_loads() {
         for url in [
@@ -398,9 +262,6 @@ mod tests {
         }
     }
 
-    /// A host that merely looks like one of ours is not one of ours: these all
-    /// resolve on the public internet, so they go out to the browser like any
-    /// other web address, and are never treated as the app's own page.
     #[test]
     fn a_lookalike_host_is_not_this_app() {
         for url in [
@@ -425,9 +286,6 @@ mod tests {
         assert_eq!(host.urls(), ["https://anthropic.com/a%20b?q=1#x"]);
     }
 
-    /// The assertion that keeps the opener from becoming a way to reach the
-    /// machine: a refused scheme is not merely not navigated to, it is not
-    /// handed to the OS either.
     #[test]
     fn a_refused_link_never_reaches_the_opener() {
         let host = Opened::default();
@@ -455,8 +313,6 @@ mod tests {
         assert_eq!(host.urls(), Vec::<String>::new());
     }
 
-    /// A host that cannot reach a browser owes the person the reason rather
-    /// than a click that does nothing — the Windows default is exactly this.
     #[test]
     fn an_opener_that_fails_is_reported_rather_than_swallowed() {
         let host = Opened::refusing("no xdg-open on PATH");

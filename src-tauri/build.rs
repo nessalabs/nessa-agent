@@ -52,14 +52,9 @@ fn main() {
     tauri_build::try_build(attributes).expect("failed to build Tauri application metadata")
 }
 
-/// `@nessa/client` as one module, for `nessa-app-host` to hand a dynamic
-/// app's server. A debug build without the frontend's dependencies gets a
-/// module that says so when imported; a release build must have the client.
 fn bundle_app_client() {
     println!("cargo:rerun-if-changed=../packages/nessa-client/src");
     println!("cargo:rerun-if-changed=../scripts/desktop/app-client-bundle.mjs");
-    // A debug build made before `pnpm install` holds the stub; installing
-    // the dependencies builds the real client on the next build.
     println!("cargo:rerun-if-changed=../node_modules/.modules.yaml");
     println!("cargo:rerun-if-changed=../pnpm-lock.yaml");
     let out = PathBuf::from(env::var("OUT_DIR").expect("Cargo must provide OUT_DIR"))
@@ -90,8 +85,6 @@ fn bundle_app_client() {
     }
 }
 
-/// Hands the page's titlebar height to the host, which centres the traffic
-/// lights on the page's row (`titlebar_geometry.rs`).
 fn write_titlebar_height() {
     println!("cargo:rerun-if-changed={}", titlebar_geometry::STYLES);
     let css = fs::read_to_string(titlebar_geometry::STYLES)

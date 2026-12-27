@@ -1,18 +1,3 @@
-//! Live-resize on Linux: size-allocate while a button is held.
-//!
-//! The compositor takes the resize grab the same way macOS does, so pointerup
-//! on the handle is not a reliable end. Size-allocate bursts while a mouse
-//! button is down are the drag; a short quiet after the last one is the
-//! release. Programmatic refits (show, display change) have no button down, so
-//! they do not pin the glow.
-//!
-//! The page draws a 12px west handle, but `startResizeDragging` is an async
-//! invoke: it arrives after the button-press, and GTK's `_NET_WM_MOVERESIZE`
-//! has to run from the press itself. Tauri already does that for a 5px inset
-//! on the webview. `arm_west_handle` covers the rest of the handle, using the
-//! window's left edge rather than the webview's — the view is larger than the
-//! window and pinned to its bottom right.
-
 use gtk::glib;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};

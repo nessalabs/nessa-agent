@@ -1,14 +1,3 @@
-//! Stage-scoped immutable gateway lifecycle journal.
-//!
-//! ```text
-//! application session -> retained directory -> acknowledged immutable record
-//! ```
-//! Arrows mean durable writes. One retained session validates the whole stage,
-//! holds its lock, and orders every record for its attempt. A deferred
-//! publication releases only the in-process writer gate while the copy runs,
-//! so quit in this process can append its own attempt. An append that session
-//! makes during the wait takes the gate back for the write. The file lock stays
-//! held until that publication session drops.
 use crate::gateway::{
     application::{
         GatewayError, GatewayLifecycleRecovery, GatewayReconciliationAttempt,
@@ -56,8 +45,6 @@ pub(in crate::gateway::infrastructure) struct FileReconciliationAudit {
 }
 
 impl FileReconciliationAudit {
-    /// `manager` is the service manager whose adapter writes this journal; its
-    /// records are read back under the same manager's evidence rules.
     pub(in crate::gateway::infrastructure) fn new(
         config_root: Option<PathBuf>,
         manager: ServiceManager,
@@ -83,17 +70,6 @@ impl FileReconciliationAudit {
     }
 }
 
-/// Process-local exclusion around journal appends, plus the stage file lock.
-///
-/// `depth` counts sessions in this process. Only the transition 0→1 flocks,
-/// and only 1→0 unlocks. A second session therefore does not flock again:
-/// on Linux a second descriptor would block on the first, and on macOS
-/// unlocking either descriptor would drop the process lock. The file lock
-/// stays held for the whole publication, including the copy, so another
-/// process cannot recover that attempt. `writers_held` is released around
-/// the copy so quit in this process can append its own chain. An append on
-/// the yielded session takes the gate back for that write, so it cannot
-/// overlap the quit session removing private temporary files.
 struct StageGate {
     depth: Mutex<usize>,
     lock: Mutex<Option<File>>,
@@ -169,7 +145,6 @@ impl StageGate {
                         .into(),
                 ));
             }
-            // Same wait as the file lock, so a test clock can advance it.
             clock.wait(Duration::from_millis(50));
         }
     }
@@ -185,7 +160,6 @@ fn stage_gate_unavailable() -> GatewayError {
     GatewayError::Registration("Gateway lifecycle journal state is unavailable".into())
 }
 
-/// Releases a writer-gate loan taken for one append on a yielded session.
 struct YieldedWriters<'a> {
     gate: &'a StageGate,
 }
@@ -813,16 +787,11 @@ fn parse_observation(value: &Value) -> Result<LifecycleObservation, GatewayError
     };
     if value["systemd"].is_null() {
         return match systemd_state {
-            // A unit state without runtime evidence describes no running
-            // gateway, so an incarnation beside it cannot be kept. Refused,
-            // not dropped: dropping it would reinterpret the record.
             Some(_) if incarnation.is_some() => Err(invalid_record(
                 "systemd unit state observation carries a portable incarnation",
             )),
             Some(state) => LifecycleObservation::with_systemd_state(version, artifact, state)
                 .map_err(|error| invalid_record(&error.to_string())),
-            // Which manager may record a running incarnation without native
-            // evidence is decided by `LifecycleHistory`, not by the parser.
             None => Ok(LifecycleObservation::new(version, incarnation, artifact)),
         };
     }
@@ -1177,8 +1146,6 @@ fn validate_stage_records(
             }
         }
     }
-    // Quit may be unfinished while a deferred publication plan is still open.
-    // Two of either kind means recovery no longer knows which attempt to settle.
     if unresolved > 1 || quit_unresolved > 1 {
         return Err(GatewayError::Registration(
             "Gateway lifecycle journal contains multiple unresolved attempts".into(),
@@ -1366,9 +1333,6 @@ impl FileJournalSession {
         domain_payload: LifecycleRecordPayload,
         payload: Value,
     ) -> Result<AuditDeliveryReceipt, JournalAppendError> {
-        // Owning the gate across the write stops `while_lock_yielded` from
-        // releasing it mid-append. A yielded session takes the gate only for
-        // this write, then gives it back so quit can proceed.
         let session_holds = self
             .holds_writers
             .lock()
@@ -1551,10 +1515,6 @@ impl GatewayReconciliationAudit for FileReconciliationAudit {
                 ));
             }
             let recovery = unresolved_recovery(&records, self.manager)?;
-            // Startup adopts an unresolved attempt so recovery can settle it.
-            // Quit passes a deadline and must record its own attempt while a
-            // deferred publication plan is still open; adopting that plan
-            // would reject the stop intent.
             let adopt_recovery = match &recovery {
                 Some((pending, _)) => {
                     deadline.is_none() || pending.attempt().correlation() == attempt.correlation()
@@ -2969,9 +2929,6 @@ mod tests {
         assert_eq!(clock.now(), start + Duration::from_millis(100));
     }
 
-    /// A child spawned by any thread briefly shares every open description,
-    /// close-on-exec or not, until its exec closes them. The lock survives its
-    /// owner's close for that window, so reacquisition has to wait it out.
     #[test]
     fn stage_lock_waits_for_an_inherited_description_to_close() {
         struct ReleasingClock {
@@ -3005,7 +2962,6 @@ mod tests {
         drop(owner);
 
         assert!(acquire_lock(&directory, None, &clock).is_ok());
-        // Children spawned by concurrent tests can add further inherited copies.
         assert!(clock.waits.load(Ordering::SeqCst) >= 1);
         assert!(clock.inherited.lock().unwrap().is_none());
     }
@@ -3097,10 +3053,6 @@ mod tests {
         .is_err());
     }
 
-    /// The macOS writer records a running gateway as an incarnation with no
-    /// native evidence. Reopening the journal must read that record back:
-    /// refusing it once stranded every macOS start after the first attempt
-    /// that saw a gateway running (#221).
     #[test]
     fn real_file_journal_reopens_what_its_own_manager_wrote() {
         let temporary = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
@@ -3168,8 +3120,6 @@ mod tests {
             2
         );
         assert!(load_records(&directory, ServiceManager::Systemd).is_err());
-        // Read under another manager's rules, the same records are foreign
-        // evidence, refused rather than reinterpreted.
         let chain = load_records(&directory, ServiceManager::Launchd)
             .unwrap()
             .iter()
@@ -3200,9 +3150,6 @@ mod tests {
         );
     }
 
-    /// The writer is held to the reader's rule: a systemd journal refuses a
-    /// running gateway without the unit's own evidence before writing it, so it
-    /// never holds a record it would refuse to read back.
     #[test]
     fn real_file_journal_refuses_to_write_evidence_its_manager_does_not_produce() {
         let temporary = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
@@ -3245,9 +3192,6 @@ mod tests {
             .intent(&GatewayReconciliationIntent::new(attempt, target, None).unwrap())
             .unwrap();
 
-        // The typed refusal is the history's, proven by
-        // `observations_are_accepted_only_with_their_service_managers_evidence`;
-        // here the evidence is that nothing reached the file.
         assert!(session
             .observation(
                 &LifecycleObservationSource::Intent,

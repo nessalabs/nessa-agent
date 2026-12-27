@@ -6,15 +6,6 @@
     )
 )]
 
-//! Immutable facts and validation for one gateway lifecycle journal.
-//!
-//! ```text
-//! Intent -> EffectPlan -> EffectCompletion -> Observation -> Outcome
-//!    \------ no-effect Observation --------------------------/
-//! ```
-//! Arrows are allowed predecessor relationships. The same validator is used
-//! while appending live records and while restoring records after a restart.
-
 use super::{
     ReconciliationCause, ReconciliationCleanupDecision, ReconciliationCorrelation,
     ReconciliationEvidence, ReconciliationIncarnation, ReconciliationInitiator,
@@ -28,7 +19,6 @@ use std::{
     fmt::{self, Display, Formatter},
 };
 
-/// Stable kind used in deterministic journal record names and delivery receipts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LifecycleRecordKind {
     Intent,
@@ -54,7 +44,6 @@ impl LifecycleRecordKind {
     }
 }
 
-/// Receipt returned only after the final record has been durably acknowledged.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AuditDeliveryReceipt {
     attempt_correlation: ReconciliationCorrelation,
@@ -88,7 +77,6 @@ impl AuditDeliveryReceipt {
     }
 }
 
-/// One exact native operation authorized by a write-ahead plan.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifecycleEffect {
     StageRuntime {
@@ -166,25 +154,16 @@ pub enum LifecycleEffect {
     },
 }
 
-/// Condition under which a preplanned contingency may execute.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifecycleEffectPredicate {
     Always,
     PrimaryReturned,
     PrimaryAccepted,
-    /// Due once the primary returned anything but acceptance: a cleanup that
-    /// undoes a primary which may have failed, and is not owed after one that
-    /// succeeded.
     PrimaryNotAccepted,
     ObservationMatches(ReconciliationIncarnation),
 }
 
 impl LifecycleEffectPredicate {
-    /// Whether a contingency is owed, given its primary's recorded result and
-    /// the incarnation last observed. This is the one rule: the journal
-    /// applies it to what it accepts and lists, and an adapter asks it before
-    /// running a contingency, so nothing runs that the journal would not
-    /// record.
     pub fn is_due(
         &self,
         primary: Option<&LifecycleCommandResult>,
@@ -202,7 +181,6 @@ impl LifecycleEffectPredicate {
     }
 }
 
-/// Plan-local operation. IDs are unique within their plan.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LifecyclePlanStep {
     id: String,
@@ -256,7 +234,6 @@ impl LifecyclePlanStep {
     }
 }
 
-/// Native command result. Acceptance is not a physical observation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifecycleCommandResult {
     Accepted,
@@ -265,7 +242,6 @@ pub enum LifecycleCommandResult {
     Indeterminate(String),
 }
 
-/// Freshly observed service state at a specific monotonically increasing version.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LifecycleObservation {
     version: u64,
@@ -348,12 +324,6 @@ impl LifecycleObservation {
     }
 }
 
-/// The service manager that supervises the gateway on this platform.
-///
-/// Each one proves a running gateway with different evidence, so a journal is
-/// validated against the manager that wrote it: launchd observations carry a
-/// portable incarnation and nothing native, while a systemd observation of a
-/// running gateway must carry the unit's own runtime evidence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServiceManager {
     #[cfg_attr(
@@ -369,28 +339,20 @@ pub enum ServiceManager {
 }
 
 impl ServiceManager {
-    /// Whether this manager's adapter could have produced `observation`.
     fn produces(self, observation: &LifecycleObservation) -> bool {
         match self {
-            // `LifecycleObservation::with_systemd` is the only constructor
-            // that attaches runtime evidence, and it also records the unit's
-            // state, so the state alone decides.
-            // `observations_are_accepted_only_with_their_service_managers_evidence`
-            // refuses systemd runtime evidence under launchd.
             Self::Launchd => observation.systemd_state().is_none(),
             Self::Systemd => observation.incarnation().is_none() || observation.systemd().is_some(),
         }
     }
 }
 
-/// Record referenced by an observation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifecycleObservationSource {
     Intent,
     Effect { plan_id: String, step_id: String },
 }
 
-/// Phase in which a lifecycle stopped making progress.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LifecycleFailedPhase {
     IntentDelivery,
@@ -402,7 +364,6 @@ pub enum LifecycleFailedPhase {
     OutcomeDelivery,
 }
 
-/// Physical settlement kept separate from delivery acknowledgement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifecyclePhysicalOutcome {
     Confirmed(ReconciliationIncarnation),
@@ -417,7 +378,6 @@ pub enum LifecyclePhysicalOutcome {
     },
 }
 
-/// Typed payload of an immutable lifecycle record.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifecycleRecordPayload {
     Intent {
@@ -475,7 +435,6 @@ impl LifecycleRecordPayload {
     }
 }
 
-/// One immutable record in a stage-scoped journal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LifecycleRecord {
     namespace: String,
@@ -532,7 +491,6 @@ struct PlanState {
     native_attempts: BTreeMap<String, SystemdJobAttempt>,
 }
 
-/// The one acknowledged effect boundary that still requires settlement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LifecyclePendingStep {
     plan_id: String,
@@ -564,7 +522,6 @@ impl LifecyclePendingStep {
     }
 }
 
-/// State rebuilt from acknowledged records and advanced by the live writer.
 #[derive(Clone, Debug)]
 pub struct LifecycleHistory {
     manager: ServiceManager,
@@ -796,12 +753,6 @@ impl LifecycleHistory {
                 self.pending_observation = Some((plan_id.clone(), step_id.clone()));
             }
             LifecycleRecordPayload::Observation { source, state } => {
-                // An outcome may only repeat the latest observation (the
-                // `StateMismatch` checks on `last_confirmed` and
-                // `StopAgentsSettled` below), so checking each observation here
-                // covers every one the journal holds.
-                // `observations_are_accepted_only_with_their_service_managers_evidence`
-                // proves an outcome cannot bring in foreign evidence.
                 if !self.manager.produces(state) {
                     return Err(LifecycleJournalError::ForeignObservationEvidence);
                 }
@@ -912,10 +863,6 @@ impl LifecycleHistory {
                     {
                         return Err(LifecycleJournalError::StateMismatch)
                     }
-                    // No plan means no effect was authorized, so whatever the
-                    // observation records was not caused by this attempt. The
-                    // closure requires only that there is one; each adapter
-                    // decides which states it closes on.
                     LifecyclePhysicalOutcome::Failed { .. }
                         if self.plans.is_empty() && self.latest_observation.is_none() =>
                     {
@@ -977,13 +924,6 @@ impl LifecycleHistory {
         )
     }
 
-    /// Every step recovery must settle, in the order the journal accepts,
-    /// when it records each unreturned one as indeterminate rather than
-    /// running it: a step awaiting its observation, then per plan an
-    /// unreturned primary and each contingency that result makes due. An
-    /// empty list means the plans are settled. An `ObservationMatches`
-    /// contingency is judged against the observation current when listed; a
-    /// later observation recovery writes can change that answer.
     pub fn unsettled_steps(&self) -> Vec<LifecyclePendingStep> {
         let mut unsettled = Vec::new();
         if let Some((plan_id, step_id)) = &self.pending_observation {
@@ -1188,7 +1128,6 @@ fn validate_cleanup_effect(
         .ok_or(LifecycleJournalError::TargetMismatch)
 }
 
-/// A journal chain violated its protocol or contradicted another field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LifecycleJournalError {
     InvalidNamespace,
@@ -1876,10 +1815,6 @@ mod tests {
         assert!(!history.is_terminal());
     }
 
-    /// Each manager's adapter records a running gateway with evidence the
-    /// other never produces, so a journal is read only under the manager that
-    /// wrote it. Launchd's shape — an incarnation with nothing native — is the
-    /// one a Linux-only rule once refused on read, stranding every macOS start.
     #[test]
     fn observations_are_accepted_only_with_their_service_managers_evidence() {
         let observed = |intent: LifecycleRecord, state: &LifecycleObservation| {
@@ -1953,8 +1888,6 @@ mod tests {
                 LifecycleHistory::restore(manager, &records).unwrap_err(),
                 LifecycleJournalError::ForeignObservationEvidence
             );
-            // The live writer is refused by the same check, before the record
-            // becomes part of the history.
             let mut live = LifecycleHistory::restore(manager, &records[..1]).unwrap();
             assert_eq!(
                 live.append(&records[1]).unwrap_err(),
@@ -1964,8 +1897,6 @@ mod tests {
             assert!(live.latest_observation().is_none());
         }
 
-        // An outcome cannot bring in evidence the observations did not: its
-        // last confirmed state must be the latest observation, already checked.
         let mut settled = observed(intent(None), &launchd_running);
         settled.push(record(
             2,
@@ -2806,7 +2737,6 @@ mod tests {
         ))
         .unwrap();
 
-        // Before its primary returns, the cleanup is not yet owed.
         let mut early = LifecycleHistory::restore(
             ServiceManager::Launchd,
             &[
@@ -2844,8 +2774,6 @@ mod tests {
         .unwrap();
         assert_eq!(ids(&unreturned), ["primary", "cleanup"]);
 
-        // An unconditional cleanup journaled before its primary, still
-        // awaiting its observation.
         let early = LifecycleHistory::restore(
             ServiceManager::Launchd,
             &[
@@ -2883,9 +2811,7 @@ mod tests {
         let prior = incarnation(10);
         let found = [
             (Some(prior.clone()), Some(prior.clone()), false),
-            // An inactive unit the intent admitted: its artifacts remain.
             (None, None, true),
-            // A gateway systemd started after the crash, before recovery.
             (None, Some(incarnation(11)), true),
             (Some(prior.clone()), None, false),
         ];

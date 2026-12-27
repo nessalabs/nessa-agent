@@ -1,24 +1,3 @@
-//! The sandbox proxy MCP Apps are drawn through (ADR 344, #349), served on a
-//! scheme of its own so it is never the window's origin.
-//!
-//! An MCP App is someone else's HTML. The window frames this proxy, and the
-//! proxy frames the app; the spec requires the proxy to sit on another origin
-//! than the host, so that nothing the app runs can reach the window's storage
-//! or its commands. `nessa-sandbox://localhost` (an `http` host,
-//! `http://nessa-sandbox.localhost`, on Windows, where WebView2 serves a
-//! custom scheme so) is that origin. It serves one document, the proxy
-//! (`src/desktop/widgets/app/sandbox/proxy.html`), and nothing else: no app
-//! page, no asset, no command. The browser build serves the same file from a
-//! listener of its own (`src/desktop/widgets/app/sandbox/serve.ts`).
-//!
-//! ```text
-//! window (tauri://) ──frames──▶ nessa-sandbox://localhost/proxy.html ──frames──▶ the app (srcdoc, opaque origin)
-//! ```
-//!
-//! An arrow is an `<iframe>`. The window's CSP names this scheme in
-//! `frame-src` (`tauri.conf.json`), and the navigation policy lets the frame
-//! load (`links.rs`).
-
 use std::borrow::Cow;
 
 use tauri::http::{header, HeaderValue, Method, Response, StatusCode};
@@ -26,14 +5,10 @@ use tauri::http::{header, HeaderValue, Method, Response, StatusCode};
 mod origin;
 pub use origin::{HTTP_HOST, SCHEME};
 
-/// The one path served.
 const PROXY_PATH: &str = "/proxy.html";
 
-/// The proxy, as the browser build serves it too: one file, two transports.
 const PROXY: &str = include_str!("../../src/desktop/widgets/app/sandbox/proxy.html");
 
-/// What the scheme answers a request with: the proxy for `GET /proxy.html`,
-/// and nothing for anything else.
 pub fn respond(method: &Method, path: &str) -> Response<Cow<'static, [u8]>> {
     if method != Method::GET || path != PROXY_PATH {
         let mut response = Response::new(Cow::Borrowed(&b"Not found"[..]));
@@ -74,13 +49,9 @@ mod tests {
         assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         let body = String::from_utf8(response.body().to_vec()).expect("the proxy is UTF-8");
         assert!(body.contains("ui/notifications/sandbox-proxy-ready"));
-        // The app's frame is sandboxed without allow-same-origin.
         assert!(body.contains(r#"app.setAttribute("sandbox", "allow-scripts")"#));
     }
 
-    /// The window's CSP, its sandbox lookup and the browser build's listener
-    /// each spell the proxy's address themselves: this holds every spelling
-    /// to these constants.
     #[test]
     fn every_other_spelling_of_the_address_is_this_one() {
         let origins = include_str!("../../src/desktop/widgets/app/adapters/dom/sandbox-origin.ts");

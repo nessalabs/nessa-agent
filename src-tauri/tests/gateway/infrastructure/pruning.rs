@@ -23,15 +23,12 @@ fn only_current() -> RetainedRuntimes {
     RetainedRuntimes::new(&fingerprint("a"), &fingerprint("a"), None, None)
 }
 
-/// Records what was asked of the directory, and fails whichever removals a test
-/// names, so a failing removal can be told apart from one never attempted.
 struct FakeVersions {
     listing: Result<Listing, String>,
     refuse: Vec<String>,
     attempted: RefCell<Vec<String>>,
 }
 impl FakeVersions {
-    /// Goes through the real split, so a fake directory reads like a real one.
     fn holding_entries(entries: Vec<Result<OsString, String>>) -> Self {
         Self {
             listing: Ok(listing(entries)),
@@ -112,15 +109,12 @@ fn an_unanswered_request_keeps_its_version_and_a_completed_retirement_does_not()
     let pending = retained_runtimes(&current, &current, Some(&evidence("b", false)), None);
     assert!(!removable(&old, &pending));
 
-    // The retiring gateway cleaned up, said so durably, and was booted out.
     let completed = retained_runtimes(&current, &current, None, Some(&evidence("b", true)));
     assert!(removable(&old, &completed));
 
-    // Admitted, but cleanup or audit failed: nothing proved that process gone.
     let uncertain = retained_runtimes(&current, &current, None, Some(&evidence("b", false)));
     assert!(!removable(&old, &uncertain));
 
-    // A completed fence never overrides the versions in use.
     let current_is_fenced = retained_runtimes(&current, &current, None, Some(&evidence("a", true)));
     assert!(!removable(&current, &current_is_fenced));
 
@@ -173,7 +167,6 @@ fn an_update_leaves_the_current_version_and_collects_the_generations_behind_it()
         format!(".staging-{}", fingerprint("d")),
         "unexpected".to_owned(),
     ]);
-    // A listing is read in one stable order, whatever the directory returned.
     let expected = vec![
         format!(".staging-{}", fingerprint("d")),
         fingerprint("b"),
@@ -220,10 +213,6 @@ fn a_refused_removal_is_reported_and_does_not_stop_the_others() {
     );
 }
 
-/// APFS accepts only valid UTF-8, so no test on this machine can create such an
-/// entry, and no local filesystem will fail one `readdir` and not the next;
-/// both are exercised through `listing`, the way `staging.rs` tests its own
-/// rejection of a name it cannot create either.
 #[test]
 fn an_entry_with_no_usable_name_is_reported_and_the_obsolete_version_beside_it_still_goes() {
     let odd = OsString::from_vec(vec![0xff]);
@@ -235,7 +224,6 @@ fn an_entry_with_no_usable_name_is_reported_and_the_obsolete_version_beside_it_s
     ]);
     let collected = collect(&versions, &only_current());
 
-    // The obsolete runtime still goes, and neither odd entry was attempted.
     assert_eq!(collected.removed, vec![fingerprint("b")]);
     assert_eq!(*versions.attempted.borrow(), vec![fingerprint("b")]);
     assert_eq!(
@@ -247,20 +235,11 @@ fn an_entry_with_no_usable_name_is_reported_and_the_obsolete_version_beside_it_s
     );
 }
 
-/// The two decisions a retried retirement asks for, in order.
-///
-/// This pins the rule over that pair of evidence values, not the wiring: which
-/// fence `register` hands to `retained_runtimes` is the call site's, and with
-/// no seam to drive `register` from a test, passing a re-read fence there — or
-/// none — would not fail this. That gap is stated in the change's report.
 #[test]
 fn an_unfinished_fence_keeps_its_runtime_and_a_later_acknowledgement_releases_it() {
     let current = fingerprint("a");
     let old = fingerprint("b");
 
-    // What a retry's own reconciliation holds: the failed attempt's fence, read
-    // before the old gateway was asked again, so it still describes an
-    // unfinished retirement even once the replacement is up.
     let during_retry = retained_runtimes(&current, &current, None, Some(&evidence("b", false)));
     let versions = FakeVersions::holding(&[current.clone(), old.clone()]);
     assert_eq!(
@@ -269,7 +248,6 @@ fn an_unfinished_fence_keeps_its_runtime_and_a_later_acknowledgement_releases_it
     );
     assert!(versions.attempted.borrow().is_empty());
 
-    // What the next one holds: the acknowledgement the retry wrote.
     let afterwards = retained_runtimes(&current, &current, None, Some(&evidence("b", true)));
     let versions = FakeVersions::holding(&[current, old.clone()]);
     assert_eq!(collect(&versions, &afterwards).removed, vec![old]);

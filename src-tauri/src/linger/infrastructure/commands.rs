@@ -1,8 +1,3 @@
-//! Setup's linger commands. The JSON is what the screen is allowed to say.
-//!
-//! The calls block on logind, so they run on the blocking pool. The window
-//! thread only waits for the join.
-
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -82,8 +77,6 @@ mod tests {
         assert_eq!(failed["shown"], "failed");
     }
 
-    /// `LINGER_SHOWN` in `src/onboarding/model/linger.ts` is the list the shell
-    /// accepts. A tag added or renamed on only one side fails here.
     #[test]
     fn every_shown_tag_matches_the_published_vocabulary() {
         let published = published_shown_tags();
