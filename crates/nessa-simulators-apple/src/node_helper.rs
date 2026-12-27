@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
     process::{Child, ChildStdin, ChildStdout, Command},
+    runtime::Handle,
 };
 
 use nessa_simulators::{
@@ -22,6 +23,7 @@ use crate::ProgramEnv;
 const HELPER: &str = include_str!("helper.mjs");
 const OPEN_TIME: Duration = Duration::from_secs(30);
 const ANSWER_TIME: Duration = Duration::from_secs(40);
+const END_TIME: Duration = Duration::from_secs(2);
 pub const SERVE_SIM_VERSION: &str = "0.1.50";
 
 pub struct NodeHelpers {
@@ -32,8 +34,8 @@ pub struct NodeHelpers {
 }
 
 struct NodeHelper {
-    _child: Child,
-    input: ChildStdin,
+    child: Option<Child>,
+    input: Option<ChildStdin>,
     output: Lines<BufReader<ChildStdout>>,
     asked: u64,
 }
@@ -80,6 +82,17 @@ enum Why {
 }
 
 impl NodeHelpers {
+    fn finds_node(&self) -> bool {
+        if self.node.components().count() > 1 {
+            return self.node.is_file();
+        }
+        let env = (self.env)();
+        let path = env.iter().rfind(|(name, _)| name == "PATH");
+        path.is_some_and(|(_, path)| {
+            std::env::split_paths(path).any(|folder| folder.join(&self.node).is_file())
+        })
+    }
+
     fn write_program(&self) -> io::Result<PathBuf> {
         create_directory(&self.folder)?;
         let path = self.folder.join(format!("helper-{SERVE_SIM_VERSION}.mjs"));
@@ -96,7 +109,7 @@ impl NodeHelpers {
 #[async_trait]
 impl Helpers for NodeHelpers {
     fn are_here(&self) -> bool {
-        self.serve_sim.join("dist").join("middleware.js").is_file()
+        self.serve_sim.join("dist").join("middleware.js").is_file() && self.finds_node()
     }
 
     async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, String> {
@@ -117,8 +130,8 @@ impl Helpers for NodeHelpers {
             return Err("the helper has no pipes".to_owned());
         };
         let mut helper = NodeHelper {
-            _child: child,
-            input,
+            child: Some(child),
+            input: Some(input),
             output: BufReader::new(output).lines(),
             asked: 0,
         };
@@ -129,6 +142,18 @@ impl Helpers for NodeHelpers {
             return Err(opened.words.unwrap_or_default());
         }
         Ok(Box::new(helper))
+    }
+}
+
+impl Drop for NodeHelper {
+    fn drop(&mut self) {
+        self.input = None;
+        let (Some(mut child), Ok(runtime)) = (self.child.take(), Handle::try_current()) else {
+            return;
+        };
+        runtime.spawn(async move {
+            let _ = clock::timeout(END_TIME, child.wait()).await;
+        });
     }
 }
 
@@ -144,7 +169,8 @@ impl NodeHelper {
         self.asked += 1;
         asked["id"] = json!(self.asked);
         let line = format!("{asked}\n");
-        let sent = self.input.write_all(line.as_bytes()).await;
+        let input = self.input.as_mut().ok_or("the helper ended")?;
+        let sent = input.write_all(line.as_bytes()).await;
         sent.map_err(|error| error.to_string())?;
         loop {
             let answered: Answered = self.line().await?;

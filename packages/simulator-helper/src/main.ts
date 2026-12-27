@@ -10,6 +10,7 @@ import { setTimeout as wait } from "node:timers/promises"
 import { pathToFileURL } from "node:url"
 
 import { NotDone, type Asked } from "./asked"
+import { now } from "./composition/clock"
 import { Simulator } from "./simulator"
 import { ask, InputLine } from "./wire"
 
@@ -72,6 +73,8 @@ async function open(library: string, device: string): Promise<Simulator> {
       ask(reach, `${basePath}/pasteboard?device=${encodeURIComponent(device)}`, sent),
     input: new InputLine(reach, `${helper}/ws`),
     wait: (ms) => wait(ms),
+    now,
+    run: randomBytes(4).toString("hex"),
   })
 }
 

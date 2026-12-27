@@ -125,9 +125,12 @@ export default story(
       const { said } = await turn(
         "Open General",
         [
-          `${nessa} tool ${APP}/look`,
-          `${nessa} tool ${APP}/tap '{"elementId":"e2"}' > /dev/null && echo tapped`,
-          `${nessa} tool ${APP}/tap '{"elementId":"e9"}' 2>&1 || echo refused`,
+          `shown=$(${nessa} tool ${APP}/look)`,
+          `echo "$shown"`,
+          `id=$(echo "$shown" | tr '{' '\\n' | grep '"General"' | sed 's/.*"elementId":"\\([^"]*\\)".*/\\1/')`,
+          `${nessa} tool ${APP}/tap "{\\"elementId\\":\\"$id\\"}" > /dev/null && echo tapped`,
+          `gone="$id"9`,
+          `${nessa} tool ${APP}/tap "{\\"elementId\\":\\"$gone\\"}" 2>&1 || echo refused`,
         ].join("\n"),
       )
       assert.match(said, /"label":"General"/)

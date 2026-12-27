@@ -5,7 +5,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     time::Duration,
@@ -16,7 +16,7 @@ use nessa_simulators::{
     application::{PowerAudit, PowerChange, PowerEnd, Request, SimulatorError, Simulators},
     domain::{Ask, Button, Listed, Missing, Power, SimulatorId, Spot},
 };
-use nessa_simulators_apple::{NodeHelpers, ProgramEnv, Xcrun};
+use nessa_simulators_apple::{NodeHelpers, ProgramEnv, Xcrun, POWER_TIME};
 use serde_json::{json, Value};
 use tokio::time::sleep;
 
@@ -25,11 +25,14 @@ const ON: &str = "4F2E1B6A-0000-4000-8000-000000000002";
 const WATCH: &str = "4F2E1B6A-0000-4000-8000-000000000003";
 
 #[derive(Default)]
-struct Kept(Mutex<Vec<PowerChange>>);
+struct Kept(Mutex<Vec<PowerChange>>, AtomicBool);
 
 #[async_trait]
 impl PowerAudit for Kept {
     async fn record(&self, change: PowerChange) -> Result<(), String> {
+        if self.1.load(Ordering::Relaxed) {
+            return Err("the disk is full".to_owned());
+        }
         self.0.lock().unwrap().push(change);
         Ok(())
     }
@@ -59,6 +62,16 @@ fn usual() -> Value {
 }
 
 fn world_with(devices: Value, xcrun: Option<PathBuf>, serve_sim: PathBuf) -> World {
+    world_of(devices, xcrun, serve_sim, "node", POWER_TIME)
+}
+
+fn world_of(
+    devices: Value,
+    xcrun: Option<PathBuf>,
+    serve_sim: PathBuf,
+    node: &str,
+    power_time: Duration,
+) -> World {
     let folder = tempfile::tempdir().unwrap();
     fs::write(folder.path().join("devices.json"), devices.to_string()).unwrap();
     let at = folder.path().as_os_str().to_owned();
@@ -74,9 +87,10 @@ fn world_with(devices: Value, xcrun: Option<PathBuf>, serve_sim: PathBuf) -> Wor
         Arc::new(Xcrun {
             program: xcrun,
             env: env.clone(),
+            power_time,
         }),
         Arc::new(NodeHelpers {
-            node: "node".into(),
+            node: node.into(),
             serve_sim,
             folder: folder.path().join("helper"),
             env,
@@ -230,6 +244,33 @@ async fn spec_sim_002_the_first_thing_missing_is_named_and_a_start_changes_nothi
 }
 
 #[tokio::test]
+async fn spec_sim_002_a_helper_with_no_node_to_run_it_is_missing() {
+    for node in ["no-such-node", "/no/such/node"] {
+        let xcrun = Some(stand_in("xcrun.mjs"));
+        let world = world_of(usual(), xcrun, stand_in("serve-sim"), node, POWER_TIME);
+        let listed = world.all.list().await.unwrap();
+        assert_eq!(listed.missing, Some(Missing::Helper));
+    }
+}
+
+#[tokio::test]
+async fn spec_sim_003_a_start_that_takes_too_long_may_have_been_done() {
+    let xcrun = Some(stand_in("xcrun.mjs"));
+    let time = Duration::from_millis(1_500);
+    let world = world_of(usual(), xcrun, stand_in("serve-sim"), "node", time);
+    world.change(|devices| devices["bootMs"] = json!(60_000));
+    let late = world.all.start(new(), id(OFF)).await.unwrap_err();
+    assert!(matches!(
+        late,
+        SimulatorError::Failed {
+            perhaps_done: true,
+            ..
+        }
+    ));
+    assert_eq!(world.power(OFF).await, Power::Starting);
+}
+
+#[tokio::test]
 async fn spec_sim_003_a_start_answers_when_it_is_ready_and_leaves_one_that_is_on() {
     let world = world();
     world.all.start(new(), id(OFF)).await.unwrap();
@@ -276,11 +317,9 @@ async fn spec_sim_004_a_stop_cuts_a_start_and_what_waits_but_not_what_comes_afte
     sleep(Duration::from_millis(50)).await;
     world.change(|devices| devices["bootMs"] = json!(20));
     world.all.stop(new(), id(OFF)).await.unwrap();
-    let stopped = SimulatorError::Stopped {
-        perhaps_done: false,
-    };
-    assert_eq!(start.await.unwrap(), Err(stopped.clone()));
-    assert_eq!(waits.await.unwrap().unwrap_err(), stopped);
+    let stopped = |perhaps_done| Err(SimulatorError::Stopped { perhaps_done });
+    assert_eq!(start.await.unwrap(), stopped(true));
+    assert_eq!(waits.await.unwrap(), stopped(false));
     assert_eq!(world.power(OFF).await, Power::Off);
     world.all.start(new(), id(OFF)).await.unwrap();
     assert_eq!(world.power(OFF).await, Power::On);
@@ -293,6 +332,11 @@ async fn spec_sim_004_a_stop_ends_the_helper_and_can_be_asked_again() {
     let helper = world.helpers(ON)[0];
     world.all.stop(new(), id(ON)).await.unwrap();
     until(|| !runs(helper)).await;
+    let left = fs::read_dir(world.folder.path()).unwrap().any(|entry| {
+        let name = entry.unwrap().file_name();
+        name.to_string_lossy().starts_with("nessa-sim-")
+    });
+    assert!(!left);
     world.all.stop(new(), id(ON)).await.unwrap();
     assert_eq!(world.asked("simctl shutdown"), 1);
     let refused = world.all.act(new(), id(ON), spot()).await;
@@ -318,6 +362,22 @@ async fn spec_sim_006_an_element_is_tapped_by_name_and_one_that_is_gone_is_refus
     assert_eq!(gone, Err(SimulatorError::ElementGone));
     assert_eq!(world.done(ON)[1..], [json!({ "tapped": "@e2" })]);
     assert_eq!(world.helpers(ON).len(), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_006_a_name_from_before_the_helper_was_replaced_is_gone() {
+    let world = world();
+    let phone = id(ON);
+    let told = world.all.screen(&phone).await.unwrap();
+    let tap = Ask::TapElement(told[1].element.clone());
+    world.shows(json!({ "dies": true }));
+    world.all.screen(&phone).await.unwrap_err();
+    world.shows(json!({}));
+    let now = world.all.screen(&phone).await.unwrap();
+    assert_ne!(now[1].element, told[1].element);
+    let gone = world.all.act(new(), phone, tap).await;
+    assert_eq!(gone, Err(SimulatorError::ElementGone));
+    assert!(!world.done(ON).contains(&json!({ "tapped": "@e2" })));
 }
 
 #[tokio::test]
@@ -463,6 +523,29 @@ async fn spec_sim_012_turning_on_and_off_is_recorded_also_when_it_fails() {
             change(Power::Off, Power::On, PowerEnd::Failed(failed)),
         ]
     );
+}
+
+#[tokio::test]
+async fn spec_sim_012_one_that_could_not_be_recorded_is_not_answered_as_done() {
+    let world = world();
+    world.audit.1.store(true, Ordering::Relaxed);
+    let unrecorded = |done: Result<(), SimulatorError>| {
+        let SimulatorError::Failed {
+            words,
+            perhaps_done,
+        } = done.unwrap_err()
+        else {
+            panic!("it is a failure");
+        };
+        assert!(perhaps_done && words.contains("record"), "{words}");
+    };
+    unrecorded(world.all.start(new(), id(OFF)).await);
+    assert_eq!(world.power(OFF).await, Power::On);
+    unrecorded(world.all.stop(new(), id(OFF)).await);
+    assert_eq!(world.power(OFF).await, Power::Off);
+    world.change(|devices| devices["bootFails"] = json!(true));
+    let failed = world.all.start(new(), id(OFF)).await.unwrap_err();
+    assert_eq!(failed, SimulatorError::failed("The device would not start"));
 }
 
 #[tokio::test]

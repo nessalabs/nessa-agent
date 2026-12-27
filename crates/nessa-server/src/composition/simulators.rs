@@ -5,7 +5,7 @@ use std::{
 
 use nessa_gateway_machines::{agents::application::HostEnvironment, DurableSimulatorAudit};
 use nessa_simulators::application::Simulators;
-use nessa_simulators_apple::{NodeHelpers, Xcrun, SERVE_SIM_VERSION};
+use nessa_simulators_apple::{NodeHelpers, Xcrun, POWER_TIME, SERVE_SIM_VERSION};
 
 use super::{
     compute::{program, program_env},
@@ -33,6 +33,7 @@ pub(super) fn compose(namespace: &Path, host: Arc<dyn HostEnvironment>) -> Arc<S
         Arc::new(Xcrun {
             program: xcrun(),
             env: env.clone(),
+            power_time: POWER_TIME,
         }),
         Arc::new(NodeHelpers {
             node: program(NODE_OVERRIDE, "node"),

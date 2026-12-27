@@ -1,7 +1,10 @@
 use std::{
     collections::HashMap,
     future::Future,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, PoisonError,
+    },
     time::Duration,
 };
 
@@ -20,6 +23,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(240);
 #[derive(Default)]
 struct Phone {
     stops: watch::Sender<u64>,
+    start_was_cut: AtomicBool,
     turn: Arc<Turn<()>>,
     helper: Turn<Option<Box<dyn Helper>>>,
 }
@@ -52,10 +56,13 @@ async fn unless_stopped<T>(
 impl Phone {
     async fn turn(&self) -> Result<Taken, SimulatorError> {
         let mut stops = self.stops.subscribe();
-        let turn = clock::timeout(LONGEST_WAIT, self.turn.clone().lock_owned());
-        let turn = async { turn.await.map_err(|_| SimulatorError::Busy) };
-        let _turn = unless_stopped(&mut stops, false, turn).await?;
+        let _turn = unless_stopped(&mut stops, false, self.next()).await?;
         Ok(Taken { stops, _turn })
+    }
+
+    async fn next(&self) -> Result<OwnedMutexGuard<()>, SimulatorError> {
+        let turn = clock::timeout(LONGEST_WAIT, self.turn.clone().lock_owned());
+        turn.await.map_err(|_| SimulatorError::Busy)
     }
 }
 
@@ -125,9 +132,10 @@ impl Simulators {
                 if before == Power::On {
                     return Ok(());
                 }
-                let turned = unless_stopped(&mut taken.stops, false, all.apple.turn_on(&id)).await;
-                all.keep(&id, (before, Power::On), &turned, by).await;
-                turned
+                let turned = unless_stopped(&mut taken.stops, true, all.apple.turn_on(&id)).await;
+                let cut = matches!(turned, Err(SimulatorError::Stopped { .. }));
+                phone.start_was_cut.store(cut, Ordering::Relaxed);
+                all.keep(&id, (before, Power::On), turned, by).await
             }
             .await;
             all.told(&id, phone, done)
@@ -145,16 +153,21 @@ impl Simulators {
         let work = async move {
             let phone = all.phone(&id);
             phone.stops.send_modify(|stops| *stops += 1);
-            let turn = phone.turn.clone().lock_owned().await;
+            let turn = phone.next().await?;
             let done = async {
                 *phone.helper.lock().await = None;
-                let before = power_of(&all.apple.read().await?, &id)?;
+                let mut before = power_of(&all.apple.read().await?, &id)?;
                 if before == Power::Off {
-                    return Ok(());
+                    if !phone.start_was_cut.load(Ordering::Relaxed) {
+                        return Ok(());
+                    }
+                    before = Power::Starting;
                 }
                 let turned = all.apple.turn_off(&id).await;
-                all.keep(&id, (before, Power::Off), &turned, by).await;
-                turned
+                if turned.is_ok() {
+                    phone.start_was_cut.store(false, Ordering::Relaxed);
+                }
+                all.keep(&id, (before, Power::Off), turned, by).await
             }
             .await;
             drop(turn);
@@ -221,10 +234,7 @@ impl Simulators {
     async fn why(&self, id: &SimulatorId, failure: HelperFailure) -> SimulatorError {
         match failure {
             HelperFailure::Gone => SimulatorError::ElementGone,
-            HelperFailure::PerhapsDone(words) => SimulatorError::Failed {
-                words,
-                perhaps_done: true,
-            },
+            HelperFailure::PerhapsDone(words) => SimulatorError::perhaps(words),
             HelperFailure::NotDone(words) => {
                 let on = self.apple.read().await.map(|mac| mac.power(id));
                 match on {
@@ -239,10 +249,10 @@ impl Simulators {
         &self,
         simulator: &SimulatorId,
         (before, asked): (Power, Power),
-        turned: &Result<(), SimulatorError>,
+        turned: Result<(), SimulatorError>,
         by: String,
-    ) {
-        let end = match turned {
+    ) -> Result<(), SimulatorError> {
+        let end = match &turned {
             Ok(()) => PowerEnd::Done,
             Err(error) => PowerEnd::Failed(error.clone()),
         };
@@ -253,9 +263,15 @@ impl Simulators {
             end,
             by,
         };
-        if let Err(error) = self.audit.record(change).await {
-            tracing::error!(%error, "a simulator was turned on or off and the record of it failed");
-        }
+        let Err(error) = self.audit.record(change).await else {
+            return turned;
+        };
+        tracing::error!(%error, "a simulator was turned on or off and the record of it failed");
+        turned?;
+        Err(SimulatorError::perhaps(format!(
+            "it was turned {}, and the record of it could not be written",
+            asked.as_str()
+        )))
     }
 }
 
@@ -271,7 +287,7 @@ fn power_of(mac: &Mac, id: &SimulatorId) -> Result<Power, SimulatorError> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::AtomicUsize;
 
     use async_trait::async_trait;
     use futures_util::FutureExt;
@@ -283,6 +299,8 @@ mod tests {
     #[derive(Default)]
     struct Slow {
         off: AtomicBool,
+        is_off: AtomicBool,
+        turned_off: AtomicUsize,
         may_end: Notify,
     }
 
@@ -295,7 +313,11 @@ mod tests {
                     id: id(),
                     name: "iPhone".to_owned(),
                     system: crate::domain::System::ios("26.2").unwrap(),
-                    power: Power::Starting,
+                    power: if self.is_off.load(Ordering::SeqCst) {
+                        Power::Off
+                    } else {
+                        Power::Starting
+                    },
                 }],
             })
         }
@@ -306,6 +328,7 @@ mod tests {
         }
 
         async fn turn_off(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
+            self.turned_off.fetch_add(1, Ordering::SeqCst);
             self.may_end.notified().await;
             self.off.store(true, Ordering::SeqCst);
             Ok(())
@@ -360,6 +383,41 @@ mod tests {
         assert_eq!(all.screen(&id()).await, Err(SimulatorError::Busy));
         slow.may_end.notify_one();
         assert_eq!(first.await.unwrap(), Ok(()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_sim_008_a_stop_that_waits_too_long_is_refused_too() {
+        let (slow, all) = slow();
+        let first = tokio::spawn({
+            let all = all.clone();
+            async move { all.stop(request("stop"), id()).await }
+        });
+        tokio::task::yield_now().await;
+        let second = all.stop(request("again"), id()).await;
+        assert_eq!(second, Err(SimulatorError::Busy));
+        slow.may_end.notify_one();
+        assert_eq!(first.await.unwrap(), Ok(()));
+        assert_eq!(slow.turned_off.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_sim_004_a_start_that_was_cut_is_turned_off_though_it_still_looks_off() {
+        let (slow, all) = slow();
+        slow.is_off.store(true, Ordering::SeqCst);
+        let start = tokio::spawn({
+            let all = all.clone();
+            async move { all.start(request("start"), id()).await }
+        });
+        tokio::task::yield_now().await;
+        let stop = tokio::spawn({
+            let all = all.clone();
+            async move { all.stop(request("stop"), id()).await }
+        });
+        start.await.unwrap().unwrap_err();
+        slow.may_end.notify_one();
+        assert_eq!(stop.await.unwrap(), Ok(()));
+        all.stop(request("once more"), id()).await.unwrap();
+        assert_eq!(slow.turned_off.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test(start_paused = true)]

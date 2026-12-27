@@ -15,8 +15,8 @@ import { createInterface } from "node:readline"
 
 import { afterEach, expect, it } from "vitest"
 
-import { spotsAfter } from "./simulator"
-import { uprightSpot } from "./turned"
+import { Simulator, spotsAfter } from "./simulator"
+import { turnIsKnown, uprightSpot } from "./turned"
 
 const device = "4F2E1B6A-0000-4000-8000-000000000001"
 const library = "crates/nessa-simulators-apple/tests/stand-in/serve-sim"
@@ -80,7 +80,7 @@ it("[SIM-005|test|elements] tells what is on the screen in fractions of it", asy
     ok: {
       elements: [
         {
-          element: "e1",
+          element: expect.stringMatching(/^[0-9a-f]{8}-e1$/) as string,
           role: "heading",
           label: "Settings",
           enabled: true,
@@ -90,7 +90,7 @@ it("[SIM-005|test|elements] tells what is on the screen in fractions of it", asy
           height: 0.05,
         },
         {
-          element: "e2",
+          element: expect.stringMatching(/^[0-9a-f]{8}-e2$/) as string,
           role: "button",
           label: "General",
           enabled: true,
@@ -106,9 +106,15 @@ it("[SIM-005|test|elements] tells what is on the screen in fractions of it", asy
 
 it("[SIM-006|test|gone-refused] taps an element that is there and refuses one that is gone", async () => {
   const { ask, done, showing } = await helper()
-  const tap = { ask: "tapElement", element: "e2" }
-  expect(await ask(tap)).toMatchObject({ why: "gone" })
-  await ask({ ask: "describe" })
+  const { ok } = (await ask({ ask: "describe" })) as {
+    ok: { elements: { element: string }[] }
+  }
+  const { element } = ok.elements[1]!
+  const tap = { ask: "tapElement", element }
+  const other = await helper()
+  await other.ask({ ask: "describe" })
+  expect(await other.ask(tap)).toMatchObject({ why: "gone" })
+  expect(other.done()).toEqual([])
   expect(await ask(tap)).toEqual({ ok: {} })
   showing({ nodes: [] })
   expect(await ask(tap)).toMatchObject({ why: "gone" })
@@ -119,7 +125,8 @@ it("[SIM-007|test|turned-phone] touches the same spot whichever way the phone is
   const { ask, done, showing } = await helper()
   const tap = { ask: "tapSpot", at: { x: 0.25, y: 0.5 } }
   await ask(tap)
-  showing({ orientation: "landscape_left" })
+  const turned = { width: 800, height: 400 }
+  showing({ orientation: "landscape_left", screen: turned })
   await ask(tap)
   expect(done()).toEqual([
     { input: 3, type: "begin", x: 0.25, y: 0.5 },
@@ -140,6 +147,66 @@ it("[SIM-007|test|turned-phone] touches the same spot whichever way the phone is
       x: 0.75,
       y: 0.5,
     })
+})
+
+it("[SIM-007|test|turned-elsewhere] touches nothing when how the phone is turned is not known", async () => {
+  const { ask, done, showing } = await helper()
+  const { ok } = (await ask({ ask: "describe" })) as {
+    ok: { elements: { element: string }[] }
+  }
+  showing({ screen: { width: 800, height: 400 } })
+  const at = { x: 0.25, y: 0.5 }
+  for (const asked of [
+    { ask: "tapSpot", at },
+    { ask: "drag", from: at, to: at, milliseconds: 100 },
+    { ask: "tapElement", element: ok.elements[1]!.element },
+  ])
+    expect(await ask(asked)).toMatchObject({ why: "notDone" })
+  expect(done()).toEqual([])
+  const upright = { width: 1206, height: 2622 }
+  const wide = { width: 800, height: 400 }
+  expect(turnIsKnown({ ...upright, hingeDegrees: 90 }, wide)).toBe(true)
+  expect(turnIsKnown({ width: 2622, height: 1206 }, wide)).toBe(true)
+})
+
+it("[SIM-007|test|slow-phone] a drag on a slow phone skips steps and ends where it should", async () => {
+  let time = 0
+  const sent: { type?: string; y?: number }[] = []
+  const slow = new Simulator({
+    get: (path) =>
+      Promise.resolve({
+        status: 200,
+        body:
+          path === "/config"
+            ? { width: 1206, height: 2622 }
+            : { screen: { width: 400, height: 800 }, nodes: [] },
+      }),
+    post: () => Promise.reject(new Error("not asked")),
+    pasteboard: () => Promise.reject(new Error("not asked")),
+    input: {
+      send: (_, message) => {
+        time += 200
+        sent.push(message)
+        return Promise.resolve()
+      },
+    },
+    wait: (ms) => {
+      time += ms
+      return Promise.resolve()
+    },
+    now: () => time,
+    run: "r",
+  })
+  const to = { x: 0.5, y: 0.2 }
+  await slow.answer({
+    id: 1,
+    ask: "drag",
+    from: { x: 0.5, y: 0.8 },
+    to,
+    milliseconds: 5000,
+  })
+  expect(time).toBeLessThan(6_000)
+  expect(sent.at(-1)).toMatchObject({ type: "end", y: expect.closeTo(0.2, 5) as number })
 })
 
 it("[SIM-007|test|finger-lifted] lifts the finger where it was when a move fails", async () => {

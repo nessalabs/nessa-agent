@@ -1,5 +1,5 @@
 import { NotDone, type Asked, type Element, type Spot } from "./asked"
-import { uprightSpot, type Screen } from "./turned"
+import { turnIsKnown, uprightSpot, type Screen, type Shown } from "./turned"
 import type { Input, Reply } from "./wire"
 
 const touchKind = 0x03
@@ -20,6 +20,13 @@ export interface Parts {
   readonly pasteboard: (sent: object) => Promise<Reply>
   readonly input: Input
   readonly wait: (ms: number) => Promise<void>
+  readonly now: () => number
+  readonly run: string
+}
+
+interface Snapshot {
+  readonly screen: Shown
+  readonly nodes: readonly Node[]
 }
 
 interface Node {
@@ -64,12 +71,12 @@ function wanted<Body>(reply: Reply): Body {
 const part = (length: number, whole: number) =>
   Math.round(Math.min(1, Math.max(0, length / whole)) * 10_000) / 10_000
 
-function elementOf(node: Node, screen: { width: number; height: number }): Element {
+function elementOf(node: Node, screen: Shown, run: string): Element {
   const { ref, role, label, value, enabled, frame } = node
   const x = part(frame.x, screen.width)
   const y = part(frame.y, screen.height)
   return {
-    element: ref.replace(/^@/, ""),
+    element: `${run}-${ref.replace(/^@/, "")}`,
     role,
     ...(label ? { label } : {}),
     ...(value ? { value } : {}),
@@ -104,18 +111,35 @@ export class Simulator {
   }
 
   async #describe(): Promise<Told> {
-    const { screen, nodes } = wanted<{
-      screen: { width: number; height: number }
-      nodes: readonly Node[]
-    }>(await this.parts.get("/ax/snapshot"))
-    return { elements: nodes.map((node) => elementOf(node, screen)) }
+    const { screen, nodes } = await this.#shown()
+    return { elements: nodes.map((node) => elementOf(node, screen, this.parts.run)) }
+  }
+
+  async #shown(): Promise<Snapshot> {
+    return wanted<Snapshot>(await this.parts.get("/ax/snapshot"))
+  }
+
+  async #screen(): Promise<Screen> {
+    const screen = wanted<Screen>(await this.parts.get("/config"))
+    const { screen: shown } = await this.#shown()
+    if (turnIsKnown(screen, shown)) return screen
+    throw new NotDone(
+      "notDone",
+      "The phone was turned outside Nessa, so a place on it can't be found. Turn it upright and try again.",
+    )
   }
 
   async #tapElement(element: string): Promise<undefined> {
-    const reply = await this.parts.post("/ax/act", { ref: element })
+    const run = `${this.parts.run}-`
+    if (!element.startsWith(run)) throw new NotDone("gone", `${element} is gone`)
+    await this.#screen()
+    const reply = await begun(() =>
+      this.parts.post("/ax/act", { ref: element.slice(run.length) }),
+    )
     if (isOk(reply)) return
     const { code, words } = reasonOf(reply)
-    throw new NotDone(goneCodes.has(code) ? "gone" : "notDone", words)
+    if (goneCodes.has(code)) throw new NotDone("gone", words)
+    throw new NotDone(reply.status >= 500 ? "perhapsDone" : "notDone", words)
   }
 
   async #touch(
@@ -123,14 +147,17 @@ export class Simulator {
     others: readonly Spot[],
     between: number,
   ): Promise<undefined> {
-    const screen = wanted<Screen>(await this.parts.get("/config"))
-    const { input, wait } = this.parts
+    const screen = await this.#screen()
+    const { input, wait, now } = this.parts
     let at = uprightSpot(screen, first)
     await input.send(touchKind, { type: "begin", ...at })
+    const began = now()
     try {
-      for (const spot of others) {
+      for (const [step, spot] of others.entries()) {
+        const early = (step + 1) * between - (now() - began)
+        if (early <= -between && step < others.length - 1) continue
         const next = uprightSpot(screen, spot)
-        await wait(between)
+        if (early > 0) await wait(early)
         if (next.x === at.x && next.y === at.y) continue
         await input.send(touchKind, { type: "move", ...next })
         at = next
@@ -158,9 +185,9 @@ export class Simulator {
 const wordsOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
-async function begun(step: () => Promise<void>): Promise<void> {
+async function begun<Done>(step: () => Promise<Done>): Promise<Done> {
   try {
-    await step()
+    return await step()
   } catch (error) {
     throw new NotDone("perhapsDone", wordsOf(error))
   }

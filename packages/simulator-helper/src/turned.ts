@@ -7,6 +7,18 @@ export interface Screen {
   readonly hingeDegrees?: number
 }
 
+export interface Shown {
+  readonly width: number
+  readonly height: number
+}
+
+export function turnIsKnown(screen: Screen, shown: Shown): boolean {
+  const { width, height, orientation, hingeDegrees } = screen
+  if (hingeDegrees !== undefined) return true
+  const sideways = width > height || (orientation ?? "").startsWith("landscape")
+  return sideways === shown.width > shown.height
+}
+
 export function uprightSpot(screen: Screen, { x, y }: Spot): Spot {
   const { width, height, orientation, hingeDegrees } = screen
   if (hingeDegrees !== undefined) return { x, y }

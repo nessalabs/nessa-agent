@@ -17,8 +17,7 @@ pub enum SimulatorError {
 impl SimulatorError {
     pub(super) const fn is_final(&self) -> bool {
         match self {
-            Self::Stopped { .. } => true,
-            Self::Failed { perhaps_done, .. } => *perhaps_done,
+            Self::Stopped { perhaps_done } | Self::Failed { perhaps_done, .. } => *perhaps_done,
             _ => false,
         }
     }
@@ -27,6 +26,13 @@ impl SimulatorError {
         Self::Failed {
             words: words.into(),
             perhaps_done: false,
+        }
+    }
+
+    pub fn perhaps(words: impl Into<String>) -> Self {
+        Self::Failed {
+            words: words.into(),
+            perhaps_done: true,
         }
     }
 }

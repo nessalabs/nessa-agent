@@ -15,7 +15,7 @@ use nessa_simulators::{
 use crate::ProgramEnv;
 
 const READ_TIME: Duration = Duration::from_secs(30);
-const POWER_TIME: Duration = Duration::from_secs(180);
+pub const POWER_TIME: Duration = Duration::from_secs(180);
 const IOS: &str = "com.apple.CoreSimulator.SimRuntime.iOS-";
 const NO_SUCH_TOOL: i32 = 72;
 const MOST_WORDS: usize = 600;
@@ -23,6 +23,7 @@ const MOST_WORDS: usize = 600;
 pub struct Xcrun {
     pub program: Option<PathBuf>,
     pub env: ProgramEnv,
+    pub power_time: Duration,
 }
 
 #[derive(Deserialize)]
@@ -103,6 +104,24 @@ impl Xcrun {
     }
 }
 
+impl Xcrun {
+    async fn settled(
+        &self,
+        id: &SimulatorId,
+        wanted: Power,
+        why: SimulatorError,
+    ) -> Result<(), SimulatorError> {
+        let SimulatorError::Failed { words, .. } = why else {
+            return Err(why);
+        };
+        match self.read().await.map(|mac| mac.power(id)) {
+            Ok(Some(power)) if power == wanted => Ok(()),
+            Ok(Some(Power::On | Power::Off)) => Err(SimulatorError::failed(words)),
+            _ => Err(SimulatorError::perhaps(words)),
+        }
+    }
+}
+
 #[async_trait]
 impl Apple for Xcrun {
     async fn read(&self) -> Result<Mac, SimulatorError> {
@@ -138,26 +157,32 @@ impl Apple for Xcrun {
     }
 
     async fn turn_on(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
-        let until = clock::now() + POWER_TIME;
-        let boot = self.run(&["boot", id.as_str()], POWER_TIME).await?;
+        let until = clock::now() + self.power_time;
+        let boot = self.run(&["boot", id.as_str()], self.power_time).await;
+        let boot = match boot {
+            Ok(ended) => ended,
+            Err(error) => return self.settled(id, Power::On, error).await,
+        };
         let left = until.saturating_duration_since(clock::now());
-        let ready = self.run(&["bootstatus", id.as_str()], left).await?;
-        if ready.code == Some(0) {
-            return Ok(());
-        }
-        let mac = self.read().await?;
-        if mac.power(id) == Some(Power::On) {
-            return Ok(());
-        }
-        let words = if boot.code == Some(0) { ready } else { boot }.words;
-        Err(SimulatorError::failed(words))
+        let ready = match self.run(&["bootstatus", id.as_str()], left).await {
+            Ok(ended) if ended.code == Some(0) => return Ok(()),
+            Ok(ended) => SimulatorError::failed(ended.words),
+            Err(error) => error,
+        };
+        let why = if boot.code == Some(0) {
+            ready
+        } else {
+            SimulatorError::failed(boot.words)
+        };
+        self.settled(id, Power::On, why).await
     }
 
     async fn turn_off(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
-        let ended = self.run(&["shutdown", id.as_str()], POWER_TIME).await?;
-        if ended.code == Some(0) || self.read().await?.power(id) == Some(Power::Off) {
-            return Ok(());
-        }
-        Err(SimulatorError::failed(ended.words))
+        let why = match self.run(&["shutdown", id.as_str()], self.power_time).await {
+            Ok(ended) if ended.code == Some(0) => return Ok(()),
+            Ok(ended) => SimulatorError::failed(ended.words),
+            Err(error) => error,
+        };
+        self.settled(id, Power::Off, why).await
     }
 }

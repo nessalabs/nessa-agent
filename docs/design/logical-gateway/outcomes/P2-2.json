@@ -1060,15 +1060,18 @@
   },
   {
     "id": "A54",
-    "item": "Turns of iOS simulators, the stops that cut them, and the helper of each one in use",
-    "sites": ["crates/nessa-simulators/src/application/simulators.rs"],
+    "item": "Turns of iOS simulators, the stops that cut them, the helper of each one in use, and the last 1000 requests",
+    "sites": [
+      "crates/nessa-simulators/src/application/simulators.rs",
+      "crates/nessa-simulators/src/application/requests.rs"
+    ],
     "parts": [
       {
         "outcome": "disabled"
       }
     ],
     "text": "Disabled hosted",
-    "note": "Simulators run only on the Mac of the person, so a hosted gateway answers that one is missing. Which there are and which are on is asked of Apple's Simulator on every call, so a restart loses nothing. See design/features/gateway/simulators.md."
+    "note": "Simulators run only on the Mac of the person, so a hosted gateway answers that one is missing. Which there are and which are on is asked of Apple's Simulator on every call. A restart forgets the requests, so one sent again after it is done again. See design/features/gateway/simulators.md."
   },
   {
     "id": "A46",

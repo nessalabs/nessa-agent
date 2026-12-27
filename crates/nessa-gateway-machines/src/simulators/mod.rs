@@ -13,7 +13,7 @@ use nessa_contract_machines::shapes::{
     Simulators as Listed,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
-use nessa_product_values::{shapes::EmptyResult, NoParams};
+use nessa_product_values::{shapes::EmptyResult, NoParams, MAX_REQUEST_ID_BYTES};
 use nessa_simulators::{
     application::{Request, Simulators},
     domain::{Ask, Button, SimulatorId, Spot, LONGEST_DRAG, LONGEST_TEXT},
@@ -27,7 +27,6 @@ pub use audit::DurableSimulatorAudit;
 use refusals::{Failed, Odd};
 
 const USUAL_DRAG: Duration = Duration::from_millis(300);
-const LONGEST_REQUEST: usize = 256;
 const WHOLE: u64 = 10_000;
 
 pub struct SimulatorsArea {
@@ -70,7 +69,7 @@ fn id(text: &str) -> Result<SimulatorId, Odd> {
 }
 
 fn request(caller: &Caller, id: String) -> Result<Request, Odd> {
-    if id.is_empty() || id.len() > LONGEST_REQUEST {
+    if !(1..=MAX_REQUEST_ID_BYTES).contains(&id.len()) {
         return Err(Odd);
     }
     let by = caller.principal().as_str().to_owned();

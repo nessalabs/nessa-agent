@@ -3,7 +3,7 @@ mod node_helper;
 mod xcrun;
 
 pub use node_helper::{NodeHelpers, SERVE_SIM_VERSION};
-pub use xcrun::Xcrun;
+pub use xcrun::{Xcrun, POWER_TIME};
 
 use std::{ffi::OsString, sync::Arc};
 
