@@ -1,6 +1,6 @@
 use super::conversation_tools::{code, identity, MAX_ANSWER_BYTES};
 use super::owner_ask::parse;
-use crate::application::{
+use nessa_conversation::application::{
     AgentToolRequest, ConversationError, ConversationService, ProjectThread, ProjectThreadsAsked,
     LIST_THREADS_TOOL, MAX_PROJECT_THREADS,
 };
@@ -18,11 +18,11 @@ const MOST_QUESTIONS: usize = 3;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ListThreads {
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     state: Option<String>,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     include_archived: Option<bool>,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     limit: Option<usize>,
 }
 

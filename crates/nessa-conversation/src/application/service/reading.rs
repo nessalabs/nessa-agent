@@ -6,7 +6,7 @@ pub(super) mod list_feed;
 pub(super) mod listing;
 pub(super) mod project_view;
 pub(super) mod summaries;
-pub(crate) mod transcript;
+pub mod transcript;
 pub(super) mod views;
 
 use std::sync::{Arc, OnceLock};

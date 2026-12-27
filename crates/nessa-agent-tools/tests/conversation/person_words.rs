@@ -1,6 +1,6 @@
 use super::project_view::{by_report, error, Project};
 use super::*;
-use crate::application::service::Writer;
+use nessa_conversation::application::TestWriter as Writer;
 use nessa_agent_domain::agent_execution::{
     executions::{Initiation, Initiator},
     prompts::{MessageSender, UserMessage},
@@ -14,10 +14,10 @@ async fn turns_of(project: &Project, chat: &ConversationId) -> Vec<Sent> {
     let live = project
         .fixture
         .service
-        .resolve(chat, &caller("person", "look"))
+        .test_resolve_agent(chat, &caller("person", "look"))
         .await
         .unwrap();
-    let snapshot = live.agent.session().snapshot().await.unwrap();
+    let snapshot = live.session().snapshot().await.unwrap();
     snapshot
         .invocations
         .iter()
@@ -135,7 +135,7 @@ async fn spec_words_002_what_the_person_did_not_write_in_this_chat_is_refused_an
         project
             .fixture
             .service
-            .submit_as(
+            .test_submit_as(
                 lead.clone(),
                 ConversationCaller {
                     surface_id: surface.into(),
@@ -150,7 +150,7 @@ async fn spec_words_002_what_the_person_did_not_write_in_this_chat_is_refused_an
                 Writer::Person(Initiation::owner(), true),
             )
             .await
-            .unwrap_or_else(|failure| panic!("{:?}", failure.into_error()));
+            .unwrap_or_else(|failure| panic!("{:?}", failure));
         cases.push((
             json!([format!("from {surface}")]),
             "not_the_persons_message",

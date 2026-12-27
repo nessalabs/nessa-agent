@@ -1,7 +1,7 @@
 //! Production storage and MCP regressions for report binding and final settlement.
 use super::*;
-use crate::application::ThreadReportStore;
-use crate::infrastructure::{DurableAgentToolAudit, LocalThreadReports};
+use nessa_conversation::application::ThreadReportStore;
+use nessa_conversation_stores::infrastructure::{DurableAgentToolAudit, LocalThreadReports};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_agent_ports::agent_execution::sessions::{
@@ -95,8 +95,8 @@ async fn a_report_waits_until_the_turns_end_is_saved() {
     let (service, storage, metadata) = fixture_saving_through(
         &root,
         provider.clone(),
-        crate::infrastructure::in_process_environment().into(),
-        crate::conversation_test_support::access_policy(),
+        nessa_conversation_stores::infrastructure::in_process_environment().into(),
+        nessa_conversation_stores::conversation_test_support::access_policy(),
         ProviderSessionErasers::default(),
         |inner| {
             Arc::new(HeldEndStorage {
@@ -114,7 +114,10 @@ async fn a_report_waits_until_the_turns_end_is_saved() {
     opened(&service, &provider, &child).await;
     let (entered, ending) = oneshot::channel();
     let (release, end) = oneshot::channel();
-    let live = service.resolve(&child, &caller("probe")).await.unwrap();
+    let live = service
+        .test_resolve_agent(&child, &caller("probe"))
+        .await
+        .unwrap();
     *held.lock().unwrap() = Some((entered, end));
     assert_eq!(
         service
@@ -139,7 +142,7 @@ async fn a_report_waits_until_the_turns_end_is_saved() {
     release.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let snapshot = live.agent.session().snapshot().await.unwrap();
+            let snapshot = live.session().snapshot().await.unwrap();
             let record = snapshot
                 .invocations
                 .iter()
@@ -154,8 +157,11 @@ async fn a_report_waits_until_the_turns_end_is_saved() {
     .await
     .unwrap();
     let _ = tokio::time::timeout(Duration::from_secs(2), reports_in(&service, &parent, 1)).await;
-    let parent_live = service.resolve(&parent, &caller("probe")).await.unwrap();
-    let snapshot = parent_live.agent.session().snapshot().await.unwrap();
+    let parent_live = service
+        .test_resolve_agent(&parent, &caller("probe"))
+        .await
+        .unwrap();
+    let snapshot = parent_live.session().snapshot().await.unwrap();
     let reports = snapshot
         .invocations
         .iter()
@@ -169,7 +175,7 @@ async fn a_report_waits_until_the_turns_end_is_saved() {
     let pending = store.pending().await.unwrap().len();
     eprintln!(
         "slow settled: parent_reports={reports}, durable_pending={pending}, in_memory_pending={}",
-        service.inner.sending.thread_reports.waiting()
+        service.test_waiting_thread_reports()
     );
     service.forget_thread_report(&child, "slow-report").await;
     drop(parent_live);
@@ -248,7 +254,7 @@ async fn failed_send_cleanup_for_another_child_preserves_the_saved_report() {
     let pending = store.pending().await.unwrap().len();
     eprintln!(
         "private conflicting target: durable_pending={pending}, in_memory_pending={}",
-        service.inner.sending.thread_reports.waiting()
+        service.test_waiting_thread_reports()
     );
     service.forget_thread_report(&child, "report-binding").await;
     drop(release);
@@ -342,7 +348,7 @@ async fn a_pending_mcp_report_survives_a_conflicting_target_retry() {
     );
     let remaining = store.pending().await.unwrap();
     let count = remaining.len();
-    eprintln!("MCP pending conflicting target: durable_before=1, durable_after={count}, in_memory_pending={}",service.inner.sending.thread_reports.waiting());
+    eprintln!("MCP pending conflicting target: durable_before=1, durable_after={count}, in_memory_pending={}",service.test_waiting_thread_reports());
     assert_eq!(
         count, 1,
         "MCP conflicting retry must preserve the first pending durable row"

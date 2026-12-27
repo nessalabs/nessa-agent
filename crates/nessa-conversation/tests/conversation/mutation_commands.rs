@@ -1850,8 +1850,8 @@ impl PermissionRules for RecordingRules {
     }
 }
 
-#[path = "agent_tools.rs"]
-mod agent_tool_tests;
+#[path = "stopped_source_report.rs"]
+mod stopped_source_report_tests;
 #[path = "window_control.rs"]
 mod window_control;
 /// The display can evict the Running parent after many Injected children.

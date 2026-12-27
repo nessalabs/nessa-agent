@@ -1,6 +1,6 @@
 use super::*;
-use crate::application::{
-    app_reviews::{ReviewAnswer, ALLOW, DENY},
+use nessa_conversation::application::{
+    ReviewAnswer, ALLOW, DENY,
     AgentPages, AgentPublish, AgentPublished, NotPublished, ReadyToPublish, ReviewAnswerer,
 };
 use async_trait::async_trait;
@@ -129,15 +129,15 @@ impl Asking {
         let source = self.fixture.source.clone();
         let pages = self.pages.clone();
         let answering = tokio::spawn(async move {
-            let live = service.live(&source).await.unwrap();
+            let reviews = service.test_live_app_reviews(&source).await.unwrap();
             let review = loop {
-                if let Some(review) = live.app_reviews.reviews().into_iter().next() {
+                if let Some(review) = reviews.reviews().into_iter().next() {
                     break review;
                 }
                 tokio::task::yield_now().await;
             };
             assert!(pages.published.lock().unwrap().is_empty());
-            let answer = live.app_reviews.answer(
+            let answer = reviews.answer(
                 &review.execution_id,
                 &review.permission_id,
                 &review.review,
@@ -208,13 +208,13 @@ async fn spec_pagepub_014_nothing_is_asked_about_what_cannot_be_published() {
     let asks = asking.asks();
     let told = asking.tools.call("publish_page", asks).await;
     assert_eq!(refused(&told), "username_needed");
-    let live = asking
+    let reviews = asking
         .fixture
         .service
-        .live(&asking.fixture.source)
+        .test_live_app_reviews(&asking.fixture.source)
         .await
         .unwrap();
-    assert!(live.app_reviews.reviews().is_empty());
+    assert!(reviews.reviews().is_empty());
 }
 
 #[tokio::test]
@@ -223,12 +223,12 @@ async fn spec_pagepub_014_a_turn_that_ends_takes_the_card_with_it() {
     let service = asking.fixture.service.clone();
     let source = asking.fixture.source.clone();
     let stopping = tokio::spawn(async move {
-        let live = service.live(&source).await.unwrap();
-        while live.app_reviews.reviews().is_empty() {
+        let reviews = service.test_live_app_reviews(&source).await.unwrap();
+        while reviews.reviews().is_empty() {
             tokio::task::yield_now().await;
         }
-        let review = live.app_reviews.reviews().remove(0);
-        live.app_reviews.withdraw(&review.permission_id);
+        let review = reviews.reviews().remove(0);
+        reviews.withdraw(&review.permission_id);
     });
     let asks = asking.asks();
     let told = asking.tools.call("publish_page", asks).await;

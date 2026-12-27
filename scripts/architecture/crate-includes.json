@@ -11,7 +11,7 @@
         "owner_phone_test_support",
         "catalogue_receiver_store"
       ],
-      "files": 62
+      "files": 59
     },
     {
       "from": "crates/nessa-gateway-cloud/tests/methods/computer/mod.rs",

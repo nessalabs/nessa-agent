@@ -1,9 +1,9 @@
-use crate::application::{
+use nessa_conversation::application::{
     AgentToolRequest, ChangesFailure, ConversationChanges, ConversationService, READ_CHANGES_TOOL,
     SET_CHANGE_GUIDE_TOOL,
 };
-use crate::changes_wire as wire;
-use crate::mcp_servers::owner_ask::parse;
+use nessa_conversation::changes_wire as wire;
+use crate::owner_ask::parse;
 use nessa_changes::application::{ChangesError, ChangesRead};
 use nessa_conversation_core::ConversationId;
 use serde::Deserialize;
@@ -43,7 +43,7 @@ pub(super) fn definitions() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "version": {"type": "string", "description": "The version read_changes answered."},
-                    "guide": crate::changes_wire::guide_input_schema(),
+                    "guide": nessa_conversation::changes_wire::guide_input_schema(),
                 },
                 "required": ["version", "guide"],
                 "additionalProperties": false,
@@ -56,7 +56,7 @@ pub(super) fn definitions() -> Vec<Value> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ReadChanges {
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     page: Option<Page>,
 }
 
@@ -232,5 +232,5 @@ fn refused(failure: &ChangesFailure, failed: fn(&str) -> Value) -> Value {
 }
 
 #[cfg(test)]
-#[path = "../../tests/conversation/change_tools.rs"]
+#[path = "../tests/conversation/change_tools.rs"]
 mod tests;

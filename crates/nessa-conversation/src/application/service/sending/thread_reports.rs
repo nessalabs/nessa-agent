@@ -33,11 +33,13 @@ use super::super::{
 use super::settled_turns::{
     in_record, invocation, Ended, Found, SettledHistory, SETTLING_LOOKS, SETTLING_LOOK_DELAY,
 };
+#[cfg(any(test, feature = "test-support"))]
+use super::settled_turns::outcome;
 #[cfg(test)]
-use super::settled_turns::{outcome, settled};
+use super::settled_turns::settled;
 use crate::application::{AgentToolSource, ConversationFuture};
 use crate::timer::clock;
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
 #[cfg(test)]
 use nessa_agent_domain::agent_execution::executions::InvocationStage;
@@ -500,7 +502,7 @@ impl ThreadReports {
     }
 
     /// Reports registered or being queued.
-    #[cfg(all(test, unix))]
+    #[cfg(all(any(test, feature = "test-support"), unix))]
     pub fn waiting(&self) -> usize {
         self.lock().values().map(Vec::len).sum::<usize>() + self.delivering.load(Ordering::SeqCst)
     }
@@ -1173,7 +1175,7 @@ fn restored_unfinished(
     Watched::Finished(report_text(child, execution, outcome, reply, limit))
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn report_text_for_test(
     child: &ConversationId,
     execution: &str,
@@ -1187,7 +1189,7 @@ pub fn report_text_for_test(
 /// Every outcome a report can name: each a turn can settle with, and the
 /// one a restart leaves (`interrupted`). The desktop reads each of them
 /// (`tests/fixtures/thread-report.json`).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn report_outcomes_for_test() -> Vec<&'static str> {
     let every = [
         ExecutionOutcome::Completed,

@@ -1,5 +1,5 @@
-use crate::application::{AgentToolRequest, ConversationService, POST_MESSAGE_TOOL};
-use crate::mcp_servers::owner_ask::parse;
+use nessa_conversation::application::{AgentToolRequest, ConversationService, POST_MESSAGE_TOOL};
+use crate::owner_ask::parse;
 use nessa_agent_ports::agent_execution::sessions::{PostRecord, PostText};
 use nessa_conversation_core::ConversationId;
 use serde::Deserialize;

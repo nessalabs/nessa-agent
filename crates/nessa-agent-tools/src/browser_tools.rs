@@ -8,12 +8,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
-use crate::application::{
+use nessa_conversation::application::{
     site_host, with_asked, AgentToolRequest, BrowserAnswer, BrowserFailed, BrowserRequest,
     ConversationService,
 };
-use crate::domain::BrowserTool;
-use crate::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES;
+use nessa_conversation::domain::BrowserTool;
+use nessa_conversation::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES;
 
 pub(super) fn is_read_tool(name: &str) -> bool {
     name == BrowserTool::Tabs.name()
@@ -163,7 +163,7 @@ pub(super) async fn run_effect(
             if args.read_after == Some(true) {
                 return Err("read_unavailable".into());
             }
-            crate::domain::Site::parse(&args.site).ok_or_else(|| "invalid_site".to_owned())?;
+            nessa_conversation::domain::Site::parse(&args.site).ok_or_else(|| "invalid_site".to_owned())?;
             let steps = args.steps.iter().map(step).collect::<Result<Vec<_>, _>>()?;
             let batch =
                 ActBatch::try_new(steps, false).map_err(|_| "invalid_request".to_owned())?;
@@ -242,7 +242,7 @@ pub(super) struct ActArgs {
     tab: String,
     document: String,
     request_id: String,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     read_after: Option<bool>,
     steps: Vec<StepArgs>,
 }
@@ -251,15 +251,15 @@ pub(super) struct ActArgs {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StepArgs {
     kind: String,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     element: Option<u32>,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     text: Option<String>,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     key: Option<String>,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     delta_y: Option<i32>,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     value: Option<String>,
 }
 
@@ -278,14 +278,14 @@ enum ReadShapeArg {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct ReadArgs {
     tab: String,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     document: Option<String>,
     #[serde(
         default,
-        deserialize_with = "crate::mcp_servers::owner_ask::supplied_word"
+        deserialize_with = "crate::owner_ask::supplied_word"
     )]
     shape: Option<ReadShapeArg>,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     request_id: Option<String>,
 }
 
@@ -293,24 +293,24 @@ pub(super) struct ReadArgs {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct ScreenshotArgs {
     tab: String,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     document: Option<String>,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    #[serde(default, deserialize_with = "crate::owner_ask::supplied")]
     request_id: Option<String>,
 }
 
 fn accept_read_arguments(tool: &str, arguments: &Value) -> Result<(), String> {
     if tool == BrowserTool::Tabs.name() {
-        let TabsArgs {} = crate::mcp_servers::owner_ask::parse(arguments.clone())?;
+        let TabsArgs {} = crate::owner_ask::parse(arguments.clone())?;
         return Ok(());
     }
     if tool == BrowserTool::Read.name() {
-        let args: ReadArgs = crate::mcp_servers::owner_ask::parse(arguments.clone())?;
+        let args: ReadArgs = crate::owner_ask::parse(arguments.clone())?;
         let _ = (args.tab, args.document, args.shape, args.request_id);
         return Ok(());
     }
     if tool == BrowserTool::Screenshot.name() {
-        let args: ScreenshotArgs = crate::mcp_servers::owner_ask::parse(arguments.clone())?;
+        let args: ScreenshotArgs = crate::owner_ask::parse(arguments.clone())?;
         let _ = (args.tab, args.document, args.request_id);
         return Ok(());
     }
