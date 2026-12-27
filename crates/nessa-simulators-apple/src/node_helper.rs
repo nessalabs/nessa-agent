@@ -1,0 +1,220 @@
+#![allow(clippy::disallowed_types)]
+
+use std::{io, path::PathBuf, process::Stdio, time::Duration};
+
+use async_trait::async_trait;
+use nessa_local_storage::{create_directory, PrivateTempFile};
+use nessa_timer::clock;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
+    process::{Child, ChildStdin, ChildStdout, Command},
+};
+
+use nessa_simulators::{
+    application::{Helper, HelperFailure, Helpers},
+    domain::{Ask, Button, Element, SimulatorId, Spot},
+};
+
+use crate::ProgramEnv;
+
+const HELPER: &str = include_str!("helper.mjs");
+const OPEN_TIME: Duration = Duration::from_secs(30);
+const ANSWER_TIME: Duration = Duration::from_secs(40);
+pub const SERVE_SIM_VERSION: &str = "0.1.50";
+
+pub struct NodeHelpers {
+    pub node: PathBuf,
+    pub serve_sim: PathBuf,
+    pub folder: PathBuf,
+    pub env: ProgramEnv,
+}
+
+struct NodeHelper {
+    _child: Child,
+    input: ChildStdin,
+    output: Lines<BufReader<ChildStdout>>,
+    asked: u64,
+}
+
+#[derive(Deserialize)]
+struct Opened {
+    ready: bool,
+    words: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Answered {
+    id: u64,
+    ok: Option<Told>,
+    why: Option<Why>,
+    words: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+struct Told {
+    #[serde(default)]
+    elements: Vec<ToldElement>,
+}
+
+#[derive(Deserialize)]
+struct ToldElement {
+    element: String,
+    role: String,
+    label: Option<String>,
+    value: Option<String>,
+    enabled: bool,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Why {
+    Gone,
+    NotDone,
+    PerhapsDone,
+}
+
+impl NodeHelpers {
+    fn write_program(&self) -> io::Result<PathBuf> {
+        create_directory(&self.folder)?;
+        let path = self.folder.join(format!("helper-{SERVE_SIM_VERSION}.mjs"));
+        if std::fs::read(&path).is_ok_and(|kept| kept == HELPER.as_bytes()) {
+            return Ok(path);
+        }
+        let mut file = PrivateTempFile::new_in(&self.folder)?;
+        io::Write::write_all(file.as_file_mut(), HELPER.as_bytes())?;
+        file.persist(&path)?;
+        Ok(path)
+    }
+}
+
+#[async_trait]
+impl Helpers for NodeHelpers {
+    fn are_here(&self) -> bool {
+        self.serve_sim.join("dist").join("middleware.js").is_file()
+    }
+
+    async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, String> {
+        let program = self.write_program().map_err(|error| error.to_string())?;
+        let mut child = Command::new(&self.node)
+            .arg(program)
+            .arg(&self.serve_sim)
+            .arg(id.as_str())
+            .env_clear()
+            .envs((self.env)())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|error| format!("{}: {error}", self.node.display()))?;
+        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err("the helper has no pipes".to_owned());
+        };
+        let mut helper = NodeHelper {
+            _child: child,
+            input,
+            output: BufReader::new(output).lines(),
+            asked: 0,
+        };
+        let opened: Opened = clock::timeout(OPEN_TIME, helper.line())
+            .await
+            .map_err(|_| "the helper did not start in time".to_owned())??;
+        if !opened.ready {
+            return Err(opened.words.unwrap_or_default());
+        }
+        Ok(Box::new(helper))
+    }
+}
+
+impl NodeHelper {
+    async fn line<T: for<'a> Deserialize<'a>>(&mut self) -> Result<T, String> {
+        let line = self.output.next_line().await;
+        let line = line.map_err(|error| error.to_string())?;
+        let line = line.ok_or_else(|| "the helper ended".to_owned())?;
+        serde_json::from_str(&line).map_err(|error| error.to_string())
+    }
+
+    async fn answered(&mut self, mut asked: Value) -> Result<Answered, String> {
+        self.asked += 1;
+        asked["id"] = json!(self.asked);
+        let line = format!("{asked}\n");
+        let sent = self.input.write_all(line.as_bytes()).await;
+        sent.map_err(|error| error.to_string())?;
+        loop {
+            let answered: Answered = self.line().await?;
+            if answered.id == self.asked {
+                return Ok(answered);
+            }
+        }
+    }
+}
+
+fn spot(spot: Spot) -> Value {
+    json!({ "x": spot.x(), "y": spot.y() })
+}
+
+fn asked(ask: &Ask) -> Value {
+    match ask {
+        Ask::Describe => json!({ "ask": "describe" }),
+        Ask::TapElement(element) => json!({ "ask": "tapElement", "element": element }),
+        Ask::TapSpot(at) => json!({ "ask": "tapSpot", "at": spot(*at) }),
+        Ask::Drag { from, to, time } => json!({
+            "ask": "drag",
+            "from": spot(*from),
+            "to": spot(*to),
+            "milliseconds": time.as_millis() as u64,
+        }),
+        Ask::Type(text) => json!({ "ask": "type", "text": text }),
+        Ask::Press(button) => json!({
+            "ask": "press",
+            "button": match button {
+                Button::Home => "home",
+                Button::Side => "side",
+            },
+        }),
+    }
+}
+
+#[async_trait]
+impl Helper for NodeHelper {
+    async fn ask(&mut self, ask: &Ask) -> Result<Vec<Element>, HelperFailure> {
+        let lost = |words: String| match ask {
+            Ask::Describe => HelperFailure::NotDone(words),
+            _ => HelperFailure::PerhapsDone(words),
+        };
+        let answered = match clock::timeout(ANSWER_TIME, self.answered(asked(ask))).await {
+            Ok(Ok(answered)) => answered,
+            Ok(Err(words)) => return Err(lost(words)),
+            Err(_) => return Err(lost("the simulator did not answer in time".to_owned())),
+        };
+        let words = answered.words.unwrap_or_default();
+        match (answered.ok, answered.why) {
+            (Some(told), _) => Ok(told.elements.into_iter().map(Element::from).collect()),
+            (None, Some(Why::Gone)) => Err(HelperFailure::Gone),
+            (None, Some(Why::NotDone)) => Err(HelperFailure::NotDone(words)),
+            (None, Some(Why::PerhapsDone) | None) => Err(lost(words)),
+        }
+    }
+}
+
+impl From<ToldElement> for Element {
+    fn from(told: ToldElement) -> Self {
+        Self {
+            element: told.element,
+            role: told.role,
+            label: told.label,
+            value: told.value,
+            enabled: told.enabled,
+            x: told.x,
+            y: told.y,
+            width: told.width,
+            height: told.height,
+        }
+    }
+}

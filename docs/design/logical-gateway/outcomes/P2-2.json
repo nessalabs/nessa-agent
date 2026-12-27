@@ -1059,6 +1059,18 @@
     "note": "The sign-ins themselves are in the vault, on the list of those to end. The memory only spares one while its attempt decides, and a restart forgets it, so the sign-in is ended."
   },
   {
+    "id": "A54",
+    "item": "Turns of iOS simulators, the stops that cut them, and the helper of each one in use",
+    "sites": ["crates/nessa-simulators/src/application/simulators.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Simulators run only on the Mac of the person, so a hosted gateway answers that one is missing. Which there are and which are on is asked of Apple's Simulator on every call, so a restart loses nothing. See design/features/gateway/simulators.md."
+  },
+  {
     "id": "A46",
     "item": "`Pauses.asked` for the account key (how long to wait, by account)",
     "sites": ["crates/nessa-account-key/src/application/line.rs"],

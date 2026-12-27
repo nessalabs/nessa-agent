@@ -1,0 +1,20 @@
+[package]
+name = "nessa-simulators"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "iOS simulators on this Mac: which there are, turning one on and off, reading its screen and doing input on it (#2978)."
+
+[dependencies]
+async-trait = "0.1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

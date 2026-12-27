@@ -1599,6 +1599,38 @@
     "readOnly": false,
     "destructive": true
   },
+  "simulators.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "simulators.getScreen": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "simulators.start": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "simulators.stop": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.tap": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.drag": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.type": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.press": {
+    "readOnly": false,
+    "destructive": true
+  },
   "workflows.list": {
     "readOnly": true,
     "destructive": false

@@ -4089,6 +4089,64 @@ mod admission {
         );
     }
 
+    #[derive(Default)]
+    struct TapsAsked(Mutex<Vec<String>>);
+
+    #[async_trait::async_trait]
+    impl Handle<nessa_contract_machines::methods::SimulatorsTap> for TapsAsked {
+        async fn handle(
+            &self,
+            _caller: &Caller,
+            params: nessa_contract_machines::shapes::SimulatorTapParams,
+        ) -> Result<EmptyResult, Refused<nessa_contract_machines::methods::SimulatorsTapError>>
+        {
+            self.0.lock().unwrap().push(params.request_id);
+            Ok(EmptyResult {})
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_lent_003_each_use_names_its_own_request() {
+        use crate::product::lent_tools::tests as lent;
+        use nessa_contract_machines::methods::SimulatorsTap;
+
+        let text = |what: &str| json!({ "type": "string", "description": what });
+        let tool = |name: &str, input: Value| {
+            json!({
+                "name": name,
+                "description": "Tap something",
+                "call": { "method": "simulators.tap", "at": "simulatorId" },
+                "input": input,
+            })
+        };
+        let tools = json!([
+            tool("tap", json!({ "elementId": text("What to tap") })),
+            tool(
+                "tap-once",
+                json!({ "elementId": text("What to tap"), "requestId": text("Which tap") }),
+            ),
+        ]);
+        let right = PluginRight::SimulatorsChangeEverywhere;
+        let gateway = with_an_app_lending(right, &[], Some(tools)).await;
+        let taps = Arc::new(TapsAsked::default());
+        let routes = Routes::new().on::<SimulatorsTap, _>(&taps);
+        let state = gateway.started_unchecked().with_areas(routes);
+        let principal = app_principal(&gateway, &state).await;
+        let named = json!({ "elementId": "e2", "requestId": "mine" });
+        for (name, added) in [
+            ("notes/tap", json!({ "elementId": "e2" })),
+            ("notes/tap", json!({ "elementId": "e2" })),
+            ("notes/tap-once", named),
+        ] {
+            let phone = lent::phone(Some("A-PHONE"), &principal);
+            assert_eq!(lent::uses(&state, phone, name, added).await, Ok(json!({})));
+        }
+        let asked = taps.0.lock().unwrap().clone();
+        assert_eq!(asked.len(), 3);
+        assert_ne!(asked[0], asked[1]);
+        assert_eq!(asked[2], "mine");
+    }
+
     #[tokio::test]
     async fn spec_lent_004_a_use_is_recorded_first_or_not_made() {
         use crate::product::lent_tools::{tests as lent, UseRefused};

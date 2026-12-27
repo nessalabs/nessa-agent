@@ -4,6 +4,7 @@ node_modules/
 
 # --- JavaScript / TypeScript build ---
 dist/
+!/crates/nessa-simulators-apple/tests/stand-in/serve-sim/dist/
 coverage/
 *.tsbuildinfo
 

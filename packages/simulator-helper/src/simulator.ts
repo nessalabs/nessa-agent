@@ -1,0 +1,183 @@
+import { NotDone, type Asked, type Element, type Spot } from "./asked"
+import { uprightSpot, type Screen } from "./turned"
+import type { Input, Reply } from "./wire"
+
+const touchKind = 0x03
+const buttonKind = 0x04
+const keyKind = 0x06
+const command = 0xe3
+const letterV = 0x19
+const tapMs = 40
+const stepMs = 16
+
+export interface Told {
+  readonly elements: readonly Element[]
+}
+
+export interface Parts {
+  readonly get: (path: string) => Promise<Reply>
+  readonly post: (path: string, sent: object) => Promise<Reply>
+  readonly pasteboard: (sent: object) => Promise<Reply>
+  readonly input: Input
+  readonly wait: (ms: number) => Promise<void>
+}
+
+interface Node {
+  readonly ref: string
+  readonly role: string
+  readonly label?: string
+  readonly value?: string
+  readonly enabled?: boolean
+  readonly frame: {
+    readonly x: number
+    readonly y: number
+    readonly w: number
+    readonly h: number
+  }
+}
+
+const goneCodes: ReadonlySet<string> = new Set([
+  "invalid_ref",
+  "no_snapshot",
+  "unknown_ref",
+  "stale_ref",
+  "offscreen",
+])
+
+const reasonOf = ({ status, body }: Reply): { code: string; words: string } => {
+  const { error, message, detail } = (
+    typeof body === "object" && body !== null ? body : {}
+  ) as { error?: string; message?: string; detail?: string }
+  return {
+    code: error ?? "",
+    words: message ?? detail ?? error ?? `the simulator answered ${status}`,
+  }
+}
+
+const isOk = ({ status }: Reply) => status >= 200 && status < 300
+
+function wanted<Body>(reply: Reply): Body {
+  if (isOk(reply)) return reply.body as Body
+  throw new NotDone("notDone", reasonOf(reply).words)
+}
+
+const part = (length: number, whole: number) =>
+  Math.round(Math.min(1, Math.max(0, length / whole)) * 10_000) / 10_000
+
+function elementOf(node: Node, screen: { width: number; height: number }): Element {
+  const { ref, role, label, value, enabled, frame } = node
+  const x = part(frame.x, screen.width)
+  const y = part(frame.y, screen.height)
+  return {
+    element: ref.replace(/^@/, ""),
+    role,
+    ...(label ? { label } : {}),
+    ...(value ? { value } : {}),
+    enabled: enabled !== false,
+    x,
+    y,
+    width: part(part(frame.x + frame.w, screen.width) - x, 1),
+    height: part(part(frame.y + frame.h, screen.height) - y, 1),
+  }
+}
+
+export class Simulator {
+  constructor(private readonly parts: Parts) {}
+
+  async answer(asked: Asked): Promise<Told | undefined> {
+    switch (asked.ask) {
+      case "describe":
+        return this.#describe()
+      case "tapElement":
+        return this.#tapElement(asked.element)
+      case "tapSpot":
+        return this.#touch(asked.at, [asked.at], tapMs)
+      case "drag":
+        return this.#touch(asked.from, spotsAfter(asked), stepMs)
+      case "type":
+        return this.#type(asked.text)
+      case "press":
+        return this.parts.input
+          .send(buttonKind, { button: asked.button === "side" ? "lock" : "home" })
+          .then(() => undefined)
+    }
+  }
+
+  async #describe(): Promise<Told> {
+    const { screen, nodes } = wanted<{
+      screen: { width: number; height: number }
+      nodes: readonly Node[]
+    }>(await this.parts.get("/ax/snapshot"))
+    return { elements: nodes.map((node) => elementOf(node, screen)) }
+  }
+
+  async #tapElement(element: string): Promise<undefined> {
+    const reply = await this.parts.post("/ax/act", { ref: element })
+    if (isOk(reply)) return
+    const { code, words } = reasonOf(reply)
+    throw new NotDone(goneCodes.has(code) ? "gone" : "notDone", words)
+  }
+
+  async #touch(
+    first: Spot,
+    others: readonly Spot[],
+    between: number,
+  ): Promise<undefined> {
+    const screen = wanted<Screen>(await this.parts.get("/config"))
+    const { input, wait } = this.parts
+    let at = uprightSpot(screen, first)
+    await input.send(touchKind, { type: "begin", ...at })
+    try {
+      for (const spot of others) {
+        const next = uprightSpot(screen, spot)
+        await wait(between)
+        if (next.x === at.x && next.y === at.y) continue
+        await input.send(touchKind, { type: "move", ...next })
+        at = next
+      }
+    } catch (error) {
+      await input.send(touchKind, { type: "end", ...at }).catch(() => {})
+      throw new NotDone("perhapsDone", wordsOf(error))
+    }
+    await begun(() => input.send(touchKind, { type: "end", ...at }))
+  }
+
+  async #type(text: string): Promise<undefined> {
+    wanted(await this.parts.pasteboard({ text }))
+    const { input } = this.parts
+    await input.send(keyKind, { type: "down", usage: command })
+    try {
+      await begun(() => input.send(keyKind, { type: "down", usage: letterV }))
+      await begun(() => input.send(keyKind, { type: "up", usage: letterV }))
+    } finally {
+      await begun(() => input.send(keyKind, { type: "up", usage: command }))
+    }
+  }
+}
+
+const wordsOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error)
+
+async function begun(step: () => Promise<void>): Promise<void> {
+  try {
+    await step()
+  } catch (error) {
+    throw new NotDone("perhapsDone", wordsOf(error))
+  }
+}
+
+export function spotsAfter({
+  from,
+  to,
+  milliseconds,
+}: {
+  readonly from: Spot
+  readonly to: Spot
+  readonly milliseconds: number
+}): readonly Spot[] {
+  const steps = Math.max(1, Math.round(milliseconds / stepMs))
+  return Array.from({ length: steps }, (_, step) => ({
+    x: from.x + ((to.x - from.x) * (step + 1)) / steps,
+    y: from.y + ((to.y - from.y) * (step + 1)) / steps,
+  }))
+}

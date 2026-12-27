@@ -1,0 +1,212 @@
+import { spawn, spawnSync } from "node:child_process"
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { request } from "node:http"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import process from "node:process"
+import { createInterface } from "node:readline"
+
+import { afterEach, expect, it } from "vitest"
+
+import { spotsAfter } from "./simulator"
+import { uprightSpot } from "./turned"
+
+const device = "4F2E1B6A-0000-4000-8000-000000000001"
+const library = "crates/nessa-simulators-apple/tests/stand-in/serve-sim"
+const shipped = "crates/nessa-simulators-apple/src/helper.mjs"
+const ended: (() => void)[] = []
+
+afterEach(() => {
+  for (const end of ended.splice(0)) end()
+})
+
+async function helper(screen: object = {}) {
+  const folder = mkdtempSync(join(tmpdir(), "phones-"))
+  const showing = (next: object) =>
+    writeFileSync(join(folder, "screen.json"), JSON.stringify(next))
+  showing(screen)
+  const child = spawn(process.execPath, [shipped, library, device], {
+    env: { PATH: process.env.PATH, TMPDIR: folder, NESSA_STAND_IN_PHONES: folder },
+    stdio: ["pipe", "pipe", "inherit"],
+  })
+  ended.push(() => {
+    child.kill("SIGKILL")
+    rmSync(folder, { recursive: true, force: true })
+  })
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+  const heard = async () =>
+    JSON.parse(String((await lines.next()).value)) as Record<string, unknown>
+  expect(await heard()).toEqual({ ready: true })
+  let id = 0
+  return {
+    child,
+    folder,
+    showing,
+    ask: async (asked: object) => {
+      child.stdin.write(`${JSON.stringify({ id: ++id, ...asked })}\n`)
+      const { id: answered, ...told } = await heard()
+      expect(answered).toBe(id)
+      return told
+    },
+    done: () =>
+      readFileSync(join(folder, `${device}.log`), "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .slice(1),
+  }
+}
+
+it("[SIM-009|test|the-shipped-helper-is-this-source] ships the helper this source builds", () => {
+  const checked = spawnSync(
+    process.execPath,
+    ["packages/simulator-helper/build.mjs", "--check"],
+    { encoding: "utf8" },
+  )
+  expect(checked.stderr).toBe("")
+  expect(checked.status).toBe(0)
+})
+
+it("[SIM-005|test|elements] tells what is on the screen in fractions of it", async () => {
+  const { ask } = await helper()
+  expect(await ask({ ask: "describe" })).toEqual({
+    ok: {
+      elements: [
+        {
+          element: "e1",
+          role: "heading",
+          label: "Settings",
+          enabled: true,
+          x: 0,
+          y: 0.1,
+          width: 1,
+          height: 0.05,
+        },
+        {
+          element: "e2",
+          role: "button",
+          label: "General",
+          enabled: true,
+          x: 0.05,
+          y: 0.25,
+          width: 0.9,
+          height: 0.05,
+        },
+      ],
+    },
+  })
+})
+
+it("[SIM-006|test|gone-refused] taps an element that is there and refuses one that is gone", async () => {
+  const { ask, done, showing } = await helper()
+  const tap = { ask: "tapElement", element: "e2" }
+  expect(await ask(tap)).toMatchObject({ why: "gone" })
+  await ask({ ask: "describe" })
+  expect(await ask(tap)).toEqual({ ok: {} })
+  showing({ nodes: [] })
+  expect(await ask(tap)).toMatchObject({ why: "gone" })
+  expect(done()).toEqual([{ tapped: "@e2" }])
+})
+
+it("[SIM-007|test|turned-phone] touches the same spot whichever way the phone is turned", async () => {
+  const { ask, done, showing } = await helper()
+  const tap = { ask: "tapSpot", at: { x: 0.25, y: 0.5 } }
+  await ask(tap)
+  showing({ orientation: "landscape_left" })
+  await ask(tap)
+  expect(done()).toEqual([
+    { input: 3, type: "begin", x: 0.25, y: 0.5 },
+    { input: 3, type: "end", x: 0.25, y: 0.5 },
+    { input: 3, type: "begin", x: 0.5, y: 0.75 },
+    { input: 3, type: "end", x: 0.5, y: 0.75 },
+  ])
+  const upright = { width: 1206, height: 2622 }
+  const sideways = { width: 2622, height: 1206 }
+  const spot = { x: 0.25, y: 0.5 }
+  expect(uprightSpot({ ...upright, orientation: "landscape_right" }, spot)).toEqual({
+    x: 0.5,
+    y: 0.25,
+  })
+  expect(uprightSpot({ ...sideways, orientation: "landscape_right" }, spot)).toEqual(spot)
+  for (const size of [upright, sideways])
+    expect(uprightSpot({ ...size, orientation: "portrait_upside_down" }, spot)).toEqual({
+      x: 0.75,
+      y: 0.5,
+    })
+})
+
+it("[SIM-007|test|finger-lifted] lifts the finger where it was when a move fails", async () => {
+  const { ask, done } = await helper({ refuses: "move" })
+  const drag = { ask: "drag", from: { x: 0.5, y: 0.8 }, to: { x: 0.5, y: 0.2 } }
+  expect(await ask({ ...drag, milliseconds: 100 })).toMatchObject({ why: "perhapsDone" })
+  expect(done().map(({ type, y }) => [type, y])).toEqual([
+    ["begin", 0.8],
+    ["end", 0.8],
+  ])
+})
+
+it("[SIM-007|test|drag] moves in even steps from the first place to the last", async () => {
+  const { ask, done } = await helper()
+  const drag = { from: { x: 0.5, y: 0.8 }, to: { x: 0.5, y: 0.2 }, milliseconds: 48 }
+  expect(spotsAfter(drag).map(({ y }) => Math.round(y * 10))).toEqual([6, 4, 2])
+  expect(await ask({ ask: "drag", ...drag })).toEqual({ ok: {} })
+  expect(done().map(({ type }) => type)).toEqual(["begin", "move", "move", "move", "end"])
+  expect(done().at(-1)).toMatchObject({ y: expect.closeTo(0.2, 5) as number })
+})
+
+it("[SIM-007|test|any-letter] pastes the text as it is", async () => {
+  const { ask, done } = await helper()
+  const text = 'नमस्ते 👋\n"quoted"'
+  expect(await ask({ ask: "type", text })).toEqual({ ok: {} })
+  expect(done()).toEqual([
+    { pasteboard: text },
+    { input: 6, type: "down", usage: 0xe3 },
+    { input: 6, type: "down", usage: 0x19 },
+    { input: 6, type: "up", usage: 0x19 },
+    { input: 6, type: "up", usage: 0xe3 },
+  ])
+})
+
+it("[SIM-007|test|buttons] presses the home and the side button", async () => {
+  const { ask, done } = await helper()
+  await ask({ ask: "press", button: "home" })
+  await ask({ ask: "press", button: "side" })
+  expect(done()).toEqual([
+    { input: 4, button: "home" },
+    { input: 4, button: "lock" },
+  ])
+})
+
+it("[SIM-010|test|no-secret-refused] serves nobody without the run's secret, on a socket of this person's only", async () => {
+  const { folder } = await helper()
+  const made = readdirSync(folder).find((name) => name.startsWith("nessa-sim-"))!
+  const status = await new Promise((resolve, reject) => {
+    request(
+      {
+        socketPath: join(folder, made, "s"),
+        path: `/sim/helper/${device}/ax/snapshot`,
+        headers: { host: "localhost" },
+      },
+      (answer) => resolve(answer.statusCode),
+    )
+      .on("error", reject)
+      .end()
+  })
+  expect(status).toBe(401)
+})
+
+it("[SIM-009|test|ends-with-nessa] ends and leaves nothing behind when its input closes", async () => {
+  const { child, folder } = await helper()
+  const code = new Promise((resolve) => child.on("exit", resolve))
+  child.stdin.end()
+  expect(await code).toBe(0)
+  expect(readdirSync(folder).filter((name) => name.startsWith("nessa-sim-"))).toEqual([])
+  expect(existsSync(folder)).toBe(true)
+})

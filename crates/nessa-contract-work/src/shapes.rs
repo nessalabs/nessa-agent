@@ -738,6 +738,10 @@ pub enum PluginRight {
     ComputeReadEverywhere,
     #[serde(rename = "compute.change.everywhere")]
     ComputeChangeEverywhere,
+    #[serde(rename = "simulators.read.everywhere")]
+    SimulatorsReadEverywhere,
+    #[serde(rename = "simulators.change.everywhere")]
+    SimulatorsChangeEverywhere,
     #[serde(rename = "workflows.read.everywhere")]
     WorkflowsReadEverywhere,
     #[serde(rename = "workflows.change.everywhere")]
@@ -785,6 +789,8 @@ impl PluginRight {
             Self::ProjectsChangeEverywhere => "projects.change.everywhere",
             Self::ComputeReadEverywhere => "compute.read.everywhere",
             Self::ComputeChangeEverywhere => "compute.change.everywhere",
+            Self::SimulatorsReadEverywhere => "simulators.read.everywhere",
+            Self::SimulatorsChangeEverywhere => "simulators.change.everywhere",
             Self::WorkflowsReadEverywhere => "workflows.read.everywhere",
             Self::WorkflowsChangeEverywhere => "workflows.change.everywhere",
             Self::Everything => "everything",
@@ -3977,6 +3983,12 @@ impl From<nessa_types::app_rights::PluginRight> for PluginRight {
             nessa_types::app_rights::PluginRight::ComputeChangeEverywhere => {
                 Self::ComputeChangeEverywhere
             }
+            nessa_types::app_rights::PluginRight::SimulatorsReadEverywhere => {
+                Self::SimulatorsReadEverywhere
+            }
+            nessa_types::app_rights::PluginRight::SimulatorsChangeEverywhere => {
+                Self::SimulatorsChangeEverywhere
+            }
             nessa_types::app_rights::PluginRight::WorkflowsReadEverywhere => {
                 Self::WorkflowsReadEverywhere
             }
@@ -4027,6 +4039,8 @@ impl From<PluginRight> for nessa_types::app_rights::PluginRight {
             PluginRight::ProjectsChangeEverywhere => Self::ProjectsChangeEverywhere,
             PluginRight::ComputeReadEverywhere => Self::ComputeReadEverywhere,
             PluginRight::ComputeChangeEverywhere => Self::ComputeChangeEverywhere,
+            PluginRight::SimulatorsReadEverywhere => Self::SimulatorsReadEverywhere,
+            PluginRight::SimulatorsChangeEverywhere => Self::SimulatorsChangeEverywhere,
             PluginRight::WorkflowsReadEverywhere => Self::WorkflowsReadEverywhere,
             PluginRight::WorkflowsChangeEverywhere => Self::WorkflowsChangeEverywhere,
             PluginRight::Everything => Self::Everything,

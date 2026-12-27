@@ -105,7 +105,8 @@ impl ProductLane {
             | "folders.move"
             | "folders.delete"
             | "computeGroups.stop"
-            | "computeJobs.stop" => Self::Controls,
+            | "computeJobs.stop"
+            | "simulators.stop" => Self::Controls,
             "sessions.delete" => Self::Deletions,
             "artifacts.read" | "attachments.read" | "docs.join" | "docs.keep" | "docs.getPart"
             | "copies.read" => Self::ArtifactReads,
@@ -258,6 +259,13 @@ impl TimeLimit {
                 Self::Always(Duration::from_millis(2700000))
             }
             "computeGroups.runScript" => Self::Plus("seconds", Duration::from_millis(150000)),
+            "simulators.list" => Self::Always(Duration::from_millis(65000)),
+            "simulators.getScreen"
+            | "simulators.tap"
+            | "simulators.drag"
+            | "simulators.type"
+            | "simulators.press" => Self::Always(Duration::from_millis(400000)),
+            "simulators.start" | "simulators.stop" => Self::Always(Duration::from_millis(500000)),
             _ => Self::Ordinary,
         }
     }

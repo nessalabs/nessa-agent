@@ -242,6 +242,12 @@
     "nessa-compute": {
       "layer": "adapters"
     },
+    "nessa-simulators": {
+      "layer": "use cases"
+    },
+    "nessa-simulators-apple": {
+      "layer": "adapters"
+    },
     "nessa-workflows": {
       "layer": "use cases"
     },

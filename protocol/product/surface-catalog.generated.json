@@ -3235,6 +3235,62 @@
       "destructive": true
     },
     {
+      "name": "simulators.list",
+      "params": null,
+      "grant": "simulators.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "simulators.getScreen",
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "simulators.start",
+      "params": "SimulatorPowerParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "simulators.stop",
+      "params": "SimulatorPowerParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "simulators.tap",
+      "params": "SimulatorTapParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "simulators.drag",
+      "params": "SimulatorDragParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "simulators.type",
+      "params": "SimulatorTypeParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "simulators.press",
+      "params": "SimulatorPressParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "workflows.list",
       "params": null,
       "grant": "workflows.read",

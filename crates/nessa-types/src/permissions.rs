@@ -40,7 +40,7 @@ pub const READ: [&str; 8] = [
 ];
 
 /// What administering the gateway asks for.
-pub const MANAGE: [&str; 21] = [
+pub const MANAGE: [&str; 22] = [
     "account.manage",
     "accountKey.change",
     "accountKey.read",
@@ -58,6 +58,7 @@ pub const MANAGE: [&str; 21] = [
     "plugins.manage",
     "sessions.manage",
     "sharing.manage",
+    "simulators.manage",
     "terminals.manage",
     "usage.manage",
     "voice.manage",

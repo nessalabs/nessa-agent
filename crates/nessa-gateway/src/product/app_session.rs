@@ -8,7 +8,9 @@ use nessa_auth::application::session::{
     ScopedAppSession,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_contract_machines::shapes::{AgentRuntimeCommandErrorCode, ComputeErrorCode};
+use nessa_contract_machines::shapes::{
+    AgentRuntimeCommandErrorCode, ComputeErrorCode, SimulatorErrorCode,
+};
 use nessa_contract_people::shapes::ShareErrorCode;
 use nessa_contract_sessions::shapes::{SessionsCreateParams, VoiceErrorCode};
 use nessa_contract_work::shapes::{PluginErrorCode, WorkflowErrorCode};
@@ -406,6 +408,7 @@ fn target(frame: &RequestFrame) -> Option<String> {
             .or_else(|| frame.params.get("projectId")),
         method if method.starts_with("terminals.") => frame.params.get("terminalId"),
         "window.arrange" => frame.params.pointer("/action/sessionId"),
+        method if method.starts_with("simulators.") => frame.params.get("simulatorId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
         "projects.create" => frame
             .params
@@ -510,6 +513,16 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             ComputeErrorCode::VaultLocked.as_str(),
         ],
         Some(AppMethodRight {
+            group: AppRightGroup::Simulators,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            SimulatorErrorCode::SimulatorsNotReady.as_str(),
+            SimulatorErrorCode::SimulatorNotFound.as_str(),
+            SimulatorErrorCode::SimulatorOff.as_str(),
+            SimulatorErrorCode::SimulatorElementGone.as_str(),
+        ],
+        Some(AppMethodRight {
             group: AppRightGroup::Voice,
             access: AppRightAccess::Change,
             ..
@@ -567,6 +580,7 @@ async fn dispatch(
         | AppRightGroup::Issues
         | AppRightGroup::Records
         | AppRightGroup::Sharing
+        | AppRightGroup::Simulators
         | AppRightGroup::Voice
         | AppRightGroup::Workflows => nothing_done(&frame.id, "not_allowed"),
     }

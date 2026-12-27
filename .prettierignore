@@ -10,3 +10,4 @@ packages/nessa-client/examples/student-workspace/index.html
 packages/nessa-client/examples/workflows/index.html
 crates/nessa-app-package/shipped/
 crates/nessa-compute/src/infrastructure/modal/helper.mjs
+crates/nessa-simulators-apple/src/helper.mjs

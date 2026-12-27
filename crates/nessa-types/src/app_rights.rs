@@ -30,6 +30,8 @@ pub enum AppRightGroup {
     Projects,
     /// `compute`
     Compute,
+    /// `simulators`
+    Simulators,
     /// `workflows`
     Workflows,
 }
@@ -51,6 +53,7 @@ impl AppRightGroup {
             Self::Agents => "agents",
             Self::Projects => "projects",
             Self::Compute => "compute",
+            Self::Simulators => "simulators",
             Self::Workflows => "workflows",
         }
     }
@@ -183,6 +186,10 @@ pub enum PluginRight {
     ComputeReadEverywhere,
     /// `compute.change.everywhere`
     ComputeChangeEverywhere,
+    /// `simulators.read.everywhere`
+    SimulatorsReadEverywhere,
+    /// `simulators.change.everywhere`
+    SimulatorsChangeEverywhere,
     /// `workflows.read.everywhere`
     WorkflowsReadEverywhere,
     /// `workflows.change.everywhere`
@@ -193,7 +200,7 @@ pub enum PluginRight {
 
 impl PluginRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 42] = [
         Self::SessionsRead,
         Self::SessionsChange,
         Self::SessionsReadEverywhere,
@@ -231,6 +238,8 @@ impl PluginRight {
         Self::ProjectsChangeEverywhere,
         Self::ComputeReadEverywhere,
         Self::ComputeChangeEverywhere,
+        Self::SimulatorsReadEverywhere,
+        Self::SimulatorsChangeEverywhere,
         Self::WorkflowsReadEverywhere,
         Self::WorkflowsChangeEverywhere,
         Self::Everything,
@@ -281,6 +290,8 @@ impl PluginRight {
             Self::ProjectsChangeEverywhere => "projects.change.everywhere",
             Self::ComputeReadEverywhere => "compute.read.everywhere",
             Self::ComputeChangeEverywhere => "compute.change.everywhere",
+            Self::SimulatorsReadEverywhere => "simulators.read.everywhere",
+            Self::SimulatorsChangeEverywhere => "simulators.change.everywhere",
             Self::WorkflowsReadEverywhere => "workflows.read.everywhere",
             Self::WorkflowsChangeEverywhere => "workflows.change.everywhere",
             Self::Everything => "everything",
@@ -476,6 +487,16 @@ impl PluginRight {
                 access: AppRightAccess::Change,
                 reach: AppRightReach::Everywhere,
             }),
+            Self::SimulatorsReadEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Simulators,
+                access: AppRightAccess::Read,
+                reach: AppRightReach::Everywhere,
+            }),
+            Self::SimulatorsChangeEverywhere => Some(AppMethodRight {
+                group: AppRightGroup::Simulators,
+                access: AppRightAccess::Change,
+                reach: AppRightReach::Everywhere,
+            }),
             Self::WorkflowsReadEverywhere => Some(AppMethodRight {
                 group: AppRightGroup::Workflows,
                 access: AppRightAccess::Read,
@@ -571,6 +592,11 @@ impl PluginRight {
             Self::ComputeChangeEverywhere => {
                 &[Self::ComputeReadEverywhere, Self::ComputeChangeEverywhere]
             }
+            Self::SimulatorsReadEverywhere => &[Self::SimulatorsReadEverywhere],
+            Self::SimulatorsChangeEverywhere => &[
+                Self::SimulatorsReadEverywhere,
+                Self::SimulatorsChangeEverywhere,
+            ],
             Self::WorkflowsReadEverywhere => &[Self::WorkflowsReadEverywhere],
             Self::WorkflowsChangeEverywhere => &[
                 Self::WorkflowsReadEverywhere,
@@ -614,6 +640,8 @@ impl PluginRight {
                 Self::ProjectsChangeEverywhere,
                 Self::ComputeReadEverywhere,
                 Self::ComputeChangeEverywhere,
+                Self::SimulatorsReadEverywhere,
+                Self::SimulatorsChangeEverywhere,
                 Self::WorkflowsReadEverywhere,
                 Self::WorkflowsChangeEverywhere,
                 Self::Everything,
@@ -654,6 +682,8 @@ impl PluginRight {
                 | Self::ProjectsChangeEverywhere
                 | Self::ComputeReadEverywhere
                 | Self::ComputeChangeEverywhere
+                | Self::SimulatorsReadEverywhere
+                | Self::SimulatorsChangeEverywhere
                 | Self::WorkflowsReadEverywhere
                 | Self::WorkflowsChangeEverywhere
                 | Self::Everything

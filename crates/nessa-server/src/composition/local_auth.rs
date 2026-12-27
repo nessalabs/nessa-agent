@@ -669,6 +669,7 @@ pub(super) async fn product_state(
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
+    let simulators = super::simulators::compose(namespace, host_environment.clone());
     let compute = super::compute::compose(
         namespace,
         &vault.vault,
@@ -1162,6 +1163,7 @@ pub(super) async fn product_state(
         product = product.with_github(github.connections);
     }
     product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
+    product = product.with_areas(super::machines_area::simulators(simulators));
     let away_key_routes = super::away_keys::routes(
         away_keys,
         lent_keys,

@@ -23,7 +23,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 144);
+    assert_eq!(open.len(), 152);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -665,4 +665,23 @@ fn spec_appright_019_a_refused_change_names_the_machines_it_was_for() {
     }
     let listed = frame("computeGroups.list", json!({ "cloud": "boat" }));
     assert_eq!(target(&listed).as_deref(), Some("boat"));
+}
+
+#[test]
+fn spec_appright_021_a_refused_change_names_the_simulator_it_was_for() {
+    let params = json!({ "simulatorId": "A1" });
+    for method in ["simulators.start", "simulators.tap", "simulators.getScreen"] {
+        let named = target(&frame(method, params.clone()));
+        assert_eq!(named.as_deref(), Some("A1"), "{method}");
+    }
+    for code in [
+        "simulators_not_ready",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_element_gone",
+    ] {
+        let response = failure("1", code);
+        assert!(refused_a_change("simulators.tap", &response), "{code}");
+        assert!(!refused_a_change("simulators.getScreen", &response));
+    }
 }
