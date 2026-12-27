@@ -11,13 +11,13 @@ import { formatFileSize } from "@nessa-ui/react/file-preview"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { useNow } from "../../../clock"
 import { useOwnProjects } from "../../issues/ui/own-projects"
-import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
   MenuItem,
+  MenuLabel,
   MenuSeparator,
 } from "../../ui/menu"
 import { QuietNote } from "../../ui/quiet-note"
@@ -237,11 +237,7 @@ function Ask({
   const { invitationId, username, title, bytes, askedAtMs } = ask
   const answer = Object.hasOwn(answers, invitationId) ? answers[invitationId] : undefined
   const isWaiting = answer?.isWaiting === true
-  const decline = () => {
-    if (!isWaiting) void dispatch(declineHandover(invitationId))
-  }
   const accept = async (projectId: string | null) => {
-    if (isWaiting) return
     const sessionId = await dispatch(acceptHandover({ invitationId, projectId }))
     if (sessionId !== null) onAccepted(sessionId)
   }
@@ -253,77 +249,67 @@ function Ask({
       detail={`${username} · ${formatFileSize(bytes)} · ${ago(askedAtMs, now)}`}
       note={answer?.said && toldAs(answer.said, username)}
     >
-      <Accept
+      <Answer
         channel={channel}
         isWaiting={isWaiting}
         onAccept={(projectId) => void accept(projectId)}
+        onDecline={() => void dispatch(declineHandover(invitationId))}
       />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <IconButton
-            className="handoffs-more"
-            icon="moreHorizontal"
-            label="More"
-            size="sm"
-            aria-disabled={isWaiting}
-          />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <MenuItem onSelect={decline}>
-            <DesktopIcon name="close" />
-            Decline
-          </MenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
     </Row>
   )
 }
 
-function Accept({
+function Answer({
   channel,
   isWaiting,
   onAccept,
+  onDecline,
 }: {
   channel: string | undefined
   isWaiting: boolean
   onAccept: (projectId: string | null) => void
+  onDecline: () => void
 }) {
+  const [isOpen, setOpen] = useState(false)
   const projects = useOwnProjects().filter(
     ({ id }) => parseRemoteQualifiedId(id) === null,
   )
   const here = projects.find(({ id }) => id === channel)?.id ?? null
   const isPlaced = here !== null || (channel !== undefined && isDefaultChannel(channel))
-  if (isPlaced || projects.length === 0)
-    return (
-      <Button
-        variant="tinted"
-        size="28"
-        aria-disabled={isWaiting}
-        onClick={() => onAccept(here)}
-      >
-        Accept
-      </Button>
-    )
   return (
-    <DropdownMenu>
+    <DropdownMenu open={isOpen} onOpenChange={(opens) => setOpen(opens && !isWaiting)}>
       <DropdownMenuTrigger asChild>
         <Button variant="tinted" size="28" aria-disabled={isWaiting}>
-          Accept
+          Answer
           <DesktopIcon name="chevronDown" size={12} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="handoffs-projects">
-        <MenuItem onSelect={() => onAccept(null)}>
-          <DesktopIcon name="ownWords" />
-          No project
-        </MenuItem>
-        <MenuSeparator />
-        {projects.map(({ id, name }) => (
-          <MenuItem key={id} onSelect={() => onAccept(id)}>
-            <DesktopIcon name="folder" />
-            {name}
+        {isPlaced || projects.length === 0 ? (
+          <MenuItem onSelect={() => onAccept(here)}>
+            <DesktopIcon name="check" />
+            Accept
           </MenuItem>
-        ))}
+        ) : (
+          <>
+            <MenuLabel>Accept into</MenuLabel>
+            <MenuItem onSelect={() => onAccept(null)}>
+              <DesktopIcon name="ownWords" />
+              No project
+            </MenuItem>
+            {projects.map(({ id, name }) => (
+              <MenuItem key={id} onSelect={() => onAccept(id)}>
+                <DesktopIcon name="folder" />
+                {name}
+              </MenuItem>
+            ))}
+          </>
+        )}
+        <MenuSeparator />
+        <MenuItem onSelect={onDecline}>
+          <DesktopIcon name="close" />
+          Decline
+        </MenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

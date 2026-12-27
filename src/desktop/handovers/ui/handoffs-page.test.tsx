@@ -71,8 +71,14 @@ async function openMenu(trigger: HTMLElement | null) {
   })
 }
 
+async function answer(name: string) {
+  await openMenu(button("Answer"))
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  await act(async () => items.find((each) => each.textContent === name)?.click())
+}
+
 async function acceptOutsideProjects() {
-  await openMenu(button("Accept"))
+  await openMenu(button("Answer"))
   const places = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
   expect(places.length).toBeGreaterThan(1)
   expect(places[0]?.textContent).toBe("No project")
@@ -95,10 +101,7 @@ describe("the Handoffs page", () => {
     await acceptOutsideProjects()
     await vi.waitFor(() => expect(accept).toHaveBeenCalledWith("i1", null))
     expect(groups[0]?.textContent).toContain("Codex isn’t set up on this computer.")
-    await openMenu(document.querySelector<HTMLElement>('[aria-label="More"]'))
-    await act(async () =>
-      document.querySelector<HTMLElement>('[role="menuitem"]')?.click(),
-    )
+    await answer("Decline")
     expect(decline).toHaveBeenCalledWith("i1")
   })
 
@@ -109,7 +112,7 @@ describe("the Handoffs page", () => {
     expect(before).not.toBe("c")
     accept.mockResolvedValue({ sessionId: "c", stays: null })
     await hear({ sessionId: "c", side: "received", stage: "arriving", username: "maya" })
-    await act(async () => button("Accept").click())
+    await answer("Accept")
     await vi.waitFor(() => expect(accept).toHaveBeenCalled())
     expect(front()).toBe(before)
     expect(document.body.textContent).toContain("Opening…")
@@ -120,7 +123,7 @@ describe("the Handoffs page", () => {
   it("says so when an accepted chat was taken back before it arrived, and shows the rest", async () => {
     const { store, accept, hear } = await asked(withoutProjects())
     accept.mockResolvedValue({ sessionId: "gone", stays: null })
-    await act(async () => button("Accept").click())
+    await answer("Accept")
     await act(() => settle())
     await hear({
       sessionId: "gone",
@@ -178,9 +181,6 @@ describe("the Handoffs of one project", () => {
 
   it("a project of another computer can’t take the chat, so it asks where", async () => {
     const { accept } = await asked(undefined, "somewhere-else")
-    await act(async () => button("Accept").click())
-    await act(() => settle())
-    expect(accept).not.toHaveBeenCalled()
     await acceptOutsideProjects()
     await vi.waitFor(() => expect(accept).toHaveBeenCalledWith("i1", null))
   })
@@ -188,26 +188,27 @@ describe("the Handoffs of one project", () => {
   it("an accepted chat goes to the project whose tab it is", async () => {
     const project = testIndex().sessions[0]?.channelId
     const { accept } = await asked(undefined, project)
-    await act(async () => button("Accept").click())
+    await answer("Accept")
     await vi.waitFor(() => expect(accept).toHaveBeenCalledWith("i1", project))
   })
 
-  it("the keyboard stays on Accept while it waits and once it is answered", async () => {
+  it("the keyboard stays on Answer while it waits and once it is answered", async () => {
     const { accept } = await asked(undefined, testIndex().sessions[0]?.channelId)
     let refuse = () => {}
     accept.mockImplementationOnce(
       () => new Promise((_, no) => (refuse = () => no(new Error("no answer")))),
     )
-    button("Accept").focus()
-    await act(async () => button("Accept").click())
-    expect(button("Accept").getAttribute("aria-disabled")).toBe("true")
-    expect(document.activeElement).toBe(button("Accept"))
-    await act(async () => button("Accept").click())
+    button("Answer").focus()
+    await answer("Accept")
+    expect(button("Answer").getAttribute("aria-disabled")).toBe("true")
+    expect(document.activeElement).toBe(button("Answer"))
+    await answer("Accept")
+    expect(document.querySelector('[role="menu"]')).toBeNull()
     expect(accept).toHaveBeenCalledTimes(1)
     await act(async () => refuse())
     await vi.waitFor(() =>
-      expect(button("Accept").getAttribute("aria-disabled")).toBe("false"),
+      expect(button("Answer").getAttribute("aria-disabled")).toBe("false"),
     )
-    expect(document.activeElement).toBe(button("Accept"))
+    expect(document.activeElement).toBe(button("Answer"))
   })
 })

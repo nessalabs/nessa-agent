@@ -126,11 +126,6 @@ button.handoffs-words:focus-visible {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .handoffs-row:not(:hover, :has(:focus-visible), :has([aria-expanded="true"]))
-    .handoffs-more {
-    opacity: 0;
-  }
-
   .handoffs-row:has(button.handoffs-words:hover) {
     background: var(--desktop-hover);
   }
