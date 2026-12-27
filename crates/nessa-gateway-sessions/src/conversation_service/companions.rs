@@ -1,34 +1,38 @@
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::names;
-use nessa_conversation::application::{Companion, CompanionKey, ConversationService};
+use nessa_conversation::application::{
+    Companion, CompanionError, CompanionKey, ConversationService,
+};
 use nessa_conversation::refused_command::ChatCommand;
 
 use super::not_changed;
-use crate::companions::ChatCompanions;
+use crate::companions::{ChatCompanions, CompanionFailed};
 use crate::door::Opened;
-use crate::failed::Failed;
 
 pub struct ServiceCompanions(pub ConversationService);
 
+fn failed(method: &'static str) -> impl FnOnce(CompanionError) -> CompanionFailed {
+    move |error| match error {
+        CompanionError::NotAllowed => CompanionFailed::NotAllowed,
+        CompanionError::Chat(error) => {
+            CompanionFailed::Chat(not_changed(method, ChatCommand::Other)(error))
+        }
+    }
+}
+
 #[async_trait]
 impl ChatCompanions for ServiceCompanions {
-    async fn set(&self, chat: Opened, companion: Companion) -> Result<bool, Failed> {
+    async fn set(&self, chat: Opened, companion: Companion) -> Result<bool, CompanionFailed> {
         self.0
             .set_companion(chat.chat, chat.acting, companion)
             .await
-            .map_err(not_changed(
-                names::SESSIONS_SET_COMPANION,
-                ChatCommand::Other,
-            ))
+            .map_err(failed(names::SESSIONS_SET_COMPANION))
     }
 
-    async fn remove(&self, chat: Opened, key: CompanionKey) -> Result<bool, Failed> {
+    async fn remove(&self, chat: Opened, key: CompanionKey) -> Result<bool, CompanionFailed> {
         self.0
             .remove_companion(chat.chat, chat.acting, key)
             .await
-            .map_err(not_changed(
-                names::SESSIONS_REMOVE_COMPANION,
-                ChatCommand::Other,
-            ))
+            .map_err(failed(names::SESSIONS_REMOVE_COMPANION))
     }
 }

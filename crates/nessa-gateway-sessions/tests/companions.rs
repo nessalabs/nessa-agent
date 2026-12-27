@@ -29,7 +29,11 @@ struct Setup {
 }
 
 fn setup(door: StandInDoor) -> Setup {
-    let kept = Arc::new(KeptCompanions::default());
+    keeping(door, KeptCompanions::default())
+}
+
+fn keeping(door: StandInDoor, kept: KeptCompanions) -> Setup {
+    let kept = Arc::new(kept);
     Setup {
         area: CompanionsArea {
             door: Arc::new(door),
@@ -98,12 +102,16 @@ async fn spec_companion_001_set_is_the_calling_plugins_own() {
 }
 
 #[tokio::test]
-async fn spec_companion_001_person_refused_and_other_chat_refused() {
-    let open = setup(StandInDoor::default());
-    let person = owner(person("person", "org"));
+async fn spec_companion_001_refused_by_the_policy_and_in_a_chat_it_may_not_change() {
+    let open = keeping(StandInDoor::default(), KeptCompanions::refusing());
     let not_allowed = Some(Refused::Shared(SharedRefusal::NotAllowed));
-    assert_eq!(refused(set(&open, &person, params()).await), not_allowed);
-    assert!(open.kept.all().is_empty());
+    let answer = set(&open, &app("phones"), params()).await;
+    assert_eq!(refused(answer), not_allowed);
+    let answer = remove(&open, &app("other"), Some("phones")).await;
+    assert_eq!(
+        refused(answer),
+        Some(Refused::Shared(SharedRefusal::NotAllowed))
+    );
 
     let shut = setup(StandInDoor::shut(Shut::NotAllowed));
     let answer = set(&shut, &app("phones"), params()).await;
@@ -145,14 +153,10 @@ async fn spec_companion_001_words_that_cannot_be_shown_are_refused() {
 }
 
 #[tokio::test]
-async fn spec_companion_002_plugin_removes_its_own_and_a_person_any() {
+async fn spec_companion_002_the_one_named_is_removed_and_a_plugins_own_when_none_is() {
     let setup = setup(StandInDoor::default());
     set(&setup, &app("phones"), params()).await.unwrap();
     assert!(!remove(&setup, &app("other"), None).await.unwrap().applied);
-    assert_eq!(
-        refused(remove(&setup, &app("other"), Some("phones")).await),
-        Some(Refused::Shared(SharedRefusal::NotAllowed))
-    );
     let person = owner(person("person", "org"));
     assert!(!remove(&setup, &person, None).await.unwrap().applied);
     assert_eq!(setup.kept.all().len(), 1);

@@ -1268,6 +1268,39 @@ when {
     !resource.deleted
 };
 
+// Asked after `conversation.act` let the caller change the chat: these say
+// only whose companion it may be.
+@id("app.companion_own")
+permit (
+    principal is NessaConversation::Person,
+    action in [
+        NessaConversation::Action::"companion.set",
+        NessaConversation::Action::"companion.remove"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    context has companion &&
+    context.companion has app &&
+    context.companion.app == principal.app.id &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("person.companion_remove")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"companion.remove",
+    resource is NessaConversation::Conversation
+)
+when {
+    context has companion &&
+    !context.companion.askedByApp &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
 @id("app.projects_create")
 permit (
     principal is NessaConversation::Person,

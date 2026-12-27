@@ -36,7 +36,7 @@ use serde_json::Value;
 
 use crate::answering::{Asked, Questions, Range, Reviews, Shown};
 use crate::changes::{ChangesRefused, ChatChanges};
-use crate::companions::ChatCompanions;
+use crate::companions::{ChatCompanions, CompanionFailed};
 use crate::decisions::{ChatDecisions, DecisionHelper, DecisionHistory, Explanation, LogPage};
 use crate::door::{Commanded, Opened};
 use crate::failed::Failed;
@@ -79,12 +79,12 @@ impl ChatUpkeep for NoConversations {
 
 #[async_trait]
 impl ChatCompanions for NoConversations {
-    async fn set(&self, _: Opened, _: Companion) -> Result<bool, Failed> {
-        Err(NOT_CONFIGURED)
+    async fn set(&self, _: Opened, _: Companion) -> Result<bool, CompanionFailed> {
+        Err(CompanionFailed::Chat(NOT_CONFIGURED))
     }
 
-    async fn remove(&self, _: Opened, _: CompanionKey) -> Result<bool, Failed> {
-        Err(NOT_CONFIGURED)
+    async fn remove(&self, _: Opened, _: CompanionKey) -> Result<bool, CompanionFailed> {
+        Err(CompanionFailed::Chat(NOT_CONFIGURED))
     }
 }
 

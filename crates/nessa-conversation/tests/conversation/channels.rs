@@ -308,6 +308,13 @@ impl Fixture {
         )
     }
 
+    fn knowing_apps(apps: Arc<dyn nessa_auth::application::app_credential::AppReaches>) -> Self {
+        let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
+        let fixture = Self::with_policy(Arc::new(policy.with_apps(apps.clone())));
+        fixture.service.bind_app_reaches(apps);
+        fixture
+    }
+
     fn built(
         provider_sessions: ProviderSessionErasers,
         channel_store: Option<Arc<dyn ChannelStore>>,

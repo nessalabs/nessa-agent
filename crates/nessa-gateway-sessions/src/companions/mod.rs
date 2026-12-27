@@ -22,11 +22,17 @@ pub const MAX_TITLE_CHARS: usize = 80;
 pub const MAX_STATUS_CHARS: usize = 120;
 pub const MAX_AT_BYTES: usize = 512;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompanionFailed {
+    NotAllowed,
+    Chat(Failed),
+}
+
 #[async_trait]
 pub trait ChatCompanions: Send + Sync {
-    async fn set(&self, chat: Opened, companion: Companion) -> Result<bool, Failed>;
+    async fn set(&self, chat: Opened, companion: Companion) -> Result<bool, CompanionFailed>;
 
-    async fn remove(&self, chat: Opened, key: CompanionKey) -> Result<bool, Failed>;
+    async fn remove(&self, chat: Opened, key: CompanionKey) -> Result<bool, CompanionFailed>;
 }
 
 pub struct CompanionsArea {
@@ -37,10 +43,12 @@ pub struct CompanionsArea {
 type Changed<E> = Result<SessionMutationResult, Refused<E>>;
 
 const INVALID: SharedRefusal = SharedRefusal::InvalidRequest;
-const NOT_ALLOWED: SharedRefusal = SharedRefusal::NotAllowed;
 
-fn not_changed<E: ReadBack>(Failed { code, applied }: Failed) -> Refused<E> {
-    told(code.as_str(), None, applied)
+fn not_changed<E: ReadBack>(failed: CompanionFailed) -> Refused<E> {
+    match failed {
+        CompanionFailed::NotAllowed => Refused::Shared(SharedRefusal::NotAllowed),
+        CompanionFailed::Chat(Failed { code, applied }) => told(code.as_str(), None, applied),
+    }
 }
 
 fn shown(words: String, most: usize) -> Result<String, SharedRefusal> {
@@ -62,19 +70,14 @@ fn view_id(view: String) -> Result<String, SharedRefusal> {
 }
 
 fn owner_named(caller: &Caller, named: Option<String>) -> Result<CompanionOwner, SharedRefusal> {
-    let named = named
-        .map(ExtensionAppId::new)
-        .transpose()
-        .map_err(|_| INVALID)?;
-    match (caller.admitted_as(), named) {
-        (AdmittedAs::App { app, .. }, None) => Ok(CompanionOwner::App(app.clone())),
-        (AdmittedAs::App { app, .. }, Some(named)) if &named == app => {
-            Ok(CompanionOwner::App(named))
-        }
-        (AdmittedAs::App { .. }, Some(_)) => Err(NOT_ALLOWED),
-        (_, Some(named)) => Ok(CompanionOwner::App(named)),
-        (_, None) => Ok(CompanionOwner::Nessa),
+    if let Some(named) = named {
+        let app = ExtensionAppId::new(named).map_err(|_| INVALID)?;
+        return Ok(CompanionOwner::App(app));
     }
+    Ok(match caller.admitted_as() {
+        AdmittedAs::App { app, .. } => CompanionOwner::App(app.clone()),
+        _ => CompanionOwner::Nessa,
+    })
 }
 
 impl CompanionsArea {
@@ -102,9 +105,6 @@ impl Handle<SessionsSetCompanion> for CompanionsArea {
         )
         .await
         .map_err(NotOpened::told)?;
-        let AdmittedAs::App { app, .. } = caller.admitted_as() else {
-            return Err(Refused::Shared(NOT_ALLOWED));
-        };
         if params.at.as_ref().is_some_and(|at| {
             at.is_empty() || at.len() > MAX_AT_BYTES || at.contains(char::is_control)
         }) {
@@ -112,7 +112,7 @@ impl Handle<SessionsSetCompanion> for CompanionsArea {
         }
         let companion = Companion {
             key: CompanionKey {
-                owner: CompanionOwner::App(app.clone()),
+                owner: owner_named(caller, None).map_err(Refused::Shared)?,
                 view: view_id(params.view).map_err(Refused::Shared)?,
             },
             words: CompanionWords {

@@ -49,6 +49,7 @@ use nessa_session_view::view::{
     AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskChoice, OwnerAskKind, SettleKind,
 };
 use nessa_types::agents::AgentId;
+use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;
 use std::collections::HashMap;
 
@@ -207,6 +208,8 @@ pub enum AccessAction {
     WorkflowsChange,
     WorkflowsStartDue,
     CompanionShow,
+    CompanionSet,
+    CompanionRemove,
     /// Move a conversation or channel to another owner: asked on the work
     /// itself and on the catalogue of the owner it goes to.
     OwnerTransfer,
@@ -245,7 +248,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 80] = [
+    pub const ALL: [Self; 82] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -299,6 +302,8 @@ impl AccessAction {
         Self::WorkflowsChange,
         Self::WorkflowsStartDue,
         Self::CompanionShow,
+        Self::CompanionSet,
+        Self::CompanionRemove,
         Self::OwnerTransfer,
         Self::Settle,
         Self::Explain,
@@ -384,6 +389,8 @@ impl AccessAction {
             Self::WorkflowsChange => "workflows.change",
             Self::WorkflowsStartDue => "workflows.start_due",
             Self::CompanionShow => "companion.show",
+            Self::CompanionSet => "companion.set",
+            Self::CompanionRemove => "companion.remove",
             Self::OwnerTransfer => "owner.transfer",
             Self::Settle => "decision.settle",
             Self::Explain => "decision.explain",
@@ -650,6 +657,13 @@ pub struct RequestShape<'a> {
     pub app_holds: Option<&'a [PluginRight]>,
     pub app_needs: Option<PluginRight>,
     pub app_acts_for: Option<&'a PrincipalId>,
+    pub companion_of: Option<CompanionOf<'a>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompanionOf<'a> {
+    Nessa,
+    App(&'a ExtensionAppId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

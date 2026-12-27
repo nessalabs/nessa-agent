@@ -34,7 +34,8 @@ pub use area::SessionsArea;
 pub use attachments::{AttachmentsArea, Piece, ServiceUploads, UploadDoor, Uploads};
 pub use changes::{ChangesArea, ChangesRefused, ChatChanges};
 pub use companions::{
-    ChatCompanions, CompanionsArea, MAX_AT_BYTES, MAX_STATUS_CHARS, MAX_TITLE_CHARS,
+    ChatCompanions, CompanionFailed, CompanionsArea, MAX_AT_BYTES, MAX_STATUS_CHARS,
+    MAX_TITLE_CHARS,
 };
 pub use conversation_service::{
     CatalogRules, ServiceAnswers, ServiceChanges, ServiceCompanions, ServiceDecisions,

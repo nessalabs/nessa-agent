@@ -184,8 +184,8 @@ mod changes_audit;
 mod companions;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
 pub use companions::{
-    Companion, CompanionKey, CompanionOwner, CompanionViews, CompanionWords, CompanionsFull,
-    MAX_COMPANIONS,
+    Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
+    CompanionsFull, MAX_COMPANIONS,
 };
 pub(crate) use companions::{Companions, KeptCompanion};
 mod drive_tools;
@@ -266,11 +266,12 @@ mod workspace_windows;
 pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
-    EgressAsk, ExplainAdmission, ExplainFact, GrantedConversationRead, HelperSettleFact,
-    OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact, RequestShape,
-    RuleChangeActor, RuleChangeFact, RuleChangeOp, SandboxEgressPolicyEvaluator, SettleFact,
-    ShareTarget, ThreadAccess, VoiceSettleFact, EXPLAIN_WINDOW_MS,
+    AccessSubject, AskedOf, AutoPickFact, CompanionOf, ConnectorFact,
+    ConversationAccessPolicyEvaluator, EgressAsk, ExplainAdmission, ExplainFact,
+    GrantedConversationRead, HelperSettleFact, OwnerAccess, PairedAccess, PairedParty,
+    PairedRefusal, ProfileFact, RequestShape, RuleChangeActor, RuleChangeFact, RuleChangeOp,
+    SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess, VoiceSettleFact,
+    EXPLAIN_WINDOW_MS,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,

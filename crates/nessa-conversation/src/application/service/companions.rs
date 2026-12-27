@@ -1,9 +1,10 @@
 use std::{collections::HashMap, slice, sync::Arc};
 
-use super::{load_conversation, supervised, ConversationService};
+use super::{load_conversation, to_its_end, ConversationService};
 use crate::application::{
-    AccessAction, AccessAsk, AccessDecision, AccessDenial, Companion, CompanionKey, CompanionOwner,
-    CompanionViews, ConversationCaller, ConversationError, KeptCompanion,
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, Companion, CompanionError, CompanionKey,
+    CompanionOf, CompanionOwner, CompanionViews, ConversationCaller, ConversationError,
+    KeptCompanion,
 };
 use crate::domain::Conversation;
 use nessa_auth::domain::PrincipalId;
@@ -42,6 +43,33 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, caller)?;
         Ok(record)
+    }
+
+    async fn may_change_companion(
+        &self,
+        action: AccessAction,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        key: &CompanionKey,
+    ) -> Result<Conversation, CompanionError> {
+        let record = self.may_change(id, caller).await?;
+        let mut ask = AccessAsk::person(
+            action,
+            &record,
+            &caller.organization_id,
+            &caller.principal_id,
+        );
+        ask.request.companion_of = Some(match &key.owner {
+            CompanionOwner::Nessa => CompanionOf::Nessa,
+            CompanionOwner::App(app) => CompanionOf::App(app),
+        });
+        match self.inner.access_policy.evaluate(&ask) {
+            AccessDecision::Allow { .. } => Ok(record),
+            AccessDecision::Deny(AccessDenial::Unavailable) => {
+                Err(ConversationError::Unavailable.into())
+            }
+            AccessDecision::Deny(_) => Err(CompanionError::NotAllowed),
+        }
     }
 
     async fn standing(
@@ -143,13 +171,16 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         companion: Companion,
-    ) -> Result<bool, ConversationError> {
+    ) -> Result<bool, CompanionError> {
         let service = self.clone();
-        supervised(async move {
-            let _admission = service.admit().await?;
+        to_its_end(async move {
+            let _admission = service.admit().await.map_err(ConversationError::from)?;
             let companions = &service.inner.companions;
             let _order = companions.in_order().await;
-            let record = service.may_change(&id, &caller).await?;
+            let set = AccessAction::CompanionSet;
+            let record = service
+                .may_change_companion(set, &id, &caller, &companion.key)
+                .await?;
             let kept = KeptCompanion {
                 companion,
                 set_for: service.catalogue_person(&caller)?,
@@ -157,7 +188,7 @@ impl ConversationService {
             };
             let stands = service.standing(&record, slice::from_ref(&kept)).await?;
             if stands != [true] {
-                return Err(ConversationError::MethodUnavailable);
+                return Err(ConversationError::MethodUnavailable.into());
             }
             if companions.has_no_room(&id, &kept.companion.key) {
                 let others = companions.kept(&id);
@@ -174,7 +205,7 @@ impl ConversationService {
             }
             Ok(changed)
         })
-        .await
+        .await?
     }
 
     pub async fn remove_companion(
@@ -182,18 +213,21 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         key: CompanionKey,
-    ) -> Result<bool, ConversationError> {
+    ) -> Result<bool, CompanionError> {
         let service = self.clone();
-        supervised(async move {
-            let _admission = service.admit().await?;
-            service.may_change(&id, &caller).await?;
+        to_its_end(async move {
+            let _admission = service.admit().await.map_err(ConversationError::from)?;
+            let remove = AccessAction::CompanionRemove;
+            service
+                .may_change_companion(remove, &id, &caller, &key)
+                .await?;
             let removed = service.inner.companions.remove(&id, &key);
             if removed {
                 service.inner.live_changes.publish(&id);
             }
             Ok(removed)
         })
-        .await
+        .await?
     }
 
     #[cfg(test)]

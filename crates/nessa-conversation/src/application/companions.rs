@@ -1,4 +1,4 @@
-use super::{ConversationFuture, LiveChanges};
+use super::{ConversationError, ConversationFuture, LiveChanges};
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationCompanion;
@@ -66,6 +66,18 @@ impl Companion {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CompanionsFull;
+
+#[derive(Debug)]
+pub enum CompanionError {
+    NotAllowed,
+    Chat(ConversationError),
+}
+
+impl From<ConversationError> for CompanionError {
+    fn from(error: ConversationError) -> Self {
+        Self::Chat(error)
+    }
+}
 
 type ByChat = HashMap<ConversationId, Vec<KeptCompanion>>;
 

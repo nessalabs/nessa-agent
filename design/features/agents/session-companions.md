@@ -96,6 +96,7 @@ set last is never left on a chat that is gone.
 ## Verification
 
 - COMPANION-001, 002: `crates/nessa-gateway-sessions/tests/companions.rs`,
+  `spec_companion_001_002_*` in `crates/nessa-conversation-stores/tests/conversation/access_policy.rs`,
   `crates/nessa-conversation/tests/conversation/companion_calls.rs`; person-lets-go also in
   `src/desktop/workspace/ui/chat-views/chat-views.test.tsx`.
 - COMPANION-003: `crates/nessa-conversation/tests/conversation/companion_calls.rs`,

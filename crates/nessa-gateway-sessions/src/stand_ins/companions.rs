@@ -1,18 +1,34 @@
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nessa_conversation::application::{Companion, CompanionKey};
 
-use crate::companions::ChatCompanions;
+use crate::companions::{ChatCompanions, CompanionFailed};
 use crate::door::Opened;
-use crate::failed::Failed;
 
 #[derive(Default)]
-pub struct KeptCompanions(Mutex<Vec<Companion>>);
+pub struct KeptCompanions {
+    kept: Mutex<Vec<Companion>>,
+    refuses: bool,
+}
 
 impl KeptCompanions {
+    pub fn refusing() -> Self {
+        Self {
+            refuses: true,
+            ..Self::default()
+        }
+    }
+
+    fn admitted(&self) -> Result<MutexGuard<'_, Vec<Companion>>, CompanionFailed> {
+        if self.refuses {
+            return Err(CompanionFailed::NotAllowed);
+        }
+        Ok(self.kept.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
     pub fn all(&self) -> Vec<Companion> {
-        self.0
+        self.kept
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -21,8 +37,8 @@ impl KeptCompanions {
 
 #[async_trait]
 impl ChatCompanions for KeptCompanions {
-    async fn set(&self, _: Opened, companion: Companion) -> Result<bool, Failed> {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+    async fn set(&self, _: Opened, companion: Companion) -> Result<bool, CompanionFailed> {
+        let mut kept = self.admitted()?;
         if kept.contains(&companion) {
             return Ok(false);
         }
@@ -31,8 +47,8 @@ impl ChatCompanions for KeptCompanions {
         Ok(true)
     }
 
-    async fn remove(&self, _: Opened, key: CompanionKey) -> Result<bool, Failed> {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+    async fn remove(&self, _: Opened, key: CompanionKey) -> Result<bool, CompanionFailed> {
+        let mut kept = self.admitted()?;
         let before = kept.len();
         kept.retain(|one| one.key != key);
         Ok(kept.len() < before)
