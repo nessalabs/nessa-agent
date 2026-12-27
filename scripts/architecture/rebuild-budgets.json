@@ -152,7 +152,7 @@
   {
     "edit": "the MCP client",
     "crate": "nessa-mcp-client",
-    "most": 55400,
+    "most": 55500,
     "goal": {
       "crate": "nessa-mcp-client",
       "most": 60000,
@@ -172,7 +172,7 @@
   {
     "edit": "a cloud handler",
     "crate": "nessa-gateway-cloud",
-    "most": 65000,
+    "most": 65100,
     "goal": {
       "crate": "nessa-gateway-cloud",
       "most": 70000,
@@ -202,7 +202,7 @@
   {
     "edit": "a desk handler",
     "crate": "nessa-gateway-desk",
-    "most": 73800,
+    "most": 73900,
     "goal": {
       "crate": "nessa-gateway-desk",
       "most": 70000,

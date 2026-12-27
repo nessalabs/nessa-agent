@@ -106,7 +106,7 @@ pub(super) fn lead_refused(failure: CreationFailure<ConversationError>) -> Refus
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum BoardAccess {
+pub enum BoardAccess {
     Owner,
     Shared(SharedAction),
 }
@@ -765,6 +765,64 @@ impl IssueAccess {
             )
             .await
             .is_ok()
+    }
+
+    pub fn requested_owner(
+        &self,
+        session: &AuthenticatedSession,
+        named: Option<&(String, String)>,
+    ) -> Option<Owner> {
+        requested_owner(session, named)
+    }
+
+    pub fn board_access(
+        &self,
+        service: &IssuesService,
+        session: &AuthenticatedSession,
+        owner: &Owner,
+        method: &str,
+    ) -> Result<Option<BoardAccess>, nessa_issues::application::PolicyUnavailable> {
+        board_access(service, session, owner, method)
+    }
+
+    pub async fn plugin_reads(&self, owner: &Owner, project: &ProjectId) -> Told<()> {
+        plugin_reads(&self.0, owner, project).await
+    }
+
+    pub async fn project_allowed(
+        &self,
+        session: &AuthenticatedSession,
+        follow_id: &str,
+        owner: &Owner,
+        access: BoardAccess,
+        project: &ProjectId,
+    ) -> Told<bool> {
+        project_allowed(&self.0, session, follow_id, owner, access, project).await
+    }
+
+    pub async fn available_provider(
+        &self,
+        session: &AuthenticatedSession,
+        follow_id: &str,
+        project: &ProjectId,
+        view: &nessa_issues::application::SourceView,
+    ) -> Told<Option<String>> {
+        super::provider_probe::available(&self.0, session, follow_id, project, view)
+            .await
+            .map_err(|_| IssueErrorCode::Unavailable)
+    }
+
+    pub async fn admit_method(
+        &self,
+        session: &AuthenticatedSession,
+        method: &str,
+    ) -> Told<bool> {
+        use nessa_product_values::{ErrorCode, SharedRefusal};
+        match admit_now(&self.0, session, method).await {
+            Ok(_) => Ok(true),
+            Err(code) if code == SharedRefusal::NotAllowed.code() => Ok(false),
+            Err(_) => Err(IssueErrorCode::Unavailable),
+        }
     }
 }
 

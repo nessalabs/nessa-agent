@@ -1,4 +1,5 @@
 mod artifact;
+mod issues;
 mod records;
 mod workflows;
 
@@ -6,16 +7,17 @@ use std::sync::Arc;
 
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_app_package::RecordPrefix;
+use nessa_chat_artifacts::ChatArtifacts;
 use nessa_contract_work::methods::names::{
-    ARTIFACTS_FOLLOW, RECORDS_FOLLOW, WORKFLOWS_FOLLOW_LIST, WORKFLOW_RUNS_FOLLOW_LIST,
-    WORKFLOW_RUNS_FOLLOW_VIEW,
+    ARTIFACTS_FOLLOW, ISSUES_FOLLOW, RECORDS_FOLLOW, WORKFLOWS_FOLLOW_LIST,
+    WORKFLOW_RUNS_FOLLOW_LIST, WORKFLOW_RUNS_FOLLOW_VIEW,
 };
 use nessa_contract_work::shapes::{
-    ArtifactsFollowParams, RecordsFollowParams, WorkflowRunsFollowListParams,
+    ArtifactsFollowParams, IssuesFollowParams, RecordsFollowParams, WorkflowRunsFollowListParams,
     WorkflowRunsFollowViewParams, WorkflowsFollowListParams,
 };
-use nessa_chat_artifacts::ChatArtifacts;
 use nessa_gateway_frame::{none_is_null, FollowAsk, OpensFollows, ReadyFollow};
+use nessa_issues::application::IssuesService;
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
 use nessa_workflows::domain::Owner;
@@ -23,11 +25,16 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 pub use artifact::{ArtifactFollowCheck, ArtifactFollowDoor, OneArtifact};
+pub use issues::{
+    IssueBoardAccess, IssueFollowUnavailable, Issues, IssuesFollowBoard, IssuesFollowDoor,
+    ProviderNotKnown,
+};
 pub use records::{Records, RecordsFollowDoor};
 pub use workflows::{Workflows, WorkflowsOwner, WorkflowsPicture, WorkflowsView};
 
 const METHODS: &[&str] = &[
     ARTIFACTS_FOLLOW,
+    ISSUES_FOLLOW,
     RECORDS_FOLLOW,
     WORKFLOWS_FOLLOW_LIST,
     WORKFLOW_RUNS_FOLLOW_LIST,
@@ -37,6 +44,8 @@ const METHODS: &[&str] = &[
 pub struct WorkFollows {
     pub artifacts: Option<Arc<ChatArtifacts>>,
     pub artifact_door: Arc<dyn ArtifactFollowDoor>,
+    pub issues: Option<Arc<IssuesService>>,
+    pub issues_door: Arc<dyn IssuesFollowDoor>,
     pub records: Option<Arc<dyn RecordsFollowDoor>>,
     pub workflows: Option<Arc<dyn WorkflowsView>>,
 }
@@ -65,6 +74,24 @@ impl OpensFollows for WorkFollows {
                 let source = OneArtifact::new(self.artifacts.clone(), artifact);
                 let check = ArtifactFollowCheck::new(self.artifact_door.clone(), chat);
                 Ok(ReadyFollow::guarded(follow.follow_id, None, source, check))
+            }
+            ISSUES_FOLLOW => {
+                none_is_null(&ask.params, &["projectId", "owner", "after", "closedSince"])?;
+                let follow: IssuesFollowParams = params(&ask.params)?;
+                let (source, check) = Issues::open(
+                    self.issues_door.clone(),
+                    self.issues.clone(),
+                    &ask.session,
+                    ask.app.is_some(),
+                    &follow,
+                )
+                .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
+                Ok(ReadyFollow::guarded(
+                    follow.follow_id,
+                    follow.after,
+                    source,
+                    check,
+                ))
             }
             RECORDS_FOLLOW => {
                 none_is_null(&ask.params, &["after", "prefix"])?;
