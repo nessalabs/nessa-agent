@@ -12,11 +12,12 @@ use nessa_gateway_machines::{
     agents::application::{AgentAccounts, CallerKindSource, EnablementCommands, StandardSignIns},
     compute::application::ComputeDesk,
     devices::application::Devices,
+    machine_folders::infrastructure::LocalMachineFiles,
     remote_gateways::application::RemoteGateways,
     AgentAccountsArea, AgentProgramsArea, AgentProgramsParts, AwsSignInArea, BudgetsArea,
-    DeviceLinkingArea, KeptRemotesArea, Ledger, ModelAccountsArea, ModelKeys, OwnersPairing,
-    OwnersPeers, PeersArea, RentedMachinesArea, TeamSetupArea, ThisComputerArea, UsageSummaryArea,
-    WorkedOn,
+    DeviceLinkingArea, KeptRemotesArea, Ledger, MachineFoldersArea, ModelAccountsArea, ModelKeys,
+    OwnersPairing, OwnersPeers, PeersArea, RentedMachinesArea, TeamSetupArea, ThisComputerArea,
+    UsageSummaryArea, WorkedOn,
 };
 #[cfg(unix)]
 use nessa_gateway_machines::{
@@ -96,7 +97,8 @@ pub(super) fn rented_machines(desk: Arc<ComputeDesk>) -> Routes {
 }
 
 pub(super) fn this_computer(devices: Arc<Devices>) -> Routes {
-    ThisComputerArea { devices }.routes()
+    let folders = MachineFoldersArea::new(Arc::new(LocalMachineFiles));
+    ThisComputerArea { devices }.routes().join(folders.routes())
 }
 
 pub(super) fn agent_accounts(

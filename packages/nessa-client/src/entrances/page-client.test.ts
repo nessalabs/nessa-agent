@@ -625,6 +625,24 @@ describe("what the window tells a plugin's page", () => {
     await expect(refused).rejects.toMatchObject({ code: "not_focused" })
   })
 
+  it("[APPPICK-001|test|told-the-choice] asks the person for a folder and is told what they chose", async () => {
+    const { nessa, said, answer, refuse } = page()
+    const chosen = nessa.pick({ kind: "folder", asks: "Where is the code?" })
+    expect(said[0]).toMatchObject({
+      method: "nessa/pick",
+      params: { kind: "folder", asks: "Where is the code?" },
+    })
+    const picked = { machine: "local", machineName: "This Mac", path: "/code" }
+    answer(0, { picked })
+    await expect(chosen).resolves.toEqual(picked)
+    const closed = nessa.pick({ kind: "model" })
+    answer(1, { picked: null })
+    await expect(closed).resolves.toBeNull()
+    const refused = nessa.pick({ kind: "model" })
+    refuse(2, { code: "app_pick_needs_press" })
+    await expect(refused).rejects.toMatchObject({ code: "app_pick_needs_press" })
+  })
+
   it("[PAGECLIENT-006|test|tokens-follow-theme] wears each host context, and says a theme only when it changed", () => {
     const { nessa, tell, wear } = page()
     const themes = vi.fn()

@@ -58,6 +58,7 @@ body {
   --desktop-row-gap: 8px;
   --desktop-text-caption: 11px;
   --desktop-text-footnote: 12px;
+  --desktop-text-callout: 14px;
   --desktop-text-body: 13px;
   --desktop-notice-width: 400px;
   --desktop-radius: 14px;
@@ -202,8 +203,6 @@ body {
   --workspace-dock-gutter: 16px;
 
   /* Type. */
-  /* A sidebar's rows: a step above the body, as a list read at a glance is. */
-  --desktop-text-callout: 14px;
   --desktop-text-read: 14.5px;
   --desktop-text-title: 17px;
   --desktop-text-display: 20px;
