@@ -22,7 +22,7 @@ export async function handedWindow(
   const end = vi.fn<Handovers["end"]>(async () => null)
   const accept = vi.fn<Handovers["accept"]>(async () => ({
     sessionId: null,
-    stays: "Codex isn’t set up on this computer",
+    stays: "That agent isn’t set up on this computer",
   }))
   const decline = vi.fn<Handovers["decline"]>(async () => null)
   const look = vi.fn(async () => {})

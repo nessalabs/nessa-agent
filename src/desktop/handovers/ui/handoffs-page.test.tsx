@@ -100,7 +100,7 @@ describe("the Handoffs page", () => {
     expect(groups[1]?.textContent).toContain("Handed off to alex")
     await acceptOutsideProjects()
     await vi.waitFor(() => expect(accept).toHaveBeenCalledWith("i1", null))
-    expect(groups[0]?.textContent).toContain("Codex isn’t set up on this computer.")
+    expect(groups[0]?.textContent).toContain("That agent isn’t set up on this computer.")
     await answer("Decline")
     expect(decline).toHaveBeenCalledWith("i1")
   })
