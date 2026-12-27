@@ -1,18 +1,7 @@
-//! Placing and revealing the first-run setup window on macOS.
-//!
-//! Setup is its own centered, borderless window rather than a screen-covering
-//! takeover: everything outside its rounded card stays clickable and the card
-//! itself can be dragged anywhere on screen.
-
 use objc2_app_kit::{NSApplication, NSWindow, NSWindowCollectionBehavior};
 use objc2_foundation::{MainThreadMarker, NSPoint};
 use tauri::WebviewWindow;
 
-/// Center the setup window on the active screen's visible frame without
-/// showing it yet.
-///
-/// The window stays hidden until its own page finishes its first rendered
-/// frame and calls [`reveal`], so nothing flashes unpainted at launch.
 pub fn place(window: &WebviewWindow) {
     let handle = match window.ns_window() {
         Ok(handle) => handle,
@@ -40,7 +29,6 @@ pub fn place(window: &WebviewWindow) {
     );
 }
 
-/// Bring the setup window to the front and make it the key window.
 pub fn reveal(window: &WebviewWindow) {
     let handle = match window.ns_window() {
         Ok(handle) => handle,
@@ -59,11 +47,6 @@ pub fn reveal(window: &WebviewWindow) {
     native.makeKeyAndOrderFront(None);
 }
 
-/// Keep the floating panel at its standard floating window level.
-///
-/// Setup now sits at normal window level instead of above the menu bar, so the
-/// floating panel (`NSFloatingWindowLevel` = 3) already renders above it
-/// without needing to rise above the menu bar.
 pub fn set_above_overlay(window: &WebviewWindow, _above: bool) {
     let handle = match window.ns_window() {
         Ok(handle) => handle,

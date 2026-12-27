@@ -1,5 +1,3 @@
-//! A bound port owns the listener and can be connected to one gateway. Tests
-//! can substitute both steps without opening a socket on the developer's machine.
 use super::{channel, serve};
 use futures_util::future::BoxFuture;
 use std::{io, net::Ipv4Addr};

@@ -1,5 +1,3 @@
-//! Hyper frames the browser request and its body. Each accepted connection
-//! owns one HTTP exchange, with a duplex tunnel only for a WebSocket handshake.
 use super::{channel, Socket};
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Empty};
@@ -35,8 +33,6 @@ fn empty(status: StatusCode) -> Response<Body> {
     response
 }
 
-// Set this per HTTP response. Disabling persistence on the whole Hyper
-// connection also overwrites the mandatory Connection: Upgrade on a 101.
 fn close_after_response<T>(response: &mut Response<T>) {
     response.headers_mut().insert(
         header::CONNECTION,
@@ -56,13 +52,10 @@ pub(super) async fn client(stream: TcpStream, endpoint: Url, ticket: String, loc
         .serve_connection(TokioIo::new(stream), service)
         .with_upgrades()
         .await;
-    // Retain upgraded streams in the listener's bounded client set. Dropping
-    // this future drops its JoinSet and cancels even a blocked read or write.
     let mut tasks = std::mem::take(&mut *children.lock().unwrap_or_else(|e| e.into_inner()));
     while tasks.join_next().await.is_some() {}
 }
 
-// URL serialization omits the default HTTP port in both browser headers.
 fn browser_authority(port: u16) -> String {
     if port == 80 {
         "127.0.0.1".to_owned()

@@ -9,13 +9,11 @@ use crate::agent_credentials::{
     infrastructure::CanonicalCredentialSaveTargets,
 };
 
-/// The macOS login-keychain writer selected by desktop composition.
 pub struct LocalAgentCredentialStore {
     targets: CanonicalCredentialSaveTargets,
 }
 
 impl LocalAgentCredentialStore {
-    /// Store credentials under the exact durable service namespace.
     pub fn new(namespace: CredentialNamespace) -> Self {
         Self {
             targets: CanonicalCredentialSaveTargets::new(namespace),
@@ -85,8 +83,6 @@ mod tests {
         );
     }
 
-    /// Explicit because it writes one uniquely named disposable item to the
-    /// current login keychain. Cleanup occurs before the assertion.
     #[test]
     #[ignore = "writes a disposable item to the current macOS login keychain"]
     fn writes_a_disposable_api_key_through_security_framework() {

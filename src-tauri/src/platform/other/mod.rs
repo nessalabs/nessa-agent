@@ -1,8 +1,3 @@
-//! Fallback host (Windows and anything that is not macOS or Linux).
-//!
-//! The webview fills the window. Frost is CSS. There is no native live-resize
-//! signal to forward — the page sees the resize gesture itself.
-
 mod provider_login;
 mod viewport;
 
@@ -11,7 +6,6 @@ use tauri::WebviewWindow;
 use crate::host::PanelSize;
 use crate::platform::Host;
 
-/// Injected by [`crate::platform::current`] off macOS and Linux.
 pub struct Other;
 
 impl Host for Other {
@@ -25,8 +19,6 @@ impl Host for Other {
             return Err("Unsupported external link".into());
         }
         let target: Vec<u16> = url.as_str().encode_utf16().chain([0]).collect();
-        // The shell opens one URL with its registered handler. The buffer is
-        // NUL-terminated and outlives the call; no command line is constructed.
         let result = unsafe {
             ShellExecuteW(
                 null_mut(),

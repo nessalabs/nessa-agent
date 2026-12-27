@@ -1,5 +1,3 @@
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 use crate::{
     gateway_endpoint::application::GatewayEndpointAccess,
@@ -32,7 +30,6 @@ impl Drop for Pipes {
         }
     }
 }
-/// One retained child belongs to the native application, not a webview's render.
 pub struct NativeVault {
     binary: PathBuf,
     endpoint: Arc<GatewayEndpointAccess>,
@@ -141,7 +138,6 @@ impl VaultConnection for NativeVault {
         {
             return Err(Failure::VaultUnavailable);
         }
-        // Reject overlap instead of accumulating passphrases or blocking worker queues.
         let mut slot = self.pipes.try_lock().map_err(|_| Failure::VaultBusy)?;
         if self.closed.load(Ordering::SeqCst) {
             return Err(Failure::VaultUnavailable);
@@ -180,13 +176,9 @@ impl VaultConnection for NativeVault {
             return Err(Failure::VaultUnavailable);
         }
         let pipes = slot.as_mut().ok_or(Failure::VaultUnavailable)?;
-        // Once any command bytes may have crossed the pipe, an I/O failure
-        // cannot establish that a passphrase change left storage untouched.
         let mut result = exchange(pipes, &bytes, operation).map_err(|_| unconfirmed);
         if connection_unusable(&result) {
             *slot = None;
-            // Status is a projection. Secret-bearing commands never replay after
-            // an uncertain delivery; their caller checks status explicitly.
             if operation == "status"
                 && !self.closed.load(Ordering::SeqCst)
                 && self.cancelled_through.load(Ordering::SeqCst) < request_id

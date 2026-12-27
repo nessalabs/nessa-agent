@@ -1,10 +1,3 @@
-//! The setup choice: read logind, and call it only after an explicit accept.
-//!
-//! ```text
-//! status ──▶ read ──▶ show
-//! accept ──▶ read ──▶ SetUserLinger, when linger is off ──▶ read ──▶ show
-//! ```
-
 mod session;
 
 pub(crate) use session::LingerOffer;

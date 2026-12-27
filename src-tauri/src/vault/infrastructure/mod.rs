@@ -1,4 +1,3 @@
-//! Native child/anonymous-pipe implementation and the trusted-window entry point.
 mod command;
 #[cfg(target_os = "macos")]
 mod keychain;

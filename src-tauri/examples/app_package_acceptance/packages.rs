@@ -1,5 +1,3 @@
-//! The two fixture packages and private SQLite setup.
-
 use std::{collections::BTreeMap, path::Path};
 
 use nessa_app_package::{verify_package, InstalledAppStore, VerifiedPackage};
@@ -37,7 +35,6 @@ pub fn uninstall(
     let app_id = target.manifest().app_id();
     {
         let mut store = open(database)?;
-        // Stop should leave the installed record intact for explicit removal.
         load(&mut store, target)?;
         store
             .remove(app_id)

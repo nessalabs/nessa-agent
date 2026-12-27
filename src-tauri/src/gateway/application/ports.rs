@@ -32,7 +32,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Exact native runtime incarnation established by successful reconciliation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReconciledGateway {
     service: String,
@@ -40,14 +39,8 @@ pub struct ReconciledGateway {
     runtime_instance: String,
     service_generation: String,
     process_id: u32,
-    /// Loopback port this service answers on, decided by its stage. Carried so
-    /// a later health probe asks the socket that was registered rather than
-    /// re-deriving one that could disagree.
     port: u16,
 }
-// The identity itself is portable evidence carried by the `GatewayHost`
-// contract on every target. Each native adapter reads only the parts its own
-// reconciliation protocol needs.
 #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 impl ReconciledGateway {
     pub fn new(
@@ -119,7 +112,6 @@ impl ReconciledGateway {
     }
 }
 
-/// Audited automatic-quit request with one absolute monotonic deadline.
 #[derive(Clone, Debug)]
 pub struct GatewayStopRequest {
     attempt: GatewayReconciliationAttempt,
@@ -173,17 +165,11 @@ enum StopDispatchAuthority {
     Revoked,
 }
 
-/// Unforgeable, consume-once authority joining one proof to one dispatch.
-///
-/// The application mints this after checking the session deadline. Native
-/// adapters may move it into a platform proof guard, but cannot clone or
-/// construct another token for a different witness.
 pub struct GatewayStopProofToken {
     session: Arc<()>,
     token: u64,
 }
 
-/// One application-owned proof-to-dispatch authority for automatic quit.
 pub struct GatewayStopSession {
     session: Arc<()>,
     request: GatewayStopRequest,
@@ -284,7 +270,6 @@ impl GatewayStopSession {
         Ok(())
     }
 
-    /// Atomically consume the proof immediately before the native call.
     pub fn claim(
         &self,
         token: GatewayStopProofToken,
@@ -327,8 +312,6 @@ impl GatewayStopSession {
         Ok(())
     }
 
-    /// Advance the application observation version while a proof is still
-    /// revocable. A later claim for an older proof is refused.
     #[cfg(test)]
     pub fn observation_changed(&self, observation_version: u64) {
         self.latest_observation_version
@@ -389,11 +372,6 @@ impl GatewayStopSession {
         }
     }
 
-    /// Authorize one immediate terminal-outcome delivery from settled facts.
-    ///
-    /// Callers invoke this again before an exact retry so the same monotonic
-    /// deadline guards every audit-port call, including a retry that starts
-    /// after the first call consumed the remaining budget.
     pub(crate) fn begin_outcome_delivery(&self) -> Result<(), GatewayError> {
         let mut state = self
             .state
@@ -450,24 +428,18 @@ impl GatewayStopSession {
     }
 }
 
-/// Monotonic time used to arbitrate lifecycle deadlines.
 pub trait MonotonicClock: Send + Sync {
     fn now(&self) -> Instant;
 
-    /// Wait between bounded retries. Test clocks may advance or coordinate
-    /// deterministically instead of sleeping the process thread.
     fn wait(&self, duration: Duration) {
         nessa_timer::clock::os::sleep(duration);
     }
 
-    /// Wait without holding a thread, for an async caller. Test clocks may
-    /// advance instead of sleeping.
     fn pause(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         Box::pin(nessa_timer::clock::sleep(duration))
     }
 }
 
-/// Process monotonic clock used by desktop composition.
 pub struct SystemMonotonicClock;
 
 impl MonotonicClock for SystemMonotonicClock {
@@ -520,14 +492,9 @@ impl fmt::Display for GatewayError {
 }
 impl Error for GatewayError {}
 
-/// Where a managed startup is (ADR 221). The panel turns each into a plain
-/// sentence; the host's time limits inside each step are what end a step that
-/// does not finish, so the panel keeps no timers of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartupStep {
-    /// Checking what is installed and running, and staging the runtime.
     Preparing,
-    /// Asking the previous gateway to retire, then removing it.
     #[cfg_attr(
         all(not(any(target_os = "macos", target_os = "linux")), not(test)),
         allow(
@@ -536,7 +503,6 @@ pub enum StartupStep {
         )
     )]
     Replacing,
-    /// Starting the gateway and waiting until it answers.
     #[cfg_attr(
         all(not(any(target_os = "macos", target_os = "linux")), not(test)),
         allow(
@@ -547,22 +513,13 @@ pub enum StartupStep {
     Launching,
 }
 
-/// The managed gateway startup fact currently owned by the desktop host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GatewayStartupPhase {
-    /// Reconciliation is underway, including a retry after stale live evidence.
     Starting(StartupStep),
-    /// The expected runtime identity is currently owned by the registered service.
     Ready,
-    /// Reconciliation stopped and why. A later credential load or explicit UI
-    /// retry starts one new serialized attempt.
     Failed(GatewayError),
 }
 
-/// A revisioned projection of managed gateway startup.
-///
-/// The revision lets a consumer subscribe before taking a snapshot without an
-/// older command response overwriting a newer event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GatewayStartup {
     revision: u64,
@@ -584,10 +541,6 @@ impl GatewayStartup {
         }
     }
 
-    /// The same phase at `revision`.
-    ///
-    /// Restoring an earlier phase after a newer one was published keeps the
-    /// newer revision, so the next publish stays strictly after it.
     pub(super) fn at_revision(&self, revision: u64) -> Self {
         Self {
             revision,
@@ -604,34 +557,18 @@ impl GatewayStartup {
     }
 }
 
-/// Publishes the host-owned startup projection to interested surfaces.
-///
-/// This application port is framework-free. A failed UI publication is
-/// reported by its adapter and never changes the authoritative startup state.
 pub trait GatewayStartupEvents: Send + Sync {
     fn publish(&self, startup: &GatewayStartup);
 
-    /// Sync progress for a deferred runtime copy.
-    ///
-    /// The default ignores it. Publishing it must not write
-    /// [`GatewayStartup`]: that projection is what setup treats as readiness.
-    /// The adapter retains the report before it emits, and
-    /// [`Self::latest_runtime_copy`] is what a later subscriber reads.
     #[cfg(any(target_os = "macos", test))]
     fn runtime_copy(&self, _progress: &RuntimeCopyProgress) {}
 
-    /// The latest [`Self::runtime_copy`] report, if the adapter kept one.
     #[cfg(any(target_os = "macos", test))]
     fn latest_runtime_copy(&self) -> Option<RuntimeCopyProgress> {
         None
     }
 }
 
-/// How much of the private runtime has finished `sync_all`.
-///
-/// This is a report. It is not [`GatewayStartup`] and it does not decide
-/// readiness. `Settled` means the attempt stopped reporting, whether the
-/// generation was renamed or the attempt failed before the rename.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg(any(target_os = "macos", test))]
 pub struct RuntimeCopyProgress {
@@ -668,12 +605,6 @@ pub(crate) enum StageMessage {
     Finished(Result<(), String>),
 }
 
-/// The staging thread's report of one deferred publication.
-///
-/// Dropping it without [`Self::finish`] is a missing result. The attempt
-/// records that as a failed publication rather than waiting forever.
-/// [`Self::report`] is the sync progress. A missing report does not change
-/// the publication result.
 #[cfg(any(target_os = "macos", test))]
 pub struct DeferredStageReporter {
     messages: mpsc::Sender<StageMessage>,
@@ -695,10 +626,6 @@ impl DeferredStageReporter {
     }
 }
 
-/// Starts one deferred publication after its plan has been accepted.
-///
-/// Dropping this without [`Self::start`] drops the launch. The copy does not
-/// run, and the label lock held inside the launch is released with it.
 #[cfg(any(target_os = "macos", test))]
 pub struct DeferredStageLaunch {
     start: Option<Box<dyn FnOnce(DeferredStageReporter) + Send>>,
@@ -720,13 +647,7 @@ impl DeferredStageLaunch {
     }
 }
 
-/// Reports readiness invalidation and the ordered native history for one attempt.
-///
-/// Healthy verification never calls this port. A native adapter calls it before
-/// it fences, retires, unloads, or replaces the ready process.
 pub trait GatewayReconciliationProgress: Send + Sync {
-    /// The attempt moved to `step`. A starting projection shows it; a ready
-    /// gateway that is only being verified stays ready.
     #[cfg_attr(
         all(not(any(target_os = "macos", target_os = "linux")), not(test)),
         allow(
@@ -795,16 +716,6 @@ pub trait GatewayReconciliationProgress: Send + Sync {
         target_artifact_present: bool,
     ) -> Result<LifecycleObservation, GatewayError>;
 
-    /// Stores a runtime publication that may finish after this attempt has
-    /// reported the gateway ready.
-    ///
-    /// The attempt writes the plan — with no cleanup, so recovery settles an
-    /// interrupted copy without pruning a generation the staging thread may
-    /// still be writing — only once its other effects have completed. It calls
-    /// [`DeferredStageLaunch::start`] only after that plan is accepted, then
-    /// waits for [`DeferredStageReporter`] and records the completion and
-    /// artifact observation before its outcome. A progress port that does not
-    /// journal the copy drops `launch` here, so the copy never starts.
     #[cfg(any(target_os = "macos", test))]
     fn begin_deferred_stage(
         &self,
@@ -842,7 +753,6 @@ pub trait GatewayReconciliationProgress: Send + Sync {
     }
 }
 
-/// One caller's immutable request to the serialized reconciliation owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayReconciliationRequest {
     record: ReconciliationRequestRecord,
@@ -875,7 +785,6 @@ impl GatewayReconciliationRequest {
     }
 }
 
-/// One serialized native attempt and the original request that caused it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayReconciliationAttempt {
     record: ReconciliationAttemptRecord,
@@ -912,12 +821,10 @@ impl GatewayReconciliationAttempt {
     }
 }
 
-/// Allocates correlations without putting randomness in domain or application.
 pub trait GatewayReconciliationIds: Send + Sync {
     fn next(&self) -> Result<ReconciliationCorrelation, GatewayError>;
 }
 
-/// Immutable intent reserved before delivery decides whether effects may proceed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayReconciliationIntent {
     record: ReconciliationIntentRecord,
@@ -984,7 +891,6 @@ impl GatewayReconciliationIntent {
     }
 }
 
-/// Physical reconciliation result, kept separate from audit delivery.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GatewayReconciliationEffect {
     Confirmed {
@@ -1002,7 +908,6 @@ pub enum GatewayReconciliationEffect {
     },
 }
 
-/// Delivery state of the immutable intent record reserved before native effects.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GatewayReconciliationIntentDelivery {
     Reserved,
@@ -1020,7 +925,6 @@ impl GatewayReconciliationIntentDelivery {
     }
 }
 
-/// Earliest native effect timing relative to immutable intent acknowledgement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GatewayReconciliationEffectTiming {
     NoEffectsObserved,
@@ -1046,7 +950,6 @@ impl GatewayReconciliationEffectTiming {
     }
 }
 
-/// Final audit record for one attempt that reserved immutable intent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayReconciliationOutcome {
     record: ReconciliationOutcomeRecord,
@@ -1057,12 +960,9 @@ pub struct GatewayReconciliationOutcome {
     failed_phase: LifecycleFailedPhase,
 }
 
-/// Why a terminal lifecycle outcome was not durably acknowledged.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GatewayReconciliationOutcomeError {
-    /// The journal state machine rejected contradictory terminal facts.
     Rejected(GatewayError),
-    /// Valid terminal facts could not be delivered to durable storage.
     Delivery(GatewayError),
 }
 
@@ -1176,26 +1076,11 @@ impl GatewayReconciliationOutcome {
     }
 }
 
-/// One locked lifecycle-journal session for a serialized native attempt.
-///
-/// The session owns stage-wide ordering from restore through terminal outcome.
-/// Dropping it releases the stage lock even when audit delivery or native work
-/// fails.
 pub trait GatewayReconciliationJournalSession: Send + Sync {
-    /// Return a sole validated unresolved lifecycle restored while acquiring
-    /// this stage-wide session. A fresh session returns `None`.
     fn recovery(&self) -> Option<GatewayLifecycleRecovery> {
         None
     }
 
-    /// Runs `wait` without this session's in-process writer gate.
-    ///
-    /// The stage file lock stays held, so another process cannot recover the
-    /// attempt. Quit in this process can record its own stop. The file journal
-    /// takes the writer gate back for an append this session makes during
-    /// `wait`. Deferred publication calls this around the copy, which outlasts the
-    /// desktop quit budget. Journals that do not take that gate run `wait`
-    /// directly.
     fn while_lock_yielded(
         &self,
         wait: &mut dyn FnMut() -> Result<(), String>,
@@ -1210,7 +1095,6 @@ pub trait GatewayReconciliationJournalSession: Send + Sync {
         outcome: &GatewayReconciliationOutcome,
     ) -> Result<(), GatewayReconciliationOutcomeError>;
 
-    /// Records a caller whose request joined this admitted attempt.
     fn joined(&self, joined: &GatewayReconciliationRequest) -> Result<(), GatewayError>;
 
     fn effect_plan(
@@ -1229,9 +1113,6 @@ pub trait GatewayReconciliationJournalSession: Send + Sync {
         result: &LifecycleCommandResult,
     ) -> Result<AuditDeliveryReceipt, GatewayError>;
 
-    /// Records the exact native job identity returned by a systemd enqueue.
-    /// A missing record means the call may still have taken effect and cannot
-    /// be replayed as though no native attempt existed.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn native_attempt(
         &self,
@@ -1260,7 +1141,6 @@ pub trait GatewayReconciliationJournalSession: Send + Sync {
     ) -> Result<AuditDeliveryReceipt, GatewayError>;
 }
 
-/// Exact persisted authority that must settle before a fresh attempt starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayLifecycleRecovery {
     attempt: GatewayReconciliationAttempt,
@@ -1272,7 +1152,6 @@ pub struct GatewayLifecycleRecovery {
     unsettled_steps: Vec<GatewayLifecycleRecoveryStep>,
 }
 
-/// Exact persisted effect boundary awaiting completion or observation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayLifecycleRecoveryStep {
     plan_id: String,
@@ -1330,8 +1209,6 @@ impl GatewayLifecycleRecoveryStep {
 }
 
 impl GatewayLifecycleRecovery {
-    /// Builds arbitrary shapes for tests; production recovery comes only from
-    /// a restored history through `from_history`.
     #[cfg(test)]
     pub(crate) fn new(
         attempt: GatewayReconciliationAttempt,
@@ -1353,7 +1230,6 @@ impl GatewayLifecycleRecovery {
         }
     }
 
-    /// The recovery a restored lifecycle history describes.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn from_history(
         attempt: GatewayReconciliationAttempt,
@@ -1381,9 +1257,6 @@ impl GatewayLifecycleRecovery {
         }
     }
 
-    /// Every step recovery must settle, in order, when it runs none of them;
-    /// the domain decides which contingencies are due. Empty when the plans
-    /// are settled.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn unsettled_steps(&self) -> &[GatewayLifecycleRecoveryStep] {
         &self.unsettled_steps
@@ -1415,7 +1288,6 @@ impl GatewayLifecycleRecovery {
     }
 }
 
-/// Opens the single durable lifecycle journal for one serialized attempt.
 pub trait GatewayReconciliationAudit: Send + Sync {
     fn open(
         self: Arc<Self>,
@@ -1423,18 +1295,11 @@ pub trait GatewayReconciliationAudit: Send + Sync {
         deadline: Option<Instant>,
     ) -> Result<Arc<dyn GatewayReconciliationJournalSession>, GatewayError>;
 }
-/// Reconciliation returns the exact native runtime incarnation only after matching readiness. A stop
-/// acknowledges request delivery, not the eventual physical cleanup of each agent.
 pub trait GatewayHost: Send + Sync {
-    /// Try the desktop-lifetime claim before journal recovery or shared writes.
-    /// The default preserves adapters without desktop-host arbitration; macOS
-    /// supplies a private service-label lock. Busy is retried within the
-    /// application's bounded acquisition window, never by replacing its owner.
     fn claim_desktop_ownership(&self) -> Result<DesktopHostClaim, GatewayError> {
         Ok(DesktopHostClaim::Acquired(DesktopHostLease::new(())))
     }
 
-    /// Registers the service for `stage`, running the staged `runtime`.
     fn register(
         &self,
         runtime: &Path,
@@ -1443,19 +1308,12 @@ pub trait GatewayHost: Send + Sync {
         progress: &dyn GatewayReconciliationProgress,
     ) -> Result<ReconciledGateway, GatewayError>;
 
-    /// Whether the private directory for `fingerprint` is present.
-    ///
-    /// Called after a deferred publication reports, so the attempt can record
-    /// the artifact without reading launchd itself. The default is for a host
-    /// that never defers one.
     fn published_runtime_is_present(&self, _fingerprint: &str) -> Result<bool, GatewayError> {
         Err(GatewayError::Registration(
             "this gateway host does not publish a staged runtime".into(),
         ))
     }
 
-    /// Reobserve and settle one validated persisted lifecycle before current
-    /// configuration is allowed to allocate or mutate anything.
     fn recover(
         &self,
         recovery: &GatewayLifecycleRecovery,
@@ -1475,14 +1333,6 @@ pub trait GatewayHost: Send + Sync {
     ) -> Result<LifecycleObservation, GatewayError>;
 }
 
-/// Substitutes for these ports, beside the ports themselves, so every module
-/// that bootstraps a [`Gateway`](super::Gateway) in a test uses the same ones.
-///
-/// Inline rather than in a file of its own, like `settings::testing`: an item
-/// at the top level of a `#[cfg(test)]` file reads to
-/// `scripts/desktop/platform-gates.mjs` as something every platform compiles
-/// and only macOS reaches, and on Windows — where that script's module walk
-/// finds no children to carry the gate to — it says so.
 #[cfg(test)]
 pub(crate) mod testing {
     use super::super::Gateway;
@@ -1533,16 +1383,10 @@ pub(crate) mod testing {
         Arc::new(SequentialReconciliationIds::default())
     }
 
-    /// A background service host that registers, or refuses to, without
-    /// launchd, and writes down each registration and who asked for it. Its
-    /// first registration can be held open (`recording_gateway_held`), so a
-    /// test can ask while a reconciliation is in flight. (`main.rs` keeps its
-    /// own host fake, which also stops agents.)
     pub(crate) struct RecordingGatewayHost {
         registration: Result<ReconciledGateway, GatewayError>,
         pub(crate) registrations: Mutex<u32>,
         pub(crate) initiators: Mutex<Vec<ReconciliationInitiator>>,
-        /// Told when a held registration is entered, then waited on to let it finish.
         hold: Mutex<Option<(Sender<()>, Receiver<()>)>>,
     }
 
@@ -1602,15 +1446,12 @@ pub(crate) mod testing {
         }
     }
 
-    /// A gateway over a [`RecordingGatewayHost`] that registers as `registration` says.
     pub(crate) fn recording_gateway(
         registration: Result<ReconciledGateway, GatewayError>,
     ) -> (Gateway, Arc<RecordingGatewayHost>) {
         gateway_over(registration, None)
     }
 
-    /// As [`recording_gateway`], with the first registration held open: the
-    /// first receiver hears when it is entered, and the sender lets it finish.
     pub(crate) fn recording_gateway_held(
         registration: Result<ReconciledGateway, GatewayError>,
     ) -> (Gateway, Arc<RecordingGatewayHost>, Receiver<()>, Sender<()>) {
@@ -1620,7 +1461,6 @@ pub(crate) mod testing {
         (gateway, host, on_entered, release)
     }
 
-    /// As [`recording_gateway_held`], on `clock`.
     pub(crate) fn recording_gateway_held_on(
         registration: Result<ReconciledGateway, GatewayError>,
         clock: Arc<dyn super::MonotonicClock>,
@@ -1631,7 +1471,6 @@ pub(crate) mod testing {
         (gateway, host, on_entered, release)
     }
 
-    /// As [`recording_gateway`], on `clock`.
     pub(crate) fn recording_gateway_on(
         registration: Result<ReconciledGateway, GatewayError>,
         clock: Arc<dyn super::MonotonicClock>,
@@ -1673,7 +1512,6 @@ pub(crate) mod testing {
         )
     }
 
-    /// A registration the host reports done, its gateway running.
     pub(crate) fn reconciled_registration() -> ReconciledGateway {
         ReconciledGateway::new(
             "com.nessa.gateway".into(),

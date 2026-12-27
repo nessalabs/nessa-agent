@@ -1,6 +1,5 @@
 use crate::provider_authentication::{CheckedSignIn, LoginFailure, ProviderLogin};
 
-/// This platform does not yet implement a provider CLI login launcher.
 pub struct LinuxProviderLogin;
 
 impl ProviderLogin for LinuxProviderLogin {

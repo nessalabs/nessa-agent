@@ -1,5 +1,3 @@
-//! One explicit linger choice: read logind, and call it only from accept.
-
 #[cfg(any(test, target_os = "linux"))]
 use std::sync::Arc;
 
@@ -7,13 +5,11 @@ use crate::linger::domain::LingerShown;
 #[cfg(any(test, target_os = "linux"))]
 use crate::linger::domain::{show, LingerCall, LingerObservation, LingerSnapshot, LoginUserId};
 
-/// Setup's linger question.
 pub(crate) trait LingerOffer: Send + Sync {
     fn status(&self) -> LingerShown;
     fn accept(&self) -> LingerShown;
 }
 
-/// A host with no logind API. Nothing here can enable linger.
 #[cfg(any(test, not(target_os = "linux")))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NotApplicableLinger;
@@ -29,9 +25,6 @@ impl LingerOffer for NotApplicableLinger {
     }
 }
 
-/// logind's linger bit, and the one call that turns it on.
-///
-/// There is no disable. Turning linger off is `loginctl disable-linger`.
 #[cfg(any(test, target_os = "linux"))]
 pub(crate) trait LogindLinger: Send + Sync {
     fn read(&self) -> LingerSnapshot;
