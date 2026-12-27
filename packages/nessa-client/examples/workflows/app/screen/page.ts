@@ -1,6 +1,6 @@
 import type { NessaPage, WorkflowMissing } from "@nessa/client"
 
-import { draftItem, type Desk } from "../desk"
+import type { Desk } from "../desk"
 import {
   newStep,
   stepOf,
@@ -18,12 +18,15 @@ import {
 import type { Point } from "../model/map"
 import { askingStep, isGoing, seenStep, stepsNow } from "../model/run"
 import { label, missingWords, refusalWords, runWords, sentences } from "../model/words"
-import { aheadWords, startsWords } from "../model/when"
+import { starterName } from "../model/starters"
+import { startsWords } from "../model/when"
 import { fillCard } from "./card"
 import { button, drag, icon, iconButton, make, pressable } from "./make"
 import { fillScript } from "./script"
 import { here } from "./starts"
 import { openStage } from "./stage"
+import { startersPart } from "./starters"
+import { openTitle } from "./title"
 import { openAsker } from "./asker"
 import { isWriting } from "../model/writing"
 
@@ -40,6 +43,8 @@ const pieces: readonly (readonly [AddedKind, string])[] = [
   ["script", "Run a script"],
   ["stop", "Stop here"],
 ]
+
+const BRIEF_PX = 124
 
 const within = (value: number, least: number, most: number) =>
   Math.max(least, Math.min(Math.max(least, most), value))
@@ -67,15 +72,22 @@ export function showPage({ main, desk, nessa }: PageParts): void {
   let missingOpen = false
   let arrived = 0
 
-  const tabs = make("div", { className: "tabs" })
-  tabs.setAttribute("role", "group")
-  tabs.setAttribute("aria-label", "Workflows")
+  const title = openTitle({
+    desk,
+    opens: closeAll,
+    pick: (workflowId) => {
+      closeAll()
+      read(false)
+      void desk.open(workflowId)
+    },
+    create,
+  })
   const watchButton = button("Watch", () => setMode("watch"), "")
   const buildButton = button("Build", () => setMode("build"), "")
   const modes = make("div", { className: "modes" }, watchButton, buildButton)
   modes.setAttribute("role", "group")
   modes.setAttribute("aria-label", "Mode")
-  const header = make("header", {}, tabs, modes)
+  const header = make("header", {}, title.title, modes)
   const promptLines = make("ol")
   const prompt = make(
     "section",
@@ -124,9 +136,10 @@ export function showPage({ main, desk, nessa }: PageParts): void {
   const emptyTitle = make("h1")
   const emptyWords = make("p")
   const emptyButton = button("", () => undefined, "btn go")
-  const asker = openAsker({ desk, nessa, named: newName })
+  const asker = openAsker({ desk, nessa, named: newName, build: create })
   const emptyPlace = make("div", { className: "place" })
   const place = make("div", { className: "place" })
+  const starting = startersPart((words) => asker.write(words))
   const empty = make(
     "div",
     { className: "empty" },
@@ -134,6 +147,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     emptyWords,
     emptyPlace,
     emptyButton,
+    starting,
   )
 
   main.append(header, prompt, readAll, place, flow, missing, dock, empty)
@@ -178,10 +192,11 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     if (opened) desk.edit(to(opened.form), as)
   }
 
-  function newName(): string {
+  function newName(words = ""): string {
     const taken = new Set(desk.state().items.map(({ name }) => name))
-    let name = "My workflow"
-    for (let number = 2; taken.has(name); number += 1) name = `My workflow ${number}`
+    const first = starterName(words) ?? "My workflow"
+    let name = first
+    for (let number = 2; taken.has(name); number += 1) name = `${first} ${number}`
     return name
   }
 
@@ -250,6 +265,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     closeCard()
     closePick()
     showMissing(false)
+    title.close()
   }
 
   function openCard(stepId: string) {
@@ -326,6 +342,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       input,
       close: closeCard,
       dropped: closeCard,
+      openChat: (sessionId) => nessa.open({ kind: "session", sessionId }),
     })
   }
 
@@ -553,46 +570,6 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     if (isNew || hadFocus) missing.querySelector("button")?.focus({ preventScroll: true })
   }
 
-  function showTabs() {
-    const { items, opened } = desk.state()
-    const names =
-      opened && !items.some(({ workflowId }) => workflowId === opened.workflowId)
-        ? [draftItem(opened), ...items]
-        : items
-    const now = JSON.stringify([
-      names.map((item) => [item.workflowId, item.name, item.nextAtMs, item.off]),
-      opened?.workflowId,
-    ])
-    if (tabs.dataset.now === now) return
-    tabs.dataset.now = now
-    const hadFocus = tabs.contains(document.activeElement)
-    tabs.replaceChildren(
-      ...names.map((item) => {
-        const { workflowId, name, nextAtMs, off } = item
-        const made = button(
-          name,
-          () => {
-            closeAll()
-            read(false)
-            void desk.open(workflowId)
-          },
-          "",
-        )
-        made.setAttribute("aria-pressed", String(workflowId === opened?.workflowId))
-        if (nextAtMs !== undefined || off !== undefined) {
-          made.prepend(icon("clock"))
-          made.classList.toggle("off", off !== undefined)
-          made.title = aheadWords(item)
-        }
-        return made
-      }),
-      iconButton("plus", "Start a workflow from nothing", create),
-    )
-    const shown = tabs.querySelector<HTMLElement>('[aria-pressed="true"]')
-    shown?.scrollIntoView({ block: "nearest", inline: "nearest" })
-    if (hadFocus) shown?.focus({ preventScroll: true })
-  }
-
   function showPrompt() {
     const { opened, watched, mode } = desk.state()
     const form = mode === "watch" && watched ? watched.form : opened?.form
@@ -649,6 +626,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
         .at(-1)?.stepId ??
       opened?.form.steps[0]?.stepId
     const lines = Array.from(promptLines.children) as HTMLElement[]
+    main.classList.toggle("is-brief", promptLines.offsetHeight <= BRIEF_PX)
     const line =
       lines.find((each) => each.querySelector(`[data-of="${now ?? ""}"]`)) ?? lines[0]
     for (const each of lines) each.classList.toggle("on", each === line)
@@ -801,15 +779,20 @@ export function showPage({ main, desk, nessa }: PageParts): void {
 
   function showEmpty() {
     const { refused } = desk.state()
-    emptyTitle.textContent = refused ? "Can't show your workflows" : "No workflows yet"
+    const isFirst = !refused && !asker.isAlone()
+    empty.classList.toggle("first", isFirst)
+    starting.hidden = !isFirst
+    emptyTitle.textContent = refused
+      ? "Can't show your workflows"
+      : "What should run by itself?"
     emptyWords.textContent = refused
       ? refusalWords(refused.code)
       : asker.isAlone()
         ? "Put steps in order, and Nessa runs them for you."
-        : "Say what should happen, and an agent puts the steps in order."
+        : "Say it in your own words. An agent puts the steps in order, and you can change any of them."
     emptyButton.classList.toggle("go", refused !== undefined)
     if (refused) press(emptyButton, "Try again", () => void desk.load())
-    else press(emptyButton, "Start from nothing", create)
+    else press(emptyButton, isFirst ? undefined : "Build it yourself", create)
   }
 
   function showState() {
@@ -826,7 +809,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     buildButton.setAttribute("aria-pressed", String(mode === "build"))
     scriptButton.hidden = mode !== "build"
     if (scripts && mode !== "build") showScript(false)
-    showTabs()
+    title.show()
     if (opened) {
       const seen = mode === "watch" ? watched : undefined
       stage.show({
@@ -870,7 +853,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       event.preventDefault()
     if (event.key !== "Escape") return
     if (reading) read(false)
-    else if (openStep !== undefined || picks || missingOpen) closeAll()
+    else if (openStep !== undefined || picks || missingOpen || title.isOpen()) closeAll()
     else if (scripts) {
       showScript(false)
       scriptButton.focus({ preventScroll: true })

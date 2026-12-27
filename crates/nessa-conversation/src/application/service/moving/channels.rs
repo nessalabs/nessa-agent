@@ -741,6 +741,25 @@ impl ConversationService {
         Ok(ChannelListing { channels, places })
     }
 
+    pub async fn project_made_for(
+        &self,
+        caller: &ConversationCaller,
+        app: &PrincipalId,
+    ) -> Result<Option<ChannelId>, ConversationError> {
+        let Some(store) = self.channel_store().filter(|_| is_app_principal(app)) else {
+            return Ok(None);
+        };
+        let kept = store.list(&caller.owner()).await?;
+        let found = kept.iter().find(|kept| kept.made_for_app() == Some(app));
+        Ok(found.map(|kept| kept.id().clone()))
+    }
+
+    pub async fn usual_agent(&self) -> Result<(AgentId, String), ConversationError> {
+        let agent = self.inner.agents.select(None)?;
+        let usual = self.inner.agents.resolve(agent).await?;
+        Ok((agent, usual.provider.identity().model_id().to_owned()))
+    }
+
     async fn own_project_listing(
         &self,
         caller: &ConversationCaller,

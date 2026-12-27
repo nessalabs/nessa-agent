@@ -3,15 +3,16 @@ import type { NessaPage } from "@nessa/client"
 import type { Desk } from "../desk"
 import { writingWords } from "../model/words"
 import { isWriting } from "../model/writing"
-import { button, iconButton, make } from "./make"
+import { button, icon, iconButton, make } from "./make"
 
 export interface AskerParts {
   readonly desk: Desk
   readonly nessa: Pick<NessaPage, "open" | "context" | "onContext">
-  readonly named: () => string
+  readonly named: (words: string) => string
+  readonly build: () => void
 }
 
-export function openAsker({ desk, nessa, named }: AskerParts) {
+export function openAsker({ desk, nessa, named, build }: AskerParts) {
   const typed = new Map<string, string>()
   let sending = false
   let hadFocus = false
@@ -19,7 +20,9 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
 
   const words = make("textarea", { rows: 1, label: "What should happen" })
   const send = iconButton("send", "Ask an agent to write it", () => void ask())
-  const asker = make("div", { className: "asker" }, words, send)
+  const own = button("Build it yourself", build, "btn own")
+  own.prepend(icon("plus"))
+  const asker = make("div", { className: "asker" }, words, own, send)
   const says = make("p")
   says.setAttribute("role", "status")
   const chat = button("Open its chat", () => {
@@ -51,7 +54,7 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
     sending = true
     hadFocus = asker.contains(document.activeElement)
     canSend()
-    const id = desk.state().opened?.workflowId ?? (await desk.create(named()))
+    const id = desk.state().opened?.workflowId ?? (await desk.create(named(text)))
     if (id !== undefined) {
       if (typed.get("") === text) typed.delete("")
       typed.set(id, text)
@@ -90,10 +93,12 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
     if (place && asker.parentElement !== place) place.append(asker, heard)
     const text = typed.get(of) ?? ""
     if (words.value !== text) words.value = text
-    words.placeholder =
-      (opened?.form.steps.length ?? 0) > 1
+    words.placeholder = !opened
+      ? "Say when it starts and what should happen"
+      : opened.form.steps.length > 1
         ? "Say what should change"
         : "When a refund is over $50, ask me first"
+    own.hidden = opened !== undefined
     asker.hidden = isWriting(writing) || isAlone()
     heard.hidden = writing === undefined && !isAlone()
     heard.classList.toggle("waits", writing?.standing === "waiting")
@@ -107,5 +112,14 @@ export function openAsker({ desk, nessa, named }: AskerParts) {
     keepFocus()
   }
 
-  return { show, isFree, isAlone }
+  function write(text: string) {
+    typed.set(of, text)
+    words.value = text
+    fit()
+    canSend()
+    words.focus()
+    words.setSelectionRange(text.length, text.length)
+  }
+
+  return { show, write, isFree, isAlone }
 }
