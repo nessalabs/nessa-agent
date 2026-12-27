@@ -514,6 +514,76 @@ async fn spec_chatmove_002_a_chat_goes_and_comes_back_whole() {
 }
 
 #[tokio::test]
+async fn spec_chatmove_002_a_move_wakes_the_box_once_for_all_its_steps() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    let wakes = || *both.world.cloud.wakes.lock().unwrap();
+    let before = wakes();
+    both.moves.go_on(THREAD).await.unwrap();
+    assert_eq!(wakes() - before, 1);
+    assert_eq!(both.work(), (Work::There, 1));
+}
+
+#[tokio::test]
+async fn spec_chatmove_003_a_connection_lost_between_steps_is_made_again() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    let (reached, release) = both.world.cloud.far.holds("sessionCopies.add");
+    let goes_on = both.moves.go_on(THREAD);
+    let is_cut = async {
+        reached.notified().await;
+        let mut loses = both.world.cloud.far.loses.lock().unwrap();
+        loses.push("sessionCopies.get");
+        drop(loses);
+        release.send(()).unwrap();
+    };
+    let (went, ()) = tokio::join!(goes_on, is_cut);
+    assert_eq!(went.unwrap().trouble, None);
+    assert_eq!(both.work(), (Work::There, 1));
+}
+
+#[tokio::test]
+async fn spec_chatmove_002_a_box_removed_between_steps_is_found_gone_at_once() {
+    for still_answers in [true, false] {
+        let both = Both::new().await;
+        both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+        let cloud = &both.world.cloud;
+        let (reached, release) = cloud.far.holds("sessionCopies.add");
+        let is_removed = async {
+            reached.notified().await;
+            cloud.boxes.lock().unwrap().clear();
+            if !still_answers {
+                cloud.far.loses.lock().unwrap().push("sessionCopies.get");
+            }
+            release.send(()).unwrap();
+        };
+        let (went, ()) = tokio::join!(both.moves.go_on(THREAD), is_removed);
+        assert_eq!(went.unwrap().trouble, None);
+        assert_eq!(both.work().0, Work::Home);
+        assert_eq!(both.runs().await, (true, false));
+    }
+}
+
+#[tokio::test]
+async fn spec_chatmove_003_a_box_silent_at_the_first_look_is_asked_once_more() {
+    let both = Both::new().await;
+    both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
+    let far = &both.world.cloud.far;
+    far.loses.lock().unwrap().push("sessionCopies.get");
+    let went = both.moves.go_on(THREAD).await.unwrap();
+    assert_eq!(went.trouble, None);
+    assert_eq!(both.work(), (Work::There, 1));
+}
+
+#[tokio::test]
+async fn spec_chatmove_001_a_silent_box_is_asked_once_more_before_a_chat_stays() {
+    let both = Both::new().await;
+    let far = &both.world.cloud.far;
+    far.loses.lock().unwrap().push("sessionCopies.get");
+    both.goes().await;
+}
+
+#[tokio::test]
 async fn spec_chatmove_003_a_restart_at_every_step_carries_on() {
     for method in [
         "projects.create",
@@ -527,9 +597,11 @@ async fn spec_chatmove_003_a_restart_at_every_step_carries_on() {
             let mut both = Both::new().await;
             let far = both.world.cloud.far.clone();
             let mut cut = 0;
-            let loses = |far: &Far| match after {
-                true => far.answers_lost.lock().unwrap().push(method),
-                false => far.loses.lock().unwrap().push(method),
+            let is_asked_again = method == "sessionCopies.get";
+            let times = if is_asked_again { 2 } else { 1 };
+            let loses = |far: &Far| {
+                let list = if after { &far.answers_lost } else { &far.loses };
+                list.lock().unwrap().extend(vec![method; times]);
             };
             both.moves.leave(THREAD, THEIRS, "owner").await.unwrap();
             loses(&far);

@@ -59,6 +59,7 @@ impl CloudBoxes {
             "idle_or_user_request".into(),
             who,
         ))?;
+        self.in_use.ends(box_id);
         self.drained(&placed, who).await?;
         let running = placed.record.clone();
         placed.record = match self.powered(

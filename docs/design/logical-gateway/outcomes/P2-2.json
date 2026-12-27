@@ -697,9 +697,10 @@
   },
   {
     "id": "A34",
-    "item": "Cloud Box locks, peer `syncs` **[new]**",
+    "item": "Cloud Box locks and connections in use, peer `syncs` **[new]**",
     "sites": [
       "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/mod.rs",
+      "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/in_use.rs",
       "crates/nessa-peer-gateways/src/infrastructure/commands.rs"
     ],
     "parts": [
