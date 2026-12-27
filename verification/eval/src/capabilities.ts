@@ -457,6 +457,13 @@ const localWorld = (env: CapabilityEnv) => {
     : `no gateway binary at ${binary.path} (build it with cargo build -p nessa-server, or set MCP_LIVE_NESSA)`
 }
 
+const enterpriseAuthority = (env: CapabilityEnv) => {
+  const local = localWorld(env)
+  if (local !== undefined) return local
+  const found = env.tool("enterprise-authority")
+  return "error" in found ? found.error : undefined
+}
+
 const evalWorld = (env: CapabilityEnv) => {
   const local = localWorld(env)
   if (local !== undefined) return local
@@ -822,18 +829,13 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     phase: "enterprise-E2",
     means:
       "an organization gateway linked to a served enterprise authority: join, leave and the view it holds from that authority",
-    absence: notShipped,
+    absence: enterpriseAuthority,
   },
   "enterprise.authority": {
     phase: "enterprise-E8",
     means:
       "a served enterprise authority (nessa enterprise serve) over mutual TLS, with two organizations of its own joined and its fault hooks",
-    absence: (env) => {
-      const local = localWorld(env)
-      if (local !== undefined) return local
-      const found = env.tool("enterprise-authority")
-      return "error" in found ? found.error : undefined
-    },
+    absence: enterpriseAuthority,
   },
   "enterprise.signer": {
     phase: "enterprise-E1",
