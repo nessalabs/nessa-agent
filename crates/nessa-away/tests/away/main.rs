@@ -2,6 +2,7 @@
 
 mod chats;
 mod folders;
+mod handed;
 mod keys;
 mod provider;
 mod rules;

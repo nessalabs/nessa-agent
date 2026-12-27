@@ -3700,6 +3700,12 @@ what it tells that one was deleted, which `ChatMoves::forget` then finishes. The
 unpacks a history (`history_copy.rs`, `history_file.rs`). Its rules are
 [moving one chat to the cloud and back](../design/features/agents/chat-move.md).
 
+A chat that is handed to another person uses the same record and the same file.
+`domain/chats.rs` names the two kinds, handed off and received, which no order between
+machines changes, and `unpack_history_as` in `history_file.rs` takes a history in under
+an ID of the receiver's own. Its rules are
+[handing a chat to a person and back](../design/features/agents/handover.md).
+
 A chat on a box uses a folder on this computer through `application/folders/`:
 `calls.rs` on the box holds what its chats want, `runs.rs` here fetches it and answers,
 and `presentation/folder_calls.rs` is the call between them, `folderCalls.*`. What may
