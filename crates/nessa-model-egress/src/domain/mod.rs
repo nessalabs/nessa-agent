@@ -4,8 +4,9 @@ pub mod normalize;
 pub mod price;
 
 pub use budget::{
-    removal_fingerprint, Admission, BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt,
-    PeriodKey, UtcDay, MAX_COST_LIMITS,
+    removal_fingerprint, set_fingerprint, validate_limit_changes, Admission, BudgetScope,
+    CostLimit, CostLimitChange, CostMicros, LimitActor, LimitPeriod, LimitsAt, PeriodKey,
+    PriorCostLimit, UtcDay, MAX_COST_LIMITS,
 };
 pub use ledger::{
     CacheRequest, CacheTtl, InputBucket, LedgerOutcome, LedgerRow, Reported, RequestId, RunRef,

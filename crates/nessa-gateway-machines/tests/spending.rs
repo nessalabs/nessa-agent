@@ -16,7 +16,8 @@ use nessa_conversation::application::model_accounts::{
     ModelAccountApplied, ModelAccountChange, ModelAccountStore, ModelAccounts,
 };
 use nessa_deployment::application::Revision;
-use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
+use nessa_gateway_frame::testing::{admitted, ask, owner, person, Happened, Said};
+use nessa_gateway_frame::AdmittedAs;
 use nessa_gateway_machines::{BudgetsArea, Ledger, ModelAccountsArea, ModelKeys};
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_model_egress::application::{
@@ -24,7 +25,10 @@ use nessa_model_egress::application::{
     ModelKeyWriter, ProviderKey, RowPage, RowQuery, UpstreamExchange, UpstreamFailure,
     UpstreamRequest, UsageRead,
 };
-use nessa_model_egress::domain::{BudgetScope, CostLimit, LimitPeriod, LimitsAt, RequestId};
+use nessa_model_egress::domain::{
+    BudgetScope, CostLimitChange, CostMicros, LimitActor, LimitPeriod, LimitsAt, RequestId,
+};
+use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{json, Value};
 
 struct Groups;
@@ -106,13 +110,24 @@ impl CostLimitStore for Limits {
         Err(EgressStoreError::NotHolder)
     }
 
+    async fn changes(&self) -> Result<Vec<CostLimitChange>, EgressStoreError> {
+        Err(EgressStoreError::NotHolder)
+    }
+
     async fn put(
         &self,
         request: &str,
         expected: u64,
-        limit: &CostLimit,
+        _: &BudgetScope,
+        _: LimitPeriod,
+        _: CostMicros,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError> {
-        self.saved(format!("{request} at {expected} by {}", limit.set_by))
+        let who = match &actor.acting_for {
+            Some(for_person) => format!("{} for {for_person}", actor.by),
+            None => actor.by.clone(),
+        };
+        self.saved(format!("{request} at {expected} by {who}"))
     }
 
     async fn remove(
@@ -121,9 +136,13 @@ impl CostLimitStore for Limits {
         expected: u64,
         _: &BudgetScope,
         _: LimitPeriod,
-        by: &str,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError> {
-        self.saved(format!("{request} at {expected} by {by}"))
+        let who = match &actor.acting_for {
+            Some(for_person) => format!("{} for {for_person}", actor.by),
+            None => actor.by.clone(),
+        };
+        self.saved(format!("{request} at {expected} by {who}"))
     }
 
     async fn replayed(&self, _: &str, _: &str) -> Result<Option<LimitApplied>, EgressStoreError> {
@@ -223,6 +242,33 @@ async fn a_budget_is_set_in_the_callers_name_once() {
     let again = ask::<BudgetsSet>(&budgets(&repeated), &ada, limit(gone)).await;
     assert_eq!(again.unwrap(), json!({"revision": 5}));
     assert!(repeated.put.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_plugin_budget_change_keeps_the_person_it_acts_for() {
+    let app = ExtensionAppId::new("budgeter").unwrap();
+    let plugin = admitted(
+        person("app:budgeter", "acme"),
+        AdmittedAs::App {
+            app,
+            person: PrincipalId::new("ada").unwrap(),
+            project: None,
+        },
+    );
+    let applied = Save::Answers(LimitApplied::Applied { revision: 5 });
+    let limits = Arc::new(Limits::answering(applied));
+    let whole = json!({"kind": "organization"});
+    let set = ask::<BudgetsSet>(&budgets(&limits), &plugin, limit(whole.clone())).await;
+    assert_eq!(set.unwrap(), json!({"revision": 5}));
+    let removed = ask::<BudgetsDelete>(&budgets(&limits), &plugin, unlimited(whole)).await;
+    assert_eq!(removed.unwrap(), json!({"revision": 5}));
+    assert_eq!(
+        *limits.put.lock().unwrap(),
+        [
+            "r1 at 4 by app:budgeter for ada",
+            "r1 at 4 by app:budgeter for ada"
+        ]
+    );
 }
 
 #[tokio::test]

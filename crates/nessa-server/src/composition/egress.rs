@@ -27,7 +27,7 @@ use nessa_model_egress::application::{
     TokenVerifier,
 };
 use nessa_model_egress::domain::{
-    BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt, RunRef, UtcDay,
+    BudgetScope, CostLimitChange, CostMicros, LimitActor, LimitPeriod, LimitsAt, RunRef, UtcDay,
 };
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
@@ -615,13 +615,23 @@ impl CostLimitStore for LedgerOnUse {
         self.ledger().await?.list().await
     }
 
+    async fn changes(&self) -> Result<Vec<CostLimitChange>, EgressStoreError> {
+        self.ledger().await?.changes().await
+    }
+
     async fn put(
         &self,
         request: &str,
         expected: u64,
-        limit: &CostLimit,
+        scope: &BudgetScope,
+        period: LimitPeriod,
+        limit: CostMicros,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError> {
-        self.ledger().await?.put(request, expected, limit).await
+        self.ledger()
+            .await?
+            .put(request, expected, scope, period, limit, actor)
+            .await
     }
 
     async fn remove(
@@ -630,11 +640,11 @@ impl CostLimitStore for LedgerOnUse {
         expected: u64,
         scope: &BudgetScope,
         period: LimitPeriod,
-        by: &str,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError> {
         self.ledger()
             .await?
-            .remove(request, expected, scope, period, by)
+            .remove(request, expected, scope, period, actor)
             .await
     }
 

@@ -5,7 +5,12 @@ use nessa_model_egress::application::contract_tests::{
     a_provider_day_under_the_ledger_is_carried_to_the_next_day,
     a_provider_day_waits_for_its_open_requests, ledger_suite, LedgerUnderTest,
 };
-use nessa_model_egress::application::EgressStore;
+use nessa_model_egress::application::{
+    CostLimitStore, EgressStore, EgressStoreError, LimitApplied,
+};
+use nessa_model_egress::domain::{
+    BudgetScope, CostLimitChange, CostMicros, LimitActor, LimitPeriod, PriorCostLimit,
+};
 use nessa_model_egress::infrastructure::{Ledger, SCHEMA};
 
 pub fn sqlite_ledger(path: &std::path::Path) -> Ledger {
@@ -66,6 +71,234 @@ async fn spec_recon_001_waits_for_its_open_requests() {
 async fn spec_recon_001_under_the_ledger_is_carried_to_the_next_day() {
     let directory = tempfile::tempdir().unwrap();
     a_provider_day_under_the_ledger_is_carried_to_the_next_day(one_sqlite_ledger(&directory)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_ledger_made_before_cost_limit_changes_upgrades_and_audits_prior_limits() {
+    const V1: nessa_data::SqlSchema = nessa_data::SqlSchema {
+        name: SCHEMA.name,
+        sqlite: concat!(
+            "PRAGMA user_version = 1;\n",
+            include_str!("../src/infrastructure/ledger.sql"),
+            include_str!("../src/infrastructure/provider_days.sql")
+        ),
+        postgres: "",
+        steps: &[],
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("egress").join("ledger.sqlite");
+    nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
+    let old = nessa_data::SqlStore::sqlite(&path, V1, nessa_deployment_core::Epoch::FIRST).unwrap();
+    old.write(|tx| {
+        tx.execute(
+            "INSERT INTO cost_limits(scope_kind, scope_id, period_kind, limit_micros, set_by, set_at_ms, revision)
+             VALUES ('organization', '', 'month', 5000, 'user_ada', 1000, 1)",
+            nessa_data::params![],
+        )?;
+        tx.execute(
+            "UPDATE limits_revision SET revision = 1 WHERE singleton",
+            nessa_data::params![],
+        )?;
+        Ok::<_, nessa_data::SqlError>(())
+    })
+    .unwrap();
+    drop(old);
+
+    let upgraded = sqlite_ledger(&path);
+    upgraded.set_store_clock(Some(2_000));
+    let plugin = LimitActor::plugin("app:budgeter", "user_bob");
+    assert_eq!(
+        upgraded
+            .put(
+                "upgrade-update",
+                1,
+                &BudgetScope::Organization,
+                LimitPeriod::Month,
+                CostMicros::new(9_000).unwrap(),
+                &plugin,
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 2 }
+    );
+    upgraded.set_store_clock(Some(3_000));
+    let ada = LimitActor::direct("user_ada");
+    assert_eq!(
+        upgraded
+            .remove(
+                "upgrade-remove",
+                2,
+                &BudgetScope::Organization,
+                LimitPeriod::Month,
+                &ada,
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 3 }
+    );
+    assert_eq!(
+        upgraded.changes().await.unwrap(),
+        vec![
+            CostLimitChange {
+                revision: 2,
+                request_id: "upgrade-update".into(),
+                scope: BudgetScope::Organization,
+                period: LimitPeriod::Month,
+                before: Some(PriorCostLimit {
+                    limit: CostMicros::new(5_000).unwrap(),
+                    set_by: "user_ada".into(),
+                    set_at_ms: 1_000,
+                    revision: 1,
+                }),
+                after: Some(CostMicros::new(9_000).unwrap()),
+                actor: plugin,
+                changed_at_ms: 2_000,
+            },
+            CostLimitChange {
+                revision: 3,
+                request_id: "upgrade-remove".into(),
+                scope: BudgetScope::Organization,
+                period: LimitPeriod::Month,
+                before: Some(PriorCostLimit {
+                    limit: CostMicros::new(9_000).unwrap(),
+                    set_by: "app:budgeter".into(),
+                    set_at_ms: 2_000,
+                    revision: 2,
+                }),
+                after: None,
+                actor: ada,
+                changed_at_ms: 3_000,
+            },
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_audit_write_failure_rolls_back_the_limit_mutation() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("egress").join("ledger.sqlite");
+    let ledger = sqlite_ledger(&path);
+    let ada = LimitActor::direct("user_ada");
+    ledger.set_store_clock(Some(1_000));
+    assert_eq!(
+        ledger
+            .put(
+                "init",
+                0,
+                &BudgetScope::Organization,
+                LimitPeriod::Day,
+                CostMicros::new(5_000).unwrap(),
+                &ada,
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 1 }
+    );
+
+    let raw =
+        nessa_data::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap();
+    raw.write(|tx| {
+        tx.execute_batch(
+            "CREATE TRIGGER block_limit_audit BEFORE INSERT ON cost_limit_changes
+             BEGIN
+               SELECT RAISE(ABORT, 'audit sink unavailable');
+             END;",
+        )
+    })
+    .unwrap();
+
+    ledger.set_store_clock(Some(2_000));
+    assert!(ledger
+        .put(
+            "blocked-update",
+            1,
+            &BudgetScope::Organization,
+            LimitPeriod::Day,
+            CostMicros::new(1_000).unwrap(),
+            &ada,
+        )
+        .await
+        .is_err());
+    assert!(ledger
+        .remove(
+            "blocked-remove",
+            1,
+            &BudgetScope::Organization,
+            LimitPeriod::Day,
+            &ada,
+        )
+        .await
+        .is_err());
+
+    raw.write(|tx| tx.execute_batch("DROP TRIGGER block_limit_audit;"))
+        .unwrap();
+
+    let listed = ledger.list().await.unwrap();
+    assert_eq!(listed.revision, 1);
+    assert_eq!(listed.limits.len(), 1);
+    assert_eq!(listed.limits[0].limit.get(), 5_000);
+    assert_eq!(ledger.changes().await.unwrap().len(), 1);
+    assert_eq!(
+        ledger.replayed("blocked-update", "any").await.unwrap(),
+        None
+    );
+    assert_eq!(
+        ledger.replayed("blocked-remove", "any").await.unwrap(),
+        None
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_corrupt_audit_history_is_rejected_without_repairing_or_erasing() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("egress").join("ledger.sqlite");
+    let ledger = sqlite_ledger(&path);
+    let ada = LimitActor::direct("user_ada");
+    ledger.set_store_clock(Some(1_000));
+    assert_eq!(
+        ledger
+            .put(
+                "init",
+                0,
+                &BudgetScope::Organization,
+                LimitPeriod::Day,
+                CostMicros::new(5_000).unwrap(),
+                &ada,
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 1 }
+    );
+
+    let raw =
+        nessa_data::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap();
+    raw.write(|tx| {
+        tx.execute(
+            "INSERT INTO cost_limit_changes(
+               revision, request_id, scope_kind, scope_id, period_kind,
+               before_limit_micros, before_set_by, before_set_at_ms, before_revision,
+               after_limit_micros, changed_by, acting_for, changed_at_ms
+             ) VALUES (2, 'tampered', 'organization', '', 'day', 99999, 'user_ada', 1000, 1, 2000, 'user_bob', NULL, 2000)",
+            nessa_data::params![],
+        )?;
+        Ok::<_, nessa_data::SqlError>(())
+    })
+    .unwrap();
+
+    assert!(matches!(
+        ledger.changes().await,
+        Err(EgressStoreError::Corrupt(_))
+    ));
+    let count: i64 = raw
+        .read(|tx| {
+            tx.query_one(
+                "SELECT count(*) FROM cost_limit_changes",
+                nessa_data::params![],
+            )?
+            .get(0)
+        })
+        .unwrap();
+    assert_eq!(count, 2);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

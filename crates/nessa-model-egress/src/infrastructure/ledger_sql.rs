@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind};
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_data::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
+use nessa_data::{params, Dialect, Row, SqlError, SqlSchema, SqlStep, SqlStore, Tx};
 use nessa_deployment_core::{Epoch, StoreIncarnation};
 
 use crate::application::proxy::now_ms;
@@ -14,9 +14,10 @@ use crate::application::{
     UsageTotals, UsageWindow,
 };
 use crate::domain::{
-    removal_fingerprint, Admission, BudgetScope, CacheTtl, CostLimit, CostMicros, InputBucket,
-    LedgerOutcome, LedgerRow, LimitPeriod, LimitsAt, PeriodKey, RequestId, RunRef, TokenUsage,
-    UtcDay, MAX_COST_LIMITS,
+    removal_fingerprint, set_fingerprint, validate_limit_changes, Admission, BudgetScope, CacheTtl,
+    CostLimit, CostLimitChange, CostMicros, InputBucket, LedgerOutcome, LedgerRow, LimitActor,
+    LimitPeriod, LimitsAt, PeriodKey, PriorCostLimit, RequestId, RunRef, TokenUsage, UtcDay,
+    MAX_COST_LIMITS,
 };
 
 enum LimitChange {
@@ -25,18 +26,29 @@ enum LimitChange {
     Absent,
 }
 
+const TO_SECOND: SqlStep = SqlStep {
+    from: 1,
+    sqlite: concat!(
+        include_str!("cost_limit_changes.sql"),
+        "PRAGMA user_version = 2;\n"
+    ),
+    postgres: include_str!("cost_limit_changes.sql"),
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "model_egress_ledger",
     sqlite: concat!(
-        "PRAGMA user_version = 1;\n",
+        "PRAGMA user_version = 2;\n",
         include_str!("ledger.sql"),
-        include_str!("provider_days.sql")
+        include_str!("provider_days.sql"),
+        include_str!("cost_limit_changes.sql")
     ),
     postgres: concat!(
         include_str!("ledger.sql"),
-        include_str!("provider_days.sql")
+        include_str!("provider_days.sql"),
+        include_str!("cost_limit_changes.sql")
     ),
-    steps: &[],
+    steps: &[TO_SECOND],
 };
 
 const PROVIDER_DAYS: &str = include_str!("provider_days.sql");
@@ -1300,6 +1312,96 @@ impl TurnRevocations for Ledger {
     }
 }
 
+fn read_prior_limit(
+    tx: &mut dyn Tx,
+    scope: &BudgetScope,
+    period: LimitPeriod,
+) -> Result<Option<PriorCostLimit>, EgressStoreError> {
+    let Some(found) = tx.query_opt(
+        "SELECT limit_micros, set_by, set_at_ms, revision FROM cost_limits
+         WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3",
+        params![scope.kind(), limit_id(scope), period.as_str()],
+    )?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(PriorCostLimit {
+        limit: micros(found.get(0)?)?,
+        set_by: found.get(1)?,
+        set_at_ms: u64::try_from(found.get::<i64>(2)?).map_err(|_| corrupt("a time"))?,
+        revision: u64::try_from(found.get::<i64>(3)?).map_err(|_| corrupt("a limit revision"))?,
+    }))
+}
+
+fn insert_limit_change(tx: &mut dyn Tx, change: &CostLimitChange) -> Result<(), EgressStoreError> {
+    let (before_limit, before_set_by, before_set_at, before_revision) = match &change.before {
+        Some(prior) => (
+            Some(prior.limit.get()),
+            Some(prior.set_by.as_str()),
+            Some(as_i64(prior.set_at_ms)?),
+            Some(as_i64(prior.revision)?),
+        ),
+        None => (None, None, None, None),
+    };
+    tx.execute(
+        "INSERT INTO cost_limit_changes(
+           revision, request_id, scope_kind, scope_id, period_kind,
+           before_limit_micros, before_set_by, before_set_at_ms, before_revision,
+           after_limit_micros, changed_by, acting_for, changed_at_ms
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+        params![
+            as_i64(change.revision)?,
+            change.request_id.as_str(),
+            change.scope.kind(),
+            limit_id(&change.scope),
+            change.period.as_str(),
+            before_limit,
+            before_set_by,
+            before_set_at,
+            before_revision,
+            change.after.map(CostMicros::get),
+            change.actor.by.as_str(),
+            change.actor.acting_for.as_deref(),
+            as_i64(change.changed_at_ms)?,
+        ],
+    )?;
+    Ok(())
+}
+
+fn read_limit_change(found: &Row) -> Result<CostLimitChange, EgressStoreError> {
+    let kind: String = found.get(2)?;
+    let before = match (
+        found.get::<Option<i64>>(5)?,
+        found.get::<Option<String>>(6)?,
+        found.get::<Option<i64>>(7)?,
+        found.get::<Option<i64>>(8)?,
+    ) {
+        (None, None, None, None) => None,
+        (Some(limit), Some(set_by), Some(set_at_ms), Some(revision)) => Some(PriorCostLimit {
+            limit: micros(limit)?,
+            set_by,
+            set_at_ms: u64::try_from(set_at_ms).map_err(|_| corrupt("a prior limit time"))?,
+            revision: u64::try_from(revision).map_err(|_| corrupt("a prior limit revision"))?,
+        }),
+        _ => return Err(corrupt("a cost limit change prior record")),
+    };
+    let after = found.get::<Option<i64>>(9)?.map(micros).transpose()?;
+    Ok(CostLimitChange {
+        revision: u64::try_from(found.get::<i64>(0)?).map_err(|_| corrupt("a change revision"))?,
+        request_id: found.get(1)?,
+        scope: BudgetScope::from_parts(&kind, found.get(3)?).ok_or_else(|| corrupt("a scope"))?,
+        period: LimitPeriod::parse(&found.get::<String>(4)?).ok_or_else(|| corrupt("a period"))?,
+        before,
+        after,
+        actor: LimitActor {
+            by: found.get(10)?,
+            acting_for: found.get(11)?,
+        },
+        changed_at_ms: u64::try_from(found.get::<i64>(12)?)
+            .map_err(|_| corrupt("a change time"))?,
+    })
+}
+
 #[async_trait]
 impl CostLimitStore for Ledger {
     async fn list(&self) -> Result<LimitsAt, EgressStoreError> {
@@ -1329,26 +1431,49 @@ impl CostLimitStore for Ledger {
             .await
     }
 
+    async fn changes(&self) -> Result<Vec<CostLimitChange>, EgressStoreError> {
+        self.0
+            .blocking(|ledger| {
+                ledger.store.read(|tx| {
+                    let mut changes = Vec::new();
+                    for found in tx.query(
+                        "SELECT revision, request_id, scope_kind, scope_id, period_kind,
+                                before_limit_micros, before_set_by, before_set_at_ms, before_revision,
+                                after_limit_micros, changed_by, acting_for, changed_at_ms
+                         FROM cost_limit_changes
+                         ORDER BY revision ASC",
+                        params![],
+                    )? {
+                        changes.push(read_limit_change(&found)?);
+                    }
+                    validate_limit_changes(&changes).map_err(corrupt)?;
+                    Ok(changes)
+                })
+            })
+            .await
+    }
+
     async fn put(
         &self,
         request: &str,
         expected: u64,
-        limit: &CostLimit,
+        scope: &BudgetScope,
+        period: LimitPeriod,
+        limit: CostMicros,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError> {
-        let (request, limit) = (request.to_owned(), limit.clone());
-        let fingerprint = limit.fingerprint();
+        if !actor.is_valid() {
+            return Err(corrupt("a limit actor"));
+        }
+        let (request, scope, actor) = (request.to_owned(), scope.clone(), actor.clone());
+        let fingerprint = set_fingerprint(&scope, period, limit, &actor);
         self.0
             .blocking(move |ledger| {
                 ledger.change_limit(&request, &fingerprint, expected, |tx, now, next| {
-                    let key = params![limit.scope.kind(), limit_id(&limit.scope), limit.period.as_str()];
-                    let exists = tx
-                        .query_opt(
-                            "SELECT 1 FROM cost_limits WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3",
-                            key,
-                        )?
-                        .is_some();
-                    if !exists {
-                        let count: i64 = tx.query_one("SELECT count(*) FROM cost_limits", params![])?.get(0)?;
+                    let before = read_prior_limit(tx, &scope, period)?;
+                    if before.is_none() {
+                        let count: i64 =
+                            tx.query_one("SELECT count(*) FROM cost_limits", params![])?.get(0)?;
                         if count as usize >= MAX_COST_LIMITS {
                             return Ok(LimitChange::Full);
                         }
@@ -1360,16 +1485,29 @@ impl CostLimitStore for Ledger {
                            limit_micros = excluded.limit_micros, set_by = excluded.set_by, set_at_ms = excluded.set_at_ms,
                            revision = excluded.revision",
                         params![
-                            limit.scope.kind(),
-                            limit_id(&limit.scope),
-                            limit.period.as_str(),
-                            limit.limit.get(),
-                            limit.set_by,
+                            scope.kind(),
+                            limit_id(&scope),
+                            period.as_str(),
+                            limit.get(),
+                            actor.by.as_str(),
                             as_i64(now)?,
                             as_i64(next)?,
                         ],
                     )?;
-                    Ok(LimitChange::Changed(limit.scope.clone(), limit.period))
+                    insert_limit_change(
+                        tx,
+                        &CostLimitChange {
+                            revision: next,
+                            request_id: request.clone(),
+                            scope: scope.clone(),
+                            period,
+                            before,
+                            after: Some(limit),
+                            actor: actor.clone(),
+                            changed_at_ms: now,
+                        },
+                    )?;
+                    Ok(LimitChange::Changed(scope.clone(), period))
                 })
             })
             .await
@@ -1381,22 +1519,40 @@ impl CostLimitStore for Ledger {
         expected: u64,
         scope: &BudgetScope,
         period: LimitPeriod,
-        by: &str,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError> {
-        let (request, scope) = (request.to_owned(), scope.clone());
-        let fingerprint = removal_fingerprint(&scope, period, by);
+        if !actor.is_valid() {
+            return Err(corrupt("a limit actor"));
+        }
+        let (request, scope, actor) = (request.to_owned(), scope.clone(), actor.clone());
+        let fingerprint = removal_fingerprint(&scope, period, &actor);
         self.0
             .blocking(move |ledger| {
-                ledger.change_limit(&request, &fingerprint, expected, |tx, _, _| {
+                ledger.change_limit(&request, &fingerprint, expected, |tx, now, next| {
+                    let Some(before) = read_prior_limit(tx, &scope, period)? else {
+                        return Ok(LimitChange::Absent);
+                    };
                     let removed = tx.execute(
                         "DELETE FROM cost_limits WHERE scope_kind = ?1 AND scope_id = ?2 AND period_kind = ?3",
                         params![scope.kind(), limit_id(&scope), period.as_str()],
                     )?;
-                    Ok(if removed == 0 {
-                        LimitChange::Absent
-                    } else {
-                        LimitChange::Changed(scope.clone(), period)
-                    })
+                    if removed == 0 {
+                        return Ok(LimitChange::Absent);
+                    }
+                    insert_limit_change(
+                        tx,
+                        &CostLimitChange {
+                            revision: next,
+                            request_id: request.clone(),
+                            scope: scope.clone(),
+                            period,
+                            before: Some(before),
+                            after: None,
+                            actor: actor.clone(),
+                            changed_at_ms: now,
+                        },
+                    )?;
+                    Ok(LimitChange::Changed(scope.clone(), period))
                 })
             })
             .await
