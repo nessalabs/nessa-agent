@@ -3988,6 +3988,7 @@ async fn spec_chatmove_002_a_restored_chat_fetches_its_history_before_it_leaves(
 #[cfg(unix)]
 #[path = "project_messages.rs"]
 mod project_messages;
+#[cfg(unix)]
 #[path = "project_notices.rs"]
 mod project_notices;
 

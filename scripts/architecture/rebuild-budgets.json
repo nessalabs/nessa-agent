@@ -32,7 +32,7 @@
   {
     "edit": "the agent engine",
     "crate": "nessa-agent-engine",
-    "most": 387200,
+    "most": 387300,
     "goal": {
       "crate": "nessa-agent-engine",
       "most": 320000,
@@ -142,7 +142,7 @@
   {
     "edit": "conversation rules",
     "crate": "nessa-conversation",
-    "most": 360400,
+    "most": 360500,
     "goal": {
       "crate": "nessa-conversation",
       "most": 280000,
@@ -192,7 +192,7 @@
   {
     "edit": "a sessions method in the contract",
     "crate": "nessa-contract-sessions",
-    "most": 454100,
+    "most": 454200,
     "goal": {
       "crate": "nessa-contract-sessions",
       "most": 170000,

@@ -808,6 +808,10 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     let passive = client.call("send_message",json!({"threadId":worker,"message":"context only","mode":"passive","requestId":"worker-note"})).await;
     assert_eq!(passive["isError"], false, "{passive}");
     assert_eq!(passive["structuredContent"]["deliveryState"], "recorded");
+    assert_eq!(
+        passive["structuredContent"]["link"],
+        created["structuredContent"]["link"]
+    );
     assert!(passive["structuredContent"].get("executionId").is_none());
     let passive_retry = client.call("send_message",json!({"threadId":worker,"message":"context only","mode":"passive","requestId":"worker-note"})).await;
     assert_eq!(
@@ -1455,6 +1459,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .unwrap()
         .to_owned();
     let worker_id = ConversationId::new(&worker).unwrap();
+    assert_eq!(created["structuredContent"]["link"], worker_id.address());
     provider.execution_updates.lock().unwrap().extend([
         ExecutionUpdate::Message(MessageChunk::thought("weighing it")),
         ExecutionUpdate::Message(MessageChunk::text("Let me look that up.")),
@@ -1477,6 +1482,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .await;
     assert_eq!(sent["isError"], false, "{sent}");
     assert_eq!(sent["structuredContent"]["reportsBack"], true);
+    assert_eq!(sent["structuredContent"]["link"], worker_id.address());
     let execution = sent["structuredContent"]["executionId"]
         .as_str()
         .unwrap()
@@ -5373,4 +5379,18 @@ async fn decision_overview_propagates_channel_store_failure_without_dropping_pro
         .expect("billing project present");
     assert_eq!(billing_summary.name, "Billing");
     assert_eq!(billing_summary.totals.decided, 1);
+}
+
+#[test]
+fn spec_thread_015_tools_hand_out_the_link() {
+    let samples: Vec<serde_json::Value> = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../protocol/product/samples/chat-address.json"
+    )))
+    .unwrap();
+    assert!(!samples.is_empty());
+    for sample in samples {
+        let id = ConversationId::new(sample["sessionId"].as_str().unwrap()).unwrap();
+        assert_eq!(id.address(), sample["address"]);
+    }
 }

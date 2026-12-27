@@ -1087,6 +1087,20 @@ export const screens = [
     sources: ["src/desktop/workspace/ui/transcript/thread-ask-row.tsx"],
   },
   {
+    name: "chat-linked-words",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      const link = page.locator("[data-chat-link]").first()
+      await link.scrollIntoViewIfNeeded()
+      await link.hover()
+      await page.waitForTimeout(300)
+    },
+    sources: ["src/desktop/workspace/ui/transcript/chat-pill."],
+  },
+  {
     name: "artifact-title-selection",
     page: "/desktop.html",
     ready: css.workspace,

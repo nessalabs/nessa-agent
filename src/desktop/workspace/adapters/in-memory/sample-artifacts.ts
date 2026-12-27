@@ -460,7 +460,11 @@ export const artifactsSample: SampleSession = {
     [
       "agent",
       18,
-      [text("Added the TPM-sealed key to Headless hosts and answered in the thread.")],
+      [
+        text(
+          "Added the TPM-sealed key to Headless hosts and answered in the thread. The unlock screen waits for [the **split panes** work](nessa://session/split-panes), so I left it out here.",
+        ),
+      ],
     ],
     ["user", 6, [text("Sounds good, let's plan the sandbox in too.")]],
     [
