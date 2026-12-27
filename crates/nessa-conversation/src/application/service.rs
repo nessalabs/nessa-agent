@@ -83,7 +83,7 @@ use nessa_session_view::view::{
 };
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
-pub use chat_ports::{OWNER_ARTIFACT_READ, SHARE_READ};
+pub use chat_ports::{APP_ARTIFACT_READS, OWNER_ARTIFACT_READ, SHARE_READ};
 pub use publishing::artifacts::{AppArtifactSave, ArtifactRevise, MAX_APP_ARTIFACT_BYTES};
 pub use reading::changes::{ChangesFailure, ConversationChanges};
 pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope};

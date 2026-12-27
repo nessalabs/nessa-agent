@@ -23,11 +23,6 @@ const NEW_DOCUMENT: &[u8] = b"\n";
 
 const FOLDER_BATCH: usize = 256;
 
-const DEFAULT_CHANNEL: &str = "default";
-const CHANNEL_PREFIX: &str = "ch_";
-const CHANNEL_RANDOM_CHARS: usize = 10;
-const CHANNEL_ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LibraryChange {
     NewFolder {
@@ -96,15 +91,8 @@ impl LibraryChange {
     }
 }
 
-fn is_valid_project_channel(value: &str) -> bool {
-    let Some(rest) = value.strip_prefix(CHANNEL_PREFIX) else {
-        return false;
-    };
-    rest.len() == CHANNEL_RANDOM_CHARS && rest.bytes().all(|b| CHANNEL_ALPHABET.contains(&b))
-}
-
 pub(crate) fn project_of(channel: &str) -> Option<ProjectId> {
-    if channel == DEFAULT_CHANNEL || !is_valid_project_channel(channel) {
+    if !nessa_conversation_core::channel_id::is_valid_project_channel_id(channel) {
         return None;
     }
     ProjectId::new(channel)

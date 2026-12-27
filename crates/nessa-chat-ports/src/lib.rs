@@ -9,10 +9,10 @@ pub use folder_files::{
 };
 
 use async_trait::async_trait;
-use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
-    sessions::{ArtifactId, LeaseWrite, ShownArtifacts},
+    sessions::{ArtifactId, ArtifactName, LeaseWrite, ShownArtifacts},
 };
 use nessa_auth_core::{OrganizationId, Owner, PrincipalId};
 use nessa_conversation_core::ConversationId;
@@ -286,6 +286,40 @@ pub enum ChatRevisePreflight {
     Ready { media_type: String },
 }
 
+pub const MAX_APP_ARTIFACT_BYTES: usize = 8 * 1024;
+const APP_ARTIFACT_TYPES: [&str; 2] = ["text/markdown", "text/plain"];
+
+fn validate_app_artifact(
+    name: &str,
+    media_type: &str,
+    content: &[u8],
+) -> Result<(ArtifactName, MediaType), ChatPortError> {
+    let name = ArtifactName::new(name.to_owned()).map_err(|_| ChatPortError::InvalidInput)?;
+    if !APP_ARTIFACT_TYPES.contains(&media_type)
+        || content.is_empty()
+        || content.len() > MAX_APP_ARTIFACT_BYTES
+    {
+        return Err(ChatPortError::InvalidInput);
+    }
+    let media_type = MediaType::parse(media_type).map_err(|_| ChatPortError::InvalidInput)?;
+    Ok((name, media_type))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppArtifactSave {
+    pub app: ExtensionAppId,
+    pub person: PrincipalId,
+    pub name: String,
+    pub media_type: String,
+    pub content: Vec<u8>,
+}
+
+impl AppArtifactSave {
+    pub fn checked(&self) -> Result<(ArtifactName, MediaType), ChatPortError> {
+        validate_app_artifact(&self.name, &self.media_type, &self.content)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatAppArtifactSave {
     pub conversation: ConversationId,
@@ -295,6 +329,12 @@ pub struct ChatAppArtifactSave {
     pub name: String,
     pub media_type: String,
     pub content: Vec<u8>,
+}
+
+impl ChatAppArtifactSave {
+    pub fn checked(&self) -> Result<(ArtifactName, MediaType), ChatPortError> {
+        validate_app_artifact(&self.name, &self.media_type, &self.content)
+    }
 }
 
 pub type LeaseWriteWork = Pin<Box<dyn Future<Output = Box<dyn Any + Send>> + Send>>;

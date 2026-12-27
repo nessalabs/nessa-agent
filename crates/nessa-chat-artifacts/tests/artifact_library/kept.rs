@@ -1,10 +1,10 @@
 use super::*;
-use crate::application::{ArtifactReach, CommentAsk, ConversationError, SubmittedArtifact};
 use nessa_agent_ports::agent_execution::sessions::PublishedFile;
 use nessa_artifacts::{
     domain::CommentText,
     infrastructure::{Faults, Gate, RecordsFault},
 };
+use nessa_conversation::application::SubmittedArtifact;
 
 const PLAN: &[(&str, &str, &str)] = &[(ARTIFACT_A, "Plan.md", "text/markdown")];
 
@@ -32,9 +32,9 @@ impl Library {
         who: &str,
         request: &str,
         chat: &ConversationId,
-    ) -> Result<bool, ConversationError> {
-        self.service
-            .link_artifact(person(who, request), plan(), chat.clone())
+    ) -> Result<bool, ChatPortError> {
+        self.artifacts
+            .link_artifact(chat_person(who, request), plan(), chat.clone())
             .await
     }
 
@@ -43,22 +43,22 @@ impl Library {
         who: &str,
         request: &str,
         chat: &ConversationId,
-    ) -> Result<bool, ConversationError> {
-        self.service
-            .unlink_artifact(person(who, request), plan(), chat.clone())
+    ) -> Result<bool, ChatPortError> {
+        self.artifacts
+            .unlink_artifact(chat_person(who, request), plan(), chat.clone())
             .await
     }
 
-    async fn remove(&self, who: &str, request: &str) -> Result<(), ConversationError> {
-        self.service
-            .delete_artifact(person(who, request), plan())
+    async fn remove(&self, who: &str, request: &str) -> Result<(), ChatPortError> {
+        self.artifacts
+            .delete_artifact(chat_person(who, request), plan())
             .await
     }
 
-    async fn chats(&self, who: &str) -> Result<Vec<(ConversationId, bool)>, ConversationError> {
+    async fn chats(&self, who: &str) -> Result<Vec<(ConversationId, bool)>, ChatPortError> {
         let page = self
-            .service
-            .artifact_chats(&person(who, "chats"), plan(), None)
+            .artifacts
+            .artifact_chats(&chat_person(who, "chats"), plan(), None)
             .await?;
         Ok(page
             .rows
@@ -67,12 +67,12 @@ impl Library {
             .collect())
     }
 
-    async fn comment(&self, who: &str, request: &str) -> Result<(), ConversationError> {
-        self.service
+    async fn comment(&self, who: &str, request: &str) -> Result<(), ChatPortError> {
+        self.artifacts
             .write_artifact_comment(
                 ArtifactReach::Artifact,
-                person(who, request),
-                person(who, request),
+                chat_person(who, request),
+                chat_person(who, request),
                 plan(),
                 CommentAsk::Thread {
                     version: 1,
@@ -122,9 +122,9 @@ impl Library {
     }
 }
 
-fn not_found<T: std::fmt::Debug>(answer: Result<T, ConversationError>) {
+fn not_found<T: std::fmt::Debug>(answer: Result<T, ChatPortError>) {
     assert!(
-        matches!(answer, Err(ConversationError::ArtifactNotFound)),
+        matches!(answer, Err(ChatPortError::ArtifactNotFound)),
         "{answer:?}"
     );
 }
@@ -133,32 +133,32 @@ fn not_found<T: std::fmt::Debug>(answer: Result<T, ConversationError>) {
 async fn spec_artstore_011_kept_artifact_is_opened_after_chat_deleted() {
     let library = library(true);
     library.kept().await;
-    let caller = person(OWNER, "read");
+    let caller = chat_person(OWNER, "read");
     let file = library.file().await;
     let versions = |who| {
-        let service = library.service.clone();
+        let artifacts = library.artifacts.clone();
         async move {
-            service
-                .artifact_versions(&ArtifactReach::Artifact, &person(who, "read"), &plan())
+            artifacts
+                .artifact_versions(&ArtifactReach::Artifact, &chat_person(who, "read"), &plan())
                 .await
         }
     };
     assert_eq!(versions(OWNER).await.unwrap().versions.len(), 1);
     let bytes = library
-        .service
+        .artifacts
         .read_artifact_file(&caller, plan(), &file, 1, 10)
         .await
         .unwrap();
     assert_eq!(bytes, b"ne");
     library.comment(OWNER, "comment").await.unwrap();
     let comments = library
-        .service
+        .artifacts
         .artifact_comments(ArtifactReach::Artifact, caller.clone(), plan(), None)
         .await
         .unwrap();
     assert_eq!(comments.threads.len(), 1);
     assert!(library
-        .service
+        .artifacts
         .artifact_opened(&caller, &ArtifactReach::Artifact, &plan())
         .await
         .unwrap());
@@ -167,10 +167,10 @@ async fn spec_artstore_011_kept_artifact_is_opened_after_chat_deleted() {
     not_found(versions(READER).await);
     not_found(library.comment(READER, "theirs").await);
     not_found(library.chats(READER).await);
-    let theirs = person(READER, "read");
+    let theirs = chat_person(READER, "read");
     not_found(
         library
-            .service
+            .artifacts
             .read_artifact_file(&theirs, plan(), &file, 0, 10)
             .await,
     );
@@ -183,11 +183,11 @@ async fn spec_artstore_011_a_reader_of_a_linking_chat_reads_it_without_naming_th
     library.publish(&made, PLAN).await;
     library.share(&made);
     library.listed(&[&made]).await;
-    let theirs = person(READER, "read");
+    let theirs = chat_person(READER, "read");
     let artifact = plan();
     let read = || {
         library
-            .service
+            .artifacts
             .artifact_versions(&ArtifactReach::Artifact, &theirs, &artifact)
     };
     assert_eq!(read().await.unwrap().versions.len(), 1);
@@ -214,7 +214,7 @@ async fn spec_artstore_011_only_the_owner_links() {
     not_found(library.link(READER, "take", &theirs).await);
     assert!(matches!(
         library.link(OWNER, "push", &theirs).await,
-        Err(ConversationError::NotFound)
+        Err(ChatPortError::NotFound)
     ));
     assert!(library.link(OWNER, "link", &other).await.unwrap());
     assert!(!library.link(OWNER, "again", &other).await.unwrap());
@@ -225,7 +225,7 @@ async fn spec_artstore_011_only_the_owner_links() {
 
     assert!(matches!(
         library.unlink(READER, "remove", &made).await,
-        Err(ConversationError::NotFound)
+        Err(ChatPortError::NotFound)
     ));
     assert!(library.unlink(OWNER, "unlink", &other).await.unwrap());
     assert!(library.unlink(OWNER, "unlink", &other).await.unwrap());
@@ -326,17 +326,17 @@ async fn spec_artstore_011_a_policy_that_cannot_answer_is_unavailable_and_not_mi
     library.publish(&made, PLAN).await;
     library.shared.down.store(true, Ordering::SeqCst);
     let answer = library
-        .service
-        .artifact_versions(&ArtifactReach::Artifact, &person(READER, "read"), &plan())
+        .artifacts
+        .artifact_versions(&ArtifactReach::Artifact, &chat_person(READER, "read"), &plan())
         .await;
-    assert!(matches!(answer, Err(ConversationError::Unavailable)));
+    assert!(matches!(answer, Err(ChatPortError::Unavailable)));
 }
 
 impl Library {
     async fn holds_owners<T>(
         &self,
         faults: &Faults<RecordsFault>,
-        change: impl std::future::Future<Output = Result<T, ConversationError>>,
+        change: impl std::future::Future<Output = Result<T, ChatPortError>>,
     ) -> T {
         let mut change = Box::pin(change);
         let mut asked = 0;
@@ -352,7 +352,7 @@ impl Library {
                 () = gate.reached() => {}
             }
             asked += 1;
-            let moving = self.service.inner.owner_moves.moving();
+            let moving = self.service.test_owner_moves_moving();
             let moved = tokio::time::timeout(std::time::Duration::from_millis(20), moving).await;
             assert!(moved.is_err(), "an owner moved before step {asked}");
             gate.open();

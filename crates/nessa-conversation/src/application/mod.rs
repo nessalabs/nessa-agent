@@ -448,7 +448,8 @@ pub use service::{
     ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest,
     StartableAgents, StepAgentStore, SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn,
     TransferredWork, TurnStanding, UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS,
-    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
+    APP_ARTIFACT_READS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ,
+    SHARE_READ,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope};
 pub use service::{ChangesFailure, ConversationChanges};

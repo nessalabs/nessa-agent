@@ -110,6 +110,10 @@ impl ConnectionFollows {
         )
     }
 
+    pub fn handles(openers: &nessa_gateway_frame::FollowOpeners, method: &str) -> bool {
+        Self::method(method) || openers.answers(method)
+    }
+
     pub fn answer(
         &mut self,
         state: &ProductRouteState,
@@ -821,5 +825,78 @@ mod tests {
             events.lock().unwrap().as_slice(),
             &["admit", "admit", "check", "read", "read"]
         );
+    }
+
+    struct CustomMethodOpener {
+        opened: Arc<Notify>,
+    }
+
+    impl OpensFollows for CustomMethodOpener {
+        fn methods(&self) -> &'static [&'static str] {
+            &["custom.follow"]
+        }
+
+        fn open(&self, ask: FollowAsk) -> Result<ReadyFollow, &'static str> {
+            let follow_id = ask
+                .params
+                .get("followId")
+                .and_then(Value::as_str)
+                .ok_or(SharedRefusal::InvalidRequest.code())?
+                .to_owned();
+            self.opened.notify_one();
+            struct IdleSource;
+            #[async_trait]
+            impl Followed for IdleSource {
+                type Caller = AuthenticatedSession;
+                type Change = TestChange;
+
+                async fn changed(&mut self) -> Woken {
+                    std::future::pending().await
+                }
+
+                async fn read(
+                    &mut self,
+                    _caller: &AuthenticatedSession,
+                    _after: Option<&Place>,
+                ) -> Result<Read<TestChange>, NotRead> {
+                    Err(NotRead::Later(Duration::from_secs(60)))
+                }
+            }
+            Ok(ReadyFollow::new(follow_id, None, IdleSource))
+        }
+    }
+
+    #[tokio::test]
+    async fn registered_follow_opener_method_is_classified_and_routed_through_answer() {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let snapshot = snapshot_for("cred-1", &["agents.read"]);
+        let session = authenticate("cred-1", snapshot.clone()).await;
+        let state = route_state("cred-1", snapshot, events);
+        let opened = Arc::new(Notify::new());
+        assert!(!ConnectionFollows::method("custom.follow"));
+        assert!(!ConnectionFollows::handles(
+            &state.follow_openers,
+            "custom.follow"
+        ));
+        let state = state.with_follow_openers(FollowOpeners::new().and(Arc::new(
+            CustomMethodOpener {
+                opened: opened.clone(),
+            },
+        )));
+        assert!(ConnectionFollows::handles(
+            &state.follow_openers,
+            "custom.follow"
+        ));
+        let asker = Asker::Person(session);
+        let mut follows = connection_follows();
+        let frame = RequestFrame {
+            kind: "req".to_owned(),
+            id: "req-custom".to_owned(),
+            method: "custom.follow".to_owned(),
+            params: json!({ "followId": "f-custom" }),
+        };
+        assert!(follows.answer(&state, &asker, &frame).is_ok());
+        opened.notified().await;
+        assert_eq!(follows.deliveries().answers_waiting(), 1);
     }
 }

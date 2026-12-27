@@ -93,32 +93,7 @@ pub struct ArtifactRevise {
     pub replace: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AppArtifactSave {
-    pub app: ExtensionAppId,
-    pub person: PrincipalId,
-    pub name: String,
-    pub media_type: String,
-    pub content: Vec<u8>,
-}
-
-pub const MAX_APP_ARTIFACT_BYTES: usize = 8 * 1024;
-const APP_ARTIFACT_TYPES: [&str; 2] = ["text/markdown", "text/plain"];
-
-impl AppArtifactSave {
-    pub fn checked(&self) -> Result<(ArtifactName, MediaType), ChatPortError> {
-        let name = ArtifactName::new(self.name.clone()).map_err(|_| ChatPortError::InvalidInput)?;
-        if !APP_ARTIFACT_TYPES.contains(&self.media_type.as_str())
-            || self.content.is_empty()
-            || self.content.len() > MAX_APP_ARTIFACT_BYTES
-        {
-            return Err(ChatPortError::InvalidInput);
-        }
-        let media_type =
-            MediaType::parse(&self.media_type).map_err(|_| ChatPortError::InvalidInput)?;
-        Ok((name, media_type))
-    }
-}
+pub use nessa_chat_ports::{AppArtifactSave, MAX_APP_ARTIFACT_BYTES};
 
 #[derive(Debug)]
 pub enum EditArtifactError {
@@ -779,20 +754,13 @@ impl ChatArtifacts {
         &self,
         save: ChatAppArtifactSave,
     ) -> Result<ChatWritten, ChatPortError> {
-        let checked_save = AppArtifactSave {
-            app: save.app.clone(),
-            person: save.person.clone(),
-            name: save.name,
-            media_type: save.media_type,
-            content: save.content,
-        };
-        let (name, media_type) = checked_save.checked()?;
-        let digest = Sha256Digest::from_bytes(sha2::Sha256::digest(&checked_save.content).into());
+        let (name, media_type) = save.checked()?;
+        let digest = Sha256Digest::from_bytes(sha2::Sha256::digest(&save.content).into());
         let request = write_request(
             &app_request("artifacts.create", &save.caller.action_id),
             &serde_json::json!([
                 "save",
-                checked_save.app.as_str(),
+                save.app.as_str(),
                 name.as_str(),
                 media_type.as_str(),
                 digest.to_string()
@@ -801,16 +769,16 @@ impl ChatArtifacts {
         let project = self.project_of_chat(&save.conversation).await?;
         let placed = self
             .artifacts()?
-            .place(checked_save.content)
+            .place(save.content)
             .await
             .map_err(store_error)?;
         let admitted = self
             .admit_change(ChatArtifactAction::Act, &save.conversation, &save.caller)
             .await?;
         let actor = match admitted.owner.owner.subject() {
-            OwnerRef::Person(person) if person == &checked_save.person => ActionContext::new(
+            OwnerRef::Person(person) if person == &save.person => ActionContext::new(
                 person.as_str(),
-                CommentAuthor::app_surface(&checked_save.app),
+                CommentAuthor::app_surface(&save.app),
                 &save.caller.action_id,
             )
             .map_err(|_| ChatPortError::InvalidInput)?,
@@ -829,9 +797,7 @@ impl ChatArtifacts {
                 request: Some(request),
                 version: self.draft(
                     media_type,
-                    ArtifactSource::App {
-                        app: checked_save.app,
-                    },
+                    ArtifactSource::App { app: save.app },
                     actor,
                 ),
             })
