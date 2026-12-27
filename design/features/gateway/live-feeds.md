@@ -76,8 +76,8 @@ sequenceDiagram
   Required scenarios: one-caller, everyone
 - **FEED-006** [test]: A page from an address Nessa doesn't serve can't open a feed.
   Required scenarios: other-origin
-- **FEED-007** [test]: Nessa's client hands over each packet and says it was taken once the reader is done with it. The reader is told once why a feed ended, also when it is still busy: what is left is then handed over without waiting, and the reason after it. One it closed itself is not told.
-  Required scenarios: waits-for-the-reader, told-why, closed-by-reader
+- **FEED-007** [test]: Nessa's client hands over each packet and says it was taken once the reader is done with it. The reader is told once why a feed ended, also when it is still busy: what is left is then handed over without waiting, and the reason after it. One it closed itself is not told. When the client closes for good its feeds end with it, and their readers are told `lost`.
+  Required scenarios: waits-for-the-reader, told-why, closed-by-reader, client-closes
 - **FEED-008** [test]: A plugin's page opens a feed as any client does, though it has no network. Its feeds end when the page leaves, and it holds 8 at most.
   Required scenarios: page-reads, page-leaves, page-limit
 
