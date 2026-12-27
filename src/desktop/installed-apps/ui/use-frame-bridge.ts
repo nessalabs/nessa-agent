@@ -68,6 +68,7 @@ export function useFrameBridge(
   }
   tabs.current = {
     refused,
+    inFront: () => appTabs.inFront(appId, inView.current),
     dropped: stopWaiting,
     ended: () => {
       stopWaiting()
@@ -119,6 +120,7 @@ export function useFrameBridge(
       {
         open: (tab, opens) => tabs.current?.open(tab, opens),
         refused: (code) => tabs.current?.refused(code),
+        inFront: () => tabs.current?.inFront() ?? false,
         ended: () => tabs.current?.ended(),
         dropped: () => tabs.current?.dropped(),
       },

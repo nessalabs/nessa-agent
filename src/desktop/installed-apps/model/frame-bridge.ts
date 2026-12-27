@@ -108,11 +108,13 @@ export type BridgeEvent =
       readonly type: "sessionRefused"
       readonly ended: boolean
       readonly yields?: boolean
+      readonly unseen?: boolean
     }
   | {
       readonly type: "sessionClosed"
       readonly ended: boolean
       readonly yields?: boolean
+      readonly unseen?: boolean
     }
   | { readonly type: "attended" }
   | {
@@ -473,7 +475,8 @@ export function bridgeStep(
         .map(({ name }) => name)
         .filter((name) => isWaiting(state, name))
         .reduce(without, open)
-      const waiting = event.ended || event.yields ? [] : asksAgain(state)
+      const gone = event.ended || event.yields || event.unseen
+      const waiting = gone ? [] : asksAgain(state)
       const lost = state.sent
         .filter(shown)
         .filter((call) => !waiting.some((kept) => sameCall(kept, call)))

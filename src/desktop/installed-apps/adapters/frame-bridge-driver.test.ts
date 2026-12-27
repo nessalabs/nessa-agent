@@ -100,7 +100,13 @@ function world(issue?: () => Promise<{ credential: string }>) {
   return { sessions, issueCredential, connect, clients }
 }
 
-const noTabs = { open: () => {}, refused: () => {}, ended: () => {}, dropped: () => {} }
+const noTabs = {
+  open: () => {},
+  refused: () => {},
+  ended: () => {},
+  dropped: () => {},
+  inFront: () => true,
+}
 
 function frame(sessions: ReturnType<typeof world>["sessions"], holder: string) {
   const posted: unknown[] = []
@@ -682,6 +688,7 @@ describe("the app's own context", () => {
         refused: (code) => told.push(code),
         ended: () => told.push("ended"),
         dropped: () => told.push("dropped"),
+        inFront: () => true,
       },
       undefined,
       after,
@@ -1033,6 +1040,33 @@ describe("following through the frame bridge (PAGECLIENT-011)", () => {
     await settle()
     expect(issueCredential).toHaveBeenCalledTimes(2)
   })
+
+  it.each([true, false])(
+    "[APPTAB-008|unit|page-behind-refused] takes a session back for a tab only when the page is in front (it is: %s)",
+    async (inFront) => {
+      const { sessions, clients, issueCredential } = world()
+      const refused: string[] = []
+      const bridge = frameBridge("notes", shown, sessions, "a", {
+        ...noTabs,
+        refused: (code) => refused.push(code),
+        inFront: () => inFront,
+      })
+      bridge.opened(() => {})
+      bridge.tabsDrawn(true)
+      bridge.heard(follow("1", "f1"))
+      await settle()
+      bridge.pressed()
+      bridge.heard({
+        id: 2,
+        method: "window.openTab",
+        params: { kind: "page", url: "https://example.com/" },
+      })
+      clients[0]?.close(revoked)
+      await settle()
+      expect(issueCredential).toHaveBeenCalledTimes(inFront ? 2 : 1)
+      expect(refused.includes("app_session_closed")).toBe(!inFront)
+    },
+  )
 
   it.each([true, false])(
     "[PAGECLIENT-012|test|yields-to-the-window-in-use] takes a revoked session back only where the person is (there: %s)",

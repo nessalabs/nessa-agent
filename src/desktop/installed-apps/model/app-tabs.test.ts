@@ -71,6 +71,7 @@ function events({ bridge }: World): readonly BridgeEvent[] {
     { type: "sessionRefused", ended: false },
     { type: "sessionClosed", ended: false },
     { type: "sessionClosed", ended: false, yields: true },
+    { type: "sessionClosed", ended: false, unseen: true },
     { type: "sessionClosed", ended: true },
     ...bridge.sent.flatMap((call) =>
       answers.map((answer) => ({ type: "answered" as const, call, answer })),
@@ -151,7 +152,7 @@ function advance(step: Step) {
     const closes = event.type === "sessionClosed" || event.type === "sessionDropped"
     const comesBack =
       event.type === "sessionDropped" ||
-      (event.type === "sessionClosed" && !event.ended && !event.yields)
+      (event.type === "sessionClosed" && !event.ended && !event.yields && !event.unseen)
     const out = closes && before.session === "open" ? before.sent : []
     let { lost } = world
     for (const ask of world.paid.filter((each) => out.some(is(each)))) {
@@ -400,6 +401,14 @@ describe("an ask whose session closed", () => {
     )
     expect(last.session).toBe("none")
     expect(effects).toContainEqual({ kind: "tabRefused", code: "app_session_closed" })
+  })
+
+  it("[APPTAB-008|test|page-behind-refused] leaves the session with the window that took it when the page is behind another", () => {
+    const taken = { type: "sessionClosed", ended: false, unseen: true } as const
+    const [closed, effects] = run(out(), taken)
+    expect(closed.session).toBe("none")
+    expect(effects).toContainEqual({ kind: "tabRefused", code: "app_session_closed" })
+    expect(effects).not.toContainEqual({ kind: "openSession" })
   })
 
   it("[APPTAB-008|test|late-answer-ignored] opens nothing on a late answer to the first ask", () => {
