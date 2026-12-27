@@ -21,7 +21,7 @@ impl ConversationService {
         candidates: &mut NoteCandidates,
     ) {
         let told = told_before(snapshot, KEY);
-        let telling = match self.lent_now(id).await {
+        let telling = match self.lent_now(id, live).await {
             Ok(None) => Telling {
                 key: KEY,
                 current: told.as_ref().map(|_| NOTHING_LENT.to_owned()),
@@ -45,10 +45,17 @@ impl ConversationService {
         }
     }
 
-    async fn lent_now(&self, id: &ConversationId) -> Result<Option<String>, ConversationError> {
+    async fn lent_now(
+        &self,
+        id: &ConversationId,
+        live: &LiveConversation,
+    ) -> Result<Option<String>, ConversationError> {
         let Some(tools) = self.inner.companions.lent_tools.get() else {
             return Ok(None);
         };
+        if !live.agent.about().model_limits().features().tool_use() {
+            return Ok(None);
+        }
         let standing = self.standing_companions(id).await?;
         if standing.is_empty() || !self.inner.environment.starts_agents_here(id)? {
             return Ok(None);

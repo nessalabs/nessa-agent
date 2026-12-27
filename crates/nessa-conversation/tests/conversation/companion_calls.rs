@@ -142,6 +142,10 @@ fn companion(view: &str, title: &str) -> Companion {
 
 impl Beside {
     async fn a_chat() -> Self {
+        Self::a_chat_with(RequestedConversation::default()).await
+    }
+
+    async fn a_chat_with(asked: RequestedConversation) -> Self {
         let views = Arc::new(Views::default());
         let fixture = Fixture::knowing_apps(views.clone());
         fixture.service.bind_companion_views(views.clone());
@@ -149,11 +153,7 @@ impl Beside {
         let chat = new_id();
         fixture
             .service
-            .create(
-                chat.clone(),
-                caller("person", "create"),
-                RequestedConversation::default(),
-            )
+            .create(chat.clone(), caller("person", "create"), asked)
             .await
             .unwrap();
         Self {
@@ -517,7 +517,10 @@ impl LentToolNames for Names {
 }
 
 async fn lending(tools: &[&str]) -> (Beside, Arc<Names>) {
-    let beside = Beside::a_chat().await;
+    lending_to(Beside::a_chat().await, tools)
+}
+
+fn lending_to(beside: Beside, tools: &[&str]) -> (Beside, Arc<Names>) {
     let tools = tools.iter().map(|&tool| tool.to_owned()).collect();
     let names = Arc::new(Names(Mutex::new(tools)));
     beside.fixture.service.bind_lent_tools(names.clone());
@@ -565,5 +568,18 @@ async fn spec_lent_007_a_chat_nothing_was_lent_to_is_told_nothing() {
     let (toolless, _names) = lending(&[]).await;
     toolless.sets(PHONES, "phone", "iPhone").await.unwrap();
     let told = toolless.fixture.says(&toolless.chat, "first").await;
+    assert!(told.is_empty(), "{told:?}");
+}
+
+#[tokio::test]
+async fn spec_lent_007_an_agent_that_runs_no_tools_is_told_nothing() {
+    let asked = RequestedConversation {
+        agent: Some(crate::application::RequestedAgent::Known(AgentId::CLAUDE)),
+        model: Some(TOOLLESS_MODEL.to_owned()),
+        ..RequestedConversation::default()
+    };
+    let (beside, _names) = lending_to(Beside::a_chat_with(asked).await, &["phones/tap"]);
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+    let told = beside.fixture.says(&beside.chat, "first").await;
     assert!(told.is_empty(), "{told:?}");
 }

@@ -58,7 +58,8 @@ pub struct HereLaunch {
     pub executable: super::ExecutableUseSnapshot,
     /// The staged runtime paths, then the configured arguments.
     pub arguments: Vec<OsString>,
-    /// The configured identity and runtime variables, then the binding's.
+    /// The configured identity and runtime variables, then the binding's,
+    /// then what this open alone was granted.
     pub environment: BTreeMap<OsString, OsString>,
     /// The chat's resolved workspace: the child's working directory.
     pub workspace: std::path::PathBuf,

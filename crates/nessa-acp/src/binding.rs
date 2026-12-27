@@ -522,8 +522,14 @@ impl<V: VendorWire> AcpBinding<V> {
         match &self.host {
             Some(host) => {
                 let host = host.clone();
-                Arc::new(move |_| {
-                    let launch = V::host_launch(&factory, &host, allowed.load(Ordering::Relaxed));
+                Arc::new(move |opened_with| {
+                    let mut launch =
+                        V::host_launch(&factory, &host, allowed.load(Ordering::Relaxed));
+                    if let Some(here) = &mut launch.here {
+                        let given = opened_with.iter();
+                        here.environment
+                            .extend(given.map(|(name, value)| (name.into(), value.into())));
+                    }
                     Ok(ProcessScope::remote(host.start(launch)?))
                 })
             }

@@ -53,7 +53,7 @@ use std::{
 
 use tokio::{sync::oneshot, time::timeout};
 
-fn no_startup_control() -> ProviderOpenControl {
+pub(super) fn no_startup_control() -> ProviderOpenControl {
     ProviderOpenRequest::without_startup_control(None)
         .into_parts()
         .2

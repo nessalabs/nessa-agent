@@ -147,7 +147,7 @@ export function SetupSheet({
               <SettingsRow
                 key={tool.name}
                 label={tool.description}
-                detail={tool.name}
+                detail={<code>{tool.name}</code>}
                 data-setup-tool={tool.name}
               />
             ))}
