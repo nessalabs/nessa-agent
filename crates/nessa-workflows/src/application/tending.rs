@@ -191,6 +191,7 @@ impl Workflows {
                     tries,
                 },
                 session: session.clone(),
+                begun_by: kept.begun_by.clone(),
             };
             if !self.agent_stopped(&place).await {
                 left.push(id);

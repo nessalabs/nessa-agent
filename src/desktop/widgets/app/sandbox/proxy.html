@@ -78,6 +78,11 @@
         var cspViolation = "ui/notifications/sandbox-csp-violation"
         var appLeft = "ui/notifications/sandbox-app-left"
         var appCheck = "ui/notifications/sandbox-app-check"
+        var hostContext = "nessa/host-context"
+        function wear(scheme) {
+          if (scheme === "light" || scheme === "dark")
+            document.documentElement.style.colorScheme = scheme
+        }
         var tokenSlot = "__nessa_frame_token__"
         // Minted for this frame, and written into its document's reporter
         // alone: the one way the check's answer is known to come from a
@@ -155,8 +160,7 @@
               meta.setAttribute("http-equiv", "Content-Security-Policy")
               meta.setAttribute("content", policy)
               document.head.appendChild(meta)
-              if (params.scheme === "light" || params.scheme === "dark")
-                document.documentElement.style.colorScheme = params.scheme
+              wear(params.scheme)
               hostOrigin = event.origin
               window.addEventListener("securitypolicyviolation", function (violation) {
                 var origin
@@ -200,6 +204,7 @@
             }
             if (event.origin !== hostOrigin || left) return
             if (method !== null && method.indexOf(reserved) === 0) return
+            if (method === hostContext && event.data.params) wear(event.data.params.theme)
             // The app's origin is opaque: it can be addressed only as "*".
             app.contentWindow.postMessage(event.data, "*")
             return

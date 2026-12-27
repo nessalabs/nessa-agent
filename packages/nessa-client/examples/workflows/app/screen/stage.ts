@@ -103,7 +103,7 @@ export function openStage(parts: StageParts) {
   const canvas = make("canvas")
   canvas.setAttribute("aria-hidden", "true")
   const world = make("div", { className: "world" })
-  flow.prepend(canvas, world)
+  flow.prepend(make("div", { className: "field" }, canvas, world))
   const pen = canvas.getContext("2d")
 
   let view: StageView | undefined

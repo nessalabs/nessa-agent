@@ -16,7 +16,7 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
 },
     ShippedVersion {
         app: "experiments",
-        digest: "b5f909dbe063b99836b3079d8b1b841e4643b60b9adbcf23a054a075def0e534",
+        digest: "d3824a43babc24dfaae18087402ac34a56a855611dbdaf74212cf6b5eb9da787",
         name: "Experiments",
         description:
             "Say what to improve and how to measure it. An agent tries changes and keeps what helps.",
@@ -29,7 +29,7 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
     },
     ShippedVersion {
         app: "workflows",
-        digest: "e99ee10a579878f80fd9a9b6a61b9ad4f01ed0e747e971c754652ddf8a7db1d4",
+        digest: "b151780990f5c4a7126a7b7420aba80fd7f4450c0d57703396b246ba9f0dc185",
         name: "Workflows",
         description:
             "Put steps in order and watch them run: agents, scripts, checks, and questions for you.",

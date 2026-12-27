@@ -38,7 +38,7 @@ There is **no second mini-app system**, **no second runtime**, and **no second s
 
 ### Static page apps (Slice 1)
 - Loaded via `gateway.read(appId)`. Because `@nessa/client`'s `plugins.getPackage` checks only the RPC transfer SHA-256 and JSON shape, the desktop verifies `sha256(manifestBytes) === review.digest` and every asset's `sha256` and `sizeBytes` in TypeScript before passing HTML to `appDocument()`.
-- **Multi-asset resolution under `cspPolicy()`:** `proxy.html` serves only `/proxy.html` (`src-tauri/src/app_sandbox.rs:38`, `src/desktop/widgets/app/sandbox/serve.ts:45`), and `cspPolicy()` (`csp.ts:113-119`) allows `'unsafe-inline'` for `script-src`/`style-src` (not `data:`), `data:` for `img-src`/`media-src`, and `'self'` only for `font-src`. Therefore, before `appDocument()`:
+- **Multi-asset resolution under `cspPolicy()`:** `proxy.html` serves only `/proxy.html` (`src-tauri/src/app_sandbox.rs:38`, `src/desktop/widgets/app/sandbox/serve.ts:45`), and `cspPolicy()` (`csp.ts:113-119`) allows `'unsafe-inline'` for `script-src`/`style-src` (not `data:`), and `data:` for `img-src`/`media-src`/`font-src`. Therefore, before `appDocument()`:
   1. Verified relative `<link rel="stylesheet" href="...">` and classic `<script src="...">` references are inlined directly into `<style>` / `<script>` elements (escaping `</style>` / `</script>`).
   2. Verified relative `img` / `media` references are rewritten to `data:` URIs.
   3. Unresolvable relative references, relative font assets, and `<script type="module" src="...">` return a typed `unshowable` refusal rather than silently 404ing or failing CSP.
