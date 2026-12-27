@@ -4282,6 +4282,11 @@ mod linked_folders {
             yes().await,
             Err(FolderGrantError::Unusable(WalkRefusal::Missing))
         );
+        let store = at.dir.path().join("store/grants.sqlite3");
+        let store = nessa_data::local::rusqlite::Connection::open(store).unwrap();
+        let of = "SELECT conversation FROM directory_decisions ORDER BY sequence DESC LIMIT 1";
+        let of: String = store.query_row(of, [], |row| row.get(0)).unwrap();
+        assert_eq!(of, at.chat.to_string());
         let notes = at.notes();
         assert!(notes[1].2.as_ref().unwrap().contains("leads elsewhere"));
         assert!(notes.iter().all(|(named, ..)| *named == at.folder));

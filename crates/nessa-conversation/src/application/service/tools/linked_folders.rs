@@ -360,8 +360,7 @@ impl ConversationService {
         change: DirectoryChange,
         paired: bool,
     ) -> Result<LinkedFolder, FolderGrantError> {
-        self.link(caller, project, path, false, change, paired)
-            .await
+        self.link(caller, project, path, None, change, paired).await
     }
 
     async fn link(
@@ -369,7 +368,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         project: &ChannelId,
         path: String,
-        is_shown: bool,
+        asked_by: Option<String>,
         change: DirectoryChange,
         paired: bool,
     ) -> Result<LinkedFolder, FolderGrantError> {
@@ -380,12 +379,16 @@ impl ConversationService {
         let of = project.clone();
         let path = nessa_telemetry::blocking(move || {
             let stays_as_shown = |now: &str| {
-                if !is_shown || now == path {
+                let Some(asked_by) = asked_by.as_ref().filter(|_| now != path) else {
                     return Ok(());
-                }
+                };
                 let subject = link_of(&of, &path).map_err(|_| FolderGrantError::Invalid)?;
                 let why = "the path of the folder that was shown leads elsewhere now";
-                directory.record_unanswered(&subject, &path, why, &call_of(&change));
+                let call = DirectoryCall {
+                    conversation: asked_by.clone(),
+                    ..call_of(&change)
+                };
+                directory.record_unanswered(&subject, &path, why, &call);
                 Err(FolderGrantError::Unusable(WalkRefusal::Missing))
             };
             let place = files.place(&path).ok_or(FolderGrantError::Invalid)?;
@@ -501,7 +504,8 @@ impl ConversationService {
             return Err(FolderGrantError::Gone);
         }
         if allow {
-            self.link(caller, &asked.project, asked.path, true, change, paired)
+            let by = Some(asked.conversation);
+            self.link(caller, &asked.project, asked.path, by, change, paired)
                 .await?;
             return Ok(());
         }

@@ -505,7 +505,11 @@ async fn spec_folderlink_004_a_question_does_not_end_while_it_is_being_answered(
 async fn spec_folderlink_003_a_question_ends_as_it_was_answered() {
     let asks = Arc::new(FolderAsks::default());
     let open = || asks.open(ask("1", "chat", "/design")).unwrap();
-    assert_eq!(open().end(), FolderAskEnd::TakenBack);
+    let mut asked = open();
+    assert_eq!(asked.end(), FolderAskEnd::TakenBack);
+    let again = asked.wait(Duration::from_secs(1)).await;
+    assert_eq!(again, FolderAskEnd::TakenBack);
+    assert_eq!(asked.end(), FolderAskEnd::TakenBack);
     let mut asked = open();
     let answering = asks.answering("1").await.unwrap();
     assert_eq!(asked.end(), FolderAskEnd::TakenBackDuringAnswer);

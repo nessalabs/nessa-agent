@@ -263,6 +263,9 @@ pub struct Asked {
 
 impl Asked {
     pub async fn wait(&mut self, most: Duration) -> FolderAskEnd {
+        if let Some(ended) = self.ended {
+            return ended;
+        }
         let answer = match nessa_timer::clock::timeout(most, &mut self.answer).await {
             Ok(answer) => answer.ok(),
             Err(_) => {
