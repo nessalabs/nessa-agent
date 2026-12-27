@@ -12,7 +12,7 @@ import {
   WithKeys,
   WithKnownKeys,
 } from "../../../secrets"
-import { chatAt, isOwnAddress } from "../../../model/chat-address"
+import { isOwnAddress, placeAt } from "../../../model/chat-address"
 import { ChatLink, ChatPill, useNamedChat, ProseChatId } from "./chat-pill"
 import { RunBlock } from "./run-block"
 import { useTerminalSource } from "../terminals/terminal-source"
@@ -39,11 +39,11 @@ const proseComponents = { code: ProseCode }
 
 function ownLink({ href, children }: ReplyLink) {
   if (!isOwnAddress(href)) return undefined
-  const chatId = chatAt(href)
-  return chatId === undefined ? (
+  const place = placeAt(href)
+  return place === undefined ? (
     <>{children}</>
   ) : (
-    <ChatLink chatId={chatId} address={href}>
+    <ChatLink {...place} address={href}>
       {children}
     </ChatLink>
   )

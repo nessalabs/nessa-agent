@@ -288,6 +288,9 @@ export const selectTranscript = (
   state: Root,
   sessionId: string,
 ): Transcript | undefined => entry(state.workspace.transcripts, sessionId)
+export const selectTurnAsked = (state: Root, sessionId: string) =>
+  state.workspace.turnAsked?.sessionId === sessionId ? state.workspace.turnAsked : null
+
 const nothingSent: readonly TurnMessage[] = []
 
 /** What the person sent to a session that its conversation does not hold yet. */

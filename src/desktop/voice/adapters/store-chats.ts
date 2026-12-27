@@ -11,7 +11,7 @@ import {
 } from "../../workspace/model/transcript"
 import { sendMessage, stopTurn } from "../../workspace/adapters/store/commands"
 import { selectTranscript } from "../../workspace/adapters/store/selectors"
-import { inputId, replyId } from "../../workspace/adapters/gateway/gateway-views"
+import { inputId, replyId } from "../../workspace/model/message-turn"
 import type { DesktopStore } from "../../store"
 import type {
   TurnState,

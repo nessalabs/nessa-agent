@@ -21,6 +21,7 @@ import { workspaceActions } from "./slice"
 export const {
   focusPane,
   openSession,
+  turnShown,
   openTerminal,
   terminalsListed,
   resizePanes,

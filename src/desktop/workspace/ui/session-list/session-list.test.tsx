@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../../clock"
+import { ClipboardProvider } from "../../../../conversation"
 import {
   arrangementShown,
   followWorkspace,
@@ -67,7 +68,10 @@ function letFocusGo() {
   holder.remove()
 }
 
-async function shown(source = fakeSource()) {
+async function shown(
+  source = fakeSource(),
+  write: (text: string) => Promise<void> = async () => {},
+) {
   const store = testStore(source)
   // The source's updates reach the store, as the window follows them.
   unfollow = store.dispatch(followWorkspace())
@@ -76,8 +80,10 @@ async function shown(source = fakeSource()) {
     root.render(
       <Provider store={store}>
         <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
-          <SessionList />
-          <DeleteSessionHost />
+          <ClipboardProvider write={write}>
+            <SessionList />
+            <DeleteSessionHost />
+          </ClipboardProvider>
         </ClockProvider>
       </Provider>,
     )
@@ -271,12 +277,32 @@ it("a row's Archive button archives it, and does not open it", async () => {
   expect(host.querySelector(`[data-session-row="${id}"]`)).toBeNull()
 })
 
+it("[THREAD-019|test|copies-the-link] Copy Link puts the chat's address on the clipboard", async () => {
+  const write = vi.fn(async (_text: string) => {})
+  await shown(fakeSource(), write)
+  const { row, id } = quietRow()
+  await more(row)
+  await press(
+    [...document.querySelectorAll("[role=menuitem]")].find(
+      (item) => item.textContent === "Copy Link",
+    ) ?? null,
+  )
+  expect(write.mock.calls).toEqual([[`nessa://session/${id}`]])
+})
+
 it("a row's More menu holds what the row can do, less the ways to open it, and Rename edits in place", async () => {
   const source = fakeSource()
   const store = await shown(source)
   const { row, id } = quietRow()
   await more(row)
-  expect(menuWords()).toEqual(["Rename", "Pin", "Fork", "Archive", "Delete…"])
+  expect(menuWords()).toEqual([
+    "Rename",
+    "Pin",
+    "Fork",
+    "Copy Link",
+    "Archive",
+    "Delete…",
+  ])
   expect(row.getAttribute("data-actions")).toBe("true")
 
   // Rename edits the title in place: Escape keeps what was there, ↩ what was typed.
