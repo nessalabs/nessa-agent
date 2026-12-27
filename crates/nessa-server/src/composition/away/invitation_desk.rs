@@ -22,7 +22,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use std::sync::Arc;
 
 const MOST_ANSWER_BYTES: usize = 8 * 1024 * 1024;
-const MOST_PART_BYTES: usize = 9 * 1024 * 1024;
+const MOST_PART_BYTES: usize = nessa_cloud_contract::MOST_PARCEL_PART_BYTES as usize;
 const MOST_PAGES: usize = 20;
 
 pub(super) struct CloudDesk {

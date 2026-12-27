@@ -2,10 +2,11 @@ use super::{InvitationDesk, ParcelFiles, ParcelKeys};
 use crate::domain::{AwayError, Between};
 use nessa_cloud_contract::{
     InvitationWithMissing, NewParcel, Parcel, ParcelLabel, ParcelPart, ParcelWay,
+    MOST_PARCEL_PARTS, MOST_PARCEL_PART_BYTES,
 };
 use nessa_cloud_sealing::{
     open_parcel_label, open_parcel_part, parcel_part_digest, seal_parcel_label, seal_parcel_part,
-    Entropy, SealingProblem,
+    Entropy, SealingProblem, CONTENT_OVERHEAD,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -13,9 +14,7 @@ use std::{
     sync::Arc,
 };
 
-const PART: u64 = 8 * 1024 * 1024;
-const MOST_SEALED: u64 = 2 * PART;
-const MOST_PARTS: u64 = 256;
+const PART: u64 = MOST_PARCEL_PART_BYTES - CONTENT_OVERHEAD as u64;
 const LONGEST_NAME: usize = 256;
 const LONGEST_TITLE: usize = 120;
 const HISTORY: &str = "history";
@@ -87,7 +86,7 @@ impl Parcels {
         let said = |error: serde_json::Error| AwayError::Record(error.to_string());
         let history = folder.join(HISTORY);
         let bytes = self.files.size(&history).await?;
-        if bytes.div_ceil(PART) >= MOST_PARTS {
+        if bytes.div_ceil(PART) >= MOST_PARCEL_PARTS {
             return Err(AwayError::Stays(
                 "this chat is too long to be handed over".into(),
             ));
@@ -156,7 +155,7 @@ impl Parcels {
         }
         for digest in missing {
             let file = sealed_at(folder, &digest);
-            let sealed = self.files.read(&file, 0, MOST_SEALED).await?;
+            let sealed = self.files.read(&file, 0, MOST_PARCEL_PART_BYTES).await?;
             self.desk
                 .put_part(&between.invitation, way, &digest, sealed)
                 .await?;
