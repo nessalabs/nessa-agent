@@ -328,6 +328,12 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `adapters/gateway/effects.ts` owns `conversationView`, the published SDK view
   conversion used by gateway reads and browser fixtures, including note rows
   and conversion from server deadlines to the panel clock.
+- `src/desktop/model/chat-address.ts` reads a chat's address,
+  `nessa://session/<id>`, which the server writes with
+  `ConversationId::address`; both are held to
+  `protocol/product/samples/chat-address.json`. A reply's own words linked to
+  one are drawn by `ChatLink` in
+  `src/desktop/workspace/ui/transcript/chat-pill.tsx`.
 - The desktop window's workspace is its own vertical, nested in the window:
   `src/desktop/workspace/` with `model/` (index, conversations,
   revisions, the history extent a bounded view left out — classified once in
@@ -417,6 +423,13 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   asks for (APPTAB) go through its frame bridge: `installed-apps/model/app-tabs.ts`
   reads the ask and words a refusal, the gateway's `product/app_tabs.rs` answers
   it, and `issues/ui/use-app-places.ts` puts an allowed one in the app's place.
+  What it asks the person for (APPPICK) goes through the same bridge:
+  `installed-apps/model/app-pick.ts` reads the ask and
+  `installed-apps/ui/app-pick.tsx` opens the composer's model picker or the
+  folder window. That window is `src/desktop/folder-picker/`: `ui/choose-folder.tsx`
+  is what others open, `model/folder-view.ts` owns where it is and
+  `adapters/gateway/machine-folders.ts` reads the folders of a computer from its
+  gateway (`machineFolders.`).
   An installed app's page turns what it asked for in Nessa on or off
   (PLUGIN-019) through `installed-apps/ui/app-permissions.tsx`, over the states
   in `installed-apps/model/app-permissions.ts`; the cards it shares with the
@@ -1283,7 +1296,7 @@ calls of one connection.
 | `crates/nessa-gateway-frame-core` | With no I/O: whether a failed end may say that nothing happened |
 | `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
 | `crates/nessa-gateway-people` | Handlers for groups, people, owners, organizations (`enterprise`, `org_policy`), statements and share offers (`attest`), links and guest visits (`linking`), credentials and browser login codes (`credentials`), shared work and what an enterprise is offered of it (`sharing`), folders shared with a paired device (`folders`), the grants a paired device or a webhook holds on a chat (`chat_grants`), giving work to another owner (`transfer`), a guest's session (`guest_session`), vouching for a member who visits another organization (`vouching`) and a team's profiles, connectors and GitHub App (`team`) |
-| `crates/nessa-gateway-machines` | `devices` (this computer, as `machines.getOverview` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts), `remote_gateways` (the gateways on other computers that were added over ssh), `away_keys` (the keys lent to machines made for a thread, who may use them, and the lent key in memory) and `agent_warm_up` (an agent's first launch). `cloud_accounts` answers the requests about Boat, Agent37 and the choice of cloud, `team_setup` those that set up a team gateway in AWS, `rented_machines` those about rented computers, `agent_accounts` those about a person's accounts for an agent, and `this_computer` `machines.getOverview`. `kept_remotes` answers `remoteGateways.`, `cloud_box_methods` `boxes.`, `peers` `peerGateways.`, `device_linking` `pairings.` and `phones.`, `local_vault` `vault.`, `budgets` the limits and the spend read against them, `usage_summary` `usage.getSummary` and `model_accounts` the model keys. `agent_programs` answers `agents.`, and gives the readiness and changes that the gateway asks for through its port. `agents.follow` stays in the gateway with the other follows |
+| `crates/nessa-gateway-machines` | `devices` (this computer, as `machines.getOverview` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts), `remote_gateways` (the gateways on other computers that were added over ssh), `away_keys` (the keys lent to machines made for a thread, who may use them, and the lent key in memory) and `agent_warm_up` (an agent's first launch). `cloud_accounts` answers the requests about Boat, Agent37 and the choice of cloud, `team_setup` those that set up a team gateway in AWS, `rented_machines` those about rented computers, `agent_accounts` those about a person's accounts for an agent, `this_computer` `machines.getOverview` and `machine_folders` `machineFolders.` (the folders of the computer the gateway runs on). `kept_remotes` answers `remoteGateways.`, `cloud_box_methods` `boxes.`, `peers` `peerGateways.`, `device_linking` `pairings.` and `phones.`, `local_vault` `vault.`, `budgets` the limits and the spend read against them, `usage_summary` `usage.getSummary` and `model_accounts` the model keys. `agent_programs` answers `agents.`, and gives the readiness and changes that the gateway asks for through its port. `agents.follow` stays in the gateway with the other follows |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, answers, reads, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat and `standings.rs` what a phone may do, which `product/chat_access.rs`, `product/send_access.rs` and `product/call_access.rs` in the gateway answer; `reading` asks `product/chat_views.rs` for a person's view and list, and `webhook_places` asks `product/webhook_places.rs`; `voice` keeps the voice key and the calls; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's artifacts and folders, for MCP servers, for what a plugin's window asks, for GitHub and for a plugin's records, and the store and the audit of plugins. Its handlers for what is inside an artifact, for issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |

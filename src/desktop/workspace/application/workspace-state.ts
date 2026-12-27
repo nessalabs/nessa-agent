@@ -1261,6 +1261,16 @@ export function chatNamed(
   )
 }
 
+export function chatSpokenOf(
+  state: Pick<WorkspaceState, "sessions" | "transcripts" | "chatPlaces" | "gateways">,
+  writtenIn: string,
+  id: string,
+): SessionSummary | undefined {
+  const at = (gatewayId: string) =>
+    entry(state.sessions, chatNamed(state, qualifyEntityId(gatewayId, id)))
+  return at(outputsAt(state, writtenIn)) ?? at(parseQualifiedId(writtenIn).gatewayId)
+}
+
 export function isReadWhereItRuns(state: WorkspaceState, sessionId: string): boolean {
   return (
     Object.hasOwn(state.transcripts, sessionId) &&

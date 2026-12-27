@@ -146,6 +146,12 @@
       "area": "machines",
       "client": "machines"
     },
+    "machineFolders": {
+      "one": "machineFolder",
+      "many": "machineFolders",
+      "area": "machines",
+      "client": "machines"
+    },
     "awsSetup": {
       "one": "awsSetup",
       "many": "awsSetup",
@@ -1324,6 +1330,30 @@
     "awsSetup.goBack": {
       "area": "machines",
       "client": "machines.goBackAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.listPlaces": {
+      "area": "machines",
+      "client": "machines.listMachineFolderPlaces",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.list": {
+      "area": "machines",
+      "client": "machines.listMachineFolders",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.search": {
+      "area": "machines",
+      "client": "machines.searchMachineFolder",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.create": {
+      "area": "machines",
+      "client": "machines.createMachineFolder",
       "permission": "machines.manage",
       "right": null
     },

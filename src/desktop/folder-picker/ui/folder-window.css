@@ -1,0 +1,476 @@
+.folder-window {
+  width: min(880px, 100%);
+  height: min(560px, 100%);
+}
+
+.folder-window [data-slot="dialog-body"] {
+  display: flex;
+  overflow: hidden;
+  padding: 0;
+}
+
+.folder-sheet {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: 184px minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  font-size: var(--desktop-text-body);
+  line-height: 18px;
+  -webkit-user-select: none;
+  user-select: none;
+  container-type: inline-size;
+}
+
+.folder-sheet * {
+  min-width: 0;
+}
+
+.folder-sheet ul,
+.folder-sheet ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-asks {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 11px 16px;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-weight: 500;
+  box-shadow: 0 1px 0 var(--desktop-hover-strong);
+}
+
+.folder-side {
+  display: flex;
+  grid-row: 2;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--desktop-hover);
+}
+
+.folder-places {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+  overflow: auto;
+}
+
+.folder-places p {
+  margin: 14px 8px 3px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-caption);
+  font-weight: 500;
+}
+
+.folder-places > p:first-child {
+  margin-top: 4px;
+}
+
+.folder-side button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  text-align: start;
+}
+
+.folder-side button svg {
+  flex: none;
+  color: var(--folder-ink);
+}
+
+.folder-side button span,
+.folder-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-places button:hover:not([aria-current]) {
+  background: var(--desktop-hover);
+}
+
+.folder-side button[aria-current] {
+  background: var(--desktop-press);
+}
+
+.folder-machine {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 52px;
+  padding: 0 10px;
+  box-shadow: 0 -1px 0 var(--desktop-hover-strong);
+}
+
+.folder-machine > button {
+  height: 30px;
+  font-weight: 500;
+}
+
+.folder-machine > button:hover,
+.folder-machine > button[aria-expanded="true"] {
+  background: var(--desktop-hover-strong);
+}
+
+.folder-machine > button svg:last-child {
+  color: var(--desktop-muted);
+}
+
+.folder-machine-choice {
+  display: grid;
+}
+
+.folder-machine-choice small {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-caption);
+}
+
+.folder-main {
+  display: flex;
+  grid-row: 2;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.folder-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 50px;
+  padding: 0 12px 0 10px;
+}
+
+.folder-bar h2 {
+  flex: 1;
+  margin: 0 8px;
+  overflow: hidden;
+  font-size: var(--desktop-text-callout);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-search {
+  flex: none;
+  width: 160px;
+  margin-inline-start: 8px;
+}
+
+.folder-area {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  background: var(--background);
+  box-shadow:
+    inset 0 1px 0 var(--desktop-hover-strong),
+    inset 0 -1px 0 var(--desktop-hover-strong);
+}
+
+.folder-search input {
+  font-size: var(--desktop-text-caption);
+}
+
+.folder-area[data-layout="columns"] {
+  display: flex;
+  overflow: auto hidden;
+}
+
+.folder-sheet .folder-column {
+  flex: none;
+  width: 210px;
+  height: 100%;
+  padding: 6px;
+  overflow: auto;
+  box-shadow: 1px 0 0 var(--desktop-hover-strong);
+}
+
+.folder-area li[role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+}
+
+.folder-area li svg {
+  flex: none;
+}
+
+.folder-area li > svg:not(.folder-glyph) {
+  color: var(--desktop-muted);
+}
+
+.folder-area li[aria-disabled] {
+  opacity: 0.42;
+}
+
+.folder-area li[data-along] {
+  background: var(--desktop-press);
+}
+
+.folder-area li[data-chosen] {
+  background: var(--folder-chosen);
+  color: white;
+}
+
+.folder-area li[data-chosen] > svg:not(.folder-glyph),
+.folder-area li[data-chosen] small {
+  color: rgb(255 255 255 / 0.85);
+}
+
+li[data-chosen] .folder-glyph {
+  --folder-ink: #b9dbff;
+  --folder-ink-back: #8fc3fb;
+}
+
+.folder-sheet .folder-column:only-child:has(.folder-refused) {
+  width: 100%;
+}
+
+.folder-area small {
+  overflow: hidden;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-sheet .folder-list {
+  padding: 6px;
+}
+
+.folder-list li small {
+  width: 120px;
+}
+
+.folder-list li small:only-of-type {
+  width: auto;
+  max-width: 50%;
+}
+
+.folder-heads {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 13px;
+  background: var(--background);
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-caption);
+  box-shadow:
+    inset 0 1px 0 var(--desktop-hover-strong),
+    0 1px 0 var(--desktop-hover-strong);
+}
+
+.folder-heads span {
+  width: 120px;
+}
+
+.folder-heads span:first-child {
+  flex: 1;
+}
+
+.folder-sheet .folder-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+  padding: 14px;
+}
+
+.folder-area .folder-icons li[role="option"] {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 104px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.folder-icons li > svg {
+  height: 56px;
+}
+
+.folder-icons .folder-name {
+  flex: none;
+  max-width: 100%;
+}
+
+.folder-none {
+  grid-column: 1 / -1;
+  padding: 4px 7px;
+  color: var(--desktop-muted);
+}
+
+.folder-refused {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 20px;
+  color: var(--desktop-muted);
+  text-align: center;
+}
+
+.folder-refused p {
+  max-width: 34ch;
+  margin: 0;
+}
+
+.folder-area .folder-naming {
+  flex: 1;
+  height: 20px;
+  margin: 0 -1px 0 -3px;
+  padding: 0 3px 2px;
+  line-height: 18px;
+  border-radius: 4px;
+  background: var(--background);
+  color: var(--foreground);
+  outline: none;
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.75);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.folder-naming::selection {
+  background: var(--folder-chosen);
+  color: white;
+}
+
+.folder-icons .folder-naming {
+  flex: none;
+  width: 104px;
+  margin: 0;
+  text-align: center;
+}
+
+.folder-path {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 28px;
+  overflow: hidden;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-caption);
+}
+
+.folder-sheet .folder-path {
+  padding: 0 9px;
+}
+
+.folder-path li,
+.folder-path button {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.folder-path button {
+  gap: 5px;
+  padding: 0 3px;
+  border-radius: 4px;
+}
+
+.folder-path button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder-side button:focus-visible,
+.folder-path button:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -1.5px;
+}
+
+.folder-path li {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.folder-path li svg {
+  flex: none;
+}
+
+.folder-path li > svg {
+  margin: 0 2px;
+  opacity: 0.6;
+}
+
+.folder-path li:last-child {
+  flex-shrink: 0;
+  max-width: 45%;
+  color: var(--foreground);
+}
+
+.folder-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 12px;
+  box-shadow: 0 -1px 0 var(--desktop-hover-strong);
+}
+
+.folder-foot p {
+  flex: 1;
+  margin: 0;
+  color: var(--destructive);
+}
+
+.folder-glyph-back {
+  fill: var(--folder-ink-back, #3384dc);
+}
+
+.folder-glyph-front {
+  fill: var(--folder-ink, #4d9df2);
+}
+
+.folder-window {
+  --folder-ink: #4d9df2;
+  --folder-ink-back: #3384dc;
+  --folder-chosen: #1569d6;
+}
+
+@container (max-width: 600px) {
+  .folder-places {
+    display: none;
+  }
+
+  .folder-side {
+    grid-row: 3;
+    grid-column: 1 / -1;
+  }
+
+  .folder-machine {
+    height: 42px;
+  }
+
+  .folder-main {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 720px) {
+  .folder-search {
+    width: 104px;
+  }
+}

@@ -14,7 +14,7 @@ import {
   type AppSessions,
 } from "./app-sessions"
 import { pendingLimit } from "../../widgets/app/application/bridge"
-import { retainedBytesLimit } from "../model/frame-bridge"
+import { retainedBytesLimit, type PickAnswer } from "../model/frame-bridge"
 import { frameBridge, isFollow, pressLastsMs, type After } from "./frame-bridge-driver"
 import { pickedCommands } from "./picked-commands"
 
@@ -762,6 +762,81 @@ describe("the app's own context", () => {
     bridge.left()
     await settle()
     expect(told).toEqual(["dropped"])
+  })
+
+  function askingPage() {
+    const { sessions } = world()
+    const asks: unknown[] = []
+    const posted: unknown[] = []
+    let settle: ((answer: PickAnswer) => void) | undefined
+    const bridge = frameBridge(
+      "student-workspace",
+      shown,
+      sessions,
+      "a",
+      noTabs,
+      undefined,
+      () => () => {},
+      undefined,
+      {
+        ask: (ask, answer) => {
+          asks.push(ask)
+          settle = answer
+        },
+        dropped: () => asks.push("dropped"),
+      },
+    )
+    bridge.opened((message) => posted.push(message))
+    return { bridge, asks, posted, settle: (answer: PickAnswer) => settle?.(answer) }
+  }
+  const forFolder = { kind: "folder", asks: "Where is the code?" }
+  const folder = { machine: "local", machineName: "This Mac", path: "/code" }
+
+  it("[APPPICK-001|unit|told-the-choice, closed-is-null] tells a pressed page what was chosen, or null", () => {
+    const { bridge, asks, posted, settle } = askingPage()
+    bridge.pressed()
+    bridge.pick(1, forFolder)
+    expect(asks).toEqual([forFolder])
+    expect(posted).toEqual([])
+    settle({ kind: "picked", picked: folder })
+    bridge.pressed()
+    bridge.pick(2, { kind: "model" })
+    settle({ kind: "picked", picked: null })
+    expect(posted).toEqual([
+      { jsonrpc: "2.0", id: 1, result: { picked: folder } },
+      { jsonrpc: "2.0", id: 2, result: { picked: null } },
+    ])
+  })
+
+  it("[APPPICK-002|unit|needs-a-press, one-at-a-time, unknown-ask] opens nothing for an ask it refuses", () => {
+    const { bridge, asks, posted } = askingPage()
+    bridge.pick(1, forFolder)
+    bridge.pressed()
+    bridge.pick(2, { kind: "file" })
+    bridge.pick(3, forFolder)
+    bridge.pressed()
+    bridge.pick(4, forFolder)
+    expect(asks).toEqual([forFolder])
+    expect(posted).toMatchObject([
+      { id: 1, error: { data: { code: "app_pick_needs_press", applied: "no" } } },
+      { id: 2, error: { data: { code: "invalid_request" } } },
+      { id: 4, error: { data: { code: "app_pick_open" } } },
+    ])
+  })
+
+  it("[APPPICK-003|unit|page-left] closes the picker with its page and tells the next page nothing", () => {
+    const { bridge, asks, posted, settle } = askingPage()
+    bridge.pressed()
+    bridge.pick(1, forFolder)
+    bridge.left()
+    expect(asks).toEqual([forFolder, "dropped"])
+    bridge.opened((message) => posted.push(message))
+    settle({ kind: "picked", picked: folder })
+    expect(posted).toEqual([])
+    bridge.pressed()
+    bridge.pick(1, forFolder)
+    bridge.end()
+    expect(asks).toEqual([forFolder, "dropped", forFolder, "dropped"])
   })
 
   it("tells each document the app's project once it listens, and nothing secret", () => {

@@ -2,12 +2,14 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeAll, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { loadWorkspace } from "../../adapters/store/commands"
 import { paneIds } from "../../application/workspace-state"
+import { qualifyEntityId } from "../../model/gateway-id"
 import type { Message as MessageValue } from "../../model/transcript"
 import { fakeSource, settle, summary, testIndex, testStore } from "../../testing"
+import { WrittenIn } from "./chat-pill"
 import { AgentProse } from "./rich-text"
 import { Message } from "./message"
 import { ToolSteps } from "./tool-steps"
@@ -247,4 +249,113 @@ it("names a chat a tool step acted on as its pill, drawn still inside the step's
   expect(
     pill?.closest("[data-slot=tool-trace-step]")?.querySelectorAll("button"),
   ).toHaveLength(0)
+})
+
+describe("[THREAD-016|test|own-words-open-the-chat] words an agent links to a chat", () => {
+  async function draw(text: string, writtenIn = "a", more: string[] = []) {
+    const index = testIndex()
+    const s = testStore(
+      fakeSource({
+        ...index,
+        sessions: [...index.sessions, ...more.map((id) => summary(id, "desktop", 50))],
+      }),
+    )
+    await s.dispatch(loadWorkspace())
+    await settle()
+    await act(async () =>
+      root.render(
+        <Provider store={s}>
+          <WrittenIn value={writtenIn}>
+            <AgentProse text={text} />
+          </WrittenIn>
+        </Provider>,
+      ),
+    )
+    return s
+  }
+  const link = (id: string) =>
+    host.querySelector<HTMLAnchorElement>(`[data-chat-link="${id}"]`)
+  const press = (at: Element | null, init: MouseEventInit = {}) => {
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init })
+    act(() => void at?.dispatchEvent(event))
+    return event
+  }
+
+  it("keeps the words, names the chat on hover, and opens it without leaving the page", async () => {
+    const s = await draw("Done, see [the **Safari** fix](nessa://session/b).")
+    expect(link("b")?.textContent).toBe("the Safari fix")
+    expect(link("b")?.title).toBe("Session b")
+    expect(link("b")?.querySelector("strong")?.textContent).toBe("Safari")
+    expect(press(link("b")).defaultPrevented).toBe(true)
+    expect(paneIds(s.getState().workspace.panes)).toEqual(["b"])
+  })
+
+  it.each([{ metaKey: true }, { ctrlKey: true }])(
+    "opens beside with %o",
+    async (held) => {
+      const s = await draw("[the fix](nessa://session/b)")
+      const before = paneIds(s.getState().workspace.panes)
+      press(link("b"), held)
+      expect(paneIds(s.getState().workspace.panes)).toEqual([...before, "b"])
+    },
+  )
+
+  it.each([
+    "nessa://session/nowhere",
+    "nessa://session/constructor",
+    "nessa://settings/keys",
+    "NESSA:session/b?send=1",
+  ])("leaves plain words for %s", async (address) => {
+    await draw(`See [the fix](${address}).`)
+    expect(host.textContent).toContain("See the fix.")
+    expect(host.querySelector("a, button")).toBeNull()
+  })
+
+  it("leaves a web link to the browser", async () => {
+    await draw("[docs](https://example.com/session/b)")
+    expect(host.querySelector("a")?.getAttribute("href")).toBe(
+      "https://example.com/session/b",
+    )
+    expect(host.querySelector("[data-chat-link]")).toBeNull()
+  })
+
+  it("means the chat on the server the reply was written on", async () => {
+    const there = qualifyEntityId("studio", "b")
+    await draw("[the fix](nessa://session/b)", qualifyEntityId("studio", "a"), [there])
+    expect(link(there)).not.toBeNull()
+    expect(link("b")).toBeNull()
+  })
+  it("draws replies and tool steps of one message by where that chat runs", async () => {
+    const known = "fcd9bdb0-1111-4222-8333-444455556666"
+    const there = qualifyEntityId("studio", known)
+    const s = await draw("", "a", [there])
+    const message = {
+      role: "agent",
+      id: "m1",
+      parts: [
+        { kind: "step", step: "run", label: "Messaged", detail: `thread ${known}` },
+        { kind: "text", text: `[the fix](nessa://session/${known})` },
+      ],
+    } as unknown as MessageValue
+    await act(async () =>
+      root.render(
+        <Provider store={s}>
+          <Message
+            sessionId={qualifyEntityId("studio", "a")}
+            message={message}
+            isNew={false}
+          />
+        </Provider>,
+      ),
+    )
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          "[data-slot=tool-trace] > button, [data-slot=tool-trace-line]",
+        )
+        ?.click(),
+    )
+    expect(link(there)?.textContent).toBe("the fix")
+    expect(host.querySelector(`[data-chat-pill="${there}"]`)).not.toBeNull()
+  })
 })

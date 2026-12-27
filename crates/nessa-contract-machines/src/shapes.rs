@@ -1912,6 +1912,127 @@ pub struct CloudChoice {
     pub cloud: Cloud,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MachinePlaceKind {
+    #[serde(rename = "home")]
+    Home,
+    #[serde(rename = "desktop")]
+    Desktop,
+    #[serde(rename = "documents")]
+    Documents,
+    #[serde(rename = "downloads")]
+    Downloads,
+}
+impl MachinePlaceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Desktop => "desktop",
+            Self::Documents => "documents",
+            Self::Downloads => "downloads",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachinePlace {
+    pub kind: MachinePlaceKind,
+    pub name: String,
+    pub path: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersListPlacesResult {
+    pub items: Vec<MachinePlace>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MachineEntryKind {
+    #[serde(rename = "folder")]
+    Folder,
+    #[serde(rename = "file")]
+    File,
+}
+impl MachineEntryKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Folder => "folder",
+            Self::File => "file",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineEntry {
+    pub name: String,
+    pub path: String,
+    pub kind: MachineEntryKind,
+    pub repository: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersListParams {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersListResult {
+    pub path: String,
+    pub items: Vec<MachineEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersSearchParams {
+    pub path: String,
+    pub words: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersSearchResult {
+    pub items: Vec<MachineEntry>,
+    pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MachineFoldersCreateParams {
+    pub request_id: String,
+    pub path: String,
+    pub name: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MachineFolderErrorCode {
+    #[serde(rename = "path_not_found")]
+    PathNotFound,
+    #[serde(rename = "not_a_folder")]
+    NotAFolder,
+    #[serde(rename = "folder_denied")]
+    FolderDenied,
+    #[serde(rename = "folder_exists")]
+    FolderExists,
+    #[serde(rename = "folder_name_refused")]
+    FolderNameRefused,
+}
+impl MachineFolderErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+            Self::FolderDenied => "folder_denied",
+            Self::FolderExists => "folder_exists",
+            Self::FolderNameRefused => "folder_name_refused",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for MachineFolderErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsSetupErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
