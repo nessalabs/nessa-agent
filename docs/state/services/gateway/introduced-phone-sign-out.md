@@ -6,7 +6,7 @@ status: implemented
 parent: gateway
 summary: An introduction the owner has not answered ends with the Nessa Cloud
   sign-in it was asked under, also when it is recorded a moment later.
-sourceRevision: "418fd857b69fcbd132ff07954b5652ad9e38d676"
+sourceRevision: "f053b64d96dcf045234c07151de98e6cc51ce211"
 sources:
   - crates/nessa-auth/src/domain/pairing/aggregates/invitation.rs
   - crates/nessa-device-pairing/src/infrastructure/runtime.rs
@@ -29,9 +29,9 @@ model:
     OwnerApproves: The owner allows the phone.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "418fd857b69fcbd132ff07954b5652ad9e38d676"
+  sourceRevision: "f053b64d96dcf045234c07151de98e6cc51ce211"
   checker: tlc-1.7.4
-  date: 2026-12-27T19:15:07.394Z
+  date: 2026-12-27T19:30:53.104Z
   config: tla/services/gateway/IntroducedPhoneSignOut.cfg
   modelDigest: 1953c8d5ac280596e3aa49a41528c62a574a840d7dbc02d74666c0cddbec5c04
   states: 37
