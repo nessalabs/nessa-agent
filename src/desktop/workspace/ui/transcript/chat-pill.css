@@ -98,3 +98,26 @@
 .workspace-chat-pill[data-still]:hover {
   background: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
+
+.workspace-chat-link {
+  border-radius: 4px;
+  cursor: default;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color var(--desktop-fast) ease;
+}
+
+.workspace-chat-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.workspace-chat-link:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+.workspace-chat-link-agent {
+  display: inline-block;
+  margin-right: 0.3em;
+  vertical-align: -2px;
+}

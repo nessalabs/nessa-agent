@@ -1,8 +1,15 @@
-import { memo, useContext, useSyncExternalStore, type ReactNode } from "react"
+import {
+  createContext,
+  memo,
+  useContext,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 import { ReactReduxContext } from "react-redux"
 import type { SessionSummary } from "../../model/workspace-index"
-import { openSession } from "../../adapters/store/commands"
+import { openBeside, openSession } from "../../adapters/store/commands"
 import { chatIdsIn } from "../../model/chat-id"
+import { LOCAL_GATEWAY_ID, qualifyEntityId } from "../../model/gateway-id"
 import type { DesktopStore } from "../../../store"
 import { AgentTile } from "../chrome/agent-tile"
 import "./chat-pill.css"
@@ -75,9 +82,50 @@ function useChats(): Readonly<Record<string, SessionSummary>> {
   )
 }
 
-/** Whether the window has a chat with this id: only those are drawn as pills. */
-export function useKnownChat(id: string): boolean {
-  return Object.hasOwn(useChats(), id)
+export const WrittenOn = createContext(LOCAL_GATEWAY_ID)
+
+export function useNamedChat(id: string): SessionSummary | undefined {
+  const chats = useChats()
+  const sessionId = qualifyEntityId(useContext(WrittenOn), id)
+  return Object.hasOwn(chats, sessionId) ? chats[sessionId] : undefined
+}
+
+export function ChatLink({
+  chatId,
+  address,
+  children,
+}: {
+  chatId: string
+  address: string
+  children: ReactNode
+}) {
+  const store = useOptionalStore()
+  const session = useNamedChat(chatId)
+  if (!session) return <>{children}</>
+  const { id: sessionId, title, model } = session
+  return (
+    <a
+      className="workspace-chat-link"
+      data-chat-link={sessionId}
+      href={address}
+      title={title}
+      draggable={false}
+      onClick={(event) => {
+        event.preventDefault()
+        store?.dispatch(
+          event.metaKey || event.ctrlKey
+            ? openBeside({ sessionId })
+            : openSession({ sessionId }),
+        )
+      }}
+      onAuxClick={(event) => event.preventDefault()}
+    >
+      <span className="workspace-chat-link-agent">
+        <AgentTile model={model} size={14} />
+      </span>
+      {children}
+    </a>
+  )
 }
 
 /**

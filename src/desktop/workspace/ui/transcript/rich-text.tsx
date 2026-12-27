@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useMessageStreamText } from "@nessa-ui/react/message"
-import type { ReplyFence } from "@nessa-ui/react/reply-markdown"
+import type { ReplyFence, ReplyLink } from "@nessa-ui/react/reply-markdown"
 import { AgentMarkdown } from "../../../../conversation"
 import { chatIdsIn } from "../../model/chat-id"
 import { inlineRuns } from "../../model/transcript"
@@ -12,7 +12,9 @@ import {
   WithKeys,
   WithKnownKeys,
 } from "../../../secrets"
-import { ChatPill, useKnownChat } from "./chat-pill"
+import { chatAt, isOwnAddress } from "../../../model/chat-address"
+import { parseQualifiedId } from "../../model/gateway-id"
+import { ChatLink, ChatPill, useNamedChat, WrittenOn } from "./chat-pill"
 import { RunBlock } from "./run-block"
 import { useTerminalSource } from "../terminals/terminal-source"
 
@@ -23,8 +25,8 @@ import { useTerminalSource } from "../terminals/terminal-source"
  */
 function ProseCode({ children, ...rest }: React.ComponentProps<"code">) {
   const text = typeof children === "string" ? children.trim() : ""
-  const known = useKnownChat(text)
-  if (known) return <ChatPill sessionId={text} />
+  const named = useNamedChat(text)
+  if (named) return <ChatPill sessionId={named.id} />
   if (/^\$\{?[A-Z][A-Z0-9_]*\}?$/.test(text)) return <CodeKey rest={rest} text={text} />
   return <code {...rest}>{children}</code>
 }
@@ -36,10 +38,23 @@ function CodeKey({ text, rest }: { text: string; rest: React.ComponentProps<"cod
 
 /** A chat id written as plain text: that chat's pill when the window has it, else the id. */
 function ProseChatId({ id }: { id: string }) {
-  return useKnownChat(id) ? <ChatPill sessionId={id} /> : <>{id}</>
+  const named = useNamedChat(id)
+  return named ? <ChatPill sessionId={named.id} /> : <>{id}</>
 }
 
 const proseComponents = { code: ProseCode }
+
+function ownLink({ href, children }: ReplyLink) {
+  if (!isOwnAddress(href)) return undefined
+  const chatId = chatAt(href)
+  return chatId === undefined ? (
+    <>{children}</>
+  ) : (
+    <ChatLink chatId={chatId} address={href}>
+      {children}
+    </ChatLink>
+  )
+}
 
 /**
  * Each whole id in a run of the reply's prose — `ReplyMarkdown` never hands
@@ -171,14 +186,17 @@ export function AgentProse({
     [conversationId, messageId, part],
   )
   return (
-    <AgentMarkdown
-      className="workspace-prose text-inherit text-[length:inherit] leading-[inherit] tracking-[inherit]"
-      streaming={revealing}
-      components={proseComponents}
-      renderText={prose}
-      renderFence={source && runs ? renderFence : undefined}
-    >
-      {withNamesOutOfMaths(revealing ? paced.text : text, keys)}
-    </AgentMarkdown>
+    <WrittenOn value={parseQualifiedId(conversationId ?? "").gatewayId}>
+      <AgentMarkdown
+        className="workspace-prose text-inherit text-[length:inherit] leading-[inherit] tracking-[inherit]"
+        streaming={revealing}
+        components={proseComponents}
+        renderText={prose}
+        renderLink={ownLink}
+        renderFence={source && runs ? renderFence : undefined}
+      >
+        {withNamesOutOfMaths(revealing ? paced.text : text, keys)}
+      </AgentMarkdown>
+    </WrittenOn>
   )
 }
