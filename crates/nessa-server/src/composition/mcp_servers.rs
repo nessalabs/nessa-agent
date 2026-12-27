@@ -6,13 +6,13 @@ use crate::core::RunError;
 use crate::mcp_servers::{
     application::{BuiltInServer, McpServerSettings, TeamSession, Unfinished},
     domain::{relay_arguments, ConfigurationKey},
-    infrastructure::{
-        built_in_digest, launch_digest, team_digest, ConfigCheck, ConfigFiles, ConfigJsonStore,
-        ConversationGrants, LaunchSettings, LiveMcpServers, McpServerInspector, OsTokens, Relay,
-        ResourceTicketStore, TeamSlot, TicketEvent, TokenSource,
-    },
 };
 use crate::timer::clock;
+use nessa_conversation_local::mcp_servers::infrastructure::{
+    built_in_digest, launch_digest, team_digest, ConfigCheck, ConfigFiles, ConfigJsonStore,
+    ConversationGrants, LaunchSettings, LiveMcpServers, McpServerInspector, OsTokens, Relay,
+    ResourceTicketStore, TeamSlot, TicketEvent, TokenSource,
+};
 use nessa_conversation_local::mcp_servers::relay_socket::{bind, BoundRelay};
 use nessa_conversation_local::mcp_servers::{
     DurableMcpServerAudit, OsConfigFiles, ReqwestExchange,
@@ -104,7 +104,7 @@ impl McpComposition {
             self.ticket_recorder = Some(AuditRecorder {
                 what: "ticket ends",
                 stop,
-                task: tokio::spawn(crate::mcp_servers::infrastructure::audit_ticket_ends(
+                task: tokio::spawn(nessa_conversation_local::mcp_servers::infrastructure::audit_ticket_ends(
                     events,
                     audit.clone(),
                     stopping,

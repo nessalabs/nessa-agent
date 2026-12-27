@@ -593,7 +593,7 @@ impl CompositionRoot {
             tokio::spawn(relay_socket::listen(mcp.relay, mcp.listener));
             // Ends by itself once the last holder of the store lets go of it.
             tokio::spawn(
-                crate::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
+                nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
                     std::sync::Arc::downgrade(&mcp.resource_tickets),
                     super::mcp_servers::RESOURCE_TICKET_SWEEP,
                 ),

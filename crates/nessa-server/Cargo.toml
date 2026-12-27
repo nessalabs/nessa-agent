@@ -80,6 +80,7 @@ nessa-publish = { path = "../nessa-publish" }
 nessa-shared-docs = { path = "../nessa-shared-docs" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
+nessa-mcp-servers = { workspace = true }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-backup = { path = "../nessa-backup" }
@@ -180,6 +181,7 @@ nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-local = { path = "../nessa-conversation-local", features = ["test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 time = "0.3"
 # Online process tests drive the example's command entry point.

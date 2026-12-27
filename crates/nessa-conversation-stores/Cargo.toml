@@ -88,6 +88,7 @@ nessa-docs = { path = "../nessa-docs" }
 nessa-projection = { path = "../nessa-projection" }
 zeroize = "=1.9.0"
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
+nessa-mcp-servers = { workspace = true }
 nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }

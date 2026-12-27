@@ -7,12 +7,10 @@ use std::{
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::TurnFactsRecord;
 use nessa_auth::domain::OrganizationId;
-use nessa_conversation::{
-    application::{
-        background_tasks::BackgroundRunner, ConversationService, Environments, OrgSandboxes,
-    },
-    mcp_servers::infrastructure::{Relay, StandInOrigin},
+use nessa_conversation::application::{
+    background_tasks::BackgroundRunner, ConversationService, Environments, OrgSandboxes,
 };
+use nessa_conversation_local::mcp_servers::infrastructure::{Relay, StandInOrigin};
 use nessa_conversation_stores::infrastructure::{
     background_tasks::RoutedBackgroundTasks, CedarConversationAccessPolicy, OrgSandboxEnvironments,
 };

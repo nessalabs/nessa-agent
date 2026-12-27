@@ -49,7 +49,8 @@ use crate::agents::infrastructure::{LaunchSourcePreferences, NativeHooksPreferen
 use crate::conversation::application::{ConversationAgent, ProviderSessionErasers};
 #[cfg(any(unix, test))]
 use crate::core::RunError;
-use crate::mcp_servers::{domain::StoredMcpServer, infrastructure::stored_servers};
+use crate::mcp_servers::domain::StoredMcpServer;
+use nessa_conversation_local::mcp_servers::infrastructure::stored_servers;
 #[cfg(unix)]
 use nessa_auth::application::ports::Clock;
 #[cfg(unix)]

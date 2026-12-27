@@ -36,6 +36,7 @@ nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
+nessa-mcp-servers = { workspace = true }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
@@ -125,6 +126,7 @@ nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
+nessa-conversation-local = { path = "../nessa-conversation-local", features = ["test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 # Cancel actual HTTP service futures at a deterministic command-storage gate.
 tower = { version = "0.5", features = ["util"] }

@@ -372,9 +372,9 @@ async fn conversation_tools_serves_sep_2640_skills_through_relay() {
     use nessa_agent_domain::mcp_skills::EXTENSION;
     use nessa_agent_ports::clock::RuntimeClock;
     use nessa_agent_tools::conversation_tools::ConversationTools;
-    use nessa_conversation::mcp_servers::application::BuiltInServer;
-    use nessa_conversation::mcp_servers::domain::ConfigurationKey;
-    use nessa_conversation::mcp_servers::infrastructure::{
+    use nessa_mcp_servers::application::BuiltInServer;
+    use nessa_mcp_servers::domain::ConfigurationKey;
+    use nessa_conversation_local::mcp_servers::infrastructure::{
         built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello, OsTokens, Relay,
     };
     use nessa_mcp_client::McpServers;

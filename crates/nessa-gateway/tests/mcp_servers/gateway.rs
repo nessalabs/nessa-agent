@@ -1,7 +1,7 @@
 /// `GET /mcp-resources` through the real router, over a real connection.
 mod mcp_resource_gateway {
     use super::*;
-    use crate::mcp_servers::infrastructure::ticket_test_support::{
+    use nessa_conversation_local::mcp_servers::infrastructure::ticket_test_support::{
         app, held, issued, Fixture, CONVERSATION,
     };
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

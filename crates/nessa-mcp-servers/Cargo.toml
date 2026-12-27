@@ -1,0 +1,28 @@
+[package]
+name = "nessa-mcp-servers"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Stored MCP server rules, settings use cases, stand-in admission, and built-in server ports"
+
+[dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+base64 = "0.22"
+hmac = "0.12"
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["sync", "time"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+
+[lints]
+workspace = true

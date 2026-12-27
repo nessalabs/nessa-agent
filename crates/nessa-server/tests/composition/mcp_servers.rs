@@ -10,7 +10,7 @@ use crate::mcp_servers::application::BuiltInServer;
 use crate::mcp_servers::domain::{
     ConfigurationKey, ConfiguredMcpServer, StdioServer, StoredMcpServer,
 };
-use crate::mcp_servers::infrastructure::launch_digest;
+use nessa_conversation_local::mcp_servers::infrastructure::launch_digest;
 use nessa_deployment::SlotId;
 use nessa_sdk::{
     acp::sessions::StdioMcpServer,
@@ -85,7 +85,7 @@ fn the_built_in_server_is_handed_over_beside_the_configured_and_takes_its_name()
             "mcp-relay",
             "/s.sock",
             name,
-            crate::mcp_servers::infrastructure::built_in_digest(&key, tools.as_ref()).as_str(),
+            nessa_conversation_local::mcp_servers::infrastructure::built_in_digest(&key, tools.as_ref()).as_str(),
         ]
     );
     // Without it, the configured server of that name is handed over again.
@@ -341,8 +341,8 @@ async fn answered(
     name: &str,
     configuration: &str,
     token: &str,
-) -> crate::mcp_servers::infrastructure::Answer {
-    use crate::mcp_servers::infrastructure::{read_line, write_line, Hello};
+) -> nessa_conversation_local::mcp_servers::infrastructure::Answer {
+    use nessa_conversation_local::mcp_servers::infrastructure::{read_line, write_line, Hello};
     let (stand_in, gateway) = tokio::io::duplex(64 * 1024);
     let relay = composed.relay.clone();
     tokio::spawn(async move { relay.serve(gateway).await });
@@ -360,7 +360,7 @@ async fn answered(
 
 #[tokio::test]
 async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
-    use crate::mcp_servers::infrastructure::{Answer, Refusal};
+    use nessa_conversation_local::mcp_servers::infrastructure::{Answer, Refusal};
     use nessa_sdk::sessions::SessionId;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
@@ -509,7 +509,7 @@ async fn servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming
 struct EveryChatPersonal;
 
 #[async_trait::async_trait]
-impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
+impl nessa_conversation_local::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
     async fn session(
         &self,
         _: &nessa_sdk::sessions::SessionId,
@@ -537,7 +537,7 @@ impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
 /// The composed relay, told every chat is a person's, as composition tells
 /// it once the conversation service is up.
 fn wired(composed: &super::McpComposition) {
-    let relay: Arc<dyn crate::mcp_servers::infrastructure::TeamRelay> = Arc::new(EveryChatPersonal);
+    let relay: Arc<dyn nessa_conversation_local::mcp_servers::infrastructure::TeamRelay> = Arc::new(EveryChatPersonal);
     assert!(composed.team.set(relay).is_ok());
 }
 
@@ -546,9 +546,9 @@ async fn refused(
     name: &str,
     configuration: &str,
     token: &str,
-    reason: crate::mcp_servers::infrastructure::Refusal,
+    reason: nessa_conversation_local::mcp_servers::infrastructure::Refusal,
 ) -> bool {
-    use crate::mcp_servers::infrastructure::Answer;
+    use nessa_conversation_local::mcp_servers::infrastructure::Answer;
     matches!(
         answered(composed, name, configuration, token).await,
         Answer::Refused { reason: said, .. } if said == reason
@@ -568,7 +568,7 @@ fn token(config: &AgentsConfig) -> (nessa_sdk::acp::sessions::StandInGrant, Stri
 /// so a server added later reaches the next open and is let through.
 #[tokio::test]
 async fn s18_with_no_server_configured_the_relay_exists_and_a_server_added_reaches_the_next_open() {
-    use crate::mcp_servers::infrastructure::Refusal;
+    use nessa_conversation_local::mcp_servers::infrastructure::Refusal;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
     let mut config = agents(Vec::new());
@@ -607,7 +607,7 @@ async fn s18_with_no_server_configured_the_relay_exists_and_a_server_added_reach
 /// open does not list it; added back, it is in the next open again.
 #[tokio::test]
 async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_refused() {
-    use crate::mcp_servers::infrastructure::Refusal;
+    use nessa_conversation_local::mcp_servers::infrastructure::Refusal;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
     let original = server("mcptest", &["/s.mjs"]);
@@ -754,7 +754,7 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
     use super::settings;
     use crate::mcp_servers::application::{McpServerInitiator, McpServerSettingsError};
     use crate::mcp_servers::domain::{ServerEdit, ServerSave, MANAGED_SERVER_NAME};
-    use crate::mcp_servers::infrastructure::ConfigFiles;
+    use nessa_conversation_local::mcp_servers::infrastructure::ConfigFiles;
     use nessa_conversation_local::mcp_servers::OsConfigFiles;
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
@@ -1012,7 +1012,7 @@ impl Held {
         })
     }
 }
-impl crate::mcp_servers::infrastructure::ConfigFiles for Held {
+impl nessa_conversation_local::mcp_servers::infrastructure::ConfigFiles for Held {
     fn read(&self, limit: usize) -> std::io::Result<Option<Vec<u8>>> {
         self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.files.read(limit)
@@ -1020,7 +1020,7 @@ impl crate::mcp_servers::infrastructure::ConfigFiles for Held {
     fn publish(
         &self,
         bytes: &[u8],
-    ) -> std::io::Result<crate::mcp_servers::infrastructure::Published> {
+    ) -> std::io::Result<nessa_conversation_local::mcp_servers::infrastructure::Published> {
         self.publishing
             .store(true, std::sync::atomic::Ordering::SeqCst);
         let gate = self.gate.lock().unwrap().take();
@@ -1727,7 +1727,7 @@ async fn a_fallback_path_that_is_not_utf8_composes_no_settings() {
 /// end, and refused as not a regular file when one is there.
 #[test]
 fn a_lock_that_is_not_a_regular_file_is_refused_without_blocking() {
-    use crate::mcp_servers::infrastructure::ConfigFiles;
+    use nessa_conversation_local::mcp_servers::infrastructure::ConfigFiles;
     use nessa_conversation_local::mcp_servers::OsConfigFiles;
     use std::os::unix::{ffi::OsStrExt, fs::OpenOptionsExt};
     let root = tempfile::tempdir().unwrap();

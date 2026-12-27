@@ -12,7 +12,7 @@
 //! step backwards. The operation's id, not the time, is what pairs a
 //! requested record with its outcome.
 use nessa_auth::application::ports::Clock;
-use nessa_conversation::mcp_servers::application::{
+use nessa_mcp_servers::application::{
     AuditUnavailable, AuditedServer, InspectCut, LiveSetOutcome, McpServerAction, McpServerAudit,
     McpServerAuditPhase, McpServerAuditRecord, McpServerCause, McpServerOutcome, ServerNames,
     AUTHORIZATION_HELD,

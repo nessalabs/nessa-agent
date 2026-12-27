@@ -12,7 +12,6 @@ contract-tests = []
 test-support = [
     "nessa-artifacts/test-support",
     "nessa-attachments/test-support",
-    "dep:nessa-mcp-client",
     "nessa-agent-domain/test-support",
     "nessa-agent-engine/test-support",
     "nessa-agent-ports/test-support",
@@ -37,14 +36,13 @@ nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
-nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
+nessa-mcp-servers = { workspace = true }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-agent-engine = { path = "../nessa-agent-engine" }
-nessa-mcp-client = { path = "../nessa-mcp-client", optional = true }
 nessa-sync = { workspace = true }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-telemetry = { path = "../nessa-telemetry" }
@@ -53,8 +51,6 @@ base64 = "0.22"
 jsonschema = { version = "0.60.2", default-features = false }
 getrandom = "0.3"
 futures-util = "0.3"
-# Keying each MCP server's configuration digest with a per-process secret.
-hmac = "0.12"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
@@ -63,7 +59,6 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"
 tracing = "0.1"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
-zeroize = "=1.9.0"
 
 [dev-dependencies]
 nessa-auth-adapters = { workspace = true }
@@ -89,6 +84,7 @@ nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util", "io-util", "process"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+zeroize = "=1.9.0"
 
 [target.'cfg(unix)'.dev-dependencies]
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063", default-features = false, features = ["portability"] }

@@ -17,7 +17,7 @@ use crate::application::load_conversation;
 use crate::application::{
     admit_app_question, error_code, message_skips_review, AppQuestion, UnreviewedMessage,
 };
-use crate::mcp_servers::domain::{
+use nessa_mcp_servers::domain::{
     admit_listed_call, known_app, listed_tool, AppCallAdmission, AppFacts, AppRefusal,
     ResourceTicketDigest, MAX_APP_RESULT_BYTES,
 };

@@ -5,7 +5,7 @@ use super::CedarAppCallPolicyEvaluator;
 use crate::application::{
     admit_app_question, message_skips_review, AppQuestion, UnreviewedMessage,
 };
-use nessa_conversation::mcp_servers::domain::AppRefusal;
+use nessa_mcp_servers::domain::AppRefusal;
 
 const APPS: &str = include_str!("../../src/infrastructure/tool_policy/cedar/apps.cedar");
 

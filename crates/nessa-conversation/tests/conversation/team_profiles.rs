@@ -1120,7 +1120,7 @@ async fn spec_artstore_013_erasing_an_owner_spares_what_a_half_done_transfer_gav
 
 #[tokio::test]
 async fn spec_conn_008_profile_stand_ins() {
-    use crate::mcp_servers::application::{TeamSession, TeamStandIn};
+    use nessa_mcp_servers::application::{TeamSession, TeamStandIn};
     use nessa_mcp_authorization::application::team_connectors::{
         ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector, TeamConnectors,
     };

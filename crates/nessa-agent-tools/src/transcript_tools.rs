@@ -169,7 +169,7 @@ pub(super) async fn run(
         ),
         TranscriptArgs::Attachment(p) => {
             let image_budget = if p.offset.is_none() {
-                (nessa_conversation::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES - 4096) / 4 * 3
+                (nessa_mcp_servers::application::MAX_BUILT_IN_LINE_BYTES - 4096) / 4 * 3
             } else {
                 0
             };

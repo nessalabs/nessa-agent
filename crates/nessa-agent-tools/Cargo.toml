@@ -16,6 +16,7 @@ nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-docs-core = { path = "../nessa-docs-core" }
+nessa-mcp-servers = { workspace = true }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
 nessa-publish-core = { path = "../nessa-publish-core" }
@@ -39,6 +40,7 @@ nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 nessa-auth = { path = "../nessa-auth" }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-local = { path = "../nessa-conversation-local" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
