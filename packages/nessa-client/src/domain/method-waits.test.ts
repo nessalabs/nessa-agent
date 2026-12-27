@@ -140,6 +140,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "computeJobs.stop": 150_000 + travelMs,
     "simulators.list": 65_000 + travelMs,
     "simulators.getScreen": 400_000 + travelMs,
+    "simulators.watch": 400_000 + travelMs,
     "simulators.start": 500_000 + travelMs,
     "simulators.stop": 500_000 + travelMs,
     "simulators.tap": 400_000 + travelMs,

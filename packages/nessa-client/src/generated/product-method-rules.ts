@@ -5361,6 +5361,19 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     ],
     answeredWithin: { ms: 400000 },
   },
+  "simulators.watch": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "simulator_failed",
+      "simulator_not_found",
+      "simulator_off",
+      "simulator_stopped",
+      "simulators_not_ready",
+    ],
+    answeredWithin: { ms: 400000 },
+  },
   "simulators.start": {
     changes: true,
     repeat: "remembered",

@@ -68,6 +68,7 @@ pub struct ProductRouteState {
     /// then closes `temporary_unavailable`, so a client reconnects after the
     /// restart instead of reading from a gateway that is stopping.
     pub closing: Arc<tokio::sync::watch::Sender<bool>>,
+    pub feeds: Arc<nessa_gateway_frame::Feeds>,
     pub settings: SessionSettings,
     /// Admission counts and the cold-read budget. `admission` is built from
     /// it; a socket reads its slot sizes from it too.
@@ -337,14 +338,16 @@ impl ProductRouteState {
         dependencies: ProductDependencies,
     ) -> Self {
         let limits = OperationalLimits::small();
+        let closing = Arc::new(tokio::sync::watch::Sender::new(false));
         Self {
+            feeds: nessa_gateway_frame::Feeds::new(closing.subscribe()),
             settings: SessionSettings::default(),
             limits,
             runs: Runs::default(),
             areas: Arc::new(super::areas::none_set_up()),
             admission: Admission::new(limits),
             follow_name: Arc::new(name_of(uuid::Uuid::new_v4())),
-            closing: Arc::new(tokio::sync::watch::Sender::new(false)),
+            closing,
             gateway: Resource::new(gateway_organization_id, gateway_id),
             audience,
             verifier: dependencies.verifier,

@@ -11,6 +11,7 @@ import {
 import { refusalCode } from "../application/refusal-code.js"
 import type { PageLink } from "../application/page-link.js"
 import type { ChatFiles } from "../application/client-files.js"
+import type { LiveFeeds } from "../ports/live-feeds.js"
 import type { PluginFollows } from "./client-follows.js"
 import type { PluginGroups } from "./client-groups.js"
 
@@ -18,7 +19,8 @@ export interface PageOpenOptions {
   readonly opens?: "here" | "beside"
 }
 
-export type PageClient = PluginGroups & PluginFollows & { readonly files: ChatFiles }
+export type PageClient = PluginGroups &
+  PluginFollows & { readonly files: ChatFiles; readonly live: LiveFeeds }
 
 export interface NessaPage {
   readonly client: PageClient

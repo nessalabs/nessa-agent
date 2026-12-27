@@ -62,6 +62,12 @@ pub trait Helpers: Send + Sync + 'static {
 #[async_trait]
 pub trait Helper: Send {
     async fn ask(&mut self, ask: &Ask) -> Result<Vec<Element>, HelperFailure>;
+    async fn picture(&mut self) -> Result<Box<dyn Picture>, HelperFailure>;
+}
+
+#[async_trait]
+pub trait Picture: Send {
+    async fn next(&mut self) -> Option<Vec<u8>>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

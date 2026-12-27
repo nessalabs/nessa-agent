@@ -98,8 +98,9 @@ pub(super) fn rented_machines(desk: Arc<ComputeDesk>) -> Routes {
     RentedMachinesArea { desk }.routes()
 }
 
-pub(super) fn simulators(simulators: Arc<Simulators>) -> Routes {
-    SimulatorsArea { simulators }.routes()
+pub(super) fn simulators(product: &ProductRouteState, simulators: Arc<Simulators>) -> Routes {
+    let feeds = product.feeds.clone();
+    SimulatorsArea { simulators, feeds }.routes()
 }
 
 pub(super) fn this_computer(devices: Arc<Devices>) -> Routes {

@@ -3508,6 +3508,11 @@ pub struct SimulatorScreen {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LiveFeed {
+    pub ticket: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SimulatorTapParams {
     pub request_id: String,
     pub simulator_id: String,

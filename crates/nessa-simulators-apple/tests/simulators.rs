@@ -661,3 +661,64 @@ async fn spec_sim_014_only_what_may_have_been_done_is_remembered() {
     world.shows(json!({}));
     assert_eq!(lost().await, first);
 }
+
+async fn soon<T>(work: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(20), work)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn spec_sim_015_the_picture_comes_in_whole_packets_beside_other_calls() {
+    let world = world();
+    let mut watched = world.all.watch(&id(ON)).await.unwrap();
+    let mut first = Vec::new();
+    for _ in 0..5 {
+        first.push(soon(watched.next()).await.unwrap());
+    }
+    assert_eq!(first[0], b"\x04seed");
+    assert_eq!(first[1], b"\x01how");
+    assert_eq!((first[2][0], first[2].len()), (2, 3_000_001));
+    assert!(first[2][1..].iter().all(|byte| *byte == 7));
+    assert_eq!(first[3], [3, 0, 0, 0, 1]);
+    assert_eq!(first[4], [3, 0, 0, 0, 2]);
+    soon(world.all.act(new(), id(ON), spot())).await.unwrap();
+    assert_eq!(soon(watched.next()).await.unwrap()[0], 3);
+}
+
+#[tokio::test]
+async fn spec_sim_015_one_that_is_off_has_no_picture() {
+    let world = world();
+    let refused = world.all.watch(&id(OFF)).await.err();
+    assert_eq!(refused, Some(SimulatorError::Off));
+}
+
+#[tokio::test]
+async fn spec_sim_015_the_picture_ends_with_a_stop_and_with_the_helper() {
+    let world = world();
+    let mut watched = world.all.watch(&id(ON)).await.unwrap();
+    soon(watched.next()).await.unwrap();
+    world.shows(json!({ "dies": true }));
+    world.all.screen(&id(ON)).await.unwrap_err();
+    soon(async { while watched.next().await.is_some() {} }).await;
+    world.shows(json!({}));
+    let mut watched = world.all.watch(&id(ON)).await.unwrap();
+    soon(watched.next()).await.unwrap();
+    world.all.stop(new(), id(ON)).await.unwrap();
+    assert_eq!(soon(watched.next()).await, None);
+}
+
+#[tokio::test]
+async fn spec_sim_015_leaving_the_picture_ends_it_at_its_source() {
+    let world = world();
+    let mut watched = world.all.watch(&id(ON)).await.unwrap();
+    soon(watched.next()).await.unwrap();
+    drop(watched);
+    let log = world.folder.path().join(format!("{ON}.log"));
+    soon(async {
+        while !fs::read_to_string(&log).unwrap().contains("watched") {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+}

@@ -1,0 +1,125 @@
+import { afterEach, expect, it } from "vitest"
+import { WebSocketServer, type WebSocket as Peer } from "ws"
+import { liveFeedUrl } from "../application/live-feed-url.js"
+import type { LiveFeedEnd } from "../ports/live-feeds.js"
+import { openLiveFeed } from "./live-feed.js"
+
+const servers: WebSocketServer[] = []
+
+afterEach(() => {
+  for (const server of servers.splice(0)) {
+    for (const peer of server.clients) peer.terminate()
+    server.close()
+  }
+})
+
+async function gateway() {
+  const server = new WebSocketServer({ port: 0, host: "127.0.0.1" })
+  servers.push(server)
+  await new Promise((done) => server.once("listening", done))
+  const { port } = server.address() as { port: number }
+  const heard: string[] = []
+  const peer = new Promise<Peer>((found) =>
+    server.once("connection", (socket) => {
+      socket.on("message", (data) => {
+        heard.push(String(data))
+        if (heard.length === 1) found(socket)
+      })
+    }),
+  )
+  return { url: liveFeedUrl(`ws://127.0.0.1:${port}/connection`), heard, peer }
+}
+
+const soon = async (is: () => boolean) => {
+  while (!is()) await new Promise((done) => setTimeout(done, 5))
+}
+
+function reader(packet: (bytes: number[]) => void | Promise<void> = () => {}) {
+  const got: number[][] = []
+  const ends: LiveFeedEnd[] = []
+  return {
+    got,
+    ends,
+    packet: (each: Uint8Array) => {
+      got.push([...each])
+      return packet([...each])
+    },
+    ended: (why: LiveFeedEnd) => void ends.push(why),
+  }
+}
+
+it("[FEED-007|test|waits-for-the-reader] says a packet was taken only when the reader is done with it", async () => {
+  const { url, heard, peer } = await gateway()
+  const done: (() => void)[] = []
+  const page = reader(() => new Promise((taken) => done.push(taken)))
+  openLiveFeed(new WebSocket(url), "secret", page)
+  const from = await peer
+  expect(heard).toEqual(["secret"])
+  from.send(Uint8Array.of(1))
+  from.send(Uint8Array.of(2))
+  await soon(() => page.got.length === 1)
+  expect(heard).toEqual(["secret"])
+  done[0]?.()
+  await soon(() => page.got.length === 2 && heard.length === 2)
+  expect(heard).toEqual(["secret", "took"])
+  expect(page.got).toEqual([[1], [2]])
+})
+
+it.each([
+  [4000, "not_allowed", "not_allowed"],
+  [4000, "a word nobody knows", "lost"],
+  [1011, "ended", "lost"],
+] as const)(
+  "[FEED-007|test|told-why] tells why it ended after its last packet: %s %s",
+  async (code, reason, why) => {
+    const { url, peer } = await gateway()
+    const page = reader()
+    openLiveFeed(new WebSocket(url), "secret", page)
+    const from = await peer
+    from.send(Uint8Array.of(9))
+    from.close(code, reason)
+    await soon(() => page.ends.length > 0)
+    expect(page.got).toEqual([[9]])
+    expect(page.ends).toEqual([why])
+  },
+)
+
+it("[FEED-007|test|told-why] says lost when nothing answers", async () => {
+  const page = reader()
+  openLiveFeed(new WebSocket("ws://127.0.0.1:9/live"), "secret", page)
+  await soon(() => page.ends.length > 0)
+  expect(page.ends).toEqual(["lost"])
+})
+
+it("[FEED-007|test|told-why] ends a feed whose reader fails", async () => {
+  const { url, heard, peer } = await gateway()
+  const page = reader(() => {
+    throw new Error("no picture")
+  })
+  openLiveFeed(new WebSocket(url), "secret", page)
+  const from = await peer
+  const closed = new Promise((done) => from.once("close", done))
+  from.send(Uint8Array.of(1))
+  await closed
+  expect(page.ends).toEqual(["failed"])
+  expect(heard).toEqual(["secret"])
+})
+
+it("[FEED-007|test|closed-by-reader] is not told of an end it made", async () => {
+  const { url, peer } = await gateway()
+  const page = reader()
+  const feed = openLiveFeed(new WebSocket(url), "secret", page)
+  const from = await peer
+  const closed = new Promise((done) => from.once("close", done))
+  feed.close()
+  await closed
+  await new Promise((done) => setTimeout(done, 20))
+  expect(page.ends).toEqual([])
+})
+
+it("[FEED-007|test|waits-for-the-reader] is beside the connection it belongs to", () => {
+  expect(liveFeedUrl("wss://gateway.example/browser/session")).toBe(
+    "wss://gateway.example/live",
+  )
+  expect(() => liveFeedUrl("https://gateway.example")).toThrow(TypeError)
+})

@@ -507,6 +507,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "computeJobs.stop",
     "simulators.list",
     "simulators.getScreen",
+    "simulators.watch",
     "simulators.start",
     "simulators.stop",
     "simulators.tap",
@@ -1042,6 +1043,7 @@ pub enum ProductMethod {
     ComputeJobsStop,
     SimulatorsList,
     SimulatorsGetScreen,
+    SimulatorsWatch,
     SimulatorsStart,
     SimulatorsStop,
     SimulatorsTap,
@@ -1574,6 +1576,7 @@ impl ProductMethod {
         ProductMethod::ComputeJobsStop,
         ProductMethod::SimulatorsList,
         ProductMethod::SimulatorsGetScreen,
+        ProductMethod::SimulatorsWatch,
         ProductMethod::SimulatorsStart,
         ProductMethod::SimulatorsStop,
         ProductMethod::SimulatorsTap,
@@ -2108,6 +2111,7 @@ impl ProductMethod {
             "computeJobs.stop" => Some(ProductMethod::ComputeJobsStop),
             "simulators.list" => Some(ProductMethod::SimulatorsList),
             "simulators.getScreen" => Some(ProductMethod::SimulatorsGetScreen),
+            "simulators.watch" => Some(ProductMethod::SimulatorsWatch),
             "simulators.start" => Some(ProductMethod::SimulatorsStart),
             "simulators.stop" => Some(ProductMethod::SimulatorsStop),
             "simulators.tap" => Some(ProductMethod::SimulatorsTap),
@@ -2642,6 +2646,7 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => "computeJobs.stop",
             ProductMethod::SimulatorsList => "simulators.list",
             ProductMethod::SimulatorsGetScreen => "simulators.getScreen",
+            ProductMethod::SimulatorsWatch => "simulators.watch",
             ProductMethod::SimulatorsStart => "simulators.start",
             ProductMethod::SimulatorsStop => "simulators.stop",
             ProductMethod::SimulatorsTap => "simulators.tap",
@@ -3175,6 +3180,7 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => Some("compute.manage"),
             ProductMethod::SimulatorsList => Some("simulators.manage"),
             ProductMethod::SimulatorsGetScreen => Some("simulators.manage"),
+            ProductMethod::SimulatorsWatch => Some("simulators.manage"),
             ProductMethod::SimulatorsStart => Some("simulators.manage"),
             ProductMethod::SimulatorsStop => Some("simulators.manage"),
             ProductMethod::SimulatorsTap => Some("simulators.manage"),
@@ -4256,6 +4262,11 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::SimulatorsWatch => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::SimulatorsStart => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Simulators,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -4877,6 +4888,7 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => false,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => false,
             ProductMethod::SimulatorsStop => false,
             ProductMethod::SimulatorsTap => false,
@@ -5410,6 +5422,7 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => false,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => false,
             ProductMethod::SimulatorsStop => false,
             ProductMethod::SimulatorsTap => false,
@@ -5943,6 +5956,7 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => true,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => true,
             ProductMethod::SimulatorsStop => true,
             ProductMethod::SimulatorsTap => true,
@@ -6476,6 +6490,7 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => false,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => true,
             ProductMethod::SimulatorsStop => true,
             ProductMethod::SimulatorsTap => true,
@@ -7009,6 +7024,7 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => ProductLane::Controls,
             ProductMethod::SimulatorsList => ProductLane::Requests,
             ProductMethod::SimulatorsGetScreen => ProductLane::Requests,
+            ProductMethod::SimulatorsWatch => ProductLane::Requests,
             ProductMethod::SimulatorsStart => ProductLane::Requests,
             ProductMethod::SimulatorsStop => ProductLane::Controls,
             ProductMethod::SimulatorsTap => ProductLane::Requests,
@@ -7387,6 +7403,9 @@ impl ProductMethod {
             }
             ProductMethod::SimulatorsGetScreen => {
                 within::<nessa_contract_machines::methods::SimulatorsGetScreen>()
+            }
+            ProductMethod::SimulatorsWatch => {
+                within::<nessa_contract_machines::methods::SimulatorsWatch>()
             }
             ProductMethod::SimulatorsStart => {
                 within::<nessa_contract_machines::methods::SimulatorsStart>()
@@ -8918,6 +8937,9 @@ impl ProductMethod {
             }
             ProductMethod::SimulatorsGetScreen => {
                 decodes::<nessa_contract_machines::methods::SimulatorsGetScreen>(params)
+            }
+            ProductMethod::SimulatorsWatch => {
+                decodes::<nessa_contract_machines::methods::SimulatorsWatch>(params)
             }
             ProductMethod::SimulatorsStart => {
                 decodes::<nessa_contract_machines::methods::SimulatorsStart>(params)

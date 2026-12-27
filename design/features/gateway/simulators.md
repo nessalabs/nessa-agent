@@ -11,8 +11,8 @@ Saurav, 2026-12-27: "lets support this as a native thing but still yk we can do
 the work so any plugin can get the same level of access as well".
 
 So Nessa owns the calls, and its own screen uses only calls a plugin can be
-given. This document is the calls. The picture is a stream of its own and comes
-after it, as do the steps that install what a Mac lacks.
+given. This document is the calls. The picture goes over a
+[live feed](live-feeds.md). The steps that install what a Mac lacks come later.
 
 ## The pieces
 
@@ -107,7 +107,7 @@ sequenceDiagram
   Required scenarios: ends-with-nessa, next-call-starts-another, perhaps-done
 - **SIM-010** [test]: Only a process that has the run's secret is served by the helper, over a socket only this person of the computer can reach. No port is opened.
   Required scenarios: no-secret-refused, no-port
-- **SIM-011** [test]: Every call asks Cedar for `simulators.manage`. A plugin can be given `simulators.read` (the list and a screen) and `simulators.change` (the rest), both everywhere, since a simulator belongs to the computer and not to a chat.
+- **SIM-011** [test]: Every call asks Cedar for `simulators.manage`. A plugin can be given `simulators.read` (the list, a screen and the picture) and `simulators.change` (the rest), both everywhere, since a simulator belongs to the computer and not to a chat.
   Required scenarios: rights, member-refused
 - **SIM-012** [test]: Turning one on or off is recorded twice under its request id: who asked and what it was before, ahead of doing it, and then how it ended, also when it fails. So who asked is kept when Nessa ends in between. A start whose first record can't be written is not done; a stop is. When any other record can't be written the caller is not told that it is done, but that it perhaps is. Text that is typed is never recorded.
   Required scenarios: start-and-stop-recorded, asked-first, record-fails, text-not-recorded
@@ -115,6 +115,10 @@ sequenceDiagram
   Required scenarios: agent-taps-through-a-plugin
 - **SIM-014** [test]: A change with a request id that its caller used before is not done again: the caller gets the first answer, also while the first still runs. The same id for something else is refused. One that did nothing is forgotten, so asking again tries again. The last 1000 are remembered, in memory only, and one that still runs always is.
   Required scenarios: done-once, nothing-done-tries-again, id-reused, still-running
+- **SIM-015** [test]: `simulators.watch` answers a ticket for the live picture of a simulator that is on ([live feeds](live-feeds.md)). Each packet is one byte that says what it is (1 how to read the pictures, 2 a whole one, 3 what changed, 4 a JPEG to show first) and then its bytes, as serve-sim made them. The picture ends with a stop and with its helper. Watching keeps no other call waiting.
+  Required scenarios: packets, off-refused, ends-with-a-stop, others-go-on
+- **SIM-016** [eval]: A plugin's own page shows that the picture of a simulator arrives, and that it ends with a stop.
+  Required scenarios: page-watches
 
 ## Cost
 
@@ -125,7 +129,7 @@ process for each simulator that is in use.
 
 ## Not here
 
-- The picture, and touches while a finger moves: a stream of its own.
+- Touches while a finger moves.
 - Installing Xcode, a system or serve-sim.
 - Turning the phone, photos and recordings.
 - Android.

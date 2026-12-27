@@ -43,7 +43,10 @@ async function helper(screen: object = {}) {
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   const heard = async () =>
     JSON.parse(String((await lines.next()).value)) as Record<string, unknown>
-  expect(await heard()).toEqual({ ready: true })
+  expect(await heard()).toEqual({
+    ready: true,
+    picture: { socket: expect.stringContaining(folder), request: expect.any(String) },
+  })
   let id = 0
   return {
     child,

@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 mod node_helper;
+mod picture;
 mod xcrun;
 
 pub use node_helper::{NodeHelpers, SERVE_SIM_VERSION};

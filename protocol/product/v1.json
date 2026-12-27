@@ -34333,7 +34333,7 @@
     "SimulatorParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One simulator (simulators.getScreen).",
+      "description": "One simulator (simulators.getScreen, simulators.watch).",
       "properties": {
         "simulatorId": {
           "type": "string",
@@ -34455,6 +34455,20 @@
         "complete": { "type": "boolean", "description": "False when some did not fit." }
       },
       "required": ["items", "complete"]
+    },
+    "LiveFeed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A live feed that is ready to be opened (simulators.watch).",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Opens the feed once, within 15 seconds, as the first message on /live. It is a secret."
+        }
+      },
+      "required": ["ticket"]
     },
     "SimulatorTapParams": {
       "type": "object",

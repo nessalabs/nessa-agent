@@ -1298,6 +1298,9 @@ mod tests {
     mod simulator_tests {
         include!("../../tests/product/socket/simulators.rs");
     }
+    mod live_feed_tests {
+        include!("../../tests/product/socket/live_feeds.rs");
+    }
 
     mod voice_tests {
         include!("../../tests/product/socket/voice.rs");

@@ -13661,7 +13661,7 @@ export interface Simulators {
   /** The first thing this computer lacks. Absent when simulators can be used. */
   missing?: SimulatorsMissing
 }
-/** One simulator (simulators.getScreen). */
+/** One simulator (simulators.getScreen, simulators.watch). */
 export interface SimulatorParams {
   /** The simulator, from simulators.list. */
   simulatorId: string
@@ -13707,6 +13707,11 @@ export interface SimulatorScreen {
   items: SimulatorElement[]
   /** False when some did not fit. */
   complete: boolean
+}
+/** A live feed that is ready to be opened (simulators.watch). */
+export interface LiveFeed {
+  /** Opens the feed once, within 15 seconds, as the first message on /live. It is a secret. */
+  ticket: string
 }
 /** Touch a simulator's screen (simulators.tap). Exactly one of elementId and spot is given; anything else is refused invalid_request. An element is looked up again right before the touch. */
 export interface SimulatorTapParams {
@@ -15249,6 +15254,7 @@ export const ProductMethod = {
   ComputeJobsStop: "computeJobs.stop",
   SimulatorsList: "simulators.list",
   SimulatorsGetScreen: "simulators.getScreen",
+  SimulatorsWatch: "simulators.watch",
   SimulatorsStart: "simulators.start",
   SimulatorsStop: "simulators.stop",
   SimulatorsTap: "simulators.tap",
@@ -16032,6 +16038,7 @@ export const productReadyMethods = [
   "computeJobs.stop",
   "simulators.list",
   "simulators.getScreen",
+  "simulators.watch",
   "simulators.start",
   "simulators.stop",
   "simulators.tap",
@@ -16563,6 +16570,7 @@ export const productMethodGrants = {
   "computeJobs.stop": "compute.manage",
   "simulators.list": "simulators.manage",
   "simulators.getScreen": "simulators.manage",
+  "simulators.watch": "simulators.manage",
   "simulators.start": "simulators.manage",
   "simulators.stop": "simulators.manage",
   "simulators.tap": "simulators.manage",

@@ -3,7 +3,8 @@ mod requests;
 mod simulators;
 
 pub use ports::{
-    Apple, Helper, HelperFailure, Helpers, PowerAudit, PowerChange, PowerEnd, SimulatorError,
+    Apple, Helper, HelperFailure, Helpers, Picture, PowerAudit, PowerChange, PowerEnd,
+    SimulatorError,
 };
 pub use requests::Request;
-pub use simulators::Simulators;
+pub use simulators::{Simulators, Watched};

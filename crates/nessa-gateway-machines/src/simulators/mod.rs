@@ -5,17 +5,17 @@ use nessa_contract_machines::methods::{
     SimulatorsDrag, SimulatorsDragError, SimulatorsGetScreen, SimulatorsGetScreenError,
     SimulatorsList, SimulatorsListError, SimulatorsPress, SimulatorsPressError, SimulatorsStart,
     SimulatorsStartError, SimulatorsStop, SimulatorsStopError, SimulatorsTap, SimulatorsTapError,
-    SimulatorsType, SimulatorsTypeError,
+    SimulatorsType, SimulatorsTypeError, SimulatorsWatch, SimulatorsWatchError,
 };
 use nessa_contract_machines::shapes::{
-    SimulatorButton, SimulatorDragParams, SimulatorParams, SimulatorPowerParams,
+    LiveFeed, SimulatorButton, SimulatorDragParams, SimulatorParams, SimulatorPowerParams,
     SimulatorPressParams, SimulatorScreen, SimulatorSpot, SimulatorTapParams, SimulatorTypeParams,
     Simulators as Listed,
 };
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
-use nessa_product_values::{shapes::EmptyResult, NoParams, MAX_REQUEST_ID_BYTES};
+use nessa_gateway_frame::{Caller, Feeds, Handle, LiveSource, Refused, Routes, TooManyFeeds};
+use nessa_product_values::{shapes::EmptyResult, NoParams, SharedRefusal, MAX_REQUEST_ID_BYTES};
 use nessa_simulators::{
-    application::{Request, Simulators},
+    application::{Request, Simulators, Watched},
     domain::{Ask, Button, SimulatorId, Spot, LONGEST_DRAG, LONGEST_TEXT},
 };
 
@@ -31,6 +31,7 @@ const WHOLE: u64 = 10_000;
 
 pub struct SimulatorsArea {
     pub simulators: Arc<Simulators>,
+    pub feeds: Arc<Feeds>,
 }
 
 impl SimulatorsArea {
@@ -39,6 +40,7 @@ impl SimulatorsArea {
         Routes::new()
             .on::<SimulatorsList, _>(&area)
             .on::<SimulatorsGetScreen, _>(&area)
+            .on::<SimulatorsWatch, _>(&area)
             .on::<SimulatorsStart, _>(&area)
             .on::<SimulatorsStop, _>(&area)
             .on::<SimulatorsTap, _>(&area)
@@ -104,6 +106,35 @@ impl Handle<SimulatorsGetScreen> for SimulatorsArea {
         let simulator = id(&params.simulator_id)?;
         let elements = self.simulators.screen(&simulator).await.map_err(Failed)?;
         Ok(told::screen(elements))
+    }
+}
+
+struct Picture(Watched);
+
+#[async_trait]
+impl LiveSource for Picture {
+    async fn next(&mut self) -> Option<Vec<u8>> {
+        self.0.next().await
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsWatch> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorParams,
+    ) -> Result<LiveFeed, Refused<SimulatorsWatchError>> {
+        let simulator = id(&params.simulator_id)?;
+        let watched = self.simulators.watch(&simulator).await.map_err(Failed)?;
+        let picture = Box::new(Picture(watched));
+        let opened = self
+            .feeds
+            .open::<SimulatorsWatch>(caller.standing(), picture);
+        let ticket = opened.map_err(|TooManyFeeds| Refused::Shared(SharedRefusal::Busy))?;
+        Ok(LiveFeed {
+            ticket: ticket.to_string(),
+        })
     }
 }
 

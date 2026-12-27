@@ -1,10 +1,12 @@
 import type { WindowShowParams } from "../generated/product.js"
+import type { LiveFeedEnd } from "../ports/live-feeds.js"
 
 export const pageMessages = {
   call: "nessa/call",
   forget: "nessa/forget",
   follow: "nessa/follow",
   followHeard: "nessa/follow-heard",
+  live: "nessa/live",
   open: "nessa/open",
   pick: "nessa/pick",
   ready: "nessa/ready",
@@ -36,6 +38,18 @@ export interface PageFollowTold {
   readonly ended: boolean
   readonly payload: { readonly followId: string }
 }
+
+export type PageLiveSaid =
+  | { readonly type: "open"; readonly feed: string; readonly ticket: string }
+  | { readonly type: "took" | "close"; readonly feed: string }
+
+export type PageLiveTold =
+  | {
+      readonly type: "packet"
+      readonly feed: string
+      readonly packet: Uint8Array<ArrayBuffer>
+    }
+  | { readonly type: "ended"; readonly feed: string; readonly why: LiveFeedEnd }
 
 export interface PageFolder {
   readonly machine: string

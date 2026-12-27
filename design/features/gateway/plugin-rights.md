@@ -296,7 +296,7 @@ authorizes by, so it is never handed to that one.
   Required scenarios: plugin-rents-and-its-agent-works-there, refused-change-names-machines, no-key-method-open, only-that-plugins-chats
 - **APPRIGHT-020**: A plugin with `workflows.read.everywhere` sees its person's workflows and runs and changes none. One with `workflows.change.everywhere` also saves, deletes, starts, answers, stops and tries again, each recorded with the plugin's principal. No other right gives either, and no plugin reaches another person's.
   Required scenarios: plugin-runs-a-workflow, read-changes-nothing, change-is-critical
-- **APPRIGHT-021**: A plugin with `simulators.read.everywhere` sees which iOS simulators this Mac has and what is on the screen of one, and changes none. One with `simulators.change.everywhere` also starts, stops and uses them; turning one on or off is recorded with the plugin's principal, and a refused change is journaled with the simulator it named.
+- **APPRIGHT-021**: A plugin with `simulators.read.everywhere` sees which iOS simulators this Mac has and what is on the screen of one, also as a live picture, and changes none. One with `simulators.change.everywhere` also starts, stops and uses them; turning one on or off is recorded with the plugin's principal, and a refused change is journaled with the simulator it named.
   Required scenarios: read-changes-nothing, refused-change-names-simulator, plugin-uses-a-simulator
 
 ## Verification

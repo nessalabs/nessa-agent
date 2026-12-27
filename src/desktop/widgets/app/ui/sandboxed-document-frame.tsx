@@ -31,6 +31,7 @@ export const keyboardReturned = "nessa/keyboard-returned"
 export const hostContextNotification = pageMessages.hostContext
 export const pageCall = pageMessages.call
 export const pagePick = pageMessages.pick
+export const pageLive = pageMessages.live
 export const pageForget = pageMessages.forget
 export const pageListening = pageMessages.ready
 export const pageFollowHeard = pageMessages.followHeard
@@ -59,6 +60,7 @@ export interface FrameBridgeLink {
   heard(call: HeardCall): void
   forgotten(id: unknown): void
   followHeard(): void
+  live(said: unknown): void
   attended(): void
   open(id: unknown, reference: unknown, show: () => string | undefined): void
   pick(id: unknown, params: unknown): void
@@ -584,6 +586,8 @@ export function SandboxedDocumentFrame({
           )
       } else if (message.method === pageFollowHeard && poster.current) {
         callbacks.current.bridge?.followHeard()
+      } else if (message.method === pageLive && poster.current) {
+        callbacks.current.bridge?.live(message.params)
       } else if (message.method === pageForget && poster.current) {
         callbacks.current.bridge?.forgotten(
           (message.params as { id?: unknown } | undefined)?.id,

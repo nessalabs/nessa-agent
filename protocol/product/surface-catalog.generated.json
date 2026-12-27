@@ -3249,6 +3249,13 @@
       "destructive": false
     },
     {
+      "name": "simulators.watch",
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "simulators.start",
       "params": "SimulatorPowerParams",
       "grant": "simulators.manage",

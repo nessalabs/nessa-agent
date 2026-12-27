@@ -3312,6 +3312,13 @@
       "lane": "requests",
       "result": "SimulatorScreen"
     },
+    "simulators.watch": {
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "right": "simulators.read.everywhere",
+      "lane": "requests",
+      "result": "LiveFeed"
+    },
     "simulators.start": {
       "params": "SimulatorPowerParams",
       "grant": "simulators.manage",

@@ -25,6 +25,9 @@ import type { ConnectionReady } from "../protocol/product-types.js"
 import { attachmentUploadUrl } from "../application/attachment-upload.js"
 import type { AttachmentUploadRequest } from "../ports/attachment-upload.js"
 import { fetchAttachmentUpload } from "../transport/attachment-upload.js"
+import { liveFeedUrl } from "../application/live-feed-url.js"
+import type { LiveFeeds } from "../ports/live-feeds.js"
+import { openLiveFeed } from "../transport/live-feed.js"
 import { mcpResourceUrl } from "../application/mcp-resource-fetch.js"
 import type { McpResourceRequest } from "../ports/mcp-resource-fetch.js"
 import { fetchMcpResource } from "../transport/mcp-resource-fetch.js"
@@ -169,6 +172,14 @@ export async function establishManagedSession(options: NessaClientConnectOptions
         ).get(request)
       },
     },
+    live: {
+      open(ticket, reader) {
+        if (managed.url)
+          return openLiveFeed(new WebSocket(liveFeedUrl(managed.url)), ticket, reader)
+        queueMicrotask(() => reader.ended?.("lost"))
+        return { close: () => {} }
+      },
+    } satisfies LiveFeeds,
     httpTimer: systemClock.after,
   }
 }

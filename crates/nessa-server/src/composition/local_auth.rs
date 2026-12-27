@@ -1163,7 +1163,8 @@ pub(super) async fn product_state(
         product = product.with_github(github.connections);
     }
     product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
-    product = product.with_areas(super::machines_area::simulators(simulators));
+    let simulators = super::machines_area::simulators(&product, simulators);
+    product = product.with_areas(simulators);
     let away_key_routes = super::away_keys::routes(
         away_keys,
         lent_keys,

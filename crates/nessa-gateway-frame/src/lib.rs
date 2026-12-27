@@ -4,6 +4,7 @@ mod caller;
 mod connection;
 mod end;
 mod enter;
+mod feeds;
 mod fit;
 mod handle;
 mod lanes;
@@ -20,6 +21,7 @@ pub use connection::{
 };
 pub use end::{End, How};
 pub use enter::{Admitted, Request, WayIn};
+pub use feeds::{Feed, FeedEnd, Feeds, LiveReader, LiveSource, TooManyFeeds};
 pub use fit::{fit, page};
 pub use handle::{Handle, Refused};
 pub use lanes::{LaneFull, LaneSizes, Lanes, Place};

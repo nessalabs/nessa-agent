@@ -17,6 +17,14 @@ export interface Reply {
 
 const headersOf = ({ secret }: Reach) => ({ authorization: `Bearer ${secret}` })
 
+export const rawGet = (reach: Reach, path: string) =>
+  [
+    `GET ${path} HTTP/1.0`,
+    "host: localhost",
+    ...Object.entries(headersOf(reach)).map(([name, value]) => `${name}: ${value}`),
+    "\r\n",
+  ].join("\r\n")
+
 export function ask(reach: Reach, path: string, sent?: object): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const outgoing = request(

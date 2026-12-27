@@ -1607,6 +1607,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "simulators.watch": {
+    "readOnly": true,
+    "destructive": false
+  },
   "simulators.start": {
     "readOnly": false,
     "destructive": false

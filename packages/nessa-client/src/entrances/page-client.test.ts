@@ -334,7 +334,8 @@ describe("the calls a plugin's page has by topic", () => {
 
   it("[GROUPS-006|test|exactly-the-plugin-list] are the methods the contract gives a plugin a right to or gives every caller, and no others", async () => {
     const { nessa, said } = page()
-    Object.values(nessa.client)
+    const { live: _live, ...groups } = nessa.client
+    Object.values(groups)
       .flatMap((actions) => Object.values(actions) as AnyCall[])
       .map((call) => call({}) as Promise<unknown> | Following<unknown>)
       .forEach((asked) => void failed("next" in asked ? asked.next() : asked))
@@ -352,7 +353,9 @@ describe("the calls a plugin's page has by topic", () => {
     type Reached = {
       [G in keyof Table]: Table[G][keyof Table[G]]
     }[keyof Table]
-    expectTypeOf<keyof NessaPage["client"]>().toEqualTypeOf<keyof Table | "files">()
+    expectTypeOf<keyof NessaPage["client"]>().toEqualTypeOf<
+      keyof Table | "files" | "live"
+    >()
     expectTypeOf<"credentials.issue" & Reached>().toEqualTypeOf<never>()
     expectTypeOf<Reached>().toExtend<keyof ProductMethods>()
     // @ts-expect-error: a plugin has no keys to give out
@@ -718,5 +721,38 @@ describe("what a plugin's page follows (PAGECLIENT-011)", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe("a live feed on a plugin's page", () => {
+  const liveSaid = (said: readonly Said[]) =>
+    said.filter(({ method }) => method === "nessa/live").map(({ params }) => params)
+
+  it("[FEED-008|test|page-reads] is asked of the window, and each packet is taken once the page is done with it", async () => {
+    const { nessa, said, tell } = page()
+    const got: number[][] = []
+    const ends: string[] = []
+    nessa.client.live.open("secret", {
+      packet: (packet) => void got.push([...packet]),
+      ended: (why) => void ends.push(why),
+    })
+    const [opened] = liveSaid(said)
+    const feed = opened?.feed
+    expect(opened).toEqual({ type: "open", feed: expect.any(String), ticket: "secret" })
+    tell("nessa/live", { type: "packet", feed: "another", packet: Uint8Array.of(9) })
+    tell("nessa/live", { type: "packet", feed, packet: Uint8Array.of(1, 2) })
+    await vi.waitFor(() => expect(liveSaid(said)).toHaveLength(2))
+    expect(liveSaid(said)[1]).toEqual({ type: "took", feed })
+    tell("nessa/live", { type: "ended", feed, why: "ended" })
+    await vi.waitFor(() => expect(ends).toEqual(["ended"]))
+    expect(got).toEqual([[1, 2]])
+  })
+
+  it("[FEED-008|test|page-leaves] is closed in the window when the page closes it", () => {
+    const { nessa, said } = page()
+    const feed = nessa.client.live.open("secret", { packet: () => {} })
+    feed.close()
+    feed.close()
+    expect(liveSaid(said).map((each) => each?.type)).toEqual(["open", "close"])
   })
 })
