@@ -1,4 +1,9 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
+use crate::local::LocalCredentialStore;
+
+fn group_store(store: &LocalCredentialStore) -> GroupStore {
+    GroupStore::new(Arc::clone(store.file()))
+}
 use super::*;
 use nessa_auth::application::group_admin::{
     GroupAdmin, GroupResources, OwnerWorkStores, WorkStore,
@@ -41,7 +46,7 @@ fn change_with(
     change: GroupChange,
     resources: &OwnerWorkStores,
 ) -> Result<u64, GroupAdminError> {
-    ready(store.change(
+    ready(group_store(&store).change(
         GroupChangeRequest {
             organization: organization(),
             initiator: PrincipalId::new("owner").unwrap(),
@@ -69,7 +74,7 @@ fn store(directory: &tempfile::TempDir) -> (LocalCredentialStore, GroupId, u64) 
     store
         .issue_sync(member_issue("reader", "reader-credential"))
         .unwrap();
-    let view = store.groups_sync(&organization()).unwrap();
+    let view = group_store(&store).groups_sync(&organization()).unwrap();
     assert_eq!(view.groups.len(), 1, "an organization starts with its root");
     let root = view.groups[0].id.clone();
     assert!(view.groups[0].parent.is_none());
@@ -86,7 +91,7 @@ fn a_change_saves_once_and_a_second_from_the_same_revision_conflicts() {
         change(&store, base, create("research", &root)),
         Err(GroupAdminError::RevisionConflict { revision: saved })
     );
-    let view = store.groups_sync(&organization()).unwrap();
+    let view = group_store(&store).groups_sync(&organization()).unwrap();
     assert_eq!(view.revision, saved);
     assert_eq!(view.groups.len(), 2);
     let registry = store.registry().unwrap();
@@ -117,7 +122,7 @@ fn groups_and_their_history_survive_reopen() {
         .unwrap()
     };
     let store = open_store(&path).unwrap();
-    let view = store.groups_sync(&organization()).unwrap();
+    let view = group_store(&store).groups_sync(&organization()).unwrap();
     assert_eq!(view.revision, revision);
     let design: Vec<_> = view
         .members
@@ -132,7 +137,7 @@ fn groups_and_their_history_survive_reopen() {
 fn the_root_team_holds_every_person_in_the_organization() {
     let directory = tempfile::tempdir().unwrap();
     let (store, root, _) = store(&directory);
-    let view = store.groups_sync(&organization()).unwrap();
+    let view = group_store(&store).groups_sync(&organization()).unwrap();
     let mut everyone: Vec<_> = view
         .members
         .iter()
@@ -140,7 +145,7 @@ fn the_root_team_holds_every_person_in_the_organization() {
         .map(|member| member.principal.as_str().to_owned())
         .collect();
     everyone.sort();
-    let reach = ready(store.owners(&organization(), &PrincipalId::new("owner").unwrap())).unwrap();
+    let reach = ready(group_store(&store).owners(&organization(), &PrincipalId::new("owner").unwrap())).unwrap();
     let mut people: Vec<_> = reach
         .groups
         .iter()
@@ -169,7 +174,7 @@ fn a_window_stands_for_its_person_in_every_group_reading() {
             Some(200),
         )
         .unwrap();
-    let base = store
+    let base = group_store(&store)
         .groups_sync(&organization())
         .unwrap()
         .revision
@@ -185,7 +190,7 @@ fn a_window_stands_for_its_person_in_every_group_reading() {
         },
     )
     .unwrap();
-    let view = store.groups_sync(&organization()).unwrap();
+    let view = group_store(&store).groups_sync(&organization()).unwrap();
     let design: Vec<_> = view
         .members
         .iter()
@@ -222,12 +227,12 @@ fn a_window_stands_for_its_person_in_every_group_reading() {
     }
     let panel = PrincipalId::new("surface:panel").unwrap();
     for principal in [PrincipalId::new("owner").unwrap(), panel.clone()] {
-        assert!(store
+        assert!(group_store(&store)
             .closure(&organization(), &principal)
             .unwrap()
             .groups
             .contains(&id("design")));
-        let reach = ready(store.owners(&organization(), &principal)).unwrap();
+        let reach = ready(group_store(&store).owners(&organization(), &principal)).unwrap();
         let group = reach
             .groups
             .iter()
@@ -245,7 +250,7 @@ fn a_window_stands_for_its_person_in_every_group_reading() {
         },
     )
     .unwrap();
-    assert!(!store
+    assert!(!group_store(&store)
         .closure(&organization(), &panel)
         .unwrap()
         .groups
@@ -269,7 +274,7 @@ fn a_saved_window_member_reads_as_its_person_after_reopen() {
                 Some(200),
             )
             .unwrap();
-        let base = store
+        let base = group_store(&store)
             .groups_sync(&organization())
             .unwrap()
             .revision
@@ -287,12 +292,12 @@ fn a_saved_window_member_reads_as_its_person_after_reopen() {
         revision
     };
     let store = open_store(&path).unwrap();
-    assert!(store
+    assert!(group_store(&store)
         .closure(&organization(), &panel)
         .unwrap()
         .groups
         .contains(&id("design")));
-    let view = store.groups_sync(&organization()).unwrap();
+    let view = group_store(&store).groups_sync(&organization()).unwrap();
     let design: Vec<_> = view
         .members
         .iter()
@@ -309,7 +314,7 @@ fn a_saved_window_member_reads_as_its_person_after_reopen() {
         },
     )
     .unwrap();
-    assert!(!store
+    assert!(!group_store(&store)
         .closure(&organization(), &panel)
         .unwrap()
         .groups
@@ -415,18 +420,18 @@ fn the_closure_follows_membership_and_drops_a_disabled_one() {
     )
     .unwrap();
     let reader = PrincipalId::new("reader").unwrap();
-    let closure = store.closure(&organization(), &reader).unwrap();
+    let closure = group_store(&store).closure(&organization(), &reader).unwrap();
     assert_eq!(closure.revision, revision);
     assert_eq!(closure.groups, vec![root.clone(), id("web"), id("design")]);
     assert_eq!(
-        store
+        group_store(&store)
             .closure(&organization(), &PrincipalId::new("owner").unwrap())
             .unwrap()
             .groups,
         vec![root]
     );
     assert_eq!(
-        store.closure(&organization(), &PrincipalId::new("stranger").unwrap()),
+        group_store(&store).closure(&organization(), &PrincipalId::new("stranger").unwrap()),
         Err(AccessError::Denied)
     );
     {
@@ -443,7 +448,7 @@ fn the_closure_follows_membership_and_drops_a_disabled_one() {
         store.publish_snapshot(next).unwrap();
     }
     assert_eq!(
-        store.closure(&organization(), &reader),
+        group_store(&store).closure(&organization(), &reader),
         Err(AccessError::InactiveMembership)
     );
 }
@@ -465,11 +470,12 @@ async fn a_change_waits_for_held_effects() {
         at: 130,
     };
     let stores = holding(empty());
-    let mut pending = store.change(request, &stores);
+    let groups = group_store(&store);
+    let mut pending = groups.change(request, &stores);
     let waker = std::task::Waker::noop();
     let mut context = std::task::Context::from_waker(waker);
     assert!(pending.as_mut().poll(&mut context).is_pending());
-    assert_eq!(store.groups_sync(&organization()).unwrap().groups.len(), 1);
+    assert_eq!(group_store(&store).groups_sync(&organization()).unwrap().groups.len(), 1);
     drop(held);
     assert!(matches!(
         pending.as_mut().poll(&mut context),
@@ -496,13 +502,13 @@ fn a_schema_two_registry_is_given_its_root_and_keeps_its_identity() {
     let root = {
         let store = open_store(&path).unwrap();
         assert_eq!(store.gateway_id().unwrap(), "gateway-1");
-        store.groups_sync(&organization()).unwrap().groups[0]
+        group_store(&store).groups_sync(&organization()).unwrap().groups[0]
             .id
             .clone()
     };
     let store = open_store(&path).unwrap();
     assert_eq!(
-        store.groups_sync(&organization()).unwrap().groups[0].id,
+        group_store(&store).groups_sync(&organization()).unwrap().groups[0].id,
         root,
         "the root made on conversion is saved, not made again"
     );

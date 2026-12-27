@@ -5,7 +5,18 @@
 //! applies only when the registry is still at the revision the admin read,
 //! is checked by [`GroupTree`] against the whole tree, bumps the registry
 //! revision, and is saved together with its transition.
-use super::{LocalCredentialStore, LocalStoreError, Registry, RegistrySlot};
+use super::{LocalStoreError, Registry, RegistryFile, RegistrySlot};
+use std::sync::Arc;
+
+pub struct GroupStore {
+    file: Arc<RegistryFile>,
+}
+
+impl GroupStore {
+    pub fn new(file: Arc<RegistryFile>) -> Self {
+        Self { file }
+    }
+}
 use nessa_auth::{
     application::{
         app_credential::is_app_principal,
@@ -447,12 +458,12 @@ fn admit(
     Ok(())
 }
 
-impl LocalCredentialStore {
+impl GroupStore {
     pub fn groups_sync(
         &self,
         organization: &OrganizationId,
     ) -> Result<GroupsView, GroupAdminError> {
-        let slot = self.registry().map_err(|_| GroupAdminError::Unavailable)?;
+        let slot = self.file.registry().map_err(|_| GroupAdminError::Unavailable)?;
         let registry = slot.as_ref().ok_or(GroupAdminError::Unavailable)?;
         let tree = tree(registry, organization).map_err(|_| GroupAdminError::Unavailable)?;
         let members = tree
@@ -561,27 +572,27 @@ impl LocalCredentialStore {
             .len()
             .saturating_sub(KEPT_GROUP_TRANSITIONS);
         registry.group_transitions.drain(..overflow);
-        self.persist(&registry).map_err(|error| match error {
+        self.file.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => GroupAdminError::Capacity,
             _ => GroupAdminError::Unavailable,
         })?;
         let revision = registry.revision;
         **slot = Some(registry.clone());
-        self.publish_snapshot(registry)
+        self.file.publish_snapshot(registry)
             .map_err(|_| GroupAdminError::Unavailable)?;
-        self.publish_revision(revision);
+        self.file.publish_revision(revision);
         Ok(GroupChangeOutcome { revision })
     }
 }
 
-impl GroupAdmin for LocalCredentialStore {
+impl GroupAdmin for GroupStore {
     fn owners<'a>(
         &'a self,
         organization: &'a OrganizationId,
         principal: &'a PrincipalId,
     ) -> PortFuture<'a, OwnerReach, AccessError> {
         Box::pin(async move {
-            self.with_published_registry(|registry| owner_reach(registry, organization, principal))
+            self.file.with_published_registry(|registry| owner_reach(registry, organization, principal))
         })
     }
 
@@ -598,7 +609,7 @@ impl GroupAdmin for LocalCredentialStore {
         resources: &'a OwnerWorkStores,
     ) -> PortFuture<'a, GroupChangeOutcome, GroupAdminError> {
         Box::pin(async move {
-            let mut slot = self
+            let mut slot = self.file
                 .waited_slot()
                 .await
                 .map_err(|_| GroupAdminError::Unavailable)?;
@@ -607,7 +618,7 @@ impl GroupAdmin for LocalCredentialStore {
     }
 }
 
-impl GroupClosureReader for LocalCredentialStore {
+impl GroupClosureReader for GroupStore {
     fn closure(
         &self,
         organization: &OrganizationId,
@@ -616,7 +627,7 @@ impl GroupClosureReader for LocalCredentialStore {
         if is_app_principal(principal) {
             return Err(AccessError::Denied);
         }
-        self.with_published_registry(|registry| {
+        self.file.with_published_registry(|registry| {
             let membership =
                 membership_of(registry, organization, principal).ok_or(AccessError::Denied)?;
             if membership.state != MembershipStateDto::Active {

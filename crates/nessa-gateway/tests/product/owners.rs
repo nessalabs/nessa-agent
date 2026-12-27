@@ -16,14 +16,17 @@ async fn session(
         MembershipStatus::Active,
         &nessa_types::permissions::owner(),
     );
+    let groups = std::sync::Arc::new(nessa_auth_adapters::local::GroupStore::new(
+        std::sync::Arc::clone(store.file()),
+    ));
     let state = state
-        .with_groups(store.clone(), store.clone())
+        .with_groups(groups.clone(), store.clone())
         .with_people(store.clone());
     let mut state = with_people_area(state, None);
     state.reads.conversation_access = Some(std::sync::Arc::new(
         nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy::new()
             .unwrap()
-            .with_groups(store),
+            .with_groups(groups),
     ));
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),

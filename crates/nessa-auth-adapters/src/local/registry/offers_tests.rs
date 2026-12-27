@@ -1,5 +1,5 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
-use crate::local::LocalCredentialStore;
+use crate::local::{GroupStore, LocalCredentialStore};
 
 fn orgs(store: &LocalCredentialStore) -> OrganizationStore {
     OrganizationStore::new(Arc::clone(store.file()))
@@ -128,7 +128,7 @@ impl nessa_auth::application::group_admin::GroupResources for Nothing {
 }
 
 fn team(store: &LocalCredentialStore, name: &str, member: Option<&str>) -> GroupId {
-    let view = store.groups_sync(&org()).unwrap();
+    let view = GroupStore::new(Arc::clone(store.file())).groups_sync(&org()).unwrap();
     let root = view
         .groups
         .iter()
@@ -137,7 +137,7 @@ fn team(store: &LocalCredentialStore, name: &str, member: Option<&str>) -> Group
         .id
         .clone();
     let id = GroupId::new(name).unwrap();
-    let mut revision = ready(store.change(
+    let mut revision = ready(GroupStore::new(Arc::clone(store.file())).change(
         GroupChangeRequest {
             organization: org(),
             initiator: who("owner"),
@@ -154,7 +154,7 @@ fn team(store: &LocalCredentialStore, name: &str, member: Option<&str>) -> Group
     .unwrap()
     .revision;
     if let Some(member) = member {
-        revision = ready(store.change(
+        revision = ready(GroupStore::new(Arc::clone(store.file())).change(
             GroupChangeRequest {
                 organization: org(),
                 initiator: who("owner"),

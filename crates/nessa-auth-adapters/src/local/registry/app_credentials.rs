@@ -1459,11 +1459,11 @@ mod tests {
         };
         let organization = owner.context().organization_id().clone();
         assert_eq!(
-            store.closure(&organization, &app).unwrap_err(),
+            crate::local::GroupStore::new(Arc::clone(store.file())).closure(&organization, &app).unwrap_err(),
             AccessError::Denied,
             "an app is in no team, the whole organization's included"
         );
-        assert!(!store
+        assert!(!crate::local::GroupStore::new(Arc::clone(store.file()))
             .closure(&organization, owner.context().principal_id())
             .unwrap()
             .groups

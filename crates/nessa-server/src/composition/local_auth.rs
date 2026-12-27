@@ -83,7 +83,10 @@ use nessa_auth::{
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
-    local::{AppStore, HostedBootstrapRequest, LocalCredentialStore, OrganizationStore},
+    local::{
+        AppStore, GroupStore, HostedBootstrapRequest, LocalCredentialStore, OrganizationStore,
+        RegistryFile,
+    },
 };
 use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
@@ -287,6 +290,7 @@ pub(super) async fn product_state(
         &leader.registry_source(),
     )?);
     let app_store = Arc::new(AppStore::new(Arc::clone(store.file())));
+    let group_store = Arc::new(GroupStore::new(Arc::clone(store.file())));
     let org_registry = Arc::new(OrganizationStore::new(Arc::clone(store.file())));
     let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = org_registry.clone();
     let identity = match store.identity() {
@@ -544,7 +548,7 @@ pub(super) async fn product_state(
     };
     let guest_roster = Arc::new(nessa_auth::adapters::guest_roster::GuestRoster::new(
         organization.clone(),
-        live_closure(&store),
+        live_closure(store.file()),
         Arc::new(SystemClock),
     ));
     let visitor_closures = Arc::new(nessa_enterprise::link::visitor::VisitorGroupClosures::new(
@@ -756,7 +760,7 @@ pub(super) async fn product_state(
     let profiles = super::profiles::compose(
         leader,
         Arc::downgrade(
-            &(store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
+            &(group_store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
         ),
         Arc::new(super::catalog::CatalogTurnPrices::new(
             super::catalog::namespace(directory)?,
@@ -1007,7 +1011,7 @@ pub(super) async fn product_state(
     )
     .await?;
     let caller_kinds = super::machines_area::caller_kinds(store.clone());
-    let groups = store.clone();
+    let groups = group_store.clone();
     let people = store.clone();
     let group_admission = store.clone();
     let catalogue_owner = store
@@ -3583,12 +3587,12 @@ impl AgentBillings for LaunchBillings {
 }
 
 fn live_closure(
-    store: &Arc<LocalCredentialStore>,
+    file: &Arc<RegistryFile>,
 ) -> Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> {
-    Arc::new(LiveClosure(Arc::downgrade(store)))
+    Arc::new(LiveClosure(Arc::downgrade(file)))
 }
 
-struct LiveClosure(std::sync::Weak<LocalCredentialStore>);
+struct LiveClosure(std::sync::Weak<RegistryFile>);
 
 impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
     fn closure(
@@ -3599,10 +3603,11 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
         nessa_auth::application::group_admin::GroupClosure,
         nessa_auth::application::ports::AccessError,
     > {
-        self.0
+        let file = self
+            .0
             .upgrade()
-            .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?
-            .closure(organization, principal)
+            .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?;
+        GroupStore::new(file).closure(organization, principal)
     }
 }
 
