@@ -423,17 +423,16 @@ impl Handovers {
         who: &Asker<'_>,
     ) -> Result<ChatRecord, AwayError> {
         let chat = chat_of(invitation)?;
-        if let Some(record) = self.read(&chat)? {
-            if !self.may_hand(&chat, who).await? {
-                return Err(AwayError::Stays("this invitation is over".into()));
-            }
-            if !is_held(&record) {
-                return Ok(record);
-            }
-        }
         {
             let _held = self.moves.locks.of(&chat).lock_owned().await;
-            if self.moves.ledger.read(&chat)?.is_none() {
+            if let Some(record) = self.moves.ledger.read(&chat)? {
+                if !self.may_hand(&chat, who).await? {
+                    return Err(AwayError::Stays("this invitation is over".into()));
+                }
+                if !is_held(&record) {
+                    return Ok(record);
+                }
+            } else {
                 let me = self.me().await?;
                 let stays = |why: &str| AwayError::Stays(why.into());
                 let asked = self.parcels.desk.read(invitation).await?;
@@ -482,21 +481,30 @@ impl Handovers {
         if self.moves.ledger.read(&chat)?.is_some() {
             return Err(AwayError::Stays("this chat was accepted already".into()));
         }
-        let stands = self.parcels.desk.decline(invitation).await?.state;
-        if stands != InvitationState::Declined {
-            return Err(AwayError::Stays("this invitation is over".into()));
+        let over = || AwayError::Stays("this invitation is over".into());
+        let asked = self.parcels.desk.read(invitation).await?;
+        let may_decline = [InvitationState::Waiting, InvitationState::Declined];
+        if !asked.is_some_and(|asked| may_decline.contains(&asked.state)) {
+            return Err(over());
         }
-        self.moves.ledger.note(&AwayEvent {
+        let step = |action: &'static str, after: &str| AwayEvent {
             at_ms: now_ms(),
-            thread: chat,
+            thread: chat.clone(),
             machine: HERE.into(),
-            action: "chat_declined".into(),
+            action: action.into(),
             before: "waiting".into(),
-            after: ENDED.into(),
+            after: after.into(),
             cause: "asked".into(),
             failure: None,
             initiator: who.to_owned(),
-        })
+        };
+        let ledger = &self.moves.ledger;
+        ledger.note(&step("chat_decline_asked", "waiting"))?;
+        let stands = self.parcels.desk.decline(invitation).await?.state;
+        if stands != InvitationState::Declined {
+            return Err(over());
+        }
+        ledger.note(&step("chat_declined", ENDED))
     }
 
     pub async fn go_on(&self, chat: &str) -> Result<(), AwayError> {

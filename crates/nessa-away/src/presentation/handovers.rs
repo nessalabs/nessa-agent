@@ -252,7 +252,11 @@ impl Handle<HandoversAccept> for HandoversArea {
                 stays: None,
             }),
             Went::Stays(why) => match Handovers::chat_of(id) {
-                Ok(chat) => self.result(&chat, Some(why)),
+                Ok(chat) if self.may_hand(caller, &chat).await? => self.result(&chat, Some(why)),
+                Ok(_) => Ok(HandoverResult {
+                    handover: None,
+                    stays: Some(why),
+                }),
                 Err(_) => Err(Refused::Shared(SharedRefusal::InvalidRequest)),
             },
             Went::Unrecorded => {

@@ -195,7 +195,8 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
-        let is_open = self.live(id).await.is_some() || self.marked(id).is_some();
+        let has_slot = self.inner.conversations.lock().await.contains_key(id);
+        let is_open = has_slot || self.marked(id).is_some();
         if !is_open && !self.background_task_runs_for(id) {
             return Ok(());
         }

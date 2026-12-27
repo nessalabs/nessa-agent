@@ -30,6 +30,15 @@ interface Told {
 
 type Kept = { -readonly [Name in keyof Invitation]: Invitation[Name] }
 
+const turns: Readonly<
+  Record<string, { readonly from: readonly Kept["state"][]; readonly to: Kept["state"] }>
+> = {
+  accept: { from: ["waiting"], to: "accepted" },
+  decline: { from: ["waiting"], to: "declined" },
+  cancel: { from: ["packing", "waiting"], to: "cancelled" },
+  "take-back": { from: ["accepted"], to: "taken_back" },
+}
+
 const wallNow = () => realTimer().wallNow!()
 
 const notFound: Told = {
@@ -138,7 +147,10 @@ export class PretendInvitations {
       this.parts.set(place, body)
       return { status: 200, body: { digest, bytes: body.length } }
     }
+    const turn = turns[step ?? ""]
     if (step === "return" && way === undefined) {
+      if (kept.state !== "accepted" && kept.state !== "returned")
+        return { status: 200, body: { invitation: kept, missing: [] } }
       const { parcel } = JSON.parse(body.toString()) as { parcel: NewParcel }
       const missing = this.missing(id, "back", parcel)
       const isWhole = missing.length === 0
@@ -149,12 +161,10 @@ export class PretendInvitations {
     if (step === "return" && kept.back) {
       kept.back = { ...kept.back, state: "taken" }
       this.becomes(kept, "returned")
-    } else if (step === "accept") {
-      kept.toDevice = asks.device as Kept["fromDevice"]
-      this.becomes(kept, "accepted")
-    } else if (step === "decline") this.becomes(kept, "declined")
-    else if (step === "cancel") this.becomes(kept, "cancelled")
-    else if (step === "take-back") this.becomes(kept, "taken_back")
+    } else if (turn?.from.includes(kept.state)) {
+      if (step === "accept") kept.toDevice = asks.device as Kept["fromDevice"]
+      this.becomes(kept, turn.to)
+    }
     return { status: 200, body: kept }
   }
 
@@ -165,6 +175,8 @@ export class PretendInvitations {
     { kind, to, parcel }: OfferInvitationRequest,
   ): Told {
     const missing = this.missing(id, "out", parcel)
+    if (kept && kept.state !== "packing")
+      return { status: 200, body: { invitation: kept, missing: [] } }
     const now = wallNow()
     const invitation: Kept = kept ?? {
       invitation: id as Kept["invitation"],

@@ -31,6 +31,9 @@ impl ConversationService {
         let title = ConversationTitle::new(title).map_err(|_| ConversationError::InvalidInput)?;
         let at_ms = self.inner.clock.unix_milliseconds();
         self.list_fork(id, None, Some(title), false, at_ms).await;
+        if self.inner.summaries.load(id).await?.is_none() {
+            return Err(ConversationError::Unavailable);
+        }
         self.inner.live_changes.publish(id);
         Ok(())
     }

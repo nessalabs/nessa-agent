@@ -938,6 +938,22 @@ async fn spec_handover_004_declining_what_is_over_says_so_and_records_nothing() 
 }
 
 #[tokio::test]
+async fn spec_handover_012_who_declined_is_kept_though_the_answer_was_lost() {
+    let two = Two::new().await;
+    let invitation = two.offered().await.between.invitation;
+    let calls = two.post.calls.load(Ordering::SeqCst);
+    *two.post.lost.lock().unwrap() = Lost::Answer(calls + 1);
+    let handovers = &two.receiver.handovers;
+    handovers.decline(&invitation, "bo").await.unwrap_err();
+    assert_eq!(two.post.only().state, InvitationState::Declined);
+    assert_eq!(two.receiver.actions(), ["chat_decline_asked"]);
+    handovers.decline(&invitation, "bo").await.unwrap();
+    let notes = two.receiver.world.notes.0.lock().unwrap();
+    assert_eq!(notes.last().unwrap().action, "chat_declined");
+    assert!(notes.iter().all(|note| note.initiator == "bo"));
+}
+
+#[tokio::test]
 async fn spec_handover_005_another_account_is_told_which_one_to_sign_in_with() {
     let two = Two::new().await;
     let theirs = two.accepted().await;
@@ -1151,6 +1167,19 @@ async fn spec_handover_008_only_the_owner_hands_a_chat_over() {
     assert_eq!(ended["handover"]["stage"], "returning");
     two.giver.handovers.go_on(THREAD).await.unwrap();
     assert!(two.giver.may_run(THREAD));
+}
+
+#[tokio::test]
+async fn spec_handover_008_someone_elses_acceptance_tells_nothing_about_it() {
+    let two = Two::new().await;
+    let invitation = two.offered().await.between.invitation;
+    let area = HandoversArea(two.receiver.handovers.clone());
+    let accept = json!({ "requestId": "ask", "invitationId": invitation, "projectId": null });
+    let mine = ask::<HandoversAccept>(&area, &signed_in("owner"), accept.clone()).await;
+    assert_eq!(mine.unwrap()["handover"]["stage"], "here");
+    let theirs = ask::<HandoversAccept>(&area, &signed_in("somebody-else"), accept).await;
+    let nothing = json!({ "handover": null, "stays": "this invitation is over" });
+    assert_eq!(theirs, Ok(nothing));
 }
 
 #[tokio::test]
