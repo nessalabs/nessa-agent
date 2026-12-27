@@ -6,8 +6,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_auth::application::credential_admin::{
     CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
     IssueCredentialRequest, IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome,
@@ -19,6 +17,8 @@ use nessa_auth::application::dto::{
 };
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::domain::{AudienceId, CredentialId};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_contract_people::methods::{
     CredentialsCreateLoginCode, CredentialsIssue, CredentialsIssueForWindow, CredentialsList,
     CredentialsRevoke,

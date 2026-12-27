@@ -9,6 +9,7 @@ description = "The Nessa gateway's request path: sockets, product routes, admiss
 [features]
 # Lets nessa-server's tests use the gateway fixtures these tests use.
 test-support = [
+    "dep:nessa-auth-adapters",
     "dep:nessa-conversation-stores",
     "nessa-conversation/test-support",
     "nessa-conversation-stores/test-support",
@@ -40,6 +41,7 @@ nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-auth-adapters = { workspace = true, optional = true }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", optional = true }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-changes = { path = "../nessa-changes" }
@@ -104,6 +106,7 @@ libc = "0.2"
 
 [dev-dependencies]
 nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-auth-adapters = { workspace = true }
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }

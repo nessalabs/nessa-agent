@@ -5,10 +5,10 @@ use crate::domain::Creation;
 use crate::domain::ReceiverBinding;
 use crate::owner_phone_test_support::{fixture, ActualHolding, Fixture, Time};
 use nessa_auth::{
-    adapters::local::LocalCredentialStore,
     application::{pairing::*, ports::Clock, session::AuthenticatedSession},
     domain::*,
 };
+use nessa_auth_adapters::local::LocalCredentialStore;
 use std::sync::Arc;
 fn decide(
     e: &CedarOwnerPhonePolicyEvaluator,

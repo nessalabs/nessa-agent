@@ -2,17 +2,15 @@
 
 use super::local_auth::SystemClock;
 use crate::core::RunError;
-use nessa_auth::{
-    adapters::local::{
-        DurableCredentialRegistryRefusalAudit, LocalCredentialStore, LocalStoreConfig,
+use nessa_auth::application::{
+    credential_registry::{
+        CredentialRegistryRefusal, CredentialRegistryRefusalAudit, CredentialRegistryRefusalCause,
+        CredentialRegistryRefusalInitiator,
     },
-    application::{
-        credential_registry::{
-            CredentialRegistryRefusal, CredentialRegistryRefusalAudit,
-            CredentialRegistryRefusalCause, CredentialRegistryRefusalInitiator,
-        },
-        ports::GrantPolicyEvaluator,
-    },
+    ports::GrantPolicyEvaluator,
+};
+use nessa_auth_adapters::local::{
+    DurableCredentialRegistryRefusalAudit, LocalCredentialStore, LocalStoreConfig,
 };
 use nessa_deployment::{
     application::{RegistryScope, RegistryStore},
@@ -35,7 +33,7 @@ impl RegistrySource {
             Self::File => Ok(directory.join(FILE).exists()),
             Self::Shared { store, .. } => store
                 .load(&RegistryScope::new(
-                    nessa_auth::adapters::local::CREDENTIAL_REGISTRY_SCOPE,
+                    nessa_auth_adapters::local::CREDENTIAL_REGISTRY_SCOPE,
                 ))
                 .map(|document| document.is_some())
                 .map_err(|error| RunError::Authentication(error.to_string())),

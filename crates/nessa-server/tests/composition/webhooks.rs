@@ -1,6 +1,6 @@
 //! Private startup seeds: real preparation, no issuance or network effects.
 use super::*;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use serde_json::{json, Value};
 struct Time;
 impl Clock for Time {

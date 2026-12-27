@@ -38,10 +38,7 @@ use nessa_auth::adapters::org_statement::{SignerError, StatementSigner};
 use nessa_auth::application::org_relay::OrgRelayCredential;
 use nessa_auth::domain::{org_statement::StatementKind, pairing::DeviceKey};
 use nessa_auth::{
-    adapters::{
-        local::LocalCredentialStore,
-        pairing::{FilePairingState, OsEntropy},
-    },
+    adapters::pairing::{FilePairingState, OsEntropy},
     application::{
         pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
         ports::{
@@ -51,6 +48,7 @@ use nessa_auth::{
     },
     domain::{pairing::OwnerPhoneRequest, AudienceId, Resource},
 };
+use nessa_auth_adapters::local::LocalCredentialStore;
 use nessa_client_core::retained::TranscriptAdvanced;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};

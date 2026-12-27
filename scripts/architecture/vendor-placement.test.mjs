@@ -227,3 +227,21 @@ test("a crate that says it is an adapter crate may not have a domain or applicat
     /says it is an adapter crate, and an adapter crate has no domain or application layer/,
   )
 })
+
+test("test code and test-support modules may name adapter crates", () => {
+  const manifests = new Map([
+    ["crates/nessa-data/Cargo.toml", fixture("adapter-crate.toml")],
+  ])
+  const files = new Map([
+    [
+      "crates/nessa-x/src/lib.rs",
+      '#[cfg(any(test, feature = "test-support"))]\npub mod testing;\n',
+    ],
+    ["crates/nessa-x/src/testing.rs", "use nessa_data::local::Store;\n"],
+    [
+      "crates/nessa-x/src/product.rs",
+      "#[cfg(test)]\nmod tests { use nessa_data::local::Store; }\n",
+    ],
+  ])
+  assert.deepEqual(vendorPlacementFailures(files, [], "2026-12-03", manifests), [])
+})

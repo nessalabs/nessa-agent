@@ -3,7 +3,6 @@ use std::sync::{
     Arc, Mutex,
 };
 
-use nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
 use nessa_auth::adapters::org_statement::open;
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::org_offers::{
@@ -17,6 +16,7 @@ use nessa_auth::domain::org_statement::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, OwnerRef, PrincipalId};
+use nessa_auth_adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
 use nessa_contract_people::methods::{
     OrganizationAttestGateway, OrganizationAttestGuest, OrganizationListKeys, ShareOffersCreate,
     ShareOffersList, ShareOffersRevoke,

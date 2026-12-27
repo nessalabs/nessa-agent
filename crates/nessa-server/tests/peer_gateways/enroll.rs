@@ -2,9 +2,8 @@ use super::product_client::ProductClient;
 use super::support::{private_root, Fixture, Time, WAIT};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        pairing::{FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy,
     },
     application::{
         credential_admin::{
@@ -25,6 +24,7 @@ use nessa_auth::{
         AudienceId, OrganizationId, ResourceId,
     },
 };
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_peer_gateways::{
     application::{

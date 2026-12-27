@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 /// An admin's session that may also write conversations, as a window's does.
 async fn session(
-    store: std::sync::Arc<nessa_auth::adapters::local::LocalCredentialStore>,
+    store: std::sync::Arc<nessa_auth_adapters::local::LocalCredentialStore>,
 ) -> (ProductRouteState, AuthenticatedSession) {
     let (state, authority) = fixture(MembershipRole::Admin);
     *authority.snapshot.lock().unwrap() = snapshot_with(

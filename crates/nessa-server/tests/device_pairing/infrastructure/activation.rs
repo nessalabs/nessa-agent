@@ -6,7 +6,6 @@
 use super::support::{pending, private_root, sockets, Fixture, Time, WAIT};
 use nessa_auth::domain::pairing::ConsentClass;
 use nessa_auth::{
-    adapters::cedar::CedarPolicyEvaluator,
     adapters::pairing::{
         FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
     },
@@ -27,6 +26,7 @@ use nessa_auth::{
         Action, AudienceId, CredentialId, OrganizationId, PrincipalId, Resource, ResourceId,
     },
 };
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::{
@@ -282,7 +282,7 @@ async fn authenticate(
     connect.join().unwrap().unwrap();
     let verifier = fixture.registry.device_verifier(accepted.device_proof());
     AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &verifier,
         access: fixture.registry.as_ref(),
         clock: &Time,

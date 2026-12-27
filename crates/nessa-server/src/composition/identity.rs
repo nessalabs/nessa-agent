@@ -6,7 +6,6 @@
 //! Only composition opens sockets: nessa-auth's adapters take the two HTTP
 //! ports implemented here.
 use nessa_auth::adapters::listing::{ListingFeed, MemberList};
-use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::adapters::oidc::{
     default_name_claims, EmailTrust, JsonFetch, OidcSettings, OidcVerifier, Tenancy,
 };
@@ -20,6 +19,7 @@ use nessa_auth::application::identity_verifier::{
 use nessa_auth::application::managed_people::ManagedPeople;
 use nessa_auth::application::ports::{AccessError, Clock, CredentialVerifier, PortFuture};
 use nessa_auth::domain::NormalizedEmail;
+use nessa_auth_adapters::local::LocalCredentialStore;
 use nessa_cognito_aws::{CognitoConfig, CognitoUsers};
 use nessa_deployment::application::Scheduler;
 use nessa_gateway::env::{

@@ -54,6 +54,7 @@ uuid = { version = "1", features = ["v4"] }
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-auth-adapters = { workspace = true }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
 nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }

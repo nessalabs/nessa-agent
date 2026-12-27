@@ -9,10 +9,6 @@ use crate::conversation::{
 };
 use crate::webhooks::application::{AdmissionFailure, AdmitDelivery};
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
-    },
     application::{
         credential_admin::{
             CredentialIssuePurpose, IssueCredentialRequest, RevokeCredentialRequest,
@@ -24,6 +20,10 @@ use nessa_auth::{
         ports::{AccessReader, Clock},
     },
     domain::{CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, LocalCredentialStore},
 };
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore,

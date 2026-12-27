@@ -830,10 +830,14 @@ only its own agents ([ADR 1417](adr/todo/1417-gateways-everywhere.md)).
 
 `crates/nessa-auth` is a workspace library with pure domain models and
 application-owned DTOs/ports. See its [module and collaboration guide](../crates/nessa-auth/README.md).
-The local backend, embedded Cedar, and `/connection` gateway are implemented.
-`nessa-gateway/src/product` owns the guarded wire profile; composition injects its
-providers. See [local authentication](adr/done/0010-local-authentication.md). Hosted
-identity providers remain future adapters.
+`crates/nessa-auth-adapters` (`layer: "adapters"`) holds the local credential
+registry (`local`), embedded Cedar policy evaluators (`cedar`), and offer
+policy evaluator (`offer_policy`); only composition (`nessa-server`) depends on
+it in production, and it accesses internal store helpers gated behind
+`nessa_auth::for_stores`. `nessa-gateway/src/product` owns the guarded wire
+profile; composition injects its providers. See
+[local authentication](adr/done/0010-local-authentication.md). Hosted identity
+providers remain future adapters.
 
 Today the product socket and read-access adapter classify manifest method strings
 separately for handler routing, response capacity, execution capacity and paired admission, with

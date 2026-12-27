@@ -10,7 +10,6 @@ use crate::application::{
 use crate::domain::Conversation;
 use crate::domain::Creation;
 use crate::infrastructure::LocalConversationStore;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::ports::{
     AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
@@ -21,6 +20,7 @@ use nessa_auth::domain::{
     Action, AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
     MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
 };
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{
     conversation_catalogue_stream, ConversationApprovalMode, ConversationModelId,
@@ -118,7 +118,7 @@ async fn record_use_case_admits_before_metadata_and_rechecks_each_request() {
     );
     let bindings = Bindings(Mutex::new(Ok(Some(binding()))));
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &clock,
@@ -312,7 +312,7 @@ async fn passive_admission_preserves_unverifiable_authority_failures() {
     let clock = FixedClock;
     let policy = CedarPolicyEvaluator::new().unwrap();
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &clock,
@@ -522,7 +522,7 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
     );
     let bindings = Bindings(Mutex::new(Ok(Some(binding()))));
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &clock,
@@ -848,7 +848,7 @@ async fn catalogue_use_case_correlates_admitted_selector_and_operation_before_re
     );
     let bindings = Bindings(Mutex::new(Ok(Some(binding()))));
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &clock,
@@ -1081,7 +1081,7 @@ async fn each_operation_asks_for_its_own_grant() {
     );
     let bindings = Bindings(Mutex::new(Ok(Some(binding()))));
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &clock,
@@ -1344,7 +1344,7 @@ impl GrantFixture {
 async fn device_session() -> nessa_auth::application::session::AuthenticatedSession {
     let access = access();
     AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &access,
         access: &access,
         clock: &FixedClock,

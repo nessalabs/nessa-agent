@@ -4,10 +4,10 @@ use crate::core::RunError;
 use crate::webhooks::infrastructure::{ConfiguredWebhook, WebhookRuntime};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
-    adapters::local::LocalCredentialStore,
     application::{credential_admin::CredentialAdmin, ports::Clock},
     domain::PrincipalId,
 };
+use nessa_auth_adapters::local::LocalCredentialStore;
 use nessa_webhooks::application::{MacKey, RegistrationConfig, MAX_REGISTRATIONS};
 use nessa_webhooks::domain::Destination;
 use nessa_webhooks::infrastructure::SqlOutbox;

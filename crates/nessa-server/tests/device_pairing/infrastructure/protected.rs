@@ -6,11 +6,8 @@
 use super::support::{pending, private_root, Fixture, WAIT};
 use nessa_auth::domain::pairing::{peer_principal, ConsentClass, DeviceKey};
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        pairing::{
-            FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
-        },
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
     },
     application::{
         credential_admin::RevokeCredentialRequest,
@@ -22,6 +19,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, Credential, CredentialId, Grant, OrganizationId, Resource, ResourceId},
 };
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueReadSource,
@@ -71,7 +69,7 @@ fn access_policy() -> Arc<CedarConversationAccessPolicy> {
 }
 
 /// The registry's device verifier, as composition supplies it.
-struct Devices(Arc<nessa_auth::adapters::local::LocalCredentialStore>);
+struct Devices(Arc<nessa_auth_adapters::local::LocalCredentialStore>);
 impl DeviceCredentials for Devices {
     fn verify<'a>(
         &'a self,
@@ -102,7 +100,7 @@ fn sessions(fixture: &Fixture) -> Arc<dyn ProtectedSessions> {
 }
 /// The registry's device verifier whose key lookup cannot read the registry:
 /// the failure a registry that is unavailable reports.
-struct Unreadable(Arc<nessa_auth::adapters::local::LocalCredentialStore>);
+struct Unreadable(Arc<nessa_auth_adapters::local::LocalCredentialStore>);
 impl DeviceCredentials for Unreadable {
     fn verify<'a>(
         &'a self,

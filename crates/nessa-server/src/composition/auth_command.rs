@@ -3,9 +3,7 @@
 use super::credential_registry::{self, RegistryOpenContext, RegistrySource};
 use super::local_auth::SystemClock;
 use crate::{core::RunError, env::Environment};
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::{
-    adapters::local::{BootstrapRequest, LocalCredentialStore},
     application::{
         credential_admin::IssueCredentialOutcome,
         dto::{
@@ -16,6 +14,8 @@ use nessa_auth::{
     },
     domain::{Action, Grant, OrganizationId, PrincipalKind, Resource, ResourceId},
 };
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_types::permissions::{owner, person_and, GATEWAY_READER};
 use std::{
     fs::File,
@@ -451,7 +451,7 @@ mod tests {
         LocalCredentialStore::open(
             &auth,
             "credentials.v1.json",
-            std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap();
     }

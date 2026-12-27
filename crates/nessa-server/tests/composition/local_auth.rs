@@ -6,7 +6,6 @@ use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::domain::RetirementRefusal;
 use nessa_auth::{
-    adapters::local::BootstrapRequest,
     application::dto::{
         CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
         OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
@@ -14,6 +13,7 @@ use nessa_auth::{
     application::ports::AccessAdmission,
     domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
+use nessa_auth_adapters::local::BootstrapRequest;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use nessa_conversation_local::desktop_runtime::ConversationDirectory;
 use nessa_enterprise::application::EnterpriseIdSource;
@@ -330,7 +330,7 @@ fn namespace_with_registry() -> (tempfile::TempDir, std::path::PathBuf, LocalCre
     let store = LocalCredentialStore::open(
         namespace.join("auth"),
         "credentials.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
     )
     .unwrap();
     store
@@ -673,7 +673,7 @@ fn a_failed_pending_pairings_read_is_authentication_and_creates_no_journal() {
     let store = LocalCredentialStore::open(
         namespace.join("auth"),
         "credentials.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
     )
     .unwrap();
     assert!(!store.is_initialized());

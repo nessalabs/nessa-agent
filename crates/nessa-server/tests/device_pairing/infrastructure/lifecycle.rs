@@ -1,12 +1,9 @@
 use super::support::{pending, sockets, FaultyStore, Fixture, WAIT};
 use nessa_auth::domain::pairing::ConsentClass;
 use nessa_auth::{
-    adapters::{
-        local::LocalCredentialStore,
-        pairing::{
-            rand::Error as EntropyError, CryptoRng, FilePairingState, GatewayTrust, ManualCode,
-            NativeIdentity, NativeTransport, OsEntropy, RngCore,
-        },
+    adapters::pairing::{
+        rand::Error as EntropyError, CryptoRng, FilePairingState, GatewayTrust, ManualCode,
+        NativeIdentity, NativeTransport, OsEntropy, RngCore,
     },
     application::pairing::{
         ClientPendingStore, DeviceCredential, PairingStore, PairingWorkerFault, PendingEnrollment,
@@ -17,6 +14,7 @@ use nessa_auth::{
         CredentialId, ResourceId,
     },
 };
+use nessa_auth_adapters::local::LocalCredentialStore;
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_device_pairing::infrastructure::{
     NativeConnectionFailure, NativeEnrollmentConnections, PairingRuntimeError,
@@ -281,7 +279,7 @@ async fn native_create_observer_loss_keeps_original_owner_until_drain() {
     let registry = LocalCredentialStore::open(
         parent.join("registry"),
         "credentials.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
     )
     .unwrap();
     assert!(registry.pending_pairings().unwrap().is_empty());

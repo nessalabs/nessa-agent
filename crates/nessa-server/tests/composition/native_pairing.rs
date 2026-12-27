@@ -7,10 +7,6 @@ use crate::composition::local_auth::SystemClock;
 use crate::product::ProductDependencies;
 use nessa_auth::domain::pairing::ConsentClass;
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
-    },
     application::{
         dto::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
@@ -20,6 +16,10 @@ use nessa_auth::{
         session::{AuthenticateSession, AuthenticatedSession},
     },
     domain::{AudienceId, OrganizationId, ResourceId},
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, LocalCredentialStore},
 };
 use nessa_device_pairing::infrastructure::{GatewayIdentityError, PairingRuntimeError};
 use std::{io::Read, time::Duration};
@@ -52,7 +52,7 @@ impl Namespace {
                 self.root().join("auth"),
                 "credentials.json",
                 std::sync::Arc::new(
-                    nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+                    nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 ),
             )
             .unwrap(),
@@ -93,7 +93,7 @@ impl Namespace {
             })
             .unwrap();
         AuthenticateSession {
-            policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+            policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             verifier: registry.as_ref(),
             access: registry.as_ref(),
             clock: &SystemClock,

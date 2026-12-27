@@ -123,7 +123,7 @@ impl Org {
 }
 
 struct GuestsAskTheRegistry {
-    registry: nessa_auth::adapters::local::LocalCredentialStore,
+    registry: nessa_auth_adapters::local::LocalCredentialStore,
     people: Arc<dyn nessa_auth::application::pairing::OwnerPhonePurposeSource>,
 }
 
@@ -264,10 +264,10 @@ async fn linked() -> Linked {
     nessa_local_storage::create_directory(&registry).unwrap();
     let mut registered = fixture.state.clone();
     registered.owner_phone.purpose = Arc::new(GuestsAskTheRegistry {
-        registry: nessa_auth::adapters::local::LocalCredentialStore::open(
+        registry: nessa_auth_adapters::local::LocalCredentialStore::open(
             &registry,
             "credentials.json",
-            Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap(),
         people: fixture.state.owner_phone.purpose.clone(),
@@ -296,7 +296,7 @@ async fn linked() -> Linked {
             this_gateway: org.gateway,
             organization,
             calls: Arc::new(
-                nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new().unwrap(),
+                nessa_auth_adapters::cedar::guest_call::CedarGuestCallPolicy::new().unwrap(),
             ),
         }));
     Linked {

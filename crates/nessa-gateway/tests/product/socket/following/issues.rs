@@ -579,7 +579,7 @@ pub(super) async fn phone_feed(policy: Arc<dyn OwnerPhonePolicyEvaluator>) -> Ph
             verifier: phone.registry.clone(),
             access: phone.registry.clone(),
             clock: clock.clone(),
-            policy: Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            policy: Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
             owner_phone_policy: policy,
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),

@@ -5,8 +5,6 @@
 //! admin, and checked by the same store when an app signs in.
 use std::sync::Arc;
 
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::application::app_credential::{
     is_app_principal, AppCredentials, AppRights, IssueAppCredential,
 };
@@ -18,6 +16,8 @@ use nessa_auth::application::credential_registry::LocalStoreError;
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::application::session::{AdmitAppUsage, AppUsage, AuthenticatedSession};
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::LocalCredentialStore;
 use nessa_types::app_identity::ExtensionAppId;
 use uuid::Uuid;
 

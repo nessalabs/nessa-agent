@@ -1,7 +1,5 @@
 use super::*;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::listing::ListedMember;
-use nessa_auth::adapters::local::BootstrapRequest;
 use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
@@ -9,6 +7,8 @@ use nessa_auth::application::dto::{
 use nessa_auth::application::hosted_people::{HostedAct, InviteRequest, InvitedBy};
 use nessa_auth::application::identity_verifier::{ExternalProfile, ExternalRole};
 use nessa_auth::domain::PrincipalId;
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::BootstrapRequest;
 use nessa_aws::{AwsKeys, SecretValue, StaticKeys};
 use nessa_cognito_aws::fake::{FakeCognito, ACCESS_KEY, SECRET_KEY};
 use nessa_deployment::application::Job;

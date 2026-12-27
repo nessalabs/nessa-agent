@@ -78,7 +78,7 @@ export function namesInput() {
   const names = json("protocol/product/names.json")
   const manifest = json("protocol/product/manifest.json")
   const methods = new Set(Object.keys(manifest.methods))
-  const cedar = "crates/nessa-auth/src/adapters/cedar"
+  const cedar = "crates/nessa-auth-adapters/src/cedar"
   const policies = read(`${cedar}/policies.cedar`)
   const product = "crates/nessa-gateway/src/product"
   const byTopic = Object.fromEntries(

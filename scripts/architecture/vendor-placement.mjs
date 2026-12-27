@@ -1,4 +1,5 @@
 import { dirname, posix } from "node:path"
+import { withoutTestItems } from "./policy-engine.mjs"
 import { maskRustNonCode, normalizedPath } from "./rust-boundaries.mjs"
 
 export const VENDOR_CRATES = [
@@ -69,11 +70,11 @@ function lineOf(source, index) {
   return source.slice(0, index).split("\n").length
 }
 
-export function vendorPlacementViolations(path, source, adapters = []) {
+export function vendorPlacementViolations(path, source, adapters = [], test = false) {
   path = normalizedPath(path)
   const violations = []
-  if (!adapterPath(path, adapters)) {
-    const masked = maskRustNonCode(source)
+  if (!test && !adapterPath(path, adapters)) {
+    const masked = withoutTestItems(maskRustNonCode(source))
     for (const match of masked.matchAll(vendorUse(path === FRONT ? [] : adapters))) {
       const name = match[1] ?? match[2] ?? match[3]
       violations.push({
@@ -165,8 +166,30 @@ export function addedAllowlistEntries(before, after, renamedFrom = new Map()) {
     )
 }
 
-export function vendorPlacementFailures(files, allowlist, today, manifests = new Map()) {
+function testSupportFiles(files) {
+  const gated = new Set()
+  const pattern =
+    /#\[\s*cfg\s*\(\s*(?:feature\s*=\s*"(?:test-support|contract-tests)"|any\s*\(\s*test\s*,\s*feature\s*=\s*"(?:test-support|contract-tests)"\s*\))\s*\)\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/g
+  for (const [path, source] of files) {
+    const dir = posix.dirname(normalizedPath(path))
+    for (const match of source.matchAll(pattern)) {
+      const name = match[1]
+      gated.add(posix.join(dir, `${name}.rs`))
+      gated.add(posix.join(dir, name, "mod.rs"))
+    }
+  }
+  return gated
+}
+
+export function vendorPlacementFailures(
+  files,
+  allowlist,
+  today,
+  manifests = new Map(),
+  tests = new Set(),
+) {
   const adapters = adapterCrates(manifests)
+  const testSupport = testSupportFiles(files)
   const failures = allowlistViolations(allowlist, today)
   for (const root of adapters) {
     const layered = [...files.keys()].find(
@@ -184,7 +207,9 @@ export function vendorPlacementFailures(files, allowlist, today, manifests = new
   )
   const used = new Map()
   for (const [path, source] of files) {
-    for (const violation of vendorPlacementViolations(path, source, adapters)) {
+    const normalized = normalizedPath(path)
+    const isTest = tests.has(normalized) || testSupport.has(normalized)
+    for (const violation of vendorPlacementViolations(path, source, adapters, isTest)) {
       const key = `${violation.path} ${violation.rule}`
       const entry = allowed.get(key)
       const seen = (used.get(key) ?? 0) + 1

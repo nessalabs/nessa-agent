@@ -125,29 +125,29 @@ pub struct Resource {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct AppCall {
-    pub(crate) method: String,
-    pub(crate) rights: Vec<PluginRight>,
-    pub(crate) need: Option<(AppMethodRight, AppRightReach)>,
-    pub(crate) asks: Vec<String>,
+pub struct AppCall {
+    pub method: String,
+    pub rights: Vec<PluginRight>,
+    pub need: Option<(AppMethodRight, AppRightReach)>,
+    pub asks: Vec<String>,
     /// What the app already uses, when the call is asked about its limits
     /// (`appCredential.use`).
-    pub(crate) usage: Option<AppCallUsage>,
+    pub usage: Option<AppCallUsage>,
 }
 
 impl AppCall {
-    pub(crate) const CREATES: &str = "sessions.create";
-    pub(crate) const SENDS: &str = "sessions.send";
+    pub const CREATES: &str = "sessions.create";
+    pub const SENDS: &str = "sessions.send";
 }
 
 /// An app's conversations as one call finds them: facts for policy's
 /// limits, not a verdict.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct AppCallUsage {
-    pub(crate) conversations: u64,
-    pub(crate) running: u64,
+pub struct AppCallUsage {
+    pub conversations: u64,
+    pub running: u64,
     /// The call would start a run in a conversation that is not running.
-    pub(crate) starts_run: bool,
+    pub starts_run: bool,
 }
 
 impl Resource {

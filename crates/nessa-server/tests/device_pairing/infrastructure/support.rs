@@ -1,10 +1,6 @@
 //! Real registry/Cedar/private roots and actual injected native sockets.
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
-        pairing::{FilePairingState, OsEntropy},
-    },
+    adapters::pairing::{FilePairingState, OsEntropy},
     application::{
         dto::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
@@ -22,6 +18,10 @@ use nessa_auth::{
         pairing::{AttemptFailure, AttemptId, InvitationId, PairingRecord},
         AudienceId, CredentialId, OrganizationId, Resource, ResourceId,
     },
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, LocalCredentialStore},
 };
 use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
@@ -178,7 +178,7 @@ impl Fixture {
                 private_root(directory.path(), "registry"),
                 "credentials.json",
                 std::sync::Arc::new(
-                    nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+                    nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 ),
             )
             .unwrap(),
@@ -215,7 +215,7 @@ impl Fixture {
             })
             .unwrap();
         let session = AuthenticateSession {
-            policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+            policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             verifier: registry.as_ref(),
             access: registry.as_ref(),
             clock: &Time,
@@ -295,7 +295,7 @@ impl Fixture {
                 parent.join("registry"),
                 "credentials.json",
                 std::sync::Arc::new(
-                    nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+                    nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 ),
             )
             .unwrap(),
