@@ -1,5 +1,6 @@
 import type { Handovers } from "../../application/ports"
 import {
+  isHandedTo,
   isWishDone,
   openedOrShut,
   type Handover,
@@ -69,7 +70,11 @@ export function handOff({
     answerOf(
       (held) => held.start(sessionId, username),
       handovers,
-      (now) => now.some((each) => each.sessionId === sessionId),
+      (now) =>
+        isHandedTo(
+          username,
+          now.find((each) => each.sessionId === sessionId),
+        ),
     )
 }
 

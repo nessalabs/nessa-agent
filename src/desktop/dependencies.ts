@@ -828,8 +828,11 @@ export function createDesktopDependencies(
       agentRuntimes: agentRuntimesGateway({ connected: calls }),
       decisionSettings: decisionSettingsGateway(gatewayInsights.helperOn(gatewayId)),
       boat: boatGateway(calls, open),
-      nessaCloud: nessaCloudGateway(calls, open, undefined, (status) => {
-        if (gatewayId() === LOCAL_GATEWAY_ID) handedOver?.asks.signedInAs(status)
+      nessaCloud: nessaCloudGateway(calls, open, undefined, () => {
+        const isHere = gatewayId() === LOCAL_GATEWAY_ID
+        return (status) => {
+          if (isHere) handedOver?.asks.signedInAs(status)
+        }
       }),
       cloud: {
         usage: gatewayUsage({ connected: calls, changes: [windowReturns(window)] }),

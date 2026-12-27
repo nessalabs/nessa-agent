@@ -175,6 +175,10 @@ describe("invitations", () => {
     stop()
     expect(waiting()).toEqual([])
     expect(attention.size).toBe(0)
+
+    held.asks.follow(heard)
+    await vi.waitFor(() => expect(listHandoverAsks).toHaveBeenCalledTimes(4))
+    await vi.waitFor(() => expect(waiting()).toHaveLength(1))
   })
 
   it("[HANDOVER-018|test|signed-out-asks-for-nothing] while signed out of Nessa Cloud nobody is asked and nothing is said", async () => {

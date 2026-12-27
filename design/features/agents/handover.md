@@ -119,3 +119,9 @@ Taking a history in is O(n) in its length, and a step on the record is O(1).
 - A saved record that can't be read leaves its chat out of what the window hears, and the
   list says it isn't whole. The window then offers a composer, and the server refuses what
   is sent. Naming such chats, so the window keeps them closed, comes later.
+- The window hears of at most 500 chats that are handed over, those that are over last.
+  Past that, the same holds as for a record that can't be read.
+- Take Back and the project of an acceptance belong to whoever asked first. Two windows of
+  one person that answer the same step at the same moment aren't told apart: a late Take
+  Back also counts for a newer hand-off of that chat, and a late acceptance opens the chat
+  in the project that was chosen first.

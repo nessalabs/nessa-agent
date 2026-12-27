@@ -99,9 +99,8 @@ export function standing({ side, stage, username, told }: Handover): string {
 
 export function isWishDone(wish: HandoverWish, now: Handover | undefined): boolean {
   if (!now) return wish !== "hand_back"
-  if (wish === "cancel") return false
-  if (wish === "take_back") return now.stage === "returning" && now.told === null
-  return now.stage === "returning" || now.stage === "over"
+  if (wish === "hand_back") return now.stage === "returning" || now.stage === "over"
+  return now.stage === "returning" && now.told === null
 }
 
 export function toldAs(why: string, username: string): string {
@@ -164,6 +163,10 @@ export function wishText(wish: HandoverWish, username: string): string {
     case "hand_back":
       return `Hand Back to ${username}`
   }
+}
+
+export function isHandedTo(username: string, now: Handover | undefined): boolean {
+  return now?.side === "given" && now.username === usernameTyped(username).toLowerCase()
 }
 
 export function usernameTyped(text: string): string {

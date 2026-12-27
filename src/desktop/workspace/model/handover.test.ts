@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { ChatPlace } from "./chat-place"
 import {
   handoffsIn,
+  isHandedTo,
   isWishDone,
   mayHandOff,
   noteOn,
@@ -162,6 +163,7 @@ describe("the Handoffs row", () => {
 describe("whether a step without an answer was done", () => {
   it("only by what that step leads to", () => {
     expect(isWishDone("cancel", undefined)).toBe(true)
+    expect(isWishDone("cancel", handover("returning"))).toBe(true)
     expect(isWishDone("cancel", handover("theirs"))).toBe(false)
     expect(isWishDone("take_back", undefined)).toBe(true)
     expect(isWishDone("take_back", handover("returning"))).toBe(true)
@@ -172,6 +174,12 @@ describe("whether a step without an answer was done", () => {
     expect(isWishDone("hand_back", received("over"))).toBe(true)
     expect(isWishDone("hand_back", received("here"))).toBe(false)
     expect(isWishDone("hand_back", undefined)).toBe(false)
+  })
+
+  it("a handoff only when it went to the person who was named", () => {
+    expect(isHandedTo("@Alex ", handover("asked", { username: "alex" }))).toBe(true)
+    expect(isHandedTo("alex", handover("asked", { username: "maya" }))).toBe(false)
+    expect(isHandedTo("alex", undefined)).toBe(false)
   })
 })
 

@@ -105,6 +105,11 @@ describe("a step without an answer", () => {
       store.getState().workspace.handover.chats[sessionId] as Handover,
     ])
     expect(await send()).toBe(null)
+    await hear({ stage: "asked", username: "maya" })
+    read.mockResolvedValue([
+      store.getState().workspace.handover.chats[sessionId] as Handover,
+    ])
+    expect(await send()).toBe(notAnswered)
   })
 
   const waits: HandoverAsks = {

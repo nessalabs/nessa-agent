@@ -185,6 +185,7 @@ function followedAsks({
       attend()
       return () => {
         listener = undefined
+        isDue = true
         stop()
         unattend()
       }

@@ -44,6 +44,27 @@ describe("nessaCloudGateway and presentation mappings", () => {
     expect(open).toHaveBeenCalledWith("https://cloud.nessalabs.ai/device?state=1")
   })
 
+  it("tells a status to who listened when it was asked for", async () => {
+    const { calls } = answeringClient({
+      "cloud.getStatus": () => ({ state: "disconnected" }),
+    })
+    let gatewayId = "remote"
+    const heard = vi.fn()
+    const gateway = nessaCloudGateway(
+      async () => calls,
+      vi.fn(),
+      1500,
+      () => {
+        const asked = gatewayId
+        return (status) => heard(asked, status.state)
+      },
+    )
+    const reading = gateway.read()
+    gatewayId = "local"
+    await reading
+    expect(heard).toHaveBeenCalledExactlyOnceWith("remote", "disconnected")
+  })
+
   it("formats connected account labels preferring the name, then the email, then the account", () => {
     expect(
       accountLabel({
