@@ -1,7 +1,6 @@
 use super::{
     access::{Also, AreaFollowAccess, MeteredFollowSource, SessionAccess},
     agents::Agents,
-    artifact::OneArtifact,
     asker::Asker,
     delivery::Deliveries,
     events::{ChatEvents, EventsAccess, MOST_EVENT_READERS},
@@ -9,10 +8,8 @@ use super::{
     issues::Issues,
     list::ConversationList,
     outlet::{SocketWriter, WRITE_TIMEOUT},
-    records::Records,
     turn::OneTurn,
     view::{ChatView, ViewAccess},
-    workflows::Workflows,
 };
 use crate::conversation::application::WindowFocus;
 use crate::product::{
@@ -20,12 +17,9 @@ use crate::product::{
     event_sequence::EventSequence,
     passive_read::deadlines::PASSIVE_READ_TIMEOUT,
     refusals::nothing_done,
-    shown_workflows::WorkflowsPicture,
     socket::{success, valid_product_request},
     state::{note_limit, ProductRouteState},
 };
-use nessa_agent_ports::agent_execution::sessions::ArtifactId;
-use nessa_app_package::RecordPrefix;
 use nessa_contract_desk::shapes::FollowsStopParams;
 use nessa_contract_machines::shapes::AgentsFollowParams;
 use nessa_contract_people::shapes::GrantsFollowParams;
@@ -33,10 +27,7 @@ use nessa_contract_sessions::shapes::SessionsFollowListParams;
 use nessa_contract_sessions::shapes::SessionsFollowParams;
 use nessa_contract_sessions::shapes::SessionsFollowViewParams;
 use nessa_contract_sessions::shapes::TurnsFollowViewParams;
-use nessa_contract_work::shapes::{
-    ArtifactsFollowParams, IssuesFollowParams, RecordsFollowParams, WorkflowRunsFollowListParams,
-    WorkflowRunsFollowViewParams, WorkflowsFollowListParams,
-};
+use nessa_contract_work::shapes::IssuesFollowParams;
 use nessa_gateway_follows::{Access, Followed, Follows, GatewayName, Limits, NotOpened, Opening};
 use nessa_gateway_frame::{none_is_null, ConnectionId, FollowAsk};
 use nessa_product_values::{
@@ -209,23 +200,6 @@ impl ConnectionFollows {
             method,
             also,
         };
-        if frame.method == nessa_contract_work::methods::names::ARTIFACTS_FOLLOW {
-            none_is_null(&frame.params, &["sessionId"])?;
-            let follow: ArtifactsFollowParams = params(frame)?;
-            let artifact = ArtifactId::parse(&follow.artifact_id)
-                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
-            let chat = follow.session_id.as_deref().map(conversation_id);
-            let chat = chat
-                .transpose()
-                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
-            if chat.is_none() && matches!(asker, Asker::App(_)) {
-                return Err(SharedRefusal::InvalidRequest.code());
-            }
-            let also = chat.clone().map_or(Also::OwnSession, Also::Chat);
-            let source = OneArtifact::new(state, artifact, chat);
-            let access = access(nessa_contract_work::methods::names::ARTIFACTS_FOLLOW, also);
-            return self.open(follow.follow_id, None, source, access);
-        }
         if frame.method == nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_LIST {
             none_is_null(&frame.params, &["after", "archived"])?;
             let follow: SessionsFollowListParams = params(frame)?;
@@ -299,25 +273,6 @@ impl ConnectionFollows {
             );
             return self.open(follow.follow_id, follow.after, source, access);
         }
-        if frame.method == nessa_contract_work::methods::names::RECORDS_FOLLOW {
-            none_is_null(&frame.params, &["after", "prefix"])?;
-            let follow: RecordsFollowParams = params(frame)?;
-            let Asker::App(app) = asker else {
-                return Err(SharedRefusal::NotAllowed.code());
-            };
-            let prefix = RecordPrefix::new(follow.prefix.unwrap_or_default())
-                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
-            let source = Records::new(state, app.app().clone(), prefix);
-            let access = access(
-                nessa_contract_work::methods::names::RECORDS_FOLLOW,
-                Also::Nothing,
-            );
-            return self.open(follow.follow_id, follow.after, source, access);
-        }
-        if let Some((method, follow_id, what)) = of_workflows(frame)? {
-            let source = Workflows::new(state, asker, what);
-            return self.open(follow_id, None, source, access(method, Also::Nothing));
-        }
         if frame.method == nessa_contract_machines::methods::names::AGENTS_FOLLOW {
             let follow: AgentsFollowParams = params(frame)?;
             let access = access(
@@ -361,32 +316,6 @@ impl Drop for ConnectionFollows {
     fn drop(&mut self) {
         self.deliveries.close();
     }
-}
-
-type OfWorkflows = (&'static str, String, WorkflowsPicture);
-
-fn of_workflows(frame: &RequestFrame) -> Result<Option<OfWorkflows>, &'static str> {
-    use nessa_contract_work::methods::names::{
-        WORKFLOWS_FOLLOW_LIST, WORKFLOW_RUNS_FOLLOW_LIST, WORKFLOW_RUNS_FOLLOW_VIEW,
-    };
-    Ok(match frame.method.as_str() {
-        WORKFLOWS_FOLLOW_LIST => {
-            let follow: WorkflowsFollowListParams = params(frame)?;
-            let what = WorkflowsPicture::List;
-            Some((WORKFLOWS_FOLLOW_LIST, follow.follow_id, what))
-        }
-        WORKFLOW_RUNS_FOLLOW_LIST => {
-            let follow: WorkflowRunsFollowListParams = params(frame)?;
-            let what = WorkflowsPicture::RunsOf(follow.workflow_id);
-            Some((WORKFLOW_RUNS_FOLLOW_LIST, follow.follow_id, what))
-        }
-        WORKFLOW_RUNS_FOLLOW_VIEW => {
-            let follow: WorkflowRunsFollowViewParams = params(frame)?;
-            let what = WorkflowsPicture::Run(follow.run_id);
-            Some((WORKFLOW_RUNS_FOLLOW_VIEW, follow.follow_id, what))
-        }
-        _ => None,
-    })
 }
 
 fn params<T: DeserializeOwned>(frame: &RequestFrame) -> Result<T, &'static str> {

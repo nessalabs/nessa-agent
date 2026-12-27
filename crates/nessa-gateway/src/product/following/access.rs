@@ -1,20 +1,17 @@
-use super::{artifact::reach_through, asker::Asker, issues::Board, trying::retry_after};
+use super::{asker::Asker, issues::Board, trying::retry_after};
 use crate::conversation::application::ConversationError;
-use crate::product::{artifacts::own_session, state::ProductRouteState};
+use crate::product::state::ProductRouteState;
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Refusal, Woken};
+use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Woken};
 use nessa_gateway_frame::{FollowCaller, FollowGuard, FollowSource};
 use nessa_product_values::SharedRefusal;
-use nessa_session_view::domain::ConversationId;
 use serde_json::Value;
 use std::time::Duration;
 use tokio::sync::SemaphorePermit;
 
 pub(super) enum Also {
     Nothing,
-    OwnSession,
-    Chat(ConversationId),
     Board(Box<Board>),
 }
 
@@ -34,12 +31,6 @@ impl Access for SessionAccess {
         let session = self.asker.admit(&self.state, self.method).await?;
         match &self.also {
             Also::Nothing => {}
-            Also::OwnSession => own_session(&self.state, &session)
-                .await
-                .map_err(not_admitted)?,
-            Also::Chat(chat) => {
-                reach_through(&self.state, &session, chat).await?;
-            }
             Also::Board(board) => {
                 board.access(&session).await?;
             }
@@ -104,17 +95,7 @@ pub(super) async fn request_turn(
     requests.map_err(|_| NotRead::Again(Some(SharedRefusal::Busy.into())))
 }
 
-pub(super) fn not_admitted(code: &'static str) -> NotRead {
-    let refusal = Refusal {
-        code,
-        details: None,
-    };
-    if SharedRefusal::passes(code) {
-        NotRead::Again(Some(refusal))
-    } else {
-        NotRead::Refused(refusal)
-    }
-}
+pub(super) use nessa_gateway_frame::not_admitted;
 
 #[derive(Default)]
 pub(super) struct Patience {

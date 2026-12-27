@@ -301,6 +301,7 @@ async fn linked() -> Linked {
                 nessa_auth_adapters::cedar::guest_call::CedarGuestCallPolicy::new().unwrap(),
             ),
         }));
+    let state = crate::product::library_door::tests::with_work_follows(state, None);
     Linked {
         fixture,
         state,

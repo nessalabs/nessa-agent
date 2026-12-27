@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_work::methods::names;
 use nessa_contract_work::shapes::{
     IssueErrorCode, IssueProvidersCheckParams, IssueProvidersCloseIssueParams, IssueSlotName,
@@ -20,6 +21,9 @@ use nessa_gateway_work::artifacts::{
     ServiceContents,
 };
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
+use nessa_gateway_work::following::{
+    ArtifactFollowDoor, RecordsFollowDoor, WorkFollows, WorkflowsView,
+};
 use nessa_gateway_work::github::{Github, GithubArea, GithubVaultAccess};
 use nessa_gateway_work::installed_apps::{
     AppChats, HeldTransfers, InstalledAppsArea, ProjectDefaults, ServiceAppConversations,
@@ -31,7 +35,7 @@ use nessa_gateway_work::issues::{
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_gateway_work::records::RecordsArea;
-use nessa_gateway_work::workflows::WorkflowsArea;
+use nessa_gateway_work::workflows::{ShownWorkflows, WorkflowsArea};
 use nessa_issues::application::SourceView;
 use nessa_issues::domain::{Issue, IssueId, ProjectId, ThreadId};
 use nessa_issues_wire::{ProbeRefused, TrackerRefused};
@@ -44,6 +48,7 @@ use nessa_workflows::application::Workflows;
 pub(super) struct Work {
     pub(super) routes: Routes,
     pub(super) transfers: Arc<HeldTransfers>,
+    pub(super) follows: Arc<WorkFollows>,
 }
 
 pub(super) fn work(
@@ -61,8 +66,9 @@ pub(super) fn work(
             .clone()
             .map(|artifacts| Arc::new(ServiceArtifacts(artifacts)) as Arc<dyn Artifacts>),
     };
+    let artifact_door = Arc::new(ToArtifacts(ArtifactAccess::over(product.clone())));
     let contents = ContentsArea {
-        door: Arc::new(ToArtifacts(ArtifactAccess::over(product.clone()))),
+        door: artifact_door.clone(),
         contents: product
             .conversation
             .artifacts
@@ -153,6 +159,18 @@ pub(super) fn work(
             .clone()
             .map(|service| Arc::new(ServiceTrustedApps(service)) as Arc<dyn TrustedApps>),
     };
+    let follows = Arc::new(WorkFollows {
+        artifacts: product.conversation.artifacts.clone(),
+        artifact_door,
+        records: product
+            .accounts
+            .apps
+            .clone()
+            .map(|apps| apps as Arc<dyn RecordsFollowDoor>),
+        workflows: workflows
+            .clone()
+            .map(|workflows| Arc::new(ShownWorkflows(workflows)) as Arc<dyn WorkflowsView>),
+    });
     let routes = folders
         .routes()
         .join(artifacts.routes())
@@ -170,6 +188,7 @@ pub(super) fn work(
     Work {
         routes,
         transfers: Arc::new(transfers),
+        follows,
     }
 }
 
@@ -242,6 +261,27 @@ impl ArtifactDoor for ToArtifacts {
     ) -> Result<ConversationCaller, Closed> {
         self.0
             .opens(method, caller, chat, themselves)
+            .await
+            .map_err(Closed::told)
+    }
+}
+
+#[async_trait]
+impl ArtifactFollowDoor for ToArtifacts {
+    async fn without_a_chat(&self, session: &AuthenticatedSession) -> Result<(), Closed> {
+        self.0
+            .session_without_a_chat(session)
+            .await
+            .map_err(Closed::told)
+    }
+
+    async fn to_read(
+        &self,
+        session: &AuthenticatedSession,
+        chat: &ConversationId,
+    ) -> Result<CommentReader, Closed> {
+        self.0
+            .session_to_read(session, chat)
             .await
             .map_err(Closed::told)
     }

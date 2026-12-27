@@ -5822,6 +5822,7 @@ dependencies = [
  "nessa-conversation-local",
  "nessa-conversation-stores",
  "nessa-data",
+ "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-gateway-frame-core",
  "nessa-github",

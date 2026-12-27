@@ -1,8 +1,7 @@
 use super::*;
-use crate::product::following::{Asker, Workflows};
-use crate::product::shown_workflows::{ShownWorkflows, WorkflowsOwner, WorkflowsPicture};
 use async_trait::async_trait;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
+use nessa_gateway_work::following::{Workflows, WorkflowsOwner, WorkflowsPicture, WorkflowsView};
 use std::sync::atomic::AtomicUsize;
 use tokio::sync::watch;
 
@@ -31,7 +30,7 @@ impl StandIn {
 }
 
 #[async_trait]
-impl ShownWorkflows for StandIn {
+impl WorkflowsView for StandIn {
     fn changes(&self) -> watch::Receiver<u64> {
         self.written.subscribe()
     }
@@ -60,8 +59,12 @@ impl SourceHarness for Harness {
     type Source = Workflows;
 
     async fn follow(&self) -> Workflows {
-        let asker = Asker::Person(self.inner.session.clone());
-        Workflows::new(&self.inner.state, &asker, WorkflowsPicture::List)
+        let context = self.inner.session.context();
+        let owner = WorkflowsOwner {
+            organization: context.organization_id().as_str().into(),
+            person: context.principal_id().as_str().into(),
+        };
+        Workflows::new(Some(self.kept.clone()), owner, WorkflowsPicture::List)
     }
 
     fn caller(&self) -> AuthenticatedSession {
@@ -77,7 +80,8 @@ impl SourceHarness for Harness {
 async fn fixture() -> Harness {
     let mut inner = SubscriptionFixture::new().await;
     let kept = StandIn::new();
-    inner.state = inner.state.with_shown_workflows(Some(kept.clone()));
+    inner.state =
+        crate::product::library_door::tests::with_work_follows(inner.state, Some(kept.clone()));
     Harness {
         inner,
         kept,

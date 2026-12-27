@@ -1,12 +1,12 @@
 use super::super::super::subscriptions::following::workflows::{asks, following, StandIn};
 use super::*;
 use crate::conversation::domain::ChannelId;
-use crate::product::following::Records;
 use crate::product::MOST_CALLS_WAITING;
 use nessa_app_package::{read_record_value, RecordKey, RecordPrefix, RecordWriter};
 use nessa_contract_work::methods::{RecordsGet, RecordsGetError};
 use nessa_contract_work::shapes::{RecordsGetParams, RecordsGetResult};
 use nessa_gateway_follows::contract_tests::{log_contract, LogHarness, SourceHarness};
+use nessa_gateway_work::following::{Records, RecordsFollowDoor};
 use nessa_gateway_work::records::RecordsArea;
 use nessa_installed_apps::record::Expected;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -63,7 +63,16 @@ impl SourceHarness for Log {
 
     async fn follow(&self) -> Records {
         let prefix = RecordPrefix::new("todo/".to_owned()).unwrap();
-        Records::new(&self.shelf.lock().await.state, notes(), prefix)
+        let apps = self
+            .shelf
+            .lock()
+            .await
+            .state
+            .accounts
+            .apps
+            .clone()
+            .map(|apps| apps as Arc<dyn RecordsFollowDoor>);
+        Records::new(apps, notes(), prefix)
     }
 
     fn caller(&self) -> AuthenticatedSession {
@@ -578,9 +587,10 @@ async fn issue_made(board: &Board, title: &str) {
 async fn spec_workflow_027_a_plugin_follows_its_persons_workflows() {
     let gateway = with_an_app_that(PluginRight::WorkflowsReadEverywhere).await;
     let kept = StandIn::new();
-    let state = gateway
-        .started_unchecked()
-        .with_shown_workflows(Some(kept.clone()));
+    let state = crate::product::library_door::tests::with_work_follows(
+        gateway.started_unchecked(),
+        Some(kept.clone()),
+    );
     let mut page = Page::open(&gateway, state).await;
     for (method, params, what) in asks() {
         let opened = page.ask(method, method, following(method, &params)).await;

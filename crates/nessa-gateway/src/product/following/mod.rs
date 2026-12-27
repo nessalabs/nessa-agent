@@ -1,6 +1,5 @@
 mod access;
 mod agents;
-mod artifact;
 mod asker;
 mod connection;
 mod delivery;
@@ -11,18 +10,14 @@ mod list;
 mod list_place;
 mod outlet;
 mod parts;
-mod records;
 mod trying;
 mod turn;
 mod view;
 mod visible_route;
-mod workflows;
 mod writing;
 
 #[cfg(test)]
 pub(in crate::product) use agents::Agents;
-#[cfg(test)]
-pub(in crate::product) use artifact::OneArtifact;
 pub(in crate::product) use asker::Asker;
 pub(crate) use connection::MOST_ANSWERS_WAITING;
 pub(super) use connection::{ConnectionFollows, NoRoom};
@@ -39,8 +34,4 @@ pub(in crate::product) use issues::Issues;
 #[cfg(test)]
 pub(in crate::product) use list::{ConversationList, LIST_GATHERS};
 #[cfg(test)]
-pub(in crate::product) use records::Records;
-#[cfg(test)]
 pub(in crate::product) use view::{ChatView, Viewer};
-#[cfg(test)]
-pub(in crate::product) use workflows::Workflows;

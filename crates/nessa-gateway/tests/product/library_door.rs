@@ -1,12 +1,16 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_gateway_frame::Caller;
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_gateway_frame::{Caller, FollowOpeners};
 use nessa_gateway_work::artifacts::{
     ArtifactDoor, Artifacts, ArtifactsArea, Closed, Contents, ContentsArea, ServiceArtifacts,
     ServiceContents,
 };
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
+use nessa_gateway_work::following::{
+    ArtifactFollowDoor, RecordsFollowDoor, WorkFollows, WorkflowsView,
+};
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 
@@ -64,6 +68,44 @@ impl ArtifactDoor for ToArtifacts {
             .await
             .map_err(Closed::told)
     }
+}
+
+#[async_trait]
+impl ArtifactFollowDoor for ToArtifacts {
+    async fn without_a_chat(&self, session: &AuthenticatedSession) -> Result<(), Closed> {
+        self.0
+            .session_without_a_chat(session)
+            .await
+            .map_err(Closed::told)
+    }
+
+    async fn to_read(
+        &self,
+        session: &AuthenticatedSession,
+        chat: &ConversationId,
+    ) -> Result<CommentReader, Closed> {
+        self.0
+            .session_to_read(session, chat)
+            .await
+            .map_err(Closed::told)
+    }
+}
+
+pub(crate) fn with_work_follows(
+    state: ProductRouteState,
+    workflows: Option<Arc<dyn WorkflowsView>>,
+) -> ProductRouteState {
+    let opener = Arc::new(WorkFollows {
+        artifacts: state.conversation.artifacts.clone(),
+        artifact_door: Arc::new(ToArtifacts(ArtifactAccess::over(state.clone()))),
+        records: state
+            .accounts
+            .apps
+            .clone()
+            .map(|apps| apps as Arc<dyn RecordsFollowDoor>),
+        workflows,
+    });
+    state.with_follow_openers(FollowOpeners::new().and(opener))
 }
 
 pub(crate) fn with_library_areas(state: ProductRouteState) -> ProductRouteState {
