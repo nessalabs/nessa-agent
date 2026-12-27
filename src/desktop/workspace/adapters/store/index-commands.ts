@@ -10,7 +10,7 @@ import {
 import { consistentIndex, contradicts } from "../../model/workspace-index"
 import { fromSource } from "../../model/revision"
 import { subscribeAgents } from "../../../../onboarding/model/onboarding"
-import type { WorkspaceCommand } from "./commands"
+import { followHandovers, type WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
 const {
@@ -138,7 +138,9 @@ export function followWorkspace(): WorkspaceCommand<() => void> {
           : updateReceived({ update }),
       )
     })
+    const stopHandovers = dispatch(followHandovers())
     return () => {
+      stopHandovers()
       stopDescriptions()
       stopUpdates()
     }

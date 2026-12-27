@@ -152,6 +152,8 @@ const desktopRoles = [
   "bookmark",
   "fork",
   "share",
+  "handOff",
+  "handBack",
   "ongoing",
   "anyTime",
   "today",

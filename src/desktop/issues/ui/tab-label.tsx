@@ -13,6 +13,7 @@ import { agentOf } from "../../workspace/model/workspace-index"
 import { terminalAgentOf } from "../../workspace/model/terminal"
 import { artifactKindOf, artifactTitleOf } from "../../workspace/model/artifacts"
 import { ArtifactGlyph } from "../../workspace/ui/artifacts/artifact-glyph"
+import { pageNames } from "../../workspace/model/sidebar-view"
 import { useIssuesSelector } from "./issues-selector"
 import { hostOf } from "./tab-ids"
 
@@ -47,6 +48,8 @@ export function useTabLabel(
     return placeTabLabel(tab.kind)
   if (tab.kind === "new")
     return { text: "New tab", icon: <AppFace face={{ kind: "newTab" }} size={16} /> }
+  if (tab.kind === "handoffs")
+    return { text: pageNames.handoffs, icon: <DesktopIcon name="handOff" /> }
   if (tab.kind === "history")
     return { text: "History", icon: <DesktopIcon name="history" /> }
   if (tab.kind === "task") {

@@ -36,6 +36,7 @@ import { selectFailure } from "../workspace/adapters/store/selectors"
 import type { ShownApp } from "../workspace/ui/app-content"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
+import { HandoffsRow, loadHandoffsPage } from "../handovers"
 import { LibraryRow, loadLibraryPage } from "../library"
 import { LibraryPlace } from "../publish"
 import { KeepsPicks } from "../installed-apps/ui/keeps-picks"
@@ -52,6 +53,7 @@ export const devicesView = lazySurface("Devices", loadDevicesView)
 export const githubIssuesView = lazySurface("GitHub Issues", loadGithubIssuesView)
 export const issuesLayout = lazySurface("Issues", loadIssuesLayout)
 export const libraryPage = lazySurface("Library", loadLibraryPage)
+export const handoffsPage = lazySurface("Handoffs", loadHandoffsPage)
 export const mountedAppPage = lazySurface(
   "App",
   () => import("../installed-apps/ui/mounted-app-page"),
@@ -71,6 +73,13 @@ function usePreloadedSurfaces() {
 
 /** What each of the sidebar's places shows (`workspace/ui/chrome/sidebar-view.tsx`). */
 const placeViews = {
+  handoffs: (
+    <SurfaceBoundary place="inline">
+      <Suspense fallback={null}>
+        <handoffsPage.Surface />
+      </Suspense>
+    </SurfaceBoundary>
+  ),
   devices: (
     <SurfaceBoundary place="inline">
       <Suspense fallback={null}>
@@ -128,6 +137,7 @@ function WindowProviders({ children }: { children: ReactNode }) {
 /** The rows features add to the top of the Tasks sidebar. */
 const sidebarRows = (
   <>
+    <HandoffsRow />
     <SharedWithYouRow />
     <LibraryRow />
     <MountedAppRows />

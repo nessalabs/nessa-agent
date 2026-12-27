@@ -77,6 +77,7 @@ import {
 import { LibraryPlace } from "../../publish"
 import { SurfaceBoundary, lazySurface } from "../../lazy/lazy-surface"
 import { hasHome, homeOf, projectOfPlace, spaceOf } from "../model/space"
+import { channelOfPlace } from "../adapters/store/project-tabs-root"
 import { selectAppProjects, selectKeepsChats } from "../adapters/store/places-slice"
 import { keepFocusIn } from "./keep-focus"
 import { BrowserTab } from "./browser-tab"
@@ -87,6 +88,10 @@ import { TabStrip } from "./tab-strip"
 import "./project-page.css"
 
 const projectArtifacts = lazySurface("Artifacts", loadProjectArtifacts)
+const projectHandoffs = lazySurface(
+  "Handoffs",
+  () => import("../../handovers/ui/handoffs-page"),
+)
 const libraryPage = lazySurface("Library", loadLibraryPage)
 const artifactTab = lazySurface("Artifact", () => import("./artifact-tab"))
 
@@ -134,6 +139,9 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const bodyProject = parked ? parked.project : project
   const bodyChannel = useIssuesSelector(
     (root) => projectOfPlace(bodyProject, selectAppProjects(root)) ?? bodyProject,
+  )
+  const handoffsChannel = useIssuesSelector((root) =>
+    channelOfPlace(root as unknown as Parameters<typeof channelOfPlace>[0], bodyProject),
   )
   const keepsChats = useIssuesSelector((root) => selectKeepsChats(root, project))
   const stripless = isStripless(project, strip.length, parking.parked.length, keepsChats)
@@ -368,6 +376,12 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
             onClosePage={toList}
             onOpenThread={openThread}
           />
+        ) : front.kind === "handoffs" ? (
+          <SurfaceBoundary place="inline">
+            <Suspense fallback={null}>
+              <projectHandoffs.Surface channel={handoffsChannel} />
+            </Suspense>
+          </SurfaceBoundary>
         ) : front.kind === "history" ? (
           <ProjectHistory
             onOpen={(url) => workspaceDispatch(openTabFrom(project, { url }))}

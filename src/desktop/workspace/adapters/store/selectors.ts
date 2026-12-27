@@ -16,7 +16,14 @@ import { canChange, formHeld, waitingOn } from "../../application/usecases/shari
 import { createSelector } from "@reduxjs/toolkit"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
 import { LOCAL_GATEWAY_ID, readsFrom } from "../../model/gateway-id"
+import { knownToSource } from "../../model/revision"
 import { placeOfChat, type ChatPlace } from "../../model/chat-place"
+import {
+  handoverOf,
+  mayHandOff,
+  takesMessages,
+  type Handover,
+} from "../../model/handover"
 import type { CloudKind } from "../../model/cloud-box"
 import {
   type Channel,
@@ -236,9 +243,47 @@ const selectSessions = (state: Root) => state.workspace.sessions
 export const selectChatPlace = (state: Root, sessionId: string): ChatPlace | undefined =>
   placeOfChat(state.workspace.chatPlaces, sessionId)
 
+export const selectHandover = (state: Root, sessionId: string): Handover | undefined =>
+  handoverOf(state.workspace.handover.chats, sessionId)
+
+export const selectHasChatSign = (state: Root, sessionId: string): boolean =>
+  selectHandover(state, sessionId) !== undefined || selectRunsInTheCloud(state, sessionId)
+
+export const selectHandoverSaid = (state: Root, sessionId: string): string | undefined =>
+  entry(state.workspace.handover.said, sessionId)
+
+export const selectHandoverDesk = (state: Root) => state.workspace.handover
+
+export const selectTakesMessages = (state: Root, sessionId: string): boolean =>
+  takesMessages(selectHandover(state, sessionId))
+
+export const selectIsOpenHere = (state: Root, sessionId: string): boolean =>
+  selectSession(state, sessionId) !== undefined && selectTakesMessages(state, sessionId)
+
+export const selectMayHandOff = (state: Root, sessionId: string): boolean => {
+  const session = selectSession(state, sessionId)
+  return (
+    session !== undefined &&
+    mayHandOff({
+      isSignedIn: state.workspace.handover.asks.isSignedIn,
+      isOwnHere:
+        knownToSource(session) &&
+        session.access === undefined &&
+        chatGateway(state.workspace, sessionId) === LOCAL_GATEWAY_ID,
+      isInProject: !isDefaultChannel(session.channelId),
+      isMoving:
+        isChatMoving(state.workspace, sessionId) ||
+        entry(state.workspace.chatMoves, sessionId)?.phase === "moving",
+      place: selectChatPlace(state, sessionId),
+      handover: selectHandover(state, sessionId),
+    })
+  )
+}
+
 export const selectMovesAway = (state: Root, sessionId: string): boolean => {
   const session = selectSession(state, sessionId)
   if (!state.workspace.chatsMove || !session || session.access !== undefined) return false
+  if (selectHandover(state, sessionId)) return false
   return (
     selectChatPlace(state, sessionId) !== undefined ||
     chatGateway(state.workspace, sessionId) === LOCAL_GATEWAY_ID

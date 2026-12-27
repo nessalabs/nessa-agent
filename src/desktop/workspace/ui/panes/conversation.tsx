@@ -27,6 +27,7 @@ import {
   selectCanChooseModel,
   selectComposerDraft,
   selectOutbox,
+  selectTakesMessages,
   selectTranscript,
 } from "../../adapters/store/selectors"
 import { offers, type Viewer } from "../../model/viewer"
@@ -43,6 +44,7 @@ import { useComposerQuotes } from "./composer-quotes"
 import { useUnsendable } from "./composer-unsendable"
 import { useComposerProfile } from "./composer-profile"
 import { useSendWaits } from "../use-send-waits"
+import { HandoverBar, HandoverNote } from "../handover/handover-bar"
 import { ChatTray } from "../tray/chat-tray"
 import { PlanSightingProvider } from "../transcript/plan-in-chat"
 import "./conversation.css"
@@ -197,6 +199,10 @@ export const Conversation = memo(function Conversation({
 }) {
   const viewer = useViewer(sessionId)
   const given = offers("conversation", viewer)
+  const isTakingLive = useWorkspaceSelector((state) =>
+    selectTakesMessages(state, sessionId),
+  )
+  const isTaking = useRememberedValue(sessionId, isTakingLive)
   const scrollRef = useRef<HTMLDivElement>(null)
   const conversationRef = useRef<HTMLDivElement>(null)
   const [jumpSlot, setJumpSlot] = useState<HTMLDivElement | null>(null)
@@ -225,9 +231,16 @@ export const Conversation = memo(function Conversation({
           {given.own ? (
             <>
               <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
-              <ConversationVoice sessionId={sessionId} />
-              <PendingModelSwitch sessionId={sessionId} />
-              <DockComposer sessionId={sessionId} />
+              {isTaking ? (
+                <>
+                  <ConversationVoice sessionId={sessionId} />
+                  <PendingModelSwitch sessionId={sessionId} />
+                  <HandoverNote sessionId={sessionId} />
+                  <DockComposer sessionId={sessionId} />
+                </>
+              ) : (
+                <HandoverBar sessionId={sessionId} />
+              )}
             </>
           ) : (
             <GuestFoot sessionId={sessionId} viewer={viewer} />

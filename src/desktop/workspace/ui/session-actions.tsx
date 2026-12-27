@@ -22,12 +22,14 @@ import {
   selectPanes,
   selectSession,
   selectShareable,
+  selectTakesMessages,
 } from "../adapters/store/selectors"
 import { useBesidePreference } from "../../adapters/window-preferences"
 import { DesktopIcon } from "../../ui/icons"
 import { MenuItem, MenuSeparator, MenuShortcut } from "../../ui/menu"
 import { isMac } from "../../adapters/platform"
 import { commandKey, commandLabel } from "../../model/keyboard"
+import { HandoverItems } from "./handover/handover-items"
 import { ChatCommandItems } from "./chat-commands"
 import { CopyLinkItem } from "./copy-link"
 import { sharedHere, useSharePeople } from "./share-people"
@@ -101,6 +103,7 @@ export function SessionMenuItems({
     }
   }, shallowEqual)
   const shareable = useWorkspaceSelector(selectShareable)
+  const isTaking = useWorkspaceSelector((state) => selectTakesMessages(state, sessionId))
   const sharing = useSharePeople()
   const here = sharedHere(sessionId)
   const sharePeople =
@@ -156,7 +159,7 @@ export function SessionMenuItems({
       </MenuItem>
       {/* A copy of what was said, so none before it has spoken. */}
       <MenuItem
-        disabled={!begun}
+        disabled={!begun || !isTaking}
         onSelect={() => void dispatch(forkSession({ sessionId, initiator: "person" }))}
       >
         <DesktopIcon name="fork" />
@@ -180,6 +183,7 @@ export function SessionMenuItems({
           {sharePeople ? "Share with a device…" : "Share…"}
         </MenuItem>
       ) : null}
+      <HandoverItems sessionId={sessionId} />
       <MenuSeparator />
       <MenuItem
         data-close-immediately=""

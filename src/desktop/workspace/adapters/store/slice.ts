@@ -5,6 +5,8 @@ import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { HeldRuntimes } from "../../model/agent-runtimes"
 import { stepPreview, type LinkPreviewEvent } from "../../../browser/model/link-preview"
 import type { ChatPlace } from "../../model/chat-place"
+import type { Handover, HandoverAsks } from "../../model/handover"
+import * as handovers from "../../application/usecases/handovers"
 import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
 import {
@@ -52,6 +54,8 @@ import type {
 import type { StageMismatch, WorkspaceFailureReason } from "../../model/failure"
 import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import {
+  type HandoverAnswer,
+  type HandoverDialog,
   entry,
   initialWorkspace,
   keepShownFailures,
@@ -188,6 +192,21 @@ const workspaceSlice = createSlice({
       ...state,
       chatMoves: { ...state.chatMoves, [payload.sessionId]: payload.move },
     }),
+    handoversHeard: (state, { payload }: Payload<{ handovers: readonly Handover[] }>) =>
+      handovers.handoversHeard(state, payload.handovers),
+    handoverAsksHeard: (state, { payload }: Payload<{ asks: HandoverAsks }>) =>
+      handovers.asksHeard(state, payload.asks),
+    handoverSaid: (
+      state,
+      { payload }: Payload<{ sessionId: string; said: string | null }>,
+    ) => handovers.handoverSaid(state, payload),
+    handoverAnswered: (
+      state,
+      { payload }: Payload<{ invitationId: string; answer: HandoverAnswer | null }>,
+    ) => handovers.handoverAnswered(state, payload),
+    handoverAsked: (state, { payload }: Payload<HandoverDialog>) =>
+      handovers.dialogShown(state, payload),
+    handoverDialogClosed: (state) => handovers.dialogShown(state, null),
     placeChanged: (
       state,
       { payload }: Payload<{ channelId: string; place: PlaceSwitch }>,

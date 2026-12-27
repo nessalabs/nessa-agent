@@ -14,6 +14,7 @@ export type ProjectTab =
   | { readonly kind: "task"; readonly id: string; readonly issueId: string }
   | { readonly kind: "chats"; readonly id: "chats"; readonly peek: string | null }
   | { readonly kind: "artifacts"; readonly id: "artifacts" }
+  | { readonly kind: "handoffs"; readonly id: "handoffs" }
   | { readonly kind: "history"; readonly id: "history" }
   | { readonly kind: "chat"; readonly id: string; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly id: string; readonly terminalId: string }
@@ -70,6 +71,7 @@ export type NewTabChoice =
   | { readonly kind: "tasks" }
   | { readonly kind: "chats" }
   | { readonly kind: "artifacts" }
+  | { readonly kind: "handoffs" }
   | { readonly kind: "chat"; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly terminalId: string }
   | { readonly kind: "browser"; readonly url: string }
@@ -220,6 +222,8 @@ function chosenTab(
       return { kind: "chats", id: "chats", peek: null }
     case "artifacts":
       return { kind: "artifacts", id: "artifacts" }
+    case "handoffs":
+      return { kind: "handoffs", id: "handoffs" }
     case "chat":
       return {
         kind: "chat",

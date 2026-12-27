@@ -52,7 +52,8 @@ import { Kbd } from "@nessa-ui/react/kbd"
 import { isGeneral } from "../model/general-tabs"
 import { spaceOf } from "../model/space"
 import { OwnChats } from "./own-chats"
-import { useSidebarView } from "../../workspace"
+import { pageNames, useSidebarView } from "../../workspace"
+import { useHandoffs } from "../../workspace/ui/handover/use-handoffs"
 import { selectMayOpen } from "../adapters/store/places-slice"
 import { useIssuesSelector } from "./issues-selector"
 import "./new-tab.css"
@@ -124,6 +125,7 @@ export function NewTab({
   const words = general
     ? "Ask anything or enter a web address"
     : "Search chats or enter a web address"
+  const handoffs = useHandoffs(inApp ? null : channel)
   const listsArtifacts = useIssuesSelector((root) =>
     selectMayOpen(root, project, "artifacts"),
   )
@@ -261,6 +263,15 @@ export function NewTab({
                   />
                 </>
               )}
+              {handoffs.isShown ? (
+                <Tile
+                  icon={<DesktopIcon name="handOff" />}
+                  label={pageNames.handoffs}
+                  count={handoffs.waiting}
+                  counted="waiting"
+                  onOpen={() => choose({ kind: "handoffs" })}
+                />
+              ) : null}
               <Tile
                 icon={<DesktopIcon name="library" />}
                 label="Artifacts"
@@ -405,6 +416,7 @@ export function Tile({
   label,
   title,
   count,
+  counted = "open",
   disabled,
   onOpen,
 }: {
@@ -413,6 +425,7 @@ export function Tile({
   label: string
   title?: string
   count?: number
+  counted?: "open" | "waiting"
   disabled?: boolean
   onOpen: () => void
 }) {
@@ -423,7 +436,7 @@ export function Tile({
       autoFocus={autoFocus}
       disabled={disabled}
       title={title}
-      aria-label={count ? `${label}, ${count} open` : undefined}
+      aria-label={count ? `${label}, ${count} ${counted}` : undefined}
       onClick={onOpen}
     >
       <span className="project-new-tab-tile-icon">

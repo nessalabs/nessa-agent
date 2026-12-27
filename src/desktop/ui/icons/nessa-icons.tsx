@@ -564,6 +564,12 @@ export const nessaIcons: DesktopIconFamily = {
   share: drawn(
     <path d="M10 12V3.75M7 6.75l3-3 3 3M5.5 10v4.5c0 .83.67 1.5 1.5 1.5h6c.83 0 1.5-.67 1.5-1.5V10" />,
   ),
+  handOff: drawn(
+    <path d="M12.25 4.5 16.5 8.75 12.25 13M16.5 8.75H8a4.5 4.5 0 0 0-4.5 4.5v2.25" />,
+  ),
+  handBack: drawn(
+    <path d="M7.75 4.5 3.5 8.75 7.75 13M3.5 8.75H12a4.5 4.5 0 0 1 4.5 4.5v2.25" />,
+  ),
   // A circle a quarter filled: under way.
   ongoing: drawn(
     <>

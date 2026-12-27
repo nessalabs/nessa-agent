@@ -37,7 +37,7 @@ import { sessionTime } from "../../model/time-labels"
 import { sameWords } from "../../model/transcript"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { AgentTile } from "../chrome/agent-tile"
-import { CloudSign } from "../chrome/cloud-sign"
+import { ChatSign } from "../chrome/chat-sign"
 import { StatusGlyph } from "../chrome/status-glyph"
 import { ColumnHeader } from "../../../ui/column-header"
 import { IconButton } from "../../../ui/icon-button"
@@ -305,7 +305,7 @@ const SessionRow = memo(function SessionRow({
           title={row.title(session.title)}
           trailing={
             <>
-              <CloudSign sessionId={session.id} />
+              <ChatSign sessionId={session.id} />
               <SessionTime at={session.updatedAt} />
               {row.renaming ? null : (
                 <SessionRowButtons

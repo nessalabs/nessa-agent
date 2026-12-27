@@ -59,6 +59,7 @@ import {
   uploadedFileName,
   uploadMediaType,
 } from "@nessa/client/internal"
+import { handoverOf, takesMessages } from "../../model/handover"
 import { knownToSource } from "../../model/revision"
 import {
   answerOf,
@@ -67,7 +68,7 @@ import {
   draftOf,
   entry,
   holdsOutboxEntry,
-  isChatMoving,
+  isChatHeld,
   modelForNextTurn,
   viewSelection,
   onScreen,
@@ -113,7 +114,7 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
 
 export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
   const model = modelForNextTurn(state, sessionId)
-  if (isChatMoving(state, sessionId)) return true
+  if (isChatHeld(state, sessionId)) return true
   if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
     return true
   const session = sessionOf(state, sessionId)
@@ -654,7 +655,7 @@ export function sendWaitingMessage(sessionId: string): WorkspaceCommand {
     )
       return
     if (
-      isChatMoving(state, sessionId) ||
+      isChatHeld(state, sessionId) ||
       turnBusy(state, sessionId) ||
       modelChanging(state, sessionId) ||
       entry(state.accessChoices, sessionId)?.state === "changing"
@@ -772,7 +773,7 @@ export function resendMessage({
     const refused = entry(state.outbox, sessionId)?.find(
       (message) => message.id === messageId,
     )
-    if (refused?.delivery?.state !== "failed" || isChatMoving(state, sessionId))
+    if (refused?.delivery?.state !== "failed" || isChatHeld(state, sessionId))
       return "not-asked"
     if (refused.delivery.answerUnconfirmed) return "unknown"
     if (
@@ -790,7 +791,7 @@ export function resendMessage({
       if (
         !holdsOutboxEntry(getState().workspace, sessionId, refused) ||
         modelChanging(getState().workspace, sessionId) ||
-        isChatMoving(getState().workspace, sessionId)
+        isChatHeld(getState().workspace, sessionId)
       )
         return "not-asked"
     } else if (refused.delivery.diagnostic?.code === "selection_changed") {
@@ -811,7 +812,7 @@ export function resendMessage({
       if (
         !holdsOutboxEntry(current, sessionId, refused) ||
         modelChanging(current, sessionId) ||
-        isChatMoving(current, sessionId)
+        isChatHeld(current, sessionId)
       )
         return "not-asked"
     }
@@ -1248,6 +1249,8 @@ export function forkSession({
   return async (dispatch, getState, { workspace }) => {
     const session = sessionOf(getState().workspace, sessionId)
     if (!session || !knownToSource(session)) return "not-asked"
+    const { chats } = getState().workspace.handover
+    if (!takesMessages(handoverOf(chats, sessionId))) return "not-asked"
     try {
       const forked = await workspace.fork(sessionId, initiator)
       dispatch(workspaceActions.openSession({ sessionId: forked }))

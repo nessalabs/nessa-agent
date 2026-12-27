@@ -171,7 +171,10 @@ impl Handle<HandoversList> for HandoversArea {
                 }
             }
         }
-        items.sort_by(|a, b| a.session_id.cmp(&b.session_id));
+        items.sort_by(|a, b| {
+            let is_over = |item: &Handover| item.stage == HandoverStage::Over;
+            (is_over(a), &a.session_id).cmp(&(is_over(b), &b.session_id))
+        });
         let (items, all_fit) = fit(items, LISTED, LISTED_ROOM_BYTES);
         let complete = unreadable.is_empty() && all_fit;
         Ok(HandoverList { items, complete })

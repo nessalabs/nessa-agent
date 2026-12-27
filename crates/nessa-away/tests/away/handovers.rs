@@ -1197,6 +1197,24 @@ async fn a_chat_that_cant_be_checked_is_not_left_out_of_the_list() {
 }
 
 #[tokio::test]
+async fn chats_that_are_over_are_listed_last() {
+    let two = Two::new().await;
+    let theirs = two.accepted().await;
+    let mut over = two.receiver.record(&theirs).unwrap();
+    let ChatRuns::Received(received) = &mut over.runs else {
+        panic!("the chat was received");
+    };
+    received.seat = Seat::Shut;
+    over.chat = "0".into();
+    ChatRecords::save(two.receiver.records.as_ref(), &over).unwrap();
+    let area = HandoversArea(two.receiver.handovers.clone());
+    let list = ask::<HandoversList>(&area, &signed_in("owner"), json!({})).await;
+    let list = list.unwrap();
+    let stages = [&list["items"][0]["stage"], &list["items"][1]["stage"]];
+    assert_eq!(stages, ["here", "over"]);
+}
+
+#[tokio::test]
 async fn an_invitation_is_listed_accepted_and_given_back_by_calls() {
     let two = Two::new().await;
     two.offered().await;
