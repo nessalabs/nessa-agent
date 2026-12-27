@@ -803,7 +803,9 @@ export type ProductShapeName =
   | "SimulatorPower"
   | "SimulatorScreen"
   | "Simulators"
+  | "SimulatorsInstall"
   | "SimulatorsMissing"
+  | "SimulatorsPart"
   | "StepAgent"
   | "StepAgents"
   | "StepPick"
@@ -1441,6 +1443,8 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "simulators.drag": ["EmptyResult"],
   "simulators.type": ["EmptyResult"],
   "simulators.press": ["EmptyResult"],
+  "simulators.install": ["EmptyResult"],
+  "simulators.cancelInstall": ["EmptyResult"],
   "workflows.list": ["WorkflowsListResult"],
   "workflows.followList": ["EmptyResult"],
   "workflows.get": ["WorkflowsGetResult"],
@@ -3011,8 +3015,12 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   SimulatorScreen:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"SimulatorElement"},"maxItems":2000},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
   Simulators:
-    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"Simulator"},"maxItems":200},"complete":{"type":["boolean"]},"missing":{"$ref":"SimulatorsMissing"}},"required":["items","complete"]}',
-  SimulatorsMissing: '{"type":["string"],"enum":["mac","xcode","system","helper"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"Simulator"},"maxItems":200},"complete":{"type":["boolean"]},"missing":{"$ref":"SimulatorsMissing"},"install":{"$ref":"SimulatorsInstall"},"freeMegabytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["items","complete"]}',
+  SimulatorsInstall:
+    '{"type":["object"],"additionalProperties":false,"properties":{"part":{"$ref":"SimulatorsPart"},"percent":{"type":["integer"],"minimum":0,"maximum":100},"failed":{"type":["string"],"maxLength":2400}},"required":["part"]}',
+  SimulatorsMissing:
+    '{"type":["string"],"enum":["mac","silicon","macos","xcode","xcode_opened","system","phone","node","helper"]}',
+  SimulatorsPart: '{"type":["string"],"enum":["system","phone","helper"]}',
   StepAgent:
     '{"type":["object"],"additionalProperties":false,"required":["step"],"properties":{"step":{"$ref":"WorkStep"},"suggested":{"$ref":"StepPick"},"picked":{"$ref":"StepPick"},"used":{"$ref":"StepPick"}}}',
   StepAgents:

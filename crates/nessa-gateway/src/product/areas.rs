@@ -320,6 +320,8 @@ answered_by_areas! {
     SimulatorsDrag
     SimulatorsType
     SimulatorsPress
+    SimulatorsInstall
+    SimulatorsCancelInstall
     RecordsList
     RecordsGet
     RecordsSet

@@ -3755,6 +3755,18 @@
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
     },
+    "simulators.install": {
+      "area": "machines",
+      "client": "simulators.install",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.cancelInstall": {
+      "area": "machines",
+      "client": "simulators.cancelInstall",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
     "workflows.list": {
       "area": "work",
       "client": "workflows.list",

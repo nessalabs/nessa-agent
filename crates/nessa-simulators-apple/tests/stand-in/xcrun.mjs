@@ -14,7 +14,48 @@ const refuse = (words, code) => {
   process.exit(code)
 }
 const world = read()
+const models = [
+  ["iPhone-16", "iPhone 16", "iPhone", 18],
+  ["iPhone-17-Pro-Max", "iPhone 17 Pro Max", "iPhone", 26],
+  ["iPhone-17", "iPhone 17", "iPhone", 26],
+  ["iPhone-Air", "iPhone Air", "iPhone", 26],
+  ["iPad-Pro", "iPad Pro", "iPad", 26],
+  ["iPhone-19", "iPhone 19", "iPhone", 27],
+].map(([identifier, name, productFamily, minRuntimeVersion]) => ({
+  identifier,
+  name,
+  productFamily,
+  minRuntimeVersion: minRuntimeVersion * 65536,
+}))
+const runtime = (version) => ({
+  identifier: `com.apple.CoreSimulator.SimRuntime.iOS-${version}`,
+  isAvailable: true,
+  supportedDeviceTypes: models
+    .filter((model) => model.name !== "iPhone 19")
+    .map(({ minRuntimeVersion: _, ...model }) => model),
+})
 if (world.noXcode) refuse('xcrun: error: unable to find utility "simctl"', 72)
+if (world.notAgreedTo) refuse("You have not agreed to the Xcode license agreements.", 69)
+appendFileSync(join(folder, "xcode.log"), `${process.env.DEVELOPER_DIR}\n`)
+
+if (tool === "xcodebuild" && action === "-checkFirstLaunchStatus")
+  process.exit(world.neverOpened ? 1 : 0)
+if (tool === "xcodebuild" && action === "-downloadPlatform") {
+  appendFileSync(join(folder, "download.log"), `${process.pid}\n`)
+  process.stdout.write("Finding content...\n")
+  if (world.noDownload) {
+    process.stdout.write("iOS 26.2 is not available for download.\n")
+    process.exit(70)
+  }
+  process.stdout.write(
+    "Downloading iOS 26.2 Simulator (23C54): 12.9% (1.1 GB of 8.4 GB)\r",
+  )
+  await new Promise((done) => setTimeout(done, world.downloadMs ?? 0))
+  const now = read()
+  now.runtimes = [runtime("26-2")]
+  writeFileSync(file, JSON.stringify(now))
+  process.exit(0)
+}
 if (tool !== "simctl") refuse(`xcrun: error: unable to find utility "${tool}"`, 72)
 
 const phones = () => Object.values(read().devices).flat()
@@ -30,7 +71,24 @@ const phone = phones().find(({ udid }) => udid === id)
 if (world.stalls && (action === "boot" || action === "shutdown"))
   await new Promise((done) => setTimeout(done, 60_000))
 
-if (action === "list") {
+if (action === "list" && rest[0] === "runtimes") {
+  process.stdout.write(JSON.stringify({ runtimes: world.runtimes ?? [] }))
+} else if (action === "list" && rest[0] === "devicetypes") {
+  process.stdout.write(JSON.stringify({ devicetypes: models }))
+} else if (action === "create") {
+  const [name, , system] = rest
+  const now = read()
+  now.devices[system] = [
+    {
+      udid: "4F2E1B6A-0000-4000-8000-0000000000AA",
+      name,
+      state: "Shutdown",
+      isAvailable: true,
+    },
+  ]
+  writeFileSync(file, JSON.stringify(now))
+} else if (action === "list") {
+  if (world.listFails) refuse("CoreSimulatorService connection became invalid", 1)
   process.stdout.write(JSON.stringify({ devices: world.devices }))
 } else if (!phone) {
   refuse(`Invalid device: ${id}`, 148)

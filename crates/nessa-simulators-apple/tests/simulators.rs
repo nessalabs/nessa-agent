@@ -12,11 +12,16 @@ use std::{
 };
 
 use async_trait::async_trait;
+use nessa_https_archives::application::{ArchiveSource, SourceFailure, StagedArchive};
 use nessa_simulators::{
-    application::{PowerAudit, PowerChange, PowerEnd, Request, SimulatorError, Simulators},
-    domain::{Ask, Button, Listed, Missing, Power, SimulatorId, Spot},
+    application::{
+        Audit, Change, InstallEnd, PowerChange, PowerEnd, Request, SimulatorError, Simulators,
+    },
+    domain::{Ask, Button, Install, Listed, Missing, Part, Power, SimulatorId, Spot},
 };
-use nessa_simulators_apple::{NodeHelpers, ProgramEnv, Xcrun, POWER_TIME};
+use nessa_simulators_apple::{
+    AppleInstaller, MakeArchives, NodeHelpers, ProgramEnv, ServeSim, Xcode, Xcrun, POWER_TIME,
+};
 use serde_json::{json, Value};
 use tokio::time::sleep;
 
@@ -26,12 +31,20 @@ const WATCH: &str = "4F2E1B6A-0000-4000-8000-000000000003";
 
 struct Kept {
     changes: Mutex<Vec<PowerChange>>,
+    installs: Mutex<Vec<Option<InstallEnd>>>,
     room: AtomicUsize,
 }
 
 #[async_trait]
-impl PowerAudit for Kept {
-    async fn record(&self, change: PowerChange) -> Result<(), String> {
+impl Audit for Kept {
+    async fn record(&self, change: Change) -> Result<(), String> {
+        let change = match change {
+            Change::Power(change) => change,
+            Change::Install(change) => {
+                self.installs.lock().unwrap().push(change.end);
+                return Ok(());
+            }
+        };
         let mut changes = self.changes.lock().unwrap();
         if changes.len() >= self.room.load(Ordering::Relaxed) {
             return Err("the disk is full".to_owned());
@@ -75,6 +88,33 @@ fn world_of(
     node: &str,
     power_time: Duration,
 ) -> World {
+    world_on(devices, xcrun, serve_sim, node, power_time, a_mac())
+}
+
+struct OnMac {
+    xcodes: Vec<PathBuf>,
+    macos: &'static str,
+    has_apple_silicon: bool,
+    archives: Option<MakeArchives>,
+}
+
+fn a_mac() -> OnMac {
+    OnMac {
+        xcodes: vec![stand_in("Xcode")],
+        macos: "26.6",
+        has_apple_silicon: true,
+        archives: None,
+    }
+}
+
+fn world_on(
+    devices: Value,
+    xcrun: Option<PathBuf>,
+    serve_sim: PathBuf,
+    node: &str,
+    power_time: Duration,
+    mac: OnMac,
+) -> World {
     let folder = tempfile::tempdir().unwrap();
     fs::write(folder.path().join("devices.json"), devices.to_string()).unwrap();
     let at = folder.path().as_os_str().to_owned();
@@ -87,19 +127,41 @@ fn world_of(
     });
     let audit = Arc::new(Kept {
         changes: Mutex::default(),
+        installs: Mutex::default(),
         room: usize::MAX.into(),
     });
+    let version = format!(
+        "<plist><dict><key>ProductVersion</key>\n<string>{}</string></dict></plist>",
+        mac.macos
+    );
+    let system_version = folder.path().join("SystemVersion.plist");
+    fs::write(&system_version, version).unwrap();
+    let xcode = Arc::new(Xcode {
+        env,
+        folders: mac.xcodes,
+        system_version,
+        has_apple_silicon: mac.has_apple_silicon,
+    });
+    let env = xcode.program_env();
+    let xcrun = Arc::new(Xcrun {
+        program: xcrun,
+        xcode,
+        power_time,
+    });
     let all = Simulators::new(
-        Arc::new(Xcrun {
-            program: xcrun,
-            env: env.clone(),
-            power_time,
-        }),
+        xcrun.clone(),
         Arc::new(NodeHelpers {
             node: node.into(),
-            serve_sim,
+            serve_sim: serve_sim.clone(),
             folder: folder.path().join("helper"),
             env,
+        }),
+        Arc::new(AppleInstaller {
+            xcrun,
+            serve_sim: mac.archives.map(|archives| ServeSim {
+                folder: folder.path().join("simulators"),
+                archives,
+            }),
         }),
         audit.clone(),
     );
@@ -250,12 +312,18 @@ async fn spec_sim_002_the_first_thing_missing_is_named_and_a_start_changes_nothi
 }
 
 #[tokio::test]
-async fn spec_sim_002_a_helper_with_no_node_to_run_it_is_missing() {
+async fn spec_simsetup_001_a_node_that_is_not_there_is_named_before_the_helper() {
     for node in ["no-such-node", "/no/such/node"] {
         let xcrun = Some(stand_in("xcrun.mjs"));
-        let world = world_of(usual(), xcrun, stand_in("serve-sim"), node, POWER_TIME);
-        let listed = world.all.list().await.unwrap();
-        assert_eq!(listed.missing, Some(Missing::Helper));
+        for serve_sim in [stand_in("serve-sim"), "/no/such/folder".into()] {
+            let world = world_of(usual(), xcrun.clone(), serve_sim, node, POWER_TIME);
+            assert_eq!(missing(&world).await, Some(Missing::Node));
+            let gone = id("4F2E1B6A-0000-4000-8000-000000000009");
+            let refused = world.all.stop(new(), gone).await;
+            assert_eq!(refused, Err(SimulatorError::NotFound));
+            let refused = world.all.install(new(), Part::Helper).await;
+            assert_eq!(refused, Err(SimulatorError::NotReady(Missing::Node)));
+        }
     }
 }
 
@@ -752,4 +820,268 @@ async fn spec_sim_015_a_stop_is_told_before_the_packets_that_wait() {
     let stopped = watched.stopped();
     world.all.stop(new(), id(ON)).await.unwrap();
     soon(stopped).await;
+}
+
+fn no_phones(with: Value) -> Value {
+    let mut devices = json!({ "devices": {} });
+    let all = devices.as_object_mut().unwrap();
+    all.extend(with.as_object().unwrap().clone());
+    devices
+}
+
+fn world_without_phones(with: Value) -> World {
+    let xcrun = Some(stand_in("xcrun.mjs"));
+    world_with(no_phones(with), xcrun, stand_in("serve-sim"))
+}
+
+fn ios(version: &str) -> Value {
+    let model = |id: &str| json!({ "identifier": id, "name": id, "productFamily": "iPhone" });
+    json!({
+        "identifier": format!("com.apple.CoreSimulator.SimRuntime.iOS-{version}"),
+        "isAvailable": true,
+        "supportedDeviceTypes": [model("iPhone-16"), model("iPhone-17"), model("iPhone-17-Pro-Max")],
+    })
+}
+
+async fn missing(world: &World) -> Option<Missing> {
+    world.all.list().await.unwrap().missing
+}
+
+#[tokio::test]
+async fn spec_simsetup_001_what_xcode_lacks_is_named_in_order() {
+    let unavailable = json!({ "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-2" });
+    for (with, first) in [
+        (json!({ "notAgreedTo": true }), Missing::XcodeOpened),
+        (json!({ "neverOpened": true }), Missing::XcodeOpened),
+        (
+            json!({ "neverOpened": true, "listFails": true }),
+            Missing::XcodeOpened,
+        ),
+        (json!({}), Missing::System),
+        (json!({ "runtimes": [unavailable] }), Missing::System),
+        (json!({ "runtimes": [ios("26-2")] }), Missing::Phone),
+    ] {
+        let world = world_without_phones(with.clone());
+        assert_eq!(missing(&world).await, Some(first), "{with}");
+    }
+    let broken = world_without_phones(json!({ "listFails": true }));
+    let words = "CoreSimulatorService connection became invalid";
+    let failed = broken.all.list().await.unwrap_err();
+    assert_eq!(failed, SimulatorError::failed(words));
+}
+
+#[tokio::test]
+async fn spec_simsetup_001_002_without_an_xcode_the_mac_is_looked_at_and_no_program_is_run() {
+    let tools = tempfile::tempdir().unwrap();
+    for (macos, has_apple_silicon, first) in [
+        ("26.5.9", true, Missing::Macos),
+        ("15.7", true, Missing::Macos),
+        ("26.6", true, Missing::Xcode),
+        ("26.6.1", true, Missing::Xcode),
+        ("27.0", true, Missing::Xcode),
+        ("unknown", true, Missing::Xcode),
+        ("27.0", false, Missing::Silicon),
+    ] {
+        let mac = OnMac {
+            xcodes: vec![tools.path().to_owned(), "/no/such/Xcode".into()],
+            macos,
+            has_apple_silicon,
+            archives: None,
+        };
+        let xcrun = Some(stand_in("xcrun.mjs"));
+        let sim = stand_in("serve-sim");
+        let world = world_on(usual(), xcrun, sim, "node", POWER_TIME, mac);
+        assert_eq!(missing(&world).await, Some(first), "{macos}");
+        assert_eq!(world.asked(""), 0);
+    }
+}
+
+#[tokio::test]
+async fn spec_simsetup_001_002_the_first_xcode_that_can_run_simulators_is_used() {
+    let all = tempfile::tempdir().unwrap();
+    let at = |name: &str| all.path().canonicalize().unwrap().join(name);
+    for name in ["tools", "chosen", "other"] {
+        fs::create_dir_all(at(name).join("usr/bin")).unwrap();
+    }
+    for name in ["chosen", "other"] {
+        fs::write(at(name).join("usr/bin/simctl"), "").unwrap();
+    }
+    let mac = OnMac {
+        xcodes: ["tools", "chosen", "other"].map(at).to_vec(),
+        macos: "15.0",
+        has_apple_silicon: false,
+        archives: None,
+    };
+    let xcrun = Some(stand_in("xcrun.mjs"));
+    let sim = stand_in("serve-sim");
+    let world = world_on(usual(), xcrun, sim, "node", POWER_TIME, mac);
+    assert_eq!(missing(&world).await, None);
+    world.all.screen(&id(ON)).await.unwrap();
+    let told = fs::read_to_string(world.folder.path().join("xcode.log")).unwrap();
+    let chosen = at("chosen");
+    assert!(told.lines().count() > 2);
+    assert!(told.lines().all(|told| Path::new(told) == chosen), "{told}");
+}
+
+#[tokio::test]
+async fn spec_simsetup_003_004_007_ios_and_then_a_phone_are_installed() {
+    let world = world_without_phones(json!({ "downloadMs": 400 }));
+    let listed = world.all.list().await.unwrap();
+    assert_eq!(listed.missing, Some(Missing::System));
+    assert!(listed.free_bytes.is_some_and(|free| free > 0));
+    world.all.install(new(), Part::System).await.unwrap();
+    let running = |percent| {
+        Some(Install::Running {
+            part: Part::System,
+            percent,
+        })
+    };
+    let mut told = Vec::new();
+    while let Some(install) = world.all.list().await.unwrap().install {
+        told.push(Some(install));
+        sleep(Duration::from_millis(5)).await;
+    }
+    told.dedup();
+    assert!(told.contains(&running(Some(12))), "{told:?}");
+    let listed = world.all.list().await.unwrap();
+    assert_eq!(
+        (listed.missing, listed.free_bytes),
+        (Some(Missing::Phone), None)
+    );
+    world.all.install(new(), Part::Phone).await.unwrap();
+    while world.all.list().await.unwrap().install.is_some() {
+        sleep(Duration::from_millis(5)).await;
+    }
+    let listed = world.all.list().await.unwrap();
+    assert_eq!((listed.missing, listed.install), (None, None));
+    let names: Vec<_> = listed
+        .simulators
+        .iter()
+        .map(|each| each.name.as_str())
+        .collect();
+    assert_eq!(names, ["iPhone 17"]);
+    let done = Some(InstallEnd::Done);
+    let kept = world.audit.installs.lock().unwrap().clone();
+    assert_eq!(kept, [None, done.clone(), None, done]);
+}
+
+#[tokio::test]
+async fn spec_simsetup_004_a_download_that_fails_says_what_apple_said() {
+    let world = world_without_phones(json!({ "noDownload": true }));
+    world.all.install(new(), Part::System).await.unwrap();
+    let failed = loop {
+        match world.all.list().await.unwrap().install {
+            Some(Install::Failed { part, reason }) => break (part, reason),
+            _ => sleep(Duration::from_millis(5)).await,
+        }
+    };
+    let reason = "iOS 26.2 is not available for download.".to_owned();
+    assert_eq!(failed, (Part::System, reason));
+}
+
+#[tokio::test]
+async fn spec_simsetup_005_a_cancel_ends_apples_program() {
+    let world = world_without_phones(json!({ "downloadMs": 60_000 }));
+    world.all.install(new(), Part::System).await.unwrap();
+    let log = world.folder.path().join("download.log");
+    let pid = || fs::read_to_string(&log).unwrap_or_default().trim().parse();
+    until(|| pid().is_ok()).await;
+    let pid = pid().unwrap();
+    assert!(runs(pid));
+    world.all.cancel_install(new()).await.unwrap();
+    until(|| !runs(pid)).await;
+    let listed = world.all.list().await.unwrap();
+    assert_eq!(
+        (listed.missing, listed.install),
+        (Some(Missing::System), None)
+    );
+}
+
+#[tokio::test]
+async fn spec_simsetup_005_a_cancel_that_comes_at_once_ends_apples_program() {
+    let world = world_without_phones(json!({ "downloadMs": 60_000 }));
+    world.all.install(new(), Part::System).await.unwrap();
+    world.all.cancel_install(new()).await.unwrap();
+    let ended = world.audit.installs.lock().unwrap().last().cloned();
+    assert!(matches!(ended, Some(Some(InstallEnd::Cancelled(_)))));
+}
+
+#[tokio::test]
+async fn spec_simsetup_007_a_phone_is_made_for_the_newest_ios() {
+    let world = world_without_phones(json!({
+        "runtimes": [ios("18-5"), ios("26-2"), ios("26-1")]
+    }));
+    world.all.install(new(), Part::Phone).await.unwrap();
+    while world.all.list().await.unwrap().install.is_some() {
+        sleep(Duration::from_millis(5)).await;
+    }
+    let listed = world.all.list().await.unwrap();
+    let systems: Vec<_> = listed
+        .simulators
+        .iter()
+        .map(|each| each.system.to_string())
+        .collect();
+    assert_eq!(systems, ["iOS 26.2"]);
+}
+
+struct Stalls {
+    asked: Arc<AtomicUsize>,
+    until: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl ArchiveSource for Stalls {
+    fn download(&self, _: &str, _: u64, _: &mut StagedArchive) -> Result<(), SourceFailure> {
+        self.asked.fetch_add(1, Ordering::Relaxed);
+        drop(self.until.blocking_lock());
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn spec_simsetup_005_a_cancel_does_not_wait_for_a_network_that_stalls() {
+    let (asked, until_told) = (
+        Arc::new(AtomicUsize::new(0)),
+        Arc::new(tokio::sync::Mutex::new(())),
+    );
+    let stalled = until_told.lock().await;
+    let (counted, waits) = (asked.clone(), until_told.clone());
+    let archives: MakeArchives = Arc::new(move || {
+        Some(Box::new(Stalls {
+            asked: counted.clone(),
+            until: waits.clone(),
+        }))
+    });
+    let mac = OnMac {
+        archives: Some(archives),
+        ..a_mac()
+    };
+    let xcrun = Some(stand_in("xcrun.mjs"));
+    let world = world_on(usual(), xcrun, "/none".into(), "node", POWER_TIME, mac);
+    for count in 1..=2 {
+        world.all.install(new(), Part::Helper).await.unwrap();
+        until(|| asked.load(Ordering::Relaxed) == count).await;
+        world.all.cancel_install(new()).await.unwrap();
+        let ended = world.audit.installs.lock().unwrap().last().cloned();
+        assert!(matches!(ended, Some(Some(InstallEnd::Cancelled(_)))));
+    }
+    drop(stalled);
+    let folder = world.folder.path().join("simulators");
+    let left = || fs::read_dir(folder.join("installing")).unwrap().count();
+    until(|| left() == 0).await;
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn spec_simsetup_006_a_serve_sim_of_ones_own_is_left_alone() {
+    let own = tempfile::tempdir().unwrap();
+    fs::write(own.path().join("mine"), "").unwrap();
+    let xcrun = Some(stand_in("xcrun.mjs"));
+    let world = world_with(usual(), xcrun, own.path().to_owned());
+    world.all.install(new(), Part::Helper).await.unwrap();
+    let failed = || {
+        let installs = world.audit.installs.lock().unwrap();
+        matches!(installs.last(), Some(Some(InstallEnd::Failed(_))))
+    };
+    until(failed).await;
+    assert!(own.path().join("mine").is_file());
 }

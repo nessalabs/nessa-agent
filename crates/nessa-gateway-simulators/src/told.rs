@@ -1,10 +1,12 @@
 use nessa_contract_machines::shapes::{
     Simulator as WireSimulator, SimulatorElement, SimulatorPower, SimulatorScreen, Simulators,
-    SimulatorsMissing,
+    SimulatorsInstall, SimulatorsMissing, SimulatorsPart,
 };
 use nessa_gateway_frame::fit;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
-use nessa_simulators::domain::{Element, Listed, Missing, Power, Simulator, MOST_LISTED};
+use nessa_simulators::domain::{
+    Element, Install, Listed, Missing, Part, Power, Simulator, MOST_LISTED,
+};
 
 use super::WHOLE;
 
@@ -27,9 +29,42 @@ pub(super) fn short(words: String) -> String {
 pub(super) const fn missing(part: Missing) -> SimulatorsMissing {
     match part {
         Missing::Mac => SimulatorsMissing::Mac,
+        Missing::Silicon => SimulatorsMissing::Silicon,
+        Missing::Macos => SimulatorsMissing::Macos,
         Missing::Xcode => SimulatorsMissing::Xcode,
+        Missing::XcodeOpened => SimulatorsMissing::XcodeOpened,
         Missing::System => SimulatorsMissing::System,
+        Missing::Phone => SimulatorsMissing::Phone,
+        Missing::Node => SimulatorsMissing::Node,
         Missing::Helper => SimulatorsMissing::Helper,
+    }
+}
+
+const fn part_of(part: Part) -> SimulatorsPart {
+    match part {
+        Part::System => SimulatorsPart::System,
+        Part::Phone => SimulatorsPart::Phone,
+        Part::Helper => SimulatorsPart::Helper,
+    }
+}
+
+fn install(install: Install) -> SimulatorsInstall {
+    match install {
+        Install::Running { part, percent } => SimulatorsInstall {
+            part: part_of(part),
+            percent: percent.map(u64::from),
+            failed: None,
+        },
+        Install::Failed { part, reason } => SimulatorsInstall {
+            part: part_of(part),
+            percent: None,
+            failed: Some(short(reason)),
+        },
+        Install::Unrecorded { part } => SimulatorsInstall {
+            part: part_of(part),
+            percent: None,
+            failed: Some("it ended, and the record of how could not be written".to_owned()),
+        },
     }
 }
 
@@ -54,6 +89,8 @@ pub(super) fn simulators(listed: Listed) -> Simulators {
         items,
         complete: all_fit && !listed.more,
         missing: listed.missing.map(missing),
+        install: listed.install.map(install),
+        free_megabytes: listed.free_bytes.map(|free| free / 1_000_000),
     }
 }
 

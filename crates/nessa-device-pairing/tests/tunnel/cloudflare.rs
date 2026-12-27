@@ -3,6 +3,7 @@
 use super::*;
 use crate::tunnel::application::TunnelToken;
 use nessa_https_archives::application::SourceFailure;
+use sha2::{Digest, Sha256};
 
 /// Serves the bytes it was given for any URL.
 struct Serving(Vec<u8>);

@@ -1,7 +1,7 @@
 use nessa_contract_machines::methods::{
-    SimulatorsDragError, SimulatorsGetScreenError, SimulatorsListError, SimulatorsPressError,
-    SimulatorsStartError, SimulatorsStopError, SimulatorsTapError, SimulatorsTypeError,
-    SimulatorsWatchError,
+    SimulatorsCancelInstallError, SimulatorsDragError, SimulatorsGetScreenError,
+    SimulatorsInstallError, SimulatorsListError, SimulatorsPressError, SimulatorsStartError,
+    SimulatorsStopError, SimulatorsTapError, SimulatorsTypeError, SimulatorsWatchError,
 };
 use nessa_contract_machines::shapes::{SimulatorFailedDetails, SimulatorsNotReadyDetails};
 use nessa_gateway_frame::Refused;
@@ -79,6 +79,57 @@ impl From<Failed> for Refused<SimulatorsListError> {
                 Self::Because(SimulatorsListError::SimulatorFailed(failed(words)))
             }
             _ => Self::Shared(SharedRefusal::Unavailable),
+        }
+    }
+}
+
+impl From<Odd> for Refused<SimulatorsInstallError> {
+    fn from(Odd: Odd) -> Self {
+        Self::Shared(SharedRefusal::InvalidRequest)
+    }
+}
+
+impl From<Failed> for Refused<SimulatorsInstallError> {
+    fn from(Failed(why): Failed) -> Self {
+        match why {
+            Why::NotReady(part) => {
+                let details = SimulatorsNotReadyDetails {
+                    missing: missing(part),
+                };
+                Self::Because(SimulatorsInstallError::SimulatorsNotReady(details))
+            }
+            Why::Busy => Self::Shared(SharedRefusal::Busy),
+            Why::RequestReused => Self::Shared(SharedRefusal::RequestReused),
+            Why::Failed {
+                words,
+                perhaps_done,
+            } => perhaps(
+                SimulatorsInstallError::SimulatorFailed(failed(words)),
+                perhaps_done,
+            ),
+            _ => Self::UnknownShared(SharedRefusal::Unavailable),
+        }
+    }
+}
+
+impl From<Odd> for Refused<SimulatorsCancelInstallError> {
+    fn from(Odd: Odd) -> Self {
+        Self::Shared(SharedRefusal::InvalidRequest)
+    }
+}
+
+impl From<Failed> for Refused<SimulatorsCancelInstallError> {
+    fn from(Failed(why): Failed) -> Self {
+        match why {
+            Why::RequestReused => Self::Shared(SharedRefusal::RequestReused),
+            Why::Failed {
+                words,
+                perhaps_done,
+            } => perhaps(
+                SimulatorsCancelInstallError::SimulatorFailed(failed(words)),
+                perhaps_done,
+            ),
+            _ => Self::UnknownShared(SharedRefusal::Unavailable),
         }
     }
 }
