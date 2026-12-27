@@ -1,4 +1,5 @@
 import type { ChatPlace } from "../model/chat-place"
+import type { Handover, HandoverAsks, HandoverWish } from "../model/handover"
 import type { CloudKind } from "../model/cloud-box"
 import type { ChatFate } from "../model/session-lifecycle"
 import type { LibraryAsk, LibraryPage } from "../model/artifact-library"
@@ -605,6 +606,23 @@ export interface ChatPlaces {
   move(sessionId: string, boxId: string | null): Promise<string | null>
 }
 
+export interface Handovers {
+  current(): readonly Handover[]
+  read(): Promise<readonly Handover[]>
+  subscribe(listener: (handovers: readonly Handover[]) => void): () => void
+  readonly asks: {
+    look(): Promise<void>
+    follow(listener: (asks: HandoverAsks) => void): () => void
+  }
+  start(sessionId: string, username: string): Promise<string | null>
+  end(sessionId: string, wish: HandoverWish): Promise<string | null>
+  accept(
+    invitationId: string,
+    projectId: string | null,
+  ): Promise<{ readonly sessionId: string | null; readonly stays: string | null }>
+  decline(invitationId: string): Promise<string | null>
+}
+
 export type LinkedFolderFailure =
   | "gone"
   | "too-many"
@@ -777,6 +795,7 @@ export interface WorkspaceDependencies {
   /** Where it runs, for a project switched to the cloud; absent, it is not offered. */
   readonly cloudPlaces?: CloudPlaces
   readonly chatPlaces?: ChatPlaces
+  readonly handovers?: Handovers
   readonly linkedFolders?: LinkedFolders
   /** The system's pickers for a channel's paths; absent where there are none. */
   readonly paths?: PathPicker

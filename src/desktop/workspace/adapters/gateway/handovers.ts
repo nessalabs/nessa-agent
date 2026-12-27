@@ -1,0 +1,179 @@
+import type { ClientGroups } from "@nessa/client/internal"
+import type { Handovers } from "../../application/ports"
+import {
+  signedOut,
+  type Handover,
+  type HandoverAsk,
+  type HandoverAsks,
+} from "../../model/handover"
+import { followedList } from "./followed-list"
+
+export const SETTLING_POLL_MS = 2_000
+export const HANDED_POLL_MS = 10_000
+export const RESTING_POLL_MS = 60_000
+export const ASKS_POLL_MS = 60_000
+
+type Calls = {
+  readonly machines: Pick<
+    ClientGroups["machines"],
+    | "listHandovers"
+    | "listHandoverAsks"
+    | "startHandover"
+    | "acceptHandover"
+    | "declineHandover"
+    | "endHandover"
+  >
+  readonly cloud: Pick<ClientGroups["cloud"], "getStatus">
+}
+
+type Machines = Calls["machines"]
+type SaidHandover = Awaited<ReturnType<Machines["listHandovers"]>>["items"][number]
+type SaidAsk = Awaited<ReturnType<Machines["listHandoverAsks"]>>["items"][number]
+
+export interface HandoverWorld {
+  readonly connected: () => Promise<Calls>
+  readonly after: (ms: number, run: () => void) => () => void
+  readonly onAttention: (run: () => void) => () => void
+  readonly isVisible: () => boolean
+}
+
+export function handovers(world: HandoverWorld): Handovers {
+  const { connected } = world
+  const { answered, current, read, subscribe } = followedList({
+    ask: async () => {
+      const { machines } = await connected()
+      const { items, complete } = await machines.listHandovers()
+      return { items: items.map(handoverFrom), complete }
+    },
+    pause: pauseFor,
+    after: world.after,
+    onAttention: world.onAttention,
+  })
+  const asks = followedAsks(world)
+  return {
+    current,
+    read,
+    subscribe,
+    asks,
+    async start(sessionId, username) {
+      const { machines } = await connected()
+      const { handover, stays } = await machines.startHandover({ sessionId, username })
+      await answered(handover && handoverFrom(handover))
+      return stays
+    },
+    async end(sessionId, wish) {
+      const { machines } = await connected()
+      const { handover, stays } = await machines.endHandover({ sessionId, wish })
+      await answered(handover && handoverFrom(handover))
+      return stays
+    },
+    async accept(invitationId, projectId) {
+      const { machines } = await connected()
+      const { handover, stays } = await machines.acceptHandover({
+        invitationId,
+        projectId,
+      })
+      await answered(handover && handoverFrom(handover))
+      if (stays === null || current().some(({ stage }) => stage === "arriving"))
+        await asks.look()
+      return {
+        sessionId: handover?.stage === "here" ? handover.sessionId : null,
+        stays,
+      }
+    },
+    async decline(invitationId) {
+      const { machines } = await connected()
+      const { stays } = await machines.declineHandover({ invitationId })
+      if (stays === null) await asks.look()
+      return stays
+    },
+  }
+}
+
+function pauseFor(held: readonly Handover[]): number {
+  if (held.some(({ stage }) => stage === "returning" || stage === "arriving"))
+    return SETTLING_POLL_MS
+  return held.some(({ stage }) => stage !== "over") ? HANDED_POLL_MS : RESTING_POLL_MS
+}
+
+function followedAsks({
+  connected,
+  after,
+  onAttention,
+  isVisible,
+}: HandoverWorld): Handovers["asks"] {
+  let listener: ((asks: HandoverAsks) => void) | undefined
+  let held: HandoverAsks = signedOut
+  let looks = 0
+  let isDue = true
+  let stop = () => {}
+
+  const wait = () => {
+    stop()
+    if (listener)
+      stop = after(ASKS_POLL_MS, () => {
+        isDue = true
+        attend()
+      })
+  }
+  const asked = async (): Promise<HandoverAsks> => {
+    const { cloud, machines } = await connected()
+    if ((await cloud.getStatus()).state !== "connected") return signedOut
+    const { items, trouble } = await machines.listHandoverAsks()
+    return { isSignedIn: true, items: items.map(askFrom), trouble }
+  }
+  const look = async () => {
+    const mine = ++looks
+    isDue = false
+    try {
+      const heard = await asked()
+      if (mine !== looks) return
+      if (JSON.stringify(heard) === JSON.stringify(held)) return
+      held = heard
+      listener?.(held)
+    } catch {
+      isDue = true
+    } finally {
+      if (mine === looks) wait()
+    }
+  }
+  const attend = () => {
+    if (!isVisible()) return
+    if (isDue || !held.isSignedIn) void look()
+  }
+
+  return {
+    look,
+    follow(heard) {
+      listener = heard
+      const unattend = onAttention(attend)
+      attend()
+      return () => {
+        listener = undefined
+        stop()
+        unattend()
+      }
+    },
+  }
+}
+
+function handoverFrom({
+  sessionId,
+  side,
+  stage,
+  username,
+  trouble,
+  told,
+}: SaidHandover): Handover {
+  return { sessionId, side, stage, username, trouble, told }
+}
+
+function askFrom({
+  invitationId,
+  username,
+  title,
+  bytes,
+  askedAtMs,
+}: SaidAsk): HandoverAsk {
+  return { invitationId, username, title, bytes, askedAtMs }
+}

@@ -41,6 +41,7 @@ import {
   WorkspaceSourceError,
   type ApprovalScope,
   type ChatPlaces,
+  type Handovers,
   type Initiator,
   type OutgoingMessage,
   type WorkspaceSource,
@@ -156,6 +157,7 @@ function offlineError(status: GatewayConnectionState): WorkspaceSourceError {
 export function multiGatewaySource(
   backing: MultiGatewayWorkspaceBacking,
   chatPlaces?: ChatPlaces,
+  handovers?: Pick<Handovers, "read">,
 ): WorkspaceSource {
   // Preserve each gateway's last known index across transient disconnects and
   // reconnects so `indexLoaded` never treats an unavailable partition as
@@ -169,12 +171,7 @@ export function multiGatewaySource(
   const routes = routesOf(backing, chatPlaces)
 
   async function readPlaces(): Promise<void> {
-    if (!chatPlaces) return
-    try {
-      await chatPlaces.read()
-    } catch {
-      return
-    }
+    await Promise.allSettled([chatPlaces?.read(), handovers?.read()])
   }
 
   function heardFrom(gatewayId: string, update: WorkspaceUpdate): WorkspaceUpdate | null {

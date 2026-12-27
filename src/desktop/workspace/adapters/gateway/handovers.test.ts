@@ -1,0 +1,168 @@
+import { describe, expect, it, vi } from "vitest"
+import type { HandoverStage } from "../../model/handover"
+import {
+  ASKS_POLL_MS,
+  HANDED_POLL_MS,
+  handovers,
+  RESTING_POLL_MS,
+  SETTLING_POLL_MS,
+} from "./handovers"
+
+const handed = (stage: HandoverStage) => ({
+  sessionId: "c1",
+  side: "given" as const,
+  stage,
+  username: "alex",
+  trouble: null,
+  told: null,
+  invitationId: "i0",
+})
+const ask = {
+  invitationId: "i1",
+  username: "maya",
+  title: null,
+  bytes: 10,
+  askedAtMs: 1,
+}
+
+function setUp({ state = "connected" }: { state?: string } = {}) {
+  const world = {
+    state,
+    isVisible: true,
+    items: [] as ReturnType<typeof handed>[],
+    asks: [ask],
+    stays: null as string | null,
+  }
+  const listHandoverAsks = vi.fn(async () => ({ items: world.asks, trouble: null }))
+  const listHandovers = vi.fn(async () => ({ items: world.items, complete: true }))
+  const ended = vi.fn(async () => ({
+    handover: world.items[0] ?? null,
+    stays: world.stays,
+  }))
+  const attention = new Set<() => void>()
+  const timers: { ms: number; run: () => void; off: boolean }[] = []
+  const machines = {
+    listHandovers,
+    listHandoverAsks,
+    startHandover: ended,
+    acceptHandover: ended,
+    endHandover: ended,
+    declineHandover: vi.fn(async () => ({ stays: world.stays })),
+  }
+  const held = handovers({
+    connected: async () =>
+      ({
+        machines,
+        cloud: { getStatus: async () => ({ state: world.state }) },
+      }) as unknown as Awaited<ReturnType<Parameters<typeof handovers>[0]["connected"]>>,
+    onAttention: (run) => {
+      attention.add(run)
+      return () => attention.delete(run)
+    },
+    isVisible: () => world.isVisible,
+    after: (ms, run) => {
+      const timer = {
+        ms,
+        off: false,
+        run: () => {
+          timer.off = true
+          run()
+        },
+      }
+      timers.push(timer)
+      return () => {
+        timer.off = true
+      }
+    },
+  })
+  const waiting = () => timers.filter((timer) => !timer.off)
+  return { world, held, machines, listHandoverAsks, waiting, attention }
+}
+
+describe("what is handed over", () => {
+  it("is asked often while a chat travels, less while someone else has it, seldom otherwise", async () => {
+    const { world, held, waiting } = setUp()
+    const stop = held.subscribe(() => {})
+    for (const [stage, ms] of [
+      ["returning", SETTLING_POLL_MS],
+      ["theirs", HANDED_POLL_MS],
+      ["over", RESTING_POLL_MS],
+    ] as const) {
+      world.items = [handed(stage)]
+      await held.read()
+      await vi.waitFor(() => expect(waiting().map((timer) => timer.ms)).toEqual([ms]))
+    }
+    stop()
+    expect(waiting()).toEqual([])
+  })
+
+  it("[HANDOVER-019|test|a-refusal-is-handed-to-who-asked] an order that did nothing gives its reason, and what it did is heard at once", async () => {
+    const { world, held } = setUp()
+    const heard = vi.fn()
+    held.subscribe(heard)
+    world.stays = "nobody on Nessa is called cy"
+    expect(await held.start("c1", "cy")).toBe("nobody on Nessa is called cy")
+    world.stays = null
+    world.items = [handed("asked")]
+    expect(await held.start("c1", "alex")).toBe(null)
+    expect(heard).toHaveBeenLastCalledWith([
+      expect.objectContaining({ sessionId: "c1", stage: "asked" }),
+    ])
+  })
+})
+
+describe("invitations", () => {
+  it("[HANDOVER-018|test|asked-for-once-a-minute-while-seen] they are asked for when the window follows, once a minute while it is seen, and when the page opens", async () => {
+    const { world, held, waiting, attention, listHandoverAsks } = setUp()
+    const heard = vi.fn()
+    const stop = held.asks.follow(heard)
+    await vi.waitFor(() =>
+      expect(heard).toHaveBeenLastCalledWith({
+        isSignedIn: true,
+        items: [ask],
+        trouble: null,
+      }),
+    )
+    expect(waiting().map((timer) => timer.ms)).toEqual([ASKS_POLL_MS])
+    for (const run of attention) run()
+    expect(listHandoverAsks).toHaveBeenCalledTimes(1)
+
+    world.isVisible = false
+    waiting()[0]!.run()
+    expect(listHandoverAsks).toHaveBeenCalledTimes(1)
+    world.isVisible = true
+    for (const run of attention) run()
+    await vi.waitFor(() => expect(listHandoverAsks).toHaveBeenCalledTimes(2))
+
+    await held.asks.look()
+    expect(listHandoverAsks).toHaveBeenCalledTimes(3)
+    expect(heard).toHaveBeenCalledTimes(1)
+    stop()
+    expect(waiting()).toEqual([])
+    expect(attention.size).toBe(0)
+  })
+
+  it("[HANDOVER-018|test|signed-out-asks-for-nothing] while signed out of Nessa Cloud nobody is asked and nothing is said", async () => {
+    const { world, held, waiting, attention, listHandoverAsks } = setUp({
+      state: "disconnected",
+    })
+    const heard = vi.fn()
+    held.asks.follow(heard)
+    await vi.waitFor(() => expect(waiting()).toHaveLength(1))
+    expect(listHandoverAsks).not.toHaveBeenCalled()
+    expect(heard).not.toHaveBeenCalled()
+    world.state = "connected"
+    for (const run of attention) run()
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+  })
+
+  it("an answered invitation is gone from the list without waiting for the minute", async () => {
+    const { world, held } = setUp()
+    const heard = vi.fn()
+    held.asks.follow(heard)
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+    world.asks = []
+    expect(await held.decline("i1")).toBe(null)
+    expect(heard).toHaveBeenLastCalledWith({ isSignedIn: true, items: [], trouble: null })
+  })
+})
