@@ -6,6 +6,7 @@ import { FailureArt, FailureState } from "@nessa-ui/react/failure-art"
 import { hasNativeHost, saveFile } from "../../../host"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { CopyErrorDetails } from "../../ui/copy-error-details"
+import { appPageFonts } from "./app-page-fonts"
 import { SandboxedDocumentFrame } from "../../widgets/app/ui/sandboxed-document-frame"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import { workspaceShortcuts } from "../../workspace/ui/layouts/shortcuts"
@@ -229,6 +230,7 @@ export function MountedAppPage({
             onCrashed={() => setPhase({ kind: "crashed" })}
             bridge={bridge}
             client={pageClient}
+            fonts={appPageFonts}
             dataAttributes={{ "data-mounted-app-frame": appId }}
           />
         ) : phase.kind === "loading" ? (

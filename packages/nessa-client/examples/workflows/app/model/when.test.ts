@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  aheadShort,
   aheadWords,
   sameStarts,
   startsOf,
@@ -118,6 +119,9 @@ describe("when a workflow starts", () => {
     expect(aheadWords({ starts })).toBe("This time has passed.")
     expect(aheadWords({ starts: cron("0 9 * * *") })).toBe("")
     expect(aheadWords({ starts, off: "failing" })).toContain("three runs in a row")
+    expect(aheadShort({ starts, off: "failing" })).toBe("No longer starts by itself")
+    const next = { starts, nextAtMs: starts.atMs }
+    expect(aheadShort(next)).toBe(aheadWords(next))
     expect(sameStarts(cron("0 9 * * *"), cron("0 9 * * *"))).toBe(true)
     expect(sameStarts(cron("0 9 * * *"), undefined)).toBe(false)
   })

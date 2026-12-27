@@ -129,6 +129,12 @@ impl crate::application::AppHoldings for Holds {
         let held = self.0.lock().unwrap().clone();
         Box::pin(async move { Ok(held) })
     }
+    fn project_of<'a>(
+        &'a self,
+        _: &'a PrincipalId,
+    ) -> ConversationFuture<'a, Option<crate::domain::ChannelId>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 #[tokio::test]

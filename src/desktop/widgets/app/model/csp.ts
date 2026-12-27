@@ -115,7 +115,7 @@ export function cspPolicy(csp: AppliedCsp): string {
     ["style-src", ["'self'", "'unsafe-inline'", ...resource]],
     ["connect-src", or(csp.connect, "'none'")],
     ["img-src", ["'self'", "data:", ...resource]],
-    ["font-src", ["'self'", ...resource]],
+    ["font-src", ["'self'", "data:", ...resource]],
     ["media-src", ["'self'", "data:", ...resource]],
     // Never a declared domain: see the module's documentation.
     ["frame-src", ["'none'"]],

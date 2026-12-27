@@ -2537,6 +2537,54 @@ async fn create_in(
         .map(|_| id)
 }
 
+struct InstalledIn(ChannelId);
+
+impl crate::application::AppHoldings for InstalledIn {
+    fn holds<'a>(
+        &'a self,
+        _: &'a PrincipalId,
+    ) -> ConversationFuture<'a, Vec<nessa_types::app_rights::PluginRight>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn project_of<'a>(&'a self, _: &'a PrincipalId) -> ConversationFuture<'a, Option<ChannelId>> {
+        let project = self.0.clone();
+        Box::pin(async move { Ok(Some(project)) })
+    }
+}
+
+#[tokio::test]
+async fn spec_plugin_016_a_workflows_step_the_app_began_counts_as_its_work() {
+    let fixture = Fixture::new();
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(1)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    fixture
+        .service
+        .bind_app_holdings(Arc::new(InstalledIn(project.id().clone())));
+    let step = new_id();
+    let asked = RequestedConversation {
+        begun_by: Some(app.clone()),
+        ..RequestedConversation::default()
+    };
+    let by_a_workflow = ConversationCaller {
+        surface_id: "workflow:refunds".into(),
+        ..caller("person", "open")
+    };
+    let made = fixture.service.create(step.clone(), by_a_workflow, asked);
+    made.await.unwrap();
+    let kept = fixture.service.channel_id_of(&step).await.unwrap();
+    assert_eq!(kept.as_ref(), Some(project.id()));
+    let activity = caller(app.as_str(), "activity");
+    let activity = fixture.service.principal_activity(&activity).await.unwrap();
+    assert_eq!(activity.kept, 1);
+    assert!(matches!(
+        create_in(&fixture, app.as_str(), Some(&project)).await,
+        Err(ConversationError::PrincipalLimitReached)
+    ));
+}
+
 #[tokio::test]
 async fn spec_plugin_016_chats_in_an_apps_project_count_toward_what_the_app_may_keep() {
     let fixture = Fixture::new();

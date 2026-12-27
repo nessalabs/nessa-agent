@@ -365,6 +365,7 @@ pub struct RequestedConversation {
     pub environment: Option<String>,
     /// The channel it is in for its whole life; `None` is the default one.
     pub channel: Option<crate::domain::ChannelId>,
+    pub begun_by: Option<PrincipalId>,
     /// Whether it is a fork. A fork runs here, as its source does, and
     /// names no `environment`; it asks for its source's `channel` too.
     pub fork: bool,

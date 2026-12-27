@@ -13,12 +13,11 @@ export interface CardParts {
   readonly close: () => void
   readonly input: Map<string, string>
   readonly dropped: () => void
+  readonly openChat: (sessionId: string) => Promise<unknown>
 }
 
-const isListed = (seen: ReturnType<typeof seenStep>) =>
-  seen?.sessionId !== undefined &&
-  (seen.standing === "now" || seen.standing === "failed") &&
-  seen.reason !== "session_deleted"
+const hasChat = (seen: ReturnType<typeof seenStep>) =>
+  seen?.sessionId !== undefined && seen.reason !== "session_deleted"
 
 const asks = {
   agent: "Say what it should do, in your own words",
@@ -74,6 +73,23 @@ function field(
   })
   made.addEventListener("blur", () => desk.endEdit())
   return made
+}
+
+function clamped(text: string) {
+  const words = make("p", { className: "clamped" }, text)
+  const more = button(
+    "Show all",
+    () => {
+      const isShort = words.classList.toggle("clamped")
+      more.textContent = isShort ? "Show all" : "Show less"
+    },
+    "more",
+  )
+  new ResizeObserver(() => {
+    if (!words.classList.contains("clamped")) return
+    more.hidden = words.scrollHeight <= words.clientHeight
+  }).observe(words)
+  return [words, more]
 }
 
 function twice(text: string, sure: string, act: () => void): HTMLButtonElement {
@@ -262,7 +278,25 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
             : "Its turn hasn't come yet.",
       )
   }
-  if (step.kind === "agent" && step.text && seen?.standing !== "failed") says(step.text)
-  if (step.kind === "agent" && isListed(seen)) says("Its chat is in your list of chats.")
+  const told =
+    step.kind === "agent" && step.text && seen?.standing !== "failed"
+      ? clamped(step.text)
+      : undefined
+  if (told) put.push(...told)
+  if (step.kind === "agent" && seen?.sessionId !== undefined && hasChat(seen)) {
+    const { sessionId } = seen
+    const chat = button("Open its chat", () => {
+      parts.openChat(sessionId).catch(() => {
+        chat.replaceWith(
+          make(
+            "p",
+            {},
+            "Its chat is not one of Workflows. Look for it in your chats, archived ones too.",
+          ),
+        )
+      })
+    })
+    actions(chat)
+  }
   card.replaceChildren(...put)
 }

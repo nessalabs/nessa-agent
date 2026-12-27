@@ -74,7 +74,7 @@ export default story(
       .frameLocator(`iframe[data-mounted-app-frame="${WORKFLOWS}"]`)
       .frameLocator("iframe")
 
-    await app.getByRole("button", { name: "Start from nothing" }).click()
+    await app.getByRole("button", { name: "Build it yourself" }).click()
     const { items } = await waitFor(
       () => owner.workflows.list({}),
       (list) => list.items.length === 1,

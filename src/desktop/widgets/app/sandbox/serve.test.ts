@@ -3,6 +3,7 @@
  * and nothing else, and the page it names the proxy in can find it.
  */
 import { readFileSync } from "node:fs"
+import { pageMessages } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { frameTokenSlot, sandboxMethods, sandboxPrefix } from "../model/sandbox-methods"
 import { sandboxMetaName } from "../adapters/dom/sandbox-origin"
@@ -55,6 +56,7 @@ describe("the proxy", () => {
       ...Object.entries(sandboxMethods),
       ["reserved", sandboxPrefix],
       ["tokenSlot", frameTokenSlot],
+      ["hostContext", pageMessages.hostContext],
     ]
     for (const [name, value] of names) {
       expect(text, name).toContain(`var ${name} = "${value}"\n`)

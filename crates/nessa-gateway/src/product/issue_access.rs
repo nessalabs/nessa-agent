@@ -430,6 +430,7 @@ impl Threads<'_> {
                 approval_mode,
                 environment: None,
                 channel,
+                begun_by: None,
                 fork: false,
                 effort: None,
             },

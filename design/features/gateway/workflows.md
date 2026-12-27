@@ -122,13 +122,22 @@ check for gaps, and the saved workflow.
   agents on the person's plan, and outlives the plugin. So there is no smaller reach
   that would be true: `workflows.read.everywhere` sees them, and
   `workflows.change.everywhere` also saves and runs them.
-- **An agent's step is an ordinary chat** in no project, under the
-  approvals setting Auto. It is archived when the step is done or stopped, so a list
-  isn't filled with them, and stays listed when the step failed, so a person can see
-  why. The page says where the chat is and doesn't open it: a plugin may open only
-  chats of its own project (APPTAB-001), and these are the person's. What the agent may do is
-  decided where it always is. Its id is made from run, step and try, which is how it
-  is found again after a crash.
+- **An agent's step is an ordinary chat** of the person's, under the
+  approvals setting Auto. It is in the project of whoever began the run: a plugin's in
+  the project made for that plugin, so everything of Workflows is found inside
+  Workflows and what the agent makes is kept there, and a person's in no project, as
+  when that project is gone. It works in that project's folder, on Nessa's usual agent
+  and model, since nobody chose the ones the project was made with. Which
+  project that is, the plugin's install record says. The chat is then like every other
+  chat in that project (PLUGIN-016): the plugin may open it (APPTAB-001), it counts
+  toward what the plugin may keep and have at work, though no limit holds a step back,
+  and its agent acts with the plugin's rights: it reaches the plugin's records, machines
+  and workflows as far as the plugin does, and a workflow it saves is the plugin's.
+  Whatever stops the plugin's work, an update or a removal, stops the step, which then
+  fails; so does a step that starts while that work is being ended. It is archived when the step is done or stopped, so a list isn't filled
+  with them, and stays listed when the step failed, so a person can see why. What the
+  agent may do is decided where it always is. Its id is made from run, step and try,
+  which is how it is found again after a crash.
 - **Whoever shows workflows follows them.** `workflows.followList`,
   `workflowRuns.followList` and `workflowRuns.followView` are three more things a caller
   can [follow](following.md), with the right that reading them needs. The page uses them
@@ -378,6 +387,10 @@ sequenceDiagram
   Required scenarios: checks-in-on-itself, changes-and-deletes-it, once-and-gone, stays-when-it-failed, taken-over-by-the-person
 - **WORKFLOW-034**: The page shows when a workflow starts and when it is due next, in the list too, and why one is off. A person sets, changes, takes away and switches on again, by pressing the start.
   Required scenarios: reads-as-words, set-in-the-window, off-and-on
+- **WORKFLOW-035**: The page names the workflow it shows and says when that starts next. Pressing the name lists every workflow with when it starts next, or why it no longer does, and offers a new one. With none yet the page asks what should run by itself, and offers to build one by hand and three examples, which fill the box and send nothing.
+  Required scenarios: names-and-switches, nothing-yet, an-example-fills-the-box
+- **WORKFLOW-036**: A chat that a run opens is in the project made for the plugin that began the run, also when the run began by itself, and in no project when a person began it or that project is gone. It counts as the plugin's work like that project's other chats (PLUGIN-016). It starts on Nessa's usual agent and model, whatever that project was made with. The page opens that chat beside itself.
+  Required scenarios: in-the-plugins-project, a-persons-in-none, in-none-when-that-project-is-gone, counts-as-its-work, fails-while-the-plugins-work-is-being-ended, opened-from-the-page
 
 ## Limits
 
@@ -401,6 +414,11 @@ a run is O(steps).
   right taken away and a chat it may not write in: `workflow-plugin-schedule.ts`.
 - WORKFLOW-034: `app/desk.test.ts` and `app/model/when.test.ts` beside the page, and
   `workflows-page.ts` in the window.
+- WORKFLOW-035: `app/model/starters.test.ts` and `app/model/when.test.ts` beside the
+  page, and `workflows-page.ts` in the window.
+- WORKFLOW-036: `crates/nessa-gateway-work/tests/workflows.rs` over the real database and
+  engine, `crates/nessa-conversation/tests/conversation/channels.rs` for what counts as
+  the plugin's work, and `workflows-page.ts` in the window.
 - WORKFLOW-001, 002: `proof_workflow_*` in `crates/nessa-workflows-core/src/*_proofs.rs`.
 - WORKFLOW-003 to 005: `crates/nessa-workflows-core/tests/`.
 - WORKFLOW-005 to 014: `crates/nessa-workflows-keel/tests/`, over the real database, the
