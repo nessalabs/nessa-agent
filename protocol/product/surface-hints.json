@@ -1055,6 +1055,22 @@
     "readOnly": false,
     "destructive": false
   },
+  "machineFolders.listPlaces": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "machineFolders.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "machineFolders.search": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "machineFolders.create": {
+    "readOnly": false,
+    "destructive": false
+  },
   "awsSetup.listProfiles": {
     "readOnly": true,
     "destructive": false

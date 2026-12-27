@@ -1780,6 +1780,30 @@
       "lane": "requests",
       "result": "PreviewOpenResult"
     },
+    "machineFolders.listPlaces": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineFoldersListPlacesResult"
+    },
+    "machineFolders.list": {
+      "params": "MachineFoldersListParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineFoldersListResult"
+    },
+    "machineFolders.search": {
+      "params": "MachineFoldersSearchParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineFoldersSearchResult"
+    },
+    "machineFolders.create": {
+      "params": "MachineFoldersCreateParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineEntry"
+    },
     "awsSetup.listProfiles": {
       "params": null,
       "grant": "machines.manage",

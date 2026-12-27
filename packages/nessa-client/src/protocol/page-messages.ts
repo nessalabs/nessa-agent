@@ -6,6 +6,7 @@ export const pageMessages = {
   follow: "nessa/follow",
   followHeard: "nessa/follow-heard",
   open: "nessa/open",
+  pick: "nessa/pick",
   ready: "nessa/ready",
   context: "nessa/app-context",
   command: "nessa/command",
@@ -33,6 +34,43 @@ export interface PageCommand {
 export interface PageFollowTold {
   readonly ended: boolean
   readonly payload: { readonly followId: string }
+}
+
+export interface PageFolder {
+  readonly machine: string
+  readonly path: string
+}
+
+export interface PagePickedFolder extends PageFolder {
+  readonly machineName: string
+}
+
+export interface PageModel {
+  readonly provider: string
+  readonly modelId: string
+  readonly level?: string
+}
+
+export interface PagePickedModel extends PageModel {
+  readonly name: string
+  readonly agent: string
+}
+
+export type PagePick =
+  | {
+      readonly kind: "folder"
+      readonly asks?: string
+      readonly start?: PageFolder
+      readonly here?: boolean
+    }
+  | {
+      readonly kind: "model"
+      readonly value?: PageModel
+    }
+
+export interface PagePicked {
+  readonly folder: PagePickedFolder
+  readonly model: PagePickedModel
 }
 
 export type PageTheme = "light" | "dark"

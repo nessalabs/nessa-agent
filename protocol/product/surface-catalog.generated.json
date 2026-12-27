@@ -2010,6 +2010,34 @@
       "destructive": false
     },
     {
+      "name": "machineFolders.listPlaces",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "machineFolders.list",
+      "params": "MachineFoldersListParams",
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "machineFolders.search",
+      "params": "MachineFoldersSearchParams",
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "machineFolders.create",
+      "params": "MachineFoldersCreateParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "awsSetup.listProfiles",
       "params": null,
       "grant": "machines.manage",

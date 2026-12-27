@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest"
+import { longestAsk, pickAskOf } from "./app-pick"
+
+describe("what a page may ask the person for (APPPICK-002)", () => {
+  it.each([
+    [{ kind: "folder" }],
+    [{ kind: "folder", asks: "Where?", start: { machine: "local", path: "/code" } }],
+    [{ kind: "folder", here: true }],
+    [{ kind: "model" }],
+    [{ kind: "model", value: { provider: "anthropic", modelId: "m", level: "high" } }],
+  ])("takes %j", (ask) => {
+    expect(pickAskOf(ask)).toEqual(ask)
+  })
+
+  it.each([
+    [undefined],
+    [null],
+    ["folder"],
+    [{ kind: "file" }],
+    [{ kind: "folder", asks: " " }],
+    [{ kind: "folder", asks: "a".repeat(longestAsk + 1) }],
+    [{ kind: "folder", start: { path: "/code" } }],
+    [{ kind: "folder", grant: true }],
+    [{ kind: "folder", here: "yes" }],
+    [{ kind: "model", value: { provider: "anthropic" } }],
+    [{ kind: "model", value: { provider: "anthropic", modelId: "m", level: 3 } }],
+  ])("refuses %j", (ask) => {
+    expect(pickAskOf(ask)).toBeUndefined()
+  })
+})

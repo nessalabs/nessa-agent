@@ -391,6 +391,7 @@ answered_by_areas! {
     PluginsWriteTransfer
     PluginsReadTransfer
     MachinesGetOverview
+    MachineFoldersListPlaces MachineFoldersList MachineFoldersSearch MachineFoldersCreate
     RemoteGatewaysList
     RemoteGatewaysAdd
     RemoteGatewaysRemove

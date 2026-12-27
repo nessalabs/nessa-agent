@@ -2775,6 +2775,36 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: ["preview_unavailable", "preview_service_unavailable", "preview_limit"],
   },
+  "machineFolders.listPlaces": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+  },
+  "machineFolders.list": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["path_not_found", "not_a_folder", "folder_denied"],
+  },
+  "machineFolders.search": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["path_not_found", "not_a_folder", "folder_denied"],
+  },
+  "machineFolders.create": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: [
+      "path_not_found",
+      "not_a_folder",
+      "folder_denied",
+      "folder_exists",
+      "folder_name_refused",
+    ],
+  },
   "awsSetup.listProfiles": {
     changes: false,
     repeat: "safe",
