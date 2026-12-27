@@ -54,6 +54,7 @@ export interface FrameTabs {
   refused(code: string): void
   ended(): void
   dropped(): void
+  inFront(): boolean
 }
 
 export interface FramePicks {
@@ -166,7 +167,12 @@ export function frameBridge(
   const hearSession = (news: SessionNews) => {
     if (news.type === "sessionClosed" || news.type === "sessionRefused") {
       const { type, ended, revoked } = news
-      return dispatch({ type, ended, yields: revoked && !isAttended() })
+      return dispatch({
+        type,
+        ended,
+        yields: revoked && !isAttended(),
+        unseen: revoked && !tabs.inFront(),
+      })
     }
     if (news.type !== "followTold") return dispatch(news)
     const named = inDocument.exec(news.name)

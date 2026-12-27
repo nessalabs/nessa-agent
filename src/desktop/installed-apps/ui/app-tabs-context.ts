@@ -1,5 +1,5 @@
 import { createContext } from "react"
-import type { AppTabAsked, TabKind, TabOutcome } from "../model/app-tabs"
+import type { AppTabAsked, AskedFrom, TabKind, TabOutcome } from "../model/app-tabs"
 
 export interface AppTabs {
   readonly drawn: boolean
@@ -7,6 +7,7 @@ export interface AppTabs {
     asked: () => AppTabAsked,
     settled: (outcome: TabOutcome) => void,
   ) => () => void
+  readonly inFront: (appId: string, inView: AskedFrom | null) => boolean
   readonly answered: (appId: string, opens: readonly TabKind[]) => void
   readonly forget: (appId: string) => void
 }
@@ -14,6 +15,7 @@ export interface AppTabs {
 export const noAppTabs: AppTabs = {
   drawn: false,
   open: () => () => {},
+  inFront: () => false,
   answered: () => {},
   forget: () => {},
 }

@@ -84,7 +84,7 @@ type Root = Parameters<typeof splitStays>[0]
 
 function pageInFront(
   { workspace, issues }: Root,
-  { appId, inView }: AppTabAsked<ReadyTab>,
+  { appId, inView }: Pick<AppTabAsked, "appId" | "inView">,
 ) {
   if (inView === null || workspace.content !== "panes") return false
   if (inView.kind === "focus") {
@@ -108,6 +108,12 @@ function pageInFront(
   }
   const item = workspace.panes && paneItemOf(focusedPane(workspace.panes).item)
   return item?.kind === "app" && item.app.appId === appId
+}
+
+export function isAppInFront(
+  page: Pick<AppTabAsked, "appId" | "inView">,
+): WorkspaceCommand<boolean> {
+  return (_dispatch, getState) => pageInFront(getState() as unknown as Root, page)
 }
 
 function paneWith({ workspace, issues }: Root, tab: ReadyTab) {

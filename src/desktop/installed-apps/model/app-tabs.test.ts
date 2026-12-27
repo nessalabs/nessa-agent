@@ -24,6 +24,7 @@ interface World {
   readonly paid: readonly Ask[]
   readonly allowed: boolean
   readonly reconnecting: boolean
+  readonly lost: readonly Ask[]
   readonly broken: readonly string[]
 }
 
@@ -37,6 +38,7 @@ const start: World = {
   paid: [],
   allowed: false,
   reconnecting: false,
+  lost: [],
   broken: [],
 }
 
@@ -68,6 +70,8 @@ function events({ bridge }: World): readonly BridgeEvent[] {
     { type: "sessionDropped" },
     { type: "sessionRefused", ended: false },
     { type: "sessionClosed", ended: false },
+    { type: "sessionClosed", ended: false, yields: true },
+    { type: "sessionClosed", ended: false, unseen: true },
     { type: "sessionClosed", ended: true },
     ...bridge.sent.flatMap((call) =>
       answers.map((answer) => ({ type: "answered" as const, call, answer })),
@@ -145,6 +149,20 @@ function advance(step: Step) {
       posts.length !== 1
     )
       broken.add("everyAskAnswered")
+    const closes = event.type === "sessionClosed" || event.type === "sessionDropped"
+    const comesBack =
+      event.type === "sessionDropped" ||
+      (event.type === "sessionClosed" && !event.ended && !event.yields && !event.unseen)
+    const out = closes && before.session === "open" ? before.sent : []
+    let { lost } = world
+    for (const ask of world.paid.filter((each) => out.some(is(each)))) {
+      const again = comesBack && !lost.some(is(ask))
+      if (again === posts.some(is(ask))) broken.add("askedOnceMore")
+      if (again) lost = [...lost, ask]
+    }
+    lost = lost.filter(
+      (ask) => paid.some(is(ask)) && (duplicate || !settled.some(is(ask))),
+    )
     let { allowed } = world
     for (const effect of effects) {
       if (effect.kind === "openTab") allowed = true
@@ -160,6 +178,7 @@ function advance(step: Step) {
       press,
       allowed,
       reconnecting,
+      lost,
       paid: duplicate ? paid : paid.filter((ask) => !settled.includes(ask)),
       broken: [...broken].sort(),
     }
@@ -177,6 +196,7 @@ const invariants = [
     "noPressNoAsk",
     "everyAskAnswered",
     "openingsEndWithTheirSession",
+    "askedOnceMore",
   ].map((name) => ({ name, check: (world: World) => !world.broken.includes(name) })),
   {
     name: "heldIsOwed",
@@ -200,7 +220,7 @@ const check = (step: Step) =>
   })
 
 describe("tabs an app opens", () => {
-  it("[APPTAB-002|property] [APPTAB-005|property] holds in every reachable state", () => {
+  it("[APPTAB-002|property] [APPTAB-005|property] [APPTAB-008|property] holds in every reachable state", () => {
     const result = check(bridgeStep)
     expect(result.violation).toBeUndefined()
     expect(result.truncated).toBe(false)
@@ -306,6 +326,28 @@ describe("tabs an app opens", () => {
       },
     ],
     [
+      "asks again every time its session closes",
+      "askedOnceMore",
+      (state, event) => {
+        const first = state.sent.map(({ again: _, ...call }) => call)
+        return bridgeStep(
+          event.type === "sessionClosed" ? { ...state, sent: first } : state,
+          event,
+        )
+      },
+    ],
+    [
+      "gives an ask up when its session closes",
+      "askedOnceMore",
+      (state, event) =>
+        bridgeStep(
+          event.type === "sessionClosed"
+            ? { ...state, sent: state.sent.map((call) => ({ ...call, again: true })) }
+            : state,
+          event,
+        ),
+    ],
+    [
       "takes an answer it can't read for a yes",
       "opensOnlyOnYes",
       (state, event) =>
@@ -322,6 +364,60 @@ describe("tabs an app opens", () => {
     const result = check(step)
     expect(result.ok).toBe(false)
     expect(result.violation?.invariant).toBe(invariant)
+  })
+})
+
+describe("an ask whose session closed", () => {
+  const run = (state: BridgeState, ...events: readonly BridgeEvent[]) =>
+    events.reduce<readonly [BridgeState, readonly BridgeEffect[]]>(
+      ([at], event) => bridgeStep(at, event),
+      [state, []],
+    )
+  const out = () =>
+    run(
+      { ...start.bridge, tabsDrawn: true },
+      { type: "pressed", document: 0 },
+      { type: "frameCall", document: 0, id: 1, method: tabMethod, params: page },
+      { type: "sessionOpened" },
+    )[0]
+  const opens = (effects: readonly BridgeEffect[]) =>
+    effects.filter((effect) => effect.kind === "openTab").length
+
+  it("[APPTAB-008|test|asked-once-more] opens the tab on the next session's yes", () => {
+    const [closed, effects] = run(out(), { type: "sessionClosed", ended: false })
+    expect(effects).toEqual([{ kind: "tabsEnded" }, { kind: "openSession" }])
+    const [again, sends] = run(closed, { type: "sessionOpened" })
+    expect(sends.map((effect) => effect.kind)).toEqual(["send"])
+    const call = again.sent[0]!
+    expect(opens(run(again, { type: "answered", call, answer: yes })[1])).toBe(1)
+  })
+
+  it("[APPTAB-008|test|second-loss-refused] refuses it when the next session closes too", () => {
+    const [last, effects] = run(
+      out(),
+      { type: "sessionClosed", ended: false },
+      { type: "sessionOpened" },
+      { type: "sessionClosed", ended: false },
+    )
+    expect(last.session).toBe("none")
+    expect(effects).toContainEqual({ kind: "tabRefused", code: "app_session_closed" })
+  })
+
+  it("[APPTAB-008|test|page-behind-refused] leaves the session with the window that took it when the page is behind another", () => {
+    const taken = { type: "sessionClosed", ended: false, unseen: true } as const
+    const [closed, effects] = run(out(), taken)
+    expect(closed.session).toBe("none")
+    expect(effects).toContainEqual({ kind: "tabRefused", code: "app_session_closed" })
+    expect(effects).not.toContainEqual({ kind: "openSession" })
+  })
+
+  it("[APPTAB-008|test|late-answer-ignored] opens nothing on a late answer to the first ask", () => {
+    const asked = out()
+    const call = asked.sent[0]!
+    const [again] = run(asked, { type: "sessionDropped" }, { type: "sessionOpened" })
+    const [after, effects] = run(again, { type: "answered", call, answer: yes })
+    expect(effects).toEqual([])
+    expect(after).toBe(again)
   })
 })
 
