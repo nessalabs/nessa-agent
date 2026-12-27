@@ -5,7 +5,12 @@ import { AGENT, appWorld, connectApp, installPackage, journaled } from "../apps.
 import { settled } from "../conversations.ts"
 
 const APP = "bench-camera"
-const RIGHTS = ["sessions.change", "sessions.read", "records.change", "records.read"]
+const RIGHTS = [
+  "sessions.change.everywhere",
+  "sessions.read.everywhere",
+  "records.change",
+  "records.read",
+]
 const TITLE = "Bench camera"
 const SHELF = "shelf/2"
 
@@ -58,19 +63,8 @@ export default story(
         { id: "camera", title: "Camera", places: ["focus"], tools: TOOLS },
       ],
     }))
-    await owner.plugins.setPinned(
-      { pluginId: APP, sidebar: true },
-      { requestId: randomUUID() },
-    )
     const { page } = await people.owner.window("chromium", { host: "desktop" })
     await page.setViewportSize({ width: 1280, height: 860 })
-    await page.evaluate(() =>
-      window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
-    )
-    await page.reload()
-    await page.locator(".issues-side").getByText(TITLE, { exact: true }).first().click()
-    await page.getByRole("button", { name: "Add", exact: true }).click()
-    await page.locator(".project-new-tab-tile").filter({ hasText: "New chat" }).click()
     const type = async (text: string) => {
       await page
         .locator("article[data-pane-key] [data-composer-field]:visible")
@@ -137,6 +131,7 @@ export default story(
     )
     app.close()
     await page.locator(`[data-companion="${APP}/camera"]`).waitFor()
+    assert.equal(await page.locator("iframe").count(), 0, "the plugin's page is closed")
 
     const first = await turn("What is beside us?")
     assert.match(first.told, /bench-camera\/set, bench-camera\/look\./)
@@ -174,7 +169,7 @@ export default story(
     ])
 
     await owner.plugins.setPermission(
-      { pluginId: APP, permission: "sessions.change", on: false },
+      { pluginId: APP, permission: "sessions.change.everywhere", on: false },
       { requestId: randomUUID() },
     )
     const gone = await turn("And now?", `${nessa} tool ${APP}/look 2>&1 || echo refused`)
