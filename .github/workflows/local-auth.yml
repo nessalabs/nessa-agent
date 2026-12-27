@@ -146,6 +146,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
           NUMBER: ${{ github.event.pull_request.number }}
+          MERGE_BASE: ${{ github.event.merge_group.base_sha }}
+          MERGE_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = push ]; then
@@ -154,6 +156,17 @@ jobs:
               : | EVENT=superseded node scripts/ci-plan.mjs --github-output
               exit 0
             fi
+          fi
+          if [ "$EVENT" = merge_group ] && [ -n "$MERGE_BASE" ] && [ -n "$MERGE_HEAD" ]; then
+            if gh api "repos/${GITHUB_REPOSITORY}/compare/${MERGE_BASE}...${MERGE_HEAD}" > compare.json \
+              && [ "$(jq '.files | length' compare.json)" -lt 300 ]; then
+              jq -c '.files[] | {filename, previous_filename, patch}' compare.json > changed.jsonl
+              EVENT=pull_request node scripts/ci-plan.mjs --files-jsonl --github-output < changed.jsonl
+              exit 0
+            fi
+            echo "merge_group diff unavailable or >=300 files; running everything."
+            : | node scripts/ci-plan.mjs --github-output
+            exit 0
           fi
           if [ "$EVENT" != pull_request ]; then
             echo "$EVENT runs everything."
@@ -1449,6 +1462,27 @@ jobs:
   # `required-checks` is the one check a merge waits for: everything that can
   # find a break in what we ship, and that Windows still compiles. `every-check`
   # adds the nightly Windows tests, since Windows has no release, and the tests of the model checks themselves.
+  pr-fast-checks:
+    name: PR fast checks passed
+    needs:
+      - workflows
+      - changes
+      - gateway-contract
+      - frontend
+      - linux-tests
+      - state-models
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Fail unless every fast PR check ran and passed
+        env:
+          NEEDS: ${{ toJson(needs) }}
+        run: node scripts/ci-result.mjs
+
   required-checks:
     name: Required checks passed
     needs:

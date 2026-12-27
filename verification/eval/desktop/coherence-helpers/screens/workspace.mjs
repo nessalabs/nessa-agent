@@ -1,0 +1,326 @@
+import {
+  css,
+  librarySources,
+  linkedFolderScreens,
+  chatPlaceScreens,
+  terminalSources,
+  openTerminal,
+  appPaneSources,
+  openAppPane,
+  advancedMode,
+  projectSettings,
+  issuesLayout,
+  chooseIssuesLayout,
+  openProjectNewTab,
+  openProjectBrowser,
+  dragBrowserBeside,
+} from "../shared.mjs"
+
+export const screens = [
+  {
+    name: "project-app-pane",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page
+        .locator(".issues-side")
+        .getByText("desktop-app", { exact: true })
+        .first()
+        .click()
+      await page.locator(".project-page").waitFor()
+      await openAppPane(page, "Student workspace")
+    },
+    sources: [...appPaneSources, "src/desktop/installed-apps/ui/open-app-beside.tsx"],
+  },
+  {
+    name: "project-terminal-tab",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page
+        .locator(".issues-side")
+        .getByText("desktop-app", { exact: true })
+        .first()
+        .click()
+      await page.locator(".project-page").waitFor()
+      await openTerminal(page, ".project-page")
+    },
+    sources: [...terminalSources, "src/desktop/issues/ui/project-page.css"],
+  },
+  {
+    name: "project-settings-access",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await advancedMode(page)
+      await projectSettings(page, "brand-site")
+      await page.locator('[data-channel-settings-tab="access"]').click()
+      await page.locator("[data-project-access]").waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/channel-settings/",
+      "src/desktop/teams/ui/project-access.tsx",
+      "src/desktop/teams/ui/people-section.tsx",
+    ],
+  },
+  {
+    name: "project-settings-switch-place",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await projectSettings(page, "desktop-app")
+      await page.locator('[data-channel-place="cloud"]').click()
+      await page.locator("[data-place-confirm]").waitFor()
+    },
+    sources: ["src/desktop/workspace/ui/channel-settings/"],
+  },
+  {
+    name: "project-settings-who-does-what",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await advancedMode(page)
+      await projectSettings(page, "desktop-app")
+      await page.locator('[data-channel-settings-tab="steps"]').click()
+      await page.locator("[data-step-agent]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/channel-settings/",
+      "src/desktop/ui/catalogue-model-picker.tsx",
+    ],
+  },
+  ...chatPlaceScreens,
+  ...linkedFolderScreens,
+  {
+    name: "workspace-switcher",
+    page: "/desktop.html?workspace-preview=switcher",
+    ready: "[data-workspace-switcher]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-workspace-switcher]").click()
+      await page.locator("[data-workspace-switcher-menu]").waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/active-workspace-context.tsx",
+      "src/desktop/workspace/ui/workspace-switcher.",
+    ],
+  },
+  {
+    name: "workspace-first-launch",
+    page: "/desktop.html?workspace-preview=first-launch",
+    ready: '[data-cover="workspace-first-launch"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/workspace/ui/active-workspace-context.tsx",
+      "src/desktop/workspace/ui/workspace-first-launch.",
+    ],
+  },
+  {
+    name: "workspace-owner-note",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.getByText("Frosted sidebar loses blur mid-slide").first().click()
+      await page.locator("[data-note]").first().waitFor()
+      await page.mouse.move(1400, 880)
+    },
+    sources: [
+      "src/conversation/ui/transcript-note.tsx",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+    ],
+  },
+  {
+    name: "project-new-tab",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: openProjectNewTab,
+    sources: [
+      "src/desktop/issues/ui/new-tab.",
+      "src/desktop/issues/ui/project-page.",
+      "src/desktop/issues/ui/tab-keys.ts",
+    ],
+  },
+  {
+    name: "project-app-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page
+        .locator(".project-new-tab-tile", { hasText: "Student workspace" })
+        .click()
+      await page
+        .locator("[data-app-view]:not([hidden]) [data-mounted-app-frame]")
+        .waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/desktop/issues/ui/app-homes.",
+      "src/desktop/issues/ui/new-tab.",
+      "src/desktop/issues/ui/project-page.",
+    ],
+  },
+  {
+    name: "project-new-chat-header",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.getByRole("button", { name: "New chat", exact: true }).last().click()
+      await page.locator(css.homeCustomize).hover()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/desktop/styles.css",
+      "src/desktop/ui/header-",
+      "src/desktop/split-panes/adapters/dom/flip.tsx",
+      "src/desktop/split-panes/ui/split-panes.css",
+    ],
+  },
+  {
+    name: "project-new-tab-suggestions",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.locator(".project-new-tab-field input").fill("example.com")
+      await page.locator(".project-new-tab-row").first().waitFor()
+    },
+    sources: ["src/desktop/issues/ui/new-tab."],
+  },
+  {
+    name: "project-artifacts",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.locator(".project-new-tab-tile", { hasText: "Artifacts" }).click()
+      await page.locator("[data-project-artifacts] [data-library-card]").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
+    name: "project-tab-card",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.locator('.project-tabs [role="tab"]').first().click()
+      await page.locator('.project-tabs [role="tab"][data-tab^="web:"]').hover()
+      await page.locator(".project-tab-card").waitFor()
+    },
+    sources: ["src/desktop/issues/ui/browser-tab-card.tsx"],
+  },
+  {
+    name: "project-tab-panes-menu",
+    scope: ".project-tab-panes",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await dragBrowserBeside(page)
+      await page.locator(".issues-add:visible").first().click()
+      await page.locator("button.project-tab-icon").first().click()
+      await page.locator(".project-tab-panes").waitFor()
+    },
+    sources: ["src/desktop/issues/ui/tab-panes-menu.tsx"],
+  },
+  {
+    name: "projects-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await chooseIssuesLayout(page)
+      await page.locator(".issues-side .issues-side-row[aria-label='Projects']").click()
+      await page.locator(".projects-card").first().waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/projects-page.",
+      "src/desktop/issues/ui/pinned-projects.",
+      "src/desktop/ui/folder/",
+      "src/desktop/issues/ui/issues-sidebar.",
+      "src/desktop/issues/ui/general-tabs.tsx",
+      "src/desktop/issues/ui/issues-layout.tsx",
+      "src/desktop/ui/app-face/",
+    ],
+  },
+  {
+    name: "project-parked",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.locator(".project-browser").click({ position: { x: 4, y: 4 } })
+      await page.keyboard.press("Alt+ControlOrMeta+p")
+      await page.locator(".project-park-pill").click()
+      await page.locator(".project-park-row").first().waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/parked-dock.tsx",
+      "src/desktop/issues/model/parked-tabs.ts",
+      "src/desktop/browser/address-bar.",
+    ],
+  },
+  {
+    name: "quick-switcher",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.evaluate(() => document.activeElement?.blur())
+      await page.keyboard.press("ControlOrMeta+k")
+      await page.locator(".workspace-switcher").waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/quick-switcher/",
+      "src/desktop/workspace/ui/terminals/terminal-icon.",
+      "src/desktop/workspace/ui/chrome/agent-tile.tsx",
+    ],
+  },
+  {
+    name: "new-project",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      const head = page.locator(`${css.sidebar} .workspace-section-head`).first()
+      await head.hover()
+      await head.locator(".workspace-section-add").click()
+      await page.locator(css.newProject).waitFor()
+    },
+    sources: ["src/desktop/workspace/ui/channel-creation/"],
+  },
+  {
+    name: "agents-peek",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(`${css.sidebar} .agents-overview-entry`).first().click()
+      await page.locator("[data-overview-item]").first().click()
+      await page.locator(css.peekConversation).waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/overview/",
+      "src/desktop/workspace/ui/transcript/approval-request.tsx",
+      "src/desktop/workspace/ui/transcript/approval-card.css",
+    ],
+  },
+]

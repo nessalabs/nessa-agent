@@ -147,3 +147,14 @@ test("[REBUILD-004] the report shows each crate asked for beside its limit and g
   assert.doesNotMatch(one, /base/)
   assert.throws(() => rebuildReport(costs, [], ["lfet"]), /not a crate here: lfet/)
 })
+
+test("[REBUILD-005] ratchetBudgets adds rounded headroom without lowering existing limits", async () => {
+  const { ratchetBudgets } = await import("./rebuild-cost.mjs")
+  const ratcheted = ratchetBudgets(
+    costs,
+    [limit({ most: 11111 }), limit({ crate: "made", most: 5000 })],
+    { headroom: 0.05, step: 1000 },
+  )
+  assert.equal(ratcheted[0].most, 12000)
+  assert.equal(ratcheted[1].most, 5000)
+})

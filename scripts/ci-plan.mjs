@@ -196,24 +196,19 @@ function frontendPath(path) {
   )
 }
 
-/** What a member's source would have to say to be reading this file. */
-/**
- * Whether `text` names `name` as a whole path: `src/host` is named by
- * `"src/host"` and `"src/host/window.ts"`, never by `"src/hosted.rs"`.
- */
 function mentions(text, name) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  return new RegExp(`(^|[^A-Za-z0-9_.-])${escaped}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`).test(
-    text,
-  )
+  return new RegExp(
+    `(^|[^A-Za-z0-9_.-])${escaped}(?![A-Za-z0-9_/-]|\\.[A-Za-z0-9])`,
+  ).test(text)
 }
 
 function namesFor(path) {
   const parts = path.split("/")
-  const names = [parts.at(-1)]
+  const names = [path, parts.at(-1)]
   for (let end = 2; end < parts.length; end += 1)
     names.push(parts.slice(0, end).join("/"))
-  return names
+  return [...new Set(names)]
 }
 
 /** Whether a Rust file is platform code by its path or its crate's scan. */
@@ -355,6 +350,7 @@ function planScope(files, graph, event) {
     code: true,
     rust,
     rustPackages,
+    reached: [...reached].sort(),
     sdk: reached.has("nessa-sdk"),
     platformTests: rust && platformTests,
     full: true,

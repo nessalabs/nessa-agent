@@ -217,13 +217,13 @@ worktree +args:
 aws-mock:
     node --test verification/eval/enterprise/aws-emulator/suite.e2e.ts
 
-# Run diff-scoped tests: changed (default), plan, unit, ci, kani, models, or all.
+# Run diff-scoped tests: changed (default), plan, unit, spec, ci, kani, models, or all.
 [unix]
 [positional-arguments]
 test *args:
     node scripts/just-test.mjs "$@"
 
-# Run diff-scoped tests: changed (default), plan, unit, ci, kani, models, or all.
+# Run diff-scoped tests: changed (default), plan, unit, spec, ci, kani, models, or all.
 [windows]
 [positional-arguments]
 test *args:
