@@ -819,5 +819,5 @@ fn transition_is_legal(registry: &Registry, transition: &StoredGroupTransition) 
 }
 
 #[cfg(test)]
-#[path = "groups_tests.rs"]
+#[path = "../../../tests/unit/groups_tests.rs"]
 mod tests;

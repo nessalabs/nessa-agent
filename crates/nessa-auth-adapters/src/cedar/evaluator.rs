@@ -224,5 +224,5 @@ impl GrantPolicyEvaluator for CedarPolicyEvaluator {
 mod tests;
 
 #[cfg(test)]
-#[path = "policy_table_tests.rs"]
+#[path = "../../tests/unit/policy_table_tests.rs"]
 mod policy_table;

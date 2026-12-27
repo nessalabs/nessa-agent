@@ -427,5 +427,5 @@ fn from_personal_gateway(text: &str) -> Passage {
 }
 
 #[cfg(test)]
-#[path = "guest_bridge_route_tests.rs"]
+#[path = "../../tests/product/guest_bridge_route_tests.rs"]
 mod tests;

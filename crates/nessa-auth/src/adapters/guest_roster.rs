@@ -368,5 +368,5 @@ impl RegistryFence for GuestFence {
 }
 
 #[cfg(test)]
-#[path = "guest_roster_tests.rs"]
+#[path = "../../tests/unit/guest_roster_tests.rs"]
 mod tests;

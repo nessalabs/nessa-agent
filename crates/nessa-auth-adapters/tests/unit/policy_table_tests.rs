@@ -90,7 +90,13 @@ fn app_call(
     rights: &[PluginRight],
     asks: &[&str],
 ) -> Target {
-    app_call_with_grant(Some("sessions.change"), (group, access), reach, rights, asks)
+    app_call_with_grant(
+        Some("sessions.change"),
+        (group, access),
+        reach,
+        rights,
+        asks,
+    )
 }
 
 fn app_call_with_grant(

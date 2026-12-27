@@ -573,7 +573,7 @@ async fn budgets_list_pages_within_one_frame_and_rejects_bad_cursors() {
 
     use nessa_auth::domain::MAX_IDENTIFIER_BYTES;
     use nessa_model_egress::application::CostLimitStore;
-    use nessa_model_egress::domain::{BudgetScope, CostLimit, LimitPeriod};
+    use nessa_model_egress::domain::{BudgetScope, LimitActor, LimitPeriod};
     use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 
     let directory = tempfile::tempdir().unwrap();
@@ -585,21 +585,22 @@ async fn budgets_list_pages_within_one_frame_and_rejects_bad_cursors() {
             "{params}"
         );
     }
-    let set_by = "\\".repeat(MAX_IDENTIFIER_BYTES);
+    let actor = LimitActor::direct("\\".repeat(MAX_IDENTIFIER_BYTES));
     let mut expected = BTreeSet::new();
     for index in 0..120_u64 {
         let person = format!("{index:03}{}", "\\".repeat(MAX_IDENTIFIER_BYTES - 3));
         assert_eq!(person.len(), MAX_IDENTIFIER_BYTES);
-        let limit = CostLimit {
-            scope: BudgetScope::Person(person.clone()),
-            period: LimitPeriod::Day,
-            limit: CostMicros::new(9_007_199_254_740_991).unwrap(),
-            set_by: set_by.clone(),
-            set_at_ms: 0,
-            revision: 0,
-        };
+        let scope = BudgetScope::Person(person.clone());
+        let limit = CostMicros::new(9_007_199_254_740_991).unwrap();
         ledger
-            .put(&format!("seed-{index}"), index, &limit)
+            .put(
+                &format!("seed-{index}"),
+                index,
+                &scope,
+                LimitPeriod::Day,
+                limit,
+                &actor,
+            )
             .await
             .unwrap();
         expected.insert(person);
