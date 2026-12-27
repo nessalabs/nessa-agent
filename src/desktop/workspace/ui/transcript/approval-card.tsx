@@ -1,5 +1,5 @@
 import { deadlinePendingLine } from "@nessa/client/internal"
-import { memo, useEffect, useId, useState } from "react"
+import { memo, useId, useState } from "react"
 import { useNow } from "../../../../clock"
 import { IconButton } from "../../../ui/icon-button"
 import { DesktopIcon } from "../../../ui/icons"
@@ -12,7 +12,7 @@ import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { left as timeLeft } from "../../model/decisions"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { shownWhole, type Approval, type ApprovalDeadline } from "../../model/transcript"
-import { useClipboardWrite } from "../../../../conversation"
+import { copyIcon, useCopy } from "../../../ui/use-copy"
 import { failureCopy } from "../failure-copy"
 import { commandGist, type CommandGist } from "./approval-gist"
 import {
@@ -324,18 +324,13 @@ function ApprovalScript({ command, gist }: { command: string; gist: CommandGist 
 
 /** Copies the command exactly as the agent sent it, through the host's clipboard, and says that it did. */
 function CopyCommand({ command }: { command: string }) {
-  const write = useClipboardWrite()
-  const [said, setSaid] = useState<"copied" | "refused">()
-  useEffect(() => {
-    if (!said) return
-    const timer = setTimeout(() => setSaid(undefined), 1400)
-    return () => clearTimeout(timer)
-  }, [said])
-  if (!write) return null
+  const copying = useCopy(command)
+  if (!copying) return null
+  const { said, copy } = copying
   return (
     <>
       <IconButton
-        icon={said === "copied" ? "check" : said === "refused" ? "close" : "copy"}
+        icon={copyIcon(said)}
         label={
           said === "copied"
             ? "Copied"
@@ -346,12 +341,7 @@ function CopyCommand({ command }: { command: string }) {
         className="workspace-approval-copy"
         data-said={said}
         size="sm"
-        onClick={() =>
-          void write(command).then(
-            () => setSaid("copied"),
-            () => setSaid("refused"),
-          )
-        }
+        onClick={copy}
       />
       {/* Said aloud, and a refusal in words beside the button: the icon alone is not enough. */}
       <span className="workspace-approval-copy-said" role="status">

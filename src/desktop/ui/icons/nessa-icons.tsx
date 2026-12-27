@@ -101,8 +101,8 @@ const folder = (
 export const nessaIcons: DesktopIconFamily = {
   copy: drawn(
     <>
-      <rect x="7" y="7" width="9" height="10" rx="2" />
-      <path d="M12.5 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v5.5a2 2 0 0 0 2 2h2" />
+      <rect x="6" y="3" width="11.5" height="10.5" rx="2.25" />
+      <path d="M2.75 7.25v7A2.25 2.25 0 0 0 5 16.5h8.25" />
     </>,
   ),
   check: drawn(<path d="M5.25 10.25l3.25 3.25 6.25-6.5" />),

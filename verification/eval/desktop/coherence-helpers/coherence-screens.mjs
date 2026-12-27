@@ -1142,6 +1142,24 @@ export const screens = [
     sources: ["src/desktop/workspace/ui/transcript/chat-pill."],
   },
   {
+    name: "chat-message-link",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      const link = page
+        .locator('.workspace-message[data-role="agent"] [data-copy-message-link]')
+        .last()
+      await link.hover()
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/workspace/ui/transcript/message-link.",
+      "src/desktop/ui/use-copy.ts",
+    ],
+  },
+  {
     name: "artifact-title-selection",
     page: "/desktop.html",
     ready: css.workspace,
