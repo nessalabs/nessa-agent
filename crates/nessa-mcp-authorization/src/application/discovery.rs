@@ -1,11 +1,7 @@
-//! Protected-resource and authorization-server discovery. Every
-//! authorization-server URL must be HTTPS. The resource probe may be the
-//! configured MCP URL, including loopback HTTP; its bearer is never sent.
 use crate::application::ports::{OAuthCallFailure, OAuthHttp, OAuthResponse};
 use serde_json::Value;
 use std::sync::Arc;
 
-/// Metadata the chart will accept or refuse.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Discovered {
     pub issuer: String,
@@ -29,13 +25,10 @@ pub enum DiscoverFailure {
     Unprotected,
 }
 
-/// The challenge's `scope` parameter, which is authoritative when present.
 pub fn challenge_scope(www_authenticate: &str) -> Option<String> {
     parameter(www_authenticate, "scope")
 }
 
-/// `WWW-Authenticate`'s `resource_metadata` parameter, when the challenge
-/// is a Bearer challenge that carries one.
 pub fn resource_metadata(www_authenticate: &str) -> Option<String> {
     parameter(www_authenticate, "resource_metadata")
 }
@@ -60,7 +53,6 @@ fn parameter(www_authenticate: &str, name: &str) -> Option<String> {
     None
 }
 
-/// Path-specific then root protected-resource metadata URLs for `resource`.
 pub fn protected_resource_urls(resource: &str) -> Vec<String> {
     let Ok(url) = url::Url::parse(resource) else {
         return Vec::new();
@@ -101,8 +93,6 @@ pub fn https_url(value: &str) -> bool {
     })
 }
 
-/// Read protected-resource metadata, then the authorization server's
-/// OAuth metadata or its OpenID configuration.
 pub async fn discover(
     http: &Arc<dyn OAuthHttp>,
     resource: &str,
@@ -253,7 +243,6 @@ fn strings(value: Option<&Value>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// S256 challenge of `verifier`.
 pub fn s256(verifier: &str) -> String {
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use base64::Engine;

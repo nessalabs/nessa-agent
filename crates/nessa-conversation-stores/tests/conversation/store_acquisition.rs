@@ -1,4 +1,3 @@
-//! Actual SQLite projections refuse oversized text before selecting its bytes.
 use super::{conversation, summary, text};
 use crate::domain::Conversation;
 use nessa_auth::domain::MAX_IDENTIFIER_BYTES;

@@ -13,42 +13,26 @@ use std::{
 };
 use tokio::sync::{mpsc, oneshot, Mutex, Notify};
 
-/// The most bytes one piece carries; its base64 fits the session's frame.
 pub const MAX_PIECE_BYTES: usize = 32 * 1024;
-/// Uploads in progress over sessions at once, across the gateway. Each holds
-/// one task and one piece; the service's own upload limit is the tighter one.
 pub const MAX_SOCKET_UPLOADS: usize = 256;
-/// How long a finished upload's answer waits for the piece that asks for it,
-/// when the caller went quiet before sending its last piece.
 const ANSWER_KEPT: Duration = Duration::from_secs(30);
 
-/// What a piece was answered with.
 #[derive(Debug)]
 pub enum PieceOutcome {
-    /// Taken; the next piece starts here.
     Taken { received: u64 },
-    /// The last piece, and the file the conversation now keeps.
     Stored(Attachment),
 }
 
-/// Why a piece was refused. Every one of these ends the upload.
 #[derive(Debug)]
 pub enum PieceError {
-    /// The ticket is not one this gateway could have issued.
     TicketInvalid,
-    /// Not where the upload stands: a piece after a gap, a repeat, or a
-    /// later piece of an upload this gateway is not receiving.
     OutOfOrder,
-    /// Too many uploads in progress over sessions; nothing was started.
     Busy,
-    /// The service's answer for the upload.
     Upload(UploadError),
 }
 
 type Key = [u8; 32];
 
-/// Uploads in progress over product sessions, gateway-wide, so a piece is
-/// taken whichever connection it arrives on.
 #[derive(Clone, Default)]
 pub struct SocketUploads {
     entries: Arc<StdMutex<HashMap<Key, Arc<Upload>>>>,
@@ -56,25 +40,19 @@ pub struct SocketUploads {
 
 struct Upload {
     progress: Mutex<Progress>,
-    /// Told when the entry is let go, so its task does not wait on it.
     released: Notify,
 }
-/// What the body reads: bytes, then the end the last piece marks. A channel
-/// that closes without that end is an interrupted transfer.
 enum Piece {
     Bytes(Vec<u8>),
     End,
 }
 struct Progress {
     received: u64,
-    /// Ended by the last piece, or dropped by a refused one.
     pieces: Option<mpsc::Sender<Piece>>,
-    /// The service's answer, taken once.
     answer: Option<oneshot::Receiver<Result<Attachment, UploadError>>>,
 }
 
 impl SocketUploads {
-    /// Take one piece of the upload `ticket` admits.
     pub async fn write(
         &self,
         service: &AttachmentService,
@@ -101,7 +79,6 @@ impl SocketUploads {
                 None => false,
             };
             if !sent {
-                // The service stopped reading: it has its answer already.
                 return Err(self.finish(&key, &upload, &mut progress).await);
             }
         }
@@ -117,15 +94,11 @@ impl SocketUploads {
                 Err(error) => Err(error),
             };
         }
-        // A refusal the service reached while this piece waited is told now,
-        // not at the next piece.
         if let Some(answer) = progress.answer.as_mut() {
             if let Ok(outcome) = answer.try_recv() {
                 progress.answer = None;
                 progress.pieces = None;
                 self.remove(&key, &upload);
-                // The service keeps nothing before the pieces close, so an
-                // answer here is a refusal.
                 return Err(match outcome {
                     Err(error) => PieceError::Upload(error),
                     Ok(_) => PieceError::OutOfOrder,
@@ -137,7 +110,6 @@ impl SocketUploads {
         })
     }
 
-    /// The upload under `key`, started by a piece at offset 0.
     fn entry(
         &self,
         service: &AttachmentService,
@@ -176,8 +148,6 @@ impl SocketUploads {
                 .await;
             drop(ticket);
             let _ = answered.send(outcome);
-            // The answer waits for its piece only while nobody has taken it
-            // or let the entry go; a caller that went quiet loses it.
             tokio::select! {
                 () = owned.released.notified() => {}
                 () = clock::sleep(ANSWER_KEPT) => uploads.remove(&key, &owned),
@@ -186,7 +156,6 @@ impl SocketUploads {
         Ok(upload)
     }
 
-    /// The service's answer, once the pieces are closed.
     async fn answer(
         &self,
         key: &Key,
@@ -200,7 +169,6 @@ impl SocketUploads {
         match answer.await {
             Ok(Ok(stored)) => Ok(stored),
             Ok(Err(error)) => Err(PieceError::Upload(error)),
-            // The work ended without an answer; the service accounts for it.
             Err(_) => Err(PieceError::OutOfOrder),
         }
     }
@@ -213,8 +181,6 @@ impl SocketUploads {
         }
     }
 
-    /// Drop the entry under `key` if it is still `upload`, and not a later
-    /// upload that reused the key, and release its task.
     fn remove(&self, key: &Key, upload: &Arc<Upload>) {
         upload.released.notify_one();
         let mut entries = self.entries.lock().expect("socket uploads");
@@ -232,8 +198,6 @@ impl SocketUploads {
     }
 }
 
-/// Pieces as the service's chunk source. Only the last piece's end completes
-/// the transfer; a caller that goes quiet is the service's deadline to end.
 struct PieceBody(mpsc::Receiver<Piece>);
 impl UploadBody for PieceBody {
     fn next(&mut self) -> PortFuture<'_, Option<Vec<u8>>, UploadInterrupted> {

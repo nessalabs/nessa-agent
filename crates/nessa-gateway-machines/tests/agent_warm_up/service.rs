@@ -1,4 +1,3 @@
-//! The warm-up runs once, off the request path, and leaves evidence behind.
 use super::{AgentWarmUp, RuntimeFingerprint, WarmUpCause, WarmUpState};
 use crate::agent_warm_up::application::{
     WarmUpAudit, WarmUpAuditDelivery, WarmUpAuditRecord, WarmUpCompletionRecordDelivery,
@@ -283,9 +282,6 @@ async fn warming_opens_and_closes_one_real_session_and_records_it() {
     assert!(!record.correlation_id.is_empty());
     assert!(record.observed_at_ms >= record.requested_at_ms);
     assert_eq!(record.cause, WarmUpCause::AutomaticPreparation);
-    // The same context the provider session was closed with, so the SDK's own
-    // closure evidence and this record cannot name different initiators — two
-    // sets of constants drifting apart is exactly what that would look like.
     let closes = fixture.provider.close_requests.lock().unwrap();
     let [SessionCloseRequest::Explicit(closed_by)] = closes.as_slice() else {
         panic!("the warm-up closes its session explicitly")
@@ -309,12 +305,9 @@ async fn an_already_warmed_runtime_is_not_launched_again() {
         WarmUpCompletionRecordDelivery::Existing
     );
     assert_eq!(fixture.provider.open_calls.load(Ordering::SeqCst), 0);
-    // Nothing changed, so there is no transition to record.
     assert!(fixture.audit.records.lock().unwrap().is_empty());
 }
 
-/// The point of the whole exercise: a first message arriving while the runtime
-/// is still starting waits for that launch rather than starting a second one.
 #[tokio::test]
 async fn a_caller_arriving_mid_warm_up_joins_it_instead_of_launching_again() {
     let fixture = fixture();
@@ -330,8 +323,6 @@ async fn a_caller_arriving_mid_warm_up_joins_it_instead_of_launching_again() {
         }
     });
     fixture.warm_up.start();
-    // The provider is inside `open` and blocked, so the warm-up is genuinely in
-    // flight when the second caller arrives.
     fixture.provider.opening.notified().await;
     started.wait().await;
     let joining = tokio::spawn({
@@ -361,12 +352,9 @@ async fn a_failed_audit_prevents_a_completion_record_and_leaves_the_runtime_cold
         terminal.completion_record_delivery(),
         WarmUpCompletionRecordDelivery::NotAttempted
     );
-    // The session was still opened and closed: audit failure must not prevent
-    // the cleanup that had already happened.
     assert_eq!(fixture.provider.open_calls.load(Ordering::SeqCst), 1);
     assert_eq!(fixture.provider.close_calls.load(Ordering::SeqCst), 1);
     assert_eq!(fixture.audit.records.lock().unwrap().len(), 1);
-    // Unrecorded evidence must not leave behind a record claiming success.
     assert!(fixture.records.completed.lock().unwrap().is_empty());
 }
 
@@ -635,14 +623,10 @@ async fn a_failed_completion_write_keeps_its_audited_evidence() {
     );
     let records = fixture.audit.records.lock().unwrap();
     assert_eq!(records.len(), 1);
-    // The warm-up did happen; only the record of it could not be kept, so the
-    // next start pays for the launch again rather than trusting a lost write.
     assert_eq!(records[0].after, WarmUpState::Warmed);
     assert!(fixture.records.completed.lock().unwrap().is_empty());
 }
 
-/// One run per process, whoever asks. A second `wait` after the first settled
-/// must not launch anything, even though nothing was recorded as complete.
 #[tokio::test]
 async fn the_run_is_not_repeated_after_it_has_settled() {
     let fixture = fixture();
@@ -653,11 +637,6 @@ async fn the_run_is_not_repeated_after_it_has_settled() {
     assert_eq!(fixture.records.reads.load(Ordering::SeqCst), 1);
 }
 
-/// A panic inside the run belongs to the run's own task.
-///
-/// The conversation that waits here was promised a wait, not an unwind from
-/// work it did not start — and it must not be parked forever either, so the
-/// run still settles and the waiter still returns.
 #[tokio::test]
 async fn a_panicking_run_settles_the_waiters_instead_of_unwinding_into_them() {
     let fixture = fixture();
@@ -670,21 +649,12 @@ async fn a_panicking_run_settles_the_waiters_instead_of_unwinding_into_them() {
         terminal.completion_record_delivery(),
         WarmUpCompletionRecordDelivery::Unknown
     );
-    // Nothing was warmed and nothing claimed it was.
     assert!(fixture.records.completed.lock().unwrap().is_empty());
     assert!(fixture.audit.records.lock().unwrap().is_empty());
-    // And the run is settled, so a later waiter returns rather than starting
-    // a second one on top of a panic.
     fixture.warm_up.wait_until_settled().await;
     assert_eq!(fixture.records.reads.load(Ordering::SeqCst), 1);
 }
 
-/// Cancelling a wait abandons the wait, not the launch.
-///
-/// The conversation waiter is cancellable by design — the caller disconnects,
-/// or teardown supersedes it — and tokio's `OnceCell` would hand the next
-/// caller a fresh initializer, so two cold launches would race. The run owns
-/// its own task instead.
 #[tokio::test]
 async fn cancelling_a_wait_neither_abandons_the_run_nor_starts_a_second() {
     let fixture = fixture();
@@ -699,7 +669,6 @@ async fn cancelling_a_wait_neither_abandons_the_run_nor_starts_a_second() {
     abandoned.abort();
     let _ = abandoned.await;
 
-    // The launch the abandoned waiter started is still the only one.
     release.send(()).unwrap();
     fixture.warm_up.wait_until_settled().await;
     assert_eq!(fixture.provider.open_calls.load(Ordering::SeqCst), 1);
@@ -710,9 +679,6 @@ async fn cancelling_a_wait_neither_abandons_the_run_nor_starts_a_second() {
     );
 }
 
-/// ADR 221: a warm-up holds nothing before it starts or once it settled with its
-/// agent released, and may still hold its agent when that release was never
-/// confirmed. A refused retirement asks exactly this.
 #[tokio::test]
 async fn a_warm_up_says_whether_it_may_still_hold_its_agent() {
     let released = fixture();

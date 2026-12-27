@@ -1,4 +1,3 @@
-//! Live model controls preserve the native turn and commit a single selection.
 use super::*;
 use crate::application::SubmittedMessage;
 use crate::application::{ConversationModelRequestState, SelectionRecord};
@@ -27,9 +26,6 @@ fn caller() -> ConversationCaller {
     }
 }
 
-// Read the current public keyed-content contract, including the full review's
-// turn/request identities. The view's key remains its immutable identity while
-// a model or preset control is pending.
 async fn listed_model_review(
     service: &ConversationService,
     id: &ConversationId,
@@ -729,18 +725,11 @@ mod stopped_recovery;
 #[path = "model_changes/retained_identity.rs"]
 mod retained_identity;
 
-/// A model control the provider fails while a turn runs (Claude's adapter
-/// answering `Internal error`) leaves the conversation readable, its pending
-/// request settled by the next opening read, and a person's next message
-/// taken: nothing waits on a change no caller will ask about again.
 #[tokio::test]
 async fn a_model_control_failed_during_a_turn_settles_and_the_chat_takes_messages() {
     failed_model_control_during_a_turn(false).await;
 }
 
-/// The same, when the agent cannot be opened again at once (a VM still
-/// waking): the change stays pending past its own call, and the retry that
-/// resumes the turn it left owed settles it first, on nobody's request.
 #[tokio::test]
 async fn a_change_left_pending_is_settled_by_the_retry_of_the_turn_it_left_owed() {
     failed_model_control_during_a_turn(true).await;
@@ -760,7 +749,6 @@ async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
     let inner = Arc::get_mut(&mut service.inner).expect("composition precedes any live work");
     inner.metadata = metadata.clone();
     inner.storage = storage.clone();
-    // Turns a failure left owed are resumed, as on a gateway.
     let marks = Arc::new(OwedTurns::default());
     service.bind_unfinished_turns(
         marks.clone(),
@@ -808,8 +796,6 @@ async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
         },
         ProviderSessionState::CleanupRequired,
     ));
-    // The harness's worker ends with the failed control, and the turn it was
-    // running ends failed with it.
     let failure = AgentError::Provider {
         code: -32603,
         diagnostic: None,
@@ -850,8 +836,6 @@ async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
         .expect("the model control answers")
         .unwrap();
     assert!(refused.is_err(), "{refused:?}");
-    // Nothing is left owed, and nothing waits on the failed change: the
-    // retry loop settles it as it resumes the turn the failure left owed.
     let settled = tokio::time::timeout(Duration::from_secs(10), async {
         while marks.holds(&id) || metadata.pending_model_change(&id).await.unwrap().is_some() {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -897,7 +881,6 @@ async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
     retries.abort();
 }
 
-/// Turns marked unfinished, kept in memory: what a gateway's marks keep.
 #[derive(Default)]
 struct OwedTurns(std::sync::Mutex<HashMap<ConversationId, (u32, Option<u64>)>>);
 impl crate::application::UnfinishedTurns for OwedTurns {

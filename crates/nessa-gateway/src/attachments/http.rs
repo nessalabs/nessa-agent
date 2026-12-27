@@ -17,12 +17,8 @@ use nessa_attachments::{
 use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 use serde_json::json;
 
-/// The header that carries a ticket. A header, not a query parameter, so the
-/// secret stays out of access logs, history, and referrers.
 pub const TICKET_HEADER: &str = "x-nessa-upload-ticket";
 
-/// All the upload route is given: the attachment service, when one is composed.
-/// It has no use for sessions, credentials, or conversations, and cannot reach them.
 #[derive(Clone)]
 pub struct UploadRoute {
     attachments: Option<AttachmentService>,
@@ -45,14 +41,12 @@ pub async fn handle_upload(
     }
     let response = match &route.attachments {
         Some(attachments) => upload(attachments, &headers, body).await,
-        // No agent is configured, so nothing is kept and nothing issued tickets.
         None => refusal(StatusCode::SERVICE_UNAVAILABLE, "storage_unavailable", None),
     };
     with_cors(response, allowed)
 }
 
 async fn upload(attachments: &AttachmentService, headers: &HeaderMap, body: Body) -> Response {
-    // Exactly one ticket. Two headers are not a choice this route makes.
     let mut tickets = headers.get_all(TICKET_HEADER).iter();
     let (Some(ticket), None) = (tickets.next(), tickets.next()) else {
         return rejected(UploadError::TicketInvalid);
@@ -79,9 +73,6 @@ fn stored_reference(stored: &Attachment) -> serde_json::Value {
     })
 }
 
-/// The wire's answer to each refusal. A ticket that expired and one that never
-/// existed are the same answer on purpose: the difference is for the audit
-/// trail, not for whoever is holding a secret that does not work.
 fn rejected(error: UploadError) -> Response {
     let (status, code, evidence) = match error {
         UploadError::TicketInvalid => (StatusCode::UNAUTHORIZED, "ticket_invalid", None),
@@ -92,8 +83,6 @@ fn rejected(error: UploadError) -> Response {
         UploadError::AuditUnavailable => {
             (StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable", None)
         }
-        // The upload was fine and is not kept: its conversation let go of its
-        // files meanwhile. Beginning again is the whole remedy.
         UploadError::NotKept => (StatusCode::CONFLICT, "attachment_not_kept", None),
         UploadError::Rejected { reason, evidence } => {
             let (status, code) = match reason {
@@ -118,8 +107,6 @@ fn rejected(error: UploadError) -> Response {
                 UploadRejection::StorageUnavailable | UploadRejection::NormalizationFailed => {
                     (StatusCode::SERVICE_UNAVAILABLE, "storage_unavailable")
                 }
-                // The ticket is spent and what became of the bytes is unknown,
-                // which is a different thing to say than that storage failed.
                 UploadRejection::Unresolved => {
                     (StatusCode::SERVICE_UNAVAILABLE, "upload_unresolved")
                 }
@@ -130,9 +117,6 @@ fn rejected(error: UploadError) -> Response {
     refusal(status, code, evidence)
 }
 
-/// `{"code": …}`, and `"audit": "unavailable"` beside it when the refusal
-/// itself could not be recorded. The refusal stays the primary failure; the
-/// lost evidence is reported with it rather than instead of it.
 fn refusal(status: StatusCode, code: &'static str, evidence: Option<AuditDelivery>) -> Response {
     let body = match evidence {
         Some(AuditDelivery::Unavailable) => json!({"code": code, "audit": "unavailable"}),
@@ -141,9 +125,6 @@ fn refusal(status: StatusCode, code: &'static str, evidence: Option<AuditDeliver
     (status, Json(body)).into_response()
 }
 
-/// `OPTIONS /attachments`: a browser asks before it sends a `PUT` carrying a
-/// header of its own from another origin, which is every upload from the
-/// desktop shell and from the development server.
 pub async fn handle_preflight(State(served): State<ServedOrigin>, headers: HeaderMap) -> Response {
     origin::preflight(
         &served,
@@ -153,7 +134,6 @@ pub async fn handle_preflight(State(served): State<ServedOrigin>, headers: Heade
     )
 }
 
-/// An HTTP request body as the application's chunk source.
 struct HttpBody(BodyDataStream);
 impl UploadBody for HttpBody {
     fn next(&mut self) -> PortFuture<'_, Option<Vec<u8>>, UploadInterrupted> {

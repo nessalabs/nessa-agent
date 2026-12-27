@@ -1,13 +1,3 @@
-//! The hub's side of keeping programs across restarts (OSC 7577): the
-//! token a new terminal is given, the records its engine reports, the
-//! person's settings and kept programs, and the start that opens kept
-//! terminals again.
-//!
-//! ```text
-//! program ── OSC 7577 (mac with the token) ──▶ engine: ResumeTracker ── Saved/Forget ──▶ hub ──▶ store (0600 files)
-//! gateway start ── resume_saved ──▶ store ── allowed by the rules? ──▶ open(reopen: same id, title) ──▶ shell runs env -- argv
-//! gateway stop  ── freeze ──▶ nothing kept is forgotten while every terminal ends
-//! ```
 use super::*;
 
 pub(super) fn actor(owner: &TerminalOwner) -> String {
@@ -34,7 +24,6 @@ pub(super) fn evidence(
     }
 }
 
-/// Why a kept terminal is not opened again.
 #[derive(Debug)]
 enum Skip {
     Off,
@@ -46,8 +35,6 @@ enum Skip {
 }
 
 impl TerminalHub {
-    /// A token for a terminal about to start, when resume is on. None as
-    /// root: a program run as root would be brought back as root.
     pub(super) fn resume_token(&self) -> Option<String> {
         let resume = self.resume.as_ref()?;
         (resume.settings().enabled && resume.processes.own_uid() != 0).then(new_token)
@@ -84,7 +71,6 @@ impl TerminalHub {
         })
     }
 
-    /// The engine took or dropped `terminal`'s record.
     pub(super) fn resume_changed(&self, terminal: &str, change: ResumeChange) {
         {
             let mut hub = self.lock();
@@ -135,8 +121,6 @@ impl TerminalHub {
         }
     }
 
-    /// The program forgot its command; the clear came on link `epoch`. Checked
-    /// here, so a clear held during a restore is checked again when it runs.
     pub(super) fn helper_resume_clear(&self, id: &str, epoch: u64, token: u64) {
         if !self
             .facts
@@ -180,8 +164,6 @@ impl TerminalHub {
         }
     }
 
-    /// The gateway is stopping: every terminal is about to end with it, and
-    /// none of that is the person ending a program, so nothing kept goes.
     pub fn freeze(&self) {
         if let Some(resume) = &self.resume {
             let _hold = resume.hold();
@@ -189,14 +171,11 @@ impl TerminalHub {
         }
     }
 
-    /// For tests: hold the write lock `freeze` takes, so a change can be made
-    /// to wait on it while the freeze lands.
     #[cfg(test)]
     pub(crate) fn hold_resume_writes(&self) -> ResumeHold<'_> {
         self.resume.as_ref().expect("resume is set").hold()
     }
 
-    /// For tests: what `freeze` does once it holds the lock.
     #[cfg(test)]
     pub(crate) fn mark_frozen(&self) {
         if let Some(resume) = &self.resume {
@@ -205,14 +184,10 @@ impl TerminalHub {
         }
     }
 
-    /// The person's resume settings; `None` on a gateway that keeps none.
     pub fn resume_settings(&self) -> Option<ResumeSettings> {
         self.resume.as_ref().map(Resume::settings)
     }
 
-    /// Keep `settings` and answer what is kept. Turning resume off commits the
-    /// settings, the file removals, and that person's audit together. A failed
-    /// commit leaves the records and the files as they were.
     pub fn set_resume_settings(
         &self,
         initiator: &TerminalOwner,
@@ -330,8 +305,6 @@ impl TerminalHub {
         self.commit_resume_off(resume, &requested, &who)
     }
 
-    /// Retention off. Files, pending entries, `enabled`, and the phase become
-    /// `Off` in one commit.
     fn commit_resume_off(
         &self,
         _resume: &Resume,
@@ -360,9 +333,6 @@ impl TerminalHub {
         Ok(off)
     }
 
-    /// One inventory input. Rows are bound before retention is asked, and
-    /// before a later exit input runs. The apply does not mark a bound row
-    /// running again when an exit already landed.
     pub(super) fn sync_retention_after_inventory(
         &self,
         sessions: Vec<crate::terminal::ipc::InventorySession>,
@@ -407,8 +377,6 @@ impl TerminalHub {
         }
     }
 
-    /// A title the store still owes the helper. The helper's answer is a lane
-    /// input, so the wait never runs on the lane.
     fn reconcile_title(&self, id: &str) {
         if super::lane::on_this_thread() {
             let Some(me) = self.me.upgrade() else {
@@ -469,8 +437,6 @@ impl TerminalHub {
         });
     }
 
-    /// First inventory, or a tell left in `Reconciling`. A phase that is
-    /// already `On` or `Off` is not told again.
     fn reconcile_retention(&self) {
         let Some(resume) = &self.resume else {
             return;
@@ -566,7 +532,6 @@ impl TerminalHub {
         )
     }
 
-    /// `owner`'s kept programs, oldest first, and whether each comes back.
     pub fn saved_programs(&self, owner: &TerminalOwner) -> Vec<SavedProgram> {
         let Some(resume) = &self.resume else {
             return Vec::new();
@@ -596,7 +561,6 @@ impl TerminalHub {
             .collect()
     }
 
-    /// Forget one of `owner`'s kept programs; it does not come back.
     pub fn forget_saved(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         if super::super::lane::on_this_thread() {
             return self.forget_saved_in(owner, id);
@@ -624,9 +588,6 @@ impl TerminalHub {
         Ok(())
     }
 
-    /// Open every kept terminal the settings allow again, by its old id and
-    /// name, running its command; forget the rest. Called once, as the
-    /// gateway starts. Answers how many came back.
     pub fn resume_saved(&self, host: &dyn TerminalHost) -> usize {
         let Some(resume) = &self.resume else {
             return 0;
@@ -651,8 +612,6 @@ impl TerminalHub {
             .sum()
     }
 
-    /// Re-read one saved record and launch it without letting a forget or a
-    /// settings change commit between those two steps.
     fn admit_restored(&self, host: &dyn TerminalHost, id: &str) -> usize {
         let Some(resume) = &self.resume else {
             return 0;
@@ -711,8 +670,6 @@ impl TerminalHub {
         })
     }
 
-    /// For a test: run `window` after the saved ids are listed and before
-    /// each record is read again under the writing lock.
     #[cfg(test)]
     pub(crate) fn arm_resume_window(&self, window: impl FnOnce() + Send + 'static) {
         let resume = self.resume.as_ref().expect("resume is set");
@@ -722,9 +679,6 @@ impl TerminalHub {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Box::new(window));
     }
 
-    /// For a test: run `window` after one record is re-read and before its
-    /// command is launched. The admission still holds the terminal
-    /// transaction and the retention lock.
     #[cfg(test)]
     pub(crate) fn arm_admission_window(&self, window: impl FnOnce() + Send + 'static) {
         let resume = self.resume.as_ref().expect("resume is set");
@@ -843,7 +797,6 @@ impl TerminalHub {
     }
 }
 
-/// Whether the settings let `saved` come back on this account.
 fn decide(settings: &ResumeSettings, own_uid: u32, saved: &SavedTerminal) -> Result<(), Skip> {
     if !settings.enabled {
         return Err(Skip::Off);
@@ -860,9 +813,6 @@ fn decide(settings: &ResumeSettings, own_uid: u32, saved: &SavedTerminal) -> Res
     Ok(())
 }
 
-/// Where a kept terminal opens and what it runs. A folder the program named
-/// that is gone means it does not come back; one the system saw that is
-/// gone falls back to the terminal's own folder.
 fn plan(
     saved: &SavedTerminal,
     host: &dyn TerminalHost,

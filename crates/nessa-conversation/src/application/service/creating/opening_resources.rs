@@ -1,6 +1,3 @@
-//! The opening transaction retains its actual environment cleanup capability.
-//! Completion describes SDK preparation separately from the acquired lease.
-//! Root/child adapters keep this owner, never the successful Slot or Agent.
 use super::super::{ActionContext, Agent, LiveLease};
 use crate::application::{StopCause, StopFault};
 use futures_util::FutureExt;
@@ -28,8 +25,6 @@ impl OpeningResources {
     pub(in crate::application::service) fn start_sdk_attachment(&self) {
         self.sdk_started.store(true, Ordering::Release);
     }
-    // This exact completed opening can establish SDK non-acquisition only for
-    // its own current lease. An earlier absence cannot release a later grant.
     pub(in crate::application::service) fn sdk_never_started_for(
         &self,
         current: Option<&LeaseId>,

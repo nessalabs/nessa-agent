@@ -1,5 +1,3 @@
-//! Registration intent is durable before credential issuance. Composition must
-//! supervise this use case and serialize all issue modes for a principal.
 use super::{MacKey, OutboxError, Registration, RegistrationStop, RegistrationStops, Target};
 use crate::domain::{Destination, ExpiryObserver};
 use async_trait::async_trait;
@@ -19,15 +17,12 @@ use std::sync::Arc;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
-/// Private endpoint configuration. Diagnostics omit both values.
 #[derive(Clone)]
 pub struct RegistrationConfig {
     pub destination: Destination,
     pub key: Arc<MacKey>,
 }
 
-/// Selected IDs and original inputs retained through uncertain acknowledgements.
-/// No bearer evidence is stored here. Debug is deliberately unavailable.
 #[derive(Clone)]
 pub struct RegistrationIntent {
     pub id: Uuid,
@@ -37,8 +32,6 @@ pub struct RegistrationIntent {
 }
 
 impl RegistrationIntent {
-    /// Resolve only server selections from a retained reservation. Caller facts
-    /// and configuration remain bound to the original command on every adapter.
     pub(crate) fn resolve(&self, original: &Self) -> Result<Self, OutboxError> {
         let mut selected = original.clone();
         selected.id = self.id;
@@ -53,7 +46,6 @@ impl RegistrationIntent {
         }
     }
 
-    /// Registration identity is already bound by resolution or the SQL lookup.
     pub(crate) fn same_values(&self, other: &Self) -> bool {
         self.issue == other.issue
             && self.observed_at_ms == other.observed_at_ms
@@ -90,20 +82,12 @@ impl RegistrationIntent {
 
 #[async_trait]
 pub trait RegistrationIntents: Send + Sync {
-    /// Same issuer/request and inputs reuse the original selected IDs/time.
-    /// Different configuration or caller inputs conflict before auth issuance.
     async fn reserve(
         &self,
         proposed: RegistrationIntent,
     ) -> Result<RegistrationIntent, OutboxError>;
-    /// Installation and issue evidence commit together. A matching installed
-    /// intent acknowledges its original registration after audit publication.
     async fn install(&self, intent: RegistrationIntent) -> Result<(), OutboxError>;
-    /// Only a proven unissued/conflicting intent may be discarded. An installed
-    /// registration and its retained cause cannot be erased by this operation.
     async fn discard(&self, id: Uuid) -> Result<(), OutboxError>;
-    /// Cancel only a matching uninstalled intent using the actual held stop.
-    /// An installed registration remains owned by the ordinary stop lifecycle.
     async fn cancel_uninstalled(
         &self,
         intent: RegistrationIntent,
@@ -111,12 +95,9 @@ pub trait RegistrationIntents: Send + Sync {
     ) -> Result<UninstalledCancellation, OutboxError>;
 }
 
-/// Storage selection after correlating the original reservation and stop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UninstalledCancellation {
-    /// Private intent removal and cancellation audit acknowledged.
     Cancelled,
-    /// Installation already owns this identity; cancellation removed nothing.
     Installed,
 }
 
@@ -127,13 +108,10 @@ pub enum RegistrationFailure {
     NotInstalled(OutboxError),
     Inconsistent,
     Stopped,
-    /// The credential is stopped but registration cleanup did not acknowledge.
     StoppedCleanup(OutboxError),
-    /// Existing issuance lacks explicit webhook provenance; revoke and issue anew.
     OriginRecoveryRequired,
 }
 
-/// Private committed registrations, independently of paired receiver bindings.
 #[async_trait]
 pub trait RegistrationLookup: Send + Sync {
     async fn registration(
@@ -142,12 +120,10 @@ pub trait RegistrationLookup: Send + Sync {
     ) -> Result<Option<Registration>, OutboxError>;
 }
 
-/// Secret-free acknowledgement, identical for initial registration and matching replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegisteredWebhook {
     pub registration_id: Uuid,
     pub credential: CredentialMetadataDto,
-    /// Actual original command transitions, with no bearer evidence.
     pub transitions: Vec<CredentialTransitionDto>,
 }
 
@@ -160,8 +136,6 @@ pub struct RegisterWebhook<'a> {
 }
 
 impl RegisterWebhook<'_> {
-    /// This is the inner command, not a socket lifetime owner or W1 gate. The
-    /// runtime coordinator must retain that ownership across caller loss.
     pub async fn execute(
         &self,
         mut proposed: RegistrationIntent,
@@ -182,8 +156,6 @@ impl RegisterWebhook<'_> {
                 return Err(RegistrationFailure::OriginRecoveryRequired);
             }
             Err(error @ (CredentialAdminError::Conflict | CredentialAdminError::Capacity)) => {
-                // These auth outcomes did not issue this command. An uncertain
-                // storage failure is handled below without discarding intent.
                 self.intents
                     .discard(intent.id)
                     .await
@@ -196,8 +168,6 @@ impl RegisterWebhook<'_> {
             &outcome,
             IssueCredentialOutcome::ExistingSecretUnavailable { .. }
         );
-        // Consume the auth result here. A newly generated bearer has no recipient
-        // in this use case and never enters registration storage or its result.
         let (metadata, transitions) = match outcome {
             IssueCredentialOutcome::Issued {
                 metadata,
@@ -213,9 +183,6 @@ impl RegisterWebhook<'_> {
             } => (metadata, transitions),
         };
         if replay && metadata.id != intent.issue.credential_id {
-            // A retired request may replay an older selected identity. Ask the
-            // auth owner whether this proposal was issued; a diagnostic from
-            // hold() is not proof of absence or rollback.
             let current = self
                 .credentials
                 .list(ListCredentialsRequest {
@@ -281,9 +248,6 @@ impl RegisterWebhook<'_> {
             .snapshot
             .revocation_fact()
             .map_err(|_| RegistrationFailure::Inconsistent)?;
-        // A real revocation can commit after issue returns and before this
-        // hold. Advance only that lifecycle field using its original fact;
-        // every immutable binding still has to equal the issued metadata.
         let expected_current = match revocation {
             Some(fact) if credential.revoked_at().is_none() => {
                 Credential::try_from(CredentialMetadataDto {

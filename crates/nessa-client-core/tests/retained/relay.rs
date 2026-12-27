@@ -14,7 +14,6 @@ fn never() -> bool {
     false
 }
 
-/// A leg that waits until the test drops `hold`, then fails.
 fn hanging(hold: mpsc::Receiver<()>) -> impl FnOnce(Duration) -> IoResult<&'static str> {
     move |_| {
         let _ = hold.recv();
@@ -63,7 +62,6 @@ fn a_refused_direct_dial_starts_the_relay_without_waiting_out_the_head_start() {
     )
     .unwrap();
     assert_eq!(used, "relay");
-    // Far below the head start, so the relay did not wait for it.
     assert!(started.elapsed() < LONG / 2);
 }
 
@@ -75,7 +73,6 @@ fn a_relay_that_fails_first_leaves_a_slow_direct_dial_to_connect() {
         Ok("direct")
     };
     let relay = move |_| {
-        // Fail first, then let the direct dial connect.
         drop(release);
         Err(Error::from(ErrorKind::ConnectionRefused))
     };
@@ -140,8 +137,6 @@ fn a_stop_ends_the_race_while_both_dials_hang() {
     assert!(started.elapsed() < LONG / 2);
 }
 
-/// A relay that reads one `Connect`, checks its key, and answers `answer`
-/// followed by `after` in the same write.
 fn scripted_relay(
     answer: RelayFrame,
     after: &'static [u8],
@@ -160,7 +155,6 @@ fn scripted_relay(
         let mut bytes = answer.encode();
         bytes.extend_from_slice(after);
         stream.write_all(&bytes).unwrap();
-        // Hold the connection until the reader has read what it wants.
         let _ = stream.read(&mut [0; 1]);
     });
     (route, serving)

@@ -26,8 +26,6 @@ impl Date {
         };
         let parsed =
             chrono::NaiveDate::parse_from_str(&complete, "%Y-%m-%d").map_err(|_| DateError)?;
-        // Chrono validates the calendar; this contract requires canonical spelling
-        // and positive four-digit years. Month precision stays in the stored value.
         if chrono::Datelike::year(&parsed) < 1 || parsed.format("%Y-%m-%d").to_string() != complete
         {
             return Err(DateError);

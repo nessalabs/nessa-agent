@@ -16,7 +16,6 @@ use std::{
 
 pub(super) const AUDIT_OBSERVATION_TIMEOUT: Duration = Duration::from_secs(30);
 
-// Reorder owns panic recovery; an unacknowledged write must not erase that cause.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum AuditObservationFailure {
     Unacknowledged(AgentError),
@@ -105,8 +104,6 @@ fn contain_construction<T>(
     }
 }
 
-// Keep the returned future outside its protected poll; fence before the SDK
-// drops it after a poll fault. Port-internal unwind cleanup stays with the port.
 struct GuardedObservation<F: ?Sized, P: Fn()> {
     future: Option<Pin<Box<F>>>,
     on_panic: P,

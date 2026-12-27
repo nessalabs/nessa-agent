@@ -1,4 +1,3 @@
-//! What each committed record says, and that it is committed privately.
 use super::*;
 use crate::application::{RemovedBlob, RetiredHold, RetirementEvidence};
 use crate::domain::{RetiredFrom, TicketLifetime};
@@ -47,15 +46,12 @@ fn target(stored: bool) -> Value {
     })
 }
 
-/// Who did it: the caller a ticket was issued to, and the caller who closed.
 fn uploader() -> Value {
     json!({"kind": "caller", "principalId": "owner", "surfaceId": "panel"})
 }
 fn closer() -> Value {
     json!({"kind": "caller", "principalId": "closer", "surfaceId": "phone"})
 }
-/// The file was already kept: the target pairs what this ticket uploaded with
-/// what the conversation holds.
 fn already_held_target() -> Value {
     let mut paired = target(true);
     paired["uploaded"] = target(false)["uploaded"].clone();
@@ -78,7 +74,6 @@ fn every_record_names_its_target_transition_cause_initiator_and_request() {
                 "uploadedAtMs": 2_000,
             }),
         ),
-        // Permission to upload is itself recorded, with when it runs out.
         (
             AttachmentAuditRecord::TicketIssued { ticket: ticket() },
             json!({
@@ -105,7 +100,6 @@ fn every_record_names_its_target_transition_cause_initiator_and_request() {
                 "expiresAtMs": 301_000,
             }),
         ),
-        // Nothing changed, and the record says so.
         (
             AttachmentAuditRecord::AlreadyHeld {
                 ticket: ticket(),
@@ -122,7 +116,6 @@ fn every_record_names_its_target_transition_cause_initiator_and_request() {
                 "heldSinceMs": 2_000,
             }),
         ),
-        // Nobody asked for a hold to be taken back, and none of these say so.
         (
             AttachmentAuditRecord::HoldReverted {
                 hold: hold(),
@@ -156,7 +149,6 @@ fn every_record_names_its_target_transition_cause_initiator_and_request() {
                 "expiresAtMs": 301_000,
             }),
         ),
-        // Nobody expires a ticket, and the record does not pretend somebody did.
         (
             AttachmentAuditRecord::TicketExpired { ticket: ticket() },
             json!({
@@ -171,7 +163,6 @@ fn every_record_names_its_target_transition_cause_initiator_and_request() {
                 "expiresAtMs": 301_000,
             }),
         ),
-        // Withdrawn by the closer, from the caller it had been issued to.
         (
             AttachmentAuditRecord::TicketWithdrawn {
                 ticket: ticket(),
@@ -189,7 +180,6 @@ fn every_record_names_its_target_transition_cause_initiator_and_request() {
                 "requestedAtMs": 3_000,
             }),
         ),
-        // The closer released it; whoever uploaded it did not.
         (
             AttachmentAuditRecord::HoldReleased {
                 hold: hold(),
@@ -206,7 +196,6 @@ fn every_record_names_its_target_transition_cause_initiator_and_request() {
                 "requestedAtMs": 3_000,
             }),
         ),
-        // A hold released before its upload finished recording it says so.
         (
             AttachmentAuditRecord::HoldReleased {
                 hold: hold(),
@@ -254,8 +243,6 @@ fn every_record_names_its_target_transition_cause_initiator_and_request() {
         assert_eq!(record_value(&record), expected, "{record:?}");
     }
 
-    // Every reason a hold is taken back has its own word, and none of them
-    // names an initiator: no caller asks for any of this.
     for (cause, name) in [
         (RevertCause::AuditUnconfirmed, "audit_unconfirmed"),
         (RevertCause::ConfirmationFailed, "confirmation_failed"),
@@ -273,8 +260,6 @@ fn every_record_names_its_target_transition_cause_initiator_and_request() {
         assert_eq!(value["initiator"], json!({"kind": "automatic"}));
     }
 
-    // A release because the conversation was deleted says so, on every
-    // record it writes, and keeps the deleting caller as its initiator.
     let deleting = ReleaseEvidence {
         cause: ReleaseCause::ConversationDeleted,
         ..release()
@@ -321,9 +306,6 @@ fn every_record_names_its_target_transition_cause_initiator_and_request() {
 
 #[test]
 fn every_refusal_has_its_own_name_and_it_is_the_routes_name_for_it() {
-    // One word per fact: what the upload route answers is what the trail says.
-    // `normalization_failed` is the one the route says less about, answering
-    // it as `storage_unavailable`.
     let named = [
         (UploadRejection::SizeMismatch, "size_mismatch"),
         (UploadRejection::DigestMismatch, "digest_mismatch"),
@@ -371,8 +353,6 @@ async fn a_record_is_committed_privately_with_its_own_identity_and_observation_t
         }
         let value: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(value["kind"], "attachment_ticket_expired");
-        // Observed now; requested when the ticket was issued. Neither is
-        // presented as the other.
         assert_eq!(value["observedAtMs"], 9_000);
         assert_eq!(value["requestedAtMs"], 1_000);
         assert_eq!(
@@ -393,8 +373,6 @@ async fn a_durable_write_does_not_start_until_the_previous_one_finishes() {
         DurableAttachmentAudit::new(directory.clone(), Arc::new(ManualClock::at(9_000))).unwrap(),
     );
     audit.pause_writes_for_test();
-    // A failing assertion must still let the blocked write return, or the
-    // runtime waits on that thread and the failure never prints.
     let release_writes = ReleaseWrites(Arc::clone(&audit));
     let first = {
         let audit = Arc::clone(&audit);
@@ -411,8 +389,6 @@ async fn a_durable_write_does_not_start_until_the_previous_one_finishes() {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
     assert_eq!(audit.writes_started(), 1, "the first write did not start");
-    // The place is still held inside the blocking write. Dropping it before
-    // `spawn_blocking` leaves this at 1.
     assert_eq!(
         audit.write_permits_available(),
         0,

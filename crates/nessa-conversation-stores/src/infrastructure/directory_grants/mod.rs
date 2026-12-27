@@ -1,6 +1,3 @@
-//! The SQLite store of directory grants, their change journal and the
-//! decision records: one file, one connection, every grant change committed
-//! with its journal row.
 use crate::application::{
     DirectoryApproval, DirectoryChange, DirectoryDecisionRecord, DirectoryGrantStore,
     DirectoryStoreError,
@@ -18,7 +15,6 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// Beside the access-grant file, in the same private directory.
 pub fn directory_grants_path(namespace: &Path) -> PathBuf {
     namespace
         .join("access-grants")
@@ -33,8 +29,6 @@ pub struct SqliteDirectoryGrants {
 }
 
 impl SqliteDirectoryGrants {
-    /// Open or create the store. A file at another version is refused and
-    /// left as it was.
     pub fn open(path: &Path, clock: Arc<dyn Clock>) -> Result<Self, OpenError> {
         let schema = Schema::new(include_str!("schema.sql"))?.with_upgrades(&UPGRADES)?;
         let connection = nessa_data::local::open(path, &schema)?;
@@ -79,9 +73,6 @@ impl SqliteDirectoryGrants {
     }
 }
 
-/// The revision and the change a request already made for this subject, if
-/// it made one; a request id reused for another subject is a conflict, and
-/// each caller refuses one reused for another change.
 fn earlier(
     transaction: &Transaction<'_>,
     subject: &DirectorySubject,
@@ -171,9 +162,6 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
                 Some(_) => return Err(DirectoryStoreError::Conflict),
                 None => {}
             }
-            // Nothing live to revoke: the request is kept, so its retry
-            // answers the same after a later share, and the grant is left
-            // as it was.
             if !matches!(current(transaction, subject)?, Some(DirectoryConstraint::Live { .. })) {
                 self.change(transaction, subject, NOTHING_REVOKED, change)?;
                 return Ok(None);
@@ -232,9 +220,7 @@ impl DirectoryGrantStore for SqliteDirectoryGrants {
     }
 }
 
-/// What a revoke's journal row says it set.
 const REVOKED: &str = "revoked";
-/// What a revoke that found no live grant left: nothing changed.
 const NOTHING_REVOKED: &str = "nothing revoked";
 
 const SELECT: &str = "SELECT g.subject_kind, g.subject_id, g.revision, r.environment, r.canonical_path, g.capabilities, g.command_rules FROM directory_grants g LEFT JOIN directory_resources r ON r.id = g.resource_id";
@@ -254,8 +240,6 @@ fn current(
         .transpose()
 }
 
-/// A stored row the domain refuses is damage, never a live grant.
-/// A review's outcome as its record keeps it.
 fn approval_json(approval: &DirectoryApproval) -> String {
     json!({
         "review": approval.review,

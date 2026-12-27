@@ -1,12 +1,3 @@
-//! The one writer for a terminal record.
-//!
-//! Helper messages, person actions, and settings changes are inputs on one
-//! queue. The helper reader only enqueues. One input, including the inputs
-//! it defers, finishes before the next input starts. Waiting for the helper
-//! to become ready, or for an open or a close to be acknowledged, is not an
-//! input: those waits run on the caller, because the acknowledgement is
-//! itself an input.
-
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::sync::mpsc::Receiver;
@@ -69,10 +60,6 @@ pub(super) fn drain(hub: &TerminalHub) {
     }
 }
 
-/// Refuses a helper round trip on the lane thread. The acknowledgement
-/// would be queued behind the job that is waiting for it. The check runs
-/// in every build: a debug or test build panics, and a release build
-/// returns [`super::TerminalError::Unavailable`] without waiting.
 #[cfg(any(unix, test))]
 #[must_use = "a lane wait is refused"]
 pub(super) fn refuse_wait() -> Result<(), super::TerminalError> {
@@ -89,13 +76,8 @@ pub(super) fn refuse_wait() -> Result<(), super::TerminalError> {
     }
 }
 
-/// Output bytes one session may have sitting on the lane. A larger burst
-/// drops further output and leaves one saturation mark. Lifecycle frames
-/// are not counted here.
 pub(crate) const QUEUED_OUTPUT_CAP: usize = 4 * 48 * 1024;
 
-/// The engine surface a lane job is allowed to touch. It has no open, close,
-/// or rename: those wait for a helper acknowledgement.
 #[derive(Clone)]
 pub(super) struct LaneEngine {
     inner: std::sync::Arc<dyn super::ports::TerminalEngine>,

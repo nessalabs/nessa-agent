@@ -1,28 +1,3 @@
-//! Durable evidence that a message pointed an agent at files on this machine,
-//! committed before the submission is admitted.
-//!
-//! An uploaded image already has a record of who put it here, written by the
-//! attachments context when the bytes arrived. A path is uploaded nowhere, so
-//! without this there would be no record at all that Nessa handed an agent a
-//! path — possibly one outside the single directory the agent was launched in.
-//! That is the reach this file exists to keep evidence of.
-//!
-//! ```text
-//!   submit ──record──▶ this adapter ──▶ <root>/file-links/<name>.json
-//!      │                                          │
-//!      └── refuses the submission on failure      └── one file per submission,
-//!                                                     private, named from a
-//!                                                     digest of the identity
-//! ```
-//!
-//! Arrows are calls and writes. One record per conversation and submission, so
-//! a retried submission reconciles the same evidence rather than claiming a
-//! second grant; contradictory evidence for the same submission fails closed,
-//! exactly as conversation creation does.
-//!
-//! The name is derived, never copied from input: a submission identity is 256
-//! bytes of whatever a caller sent, and a path is what a person chose, so
-//! neither may reach the filesystem as a name.
 use super::evidence_record::{commit_telling, digest_of, told_id};
 #[cfg(feature = "own-tests")]
 #[cfg(test)]
@@ -38,9 +13,6 @@ use nessa_telemetry::Fact;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-/// Most bytes one stored record may be before it is treated as damaged. Ten
-/// paths of 4 KiB each, their JSON escaping, and the envelope around them fit
-/// inside this with room to spare.
 const MAX_RECORD_BYTES: usize = 131_072;
 
 pub struct DurableConversationFileLinkAudit {
@@ -56,9 +28,6 @@ impl DurableConversationFileLinkAudit {
 
 impl ConversationFileLinkAudit for DurableConversationFileLinkAudit {
     fn record(&self, record: ConversationFileLinkAuditRecord) -> ConversationFuture<'_, ()> {
-        // The submission identity is the caller's text, so it is hashed rather
-        // than spelled: the record still names one submission, and nothing a
-        // caller writes becomes part of a path.
         let id = format!(
             "conversation-files-{}-{}",
             record.conversation_id,

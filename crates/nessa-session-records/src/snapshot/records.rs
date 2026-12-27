@@ -845,8 +845,6 @@ impl Provider {
 impl Metadata {
     pub(super) fn decode(self) -> Result<InvocationRecord, StorageError> {
         let initiation = self.initiation.decode()?;
-        // Agent sender origin has one stored owner: the initiation. Internal
-        // input and app messages cannot also claim that agent origin.
         let sender = match (
             initiation.initiator(),
             self.user_internal,
@@ -880,9 +878,6 @@ impl Metadata {
             submission: self.submission.into(),
             request: ExecutionRequest {
                 execution_id: ExecutionId::new(self.execution_id).map_err(corrupt)?,
-                // Saved text is empty exactly when the message was images or
-                // files alone; the message's own constructor refuses one with
-                // none of the three.
                 user_message: UserMessage::new(
                     (!self.user_message.is_empty())
                         .then(|| PromptText::new(self.user_message))
@@ -1394,8 +1389,6 @@ mod borrowed_event_tests {
         assert_eq!(restored.due_at_ms(), Some(1_700_000_030_000));
         assert!(!restored.armed(), "a restored deadline is not a promise");
         assert!(deadline.armed());
-        // The recorded decision matches, so a live save can fold this review.
-        // Armed stays out of that equality: restore must not promise a decision.
         assert_eq!(decoded, event);
 
         let answered = ExecutionEvent::new(

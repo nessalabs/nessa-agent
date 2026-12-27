@@ -1,4 +1,3 @@
-//! Indexed reference accounting and restoration of its canonical schema.
 use super::{
     super::{invalid, unavailable, uuid},
     read,

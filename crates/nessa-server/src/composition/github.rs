@@ -1,6 +1,3 @@
-//! The GitHub sign-in, composed once per run: the Nessa GitHub App, GitHub
-//! over HTTPS, its encrypted app-session vault entry and audit, and the gateway
-//! broker and live-event relay that use it.
 use std::{path::Path, sync::Arc};
 
 use super::github_live::RelayEvents;

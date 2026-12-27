@@ -1,5 +1,3 @@
-//! Offline inspection constructs only the verifier's existing read capabilities.
-
 use std::ffi::OsString;
 use std::io::Write;
 
@@ -24,9 +22,6 @@ enum PlanningOutput {
     Usage,
 }
 
-/// Print an offline report without profile bootstrap or any activation adapter.
-/// Arguments reuse the verifier's strict explicit-input parser; no plan input,
-/// destination, activation option or implicit key/profile lookup is accepted.
 pub fn run_restore_planner(arguments: &[OsString], output: &mut dyn Write) -> u8 {
     let command = match parse_verification(arguments) {
         Ok(command) => command,

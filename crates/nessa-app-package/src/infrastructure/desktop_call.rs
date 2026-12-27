@@ -1,6 +1,3 @@
-//! The page's call, as it arrives: JSON in the query of
-//! `POST /.nessa/desktop`, read into a [`DesktopCall`] cut to its limits.
-
 use serde::Deserialize;
 
 use crate::domain::desktop::{
@@ -35,10 +32,6 @@ struct WireItem {
     label: String,
 }
 
-/// The call `bytes` holds, its text cut to what is shown.
-///
-/// # Errors
-/// Refuses a call that is too large, malformed, or names a bad tag or items.
 pub fn parse_call(bytes: &[u8]) -> Result<DesktopCall, CallRefusal> {
     if bytes.len() > MAX_CALL_BYTES {
         return Err(CallRefusal::TooLarge);

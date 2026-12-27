@@ -1,4 +1,3 @@
-/// Product conversation boundaries exercise current authorization before any agent effect.
 mod gateway {
     include!("gateway_selection.rs");
     include!("gateway_refusals.rs");
@@ -52,7 +51,6 @@ mod gateway {
     ) -> AccessSnapshot {
         granted(credential, principal, organization, chat, false)
     }
-    /// A credential that may read conversations, as a paired device's does.
     fn read_snapshot(credential: &str, principal: &str, organization: &str) -> AccessSnapshot {
         granted(credential, principal, organization, false, true)
     }
@@ -103,7 +101,6 @@ mod gateway {
                 MembershipStatus::Active,
             );
             let revision = 1;
-            // This fixture explicitly creates its own original product issuance.
             let original = nessa_auth::domain::CredentialTransition::new(
                 credential.id().clone(),
                 None,
@@ -213,10 +210,6 @@ mod gateway {
         };
         response
     }
-    /// The socket admits creation, submit, and stop only through the shared
-    /// command store. The directory is retained for the process: these tests
-    /// keep the service, and dropping the directory under it would make later
-    /// commands fail for a reason they are not asserting.
     fn bind_command_store(service: &crate::conversation::application::ConversationService) {
         let directory = tempfile::tempdir().expect("command store");
         let storage = Arc::new(
@@ -338,9 +331,6 @@ mod gateway {
             .unwrap();
     }
     pub(super) async fn response(peer: &mut TestPeer) -> serde_json::Value {
-        // Durable create and submit write their receipt before answering.
-        // A loaded Windows runner can take longer than the one-second bound
-        // used for socket deadlines that must stay prompt.
         let Message::Text(text) = timeout(Duration::from_secs(10), peer.output.recv())
             .await
             .expect("conversation command response")
@@ -365,9 +355,6 @@ mod gateway {
         let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
         send_command(&peer, "normal", "gateway.getHealth", json!({}));
         assert_eq!(response(&mut peer).await["error"]["code"], "busy");
-        // Archiving is a control too: a person tidying their list is not made
-        // to wait behind reads and provider opens. So is deleting, in a pool
-        // of its own.
         for method in [
             "sessions.close",
             "turns.stop",
@@ -409,9 +396,6 @@ mod gateway {
         let answer = json!({"sessionId":"00000000-0000-4000-8000-000000000001","requestId":"answer","turnId":"turn","reviewId":"0123456789abcdef0123456789abcdef","permissionId":"p","optionId":"allow"});
         let cancel = json!({"sessionId":"00000000-0000-4000-8000-000000000001","requestId":"cancel","turnId":"turn","reviewId":"0123456789abcdef0123456789abcdef","permissionId":"p","reason":"no"});
 
-        // Every delete slot taken, as a burst of slow deletes would leave
-        // them: another delete is turned away, and a permission answer, a
-        // cancel and a close are still admitted and reach the service.
         let deletes = state
             .admission
             .deletions()
@@ -436,8 +420,6 @@ mod gateway {
         assert_eq!(state.admission.controls().available_permits(), 32);
         drop(deletes);
 
-        // And the other way about: with every control slot taken, a delete is
-        // still admitted.
         let controls = state
             .admission
             .controls()
@@ -447,8 +429,6 @@ mod gateway {
             .unwrap();
         send_command(&peer, "answer-2", "reviews.answer", answer);
         assert_eq!(response(&mut peer).await["error"]["code"], "busy");
-        // Archiving, unarchiving and renaming are controls: they wait for the
-        // control pool, not the requests' or the deletes'.
         for method in ["sessions.archive", "sessions.unarchive", "sessions.rename"] {
             send_command(&peer, method, method, target(method));
             assert_eq!(
@@ -587,8 +567,6 @@ mod gateway {
         )
         .unwrap();
         bind_command_store(&service);
-        // The sample's `serverNowMs` is the test's fixed time, not the
-        // process timeline the gateway stamps by default.
         let state = chat_state();
         let state = state
             .clone()
@@ -616,12 +594,6 @@ mod gateway {
         assert_eq!(runtime["reasoning"], false);
         assert_eq!(payload["lease"]["state"], "live");
 
-        // This answer, as the wire carries it, is the sample the client's
-        // validator reads (`packages/nessa-client/src/protocol/conversation-validate.test.ts`),
-        // so a field the gateway sends and the client does not know fails
-        // there, not in a person's window. The revision names this run's view
-        // incarnation and how many changes it saw, which timing decides; only
-        // its shape is the client's business.
         const SERVED_VIEW: &str = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../protocol/product/samples/conversation-read.json"
@@ -655,8 +627,6 @@ mod gateway {
             .await
             .ok
         );
-        // Nothing said yet: nothing to list, and a read says there is no
-        // title yet — `null`, not left out.
         let listed = chat_request(&state, &owner, "sessions.list", json!({})).await;
         assert_eq!(
             without_clock(&listed.payload.unwrap()),
@@ -678,8 +648,6 @@ mod gateway {
             .ok
         );
         let opened = provider.open_calls.load(Ordering::SeqCst);
-        // Every surface of the owner sees it, as the wire describes it, with
-        // the title a read of it carries too.
         for credential in ["owner-phone", "owner-panel"] {
             let session = chat_session(&state, credential).await;
             let listed = chat_request(&state, &session, "sessions.list", json!({})).await;
@@ -695,8 +663,6 @@ mod gateway {
                 chat_request(&state, &session, "sessions.get", json!({"sessionId":id})).await;
             assert_eq!(read.payload.unwrap()["title"], "Plan the trip");
         }
-        // Another principal in the same organization is told of none, and an
-        // organization this grant is not for is refused before the service.
         let other = chat_session(&state, "other").await;
         let listed = chat_request(&state, &other, "sessions.list", json!({})).await;
         assert_eq!(
@@ -706,8 +672,6 @@ mod gateway {
         let foreign = chat_session(&state, "foreign").await;
         let refused = chat_request(&state, &foreign, "sessions.list", json!({})).await;
         assert_eq!(refused.error.unwrap().code, "not_allowed");
-        // Parameters are the generated shape, decoded strictly: nothing else
-        // may be named in them, and the filter is a boolean or absent.
         for params in [json!({"sessionId":id}), json!({"archived":"yes"})] {
             let refused = chat_request(&state, &owner, "sessions.list", params).await;
             assert_eq!(refused.error.unwrap().code, "invalid_request");
@@ -720,6 +684,7 @@ mod gateway {
     #[tokio::test]
     async fn archive_and_delete_answer_as_mutations_and_a_deleted_id_is_refused_by_name() {
         let (service, provider, _, _) = chat_fixture();
+        service.disable_artifacts();
         let state = chat_state().with_conversations(Arc::new(service));
         let owner = chat_session(&state, "owner-phone").await;
         let id = "00000000-0000-4000-8000-000000000009";
@@ -729,7 +694,6 @@ mod gateway {
                 .await
                 .ok
         );
-        // Nothing said yet, so nothing listed, and nothing to archive.
         let reply = chat_request(&state, &owner, "sessions.archive", target("archive-0")).await;
         assert_eq!(
             reply.payload,
@@ -770,7 +734,6 @@ mod gateway {
         assert_eq!(listed["items"][0]["sessionId"], id);
         assert_eq!(listed["items"][0]["archived"], true);
 
-        // Somebody else cannot delete it, and is told nothing about it.
         let other = chat_session(&state, "other").await;
         let refused = chat_request(&state, &other, "sessions.delete", target("delete")).await;
         assert_eq!(refused.error.unwrap().code, "session_not_found");
@@ -779,8 +742,6 @@ mod gateway {
             deleted.payload,
             Some(json!({"requestId": "delete-1", "applied": true}))
         );
-        // Every later command on it, from any of the owner's surfaces, is
-        // refused by name, so a surface holding it knows to let it go.
         let panel = chat_session(&state, "owner-panel").await;
         for (method, params) in [
             ("sessions.create", target("create-again")),
@@ -812,8 +773,6 @@ mod gateway {
                 json!({"items": [], "complete": true})
             );
         }
-        // The deciding request, repeated, answers as it did; a later one did
-        // not delete it.
         for (request, applied) in [("delete-1", true), ("delete-2", false)] {
             let repeated = chat_request(&state, &owner, "sessions.delete", target(request)).await;
             assert_eq!(
@@ -1018,7 +977,6 @@ mod gateway {
         assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
         assert_eq!(waiting["items"][0]["ask"]["question"], "Ship it?");
         assert!(waiting["items"][0].get("outcome").is_none());
-        // Allowed, it is picked after the owner's five minutes, unless paused.
         let asked_at = waiting["items"][0]["ask"]["askedAtMs"]
             .as_u64()
             .unwrap();
@@ -1063,10 +1021,8 @@ mod gateway {
         assert!(outcome.get("by").is_none());
         assert!(outcome.get("auto").is_none());
         assert!(decided["items"][0].get("autoPickDueAtMs").is_none());
-        // Answered, there is nothing left to pause.
         let late = chat_request(&state, &owner, "decisions.setAutoPick", pause(true)).await;
         assert_eq!(late.payload, Some(json!({"applied": false})));
-        // Somebody else is told nothing about it.
         let refused = chat_request(&state, &other, "sessions.listDecisions", decisions()).await;
         assert_eq!(refused.error.unwrap().code, "session_not_found");
     }
@@ -1214,7 +1170,6 @@ mod gateway {
             .await
             .ok
         );
-        // Nothing said yet, so nothing listed, and nothing to rename.
         let reply = chat_request(
             &state,
             &owner,
@@ -1246,8 +1201,6 @@ mod gateway {
                 "{request} {title}"
             );
         }
-        // What the domain would not hold as a title is refused before anything
-        // is read: the gateway does not tidy a title up for the client.
         let too_long = "a".repeat(49);
         for title in [
             "",
@@ -1269,7 +1222,6 @@ mod gateway {
         )
         .await;
         assert_eq!(untitled.error.unwrap().code, "invalid_request");
-        // At its bound in characters, not bytes.
         let widest = "😀".repeat(48);
         let reply = chat_request(
             &state,
@@ -1292,7 +1244,6 @@ mod gateway {
             .await
             .ok
         );
-        // A later message keeps the title somebody chose.
         assert!(
             chat_request(
                 &state,
@@ -1314,8 +1265,6 @@ mod gateway {
             .payload
             .unwrap();
         assert_eq!(read["title"], "Lisbon in May");
-        // Somebody else cannot rename it, and is told nothing about it; nor
-        // can anyone rename what was never created.
         let other = chat_session(&state, "other").await;
         let refused =
             chat_request(&state, &other, "sessions.rename", rename("theirs", "Mine")).await;
@@ -1351,21 +1300,15 @@ mod gateway {
             json!({"sessionId":id,"requestId":"😀".repeat(65),"turnId":"execution","text":"hello","attachments":[],"files":[]}),
             json!({"sessionId":id,"requestId":"send","turnId":"😀".repeat(65),"text":"hello","attachments":[],"files":[]}),
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"😀".repeat(2049),"attachments":[],"files":[]}),
-            // One contract: the attachment list is always present, and a message is never empty.
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello"}),
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":" \n","attachments":[],"files":[]}),
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[{"digest":"sha256:00","mediaType":"image/png","size":1}],"files":[]}),
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[{"digest":format!("sha256:{}", "0".repeat(64)),"mediaType":"image/svg+xml","size":1}],"files":[]}),
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[{"digest":format!("sha256:{}", "0".repeat(64)),"mediaType":"image/png","size":0}],"files":[]}),
-            // A linked file names an absolute path that can be carried in a
-            // link, and nothing else reaches the agent.
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[{"path":"report.pdf"}]}),
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/a\nb.pdf"}]}),
-            // Shaped like a path the schema accepts, but naming a directory,
-            // which only the gateway's domain rule refuses.
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/"}]}),
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/.."}]}),
-            // A name beside the path would be a second thing to disagree with it.
             json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/a.pdf","name":"a.pdf"}]}),
         ] {
             let response = chat_request(&state, &session, "sessions.send", params).await;
@@ -1403,9 +1346,6 @@ mod gateway {
         timeout(Duration::from_secs(10), provider.opening.notified())
             .await
             .expect("provider open follows the durable creation attempt");
-        // Readiness waits for the original attachment, so this response is
-        // still outstanding. The socket stays responsive, and the request
-        // permit stays with the creation task.
         send_command(&peer, "health", "gateway.getHealth", json!({}));
         assert_eq!(response(&mut peer).await["id"], "health");
         assert_eq!(state.admission.requests().available_permits(), 127);
@@ -1537,8 +1477,6 @@ mod gateway {
         assert_eq!(state.admission.requests().available_permits(), 127);
         send_command(&peer, "full", "gateway.getHealth", json!({}));
         assert_eq!(response(&mut peer).await["id"], "full");
-        // An unrelated missing conversation proves the control is dispatched,
-        // without waiting for this deliberately blocked provider context.
         send_command(
             &peer,
             "close",
@@ -1591,7 +1529,6 @@ mod gateway {
                 .expect("the running turn starts after its receipt");
             }
         }
-        // Another principal cannot reorder a known conversation identity.
         let other = chat_session(&state, "other").await;
         let denied = chat_request(
             &state,
@@ -1683,8 +1620,6 @@ mod gateway {
             .await
             .ok
         );
-        // A creation's receipt is read with the hints it was asked with,
-        // its environment among them: another is another request.
         let created = chat_request(
             &state,
             &session,
@@ -1726,8 +1661,6 @@ mod gateway {
         .await;
         assert!(looked_up.ok, "{looked_up:?}");
         assert_eq!(looked_up.payload.as_ref().unwrap()["found"], true);
-        // An environment is a creation's hint: on any other operation's
-        // receipt it is malformed, never quietly left out of the lookup.
         for receipt in [
             json!({"sessionId":id,"ofRequestId":"running","operation":"submit","turnId":"running","text":"running","environment":"devbox"}),
             json!({"sessionId":id,"ofRequestId":"running","operation":"steer","turnId":"running","text":"running","environment":"devbox"}),

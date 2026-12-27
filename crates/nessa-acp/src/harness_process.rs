@@ -12,12 +12,9 @@
 //! and never kept, end-of-input first, then a signal, then a forced kill, each
 //! within its budget — so cleanup evidence means the same wherever the harness
 //! ran.
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 #![deny(missing_docs)]
 
-#[cfg(unix)]
 pub use super::process::spawn_held_std;
 use super::process::{ProcessInput, ProcessOutput, ProcessScope};
 use nessa_agent_ports::agent_execution::{

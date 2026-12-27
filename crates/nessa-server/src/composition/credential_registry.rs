@@ -1,5 +1,3 @@
-//! One audited credential-registry open path for serving and offline auth.
-
 use super::local_auth::SystemClock;
 use crate::core::RunError;
 use nessa_auth::application::{

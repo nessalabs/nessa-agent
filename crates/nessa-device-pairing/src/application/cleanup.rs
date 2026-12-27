@@ -1,15 +1,3 @@
-//! Settle the receiver of an enrollment that ended after it was staged.
-//!
-//! ```text
-//! Terminal + cleanup pending --acquire_stage--> StageOwnership (held throughout)
-//!   receiver remembered ------------------------> fence --> finish_cleanup
-//!   no receiver: lookup only (resolve_terminal_stage)
-//!       original pair receipt --> remember_receiver --> fence --> finish_cleanup
-//!       no receipt -------------> finish_no_receiver
-//! ```
-//! Arrows are calls, in order. Nothing here pairs a receiver: cleanup only looks
-//! up the original receipt (design row P48). Auth keeps the first terminal
-//! cause and initiator; this only completes the physical obligation.
 use super::receivers::{PairingReceivers, ReceiverDispatch, ReceiverError, ReceiverRequest};
 use super::recurrence::{receiver_error_recurs, store_error_recurs};
 use nessa_auth::{
@@ -24,20 +12,13 @@ use nessa_auth::{
 };
 use std::sync::{Arc, Mutex};
 
-/// Why an ended enrollment's cleanup did not complete. Its record keeps the
-/// obligation (`cleanup_pending`) and its first cause either way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CleanupError {
-    /// The registry refused or failed, including `StageOccupied` while the
-    /// original dispatch still owns the stage.
     Enrollment(PairingStoreError),
-    /// The receiver authority refused or failed.
     Receiver(ReceiverError),
 }
 
 impl CleanupError {
-    /// Whether trying the same cleanup again will fail the same way, as the
-    /// one recurrence classifier decides.
     pub fn recurs(&self) -> bool {
         match self {
             Self::Enrollment(error) => store_error_recurs(*error),
@@ -46,19 +27,12 @@ impl CleanupError {
     }
 }
 
-/// The cleanup use case. It needs no session: cleanup is the system finishing
-/// a physical effect, and the receiver journal records it as such.
 pub struct SettleCleanup<'a> {
-    /// The registry, which owns the stage lease and the enrollment record.
     pub enrollments: &'a Arc<dyn PairingStore>,
-    /// The canonical receiver authority.
     pub receivers: &'a dyn PairingReceivers,
-    /// Wall clock for the registry's transitions.
     pub clock: &'a dyn Clock,
 }
 impl SettleCleanup<'_> {
-    /// Settle `id` if it is an ended enrollment with cleanup pending; any other
-    /// record is returned as it is.
     pub async fn execute(&self, id: InvitationId) -> Result<PairingRecord, CleanupError> {
         let record = self
             .enrollments
@@ -75,8 +49,6 @@ impl SettleCleanup<'_> {
         self.with_stage(stage).await
     }
 
-    /// Settle under a stage lease the caller already holds; activation hands
-    /// over its own when the enrollment ended while it was working.
     pub async fn with_stage(&self, stage: StageOwnership) -> Result<PairingRecord, CleanupError> {
         let current = stage.current().map_err(CleanupError::Enrollment)?;
         if !current.cleanup_pending() {
@@ -86,7 +58,6 @@ impl SettleCleanup<'_> {
         let request = ReceiverRequest::for_stage(&current).ok_or(CleanupError::Enrollment(
             PairingStoreError::Domain(PairingError::Conflict),
         ))?;
-        // The lease stays held until the fence is recorded.
         let (_stage, receiver, epoch) = match current.receiver_binding() {
             Some((receiver, epoch)) => (stage, receiver.clone(), epoch),
             None => {
@@ -96,8 +67,6 @@ impl SettleCleanup<'_> {
                     failed: Mutex::new(None),
                 };
                 let resolved = resolve_terminal_stage(stage, &receipts).await;
-                // A receiver failure is the receiver's, on this path as on the
-                // fence below; only Auth's own refusals are the registry's.
                 if let Some(error) = receipts.failed.lock().ok().and_then(|failed| *failed) {
                     return Err(CleanupError::Receiver(error));
                 }
@@ -128,8 +97,6 @@ impl SettleCleanup<'_> {
     }
 }
 
-/// Lookup-only receipts for one stage, for Auth's terminal resolution. Auth's
-/// port can only answer with its own error, so the receiver's is kept here.
 struct Receipts<'a> {
     receivers: &'a dyn PairingReceivers,
     request: &'a ReceiverRequest,

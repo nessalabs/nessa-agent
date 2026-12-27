@@ -1,5 +1,3 @@
-//! Persisted representation is private to the task store; domain restoration
-//! validates lifecycle agreement before these bytes can cause any effect.
 use crate::{
     application::{
         background_tasks::{BackgroundRecord, BackgroundSource, BackgroundTaskError},

@@ -1,8 +1,3 @@
-//! Person and team shares in the grants file: one change per request, a
-//! revision that only moves when the share does, a refused stale revision,
-//! a cap per resource, a received list that pages, a team that cannot go
-//! while a share names it, and the rows that reach a chat through its
-//! project.
 use crate::application::{
     ConversationError, ReceivedCursor, ResourceShareChange, ResourceShareTransition,
     ResourceShares, SharedTarget, MAX_RESOURCE_SHARES,

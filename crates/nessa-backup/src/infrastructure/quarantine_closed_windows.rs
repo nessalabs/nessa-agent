@@ -1,9 +1,3 @@
-//! Identity tokens for a sealed Windows tree while descendant handles close.
-//!
-//! The common lifecycle owns seal/validate/rename/audit ordering. This module
-//! walks saved component identities through the retained root; a name alone
-//! never grants ACL or truncation authority.
-
 use super::{
     duplicate, relative_leaf, relative_path_is_safe, OwnedDirectory, OwnedStageFile, RestoreFault,
     Unpublished,
@@ -144,9 +138,6 @@ impl ClosedTree {
             .map_err(|_| RestoreFault::Retained)
     }
 
-    /// Reacquire every staged exact inode before making the namespace writable.
-    /// Retire successfully acquired exact files if a later file refuses, and
-    /// report the still-sealed remainder as retained.
     pub fn reacquire_stage(&self, root: &File) -> Result<Vec<OwnedStageFile>, RestoreFault> {
         let mut acquired = Vec::new();
         let result: Result<(), RestoreFault> = (|| {
@@ -184,7 +175,6 @@ impl ClosedTree {
                 complete = false;
             }
         }
-        // Walk parents while they remain sealed; release children before root.
         for token in self.directories.iter().rev() {
             if self
                 .directory(root, &token.relative)
@@ -218,7 +208,6 @@ impl ClosedTree {
                 })
                 .and_then(|file| super::empty_owned_file(&file));
         }
-        // Names and unconfirmed bytes remain restricted. Never return absent.
         Err(RestoreFault::Retained)
     }
 }

@@ -1,4 +1,3 @@
-//! Audit failure metadata for the existing stderr log; never record contents or paths.
 use std::io;
 
 pub(super) fn observe_io<T>(

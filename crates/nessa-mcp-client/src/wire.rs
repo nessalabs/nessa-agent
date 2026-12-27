@@ -262,8 +262,6 @@ pub(crate) fn ui_resource(
     };
     let permissions = match ui.and_then(|ui| ui.get("permissions")) {
         None => UiPermissions::default(),
-        // Asked for as the extension writes it, `{}`, or as `true`; `false`,
-        // `null` or anything else asks for nothing.
         Some(Value::Object(asked)) => {
             let asks = |name: &str| {
                 asked

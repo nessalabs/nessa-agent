@@ -1,6 +1,3 @@
-//! A count per source conversation, so one agent's calls bound only that
-//! agent: the gateway as a whole keeps no total, and a source's entry leaves
-//! with its last permit.
 use nessa_conversation_core::ConversationId;
 use std::{
     collections::HashMap,
@@ -12,7 +9,6 @@ pub struct SourcePermits {
     held: Arc<Mutex<HashMap<ConversationId, usize>>>,
 }
 
-/// One of a source's permits; dropping it gives the place back.
 pub struct SourcePermit {
     held: Arc<Mutex<HashMap<ConversationId, usize>>>,
     source: ConversationId,
@@ -20,7 +16,6 @@ pub struct SourcePermit {
 
 impl SourcePermits {
     pub fn new(limit: usize) -> Self {
-        // A zero limit would leave an entry for every source refused.
         assert!(limit > 0, "a source needs room for one permit");
         Self {
             limit,
@@ -28,7 +23,6 @@ impl SourcePermits {
         }
     }
 
-    /// A permit for `source`, or `None` when it already holds `limit`.
     pub fn try_acquire(&self, source: &ConversationId) -> Option<SourcePermit> {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         let count = held.entry(source.clone()).or_default();
@@ -42,7 +36,6 @@ impl SourcePermits {
         })
     }
 
-    /// How many permits `source` holds now.
     pub fn held(&self, source: &ConversationId) -> usize {
         self.held
             .lock()
@@ -52,7 +45,6 @@ impl SourcePermits {
             .unwrap_or_default()
     }
 
-    /// How many sources hold any permit now.
     pub fn sources(&self) -> usize {
         self.held
             .lock()
@@ -89,7 +81,6 @@ mod tests {
             permits.try_acquire(&source(0)).unwrap(),
         ];
         assert!(permits.try_acquire(&source(0)).is_none());
-        // Another source is not bounded by the first one's permits.
         let others = (1..10_000)
             .map(|index| permits.try_acquire(&source(index)).unwrap())
             .collect::<Vec<_>>();

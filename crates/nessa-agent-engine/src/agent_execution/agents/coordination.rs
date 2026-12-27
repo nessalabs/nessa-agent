@@ -13,8 +13,6 @@ impl Agent {
     pub(super) fn start_shutdown(&self, request: SessionCloseRequest) -> CloseAttempt {
         self.inner.lifecycle.start_stop(request)
     }
-    // Names an unstarted execution-failed fence. Only the settlement that owns
-    // a CleanupRequired report may call this.
     pub(super) fn start_shutdown_naming_fence(&self, request: SessionCloseRequest) -> CloseAttempt {
         self.inner.lifecycle.start_stop_naming_fence(request)
     }
@@ -41,9 +39,6 @@ impl Agent {
             .run_control_observed(&admission, operation)
             .await
     }
-    // A received provider receipt is no longer an interruptible provider wait.
-    // Keep its work permit through local validation so close cannot erase the
-    // acknowledgement or reopen the generation before validation finishes.
     pub(super) async fn validate_permission_receipt(
         &self,
         admission: &WorkPermit,

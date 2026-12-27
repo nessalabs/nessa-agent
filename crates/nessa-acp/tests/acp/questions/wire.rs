@@ -29,8 +29,6 @@ fn a_single_question_takes_its_prompt_from_the_ask_and_keeps_its_options() {
     assert_eq!(ask.questions().len(), 1, "the companion is not a question");
     let asked = &ask.questions()[0];
     assert_eq!(asked.key(), "question_0");
-    // With one question the field carries no description, so the ask's own
-    // message is the prompt rather than the field being left unexplained.
     assert_eq!(asked.prompt(), "Which environment should I deploy to?");
     assert_eq!(asked.header(), Some("Environment"));
     assert_eq!(asked.shape(), AnswerShape::One);
@@ -38,7 +36,6 @@ fn a_single_question_takes_its_prompt_from_the_ask_and_keeps_its_options() {
     assert_eq!(asked.options()[0].value(), "staging");
     assert_eq!(asked.options()[0].label(), "Staging");
     assert_eq!(asked.options()[0].description(), Some("Safe to break"));
-    // An option with no title reads as its own value rather than as nothing.
     assert_eq!(asked.options()[1].label(), "Production");
     assert_eq!(asked.options()[1].description(), None);
 }
@@ -75,21 +72,18 @@ fn several_questions_each_carry_their_own_text_and_shape() {
 
 #[test]
 fn what_cannot_be_answered_here_is_refused_rather_than_flattened() {
-    // A page to visit is not a question with answers.
     assert!(matches!(
         question(
             &json!({"mode":"url","sessionId":"s","message":"Sign in","url":"https://example.com"})
         ),
         Err(AgentError::Unsupported(_))
     ));
-    // A field offering nothing to choose, and a schema with no fields at all.
     assert!(question(&json!({
         "mode":"form","sessionId":"s","message":"m",
         "requestedSchema":{"type":"object","properties":{"question_0":{"type":"string"}}}
     }))
     .is_err());
     assert!(question(&json!({"mode":"form","sessionId":"s","message":"m"})).is_err());
-    // An option with no value cannot be sent back as an answer.
     assert!(question(&json!({
         "mode":"form","sessionId":"s","message":"m",
         "requestedSchema":{"type":"object","properties":{
@@ -120,9 +114,6 @@ fn shaped_ask() -> AgentQuestion {
 
 #[test]
 fn an_answer_is_shaped_by_the_question_it_answers_not_by_how_much_was_chosen() {
-    // The regression the review reproduced: a list answered with one option was
-    // written as a string, and prose went to `<key>_custom` — a field this
-    // schema does not have.
     let asked = shaped_ask();
     let environment = asked
         .questions()
@@ -175,8 +166,6 @@ fn an_answer_is_shaped_by_the_question_it_answers_not_by_how_much_was_chosen() {
 #[test]
 fn a_required_question_cannot_be_skipped_and_an_optional_one_can() {
     let asked = shaped_ask();
-    // Skipping the required one is refused before anything is written, so the
-    // agent never receives content its own schema rejects.
     assert_eq!(
         AcceptedAnswer::new(
             &asked,
@@ -185,17 +174,12 @@ fn a_required_question_cannot_be_skipped_and_an_optional_one_can() {
         .unwrap_err(),
         ExecutionError::UnansweredQuestion
     );
-    // Words alone are not a choice. The asker required `environment`, and prose
-    // goes to `explanation`, so this answer would leave the required field
-    // empty. A second review reproduced exactly that being accepted.
     let words_only =
         vec![QuestionChoice::new("environment", vec![], Some("dev box".into())).unwrap()];
     assert_eq!(
         AcceptedAnswer::new(&asked, words_only).unwrap_err(),
         ExecutionError::UnansweredQuestion
     );
-    // A choice is an answer to it, words may accompany it, and the optional
-    // question may be left alone.
     let answer = AcceptedAnswer::new(
         &asked,
         vec![QuestionChoice::new(
@@ -213,9 +197,6 @@ fn a_required_question_cannot_be_skipped_and_an_optional_one_can() {
 
 #[test]
 fn an_ask_that_requires_prose_is_refused_rather_than_answered_against_its_schema() {
-    // Nothing here can make a person write something, so an asker that requires
-    // its own-words field cannot be satisfied; refusing the ask is what lets
-    // the worker answer it cancelled instead of sending content it refuses.
     let ask = question(&json!({
         "mode":"form","sessionId":"session","message":"Which environment?",
         "requestedSchema":{"type":"object","required":["question_0_custom"],"properties":{

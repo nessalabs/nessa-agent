@@ -1,8 +1,3 @@
-//! Structural validation for an app binding supplied by the credential owner.
-//!
-//! An issuance journal entry alone is not app approval. The approved binding
-//! must be read separately from the same committed credential state. This
-//! value does not check Cedar policy, verify a secret, or admit a session.
 use super::{
     origin::CredentialOrigin,
     ports::{AccessError, AccessSnapshot, CredentialEvidence, PortFuture},
@@ -39,7 +34,6 @@ impl AppRights {
     }
 }
 
-/// One approved owner command. This is not a deserializable Product request.
 pub struct IssueAppCredential {
     pub request_id: String,
     pub credential_id: CredentialId,
@@ -48,8 +42,6 @@ pub struct IssueAppCredential {
     pub expires_at: u64,
 }
 
-/// Secret-free facts retained by the credential owner for one approved issue.
-/// This input is for an authority adapter, not for Product request decoding.
 pub struct ApprovedAppIssue {
     pub app: ExtensionAppId,
     pub rights: AppRights,
@@ -69,8 +61,6 @@ pub struct AppCredentialBinding {
 }
 
 impl AppCredentialBinding {
-    /// Resolve the approval for this app credential in an existing access read.
-    /// Missing app approval has no default: this seam is only for app lookups.
     pub fn lookup(
         snapshot: &AccessSnapshot,
         approval: Option<&ApprovedAppIssue>,
@@ -109,13 +99,11 @@ impl AppCredentialBinding {
     }
 }
 
-/// Current access and approved app scope read from one committed revision.
 pub struct AppCredentialSnapshot {
     pub(crate) access: AccessSnapshot,
     pub(crate) binding: AppCredentialBinding,
 }
 
-/// App proof and revalidation, owned by the existing credential registry.
 pub trait AppCredentials: Send + Sync {
     fn verify_app<'a>(
         &'a self,
@@ -152,11 +140,8 @@ pub trait AppReaches: Send + Sync {
     ) -> Result<Option<AppReach>, AccessError>;
 }
 
-/// The namespace every app principal is minted in.
 pub const APP_PRINCIPAL_PREFIX: &str = "app:";
 
-/// Whether `principal` is named as an app's own: the cheap test for whose
-/// work is governed. Only an app credential held by it proves it is one.
 pub fn is_app_principal(principal: &PrincipalId) -> bool {
     principal.as_str().starts_with(APP_PRINCIPAL_PREFIX)
 }
@@ -311,8 +296,6 @@ mod tests {
             let (mut access, mut approval) = fixture("fixture", Some(receipt), app);
             access.revision = revision;
             approval.rights = AppRights::new(operation, &[]);
-            // Each pair is internally valid at its own revision. Only the
-            // admitted session's original facts distinguish the fresh cases.
             let binding = AppCredentialBinding::lookup(&access, Some(&approval)).unwrap();
             AppCredentialSnapshot { access, binding }
         };

@@ -32,6 +32,7 @@
     "writeMs": 10000
   },
   "x-connectionCalls": { "controls": 4 },
+  "x-liveFeed": { "feedsOfOne": 8, "closeCode": 4000, "took": "took" },
   "x-channelRules": {
     "maxChannels": 1000,
     "maxNameChars": 80,
@@ -34413,8 +34414,77 @@
     },
     "SimulatorsMissing": {
       "type": "string",
-      "enum": ["mac", "xcode", "system", "helper"],
-      "description": "What this computer lacks for simulators. mac: simulators run only on a Mac. xcode: Xcode is not installed or not chosen. system: Xcode has no iOS to run. helper: serve-sim, which reads the screen and does input, is not installed."
+      "enum": [
+        "mac",
+        "silicon",
+        "macos",
+        "xcode",
+        "xcode_opened",
+        "system",
+        "phone",
+        "node",
+        "helper"
+      ],
+      "description": "What this computer lacks for simulators. mac: simulators run only on a Mac. silicon: Xcode is not there, and the one Apple offers needs a Mac with Apple silicon. macos: Xcode is not there, and the one Apple offers needs a newer macOS. xcode: Xcode is not installed. xcode_opened: Xcode must be opened once, where the person agrees to Apple's terms. system: there is no iOS to run. phone: there is no simulator. node: Node.js, which runs serve-sim, is not installed; the person installs it. helper: serve-sim, which reads the screen and does input, is not installed."
+    },
+    "SimulatorsPart": {
+      "type": "string",
+      "enum": ["system", "phone", "helper"],
+      "description": "What Nessa can install itself. system: iOS, which Apple's Xcode downloads; it is several gigabytes. phone: one simulator, of the newest iPhone. helper: serve-sim."
+    },
+    "SimulatorsInstall": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An install that runs, or the last one when it failed or when how it ended could not be recorded.",
+      "properties": {
+        "part": { "$ref": "#/$defs/SimulatorsPart", "description": "What is installed." },
+        "percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "How far it is. Absent until that is known."
+        },
+        "failed": {
+          "type": "string",
+          "maxLength": 2400,
+          "description": "Why it failed. Absent while it runs. At most 600 characters."
+        }
+      },
+      "required": ["part"]
+    },
+    "SimulatorsInstallParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Begin installing what is missing (simulators.install).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "part": {
+          "$ref": "#/$defs/SimulatorsPart",
+          "description": "What to install: the first thing missing. When it is not missing nothing is done."
+        }
+      },
+      "required": ["requestId", "part"]
+    },
+    "SimulatorsCancelInstallParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "End the install that runs (simulators.cancelInstall). It answers once the install has ended and that is recorded. One that was done before it could be ended stays installed, which the list shows.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        }
+      },
+      "required": ["requestId"]
     },
     "SimulatorsNotReadyDetails": {
       "type": "object",
@@ -34494,6 +34564,16 @@
         "missing": {
           "$ref": "#/$defs/SimulatorsMissing",
           "description": "The first thing this computer lacks. Absent when simulators can be used."
+        },
+        "install": {
+          "$ref": "#/$defs/SimulatorsInstall",
+          "description": "What Nessa is installing, or why it could not. Absent otherwise."
+        },
+        "freeMegabytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Free space on this computer. There while iOS is missing."
         }
       },
       "required": ["items", "complete"]
@@ -34501,7 +34581,7 @@
     "SimulatorParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One simulator (simulators.getScreen).",
+      "description": "One simulator (simulators.getScreen, simulators.watch).",
       "properties": {
         "simulatorId": {
           "type": "string",
@@ -34623,6 +34703,25 @@
         "complete": { "type": "boolean", "description": "False when some did not fit." }
       },
       "required": ["items", "complete"]
+    },
+    "LiveFeed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A live feed that is ready to be opened (simulators.watch).",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Opens the feed once, within 15 seconds, as the first message on /live. It is a secret."
+        }
+      },
+      "required": ["ticket"]
+    },
+    "LiveFeedEnd": {
+      "type": "string",
+      "enum": ["ended", "not_allowed", "not_found", "too_slow", "closing"],
+      "description": "Why the gateway ended a live feed, as the reason of its closing message on /live. ended: what it shows ended. not_allowed: its opener may no longer make the call that gave the ticket. not_found: the ticket is unknown, used or late. too_slow: the reader took no packet for 30 seconds. closing: the gateway closes."
     },
     "SimulatorTapParams": {
       "type": "object",

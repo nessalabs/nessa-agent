@@ -114,8 +114,6 @@ fn restart_reconciliation_reflushes_existing_record() {
     let anchor = fixture.anchor();
     drop(fixture.store);
     let store = FilePairingState::open(&anchor, Path::new("private")).unwrap();
-    // Exercise the actual restart helper's access rights, including native
-    // FlushFileBuffers on Windows, rather than opening a separate test handle.
     store
         .reopen_for_acknowledgement(ENROLLMENT_FILE)
         .unwrap()

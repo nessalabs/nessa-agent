@@ -1,8 +1,3 @@
-//! The one writer for a terminal's title, saved file, and pending intent.
-//! It reads the record, calls [`step`](crate::terminal::record::step), commits
-//! the durable effects in one transaction, drops the resume lock, then
-//! announces and returns any helper ask. The ask is not run here.
-
 use super::super::record::{Ask, Effect, RecordEvent, Step};
 use super::super::{
     ResumeAudit, ResumePhase, ResumeSettings, ResumeWrite, SavedRecord, SavedTerminal,

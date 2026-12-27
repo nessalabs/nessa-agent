@@ -90,6 +90,11 @@ export function planTs(changedFiles, { all = false } = {}) {
       continue
     }
 
+    if (file.startsWith("packages/modal-client/")) {
+      related.add(file)
+      continue
+    }
+
     if (
       INERT_PREFIXES.some((prefix) => file.startsWith(prefix)) ||
       INERT_ROOT_FILES.test(file)

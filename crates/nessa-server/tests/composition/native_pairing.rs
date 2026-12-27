@@ -1,6 +1,3 @@
-//! Startup and shutdown of mounted native pairing over the real registry, Cedar
-//! and private state (design rows S4, S10, S12 in
-//! `docs/design/auth/device-pairing.md`, "Owner routes and mounting").
 use super::*;
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
@@ -33,14 +30,12 @@ struct Namespace {
 impl Namespace {
     fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
-        // A namespace directory is private, as the gateway creates it.
         nessa_local_storage::create_directory(&directory.path().join("namespace/auth")).unwrap();
         Self { directory }
     }
     fn root(&self) -> PathBuf {
         self.directory.path().join("namespace")
     }
-    /// The namespace's receiver journal, as composition opens it.
     fn receivers(&self) -> Arc<LocalReceiverAuthority> {
         let path = super::super::local_auth::receiver_journal(&self.root());
         nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
@@ -58,7 +53,6 @@ impl Namespace {
             .unwrap(),
         )
     }
-    /// The bootstrapped owner's session, on a registry this test then drops.
     async fn bootstrap(&self) -> AuthenticatedSession {
         let registry = Arc::new(SignInStore::new(self.registry()));
         let issued = registry
@@ -124,7 +118,6 @@ impl Namespace {
     }
 }
 
-/// The product state a protected native session would be served with.
 fn linked(state: ProductRouteState) -> ProductRouteState {
     let areas = crate::composition::machines_area::linked_devices(&state, None);
     state.with_areas(areas)
@@ -158,13 +151,9 @@ fn product(file: Arc<RegistryFile>) -> ProductRouteState {
             ),
         },
     )
+    .with_build_version(nessa_gateway_host::env::VERSION)
 }
 
-/// A specific loopback bind on a fixed port. The lifecycle table publishes
-/// that address. The listener stays owned until `bind` adopts it. A
-/// configured port of zero stays unpublished, including after the socket is
-/// given an ephemeral port, so tests that need an unpublished listener do
-/// not use this.
 fn loopback() -> (NativeConfig, std::net::TcpListener) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let listen_address = listener.local_addr().unwrap();
@@ -181,7 +170,6 @@ fn loopback() -> (NativeConfig, std::net::TcpListener) {
     )
 }
 
-/// Port zero. Nothing is published, and no port is reserved.
 fn unpublished() -> NativeConfig {
     NativeConfig {
         listen_address: "127.0.0.1:0".parse().unwrap(),
@@ -193,8 +181,6 @@ fn unpublished() -> NativeConfig {
     }
 }
 
-/// Hand `listener` to `prepared` so `bind` accepts on it instead of binding
-/// the address again.
 fn adopt(prepared: PreparedNative, listener: std::net::TcpListener) -> PreparedNative {
     listener.set_nonblocking(true).unwrap();
     prepared.keep_bound_socket(tokio::net::TcpListener::from_std(listener).unwrap())
@@ -212,8 +198,6 @@ async fn prepared_loopback(
     (adopt(prepared, listener), commands, peers)
 }
 
-/// Row S4: a missing key with enrollment history is refused, never regenerated,
-/// whether its audit evidence went with it or stayed behind to contradict it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_startup_history_without_key_refuses_before_bind() {
     for whole_directory in [false, true] {
@@ -224,13 +208,11 @@ async fn native_startup_history_without_key_refuses_before_bind() {
             prepare(&unpublished(), namespace.inputs(registry.clone()))
                 .await
                 .unwrap();
-        // A first start publishes the key; an invitation is enrollment history.
         assert!(namespace.key_file().exists());
         let created = commands
             .create(&session, ConsentClass::DeviceRead, false)
             .await
             .unwrap();
-        // The peer commands hold the same key store, so they go too.
         drop((prepared, commands, peers));
         drop(registry);
         if whole_directory {
@@ -270,7 +252,6 @@ async fn native_startup_history_without_key_refuses_before_bind() {
     }
 }
 
-/// Row S10: a bind failure is typed and leaves the key and history as they were.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_bind_failure_preserves_key_and_history() {
     let namespace = Namespace::new();
@@ -317,7 +298,6 @@ async fn native_bind_failure_preserves_key_and_history() {
             .unwrap(),
         *created.record()
     );
-    // Once the address is free, the same key is restored, not regenerated.
     drop((commands, peers));
     drop(registry);
     drop(taken);
@@ -333,8 +313,6 @@ async fn native_bind_failure_preserves_key_and_history() {
     assert_eq!(std::fs::read(namespace.key_file()).unwrap(), key);
 }
 
-/// Row S12: stop wakes a held peer and the join waits for its drain and the
-/// runtime's own shutdown.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_shutdown_joins_a_held_peer() {
     let namespace = Namespace::new();
@@ -351,11 +329,8 @@ async fn native_shutdown_joins_a_held_peer() {
     let address = bound.local_address();
     let (failure, failed) = watch::channel(None);
     let mut running = start(bound, failure);
-    // A peer that connects and never speaks holds a connection worker in TLS.
     let mut peer = std::net::TcpStream::connect(address).unwrap();
     peer.set_read_timeout(Some(WAIT)).unwrap();
-    // Admission is proven by the worker holding the socket open, not by a
-    // reply; give the listener a moment to accept it.
     tokio::time::sleep(Duration::from_millis(100)).await;
     running.signal_stop();
     let joined = tokio::time::timeout(WAIT, running.join()).await;
@@ -363,10 +338,8 @@ async fn native_shutdown_joins_a_held_peer() {
         matches!(joined, Ok(Ok(()))),
         "the drain is joined: {joined:?}"
     );
-    // The held peer was woken: its socket ends rather than waiting for TLS.
     let mut byte = [0; 1];
     assert!(matches!(peer.read(&mut byte), Ok(0) | Err(_)));
-    // The runtime's create admission is closed by the join.
     assert!(matches!(
         commands
             .create(&session, ConsentClass::DeviceRead, false)
@@ -379,8 +352,6 @@ async fn native_shutdown_joins_a_held_peer() {
     );
 }
 
-/// Row D6: a listener task that faulted leaves its drain unknown, so `join`
-/// returns that fault and does not go on to reconcile.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn faulted_listener_join_reports_the_fault_without_reconciling() {
     let namespace = Namespace::new();
@@ -414,9 +385,6 @@ async fn faulted_listener_join_reports_the_fault_without_reconciling() {
     );
 }
 
-/// A device's Hello over TLS pinned to `pin` on `stream`: whether the
-/// gateway answered. With no invitation open the gateway refuses the Hello,
-/// so a `Refused` decoded over that TLS is the answer looked for.
 fn answered(stream: std::net::TcpStream, pin: [u8; 44]) -> bool {
     use nessa_auth::{
         adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
@@ -440,10 +408,6 @@ fn answered(stream: std::net::TcpStream, pin: [u8; 44]) -> bool {
     matches!(reply, Ok(Ok(NativePairingReply::Refused)))
 }
 
-/// Issue #266, slice R2a: a gateway configured with a relay registers with
-/// it at start, and a reader that reaches only the relay completes TLS
-/// pinned to the gateway's key and is answered; stop ends the registration
-/// with the listener.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_gateway_with_a_relay_answers_a_reader_that_reaches_only_the_relay() {
     use crate::relay::{
@@ -494,7 +458,6 @@ async fn a_gateway_with_a_relay_answers_a_reader_that_reaches_only_the_relay() {
     let mut running = start(bound, failure);
 
     let answered = tokio::task::spawn_blocking(move || {
-        // The registration may not have landed yet: ask until joined.
         let deadline = std::time::Instant::now() + WAIT;
         let stream = loop {
             let mut stream = std::net::TcpStream::connect(relay_address).unwrap();
@@ -526,12 +489,8 @@ async fn a_gateway_with_a_relay_answers_a_reader_that_reaches_only_the_relay() {
     relay_task.await.unwrap();
 }
 
-/// Issue #266, row RL15 and slice R2a's "no relay fault ends the
-/// listener": with the relay out of reach, direct readers are answered,
-/// the listener reports no failure, and stop still joins cleanly.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_relay_that_cannot_be_reached_leaves_direct_readers_served() {
-    // A port bound and released: nothing listens there.
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let nowhere = closed.local_addr().unwrap();
     drop(closed);
@@ -586,8 +545,6 @@ mod owner_phone;
 #[path = "phone_endpoint.rs"]
 mod phone_endpoint;
 
-/// What the fake announcer was asked: each announcement, and how many were
-/// withdrawn.
 #[derive(Default)]
 struct Announcements {
     made: std::sync::Mutex<Vec<LinkingAnnouncement>>,
@@ -613,8 +570,6 @@ impl Announced for FakeAnnounced {
     }
 }
 
-/// A listener on every interface is announced with its address and the
-/// gateway's id once it serves, and withdrawn as stop begins.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_network_listener_is_announced_and_withdrawn_on_stop() {
     let namespace = Namespace::new();
@@ -666,7 +621,6 @@ async fn a_network_listener_is_announced_and_withdrawn_on_stop() {
         .unwrap();
 }
 
-/// A loopback listener serves this machine alone: nothing is announced.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_loopback_listener_is_not_announced() {
     let namespace = Namespace::new();
@@ -691,8 +645,6 @@ async fn a_loopback_listener_is_not_announced() {
         .unwrap();
 }
 
-/// A network listener on an ephemeral port is not one the next start
-/// repeats: nothing is announced, though the port it got is not zero.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_ephemeral_network_listener_is_not_announced() {
     let namespace = Namespace::new();

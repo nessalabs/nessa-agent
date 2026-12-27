@@ -1,6 +1,3 @@
-//! The deletion inventory on disk. The mac key sits beside it and is not
-//! part of an export bundle.
-
 use nessa_timer::clock;
 use std::fs::{self, File};
 use std::io::Write;
@@ -16,7 +13,6 @@ use crate::application::{
 };
 use crate::domain::DeletionLog;
 
-/// `directory/deletion-inventory.txt` plus `directory/mac.key`.
 pub struct FileDeletionLog {
     directory: PathBuf,
     key: MacKey,
@@ -24,7 +20,6 @@ pub struct FileDeletionLog {
 }
 
 impl FileDeletionLog {
-    /// Open or create `directory`. The mac key is created when absent.
     pub fn open(directory: impl Into<PathBuf>) -> std::io::Result<Self> {
         let directory = directory.into();
         create_directory(&directory)?;
@@ -71,9 +66,6 @@ impl DeletionLogStore for FileDeletionLog {
             match file.try_lock() {
                 Ok(()) => return Ok(Box::new(FileReconciliationLease { _file: file })),
                 Err(std::fs::TryLockError::WouldBlock) => {
-                    // The holder's snapshot may need the blocking pool. Wait
-                    // asynchronously instead of occupying one of its workers
-                    // (`waiting_captures_leave_a_blocking_worker_for_the_holder`).
                     clock::sleep(std::time::Duration::from_millis(10)).await;
                 }
                 Err(std::fs::TryLockError::Error(_)) => return Err(()),
@@ -109,16 +101,12 @@ impl DeletionLogStore for FileDeletionLog {
     }
 }
 
-/// Own the process-safe reconciliation lock across fence reads and publication.
 struct FileReconciliationLease {
     _file: File,
 }
 
 impl InventoryReconciliationLease for FileReconciliationLease {}
 
-/// Serialize inventory and decision publication in this directory, including
-/// temporary cleanup and rollback. The lock lasts until the file is dropped
-/// (`a_decision_write_waits_for_inventory_rollback`).
 pub fn exclusive(directory: &Path) -> std::io::Result<File> {
     let file = open(
         &directory.join("deletion-inventory.lock"),
@@ -128,9 +116,6 @@ pub fn exclusive(directory: &Path) -> std::io::Result<File> {
     Ok(file)
 }
 
-/// Write a new mac key and sync the file and its directory before the key
-/// is returned. A crash after `open` returns cannot leave a sealed inventory
-/// whose key is missing.
 fn create_key(directory: &Path, key_path: &Path) -> std::io::Result<MacKey> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -150,12 +135,6 @@ fn create_key(directory: &Path, key_path: &Path) -> std::io::Result<MacKey> {
     Ok(MacKey(bytes))
 }
 
-/// Write `text` to a private temporary file, sync that file, rename it over
-/// `path`, then sync `directory`. Success means the rename is durable.
-///
-/// The temporary name is this attempt's. A directory sync that fails after
-/// the rename puts the previous bytes back, or removes `path` when it was
-/// absent, before the error is returned.
 pub fn persist(directory: &Path, path: &Path, text: &str) -> std::io::Result<()> {
     persist_with(directory, path, text, &sync_directory)
 }
@@ -179,8 +158,6 @@ fn persist_with(
     Ok(())
 }
 
-/// A private copy of `path`, synced, so a failed directory sync can put it
-/// back. `None` means `path` was absent.
 fn preserve_previous(directory: &Path, path: &Path) -> std::io::Result<Option<PrivateTempFile>> {
     if !path.is_file() {
         return Ok(None);
@@ -220,7 +197,6 @@ fn read_log(path: &Path, key: MacKey) -> Result<DeletionLog, ()> {
     super::deletion_decode::decode_inventory(canonical).map_err(|_| ())
 }
 
-/// Authenticate a deletion-inventory file that carries its own mac line.
 pub fn authenticate_inventory(text: &str, key: MacKey) -> Result<DeletionLog, ()> {
     let (canonical, mac_hex) = split_mac(text)?;
     let expected = key.mac(canonical).map_err(|_| ())?;
@@ -252,8 +228,6 @@ mod tests {
         (root, directory, path)
     }
 
-    /// The decision publisher must not sweep the inventory's live rollback
-    /// copy. The directory-sync seam pauses exactly after replacement.
     #[test]
     fn a_decision_write_waits_for_inventory_rollback() {
         use std::sync::{mpsc, Arc};
@@ -353,8 +327,6 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), "body\n");
     }
 
-    /// A real inventory lease remains held while its fence source needs the
-    /// blocking pool. A waiting capture must leave that worker available.
     #[test]
     fn waiting_captures_leave_a_blocking_worker_for_the_holder() {
         use std::sync::Arc;
@@ -372,7 +344,6 @@ mod tests {
             async fn fences(&self) -> Result<Vec<DeletionFence>, ()> {
                 self.entered.notify_one();
                 self.resume.notified().await;
-                // Metadata snapshot reads use this pool after lease acquisition.
                 tokio::task::spawn_blocking(|| {
                     vec![DeletionFence::share_grant("c", "r", "cred", GrantRole::Read, 4).unwrap()]
                 })
@@ -423,8 +394,6 @@ mod tests {
                 assert!(newer.entries().is_empty());
             })
             .await;
-            // Release the holder even on regression, then join the blocking
-            // queue before asserting, so a failed test cannot hang shutdown.
             if progress.is_err() {
                 first.abort();
                 let _ = first.await;
@@ -455,8 +424,6 @@ mod tests {
         )
         .unwrap();
         held.lock().unwrap();
-        // The sentinel cannot finish before the cancelled blocking acquisition:
-        // one blocking thread runs their FIFO work queue.
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_time()
             .max_blocking_threads(1)

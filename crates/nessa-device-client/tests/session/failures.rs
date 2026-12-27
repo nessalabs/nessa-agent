@@ -1,4 +1,3 @@
-//! Foreign immutable failure views retain the original typed payload meaning.
 use super::*;
 use nessa_product_values::shapes::SessionErrorCode;
 #[test]

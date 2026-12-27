@@ -304,7 +304,6 @@ fn l16_a_replacement_after_a_final_lease_takes_the_next_revision() {
             Ok(second)
         );
     }
-    // A refused lease leaves no phase but still took its revision.
     assert_eq!(Lease::next_revision(None, Some(second)).unwrap().get(), 3);
     let last = LeaseRevision::new(u64::MAX).unwrap();
     assert_eq!(last.next(), None);
@@ -422,8 +421,6 @@ fn an_environment_name_names_one_environment() {
         assert_eq!(EnvironmentRef::named(&name), Ok(environment.clone()));
         assert_eq!(environment.name(), name);
     }
-    // Boat is one channel-selected thread target, not an arbitrary VM selector
-    // or an SSH destination with an alias for the same serialized identity.
     for name in ["boat:thread", "boat:other"] {
         assert_eq!(
             SshDestination::new(name),
@@ -442,7 +439,6 @@ fn an_environment_name_names_one_environment() {
         EnvironmentRef::named("-oProxyCommand=sh"),
         Err(ExecutionError::InvalidSshDestination)
     );
-    // `here` is this machine's name, so no SSH destination can take it.
     assert_eq!(
         SshDestination::new(EnvironmentRef::HERE),
         Err(ExecutionError::InvalidSshDestination)
@@ -515,7 +511,6 @@ fn l14_only_a_live_lease_admits_a_command_and_its_end_ends_them_all() {
         lease.admit_command(command("cmd-1")),
         Err(LeaseError::NotLive)
     );
-    // While it ends, a command it already runs is still running.
     assert_eq!(lease.commands().len(), 1);
     lease.report_cleanup(CONFIRMED).unwrap();
     assert!(lease.commands().is_empty());
@@ -527,16 +522,12 @@ fn l14_only_a_live_lease_admits_a_command_and_its_end_ends_them_all() {
     with_command.interrupt().unwrap();
     assert!(with_command.commands().is_empty());
     lease.interrupt().unwrap();
-    // A command's end after its parent's is late evidence: accepted once for
-    // a command its end ended, and changing nothing else, since that end
-    // already ended it.
     assert_eq!(with_command.end_command(&command("cmd-0")), Ok(()));
     assert!(with_command.commands().is_empty());
     assert_eq!(
         with_command.end_command(&command("cmd-0")),
         Err(LeaseError::UnknownCommand)
     );
-    // No end is owed for a command that never ran under it.
     assert_eq!(
         lease.end_command(&command("cmd-0")),
         Err(LeaseError::UnknownCommand)
@@ -558,7 +549,6 @@ fn a_command_is_an_argument_vector_bounded_so_its_record_always_fits() {
     assert_eq!(work.timeout_ms(), 1);
     let work = CommandWork::new(ok(&["ls"]), None, CommandWork::MAX_TIMEOUT_MS).unwrap();
     assert_eq!(work.cwd(), None);
-    // Newline and tab are what an argument such as a commit message needs.
     assert!(CommandWork::new(ok(&["git", "commit", "-m", "a\n\tb"]), None, 1).is_ok());
 
     for argv in [vec![], ok(&[" "]), ok(&["", "x"])] {
@@ -634,7 +624,6 @@ fn a_command_output_keeps_the_last_of_each_stream_as_showable_text() {
     assert!(output.stdout_tail().len() <= CommandOutput::MAX_TAIL_BYTES);
     assert!(output.stdout_tail().chars().all(|c| c == 'é'));
     assert_eq!(output.stdout_tail().len(), CommandOutput::MAX_TAIL_BYTES);
-    // A cut that would split a character starts after it instead.
     let odd = format!("ab{}x", "é".repeat(CommandOutput::MAX_TAIL_BYTES / 2));
     let output = CommandOutput::new(0, 0, 0, "", &odd);
     assert_eq!(

@@ -1,5 +1,3 @@
-//! Domain construction without a persisted representation or filesystem.
-
 use crate::domain::{
     DeferredEntry, Fingerprint, ListedRecord, ListedRecords, ListedStore, ManifestListing,
     RecordError, SkipReason, SkippedRecord, StoreKind, Watermark, WRITER_INVENTORY,

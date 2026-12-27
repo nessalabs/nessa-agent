@@ -757,9 +757,6 @@ fn enumeration_preserves_native_names_and_no_follow_types() {
         use std::os::unix::ffi::OsStringExt;
         OsString::from_vec(vec![b'n', 0x80])
     };
-    // macOS accepts Unicode native names but rejects arbitrary byte strings.
-    // Spell the decomposed normalization explicitly so enumeration is compared
-    // with the exact native representation supplied to the filesystem.
     #[cfg(target_vendor = "apple")]
     let native = OsString::from("native-e\u{301}");
     directory.open_file(&native, OpenMode::CreateNew).unwrap();

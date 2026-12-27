@@ -1,15 +1,10 @@
 use std::{error::Error, fmt};
 
-/// Why a value could not describe an attachment, its caller, or its ticket.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttachmentError {
-    /// Not a lowercase `type/subtype` of 3 to 127 bytes without parameters.
     MediaType,
-    /// Empty, or over [`super::Attachment::MAX_BYTES`].
     Size,
-    /// A surface or action identifier that is blank or over 256 bytes.
     Caller,
-    /// A deadline that cannot be represented.
     Lifetime,
 }
 impl fmt::Display for AttachmentError {

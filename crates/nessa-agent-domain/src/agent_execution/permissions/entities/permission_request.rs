@@ -47,7 +47,6 @@ pub struct PermissionRequest {
     /// dropped when it resolves.
     content: Option<Arc<ReviewContent>>,
 }
-// Resolution is owned only by its request; public inspection borrows its evidence.
 #[derive(Debug, PartialEq, Eq)]
 enum PermissionState {
     /// The review can still accept one answer or cancellation.
@@ -207,8 +206,6 @@ impl PermissionRequest {
             option_id: option_id.clone(),
             decision: decision.clone(),
         };
-        // Nobody is shown a resolved review: what it showed ends with it, and
-        // the resolved request is the one its history records.
         self.content = None;
         Ok(decision)
     }

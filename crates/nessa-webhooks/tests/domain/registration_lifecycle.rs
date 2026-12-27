@@ -1,4 +1,3 @@
-//! Transition-table evidence for original expiry/credential-stop observations.
 use crate::domain::{
     ExpiryObserver, LifecycleError, RegistrationLifecycle, RegistrationPhase, StopObservation,
     StopReason,

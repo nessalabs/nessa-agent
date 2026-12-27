@@ -914,8 +914,6 @@ impl OwnershipGraph {
         if graph.has_cycle() {
             note_refusal(&mut refusal, OwnershipError::Cycle);
         }
-        // Refused ancestry cannot authorize dependent traversal. Keep every
-        // retained row, but preserve the structural refusal before proof checks.
         let structural_refusal = refusal.is_some();
         for row in snapshot.settlements {
             let key = (row.close_lifetime.clone(), row.target.clone());
@@ -966,8 +964,6 @@ impl OwnershipGraph {
             }
             graph.reports.insert(row.report_id.clone(), row);
         }
-        // Repair only accepted history. A later proof refusal must not replace
-        // the original rows or create recovery effects for a refused snapshot.
         if refusal.is_none() {
             graph.continue_interrupted_cascade();
         }
@@ -1389,8 +1385,6 @@ fn settlement_summary(proof: &SettlementProof) -> (PhysicalFact, EvidenceFact) {
         SettlementProof::Absence(absence) => (PhysicalFact::Released, absence.acknowledgement),
         SettlementProof::Resource(slots) => {
             let Some(observation) = slots.iter().rev().flatten().next() else {
-                // Refused restored history is retained for inspection. Its
-                // missing observation supplies no aggregate readiness.
                 return (PhysicalFact::Pending, EvidenceFact::Pending);
             };
             let Some(CloseEvidenceDetail::ResourceObservation {

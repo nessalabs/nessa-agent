@@ -1,39 +1,24 @@
-//! Telemetry as `config.json` turns it on: which sinks the one
-//! [`Telemetry`] dispatcher sends to, started once per process.
-//!
-//! Only `nessa-gateway`'s spans leave through it. With `otel` on and no
-//! `endpoint`, the exporter reads the standard `OTEL_EXPORTER_OTLP_*`
-//! variables; those variables alone turn nothing on.
 use crate::core::RunError;
 use nessa_local_storage::create_directory;
 use nessa_telemetry::{OtelSettings, OtelSink, RunLog, Runs, Sink, Telemetry, DEFAULT_CAPACITY};
 use serde::Deserialize;
 use std::{path::Path, sync::OnceLock, time::Duration};
 
-/// The `telemetry` section of `config.json`. Absent is off.
 #[derive(Default, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct TelemetryConfig {
-    /// Spans over OTLP/HTTP.
     pub otel: Option<OtelConfig>,
 }
 
-/// The OpenTelemetry sink's settings.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct OtelConfig {
     pub enabled: bool,
-    /// The full traces URL, `http://` or `https://`, such as
-    /// `http://localhost:4318/v1/traces`.
     #[serde(default)]
     pub endpoint: Option<String>,
 }
 
 impl TelemetryConfig {
-    /// The OTLP settings this section asks for, when it turns OTel on.
-    ///
-    /// # Errors
-    /// [`RunError::RuntimeConfig`] for an endpoint that is not an HTTP URL.
     pub(super) fn otel(&self) -> Result<Option<OtelSettings>, RunError> {
         let Some(otel) = self.otel.as_ref().filter(|otel| otel.enabled) else {
             return Ok(None);
@@ -55,17 +40,12 @@ impl TelemetryConfig {
     }
 }
 
-/// `service.name` on every span this process sends.
 const SERVICE: &str = "nessa-gateway";
 
-/// The process's dispatcher, once started: the gateway restarts itself in
-/// place with `execve`, which starts a new process, so once is per run.
 static STARTED: OnceLock<Telemetry> = OnceLock::new();
 
 pub(super) const RUN_LOG: &str = "runs.log";
 
-/// # Errors
-/// The section is malformed ([`TelemetryConfig::otel`]).
 pub(super) fn start(config: &TelemetryConfig, logs: &Path) -> Result<Telemetry, RunError> {
     let otel = config.otel()?;
     let telemetry = STARTED.get_or_init(|| telling(otel, logs)).clone();
@@ -95,8 +75,6 @@ fn telling(otel: Option<OtelSettings>, logs: &Path) -> Telemetry {
     telemetry
 }
 
-/// Send what telemetry still holds before the process exits, waiting at
-/// most a few seconds. Nothing to do when it never started or is off.
 pub(crate) fn flush_at_exit() {
     let Some(telemetry) = STARTED.get() else {
         return;

@@ -34,9 +34,6 @@ fn a_readable_name_is_kept_with_its_reason() {
 
 #[test]
 fn an_unreadable_name_leaves_the_reason_standing_and_retains_nothing() {
-    // A frame that could not be read as a request may not carry a readable name
-    // either. Each of these is refused as a name while the decline survives:
-    // the reason is what a reader needs, and it is still there.
     let oversized = "M".repeat(129);
     let frame_sized = "M".repeat(1024 * 1024);
     for tool in [
@@ -86,8 +83,6 @@ fn the_retained_name_is_bounded_at_the_limit_not_past_it() {
         Some(at_limit.as_str())
     );
     assert!(!continuing(Some(&over_limit), ReviewDeclineReason::ToolNotReviewable).named());
-    // Multibyte text is bounded by the bytes retained, not by character count,
-    // and a name at the limit in characters but over it in bytes is refused.
     let multibyte = "é".repeat(64);
     assert_eq!(multibyte.len(), 128);
     assert!(continuing(Some(&multibyte), ReviewDeclineReason::ToolNotReviewable).named());
@@ -110,8 +105,6 @@ fn the_outcome_is_part_of_the_refusal_and_not_its_reason() {
 
 #[test]
 fn a_decline_is_not_equal_across_different_reasons_for_the_same_tool() {
-    // The reason is part of the evidence, not a label on it: two refusals of
-    // the same tool for different reasons are different facts.
     assert_ne!(
         continuing(Some("Monitor"), ReviewDeclineReason::ToolNotReviewable),
         continuing(Some("Monitor"), ReviewDeclineReason::UnusableOptions)

@@ -31,9 +31,6 @@ fn fault(payload: bool) -> ! {
     panic!("fixture effect fault");
 }
 
-// Deliberately a concrete manually returned future. An async method with a local
-// Drop bomb typically destroys that local BEFORE returning Poll::Ready and cannot
-// test the Ready -> install -> effect-future destruction ordering.
 struct OutputFuture<T> {
     output: Option<T>,
     gate: Option<oneshot::Receiver<()>>,
@@ -77,8 +74,6 @@ struct ReceiptSubmit {
     fault: Fault,
     rejected: bool,
 }
-// These signatures match async_trait's desugaring, while allowing constructor
-// faults BEFORE any Future exists. Do not add #[async_trait] to this impl.
 impl InitialSubmit for ReceiptSubmit {
     fn submit<'life0, 'life1, 'life2, 'async_trait>(
         &'life0 self,
@@ -239,8 +234,6 @@ async fn ready_factory_outputs_survive_effect_future_drop() {
         assert_eq!(factory.drops.load(Ordering::SeqCst), 1);
         assert_eq!(factory.submit.calls.load(Ordering::SeqCst), 0);
         let child = factory.child.lock().unwrap().clone().unwrap();
-        // A later parent close consumes the actual retained owner or actual
-        // Rejected+None proof, despite the truthful failed spawn generation.
         assert_eq!(
             timeout(BOUND, world.close(&root)).await.unwrap(),
             Ok(()),
@@ -398,8 +391,6 @@ async fn released_ready_drop_preserves_failed_old_waiter_after_successful_retry(
     let selected = close_command(&root);
     let first = tokio::spawn(async move { coordinator.end_lifetime(selected).await });
     timeout(BOUND, resources.entered.notified()).await.unwrap();
-    // Pin and poll a second caller while the physical future is gated. Keep it
-    // unpolled after notification until generation 2 has completed successfully.
     let wake = Arc::new(CountWake(AtomicUsize::new(0)));
     let mut old_waiter = Box::pin(world.coordinator.end_lifetime(close_command(&root)));
     assert!(old_waiter

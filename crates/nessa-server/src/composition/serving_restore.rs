@@ -1,9 +1,3 @@
-//! Put an accepted restore where the gateway's conversation service reads.
-//!
-//! The sealed tree stays the backup. Metadata rows, session streams, and the
-//! channel and issue databases are copied into the namespace the service
-//! opens, which is not that tree.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -27,7 +21,6 @@ use nessa_backup::domain::{
 const METADATA_SCHEMA: &str =
     include_str!("../../../nessa-conversation-stores/src/infrastructure/schema.sql");
 
-/// `namespace` is itself a staged or accepted restore tree.
 pub(crate) fn namespace_is_restore_root(namespace: &Path) -> bool {
     let Ok(text) = fs::read_to_string(namespace.join("journal.txt")) else {
         return false;
@@ -40,11 +33,6 @@ pub(crate) fn install_serving_stores(namespace: &Path, live: &Path) -> Result<()
     install_serving_stores_audited(namespace, live, &[])
 }
 
-/// Copy restored conversations into `namespace/conversations` before the
-/// service opens that directory.
-///
-/// `servable` names deferred sessions whose publication was already checked
-/// against the accepted tree. The tree is not read again here.
 pub(crate) fn install_serving_stores_audited(
     namespace: &Path,
     live: &Path,
@@ -79,9 +67,6 @@ pub(crate) fn install_serving_stores_audited(
             merge_stream(namespace, &serving, &published, id)?;
         }
     }
-    // The canonical copy is the whole session file. A conversation deleted
-    // after that file was sealed is excluded before the install is marked
-    // done, in the same pass as a deferred merge.
     exclude_deleted_streams(namespace)?;
     write_install_marker(&conversations, live)
 }
@@ -187,7 +172,6 @@ pub(crate) enum Merged {
     Deleted,
 }
 
-/// Copy one fetched conversation into the session database the service reads.
 pub(crate) fn merge_published_session(
     namespace: &Path,
     live: &Path,
@@ -209,11 +193,6 @@ pub(crate) fn merge_published_session(
     merge_stream(namespace, &serving, &published, conversation_id)
 }
 
-/// The local owner accepted this restore, so the catalogue is theirs.
-///
-/// Automatic provisioning mints a new organization and principal. Rows that
-/// still name the backup's owner are invisible to that credential. One update
-/// binds every restored conversation to the credential that will list them.
 pub(crate) fn bind_restored_owner(
     path: &Path,
     organization: &str,
@@ -253,8 +232,6 @@ pub(crate) fn bind_restored_owner(
             params![organization, owner],
         )
         .map_err(|error| error.to_string())?;
-    // The tombstone names the same owner as the row it fences. Leaving the
-    // backup's owner on the deletion would make the row unreadable.
     transaction
         .execute(
             "UPDATE deletions SET organization = ?1, initiator = ?2",
@@ -339,8 +316,6 @@ fn fenced_chats(catalogue: &Path) -> Result<Vec<FencedChat>, String> {
 
 const OWNER_HEADER: &str = "nessa-restore-owner/1";
 
-/// Bind restored rows once. A later startup leaves conversations created
-/// after that first bind with the owner who created them.
 pub(crate) fn bind_installed_owner(
     namespace: &Path,
     organization: &str,
@@ -373,10 +348,6 @@ pub(crate) fn bind_installed_owner(
     Ok(())
 }
 
-/// Copy `source` to `destination` only when the copy finishes.
-///
-/// An interrupted copy leaves `destination.partial`. The next startup does not
-/// treat that fragment as the serving database.
 fn publish_copy(
     source: &Path,
     destination: &Path,
@@ -408,17 +379,12 @@ fn publish_prepared(
     let partial = PathBuf::from(partial_name);
     let _ = fs::remove_file(&partial);
     let copied = (|| -> Result<(), String> {
-        // The file has to be private before SQLite or a reader opens it.
-        // A copied file otherwise keeps the process default ACL, which
-        // Windows refuses as not owned solely by this user.
         let mut output =
             nessa_local_storage::open(&partial, nessa_local_storage::OpenMode::CreateNew)
                 .map_err(|error| error.to_string())?;
         let mut input = fs::File::open(source).map_err(|error| error.to_string())?;
         io::copy(&mut input, &mut output).map_err(|error| error.to_string())?;
         output.sync_all().map_err(|error| error.to_string())?;
-        // Asked after the copy. A deletion that finishes while the bytes are
-        // moving is excluded before the rename publishes the file.
         prepare(&partial)
     })();
     if let Err(error) = copied {
@@ -483,7 +449,6 @@ const WHOLE_DATABASES: [WholeDatabase; 3] = [
 
 const INSTALL_HEADER: &str = "nessa-restore-install/1";
 
-/// Whether `namespace` already holds the serving stores installed from `live`.
 pub(crate) fn restore_install_matches(namespace: &Path, live: &Path) -> bool {
     let Ok(digest) = journal_digest(live) else {
         return false;
@@ -491,10 +456,6 @@ pub(crate) fn restore_install_matches(namespace: &Path, live: &Path) -> bool {
     marker_digest(&namespace.join("conversations")).as_deref() == Some(digest.as_str())
 }
 
-/// The serving catalogue already holds a deletion for this conversation.
-///
-/// A catalogue that cannot be read is an error. Treating it as "not deleted"
-/// would publish history a finished deletion will not erase again.
 pub(crate) fn deletion_fenced(namespace: &Path, conversation_id: &str) -> Result<bool, String> {
     let path = namespace.join("conversations").join("metadata.sqlite3");
     if !path.is_file() {
@@ -515,11 +476,6 @@ pub(crate) fn deletion_fenced(namespace: &Path, conversation_id: &str) -> Result
     Ok(count > 0)
 }
 
-/// Drop history the serving database still holds for a deleted conversation.
-///
-/// One transaction. A stop rolls it back, so the next open or the next
-/// startup tries the same exclusion again instead of finding a committed
-/// stream and treating it as the fetched history.
 pub(crate) fn remove_imported_stream(
     namespace: &Path,
     conversation_id: &str,
@@ -534,10 +490,6 @@ pub(crate) fn remove_imported_stream(
     delete_serving_stream(&path, conversation_id)
 }
 
-/// Every fenced conversation loses its serving stream before the gateway
-/// listens. A fetch that committed and then stopped is not left for a later
-/// read: deletion has already been marked finished, so it will not erase
-/// this history itself.
 pub(crate) fn exclude_deleted_streams(namespace: &Path) -> Result<(), String> {
     let metadata = namespace.join("conversations").join("metadata.sqlite3");
     let serving = namespace
@@ -613,7 +565,6 @@ fn delete_stream(connection: &Connection, conversation_id: &str) -> Result<(), S
     Ok(())
 }
 
-/// The serving database already holds this conversation's stream.
 pub(crate) fn serving_has_stream(namespace: &Path, conversation_id: &str) -> bool {
     let path = namespace
         .join("conversations")
@@ -682,9 +633,6 @@ fn install_metadata(path: &Path, live: &Path) -> Result<(), String> {
     if path.exists() {
         return Ok(());
     }
-    // The catalogue is published by rename. A stop while the rows are being
-    // written leaves only the partial file, so the next startup installs again
-    // instead of treating an empty database as finished.
     let mut partial_name = path.as_os_str().to_owned();
     partial_name.push(".partial");
     let partial = PathBuf::from(partial_name);
@@ -719,8 +667,6 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
         if rows.iter().any(|row| row.id == fence.id) {
             continue;
         }
-        // The staged tree keeps the tombstone and omits the conversation it
-        // fences. The serving catalogue needs the row the deletion references.
         rows.push(MetadataRow {
             id: fence.id.clone(),
             organization: "restored".into(),
@@ -740,10 +686,6 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
         });
     }
     for id in deferred_ids(live)? {
-        // A deferred stream is not a conversation unless its id is one.
-        // Command-control streams (`nessa:commands:…`) share an oversized
-        // session file and must not become catalogue rows: pagination rejects
-        // an id that is not a conversation UUID.
         if ConversationId::new(&id).is_err() {
             continue;
         }
@@ -922,10 +864,6 @@ enum Classified {
     Ignore,
 }
 
-/// Conversation rows and summary rows are separate export records. A summary
-/// names the same conversation and nothing else: its missing owner must not
-/// become the conversation, and the conversation's empty title must not hide
-/// the saved one. Directory order does not choose.
 fn metadata_rows(live: &Path) -> Result<RestoredMetadata, String> {
     let directory = live.join("records").join("conversation-metadata");
     let Ok(entries) = fs::read_dir(directory) else {
@@ -1069,7 +1007,6 @@ fn conversation_fields(value: &serde_json::Value) -> Option<ConversationFields> 
         .unwrap_or(creation_revision)
         .max(creation_revision);
     let app_namespace = match value.get("appNamespace") {
-        // Legacy pre-v13 backups predate namespaces and belong to default nessa.
         None => AppNamespace::DEFAULT,
         Some(raw) => AppNamespace::parse(raw.as_str()?).ok()?,
     };
@@ -1118,9 +1055,6 @@ fn text(value: &serde_json::Value, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// One gate for the shared serving file. Two first fetches otherwise both
-/// see it missing, and the second treats the first's copy as its own
-/// conversation instead of merging.
 fn serving_database() -> &'static Mutex<()> {
     static GATE: Mutex<()> = Mutex::new(());
     &GATE
@@ -1135,9 +1069,6 @@ fn merge_stream(
     let _gate = serving_database()
         .lock()
         .map_err(|_| "the serving database lock was poisoned".to_owned())?;
-    // The fence is decided before this transaction commits. A conversation
-    // already deleted is not inserted, and a stream an earlier attempt
-    // committed is removed here, not after the commit.
     let deleted = deletion_fenced(namespace, conversation_id)?;
     if !serving.exists() {
         let mut merged = Merged::Kept;
@@ -1161,9 +1092,6 @@ fn merge_stream(
     connection
         .execute("ATTACH DATABASE ?1 AS fetched", params![published])
         .map_err(|error| error.to_string())?;
-    // The stream, its name, and its records are one conversation. A stop
-    // between those inserts used to leave the stream in place, and the next
-    // open treated that fragment as the whole history.
     let merged = (|| -> Result<Merged, String> {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -1215,8 +1143,6 @@ fn merge_stream(
                 )
                 .map_err(|error| error.to_string())?;
         }
-        // The inserts above are not durable until this commit. A fence that
-        // landed while they were copied is excluded in the same transaction.
         let deleted = deletion_fenced(namespace, conversation_id)?;
         if deleted {
             delete_stream(&transaction, conversation_id)?;

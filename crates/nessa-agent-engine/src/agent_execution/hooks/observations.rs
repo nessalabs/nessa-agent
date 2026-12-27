@@ -273,7 +273,6 @@ impl<'a> InvocationObservationWindow<'a> {
         let mut included_payload_bytes = 0usize;
         let mut omitted_text = false;
         let mut excluded_oversized = false;
-        // Every walked event spends a slot, an oversized one included.
         for (walked_events, (index, event)) in events.iter().enumerate().rev().enumerate() {
             let payload = payload_bytes(event);
             let oversized = payload > Self::MAX_PAYLOAD_BYTES;

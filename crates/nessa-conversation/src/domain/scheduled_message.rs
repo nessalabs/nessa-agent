@@ -1,25 +1,11 @@
-//! Whether a usage-limit continuation is accepted, moved, or cancelled.
-//!
-//! The schedule store records the row. This function is the only place that
-//! decides which of those happens. A past reset does not create a row. A row
-//! that was accepted while the reset was still ahead stays for delivery once
-//! it is due.
-
-/// A usage limit that is still the newest settled result of its conversation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObservedUsageLimit {
-    /// The turn that ended in the limit.
     pub causal_execution: String,
-    /// Absolute Unix milliseconds, only when the recovery is a timed reset.
     pub resets_at_ms: Option<u64>,
-    /// The conversation's agent associated with this plan.
     pub agent: String,
-    /// The conversation's model associated with this plan. Native model requests
-    /// invalidate earlier blocked history through the schedule store.
     pub model: String,
 }
 
-/// An open schedule: accepted, or claimed for delivery and not finished.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenContinuation {
     pub causal_execution: String,
@@ -29,33 +15,21 @@ pub struct OpenContinuation {
     pub model: String,
 }
 
-/// Why a schedule row changes. The audit record copies this text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContinuationCause {
-    /// A provider limit named a future reset while the preference was on.
     ProviderLimit,
-    /// The person turned the preference on for a turn already blocked.
     PreferenceEnabled,
-    /// The person turned the preference off.
     PreferenceDisabled,
-    /// A later turn replaced the blocked one.
     Superseded,
-    /// The conversation's agent is no longer the one that was blocked.
     AgentChanged,
-    /// The conversation's model is no longer the one that was blocked.
     ModelChanged,
-    /// The same turn named a later reset.
     ResetMoved,
-    /// The blocked turn is no longer a timed usage limit.
     NoLongerBlocked,
-    /// The conversation was deleted. The row's prompt is erased with this audit.
     ConversationDeleted,
-    /// The mutation journal recorded an attempt and the invocation was not saved.
     SubmissionInterrupted,
 }
 
 impl ContinuationCause {
-    /// Stable audit text.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ProviderLimit => "provider_limit",
@@ -72,23 +46,22 @@ impl ContinuationCause {
     }
 }
 
-/// What the store should do for one conversation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ContinuationPlan {
-    /// Leave the open row, or leave the absence of one.
     Hold,
-    /// Accept one row due at this instant.
     Accept {
         due_at_ms: u64,
         cause: ContinuationCause,
     },
-    /// The open row's due time moves. It stays scheduled.
-    MoveDue { due_at_ms: u64 },
-    /// A claimed row's reset moved later. Release the claim and move the due time.
-    Defer { due_at_ms: u64 },
-    /// The open row ends without a submit.
-    Cancel { cause: ContinuationCause },
-    /// The open row ends, and a different turn is accepted.
+    MoveDue {
+        due_at_ms: u64,
+    },
+    Defer {
+        due_at_ms: u64,
+    },
+    Cancel {
+        cause: ContinuationCause,
+    },
     Switch {
         cancel: ContinuationCause,
         due_at_ms: u64,
@@ -96,20 +69,13 @@ pub enum ContinuationPlan {
     },
 }
 
-/// How one invocation bears on the usage-limit schedule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvocationLimit {
-    /// No saved result. A queued, running, or stopped turn.
     Unsettled,
-    /// The saved error is a usage limit.
     UsageLimit,
-    /// A saved result that is not a usage limit.
     Settled,
 }
 
-/// The index of the usage limit that may schedule, when the newest invocation
-/// is that limit. A later unsettled turn, or a later result that is not the
-/// limit, clears it. An open row is then cancelled as no longer blocked.
 pub fn observed_limit_index(invocations: &[InvocationLimit]) -> Option<usize> {
     match invocations.last() {
         Some(InvocationLimit::UsageLimit) => Some(invocations.len() - 1),
@@ -117,10 +83,6 @@ pub fn observed_limit_index(invocations: &[InvocationLimit]) -> Option<usize> {
     }
 }
 
-/// `preference_on` is the gateway preference. `now_ms` is the gateway clock.
-/// `observed` is set only when [`observed_limit_index`] names a usage limit.
-/// `enabled_by_person` selects the accept cause when the preference change is
-/// what made the row eligible.
 pub fn plan_continuation(
     preference_on: bool,
     now_ms: u64,
@@ -156,9 +118,6 @@ pub fn plan_continuation(
     });
 
     let Some((observed, due_at_ms)) = future else {
-        // A timed reset that is no longer ahead does not create a row. A row
-        // accepted while it was ahead is delivered: a due time still in the
-        // future is brought to the clock so the claim can take it.
         return match open {
             Some(open)
                 if observed.is_some_and(|observed| {

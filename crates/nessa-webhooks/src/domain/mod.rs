@@ -1,4 +1,3 @@
-//! Pure destination and delivery values. No clock, network or storage reads.
 mod value_objects;
 
 pub use value_objects::{

@@ -1,5 +1,3 @@
-//! Typed results at the persisted-format boundary; composition supplies the decoder.
-
 use crate::domain::{DeletionLog, Fingerprint, ManifestListing};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +16,6 @@ pub enum DeletionReadError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecodedManifest {
     pub listing: ManifestListing,
-    /// Byte offset immediately before the final mac line, in the supplied text.
     pub canonical_len: usize,
     pub mac: Fingerprint,
 }

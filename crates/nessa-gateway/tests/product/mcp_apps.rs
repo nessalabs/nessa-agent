@@ -18,7 +18,6 @@ fn a_mount_is_counted_only_as_dispatch_accepts_it() {
     assert_eq!(counted.execution_id, "e");
     assert_eq!(counted.tool_id, "t");
     assert_eq!(counted.instance_id, MOUNT);
-    // A conversation id dispatch refuses is not charged to a mount.
     let mut wrong = params.clone();
     wrong["sessionId"] = serde_json::json!("not-a-uuid");
     assert!(counted_mount(&wrong).is_none());

@@ -12,6 +12,12 @@ export type {
   FileUpload,
   HeldFileParams,
 } from "./application/client-files.js"
+export type {
+  LiveFeed,
+  LiveFeedEnd,
+  LiveFeedReader,
+  LiveFeeds,
+} from "./ports/live-feeds.js"
 export type { ClientGroups, PluginGroups } from "./presentation/client-groups.js"
 export {
   createConversationReadTools,

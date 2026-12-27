@@ -1,4 +1,3 @@
-//! The relay's listening socket and its random source.
 use super::application::{OrgAdmission, Relay, RelayEntropy, RelayProofs};
 use nessa_auth::{
     adapters::{
@@ -21,25 +20,17 @@ use tokio::{
     task::JoinSet,
 };
 
-/// How long a connection may sit silent before TCP starts asking whether
-/// the other end is still there. A joined pair has no idle limit of its
-/// own, so this is what ends one whose end went away without a word.
 const KEEPALIVE: Duration = Duration::from_secs(60);
-/// Pause after a failed accept: the process may be out of descriptors, and
-/// trying again at once would spin.
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
-/// The operating system's random source.
 pub struct OsRelayEntropy;
 
 impl RelayEntropy for OsRelayEntropy {
     fn fill(&self, bytes: &mut [u8]) {
-        // A relay that cannot draw a challenge or a token cannot work safely.
         getrandom::fill(bytes).expect("the operating system's random source failed");
     }
 }
 
-/// The gateway key's Ed25519 signature, checked as nessa-auth makes it.
 pub struct Ed25519Proofs;
 
 impl RelayProofs for Ed25519Proofs {
@@ -112,13 +103,6 @@ impl OrgAdmission for OrgStatements {
     }
 }
 
-/// Accept on `listener` and hand every connection to `relay`, until `stop`
-/// completes; then close every connection still open.
-///
-/// A connection past the relay's connection limit is closed unread. A
-/// failed accept is logged and retried after a pause: the relay serves
-/// every peer through one socket and gives up on none of them for another's
-/// fault.
 pub async fn serve_tcp(
     listener: TcpListener,
     relay: Arc<Relay<TcpStream>>,
@@ -138,7 +122,6 @@ pub async fn serve_tcp(
                         tracing::debug!("relay at its connection limit; closed one");
                         continue;
                     };
-                    // Small preamble frames go out at once.
                     let _ = stream.set_nodelay(true);
                     let _ = SockRef::from(&stream)
                         .set_tcp_keepalive(&TcpKeepalive::new().with_time(KEEPALIVE));

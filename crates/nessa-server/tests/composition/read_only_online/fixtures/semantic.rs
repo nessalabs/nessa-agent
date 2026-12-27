@@ -1,4 +1,3 @@
-//! Actual gateway Agent facts cross the native boundary into independent core processes.
 use super::{gateway::HeadHold, private_write, Setup};
 #[path = "semantic/storage.rs"]
 mod storage;
@@ -37,18 +36,11 @@ use std::sync::Arc;
 use std::time::Duration;
 use storage::RecordingStorage;
 
-/// Hang ceiling for a producer condition that is still being saved.
-///
-/// The wait is the view or the confirmed snapshot. A yield spin inside five
-/// seconds expired on a loaded Windows runner while that save was still
-/// running, and the parent only saw the child exit (#538).
 const PRODUCER_HANG: Duration = Duration::from_secs(60);
 use tokio::io::{stdin, AsyncBufReadExt, BufReader};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-/// The semantic producer, built before the gateway binds so a paired device
-/// can follow the same conversation the retained records fold.
 pub(super) struct Corpus {
     pub(super) service: Arc<ConversationService>,
     producer: Arc<RecordingStorage>,
@@ -82,9 +74,6 @@ pub(super) fn prepare(
     }
 }
 
-/// The conversations a `follow` subscribes to in the other live modes: the
-/// same owners as the reads, with a provider that is never asked, since those
-/// modes commit through storage and open no agent.
 pub(super) fn reader(
     storage: Arc<RecordStorage>,
     metadata: Arc<LocalConversationStore>,
@@ -125,13 +114,10 @@ fn service(
     Arc::new(service)
 }
 
-/// The catalog `wire_view` resolves for this corpus: Claude, model `test`,
-/// approval `ask`, matching the provider the corpus opens.
 pub(super) fn catalog() -> AgentsListResult {
     catalog_for("test")
 }
 
-/// As [`catalog`], with Claude's one model named `model`.
 pub(super) fn catalog_for(model: &str) -> AgentsListResult {
     serde_json::from_value(json!({
         "items": [{
@@ -264,7 +250,6 @@ pub(super) async fn serve(
             "hold" => heads.hold_next(),
             "release" => heads.release(),
             "settle" => {
-                // The key the one waiting review is listed under.
                 let review = service
                     .read(id.clone(), caller("answer-key"))
                     .await
@@ -317,8 +302,6 @@ pub(super) async fn serve(
                 );
             }
             "delete" => {
-                // No provider eraser is installed: metadata still commits the
-                // authoritative tombstone before reporting unfinished cleanup.
                 assert!(matches!(
                     service.delete(id.clone(), caller("delete")).await,
                     Ok(true) | Err(ConversationError::DeletionIncomplete(_))
@@ -354,7 +337,6 @@ async fn wait_for_permission(
     let deadline = tokio::time::Instant::now() + PRODUCER_HANG;
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        // The ceiling covers this read. A stall here used to sit outside the check.
         let read = tokio::time::timeout(
             remaining,
             service.read(id.clone(), caller("wait-permission")),
@@ -373,8 +355,6 @@ async fn wait_for_permission(
                 view.permissions.len()
             );
         }
-        // Park so the producer can persist the permission. A yield spin keeps
-        // this task runnable and crowded that save out on a loaded runner.
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
@@ -382,7 +362,6 @@ async fn wait_for_permission(
 async fn wait_until_settled(producer: &RecordingStorage) {
     let deadline = tokio::time::Instant::now() + PRODUCER_HANG;
     loop {
-        // Subscribe before the read so a save that lands in this gap still wakes us.
         let changed = producer.changed();
         if producer
             .confirmed()
@@ -463,10 +442,8 @@ async fn capture(
     let mut full = TranscriptFold::new(scope.clone()).unwrap();
     full.apply(&records).unwrap();
     full.observe_source_head(&scope, head).unwrap();
-    // Independent actual write-side candidate, captured only after save success.
     assert_eq!(full.snapshot(), Some(&confirmed.snapshot));
     assert_eq!(full.applied(), confirmed.binding.base());
-    // Separate cached incremental/full replay parity uses the same fold owner.
     assert_eq!(full.snapshot(), committed.snapshot());
     assert_eq!(full.applied(), committed.position());
     assert_eq!(full.downloaded(), committed.downloaded());
@@ -481,8 +458,6 @@ async fn capture(
         assert_eq!(restored.fact_count(), full.fact_count());
         assert_eq!(restored.status(), full.status());
     }
-    // Offline commands restore the checkpoint without an authenticated head
-    // observation; retain the same content/progress with honest stale freshness.
     full.mark_stale();
     let view = retained_view(
         &ConversationId::new(&setup.conversation).unwrap(),
@@ -496,8 +471,6 @@ async fn capture(
     if name == "prefix" {
         assert_eq!(gateway.permissions.len(), 1);
         assert_eq!(gateway.pending.len(), 1);
-        // Running/queued authority belongs to this Agent; the portable passive
-        // receiver renders unresolved retained input. Content still agrees.
         assert_eq!(retained_messages[0]["status"], "unresolved");
         for messages in [&mut gateway_messages, &mut retained_messages] {
             for message in messages.as_array_mut().unwrap() {

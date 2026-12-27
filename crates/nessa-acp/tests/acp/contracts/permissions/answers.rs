@@ -19,8 +19,6 @@ struct AnswerAudit {
 impl ExecutionAudit for AnswerAudit {
     fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
         Box::pin(async move {
-            // The process-start record is not one of the answer calls these
-            // tests number. Counting it shifts every reject and stall.
             if matches!(record, ExecutionAuditRecord::NativeHooksLaunch(_)) {
                 return Ok(());
             }
@@ -406,7 +404,6 @@ async fn stalled_answer_audit_is_bounded_and_prevents_wire_effect() {
     let clock = Arc::new(ManualClock::default());
     let (root, opened, active, answer) =
         fixture_on("permission", audit.clone(), Some(clock.clone())).await;
-    // The stalled record is bounded by the grace, which passes.
     let grace = |wait: &Wait| wait.limit() == Duration::from_secs(2);
     assert_eq!(
         timeout(
@@ -434,9 +431,6 @@ async fn stalled_answer_audit_is_bounded_and_prevents_wire_effect() {
     assert_gone(&root, "pid");
 }
 
-// On the current-thread runtime, this synchronous poll admits the command into
-// the empty worker queue and reaches its reply wait. No worker task can dequeue
-// it until we yield; dropping the future here closes the reply first.
 fn abandon_admitted<T>(mut command: ProviderOperationFuture<'_, T>) {
     let mut context = Context::from_waker(Waker::noop());
     assert!(command.as_mut().poll(&mut context).is_pending());
@@ -563,8 +557,6 @@ async fn close_cannot_overtake_an_admitted_answer() {
     let mut closing = opened
         .session
         .shutdown(SessionCloseRequest::Explicit(close_action()));
-    // Neither poll yields to the worker: its queue contains the answer when the
-    // independent close watch becomes ready. This fixes the interleaving exactly.
     let mut context = Context::from_waker(Waker::noop());
     assert!(answering.as_mut().poll(&mut context).is_pending());
     assert!(closing.as_mut().poll(&mut context).is_pending());
@@ -684,8 +676,6 @@ async fn close_drains_later_admitted_commands_after_audit_failure() {
         answering.await.map_err(|failure| failure.into_error()),
         Err(AgentError::AuditFailure)
     );
-    // The second command is evaluated against the selected answer, not abandoned
-    // behind the failed audit or rewritten as a lifecycle close cancellation.
     assert_eq!(
         cancelling.await.map_err(|failure| failure.into_error()),
         Err(AgentError::StalePermission)
@@ -760,7 +750,6 @@ async fn failed_answer_drains_a_distinct_admitted_cancellation_before_bulk_close
         let mut closing = opened
             .session
             .shutdown(SessionCloseRequest::Explicit(close_action()));
-        // Seal the exact admission order before the worker can dispatch anything.
         let mut context = Context::from_waker(Waker::noop());
         assert!(answering.as_mut().poll(&mut context).is_pending());
         assert!(cancelling.as_mut().poll(&mut context).is_pending());
@@ -840,7 +829,6 @@ async fn admitted_answer_failures_retain_both_orders_and_confirmed_process_clean
         .flat_map(|close| [1, 3].map(|call| (close, call)))
     {
         let audit = Arc::new(AnswerAudit {
-            // Fail the first or second selection, with the other answer's wire write failing.
             reject_call: Some(reject_call),
             ..Default::default()
         });

@@ -73,7 +73,6 @@ impl DiskFiles {
             self.held.take();
         }
         if let Err(error) = fs::hard_link(&self.part, &self.out) {
-            // The part stays, for a later run.
             return Err(if error.kind() == ErrorKind::AlreadyExists {
                 KeepRefusal::OutputExists
             } else {
@@ -193,8 +192,6 @@ fn part_options() -> OpenOptions {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        // FILE_SHARE_READ | FILE_SHARE_WRITE, without FILE_SHARE_DELETE: no
-        // one renames or removes the part while any fetch has it open.
         options.share_mode(0x1 | 0x2);
     }
     options
@@ -272,8 +269,6 @@ impl FetchFiles for DiskFiles {
             return Ok(OutputFound::Other);
         }
         let mut output = File::open(&self.out).map_err(|_| FileStep::Open)?;
-        // Opening follows a link put there since it was looked at; what was
-        // opened is then not what was looked at.
         if !is_same(&named, &output) {
             return Ok(OutputFound::Other);
         }
@@ -341,7 +336,6 @@ impl FetchFiles for DiskFiles {
         if self.held.is_none() {
             return Ok(());
         }
-        // As for `keep`: Windows removes no name a handle is open on.
         #[cfg(not(unix))]
         {
             self.held.take();

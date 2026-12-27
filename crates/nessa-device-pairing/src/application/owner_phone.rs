@@ -1,4 +1,3 @@
-//! Signed first-party consent reuses the original registry intent on every replay.
 use super::recurrence::phase_kind;
 use super::{Approval, FreshStage, OwnerError, PairingOwner};
 use nessa_auth::{
@@ -17,16 +16,12 @@ use nessa_auth::{
 use nessa_routing_core::pairing::{plan_owner_phone_stage, OwnerPhoneStagePlan};
 use std::net::SocketAddr;
 
-/// Caller-generated identities are candidates only; the first registry commit owns them.
 pub struct FreshOwnerPhone {
-    /// Candidate invitation identity, used only when no original exists.
     pub invitation: InvitationId,
-    /// Candidate canonical consent identity for that same first commit.
     pub consent: ConsentIntentId,
 }
 
 impl PairingOwner<'_> {
-    /// The signed approval and stage settlement share the same owned physical command.
     pub async fn authorize_and_activate_phone(
         &self,
         session: &AuthenticatedSession,
@@ -38,13 +33,7 @@ impl PairingOwner<'_> {
         let (approved, staged) = self
             .authorize_phone(session, originals, proof, &mut mint, endpoint)
             .await?;
-        // Canonical expiry owns first-cause and cleanup before a mutating resume.
-        // Read-only status/recovery never take this path. Later stage/publication
-        // already obtain new admissions after an expiry changes the revision.
         let current = self.expire(approved.id()).await?;
-        // An exact replay of a stored stage or an active receipt draws nothing.
-        // A first commit already minted its stage. Only an approved record that
-        // still has none asks the generator, and only for that stage.
         let stage = match plan_owner_phone_stage(phase_kind(current.phase()), staged.is_some()) {
             OwnerPhoneStagePlan::ReuseStaged => staged,
             OwnerPhoneStagePlan::MintStage => Some(mint()?.1),
@@ -52,7 +41,6 @@ impl PairingOwner<'_> {
         };
         self.activate_approved(session, current, stage).await
     }
-    /// Admit the exact stored original before exposing it. A lookup is never admission.
     pub async fn phone_status(
         &self,
         session: &AuthenticatedSession,
@@ -78,8 +66,6 @@ impl PairingOwner<'_> {
         Ok(receipt)
     }
 
-    /// Commit one verified original. Concurrent equal first calls converge only by
-    /// re-reading and freshly admitting the already committed intent.
     pub async fn authorize_phone(
         &self,
         session: &AuthenticatedSession,
@@ -90,8 +76,6 @@ impl PairingOwner<'_> {
     ) -> Result<(PairingRecord, Option<FreshStage>), OwnerError> {
         let request = proof.request();
         let mut race_failure = None;
-        // Kept across a lost race so the winner's later activation can use the
-        // identities this call already drew, instead of drawing again.
         let mut staged = None;
         loop {
             let initial = match originals.find_owner_phone_original(request.source(), request.id())

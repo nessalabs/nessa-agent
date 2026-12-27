@@ -1,10 +1,3 @@
-//! The restore command and the gateway that serves an accepted backup.
-//!
-//! A staged tree is not the live path. Acceptance is what makes it the
-//! authority. Opening one oversized conversation fetches that version, and a
-//! source that is gone is a refusal that leaves every other session file as
-//! it was. Historical outbox names are not executed.
-
 use crate::conversation::domain::Creation;
 use std::ffi::OsString;
 use std::fs;
@@ -147,7 +140,6 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     assert_eq!(code, 0, "{text}");
     let staged = lines(&text);
     assert_eq!(staged[0]["status"], "quarantined");
-    // The ledger an older gateway left is not cut, so no lease is named.
     assert!(staged[0].get("leases").is_none());
     assert!(!destination.join("live").exists());
     let quarantined = startup_authority(&destination.join("quarantine")).unwrap_err();
@@ -707,6 +699,7 @@ impl OpenPreparation for CountedPreparation {
 async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() {
     let (service, _, _, _) =
         crate::conversation_test_support::fixture(ConversationLimits::default());
+    service.disable_artifacts();
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let caller = ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),
@@ -902,7 +895,6 @@ fn a_stream_committed_after_erasure_is_removed_before_it_is_served() {
     assert_eq!(kept, b"kept-history");
     drop(connection);
 
-    // The same leftover, seen by an open: the stream is not "already fetched".
     fs::remove_file(&serving).unwrap();
     write_one_stream(&serving, deleted, b"deleted-history");
     fs::write(
@@ -1073,8 +1065,6 @@ fn a_summary_keeps_its_title_and_the_conversation_keeps_its_owner() {
     let live = root.path().join("live");
     let metadata = live.join("records/conversation-metadata");
     fs::create_dir_all(&metadata).unwrap();
-    // The summary is written first. Directory order must not decide which
-    // record supplies the owner and which supplies the title.
     fs::write(
         metadata.join("summary-conv-real"),
         br#"{"conversationId":"conv-real","title":"Quarterly","preview":"notes","updatedAtMs":42,"archived":false}"#,

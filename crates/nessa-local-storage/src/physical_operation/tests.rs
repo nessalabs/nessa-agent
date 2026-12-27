@@ -183,7 +183,7 @@ fn queued_abort_fault_payload_is_not_dropped() {
                 let blocker = tokio::task::spawn_blocking(move || pool_gate.enter());
                 let queued = worker.admit().await.unwrap().spawn(probe.wrap(|| ()));
                 queued.abort();
-                drop(queued); // No result observer remains to dispose a panic payload.
+                drop(queued);
                 let next = worker.admit().await.unwrap();
                 drop(next);
                 blocker.await.unwrap();
@@ -357,8 +357,6 @@ fn submission_fault_payload_is_not_deferred_to_observer() {
             for poll_observer in [false, true] {
                 let dropped = Arc::new(AtomicUsize::new(0));
                 let payload_counter = dropped.clone();
-                // A name callback panic can poison Tokio's pool. Never run its Drop,
-                // including when a reverted submit lets this test unwind.
                 let runtime = std::mem::ManuallyDrop::new(
                     tokio::runtime::Builder::new_current_thread()
                         .thread_name_fn(move || {
@@ -396,8 +394,6 @@ fn submission_fault_payload_is_not_deferred_to_observer() {
                     assert!(next.poll(cx).is_pending());
                     std::task::Poll::Ready(())
                 }));
-                // This isolated fixture proves entry containment, not OS recovery,
-                // runtime shutdown drainage, or progress of a poisoned Tokio pool.
             }
         },
     );
@@ -442,8 +438,6 @@ fn os_refusal_retains_job_until_origin_kick() {
         std::fs::write(&output_path, b"landed once").unwrap();
         assert_eq!(operation_effect.fetch_add(1, Ordering::SeqCst), 0);
     };
-    // No gate/watchdog threads precede submit: libtest thread #1, first blocking
-    // worker #2. The external probe runner supplies the process watchdog.
     let mut observer = Some(runtime.block_on(worker.admit()).unwrap().submit(operation));
     let refused = std::env::var_os("NESSA_627_INITIAL_THREAD_REFUSAL").is_some();
     if refused {
@@ -458,8 +452,6 @@ fn os_refusal_retains_job_until_origin_kick() {
             std::task::Poll::Ready(())
         }));
     }
-    // The injected refusal is one-shot. This independent same-origin kick can
-    // create its first worker; do not await it while the older capture is held.
     let kick = runtime.handle().spawn_blocking(|| ());
     entered_rx.recv_timeout(Duration::from_secs(3)).unwrap();
     assert_eq!(effect.load(Ordering::SeqCst), 1);

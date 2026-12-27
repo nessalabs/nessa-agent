@@ -5,7 +5,7 @@ use crate::host_install::application::{
     LockRefusal, Pause, Revoked, RunningGateway, StageFailure, UnitReadiness,
 };
 use crate::host_install::infrastructure::{FileHostDisk, HostPaths};
-use nessa_gateway::server::listen_record::ListenRecord;
+use nessa_gateway_endpoint::domain::ListenRecord;
 use nessa_host_core::install::{Data, HostState, Refusal, VersionName};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};

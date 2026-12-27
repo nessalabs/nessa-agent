@@ -1,4 +1,3 @@
-//! The composed enforcing profile changes the actual receiver journal epoch.
 use super::*;
 use crate::conversation::application::{AdmitPassiveRead, PassiveRead, ReceiverAuthority};
 use nessa_auth::application::authorization::AuthorizeAction;
@@ -13,8 +12,6 @@ async fn canonical_access_sources_change_receiver_profile_and_fence_saved_read_e
     let auth = CedarPolicyEvaluator::profile_digest();
     let sources = CedarConversationAccessPolicy::profile_sources();
     let profile = CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(&auth, &sources);
-    // A canonicalized temp path is a reparse point on Windows, which the
-    // private-directory check refuses. Unix resolves the temp alias first.
     #[cfg(windows)]
     let path = f
         ._directory

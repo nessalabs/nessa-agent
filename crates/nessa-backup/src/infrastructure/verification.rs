@@ -1,5 +1,3 @@
-//! Read-only adapters for an explicitly supplied private bundle and MAC key.
-
 use std::borrow::Borrow;
 use std::ffi::OsStr;
 use std::fs::File;
@@ -35,7 +33,6 @@ impl ManifestMacVerifier for MacKey {
     }
 }
 
-/// Read exactly the existing key representation. No directory/key creation.
 pub fn read_verification_key(path: &Path) -> Result<MacKey, VerificationFailure> {
     let file = open(path, OpenMode::ReadNonblocking).map_err(read_error)?;
     let mut bytes = Vec::new();

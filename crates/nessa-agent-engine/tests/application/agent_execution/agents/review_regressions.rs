@@ -111,7 +111,6 @@ impl Probe {
             gate.await.unwrap();
         }
         let error = self.control_error.lock().unwrap().clone();
-        // No await follows this notification before the Agent observes the result.
         self.control_finished.notify_one();
         error
     }
@@ -139,9 +138,6 @@ impl ProviderSessionBackend for Probe {
         input: ProviderInputFuture,
         handoff: NativeExecutionHandoff,
     ) -> ProviderExecutionFuture<'_> {
-        // Each operation retains the output generation current when the provider
-        // accepted it. A later recovery cannot redirect delayed old output into
-        // the replacement attachment's stream.
         let sender = self.sender.lock().unwrap().clone();
         Box::pin(async move {
             let input = match input.await {
@@ -499,8 +495,6 @@ async fn restored_running_record_recovers_its_already_saved_result() {
         .unwrap();
     agent.close(close_action()).await.unwrap();
     drop(agent);
-    // Recreate the durable intermediate state between saving settlement and its
-    // terminal scheduling edge, as can be observed after a process interruption.
     storage
         .0
         .lock()
@@ -778,7 +772,6 @@ async fn duplicate_terminal_never_replaces_the_first_observation_or_reports_succ
 #[tokio::test]
 async fn failure_cleanup_closes_admission_before_awaiting_provider_shutdown() {
     let (agent, backend, storage) = probe(false).await;
-    // A previous successful close must not be mistaken for a concurrent close.
     agent.close(actor()).await.unwrap();
     backend.closing.notified().await;
     reattach_after_explicit_close(&agent).await;
@@ -949,9 +942,6 @@ async fn custom_storage_cannot_restore_a_cancellation_without_its_original_reque
     ));
 }
 
-// A deadline's answer ends its review, so a cancellation of that review
-// saved after the answer contradicts it. Without the answer the same
-// history restores, so the answer is what makes it corrupt.
 #[tokio::test]
 async fn custom_storage_cannot_cancel_a_review_its_deadline_answered() {
     let deadline = |effect| {
@@ -963,9 +953,6 @@ async fn custom_storage_cannot_cancel_a_review_its_deadline_answered() {
         )
         .unwrap()
     };
-    // The published deadline, the one option's effect, and whether a
-    // matching notice ended the review. A notice no offered option could
-    // have been selected for answered nothing.
     let cases = [
         (
             Some(deadline(PermissionEffect::Allow)),
@@ -1109,10 +1096,6 @@ async fn custom_storage_cannot_cancel_a_review_by_a_deadline_it_did_not_publish(
     let deadline = |seconds| deadline_as(seconds, PermissionEffect::Deny);
     let allowing = deadline_as(30, PermissionEffect::Allow);
     let stopping = deadline(30).stopping();
-    // The published deadline, the one the cancellation names, whether the
-    // review also offered a denial, and whether that history is corrupt. A
-    // deadline cancels only a review it could not refuse, so only a denial
-    // that continues the turn, with no denial offered, can have cancelled it.
     let cases = [
         (Some(deadline(30)), deadline(30), false, false),
         (Some(deadline(30)), deadline(31), false, true),
@@ -1235,10 +1218,6 @@ async fn custom_storage_cannot_cancel_a_review_by_a_deadline_it_did_not_publish(
 
 #[tokio::test]
 async fn custom_storage_keeps_a_review_beside_a_decline_with_the_same_decimal() {
-    // Decline id, whether that decline is recorded before the review, whether
-    // the permission request itself is repeated, and whether restoration is
-    // corrupt. A permission id and a decline id are different identities, so
-    // the same decimal restores. One permission requested twice does not.
     let cases = [
         ("8", false, false, false),
         ("7", false, false, false),
@@ -1400,9 +1379,6 @@ async fn confirmed_cleanup_removes_steering_target_before_delayed_execution_sett
                 .await
         }
     });
-    // On this single-thread runtime, the close future returns synchronously after
-    // notifying. The invocation then clears its target and awaits the held result
-    // before this task can resume. Cleanup and settlement are distinct boundaries.
     backend.closing.notified().await;
     assert!(!invocation.is_finished());
     let steering = agent
@@ -1519,8 +1495,6 @@ async fn steering_target_settled_during_admission_falls_back_to_boundary_queue()
     });
     saved.await.unwrap();
     settle.send(()).unwrap();
-    // Returning from execute releases the target and then waits behind admission
-    // persistence before this current-thread task can resume.
     backend.settled.notified().await;
     release.send(()).unwrap();
     let delivery = steering.await.unwrap().unwrap();
@@ -1543,7 +1517,6 @@ async fn completed_close_actor_is_not_reused_for_later_runtime_failure_cancellat
     let (settle, gate) = oneshot::channel();
     *backend.execution_gate.lock().unwrap() = Some(gate);
     *backend.execution_error.lock().unwrap() = Some(AgentError::CleanupUncertain);
-    // The provider health report, not this diagnostic, stops admitted waiting work.
     *backend.execution_attachment.lock().unwrap() = ProviderSessionState::CleanupRequired;
     let invocation = tokio::spawn({
         let agent = agent.clone();
@@ -1729,8 +1702,6 @@ async fn provider_controls_latch_every_uncertain_cleanup_wrapper_until_explicit_
             });
             backend.executing.notified().await;
             *backend.control_error.lock().unwrap() = Some(error.clone());
-            // Native steering owns immediate cleanup. Keep it genuinely unconfirmed
-            // so this test exercises the recovery fence rather than error spelling.
             backend.fail_close.store(true, Ordering::SeqCst);
             let expected = if matches!(operation, ProviderControl::Steer) {
                 AgentError::OperationAndCleanupFailure {
@@ -1823,7 +1794,6 @@ async fn a_review_control_that_latches_the_agent_leaves_it_awaiting_its_close() 
             Err(AgentError::CleanupUncertain),
             "{operation:?}"
         );
-        // The turn still runs, and its settlement may yet start cleanup.
         assert!(!agent.awaits_close(), "{operation:?}");
         release.send(()).unwrap();
         assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Completed));
@@ -1920,8 +1890,6 @@ async fn permission_control_waiter_loss_does_not_lose_cleanup_uncertainty() {
             caller.abort();
             assert!(caller.await.unwrap_err().is_cancelled());
             release.send(()).unwrap();
-            // The detached control has observed its result and latched its barrier
-            // without another suspension before this single-thread task resumes.
             backend.control_finished.notified().await;
             if uncertain {
                 assert_eq!(
@@ -2044,7 +2012,6 @@ async fn queued_observations_are_rejected_before_persistence_or_publication() {
             })
         };
         backend.executing.notified().await;
-        // Wait until the legitimate event was persisted and published.
         assert_eq!(
             updates
                 .next()
@@ -2229,9 +2196,6 @@ async fn dispatch_and_buffered_observation_cannot_deadlock_behind_an_admission_s
         "buffered observation",
     )));
     prepare_release.send(()).unwrap();
-    // Poll the invocation while Evidence is exclusively held by admission I/O.
-    // The old asynchronous dispatch marker queued ahead of event persistence;
-    // selecting that ready event then stopped polling the marker forever.
     poll_fn(|cx| {
         assert!(first.as_mut().poll(cx).is_pending());
         Poll::Ready(())
@@ -2289,8 +2253,6 @@ async fn caller_loss_after_rejection_cannot_leave_observation_authority_behind_a
     saving.await.unwrap();
     execution_release.send(()).unwrap();
     backend.settled.notified().await;
-    // Provider rejection is observed now, before the caller is lost. Revoking
-    // dispatch authority must not wait for this unrelated admission write.
     poll_fn(|cx| {
         assert!(first.as_mut().poll(cx).is_pending());
         Poll::Ready(())
@@ -2363,7 +2325,6 @@ async fn shutdown_rejects_late_permission_controls_and_releases_admitted_respons
                     Err(AgentError::Closed)
                 );
             }
-            // Stop need not release this response gate to perform provider cleanup.
             close_release.send(()).unwrap();
             assert_eq!(
                 timeout(Duration::from_secs(1), closing)
@@ -2459,8 +2420,6 @@ async fn failure_and_explicit_close_share_cleanup_while_native_steering_is_waiti
             invoke_control(&agent, ProviderControl::Answer).await,
             Err(AgentError::Closed)
         );
-        // Confirmed provider cleanup releases its execution settlement; the
-        // Agent must be allowed to observe it before either close waiter joins.
         execution_release.send(()).unwrap();
         close_release.send(()).unwrap();
         let result = timeout(Duration::from_secs(1), invocation)
@@ -2521,7 +2480,6 @@ async fn concurrent_close_waiters_share_cleanup_even_when_the_first_waiter_is_dr
         _ = backend.closing.notified() => {}
     }
     let mut second = agent.close(close_action());
-    // First-poll admission transfers ownership to the close supervisor.
     poll_fn(|cx| {
         assert!(second.as_mut().poll(cx).is_pending());
         Poll::Ready(())
@@ -2601,7 +2559,6 @@ async fn message_chunks_are_bounded_before_snapshot_copy_and_publication() {
                 .unwrap();
             if size > ExecutionEvent::MAX_MESSAGE_CHUNK_BYTES {
                 backend.closing.notified().await;
-                // The invalid event never reaches saved evidence or the UI.
                 assert!(storage.snapshot().invocations[0].events.is_empty());
                 release.send(()).unwrap();
                 let error = invocation.await.unwrap().unwrap_err();
@@ -2668,8 +2625,6 @@ async fn completed_control_with_unpolled_waiter_does_not_hold_close_open() {
         })
         .await;
         backend.control_finished.notified().await;
-        // Keep the response future alive but do not poll it again. Only actual
-        // SDK work, not an idle consumer, belongs to the shutdown join.
         timeout(Duration::from_secs(2), agent.close(actor()))
             .await
             .expect("completed control waiter cannot own shutdown work")

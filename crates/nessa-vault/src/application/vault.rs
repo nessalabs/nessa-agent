@@ -12,12 +12,9 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex, MutexGuard, PoisonError, Weak,
 };
-/// Observation of a connection's lifetime. Clones do not retain its right to unlock.
 #[derive(Clone)]
 pub struct Lease(Arc<LeaseState>);
 impl Lease {
-    /// Whether the owning connection still permits publication. A clone cannot
-    /// keep this true after its unique Session closes.
     pub fn is_active(&self) -> bool {
         self.0.alive.load(Ordering::SeqCst)
     }
@@ -40,19 +37,15 @@ impl LeaseState {
         *self.code.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
-/// Unique close guard owned by the connection loop, independently of request clones.
 pub struct Session {
     vault: Arc<Vault>,
     lease: Lease,
     closed: bool,
 }
 impl Session {
-    /// Observe this owner without extending its right to keep the vault open.
     pub fn lease(&self) -> Lease {
         self.lease.clone()
     }
-    /// Invalidate admission before clearing its retained key. Audit failure is
-    /// returned after cleanup; repeated close does not repeat the transition.
     pub fn close(&mut self) -> Result<(), Failure> {
         if self.closed {
             return Ok(());
@@ -65,8 +58,7 @@ impl Session {
 }
 impl Drop for Session {
     fn drop(&mut self) {
-        if self.close().is_err() { /* Keys are already cleared; explicit close reports the audit failure. */
-        }
+        if self.close().is_err() {}
     }
 }
 struct Unlocked {
@@ -103,8 +95,6 @@ struct State {
     wait: Wait,
     generation: u64,
 }
-// Dropped before the derivation permit, including on early refusal or unwind.
-// The permit ensures that this reservation cannot belong to another opening.
 struct PendingOpening<'a>(&'a Mutex<State>);
 impl Drop for PendingOpening<'_> {
     fn drop(&mut self) {
@@ -130,19 +120,15 @@ struct Admitted<'a> {
     counted: Option<Tries>,
     _pending: PendingOpening<'a>,
 }
-/// Receipt for an admitted passphrase change. Shared key state has been sealed;
-/// publication truth and audit availability remain independent facts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChangeReceipt {
     publication: ChangePublication,
     audit_failed: bool,
 }
 impl ChangeReceipt {
-    /// Whether replacement was unchanged, committed or not confirmed.
     pub fn publication(&self) -> ChangePublication {
         self.publication
     }
-    /// Whether required evidence delivery failed independently of file publication.
     pub fn audit_failed(&self) -> bool {
         self.audit_failed
     }
@@ -162,7 +148,6 @@ struct Setup<'a> {
     entries: &'a [(EntryName, Secret)],
     code: Option<RecoveryCode>,
 }
-/// Session-scoped unlock and reusable secret access; no process-global store.
 pub struct Vault {
     repository: Arc<dyn Repository>,
     audit: Arc<dyn Audit>,
@@ -173,8 +158,6 @@ pub struct Vault {
     sequence: AtomicU64,
 }
 impl Vault {
-    /// Construct one independent unlock scope. Construction performs no IO;
-    /// repository/audit work is blocking and belongs on a bounded worker.
     pub fn new(
         repository: Arc<dyn Repository>,
         audit: Arc<dyn Audit>,
@@ -196,7 +179,6 @@ impl Vault {
             sequence: AtomicU64::new(0),
         })
     }
-    /// `id` is minted by transport composition, never read from request parameters.
     pub fn session(self: &Arc<Self>, id: String, caller: Caller) -> Session {
         Session {
             vault: self.clone(),
@@ -230,7 +212,6 @@ impl Vault {
         }
         Ok(&state.unlocked.as_ref().ok_or(Failure::Locked)?.key)
     }
-    /// In-memory cryptographic availability; this does not read a file or authorize a caller.
     pub fn is_unlocked(&self) -> bool {
         self.unlocked_generation().is_some()
     }
@@ -238,14 +219,11 @@ impl Vault {
         self.state()
             .is_ok_and(|mut state| Self::held(&mut state, lease).is_ok())
     }
-    /// Identity of the currently live unlock, for fencing consumer work across locks.
     pub fn unlocked_generation(&self) -> Option<u64> {
         let mut state = self.state().ok()?;
         Self::live(&mut state)?;
         Some(state.generation)
     }
-    /// Read lifecycle only. A sealed vault checks bounded repository metadata;
-    /// malformed storage is unavailable, rather than an empty vault.
     pub fn status(&self) -> Result<Status, Failure> {
         let mut state = self.state()?;
         if Self::live(&mut state).is_some() {
@@ -342,9 +320,6 @@ impl Vault {
             _pending: PendingOpening(&self.state),
         })
     }
-    /// Publish a new encrypted repository and retain its key for this live owner.
-    /// Existing storage is not replaced. Busy, ownership, policy, capacity and
-    /// audit failures are explicit; an uncertain durable create can be unlocked.
     pub fn create(
         &self,
         lease: &Lease,
@@ -387,7 +362,6 @@ impl Vault {
             Failure::DeviceKeyUnavailable
         })
     }
-    /// Publication rechecks the owning connection and explicit-lock generation.
     pub fn unlock(&self, lease: &Lease, passphrase: Passphrase) -> Result<Status, Failure> {
         let asking = self.ask(lease)?;
         let device = self.repository.key_to_open();
@@ -567,10 +541,6 @@ impl Vault {
         })?;
         Ok(followed)
     }
-    /// Change only the encrypted file's passphrase, then require explicit unlock.
-    /// Errors are pre-admission refusals; every returned receipt means the shared
-    /// key was sealed, including unchanged and uncertain storage outcomes. An
-    /// already-admitted change may finish after connection close. Never replay.
     pub fn change_passphrase(
         &self,
         lease: &Lease,
@@ -585,8 +555,6 @@ impl Vault {
         )?;
         drop(asking);
         let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
-        // A substituted effect may unwind. Keep its typed failure inside this
-        // operation so shared state is not poisoned while holding key authority.
         let evidence = |action, transition, cause, result| {
             catch_unwind(AssertUnwindSafe(|| {
                 self.evidence(lease, action, transition, cause, result, None)
@@ -645,7 +613,6 @@ impl Vault {
             ChangePublication::Unchanged(_) => ("storage_refused", "unchanged"),
             ChangePublication::Uncertain(_) => ("storage_unavailable", "not_confirmed"),
         };
-        // Terminal evidence is attempted even if the sink rejected sealing.
         let terminal_audit_failed = evidence(
             "passphrase_change",
             (Status::Locked, Status::Locked),
@@ -717,7 +684,6 @@ impl Vault {
                 return Err(problem);
             }
         };
-        // Publication is conditional on the actual connection owner, not any request Arc.
         let mut state = self.state()?;
         if !lease.is_active() {
             drop(state);
@@ -836,7 +802,6 @@ impl Vault {
             }
         }
     }
-    /// Locking erases the retained key before reporting an audit failure.
     pub fn lock(&self, lease: &Lease) -> Result<Status, Failure> {
         if !lease.is_active() {
             return Err(Failure::SessionClosed);
@@ -854,8 +819,6 @@ impl Vault {
             if refused {
                 return Err(Failure::SessionOwned);
             }
-            // Fencing pending publication and clearing a retained key are one
-            // state change. No observer can obtain a new generation for the old key.
             state.generation = state.generation.wrapping_add(1);
             state.unlocked.take().is_some()
         };
@@ -906,8 +869,6 @@ impl Vault {
         let unlocked = state.unlocked.as_ref().ok_or(Failure::Locked)?;
         work(&unlocked.key)
     }
-    /// Run a short synchronous commit while the admitted unlock cannot change.
-    /// A stale consumer's transaction can roll back before any effect is durable.
     pub fn within_generation<T>(
         &self,
         generation: u64,
@@ -915,29 +876,21 @@ impl Vault {
     ) -> Result<T, Failure> {
         self.access(Some(generation), |_| Ok(commit()))
     }
-    /// Blocking internal entry read. The caller owns the returned zeroizing value;
-    /// no caller authorization is implied by cryptographic availability.
     pub fn read(&self, name: &EntryName) -> Result<Option<Secret>, Failure> {
         self.access(None, |key| self.repository.read(key, name))
     }
-    /// Commit a bounded encrypted entry and its metadata evidence. An already
-    /// admitted repository write may finish while its owner is closing.
     pub fn write(&self, name: &EntryName, value: &[u8]) -> Result<(), Failure> {
         self.change_entry(name, Some(value), None)
     }
-    /// Remove one encrypted entry without deleting the vault or other entries.
     pub fn delete(&self, name: &EntryName) -> Result<(), Failure> {
         self.change_entry(name, None, None)
     }
-    /// Read only in the exact unlock generation that admitted consumer work.
     pub fn read_in(&self, generation: u64, name: &EntryName) -> Result<Option<Secret>, Failure> {
         self.access(Some(generation), |key| self.repository.read(key, name))
     }
-    /// A stale consumer cannot overwrite a later session's entry.
     pub fn write_in(&self, generation: u64, name: &EntryName, value: &[u8]) -> Result<(), Failure> {
         self.change_entry(name, Some(value), Some(generation))
     }
-    /// A stale rollback cannot delete a later session's entry.
     pub fn delete_in(&self, generation: u64, name: &EntryName) -> Result<(), Failure> {
         self.change_entry(name, None, Some(generation))
     }

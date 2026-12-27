@@ -83,8 +83,6 @@ impl Drop for PreparationFuture {
     fn drop(&mut self) {
         match self.fault {
             FactoryFault::ReadyOwnerDrop => {
-                // Factory, returned PreparedChild, temporary upgrade and coordinator
-                // must all retain the actual owner before this future is destroyed.
                 let resources = self.resources.upgrade().unwrap();
                 self.observed_before_drop
                     .store(Arc::strong_count(&resources) >= 4, Ordering::SeqCst);
@@ -103,8 +101,6 @@ impl Drop for PreparationFuture {
     }
 }
 
-// Deliberately desugared: a constructor panic occurs before any future exists;
-// poll and destructor faults belong to the returned future, not an async body.
 impl ChildFactory for FaultFactory {
     fn prepare<'life0, 'async_trait>(
         &'life0 self,

@@ -1,5 +1,3 @@
-//! Per-operation noninteractive Keychain queries. App-owned entries use the
-//! existing user-default keychain explicitly; no keychain is created or unlocked.
 use core_foundation::{
     array::CFArray,
     base::{TCFType, ToVoid},
@@ -41,7 +39,6 @@ extern "C" {
 }
 fn query(service: &str, account: &str) -> Query {
     let mut query = Query::new();
-    // CFDictionary retains these CF objects with kCFType callbacks.
     unsafe {
         query.add(&kSecClass.to_void(), &kSecClassGenericPassword.to_void());
         query.add(
@@ -81,17 +78,12 @@ fn read_query(mut query: Query) -> Result<Option<Vec<u8>>, SecretReadFailure> {
         Ok(Some(data.bytes().to_vec()))
     }
 }
-/// The existing agent-credential read keeps its search-list semantics.
 pub fn read(service: &str, account: &str) -> Result<Option<Vec<u8>>, SecretReadFailure> {
     read_query(query(service, account))
 }
-/// Write one generic password in the person's default keychain, never
-/// asking: a locked keychain answers unavailable.
 pub fn write(service: &str, account: &str, bytes: &[u8]) -> Result<(), SecretUnavailable> {
     write_in(&default_keychain()?, service, account, bytes)
 }
-/// Delete one generic password from the person's default keychain; one
-/// already gone is done.
 pub fn delete(service: &str, account: &str) -> Result<(), SecretUnavailable> {
     delete_in(&default_keychain()?, service, account)
 }
@@ -101,7 +93,6 @@ pub(super) fn default_keychain() -> Result<SecKeychain, SecretUnavailable> {
 }
 fn unlocked(keychain: &SecKeychain) -> Result<(), SecretUnavailable> {
     let mut status = 0;
-    // kSecUnlockStateStatus=1, from Security/SecKeychain.h. No unlock request.
     if unsafe { SecKeychainGetStatus(keychain.as_concrete_TypeRef(), &mut status) } != 0
         || status & 1 == 0
     {

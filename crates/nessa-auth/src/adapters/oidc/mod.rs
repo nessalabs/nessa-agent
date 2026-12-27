@@ -1,7 +1,3 @@
-//! Plain OpenID Connect identity-token verification for a hosted gateway.
-//! Provider specifics (which claim names the organization and the role) are
-//! settings, so the WorkOS adapter and the stress suite's fake provider use
-//! the same verifier.
 pub mod jwt;
 #[cfg(any(test, feature = "contract-tests"))]
 pub mod test_support;
@@ -20,18 +16,10 @@ use serde_json::{Map, Value};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-/// Allowed clock difference with the provider for `iat` and `nbf`. Expiry
-/// gets none: a token is refused at its `exp`.
 const SKEW_SECONDS: u64 = 60;
-/// An unknown `kid` reads the keys again at most this often, so a stream of
-/// forged kids cannot make the gateway hammer the provider.
 const KEY_REFRESH_SECONDS: u64 = 30;
-/// A key set read longer ago than this is read again before any key in it is
-/// trusted, so a key the provider withdrew stops working within this time.
 const KEY_MAX_AGE_SECONDS: u64 = 300;
 
-/// Fetches a JSON document over HTTPS (loopback HTTP is allowed for tests).
-/// Composition supplies it; this crate opens no socket.
 pub trait JsonFetch: Send + Sync {
     fn get<'a>(&'a self, url: &'a str) -> PortFuture<'a, Vec<u8>>;
 }
@@ -92,28 +80,16 @@ fn email_of(claims: &Map<String, Value>, trust: EmailTrust) -> Option<String> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OidcSettings {
-    /// Exact issuer URL; must equal the discovery document's `issuer` and
-    /// every token's `iss`.
     pub issuer: String,
-    /// The OAuth client id clients sign in with. An ID token names it in
-    /// `aud`; an access token names it in `client_id`.
     pub client_id: String,
-    /// The `aud` every presented token must name: the client id for an ID
-    /// token, the resource or environment an access token was issued for.
     pub token_audience: String,
-    /// The organization deployment's id, published to clients.
     pub audience: String,
     pub tenancy: Tenancy,
-    /// The claim that names the member's role, if the provider sends one.
     pub role_claim: Option<String>,
-    /// The role value that means admin. Anything else is member.
     pub admin_role: String,
     pub name_claims: Vec<String>,
     pub email_trust: EmailTrust,
-    /// Scopes clients ask for; `openid` is always added.
     pub scopes: Vec<String>,
-    /// Extra authorize parameters the provider needs (the organization to
-    /// sign in to, for example).
     pub authorize_parameters: Vec<(String, String)>,
     pub presented_token: PresentedToken,
 }
@@ -145,9 +121,6 @@ impl OidcVerifier {
         &self.settings
     }
 
-    /// Read the issuer's discovery document and its JWKS. The document's
-    /// `issuer` must be exactly the configured one (OpenID Connect
-    /// Discovery 1.0, section 4.3).
     async fn fetch_keys(&self) -> Result<Vec<Jwk>, AccessError> {
         let discovery_url = format!(
             "{}/.well-known/openid-configuration",
@@ -165,11 +138,6 @@ impl OidcVerifier {
         jwt::parse_jwks(&self.fetch.get(jwks_uri).await?).ok_or(AccessError::Unavailable)
     }
 
-    /// The key for `kid`. The keys are read again when the last read is
-    /// older than [`KEY_MAX_AGE_SECONDS`], whatever `kid` names, or when
-    /// `kid` is unknown and the last read is older than
-    /// [`KEY_REFRESH_SECONDS`]. A read that fails leaves no key trusted past
-    /// its age.
     async fn key(&self, kid: Option<&str>, now: u64) -> Result<Option<Jwk>, AccessError> {
         let mut cache = self.keys.lock().await;
         let find = |keys: &[Jwk]| -> Option<Jwk> {
@@ -201,8 +169,6 @@ impl OidcVerifier {
         Ok(find(&cache.keys))
     }
 
-    /// Every claim check after the signature: issuer, audience, authorized
-    /// party, lifetime, subject, organization and role.
     fn identity(
         &self,
         claims: &Map<String, Value>,

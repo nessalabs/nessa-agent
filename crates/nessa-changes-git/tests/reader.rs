@@ -115,7 +115,6 @@ enum Shown {
     Other(FileAnswer),
 }
 
-/// Both sides of `path`, each read in small ranges and joined.
 async fn file(service: &ChangesService, dir: &Path, ready: &ReadyChange, path: &str) -> Shown {
     let found = row(ready, path);
     let old_blob = found.old_blob.as_ref().map(|id| id.to_string());

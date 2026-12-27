@@ -299,9 +299,6 @@ pub(crate) fn fetch_held_file(
         progress.reached = kept;
     }
     if progress.reached == file.size() {
-        // A complete part is the bytes an earlier run was given, not this
-        // run's authority to have them: the gateway is asked for the last
-        // range again, and anything but that range keeps nothing.
         let range = file.last_range();
         let answer = match read_range(
             source,
@@ -340,19 +337,14 @@ pub(crate) fn fetch_held_file(
         progress.reached += range.length();
         progress.ranges += 1;
     }
-    // The last range can land as the budget expires. Verification has not
-    // started, and nothing is linked.
     if ended() {
         return fail(FetchCause::Gateway(GatewayError::Cancelled), progress);
     }
-    // What is kept is what is on disk, so that is what is checked.
     let mut hash = Sha256::new();
     let length = match files.read_part(&mut |bytes| hash.update(bytes)) {
         Ok(length) => length,
         Err(step) => return fail(FetchCause::File(step), progress),
     };
-    // The re-read can cross the deadline while it hashes a part that will
-    // not match. That is a cancellation. Integrity cleanup has not started.
     if ended() {
         return fail(FetchCause::Gateway(GatewayError::Cancelled), progress);
     }
@@ -367,8 +359,6 @@ pub(crate) fn fetch_held_file(
         progress.reached = 0;
         return fail(FetchCause::Integrity { cleanup }, progress);
     }
-    // The digest compare can cross the deadline. A match is not
-    // publication; the link is. Do not start that link.
     if ended() {
         return fail(FetchCause::Gateway(GatewayError::Cancelled), progress);
     }

@@ -43,7 +43,10 @@ async function helper(screen: object = {}) {
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   const heard = async () =>
     JSON.parse(String((await lines.next()).value)) as Record<string, unknown>
-  expect(await heard()).toEqual({ ready: true })
+  expect(await heard()).toEqual({
+    ready: true,
+    picture: { socket: expect.stringContaining(folder), request: expect.any(String) },
+  })
   let id = 0
   return {
     child,
@@ -161,7 +164,7 @@ it("[SIM-007|test|turned-elsewhere] touches nothing when how the phone is turned
     { ask: "drag", from: at, to: at, milliseconds: 100 },
     { ask: "tapElement", element: ok.elements[1]!.element },
   ])
-    expect(await ask(asked)).toMatchObject({ why: "notDone" })
+    expect(await ask(asked)).toMatchObject({ why: "refused" })
   expect(done()).toEqual([])
   const upright = { width: 1206, height: 2622 }
   const wide = { width: 800, height: 400 }

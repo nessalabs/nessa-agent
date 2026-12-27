@@ -1,22 +1,3 @@
-//! Agents that sit idle with nobody watching are stopped, and their
-//! conversations stay open (issue #998, `docs/design/agent-parking.md`).
-//!
-//! ```text
-//! every few seconds, for each live conversation:
-//!   busy, or an app call waiting ──▶ touched now
-//!   followed ──▶ touched now
-//!   untouched for park_after ──▶ take the submission lock
-//!     ──▶ the same checks again ──▶ suspend (lease ends idle) ──▶ slot released
-//!   its agent closed its thread ──▶ parked once idle, watched or not
-//! the next message ──▶ opens the conversation ──▶ session/resume
-//! an opening past the bound on live agents ──▶ the parkable one touched
-//!   longest ago is parked now (`make_room`)
-//! ```
-//!
-//! Parking is the suspend an agent that stopped itself already gets: what it
-//! owes stays owed and its provider session id stays recorded. The submission
-//! lock is held until the slot is released, so a message that arrives meanwhile
-//! waits and then opens the conversation again rather than being refused.
 use super::super::{
     records::SelectionHeld, ConversationError, ConversationService, LiveConversation, Slot,
 };
@@ -36,25 +17,11 @@ use super::super::super::{
     LeaseScope,
 };
 
-/// The longest wait between two looks at the live conversations. A short
-/// idle limit is looked at four times within it instead.
 const MOST_BETWEEN_SWEEPS: Duration = Duration::from_secs(15);
 
-/// Agents parked at once. Each park saves its lease's end through the one
-/// store, as a shutdown's stops do, so they go a few at a time.
 const PARKS_AT_ONCE: usize = 64;
 
 impl ConversationService {
-    /// `id`'s agent closed its own thread (`close_thread`): once its turn
-    /// ends, and no background command of it runs, it is parked, watched or
-    /// not, and a thread in a cloud workspace stops its VM with it. Whatever
-    /// opens it before a new message, a read or a restart's resumption, is
-    /// parked again once idle; the next new message opens it again.
-    ///
-    /// # Errors
-    /// [`ConversationError::Unavailable`] when it is not open now, and
-    /// [`ConversationError::AgentUnsupported`] when its agent cannot resume
-    /// its session, so it is never parked.
     pub async fn close_after_turn(&self, id: &ConversationId) -> Result<(), ConversationError> {
         let slot = self
             .inner
@@ -73,8 +40,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// Write `id`'s close to the store, then refresh any open slot's copy
-    /// of it. The store is the close's one authority; see [`Slot::closing`].
     async fn mark_closed(&self, id: &ConversationId) -> Result<(), ConversationError> {
         self.inner.metadata.close_thread(id).await?;
         let opened = self.inner.conversations.lock().await.get(id).cloned();
@@ -84,8 +49,6 @@ impl ConversationService {
         }
     }
 
-    /// Copy `id`'s close mark, as the store now says, into `slot` (the
-    /// contract on [`Slot::closing`]).
     pub(in crate::application::service) async fn refresh_closing(
         &self,
         id: &ConversationId,
@@ -97,11 +60,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// The thread whose agent created `child` with `create_thread`, if one
-    /// did. The SDK's ownership record of the spawn is the one place that
-    /// says so; it keeps closed history, so a child that already ended still
-    /// names it. A fact for the access policy, which decides who may close
-    /// `child` (`conversation.close_created`).
     pub fn thread_creator(&self, child: &ConversationId) -> Option<String> {
         let ownership = self.inner.ownership.get()?;
         let session = SessionId::new(child.to_string()).ok()?;
@@ -112,14 +70,6 @@ impl ConversationService {
             .map(|binding| binding.parent_session.as_str().to_owned())
     }
 
-    /// `parent` closes `child`, a thread the access policy admitted it to
-    /// close (`close_thread` with a `threadId`). The same close as the
-    /// child's own: open now, it stops once its turn ends; not open now, the
-    /// mark alone keeps whatever opens it before a new message parked.
-    ///
-    /// # Errors
-    /// [`ConversationError::AgentUnsupported`] when it is open on an agent
-    /// that cannot resume its session, so it is never parked.
     pub async fn close_created_thread(
         &self,
         parent: &ConversationId,
@@ -136,9 +86,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// Park idle agents until the gateway retires: those nobody watches
-    /// after `park_after`, when it is set, and those whose agent closed its
-    /// thread at once. Started once by composition.
     pub async fn run_parking(&self) {
         let park_after = self.inner.limits.park_after;
         let shortest = park_after.map_or(MOST_BETWEEN_SWEEPS, |park_after| {
@@ -157,16 +104,11 @@ impl ConversationService {
         }
     }
 
-    /// One look at every live conversation, parking those nobody watches
-    /// that sat untouched for `park_after`. Returns how many it parked.
     #[cfg(test)]
     pub(in crate::application::service) async fn park_idle(&self, park_after: Duration) -> usize {
         self.sweep(Some(park_after)).await
     }
 
-    /// One look at every live conversation: touch those in use, and park
-    /// those untouched for their limit ([`Self::idle_limit`]). Returns how
-    /// many it parked.
     pub(in crate::application::service) async fn sweep(
         &self,
         park_after: Option<Duration>,
@@ -204,14 +146,6 @@ impl ConversationService {
             .await
     }
 
-    /// How long `live` must sit untouched to be parked by a sweep under
-    /// `park_after`. An agent that is attached, able to resume its provider
-    /// session, idle and with no app call waiting on a review may be parked;
-    /// one that cannot resume would lose its session's context, and a
-    /// permission review or a question belongs to a running turn. One whose
-    /// agent closed its thread waits for nothing, watched or not, while no
-    /// background command of it runs. Otherwise
-    /// it waits `park_after` while nobody follows it.
     async fn idle_limit(
         &self,
         id: &ConversationId,
@@ -219,8 +153,6 @@ impl ConversationService {
         live: &LiveConversation,
         park_after: Option<Duration>,
     ) -> Idle {
-        // Whether a command it started still runs is the task owner's to
-        // say: while one does, the thread is in use, closed or not.
         let running = self.background_task_runs_for(id);
         if !live.agent.about().offered() {
             return if !running && self.could_release(live).await {
@@ -233,7 +165,6 @@ impl ConversationService {
             return Idle::InUse;
         }
         if slot.closing.load(Ordering::SeqCst) || live.lease.scope() == LeaseScope::Turn {
-            // Its agent closed its thread: parked now that it is idle.
             return if running {
                 Idle::InUse
             } else {
@@ -246,8 +177,6 @@ impl ConversationService {
         park_after.map_or(Idle::Never, Idle::After)
     }
 
-    /// Whether `live` is in a state an agent may be parked in, whoever
-    /// watches it.
     async fn could_park(&self, live: &LiveConversation) -> bool {
         live.agent.about().operations().session_resume() && self.could_release(live).await
     }
@@ -258,27 +187,19 @@ impl ConversationService {
             && live.agent.state().unfinished().is_empty()
     }
 
-    /// Whether `live` could be parked now to make room: as a sweep would,
-    /// and with nobody following it.
     async fn parkable(&self, id: &ConversationId, live: &LiveConversation) -> bool {
         self.could_park(live).await && !self.inner.live_changes.followed(id)
     }
 
-    /// Park `slot` if, under the conversation's submission lock, it is still
-    /// the live owner and untouched for its limit under `park_after`, asked
-    /// again. Returns whether it was parked.
     async fn park(
         &self,
         id: &ConversationId,
         slot: Arc<Slot>,
         park_after: Option<Duration>,
     ) -> bool {
-        // Retirement waits for this to finish, or this does not start.
         let Ok(_admission) = self.admit().await else {
             return false;
         };
-        // Held until the slot is released: what arrives meanwhile waits for
-        // it, and opens the conversation again once it is gone.
         let submissions = self.inner.records.mode_changes().lock(id).await;
         self.park_held(
             id,
@@ -328,9 +249,6 @@ impl ConversationService {
         None
     }
 
-    /// Park `slot` with its conversation's submission lock held, if it is
-    /// still the live owner, parkable, and unused as `when` asks. Returns
-    /// whether it was parked.
     pub(in crate::application::service) async fn park_held(
         &self,
         id: &ConversationId,
@@ -346,9 +264,6 @@ impl ConversationService {
             return false;
         };
         let now = self.inner.clock.unix_milliseconds();
-        // Its limit is asked again, not carried from the sweep: whether it
-        // is watched, busy, running something or closing may have changed
-        // (a message clears a close), and with it the limit.
         let mut withdrawn = false;
         let idle_for = match when {
             ParkWhen::IdleFor(park_after) => {
@@ -386,8 +301,6 @@ impl ConversationService {
                 None
             }
         };
-        // A delete lets go of the lock once its tombstone is written, and
-        // stops the agent itself: its lease ends as the delete's, not idle.
         match load_conversation(self.inner.metadata.as_ref(), id).await {
             Ok(Some(record)) if record.deletion().is_none() => {}
             _ => return false,
@@ -440,35 +353,20 @@ impl ConversationService {
     }
 }
 
-/// How long a live conversation must sit untouched before a sweep parks it.
 enum Idle {
-    /// In use now: touched.
     InUse,
-    /// Never parked by a sweep: nobody watches it, and idle agents here are
-    /// not parked.
     Never,
-    /// Parked once untouched this long.
     After(Duration),
     Withdrawn,
 }
 
-/// How long a conversation must have gone unused for [`ConversationService::park_held`]
-/// to park it.
 pub(in crate::application::service) enum ParkWhen {
-    /// Untouched for its limit under the sweep's `park_after`
-    /// ([`ConversationService::idle_limit`]): the idle sweep.
     IdleFor(Option<Duration>),
-    /// Untouched since it was picked, at this touch: past the bound on live
-    /// agents, the one used longest ago, however recently
-    /// ([`ConversationService::make_room`]). A read or message that lands
-    /// between the pick and the lock makes it used, and the next is tried.
     UnusedSince(u64),
     TurnEnded,
     Leaves,
 }
 
-/// The live conversation `slot` holds, when it opened and nothing is
-/// stopping it.
 fn settled(slot: &Slot) -> Option<Arc<LiveConversation>> {
     if slot.stopping.load(Ordering::SeqCst) {
         return None;

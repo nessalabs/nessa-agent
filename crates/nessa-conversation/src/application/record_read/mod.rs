@@ -1,4 +1,3 @@
-//! Fresh passive record-read application contracts and orchestration.
 mod principal;
 mod read;
 pub use principal::{PrincipalRecordReadSource, PrincipalRecordScope};

@@ -331,8 +331,6 @@ impl RecordStorage {
                 })
                 .await
                 .map_err(store_error)?;
-            // Same order as an erasure: the receipt is durable before cleanup, and
-            // a watcher re-reads after this notice.
             changes.publish(&id);
             const MAX_CLEANUP_PASSES: usize = 1024;
             for _ in 0..MAX_CLEANUP_PASSES {
@@ -427,8 +425,6 @@ impl SessionStorage for RecordStorage {
 
     fn shutdown(&self) -> StorageFuture<'_, ()> {
         Box::pin(async move {
-            // Close interest before storage admission closes; actual writers and
-            // reads retain their existing owners through physical completion.
             self.changes.close();
             let (completion, work) = self.owner.close()?;
             if let Some(work) = work {
@@ -585,7 +581,6 @@ impl Drop for Reservation {
 }
 
 struct LeaseInner {
-    // Kept by every detached operation until its read, write or reset finishes.
     _reservation: Reservation,
     runtime: RecordRuntime,
     batch: Option<Arc<SaveCommits>>,
@@ -627,8 +622,6 @@ impl LeaseState {
             .change_lifecycle(request)
             .await
             .map_err(store_error)?;
-        // Publication follows the durable lifecycle receipt, before replay or
-        // cleanup can fail and before caller acknowledgement is observed.
         inner.changes.publish(self.writer.id());
         #[cfg(test)]
         if inner.lose_reset_reply.swap(false, Ordering::SeqCst) {
@@ -717,9 +710,6 @@ impl SessionStorageLease for RecordLease {
 
 pub(super) fn store_error(error: event_stream::Error) -> StorageError {
     match error {
-        // The database failed its own checks. That is not this conversation's
-        // saved bytes, so it stays [`StorageError::Store`] and a delete can
-        // retry it. `StoreInUse` is the database lock, answered as [`Busy`].
         event_stream::Error::StoreCorrupt(detail) => StorageError::Store(detail),
         event_stream::Error::StoreInUse => StorageError::Busy,
         event_stream::Error::Deposed { .. } => StorageError::Store(error.to_string()),
@@ -837,8 +827,6 @@ mod tests {
         (change, snapshot)
     }
 
-    // Retained only for inherited private physical-frame cases. New acceptance
-    // constructs this immutable value in the external storage fixture module.
     fn partial_input(bytes: usize) -> SessionChange {
         let SessionChange::InputAccepted(record) =
             waiting_input(ExecutionId::new("partial").unwrap())
@@ -1017,9 +1005,7 @@ mod tests {
         );
         assert_eq!(watch_ready(&mut healthy), ChangeWatchState::Dirty);
         drop(wait);
-        // The panicking waiter lost that wake. The notice stayed Dirty.
         assert_eq!(watch_ready(&mut faulty), ChangeWatchState::Dirty);
-        // The exact completed retry observes intact committed-prefix bookkeeping.
         lease
             .save_changes(
                 original.clone(),
@@ -1034,7 +1020,6 @@ mod tests {
             .collect::<Vec<_>>();
         drop(lease);
         storage.shutdown().await.unwrap();
-        // A waker panic is not a terminal notice, so shutdown still closes it.
         assert_eq!(watch_ready(&mut faulty), ChangeWatchState::Closed);
         drop(registrations);
         drop(faulty);
@@ -1048,7 +1033,6 @@ mod tests {
         let id = SessionId::new("watch-only").unwrap();
         let mut watch = storage.watch_committed(&id).unwrap();
         assert!(!root.join("records.sqlite3").exists());
-        // A watch is only its own registration, not the writer reservation.
         let reservation = Reservation::acquire(storage.owner.clone(), id.as_str()).unwrap();
         drop(reservation);
         storage.shutdown().await.unwrap();
@@ -1078,7 +1062,6 @@ mod tests {
             .unwrap();
         assert_eq!(watch_ready(&mut early), ChangeWatchState::Dirty);
         let mut late = storage.watch_committed(&id).unwrap();
-        // Register after commit: the mandatory final recheck finds that fact.
         assert_eq!(
             storage
                 .read_committed(id.clone())
@@ -1093,7 +1076,7 @@ mod tests {
         assert!(matches!(lease.erase().await, Err(StorageError::Io(_))));
         assert_eq!(watch_ready(&mut early), ChangeWatchState::Dirty);
         assert_eq!(watch_ready(&mut late), ChangeWatchState::Dirty);
-        lease.load().await.unwrap(); // Reconcile physical cleanup through its owner.
+        lease.load().await.unwrap();
         drop(lease);
         storage.shutdown().await.unwrap();
         assert_eq!(watch_ready(&mut early), ChangeWatchState::Closed);
@@ -1120,7 +1103,7 @@ mod tests {
             save.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Pending
         ));
-        drop(save); // The first poll spawned the physical owner, no caller awaits it.
+        drop(save);
         assert_eq!(
             tokio::time::timeout(Duration::from_secs(10), watch.changed())
                 .await
@@ -1151,8 +1134,6 @@ mod tests {
         let lease = storage.open(id.clone()).await.unwrap();
         let original = lease.load().await.unwrap().binding().clone();
         let (change, snapshot) = opening(&id);
-        // The pinned SQLite owner verifies its committed event ID and bytes
-        // after acknowledgement loss, before returning a real receipt.
         lease
             .save_changes(
                 original.clone(),
@@ -1177,7 +1158,7 @@ mod tests {
             )
             .await
             .unwrap();
-        watch_pending(&mut watch); // Completed exact retry appended no new fact.
+        watch_pending(&mut watch);
         drop(lease);
         storage.shutdown().await.unwrap();
     }
@@ -3182,9 +3163,6 @@ mod tests {
             recovered.open_existing(id.clone()).await,
             Err(StorageError::Busy)
         ));
-        // The detached abort owns the reservation through SQLite's commit.
-        // Its completion time depends on the host, so wait for that handoff
-        // rather than assuming the injected pause has finished after 400 ms.
         let lease = tokio::time::timeout(Duration::from_secs(15), async {
             loop {
                 match recovered.open_existing(id.clone()).await {
@@ -3409,8 +3387,6 @@ mod tests {
         let root = directory.path().join("sessions");
         let storage = RecordStorage::new(&root).unwrap();
         let input = waiting_input(ExecutionId::new("accepted").unwrap());
-        // One save group of `input`, encoded as the writer would and then
-        // passed through `edit`, appended after the conversation's opening.
         let save_raw = |id: &'static str, edit: Option<&'static str>| {
             let storage = &storage;
             let input = input.clone();
@@ -3535,8 +3511,6 @@ mod tests {
                     .unwrap();
             }
         };
-        // The unmarked chat is the batch main writes, not a field deleted
-        // from this build's encoder.
         storage
             .append_encoded_batch(
                 SessionId::new("unmarked").unwrap(),

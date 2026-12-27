@@ -1,5 +1,3 @@
-//! What a gateway serving through a relay runs on: TCP to the relay, the
-//! native identity's proof, and the listener's relay permits and accept.
 use super::application::{PortFuture, RelayAdmission, RelayDial, RelayKey, Relayed};
 use nessa_auth::application::org_relay::OrgRelayServe;
 use nessa_device_pairing::infrastructure::{
@@ -13,12 +11,8 @@ use tokio::{
     sync::{mpsc, watch},
 };
 
-/// How long a relay connection may sit silent before TCP starts asking
-/// whether the relay is still there, as on the relay's own side.
 const KEEPALIVE: Duration = Duration::from_secs(60);
 
-/// Dials the relay at `host:port`. A host name is looked up at each dial,
-/// inside the deadline the caller puts on it.
 pub struct TcpRelayDial(pub String);
 
 impl RelayDial<TcpStream> for TcpRelayDial {
@@ -46,8 +40,6 @@ async fn dial_tcp(address: String) -> io::Result<TcpStream> {
     Ok(stream)
 }
 
-/// The gateway's native identity: readers pin its key, and it signs the
-/// relay's challenges.
 pub struct IdentityKey(pub Arc<GatewayPairing>);
 
 impl RelayKey for IdentityKey {
@@ -68,9 +60,6 @@ impl RelayAdmission<RelayPermit> for NativeEnrollmentConnections {
     }
 }
 
-/// The listening socket and the readers the relay joined, as one accept.
-/// A closed relay channel (no relay configured, or it stopped) leaves the
-/// listening socket alone.
 pub struct RelayedAccept<A> {
     socket: A,
     joined: mpsc::Receiver<Relayed<TcpStream, RelayPermit>>,
@@ -78,7 +67,6 @@ pub struct RelayedAccept<A> {
 }
 
 impl<A> RelayedAccept<A> {
-    /// Accept on `socket` and take each reader arriving on `joined`.
     pub fn new(socket: A, joined: mpsc::Receiver<Relayed<TcpStream, RelayPermit>>) -> Self {
         Self {
             socket,
@@ -89,11 +77,6 @@ impl<A> RelayedAccept<A> {
 }
 
 impl<A: EnrollmentAccept> EnrollmentAccept for RelayedAccept<A> {
-    /// Both waits are cancel-safe: the socket's by its own contract, and a
-    /// channel receive loses nothing when dropped. Neither is preferred
-    /// (the select picks at random among those ready), so a flood of direct
-    /// connections cannot keep joined relay readers waiting, nor the other
-    /// way round.
     async fn accept(&mut self) -> Accepted {
         loop {
             tokio::select! {

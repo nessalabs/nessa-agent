@@ -229,8 +229,6 @@ async fn native_finished_target_revalidates_current_queue_binding() {
             Submitter::owner(close_action()).with_after_save(check.clone()),
         )
         .await;
-    // Release the original even when the before implementation refuses input
-    // before reaching the saved hook; cleanup cannot conceal that ordering.
     if let Some(release) = check.release.lock().unwrap().take() {
         release.send(()).unwrap();
     }
@@ -363,8 +361,6 @@ async fn native_approval_pin(timing: ModelChangeTiming, pin: ApprovalMode, admit
     let calls = prior.backend.steered.lock().unwrap().len();
     let writes_after = storage.0.lock().unwrap().writes;
     if admitted && matches!(result, Ok(SteeringDelivery::Injected { .. })) {
-        // Current selection is Full, but retry retrieves the original receipt,
-        // including the NextTurn Ask-pinned injection, without another save/call.
         assert!(matches!(
             agent.steer(request.clone(), submitter).await,
             Ok(SteeringDelivery::Injected { .. })

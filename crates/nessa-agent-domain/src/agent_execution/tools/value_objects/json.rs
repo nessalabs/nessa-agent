@@ -30,7 +30,6 @@ pub(in crate::agent_execution) fn is_json(text: &str) -> bool {
     let mut open: Vec<Open> = Vec::new();
     loop {
         at = space(bytes, at);
-        // A value is expected here, unless a container closes empty.
         match (open.last().copied(), bytes.get(at)) {
             (Some(Open::ArrayStart), Some(b']')) | (Some(Open::ObjectStart), Some(b'}')) => {
                 open.pop();
@@ -44,7 +43,6 @@ pub(in crate::agent_execution) fn is_json(text: &str) -> bool {
             (_, Some(b'{')) => {
                 at += 1;
                 match key(bytes, at) {
-                    // Past its first key, an object closes only after a value.
                     Some(next) => {
                         open.push(Open::ObjectNext);
                         at = next;
@@ -62,8 +60,6 @@ pub(in crate::agent_execution) fn is_json(text: &str) -> bool {
                 None => return false,
             },
         }
-        // A value has ended: close containers or move to the next element. An
-        // object here is always past a key (`ObjectStart` closes only empty).
         loop {
             at = space(bytes, at);
             let Some(top) = open.last_mut() else {
@@ -139,7 +135,6 @@ fn string(bytes: &[u8], at: usize) -> Option<usize> {
                 }
                 _ => return None,
             },
-            // Control characters must be escaped; the text is already UTF-8.
             0x00..=0x1f => return None,
             _ => at += 1,
         }
@@ -147,7 +142,6 @@ fn string(bytes: &[u8], at: usize) -> Option<usize> {
 }
 
 fn number(bytes: &[u8], mut at: usize) -> Option<usize> {
-    // How many digits run from `at`, and the same when at least one is required.
     let run = |at: usize| {
         bytes[at..]
             .iter()

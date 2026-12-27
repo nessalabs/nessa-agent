@@ -10,7 +10,6 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-/// Secret-free bounded journal, independently readable while the vault is locked.
 pub struct FileAudit {
     directory: PathBuf,
     clock: Arc<dyn ObservationClock>,
@@ -127,7 +126,6 @@ fn problem(_: std::io::Error) -> Failure {
     Failure::AuditUnavailable
 }
 
-/// sequence orders writes; concurrent operations and UTC time need not be ordered.
 fn validate(rows: &[Stored]) -> Result<(), Failure> {
     let mut identities = std::collections::BTreeMap::new();
     let mut operations = std::collections::BTreeSet::new();

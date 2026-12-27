@@ -1,9 +1,3 @@
-//! An MCP App's calls through the conversation service (#348): one test per
-//! row of the "MCP App call" state table — each policy refusal, a call sent
-//! at once, a destructive call allowed, denied, cancelled, expired and
-//! withdrawn (by its request going, its mount being released, and its
-//! conversation ending), a server's failures, a resource held behind a
-//! ticket — and the audit each leaves.
 use super::*;
 use crate::app_call_test_support::{caller, Fixture, Hold, INSTANCE, OTHER_INSTANCE, SERVER, URI};
 use crate::application::app_reviews::{ALLOW, DENY, MAX_APP_REVIEW_BYTES, MAX_OPEN_APP_REVIEWS};
@@ -31,7 +25,6 @@ use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-/// The person behind `caller(action)`, by that request.
 fn person_by(action: &str) -> McpAppInitiator {
     McpAppInitiator::Person {
         principal_id: PrincipalId::new("person").unwrap(),
@@ -87,8 +80,6 @@ async fn a_tool_that_only_reads_is_called_at_once_and_its_answer_returned_verbat
             }),
         ]
     );
-    // Every step of one call shares the gateway's call id, and names the
-    // app, its mount, its ask, and who it acted for.
     let records = fixture.audit.records.lock().unwrap().clone();
     assert_eq!(records[0].call_id, records[1].call_id);
     assert_eq!(records[0].app, fixture.app(INSTANCE));
@@ -107,7 +98,6 @@ async fn a_tool_that_only_reads_is_called_at_once_and_its_answer_returned_verbat
             surface_id: "panel".into()
         }
     );
-    // A second call is a second call id, even under the same request id.
     fixture
         .call_tool(fixture.call("read_rows", None))
         .await
@@ -124,14 +114,11 @@ async fn each_policy_refusal_is_its_code_on_record_and_nothing_is_sent() {
         Some(UiVisibility::new(true, false)),
         ToolHints::new(Some(true), None),
     );
-    // Model-only with no UI of its own is refused all the same (#412).
     fixture.apps.list_declared(
         "model_only_undrawn",
         ToolUi::new(None, UiVisibility::new(true, false)),
         ToolHints::new(Some(true), None),
     );
-    // No one's, as a `visibility` that cannot be read is read (#412): refused
-    // even with a UI of its own.
     fixture.apps.list(
         "unreadable",
         Some(UiVisibility::new(false, false)),
@@ -171,7 +158,6 @@ async fn each_policy_refusal_is_its_code_on_record_and_nothing_is_sent() {
             Some(&McpAppAuditPhase::Refused(expected.code()))
         );
     }
-    // Not a JSON object: refused as invalid, on record too.
     assert!(matches!(
         fixture
             .call_tool(fixture.call("read_rows", Some("[1]")))
@@ -183,7 +169,6 @@ async fn each_policy_refusal_is_its_code_on_record_and_nothing_is_sent() {
         Some(&McpAppAuditPhase::Refused(SessionErrorCode::InvalidRequest))
     );
     assert_eq!(fixture.apps.calls(), 0);
-    // Exactly at the bound is taken.
     let at_the_bound = format!("{{\"a\":\"{}\"}}", "x".repeat(MAX_APP_ARGUMENTS_BYTES - 8));
     assert_eq!(at_the_bound.len(), MAX_APP_ARGUMENTS_BYTES);
     fixture
@@ -198,7 +183,6 @@ async fn a_destructive_call_waits_on_the_persons_review_and_is_sent_once_allowed
     let (task, review) = fixture
         .held(fixture.call("delete_rows", Some("{\"id\":1}")))
         .await;
-    // Shown beside the agent's, naming the app's tool and what it asked.
     assert_eq!(review.execution_id, fixture.execution_id);
     assert_eq!(review.tool_id, fixture.tool_id);
     assert_eq!(review.arguments_json, "{\"id\":1}");
@@ -229,7 +213,6 @@ async fn a_destructive_call_waits_on_the_persons_review_and_is_sent_once_allowed
         is_permission(phases[0]),
         Some(review.permission_id.as_str())
     );
-    // The approval is the person's, answering by its own request.
     assert_eq!(
         records[1].initiator,
         McpAppInitiator::Person {
@@ -238,7 +221,6 @@ async fn a_destructive_call_waits_on_the_persons_review_and_is_sent_once_allowed
             request_id: "answer".into()
         }
     );
-    // Answered again: stale, and nothing more happens.
     let again = fixture
         .service
         .answer(
@@ -251,8 +233,6 @@ async fn a_destructive_call_waits_on_the_persons_review_and_is_sent_once_allowed
             PermissionCaller::Owner,
         )
         .await;
-    // Ended, the identity names no app review: the agent's to answer, which
-    // answers it stale itself.
     assert!(matches!(
         again,
         Err(ConversationError::PermissionAnswer(ReviewError::NotWaiting))
@@ -358,7 +338,6 @@ async fn releasing_one_mount_cancels_only_its_own_calls_and_lets_go_of_its_resou
         fixture.tickets.released_apps.lock().unwrap().clone(),
         [(fixture.app(INSTANCE), releaser.clone())]
     );
-    // The other mount still waits, and is answered as it is answered.
     let left = fixture.app_reviews().await;
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].permission_id, other_review.permission_id);
@@ -382,7 +361,6 @@ async fn releasing_one_mount_cancels_only_its_own_calls_and_lets_go_of_its_resou
         .map(|record| record.initiator.clone())
         .collect();
     assert_eq!(torn_down, [releaser]);
-    // Releasing it again, or a mount with nothing open, is nothing.
     fixture
         .service
         .release_app(fixture.id.clone(), caller("release"), fixture.app(INSTANCE))
@@ -408,7 +386,6 @@ async fn closing_the_conversation_cancels_every_waiting_call_and_its_resources()
     for task in [first, second] {
         assert_eq!(refused(task.await.unwrap()), McpAppError::Cancelled);
     }
-    // Ended by the person who closed it, by their own request.
     let closer = person_by("close");
     assert_eq!(
         *fixture.tickets.released_conversations.lock().unwrap(),
@@ -540,13 +517,11 @@ async fn a_resource_is_read_once_and_held_behind_a_ticket_on_record() {
     assert_eq!(
         phases[2],
         McpAppAuditPhase::TicketIssued {
-            // Only its digest is ever on record.
             ticket_digest: ResourceTicketDigest::of(resource.ticket.as_bytes()).to_hex(),
             size: resource.size,
             sha256: resource.sha256.clone()
         }
     );
-    // Another server's: refused. Not an app's HTML: app_unknown, on record.
     assert_eq!(
         refused(
             fixture
@@ -573,7 +548,6 @@ async fn a_resource_is_read_once_and_held_behind_a_ticket_on_record() {
         ),
         McpAppError::AppUnknown
     );
-    // No room to hold it: refused unavailable, on record, nothing issued.
     *fixture.apps.resource.lock().unwrap() = Some(Ok(UiResource::new(
         UiResourceUri::new(URI).unwrap(),
         "<p/>".into(),
@@ -601,8 +575,6 @@ async fn a_resource_is_read_once_and_held_behind_a_ticket_on_record() {
 
 #[tokio::test]
 async fn calls_running_are_bounded_across_callers_until_each_task_ends() {
-    // A caller that goes leaves its call running on its own task; the bound
-    // counts that task, not the caller, so coming back cannot start more.
     let fixture = Fixture::new().await;
     fixture.apps.hold.store(true, Ordering::SeqCst);
     let mut callers = Vec::new();
@@ -627,9 +599,6 @@ async fn calls_running_are_bounded_across_callers_until_each_task_ends() {
     for caller in callers {
         let _ = caller.await;
     }
-    // Every caller went; every call is still running, and still counted. A
-    // bound that let it in would hold it on the server: a deadline, so that
-    // fails rather than hangs.
     let again = tokio::time::timeout(
         Duration::from_secs(5),
         fixture.call_tool(fixture.call("read_rows", None)),
@@ -653,7 +622,6 @@ async fn calls_running_are_bounded_across_callers_until_each_task_ends() {
     })
     .await
     .unwrap();
-    // Each finished on its own and is on record; then there is room again.
     tokio::time::timeout(Duration::from_secs(5), async {
         while fixture
             .call_tool(fixture.call("read_rows", None))
@@ -679,7 +647,6 @@ async fn a_ticket_whose_issue_cannot_be_recorded_is_discarded_and_never_handed_o
         None,
     )
     .unwrap()));
-    // Admitted and completed are recorded; the issue is not.
     *fixture.audit.failing_after.lock().unwrap() = Some(2);
     let read = fixture
         .service
@@ -703,8 +670,6 @@ async fn a_ticket_whose_issue_cannot_be_recorded_is_discarded_and_never_handed_o
 
 #[tokio::test]
 async fn a_view_holding_an_app_review_has_a_revision_of_its_own() {
-    // A window holding a revision holds what that revision showed: a review
-    // opening or ending changes it, though nothing in the transcript did.
     let fixture = Fixture::new().await;
     let revision = || async {
         fixture
@@ -732,9 +697,6 @@ async fn a_view_holding_an_app_review_has_a_revision_of_its_own() {
 
 #[tokio::test]
 async fn a_released_mount_is_admitted_nothing_and_nothing_reaches_its_server() {
-    // Released: its later calls of every kind — destructive or not, a tool
-    // or a resource — are refused before anything is asked of the server,
-    // on record as the system's, the release being the releaser's.
     let fixture = Fixture::new().await;
     *fixture.apps.resource.lock().unwrap() = Some(Ok(page("<p/>")));
     fixture
@@ -797,8 +759,6 @@ fn read(fixture: &Fixture, instance: &str) -> McpAppRead {
 
 #[tokio::test]
 async fn a_resource_read_when_its_conversation_closes_is_never_held() {
-    // The read is with the server when the conversation closes: nothing is
-    // held for it then. It must not be held when the read comes back.
     let fixture = Fixture::new().await;
     *fixture.apps.resource.lock().unwrap() = Some(Ok(page("<p/>")));
     fixture.apps.hold.store(true, Ordering::SeqCst);
@@ -823,7 +783,6 @@ async fn a_resource_read_when_its_conversation_closes_is_never_held() {
     fixture.apps.gate.0.add_permits(1);
     assert_eq!(refused(reading.await.unwrap()), McpAppError::Cancelled);
     assert!(fixture.tickets.issued.lock().unwrap().is_empty());
-    // By the close, another command: the system's.
     let last = fixture
         .audit
         .records
@@ -856,7 +815,6 @@ async fn a_released_mount_is_issued_no_ticket() {
         .await;
     assert_eq!(refused(refused_read), McpAppError::Cancelled);
     assert!(fixture.tickets.issued.lock().unwrap().is_empty());
-    // Another mount of the same tool call is its own.
     fixture
         .service
         .read_app_resource(
@@ -893,7 +851,6 @@ async fn a_ticket_let_go_while_its_issue_was_recorded_ends_on_record_after_it() 
             },
         ]
     ));
-    // Its end, by whoever ended it, after its issue.
     assert_eq!(records[3].initiator, releaser);
     assert!(fixture.tickets.activated.lock().unwrap().is_empty());
 }
@@ -902,7 +859,6 @@ async fn a_ticket_let_go_while_its_issue_was_recorded_ends_on_record_after_it() 
 async fn an_allowed_call_whose_approval_cannot_be_recorded_is_not_made() {
     let fixture = Fixture::new().await;
     let (task, review) = fixture.held(fixture.call("delete_rows", None)).await;
-    // `ApprovalRequested` is on record; `Approved` will not be.
     *fixture.audit.failing_after.lock().unwrap() = Some(1);
     fixture.answer(&review, ALLOW).await;
     assert!(matches!(task.await.unwrap(), Err(ConversationError::Audit)));
@@ -911,8 +867,6 @@ async fn an_allowed_call_whose_approval_cannot_be_recorded_is_not_made() {
 
 #[tokio::test]
 async fn a_call_made_whose_answer_cannot_be_recorded_is_withheld() {
-    // Sent, so made: the record of its end is what failed, and the answer is
-    // withheld rather than reported unrecorded.
     let fixture = Fixture::new().await;
     *fixture.audit.failing_after.lock().unwrap() = Some(1);
     assert!(matches!(
@@ -926,7 +880,6 @@ async fn a_call_made_whose_answer_cannot_be_recorded_is_withheld() {
 async fn a_tool_changed_during_its_review_is_not_called_once_allowed() {
     let fixture = Fixture::new().await;
     let (task, review) = fixture.held(fixture.call("delete_rows", None)).await;
-    // While the person decides, the server lists it for the model only.
     fixture.apps.list(
         "delete_rows",
         Some(UiVisibility::new(true, false)),
@@ -947,8 +900,6 @@ async fn a_tool_changed_during_its_review_is_not_called_once_allowed() {
 
 #[tokio::test]
 async fn what_the_person_is_shown_is_what_is_sent() {
-    // A duplicate key, and a number past what JSON numbers keep: the review
-    // shows the arguments as they will be sent, not as the app wrote them.
     let fixture = Fixture::new().await;
     let (task, review) = fixture
         .held(fixture.call(
@@ -977,7 +928,6 @@ async fn a_review_past_its_share_of_the_view_is_refused_before_it_is_asked_for()
         ),
         McpAppError::RequestTooLarge
     );
-    // Not asked for: no request on record, no review shown, nothing sent.
     assert_eq!(
         fixture.audit.phases(),
         [McpAppAuditPhase::Refused(
@@ -985,7 +935,6 @@ async fn a_review_past_its_share_of_the_view_is_refused_before_it_is_asked_for()
         )]
     );
     assert!(fixture.app_reviews().await.is_empty());
-    // And so a view never loses the app's own tool call to its reviews.
     let view = fixture
         .service
         .read(fixture.id.clone(), caller("read"))
@@ -999,8 +948,6 @@ async fn a_review_past_its_share_of_the_view_is_refused_before_it_is_asked_for()
 
 #[tokio::test]
 async fn an_answer_is_measured_as_the_wire_carries_it() {
-    // Under the bound as text, past it once every quote in it is escaped
-    // again for the JSON string the wire carries it in.
     let fixture = Fixture::new().await;
     let quoted =
         json!({"content": [{"type": "text", "text": "\"".repeat(MAX_APP_RESULT_BYTES / 3)}]});
@@ -1044,10 +991,8 @@ async fn a_session_with_nothing_open_or_too_busy_refuses_before_sending() {
 async fn a_stopping_gateway_records_every_waiting_call_before_it_returns() {
     let fixture = Fixture::new().await;
     let (task, review) = fixture.held(fixture.call("delete_rows", None)).await;
-    // Each record takes a while to commit: shutdown must wait for it.
     *fixture.audit.slow.lock().unwrap() = Some(Duration::from_millis(300));
     fixture.service.shutdown().await.unwrap();
-    // On record already: shutdown waited for the call's task to record it.
     assert_eq!(
         fixture
             .audit
@@ -1071,8 +1016,6 @@ async fn a_stopping_gateway_records_every_waiting_call_before_it_returns() {
 async fn deleting_the_conversation_withdraws_its_waiting_calls_as_the_deleter() {
     let fixture = Fixture::new().await;
     let (task, review) = fixture.held(fixture.call("delete_rows", None)).await;
-    // The delete happens; this fixture has no way to erase the provider's own
-    // record of the session, which is all it leaves unfinished.
     let deleted = fixture
         .service
         .delete(fixture.id.clone(), caller("delete"))
@@ -1111,9 +1054,6 @@ async fn deleting_the_conversation_withdraws_its_waiting_calls_as_the_deleter() 
 
 #[tokio::test]
 async fn a_persons_delete_names_that_person_on_the_records_it_still_causes() {
-    // The agent is not in this run's slots, so the delete itself — not the
-    // stop — ends the open review and lets the ticket go. Both name the
-    // person on the deletion record.
     let fixture = Fixture::new().await;
     *fixture.apps.resource.lock().unwrap() = Some(Ok(page("<p/>")));
     fixture
@@ -1176,7 +1116,6 @@ async fn a_persons_delete_names_that_person_on_the_records_it_still_causes() {
 #[tokio::test]
 async fn a_release_is_kept_across_a_close_and_before_the_conversation_is_open() {
     let fixture = Fixture::new().await;
-    // Closed, then released while nothing of it is open: kept all the same.
     fixture
         .service
         .close(fixture.id.clone(), caller("close"))
@@ -1187,13 +1126,11 @@ async fn a_release_is_kept_across_a_close_and_before_the_conversation_is_open() 
         .release_app(fixture.id.clone(), caller("release"), fixture.app(INSTANCE))
         .await
         .unwrap();
-    // A call opens it again, and is refused: the mount stays released.
     assert_eq!(
         refused(fixture.call_tool(fixture.call("delete_rows", None)).await),
         McpAppError::Cancelled
     );
     assert!(fixture.app_reviews().await.is_empty());
-    // Another mount of the same tool call is its own.
     let (task, review) = fixture
         .held(McpAppCall {
             app: fixture.app(OTHER_INSTANCE),
@@ -1206,8 +1143,6 @@ async fn a_release_is_kept_across_a_close_and_before_the_conversation_is_open() 
 
 #[tokio::test]
 async fn a_busy_session_is_refused_and_on_record_as_nothing_sent() {
-    // The session takes no more requests: the call is refused before it is
-    // sent — not recorded as a call made that failed.
     let fixture = Fixture::new().await;
     fixture
         .apps
@@ -1280,8 +1215,6 @@ async fn a_resource_no_answer_could_carry_is_refused_and_never_held() {
 
 #[tokio::test]
 async fn a_call_still_running_holds_no_reopening_or_deletion_back() {
-    // The call keeps its conversation's apps, never its agent: the history
-    // is free to be opened again, or deleted, while it runs.
     let fixture = Fixture::new().await;
     fixture.apps.hold.store(true, Ordering::SeqCst);
     let running = {
@@ -1302,20 +1235,15 @@ async fn a_call_still_running_holds_no_reopening_or_deletion_back() {
         .close(fixture.id.clone(), caller("close"))
         .await
         .unwrap();
-    // Opened again while the call runs.
     fixture
         .service
         .read(fixture.id.clone(), caller("reopen"))
         .await
         .unwrap();
-    // And deleted while it runs: the history is not leased elsewhere.
     let deleted = fixture
         .service
         .delete(fixture.id.clone(), caller("delete"))
         .await;
-    // All this fixture leaves unfinished is the provider's own record of the
-    // session, which it has no way to erase: the agent stopped, and the
-    // history was not leased elsewhere.
     let Err(ConversationError::DeletionIncomplete(failures)) = &deleted else {
         panic!("{deleted:?}")
     };
@@ -1331,10 +1259,6 @@ async fn a_call_still_running_holds_no_reopening_or_deletion_back() {
 
 #[tokio::test]
 async fn a_release_during_admission_opens_no_review_and_issues_no_ticket() {
-    // The release lands while the destructive call's approval is being
-    // recorded, before its review is opened, and while a read's admission is
-    // being recorded, before its ticket is issued. Both answer cancelled,
-    // and a later call or read of that mount still does.
     let fixture = Fixture::new().await;
     let hold = Hold::default();
     *fixture.audit.hold.lock().unwrap() = Some(hold.clone());
@@ -1470,8 +1394,6 @@ async fn a_release_during_admission_opens_no_review_and_issues_no_ticket() {
 
 #[tokio::test]
 async fn a_mount_released_after_its_call_was_allowed_is_not_sent() {
-    // Allowed, and released while the approval was being recorded: checked
-    // once more just before it is handed to the session, it is not.
     let fixture = Fixture::new().await;
     let (task, review) = fixture.held(fixture.call("delete_rows", None)).await;
     *fixture.audit.slow.lock().unwrap() = Some(Duration::from_millis(300));
@@ -1494,7 +1416,6 @@ async fn a_mount_released_after_its_call_was_allowed_is_not_sent() {
 async fn a_mount_released_after_its_read_was_admitted_is_not_read() {
     let fixture = Fixture::new().await;
     *fixture.apps.resource.lock().unwrap() = Some(Ok(page("<p/>")));
-    // `Admitted` takes a while to record; the release lands meanwhile.
     *fixture.audit.slow.lock().unwrap() = Some(Duration::from_millis(300));
     let reading = {
         let service = fixture.service.clone();
@@ -1514,9 +1435,6 @@ async fn a_mount_released_after_its_read_was_admitted_is_not_read() {
 
 #[tokio::test]
 async fn a_mount_released_once_its_call_is_sent_finds_it_sent() {
-    // Past its last check the call is sent: a release then ends nothing of
-    // it, as it ends nothing of any call already sent, and the call's own
-    // end is on record as its own.
     let fixture = Fixture::new().await;
     fixture.apps.hold.store(true, Ordering::SeqCst);
     let running = {
@@ -1547,8 +1465,6 @@ async fn a_mount_released_once_its_call_is_sent_finds_it_sent() {
 
 #[tokio::test]
 async fn every_read_of_the_same_app_reviews_has_the_same_revision() {
-    // A window polling a conversation sees no change where there is none,
-    // and sees one when an app review opens.
     let fixture = Fixture::new().await;
     let (_first, _) = fixture.held(fixture.call("delete_rows", None)).await;
     let read = || fixture.service.read(fixture.id.clone(), caller("read"));
@@ -1560,9 +1476,6 @@ async fn every_read_of_the_same_app_reviews_has_the_same_revision() {
 
 #[tokio::test]
 async fn a_conversation_deleted_with_no_apps_in_this_run_has_them_deleted() {
-    // Never opened in this run, then deleted: its apps are made deleted, so a
-    // release or an opening racing the delete finds them so, and cannot
-    // build them afresh.
     let fixture = Fixture::new().await;
     let never = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     fixture
@@ -1582,8 +1495,6 @@ async fn a_conversation_deleted_with_no_apps_in_this_run_has_them_deleted() {
     );
 }
 
-/// The largest entry a view can hold: a key, and a tool name every
-/// character of which takes the most an encoding can make of it.
 fn largest_entry(index: usize, origin: ConversationReviewKind) -> ConversationReviewEntry {
     review_entry(&format!("{index:032x}"), origin, &"\u{1}".repeat(1_000))
 }
@@ -1609,8 +1520,6 @@ fn a_review_entry_is_small_and_of_fixed_size_whatever_its_tool_is_named() {
     }
 }
 
-/// A read's view filled past its bound by a transcript, tool calls and
-/// questions, as large as each may be.
 async fn overfull(fixture: &Fixture) -> ConversationView {
     let mut view = fixture
         .service
@@ -1674,9 +1583,6 @@ async fn spec_companion_004_the_most_a_chat_has_fit_its_view_however_full_it_is(
 
 #[tokio::test]
 async fn the_most_reviews_a_view_lists_are_all_listed_at_their_largest_however_full_it_is() {
-    // Every review the agent may hold open and every app review, each entry
-    // as large as one can be, beside a transcript that overfills the view by
-    // itself: the transcript gives way, and not one review is left out.
     let fixture = Fixture::new().await;
     let (_task, _) = fixture.held(fixture.call("delete_rows", None)).await;
     let view = overfull(&fixture).await;
@@ -1688,7 +1594,6 @@ async fn the_most_reviews_a_view_lists_are_all_listed_at_their_largest_however_f
         .map(|index| largest_entry(index, ConversationReviewKind::App))
         .collect();
     assert_eq!(apps.len(), MAX_OPEN_APP_REVIEWS);
-    // And every question the agent may hold open, each entry as large.
     let questions: Vec<_> = (0..MAX_OPEN_QUESTIONS)
         .map(|index| question_entry(&format!("{index:032x}"), &"\u{1}".repeat(1_000)))
         .collect();
@@ -1702,8 +1607,6 @@ async fn the_most_reviews_a_view_lists_are_all_listed_at_their_largest_however_f
 
 #[tokio::test]
 async fn reviews_are_listed_whatever_is_confirmed_of_the_transcript() {
-    // What a review shows is read from its live owner, never from history,
-    // so an unconfirmed history leaves none out.
     let fixture = Fixture::new().await;
     let (_task, _) = fixture.held(fixture.call("delete_rows", None)).await;
     let view = fixture
@@ -1753,8 +1656,6 @@ async fn the_revision_changes_exactly_with_which_reviews_are_listed() {
         two.revision
     );
     assert!(two.revision.len() <= view.revision.len().max(16));
-    // Which questions wait changes it too, and a key is not the same
-    // listed as a review as listed as a question.
     let question = |index: usize| question_entry(&format!("{index:032x}"), "Which one?");
     let asked = with_reviews(view.clone(), vec![], vec![], vec![question(1)]);
     assert_ne!(asked.revision, none.revision);
@@ -1770,8 +1671,6 @@ async fn the_revision_changes_exactly_with_which_reviews_are_listed() {
 
 #[tokio::test]
 async fn every_open_app_review_is_listed_and_answerable_from_its_live_owner() {
-    // As many app reviews as may be open, each read by its key from the
-    // store that holds it, and answered.
     let fixture = Fixture::new().await;
     let mut tasks = Vec::new();
     let room = MAX_APP_REVIEW_BYTES / MAX_OPEN_APP_REVIEWS - 600;

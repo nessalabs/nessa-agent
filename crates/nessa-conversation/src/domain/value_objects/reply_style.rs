@@ -1,19 +1,10 @@
-//! How an agent talks to the person: Nessa's plain default, or a person's own
-//! text, chosen for each role at the Nessa level or for one channel.
-//! Inheriting is the absence of a choice; [`ReplyStyle::Off`] is a choice.
 use super::settings_scope::SettingsScope;
 
-/// The most bytes of a person's own style text. Product protocol generation
-/// checks its published bound against this one.
 pub const MAX_REPLY_STYLE_BYTES: usize = 4096;
 
-/// Which agents a style is for. A channel's coordinator and the threads it
-/// starts are told different things, so each has its own setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StyleRole {
-    /// The one agent in a channel that runs things.
     Coordinator,
-    /// Every other conversation, in a channel or not.
     Thread,
 }
 impl StyleRole {
@@ -27,8 +18,6 @@ impl StyleRole {
     pub fn parse(value: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|role| role.as_str() == value)
     }
-    /// What an agent in this role is told its job is, whatever its style;
-    /// a thread is an ordinary conversation and is told none.
     pub const fn job(self) -> Option<&'static str> {
         match self {
             Self::Coordinator => Some(COORDINATOR_JOB),
@@ -37,8 +26,6 @@ impl StyleRole {
     }
 }
 
-/// The coordinator's job. Kept apart from its style: turning the style off
-/// leaves the job.
 const COORDINATOR_JOB: &str = "You are this channel's coordinator. You run the work and hand it out, and you talk with the person yourself.\n\
 - This chat shows the person only what you post with post_message. The rest of your turn, what you write and the tools you call, is not shown to them. When the person writes, answer with a post, usually one, also when they write while you work. Post before you start on something long too, so they know what you are doing.\n\
 - When you can answer from this chat, the channel's notes and attached files, or what you already know, answer yourself, and start no thread to find the answer.\n\
@@ -54,7 +41,6 @@ const COORDINATOR_JOB: &str = "You are this channel's coordinator. You run the w
 - Only in a turn the person started can you start, wait for, stop or close threads; you can look at them in any turn. In a turn another chat's message started, such as a report or a project notice, you can still send_message to this project's threads when what one found changes the work of another. That goes as your own words: never say the person asked for it or agreed to it. When a thread's report wakes you, post what matters to the person, and use ask_owner if the next step needs them.\n\
 - When a report brings nothing the person needs, post nothing.";
 
-/// Rules every agent follows unless the person chose otherwise.
 const PLAIN: &str = "How to write to the person:\n\
 - Lead with the answer or the ask. Explain after.\n\
 - Use short sentences, one idea in each.\n\
@@ -66,13 +52,9 @@ const PLAIN: &str = "How to write to the person:\n\
 const COORDINATOR: &str = "\n- Be very short: status, what is next, and links to threads. Pass detailed questions to the thread that owns them, on the person's behalf, and say where you asked.";
 const THREAD: &str = "\n- Be specific: name the files, commands and results, still in plain words.";
 
-/// A person's own style text: trimmed, non-empty and at most
-/// [`MAX_REPLY_STYLE_BYTES`]. Made only through [`StyleText::new`], and never
-/// changed after, so every kept or told text holds to that.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StyleText(String);
 impl StyleText {
-    /// `text` trimmed, refused when empty or too long.
     pub fn new(text: &str) -> Option<Self> {
         let text = text.trim();
         (!text.is_empty() && text.len() <= MAX_REPLY_STYLE_BYTES).then(|| Self(text.to_owned()))
@@ -82,22 +64,16 @@ impl StyleText {
     }
 }
 
-/// One style choice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplyStyle {
-    /// Nessa's own plain style for the role.
     Plain,
-    /// No style instructions at all: the agent talks as its harness does.
     Off,
-    /// The person's own words.
     Custom(StyleText),
 }
 impl ReplyStyle {
-    /// The person's own text, refused when empty or too long.
     pub fn custom(text: &str) -> Option<Self> {
         StyleText::new(text).map(Self::Custom)
     }
-    /// What the agent is told, for `role`; `None` for [`Self::Off`].
     pub fn instructions(&self, role: StyleRole) -> Option<String> {
         match self {
             Self::Off => None,
@@ -113,7 +89,6 @@ impl ReplyStyle {
     }
 }
 
-/// One choice for each role; `None` inherits from the level above.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoleStyles {
     pub coordinator: Option<ReplyStyle>,
@@ -126,7 +101,6 @@ impl RoleStyles {
             StyleRole::Thread => self.thread.as_ref(),
         }
     }
-    /// These choices with `role`'s replaced, or cleared by `None`.
     #[must_use]
     pub fn with(&self, role: StyleRole, choice: Option<ReplyStyle>) -> Self {
         let mut next = self.clone();
@@ -138,7 +112,6 @@ impl RoleStyles {
     }
 }
 
-/// The Nessa-level and channel choices observed together for one target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReplyStyleSettings {
     scope: SettingsScope,
@@ -146,8 +119,6 @@ pub struct ReplyStyleSettings {
     channel: RoleStyles,
 }
 impl ReplyStyleSettings {
-    /// `channel` is ignored for [`SettingsScope::Global`]: a global read has
-    /// no channel choices.
     pub fn new(scope: SettingsScope, nessa: RoleStyles, channel: RoleStyles) -> Self {
         let channel = match scope {
             SettingsScope::Global => RoleStyles::default(),
@@ -162,16 +133,12 @@ impl ReplyStyleSettings {
     pub fn scope(&self) -> &SettingsScope {
         &self.scope
     }
-    /// The Nessa-level choices; `None` uses [`ReplyStyle::Plain`].
     pub fn nessa(&self) -> &RoleStyles {
         &self.nessa
     }
-    /// This channel's own choices; `None` inherits the Nessa level.
     pub fn channel(&self) -> &RoleStyles {
         &self.channel
     }
-    /// The style `role` gets here: the channel's choice, else the Nessa
-    /// level's, else Nessa's plain style.
     pub fn effective(&self, role: StyleRole) -> ReplyStyle {
         crate::settings::resolve_inherited(
             ReplyStyle::Plain,

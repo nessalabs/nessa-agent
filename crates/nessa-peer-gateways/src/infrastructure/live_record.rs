@@ -4,16 +4,12 @@ use nessa_sync::replication::domain::Scope;
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::watch;
 
-/// The exact peer and retained conversation chosen by an admitted view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PeerLiveRecordSelection {
-    /// The enrolled gateway whose retained cache serves the view.
     pub peer: DeviceKey,
-    /// The authenticated scope of the displayed retained transcript.
     pub scope: Scope,
 }
 
-/// A view's share of the one live record slot.
 pub struct LiveRecordView {
     slot: Arc<SlotState>,
     generation: Arc<ReadStop>,

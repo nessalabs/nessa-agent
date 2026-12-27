@@ -16,23 +16,14 @@ use std::sync::{Arc, OnceLock};
 use tokio::sync::Semaphore;
 
 pub(super) struct ToolsState {
-    /// Acknowledges a source turn's delegation decision before target work.
     agent_tool_audit: OnceLock<Arc<dyn AgentToolAudit>>,
-    /// Physical source admission owners retain their slot after response loss.
     agent_tool_admissions: Arc<SourcePermits>,
-    /// What each person's open desktop windows show, for their agents.
     workspace_windows: Arc<crate::application::WorkspaceWindows>,
-    /// Where each open conversation's agent works, for a Run in it.
     workplaces: terminals::AgentWorkplaces,
-    /// Where each window change is recorded; unbound, every change is refused.
     window_control_audit: OnceLock<Arc<dyn crate::application::WindowControlAudit>>,
     browser_reads: OnceLock<browser_reads::BrowserReadBinding>,
     browser_acts: OnceLock<Arc<browser_act::BrowserActs>>,
-    /// What an MCP App's calls go through; `None` with no MCP servers.
     mcp_apps: Option<McpAppPorts>,
-    /// MCP App calls running, across every caller: each holds one of these
-    /// on its own task until that task ends, so a caller that goes and comes
-    /// back cannot leave calls running past the bound.
     app_calls: Arc<Semaphore>,
     directory_files: OnceLock<Arc<dyn crate::application::DirectoryFiles>>,
     app_holdings: OnceLock<Arc<dyn crate::application::AppHoldings>>,

@@ -620,6 +620,7 @@
     "unpublish": "Take down what was published, and keep it here.",
     "update": "Change the fields that are named and leave the rest.",
     "wake": "Start a sleeping machine.",
+    "watch": "Open a live feed of it.",
     "write": "Send a piece of something too large for one request."
   },
   "callers": {
@@ -3718,6 +3719,12 @@
       "permission": "simulators.manage",
       "right": "simulators.read.everywhere"
     },
+    "simulators.watch": {
+      "area": "machines",
+      "client": "simulators.watch",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
     "simulators.start": {
       "area": "machines",
       "client": "simulators.start",
@@ -3751,6 +3758,18 @@
     "simulators.press": {
       "area": "machines",
       "client": "simulators.press",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.install": {
+      "area": "machines",
+      "client": "simulators.install",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.cancelInstall": {
+      "area": "machines",
+      "client": "simulators.cancelInstall",
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
     },

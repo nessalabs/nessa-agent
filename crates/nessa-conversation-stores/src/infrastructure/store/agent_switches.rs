@@ -1,5 +1,3 @@
-//! Durable switches to another agent and the atomic commit of the agent and
-//! model they leave the conversation on.
 use super::{
     failed, model_changes, next_revision, read, read_mode_request, stored_time, time, unreadable,
     LocalConversationStore,
@@ -18,7 +16,6 @@ use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 
-/// Opening refuses a file whose `agent_switches` is not the current shape.
 pub(super) fn validate_shape(connection: &Connection) -> Result<(), OpenError> {
     connection
         .prepare("SELECT conversation_id,request_id,initiator,surface,prior_agent,prior_model,requested_agent,requested_model,state,requested_at_ms,origin,prior_mode,target_mode,failure_code,prior_provider,prior_context,catalog_provider,catalog_context,requested_provider,requested_context FROM agent_switches LIMIT 0")
@@ -38,7 +35,6 @@ pub(super) fn validate_shape(connection: &Connection) -> Result<(), OpenError> {
     Ok(())
 }
 
-/// The switch `request` names, or the pending one when it names none.
 pub(super) fn read_switch(
     connection: &Connection,
     id: &ConversationId,

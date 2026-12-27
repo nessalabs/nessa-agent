@@ -1,4 +1,3 @@
-//! Test-only provider and metadata ports; all scheduling runs through the real SDK Agent.
 use crate::application::{
     AccessAsk, AccessDecision, AccessDenial, AttachmentRelease, CatalogueEntryAccess,
     ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,
@@ -202,24 +201,12 @@ pub enum ModeReadbackFault {
 #[derive(Default)]
 pub struct MemoryRepository {
     pub records: Mutex<HashMap<ConversationId, Conversation>>,
-    /// Conversations whose agent closed its thread (`close_thread`).
     pub closed_threads: Mutex<std::collections::HashSet<ConversationId>>,
-    /// What each conversation's agent asked its owner (`ask_owner`).
-    /// Taken by `open_thread` after its write, so a test can hold the
-    /// opening there; `thread_opened` is told once the write is done.
     pub open_thread_gate: tokio::sync::Mutex<()>,
     pub thread_opened: tokio::sync::Notify,
-    /// While set, whether a conversation's mode needs verifying cannot be
-    /// read: a submission is refused before the agent sees it.
     pub verification_unreadable: AtomicBool,
-    /// While set, that read panics: a submission's own task fails, and
-    /// whether the agent has it is not known to its caller.
     pub verification_panics: AtomicBool,
-    /// When set, the next such read says it began and waits until the test
-    /// lets it go: a submission held under its lock, past its resolve.
     pub verification_gate: Mutex<Option<(Arc<Notify>, Receiver<()>)>>,
-    /// The same, for the read of a pending mode change: a submission held
-    /// under its lock, before its resolve.
     pub pending_gate: Mutex<Option<(Arc<Notify>, Receiver<()>)>>,
     pub model_requests: Mutex<HashMap<(ConversationId, String), ConversationModelRequest>>,
     pub refuse_diagnostic: AtomicBool,
@@ -235,31 +222,21 @@ pub struct MemoryRepository {
     pub mode_application_change: Mutex<Option<ModeRecordChange>>,
     pub mode_lookup_reply: Mutex<Option<ConversationModeRequest>>,
     pub mode_loaded_reply: Mutex<Option<Conversation>>,
-    /// Fail one metadata read without changing the stored conversation.
     pub metadata_load_failure: Mutex<Option<ConversationError>>,
-    /// Pauses a metadata reply after reading it, before its caller's policy admission.
     pub metadata_load_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
-    /// Pauses one create after it stores the row, before it answers.
     pub creation_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
-    /// Override one create acknowledgement after its proposed target is stored.
     pub creation_reply: Mutex<Option<ConversationCreation>>,
-    /// A concurrent creator establishes this row after the initial load, before create.
     pub creation_race: Mutex<Option<Conversation>>,
     pub mode_pending_change: Mutex<Option<(ModeRecordChange, bool)>>,
     pub mode_readback_fault: Mutex<Option<ModeReadbackFault>>,
     pub mode_panic_payload_drop: AtomicBool,
     pub mode_terminal_gate: Mutex<Option<(Arc<Notify>, Receiver<()>)>>,
     pub refuse_mode_commit_once: AtomicBool,
-    /// Refuse to write a tombstone that says the deletion finished.
     pub refuse_finishing: AtomicBool,
     pub tombstone_answer_lost: AtomicBool,
-    /// Refuse to write a tombstone that settles the provider session.
     pub refuse_settling: AtomicBool,
-    /// Refuse to keep what a deletion read of its history.
     pub refuse_keeping_the_read: AtomicBool,
-    /// Catalogue incarnation captured with each admission snapshot.
     pub catalogue_incarnation: Mutex<String>,
-    /// Monotonic row revision. A first tombstone advances it.
     pub change_revisions: Mutex<HashMap<ConversationId, u64>>,
 }
 
@@ -1037,8 +1014,6 @@ impl ConversationRepository for MemoryRepository {
         id: &ConversationId,
     ) -> ConversationFuture<'_, Option<crate::application::ConversationAdmissionSnapshot>> {
         use crate::application::{ConversationAdmissionSnapshot, ConversationAdmissionToken};
-        // Row and revision under one lock, in the same order as
-        // `record_deletion`, so a tombstone cannot change only one of them.
         let (stored, incarnation, change_revision) = {
             let records = self.records.lock().unwrap();
             let stored = records.get(id).cloned();
@@ -1151,7 +1126,6 @@ impl ConversationRepository for MemoryRepository {
             {
                 Err(ConversationError::Metadata)
             }
-            // Only persists what the domain says the deletion becomes.
             Some(conversation) => {
                 let first_tombstone = conversation.deletion().is_none();
                 conversation
@@ -1176,14 +1150,6 @@ impl ConversationRepository for MemoryRepository {
     }
 }
 
-/// Lists what a [`MemoryRepository`] and [`MemorySummaries`] hold, as
-/// [`ConversationListing`] promises. A substitute for tests about something
-/// else; what the promise means is tested against the store that keeps it
-/// (`store.rs`, `listing.rs`). Summaries are read through
-/// [`MemorySummaries`], so its failures and gate apply here too: one that
-/// cannot be read is counted — under either archived flag, and past the
-/// limit too, where the store counts only rows it meets. A service wired to
-/// this is judged on its own behaviour, never on what `complete` says.
 pub struct MemoryListing {
     pub repository: Arc<MemoryRepository>,
     pub summaries: Arc<MemorySummaries>,
@@ -1436,8 +1402,6 @@ impl ConversationListing for MemoryListing {
     }
 }
 
-/// For a service no test lists: refuses, so a test that does list without
-/// wiring a listing fails rather than seeing nothing.
 pub struct Unlisted;
 impl ConversationListing for Unlisted {
     fn changes(
@@ -1490,23 +1454,17 @@ impl ConversationListing for Unlisted {
     }
 }
 
-/// Summaries kept in memory. Can refuse to read or to write, so a command's
-/// behaviour when the list cannot be kept current is testable.
 #[derive(Default)]
 pub struct MemorySummaries {
     answer_attempts: Mutex<HashMap<ConversationId, (String, AnswerAttempt)>>,
     pub summaries: Mutex<HashMap<ConversationId, ConversationSummary>>,
-    /// Each conversation's decisions, oldest first.
     pub decisions: Mutex<HashMap<ConversationId, Vec<nessa_session_view::view::OwnerDecision>>>,
     pub writes: AtomicUsize,
     pub load_fails: AtomicBool,
     pub record_fails: AtomicBool,
     pub fail_next_decision: AtomicBool,
     pub erase_fails: AtomicBool,
-    /// While set, a write panics: whatever wrote it fails on its own task.
     pub record_panics: AtomicBool,
-    /// Holds the next `load` after it has read, saying so on the first
-    /// sender, until the second channel is let go.
     pub load_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
 }
 impl ConversationSummaries for MemorySummaries {
@@ -1613,7 +1571,6 @@ impl ConversationSummaries for MemorySummaries {
             Ok(())
         })
     }
-    /// Kept as the store keeps them: each write's waiting ask and settled one.
     fn decisions(
         &self,
         id: &ConversationId,
@@ -1654,8 +1611,6 @@ impl ConversationSummaries for MemorySummaries {
             .collect();
         Box::pin(async move { Ok(waiting) })
     }
-    /// The memory store keeps no owners, so it never offers a pick: auto-pick
-    /// is tested against the file store.
     fn auto_picks_waiting(
         &self,
     ) -> ConversationFuture<'_, Vec<crate::application::WaitingAutoPick>> {
@@ -1767,7 +1722,6 @@ impl ConversationCreationAudit for AcceptingCreationAudit {
     }
 }
 
-/// Acknowledges every deletion record without keeping it.
 pub struct AcceptingDeletionAudit;
 impl ConversationDeletionAudit for AcceptingDeletionAudit {
     fn record(&self, _: ConversationDeletionAuditRecord) -> ConversationFuture<'_, ()> {
@@ -1775,12 +1729,10 @@ impl ConversationDeletionAudit for AcceptingDeletionAudit {
     }
 }
 
-/// Keeps every deletion record it is given, and can refuse instead.
 #[derive(Default)]
 pub struct RecordingDeletionAudit {
     pub records: Mutex<Vec<ConversationDeletionAuditRecord>>,
     pub refuses: AtomicBool,
-    /// Fall over instead of answering.
     pub panics: AtomicBool,
 }
 impl ConversationDeletionAudit for RecordingDeletionAudit {
@@ -1798,8 +1750,6 @@ impl ConversationDeletionAudit for RecordingDeletionAudit {
     }
 }
 
-/// Keeps every turn-origin record it is given, and can refuse instead, so a
-/// submission's behaviour when its origin cannot be recorded is testable.
 #[derive(Default)]
 pub struct RecordingTurnOriginAudit {
     pub records: Mutex<Vec<crate::application::ConversationTurnOriginAuditRecord>>,
@@ -1821,8 +1771,6 @@ impl crate::application::ConversationTurnOriginAudit for RecordingTurnOriginAudi
     }
 }
 
-/// Keeps every file-link record it is given, and can refuse instead, so a
-/// submission's behaviour when its evidence cannot be committed is testable.
 #[derive(Default)]
 pub struct RecordingFileLinkAudit {
     pub input_records: Mutex<Vec<crate::application::InputFileAudit>>,
@@ -1878,23 +1826,18 @@ pub struct ProviderFactory {
     pub target_model_override: Mutex<Option<String>>,
     pub target_mode_override: Mutex<Option<ApprovalMode>>,
     pub decline_model: AtomicBool,
-    /// Deliberately misconfigure the next resolved cold profile for refusal tests.
     pub force_ask_mode: AtomicBool,
     pub model_updates: Mutex<Vec<ProviderIdentity>>,
     pub model_started: Notify,
     pub model_gate: Mutex<Option<Receiver<()>>>,
-    /// The next model control fails so, after it is recorded as asked.
     pub model_failure: Mutex<Option<ProviderOperationFailure>>,
     pub mode_updates: Mutex<Vec<ApprovalMode>>,
     pub mode_failure: Mutex<Option<AgentError>>,
     pub mode_started: Notify,
     pub mode_gate: Mutex<Option<Receiver<()>>>,
     pub open_calls: AtomicUsize,
-    /// The SDK session each open named: what a host keys its MCP grants to.
     pub opened_sessions:
         Mutex<Vec<Option<nessa_agent_domain::agent_execution::sessions::SessionId>>>,
-    /// Each successful open's provider session, and the one it was asked to
-    /// restore: `session/resume` of a recorded session, or `None` for new.
     pub provider_opens: Mutex<Vec<(ExecutionSessionId, Option<ExecutionSessionId>)>>,
     pub open_failure: Mutex<Option<AgentError>>,
     pub then_open_failure: Mutex<Option<AgentError>>,
@@ -1902,119 +1845,69 @@ pub struct ProviderFactory {
     pub open_gate: Mutex<Option<Receiver<()>>>,
     pub executions: Mutex<Vec<String>>,
     pub output_reservations: Mutex<Vec<u32>>,
-    /// The next turn fails as it is prepared, before its prompt is sent.
     pub prepare_failure: Mutex<Option<AgentError>>,
-    /// When set, the next turn waits as it is prepared, before its prompt is
-    /// sent, saying so first, until the test lets it go.
     pub prepare_gate: Mutex<Option<(Arc<Notify>, Receiver<()>)>>,
     pub execution_started: Notify,
     pub execution_gate: Mutex<Option<Receiver<()>>>,
-    /// One explicit provider settlement used by failure-path projection tests.
-    /// Absence keeps the normal completed response below.
     pub execution_reply: Mutex<Option<ProviderExecutionReply>>,
-    /// Where a finished turn's records go, as a real adapter audits them.
-    /// Absent, they are dropped.
     pub finish_audit: Mutex<Option<Arc<dyn ExecutionAudit>>>,
-    /// Valid observations emitted before an explicit settlement fixture.
     pub execution_updates: Mutex<Vec<ExecutionUpdate>>,
     pub updates_sent: Notify,
     pub after_updates_gate: Mutex<Option<Receiver<()>>>,
-    /// The terminal observation failure paired with `execution_reply`.
-    ///
-    /// Setting this also ends the observation stream, matching an ACP worker
-    /// generation that exits after publishing its failed settlement. A failed
-    /// reply without this evidence intentionally leaves the synthetic stream
-    /// open and does not model that adapter path.
     pub execution_observation_failure: Mutex<Option<ObservationFailure>>,
-    /// Number of independent reviews to publish before the execution gate.
     pub request_permission: AtomicUsize,
-    /// Questions to ask, as `question`, `question-1`…, before the gate.
     pub ask_questions: Mutex<Vec<AgentQuestion>>,
-    /// Every question answer the agent was given, in order.
     pub question_answers: Mutex<Vec<QuestionAnswer>>,
     pub permission_gate: Mutex<Option<Receiver<()>>>,
-    /// Every permission answer the agent was given, in order.
     pub permission_answers: Mutex<Vec<PermissionAnswer>>,
-    /// Whether the agent's own hooks may answer a review first.
     pub native_hooks: AtomicBool,
     pub uninstructed: AtomicBool,
-    /// Offer "Reject once" beside "Allow once", so a refusal can be answered.
     pub offer_deny: AtomicBool,
-    /// List a harness "Always allow" (kept past the request) before "Allow
-    /// once", as some harnesses order them.
     pub offer_kept_allow_first: AtomicBool,
-    /// The input each review carries; `{}` when unset.
     pub review_arguments: Mutex<Option<String>>,
-    /// Gate after domain consumption rather than before it.
     pub consume_before_answer_gate: AtomicBool,
-    /// Return the controller's actual confirmed selection for successful corpus fixtures.
     pub answer_succeeds: AtomicBool,
     pub answer_failure_needs_close: AtomicBool,
     pub answer_started: Notify,
     pub answer_gate: Mutex<Option<Receiver<()>>>,
     pub answer_failure: Mutex<Option<(AgentError, PermissionSelectionState)>>,
-    /// Substitute the custom backend seam without changing the domain owner.
     pub authority_override:
         Mutex<Option<Result<Option<PermissionAuthority>, PermissionAuthorityError>>>,
     pub close_calls: AtomicUsize,
-    /// Minted per actual backend instance, independent of a restored session ID.
     pub opened_backend_ids: Mutex<Vec<Uuid>>,
     pub closed_backend_ids: Mutex<Vec<Uuid>>,
-    /// Counts turn cancels. Session close does not increment this.
     pub cancel_calls: AtomicUsize,
     pub cancel_turns: Mutex<Vec<String>>,
     pub cancel_started: Notify,
     pub cancel_gate: Mutex<Option<Receiver<()>>>,
-    /// What the next turn cancel fails with, once its gate lets it go.
     pub cancel_failure: Mutex<Option<AgentError>>,
-    /// The cancel failure says its agent is ending (cleanup required), not
-    /// that the session can still be used.
     pub cancel_failure_ends: AtomicBool,
-    /// When false, an active turn is refused before any cancel is sent.
     pub turn_cancel: AtomicBool,
     pub close_failure: Mutex<Option<AgentError>>,
     pub close_reports: Mutex<VecDeque<CleanupReport>>,
     pub close_finished: Notify,
     pub close_gate: Mutex<Option<Receiver<()>>>,
     pub close_requests: Mutex<Vec<SessionCloseRequest>>,
-    /// Closes running now, and the most that ever ran at once.
     pub closing_now: AtomicUsize,
     pub most_closing: AtomicUsize,
-    /// When set, a close yields a few times before it answers, so closes
-    /// started together run beside each other.
     pub slow_close: AtomicBool,
-    /// This many closes, the first to start, wait for `closes_released`
-    /// before they answer, as an agent that will not stop does.
     pub stalled_closes: Mutex<usize>,
     pub closes_released: AtomicBool,
     pub close_release: Notify,
-    /// Whether the agent agreed to take images, and its model can see them.
     pub image_input: AtomicBool,
-    /// Whether the attached agent can inject a steer into the active turn.
     pub native_steering: AtomicBool,
-    /// Whether the agent can resume a recorded provider session.
     pub session_resume: AtomicBool,
     pub offered_from_open: AtomicUsize,
-    /// Whether a steer is taken into the running turn; otherwise steering
-    /// is refused as unsupported.
     pub inject_steers: AtomicBool,
     pub steers_wait_for_a_turn: AtomicBool,
     pub steers_find_no_agent: AtomicBool,
     pub steer_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
-    /// Set while the agent's answer is not known, as during a restoration.
     pub answer_unknown: AtomicBool,
-    /// Whether the selected model is offered images: it records image limits
-    /// and the binding passes them on. A separate fact from what the agent
-    /// advertised, and the two can disagree.
     pub model_images: AtomicBool,
-    /// Every image a dispatched request referred to, in order.
     pub images: Mutex<Vec<ImageReference>>,
-    /// Every message dispatched, whole, in order: who wrote it and what
-    /// apps gave with it as much as what it said.
     pub messages: Mutex<Vec<UserMessage>>,
 }
 
-/// What a conversation holds, as a list a test writes. Remembers every release.
 #[derive(Default)]
 pub struct MemoryAttachments {
     pub images_only_for: Mutex<Option<(AgentId, String)>>,
@@ -2030,23 +1923,13 @@ pub struct MemoryAttachments {
     pub asked: AtomicUsize,
     pub releases: Mutex<Vec<AttachmentRelease>>,
     pub release_fails: AtomicBool,
-    /// When set, `release` notifies [`Self::release_entered`] and waits for
-    /// this before it records the release. A test looks at the slot there.
     pub hold_release: Mutex<Option<oneshot::Receiver<()>>>,
     pub release_entered: Notify,
-    /// The files a fetch reads back, by their SHA-256 in lowercase hex, and
-    /// whose conversation each is.
     pub files: Mutex<Vec<(ConversationId, String, Vec<u8>)>>,
-    /// Answers the next ranges give before any is read, in order.
     pub range_errors: Mutex<VecDeque<crate::application::HeldRangeError>>,
-    /// Every range read: whose, and from where.
     pub ranges: Mutex<Vec<(String, u64)>>,
-    /// When set, every file is let go once this many ranges were read.
     pub let_go_after: Mutex<Option<usize>>,
-    /// Full fetch ranges wait for true (or sender drop). One-byte service probes
-    /// proceed; the host fixture's start gate lets all probes finish first.
     pub hold_ranges: Mutex<Option<tokio::sync::watch::Receiver<bool>>>,
-    /// Ranges being read now, and the most ever read at once.
     pub reading: AtomicUsize,
     pub most_reading: AtomicUsize,
 }
@@ -2203,25 +2086,20 @@ impl ConversationAttachments for MemoryAttachments {
     }
 }
 
-/// The in-process environment a service fixture runs commands in.
 pub fn in_process_environment() -> crate::application::Environments {
     crate::infrastructure::in_process_environment().into()
 }
 
-/// The clock a message commit records with when a test has no frozen clock.
 pub fn runtime_message_commit_clock(
 ) -> Arc<dyn nessa_agent_ports::agent_execution::sessions::MessageCommitClock> {
     Arc::new(nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new())
 }
 
-/// The deletion budgets every test service runs with. Test values, not the
-/// table's: composition's own test holds the gateway to the table.
 pub const DELETION_BUDGETS: ConversationDeletionBudgets = ConversationDeletionBudgets {
     stop: std::time::Duration::from_secs(10),
     history_lease: std::time::Duration::from_secs(2),
 };
 
-/// An agent that offers no way to delete its own record of a session.
 pub struct NotSupportedEraser;
 impl ProviderSessionEraser for NotSupportedEraser {
     fn erase(&self, _: ExecutionSessionId) -> ConversationFuture<'_, ProviderSessionErasure> {
@@ -2231,15 +2109,12 @@ impl ProviderSessionEraser for NotSupportedEraser {
         false
     }
 }
-/// The one configured agent, registered as offering no delete of its own
-/// record: what these fixtures delete needs an agent that can be asked.
 pub fn claude_erasers() -> ProviderSessionErasers {
     let mut erasers = ProviderSessionErasers::default();
     erasers.register(AgentId::CLAUDE, Arc::new(NotSupportedEraser));
     erasers
 }
 
-/// A service whose agent takes images when `image_input`, over `attachments`.
 pub fn image_fixture(
     image_input: bool,
     attachments: Option<Arc<dyn ConversationAttachments>>,
@@ -2301,11 +2176,6 @@ pub fn image_fixture_with_model(
     .unwrap();
     (service, provider, repository, storage)
 }
-/// A service that can start exactly one agent.
-///
-/// Most of these tests are about what happens while a conversation runs, not
-/// about which agent it runs on, so they configure the one agent and let every
-/// creation take it by default.
 pub fn only(provider: Arc<dyn AgentProvider>) -> ConversationAgents {
     ConversationAgents::new(
         HashMap::from([(
@@ -2560,7 +2430,6 @@ pub fn fixture(
     )
 }
 
-/// [`fixture`], running its conversations in `environment`.
 pub fn fixture_in(
     limits: ConversationLimits,
     environment: crate::application::Environments,
@@ -2608,7 +2477,6 @@ pub fn fixture_with_summaries(
     (service, repository, summaries)
 }
 
-/// [`fixture`], listing conversations from `listing` instead of the memory store.
 pub fn fixture_with_listing(
     limits: ConversationLimits,
     listing: Arc<dyn crate::application::ConversationListing>,
@@ -2624,7 +2492,6 @@ pub fn fixture_with_listing(
     .0
 }
 
-/// [`fixture`], deciding access with `access_policy`.
 pub fn fixture_with_policy(
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
 ) -> (ConversationService, Arc<ProviderFactory>) {
@@ -2731,11 +2598,7 @@ pub struct Provider {
     configured_capabilities: EffectiveCapabilities,
     approval_mode: ApprovalMode,
     model: String,
-    /// What its identity's context fingerprints: here, `test`; started on a
-    /// host ([`AgentProvider::on_host`]), that host's workspace, as a real
-    /// binding's fingerprint takes the workspace it works in.
     context: String,
-    /// The provider name its identity carries, as a binding names itself.
     name: String,
 }
 impl Provider {
@@ -2750,7 +2613,6 @@ impl Provider {
             name: "gateway-test".into(),
         }
     }
-    /// The same provider under another binding's name: another agent.
     pub fn with_name(mut self, name: &str) -> Self {
         self.name = name.into();
         self
@@ -2893,7 +2755,6 @@ struct Backend {
     sender: Mutex<Option<mpsc::UnboundedSender<ExecutionEvent>>>,
 }
 impl Backend {
-    /// Hand a finished turn's records to `finish_audit`, when one is set.
     async fn audit_finish(&self, records: Vec<ExecutionAuditRecord>) {
         let audit = self.factory.finish_audit.lock().unwrap().clone();
         if let Some(audit) = audit {
@@ -3294,7 +3155,6 @@ impl ProviderSessionBackend for Backend {
     fn answer_question(&self, answer: QuestionAnswer) -> ProviderOperationFuture<'_, ()> {
         Box::pin(async move {
             let controller = self.controller.lock().unwrap();
-            // The owner of the question compares the key it was shown under.
             if answer
                 .key
                 .as_deref()
@@ -3531,9 +3391,6 @@ fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabil
     .unwrap()
 }
 
-/// Read grants for tests about something else: every paired device holds a
-/// Read grant on every conversation it asks about. It lists no set and takes
-/// no change; a test of share grants uses the store's own table.
 pub struct EveryConversationGranted;
 impl crate::application::ShareGrants for EveryConversationGranted {
     fn held_grant<'a>(
@@ -3623,8 +3480,6 @@ pub async fn grant_as(
     assert!(receipt.applied);
 }
 
-/// A Comment grant and a Drive grant under a preset policy: every role
-/// besides Read, for tests that each reads exactly as Read does (row J1).
 pub fn roles_beyond_read() -> [crate::domain::ShareAccess; 2] {
     use crate::domain::{Capabilities, ShareAccess, ToolPolicy, ToolPreset};
     [
@@ -3637,8 +3492,6 @@ pub fn roles_beyond_read() -> [crate::domain::ShareAccess; 2] {
     ]
 }
 
-// Custom repository payload deliberately violates safe destructor behavior.
-// Production containment must not call external payload destructors.
 struct ModePanicPayload;
 impl Drop for ModePanicPayload {
     fn drop(&mut self) {
@@ -3652,9 +3505,6 @@ fn mode_panic(payload_drop: bool, message: &'static str) -> ! {
     panic!("{message}");
 }
 
-/// The checked-in conversation access policy, as composition builds it:
-/// every service, store and passive read these tests build asks it, so they
-/// exercise the rules the gateway runs. Validated once per test process.
 fn checked_in_access_policy() -> &'static Arc<CedarConversationAccessPolicy> {
     static POLICY: std::sync::OnceLock<Arc<CedarConversationAccessPolicy>> =
         std::sync::OnceLock::new();
@@ -3666,30 +3516,23 @@ fn checked_in_access_policy() -> &'static Arc<CedarConversationAccessPolicy> {
     })
 }
 
-/// [`checked_in_access_policy`], as a dependency is injected.
 pub fn access_policy() -> Arc<dyn ConversationAccessPolicyEvaluator> {
     checked_in_access_policy().clone()
 }
 
-/// [`checked_in_access_policy`], borrowed for as long as the test runs.
 pub fn access_policy_ref() -> &'static dyn ConversationAccessPolicyEvaluator {
     checked_in_access_policy().as_ref()
 }
 
-/// The checked-in access policy, counting what it is asked, until
-/// [`Self::undecide`]: from then on it cannot decide anything, as an
-/// evaluator whose bundle or entities failed answers.
 #[derive(Default)]
 pub struct ObservedPolicy {
     undecided: AtomicBool,
     asked: AtomicUsize,
 }
 impl ObservedPolicy {
-    /// Answer every later ask `Deny(Unavailable)`.
     pub fn undecide(&self) {
         self.undecided.store(true, Ordering::SeqCst);
     }
-    /// How many asks it has answered.
     pub fn asked(&self) -> usize {
         self.asked.load(Ordering::SeqCst)
     }
@@ -3704,14 +3547,10 @@ impl ConversationAccessPolicyEvaluator for ObservedPolicy {
     }
 }
 
-/// A paired catalogue reader signed in as `signed_in_as`, its entries
-/// admitted by the checked-in access policy.
 pub fn catalogue_entries(signed_in_as: &str) -> CatalogueEntryAccess {
     CatalogueEntryAccess::new(access_policy(), PrincipalId::new(signed_in_as).unwrap())
 }
 
-/// `text`, a path written from the root as on Unix (`/work/repo`), made
-/// absolute on this system: on Windows it is on drive `C:`.
 pub fn absolute(text: &str) -> String {
     if cfg!(windows) {
         format!("C:{text}")
@@ -3720,7 +3559,6 @@ pub fn absolute(text: &str) -> String {
     }
 }
 
-/// An [`absolute`] path as it was written, for a test double to match on.
 pub fn unrooted(text: &str) -> &str {
     if cfg!(windows) {
         text.strip_prefix("C:").unwrap_or(text)
@@ -3732,7 +3570,6 @@ pub fn unrooted(text: &str) -> &str {
 #[path = "channel_lookup_fixture.rs"]
 pub mod channel_lookup;
 
-/// Keeps every settings record; refuses each one once `failing` is set.
 #[derive(Default)]
 pub struct RecordingSettingsAudit {
     pub records: Mutex<Vec<crate::application::SettingsAuditRecord>>,

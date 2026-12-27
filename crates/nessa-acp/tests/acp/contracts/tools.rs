@@ -111,8 +111,6 @@ async fn a_forwarded_structured_result_reaches_the_completed_update_of_its_call(
     forwarded.record(id(&fails), "mcptest", refusal.clone());
     forwarded.record_arguments(id(&rows), "mcptest", arguments.clone());
     forwarded.record_arguments(id(&fails), "mcptest", arguments.clone());
-    // No update of this turn names it. The worker drops it when the turn
-    // ends, so the next turn cannot be told it.
     forwarded.record_arguments(left_id.clone(), "mcptest", left.clone());
     assert_eq!(forwarded.arguments_len(), 3);
     config.stand_ins = StandInSessions::granted_by(Arc::new(ForwardingGrants(forwarded.clone())));
@@ -147,8 +145,6 @@ async fn a_forwarded_structured_result_reaches_the_completed_update_of_its_call(
     let said = |frame: &serde_json::Value| {
         ToolContent::text(frame["content"][0]["content"]["text"].as_str().unwrap())
     };
-    // Every update before the completed one is as the harness sent it: the
-    // PostToolUse frame among them, without content, takes nothing.
     let rows_updates = of(&rows);
     let (completed, before) = rows_updates.split_last().unwrap();
     assert!(before.contains(&None));
@@ -163,8 +159,6 @@ async fn a_forwarded_structured_result_reaches_the_completed_update_of_its_call(
             .iter()
             .any(|update| *update.id() == id(frame) && update.mcp_arguments() == Some(&arguments))
     };
-    // The worker attached the arguments the stand-in kept, including on the
-    // failed call: they were the request. Taken once.
     assert!(carried(&rows));
     assert!(carried(&fails));
     assert!(updates
@@ -172,10 +166,8 @@ async fn a_forwarded_structured_result_reaches_the_completed_update_of_its_call(
         .all(|update| update.mcp_arguments() != Some(&left)));
     assert_eq!(forwarded.take_arguments(&id(&rows), "mcptest"), None);
     assert_eq!(forwarded.take_arguments(&id(&fails), "mcptest"), None);
-    // The reply is sent after the turn drops what no update took.
     assert_eq!(forwarded.take_arguments(&left_id, "mcptest"), None);
     assert_eq!(forwarded.arguments_len(), 0);
-    // Taken once; the failed call's result is left to be dropped.
     assert_eq!(forwarded.take(&id(&rows), "mcptest"), None);
     assert_eq!(forwarded.take(&id(&fails), "mcptest"), Some(refusal));
     opened
@@ -220,8 +212,6 @@ async fn arguments_left_by_a_worker_that_exits_do_not_reach_the_next_generation(
     assert_eq!(forwarded.take_arguments(&left_id, "mcptest"), None);
     assert_eq!(forwarded.arguments_len(), 0);
     assert_eq!(forwarded.take(&left_id, "mcptest"), Some(kept));
-    // The failed turn's evidence stays on the stream. The next turn is
-    // admitted on the same grant, which is what would have inherited it.
     let running = start(&opened, "second").await;
     assert_eq!(
         timeout(Duration::from_secs(5), running)
@@ -283,7 +273,6 @@ async fn each_tool_event_carries_the_hooks_choice_its_process_start_used() {
             .unwrap()
             .unwrap();
         match event.update() {
-            // This start kept hooks suppressed, and the event says so.
             ExecutionUpdate::Tool(_) => {
                 assert_eq!(event.native_hooks(), Some(false));
                 tools += 1;

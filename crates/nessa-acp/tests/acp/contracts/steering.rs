@@ -12,8 +12,6 @@ fn assert_capabilities(actual: OperationCapabilities, native_steering: bool, ses
         actual.permission_denial(),
         PermissionDenialCapability::SupportedForOfferedPermissionReviews
     );
-    // Negotiated Claude cannot defer. That is the provider's gap, not a
-    // capability Nessa has not built yet.
     assert_eq!(
         actual.permission_deferral(),
         PermissionDeferralCapability::Unsupported
@@ -768,8 +766,6 @@ async fn operation_capabilities_follow_successful_negotiation_and_restoration() 
         .await
         .into_result()
         .unwrap();
-    // A provider's resume receipt precedes configuration and reader publication.
-    // Await preparation, which owns that entire readiness boundary.
     opened.session.prepare_invocation().await.unwrap();
     assert_capabilities(opened.session.operation_capabilities(), false, true);
     let active = start(&opened, "restored").await;

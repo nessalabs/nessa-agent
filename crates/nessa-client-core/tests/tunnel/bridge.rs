@@ -1,5 +1,3 @@
-//! Design rows T6 (either side of a bridge ending closes the other) and the
-//! round trip both ends of a tunnel rely on.
 use super::{bridge, dial, loopback_pair, websocket_config};
 use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
 use std::{
@@ -9,8 +7,6 @@ use std::{
 };
 use tokio::net::TcpListener;
 
-/// An edge on loopback that bridges each WebSocket on `/native` to a
-/// loopback pair, and hands the far end of each pair to `serve`.
 async fn edge(serve: fn(TcpStream)) -> TunnelAddress {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -106,7 +102,6 @@ async fn bytes_cross_a_tunnel_both_ways_unchanged() {
     socket
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
-    // Larger than one bridge chunk, so it crosses as several messages.
     let sent: Vec<u8> = (0..100_000u32).map(|index| (index % 251) as u8).collect();
     let mut received = vec![0u8; sent.len()];
     let writer = {
@@ -144,7 +139,6 @@ async fn the_far_end_closing_closes_the_reader() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tunnel_that_does_not_answer_is_refused_within_its_budget() {
-    // A listener that never upgrades.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let address = TunnelAddress::try_from(format!("http://127.0.0.1:{port}")).unwrap();
@@ -158,14 +152,10 @@ async fn a_tunnel_that_does_not_answer_is_refused_within_its_budget() {
     drop(listener);
 }
 
-/// A phone away from the gateway's network: its product connection's direct
-/// dial is refused, and the gateway's tunnel carries it instead. With no
-/// tunnel the refusal stands.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_product_connection_falls_back_on_the_gateways_tunnel() {
     use crate::product::{LocalProductConnector, ProductConnector};
     let tunnel = edge(echo).await;
-    // A port nothing listens on: the direct dial is refused at once.
     let direct = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -178,7 +168,6 @@ async fn a_product_connection_falls_back_on_the_gateways_tunnel() {
     })
     .await
     .unwrap();
-    // With no tunnel the plain direct dial's own refusal, as before.
     assert_eq!(alone, Some(std::io::ErrorKind::ConnectionRefused));
     let echoed = tokio::task::spawn_blocking(move || {
         let mut connected = LocalProductConnector::reaching(
@@ -207,7 +196,6 @@ async fn a_product_connection_falls_back_on_the_gateways_tunnel() {
     assert_eq!(&echoed, b"native hello");
 }
 
-/// The paired gateway's key, and the credential that pins it.
 struct Paired {
     pin: [u8; 44],
     secret: [u8; 32],
@@ -285,7 +273,6 @@ impl nessa_auth::application::pairing::ClientPendingStore for Paired {
     }
 }
 
-/// A relay that answers one lookup with `origin` and does not check the seal.
 fn scripted_relay(
     origin: nessa_protocol::relay::PublishedOrigin,
 ) -> nessa_protocol::relay::RelayAddress {
@@ -342,7 +329,6 @@ fn gateway() -> nessa_auth::adapters::pairing::NativeIdentity {
     NativeIdentity::restore(PrivateKeyMaterial::new(zeroize::Zeroizing::new([4; 32]))).unwrap()
 }
 
-/// A listener whose backlog is full, so another connect waits out its timeout.
 fn hung_lan() -> (socket2::Socket, std::net::SocketAddr, Vec<TcpStream>) {
     let socket = socket2::Socket::new(
         socket2::Domain::IPV4,
@@ -373,8 +359,6 @@ fn hung_lan() -> (socket2::Socket, std::net::SocketAddr, Vec<TcpStream>) {
     (socket, address, held)
 }
 
-/// The relay names an attacker's origin. The phone must not dial it, so the
-/// reusable tunnel secret never leaves for that peer.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_relay_that_names_an_attackers_origin_is_never_sent_the_secret() {
     use crate::product::{LocalProductConnector, ProductConnector};
@@ -433,8 +417,6 @@ async fn a_relay_that_names_an_attackers_origin_is_never_sent_the_secret() {
     );
 }
 
-/// The direct dial hangs and the saved tunnel address is closed. Discovery
-/// still reaches the signed origin inside the one connect budget.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hung_lan_dial_and_a_stale_address_still_connect_in_time() {
     use crate::product::{LocalProductConnector, ProductConnector};

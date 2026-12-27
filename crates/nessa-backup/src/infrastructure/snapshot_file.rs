@@ -1,9 +1,3 @@
-//! Read-only SQLite access to a retained file descriptor.
-//!
-//! The private VFS reads pages with positional I/O. It neither reopens a path
-//! nor allocates an image-sized buffer. Registration lives only as long as its
-//! connection; the connection is closed before the VFS and retained file drop.
-
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::fs::File;
 #[cfg(unix)]
@@ -31,7 +25,6 @@ struct Registration {
 
 impl Drop for Registration {
     fn drop(&mut self) {
-        // SQLite has already closed the connection and its file methods.
         unsafe { ffi::sqlite3_vfs_unregister(&mut *self.vfs) };
     }
 }
@@ -69,7 +62,6 @@ impl HeldDatabase {
             base,
             writable,
         });
-        // Version one deliberately excludes mmap and shared-memory methods.
         let mut vfs: Box<ffi::sqlite3_vfs> = Box::new(unsafe { std::mem::zeroed() });
         vfs.iVersion = 1;
         vfs.szOsFile = std::mem::size_of::<HeldFile>() as c_int;
@@ -145,8 +137,6 @@ static METHODS: ffi::sqlite3_io_methods = ffi::sqlite3_io_methods {
     xUnfetch: None,
 };
 
-// SQLite supplies live VFS/file pointers and correctly sized callback buffers.
-// The VFS accepts only the one read-only main database. No callback unwinds.
 unsafe extern "C" fn open_file(
     vfs: *mut ffi::sqlite3_vfs,
     _: ffi::sqlite3_filename,

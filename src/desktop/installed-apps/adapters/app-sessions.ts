@@ -6,6 +6,8 @@ import {
   type AppRelayApi,
   type AppFollowTold,
   type ConnectionState,
+  type LiveFeed,
+  type LiveFeeds,
 } from "@nessa/client/internal"
 import {
   issueEnds,
@@ -19,6 +21,7 @@ import type { InstalledAppsGateway } from "./installed-apps-gateway"
 
 export interface AppSessionClient {
   readonly appRelay: AppRelayApi
+  readonly live: LiveFeeds
   readonly connectionState: ConnectionState
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
   onClose(handler: (error: Error) => void): () => void
@@ -40,6 +43,7 @@ export interface AppSessions {
   want(appId: string, holder: string, tell: (news: SessionNews) => void): void
   release(appId: string, holder: string): boolean
   call(...asked: [appId: string, ...Parameters<AppRelayApi["call"]>]): Promise<unknown>
+  openFeed(appId: string, ...asked: Parameters<LiveFeeds["open"]>): LiveFeed
 }
 
 export class AppSessionClosed extends Error {
@@ -156,6 +160,12 @@ export function appSessions({
       const shared = sharedOf(appId)
       if (shared.state.phase !== "open" || !shared.open) throw new AppSessionClosed()
       return shared.open.client.appRelay.call(...asked)
+    },
+    openFeed: (appId, ticket, reader) => {
+      const { open } = sharedOf(appId)
+      if (open) return open.client.live.open(ticket, reader)
+      queueMicrotask(() => reader.ended?.("lost"))
+      return { close: () => {} }
     },
   }
 }

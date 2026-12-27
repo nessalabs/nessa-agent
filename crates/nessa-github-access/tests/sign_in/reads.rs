@@ -1,4 +1,3 @@
-//! Read dispatch, cancellation and vault-generation orderings.
 use super::*;
 
 #[tokio::test]
@@ -126,7 +125,6 @@ async fn cancelled_queued_read_does_not_delay_disconnect() {
     tokio::pin!(queued);
     assert!(futures_util::poll!(&mut queued).is_pending());
     stop.send_replace(true);
-    // It must settle while the first read still owns the gate.
     assert_eq!(
         futures_util::poll!(&mut queued),
         std::task::Poll::Ready(Err(GithubReadError::Cancelled))
@@ -270,8 +268,6 @@ async fn cancellation_wins_when_the_adapter_answer_is_also_ready() {
         let disconnect = connections.disconnect(caller("panel"));
         tokio::pin!(disconnect);
         assert!(futures_util::poll!(&mut disconnect).is_pending());
-        // Both branches can complete at the next poll. The response has not
-        // been consumed, so the read-only tool's cancellation rule wins.
         release.notify_one();
         stop.send_replace(true);
         assert_eq!(read.await, Err(GithubReadError::Cancelled));

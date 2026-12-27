@@ -1,21 +1,3 @@
-//! The gateway's admission: one capacity pool per lane, and the stage types
-//! a request passes on its way to a handler.
-//!
-//! Which lane a method waits in is the manifest's (`lane` in
-//! `protocol/product/manifest.json`, generated as [`ProductMethod::lane`]);
-//! how many permits a lane holds is [`OperationalLimits`]'s. Nothing else
-//! names a lane for a method.
-//!
-//! ```text
-//! frame ──decode──▶ Request ──Admission::admit──▶ Admitted ──authorize──▶ Authorized ──▶ handler
-//! ```
-//!
-//! A request is admitted to its lane before it is authorized: taking a
-//! permit is a cheap local check, and a burst refused for capacity never
-//! reaches the policy. Each stage's value is made only by that stage, so a
-//! handler, which takes [`Authorized`], cannot be reached by a frame that was
-//! not admitted and authorized.
-
 use std::sync::Arc;
 
 use crate::product::method_list::ProductMethod;
@@ -48,8 +30,6 @@ impl Admission {
         &self.0
     }
 
-    /// Admit `request` to its lane without waiting, or refuse it, naming the
-    /// limit it found full.
     pub fn admit(&self, request: Request) -> Result<Admitted, LaneFull> {
         match self.0.take(request.lane()) {
             Ok(place) => Ok(Admitted { request, place }),
@@ -88,17 +68,14 @@ impl Admission {
         self.pool(ProductLane::UploadBegins).unwrap()
     }
 
-    /// Put `pool` in `lane`'s place, for a test that closes one lane.
     #[cfg(test)]
     pub fn replace(&mut self, lane: ProductLane, pool: Arc<Semaphore>) {
         self.0.replace(lane, pool);
     }
 }
 
-/// A request refused because its lane's pool was full.
 pub struct LaneFull {
     pub frame: Box<RequestFrame>,
-    /// The limit the refusal is noted under.
     pub limit_id: &'static str,
 }
 
@@ -128,15 +105,12 @@ impl Request {
     }
 }
 
-/// A request holding its lane's permit, which it keeps until it is answered.
-/// Made only by [`Admission::admit`].
 pub struct Admitted {
     request: Request,
     place: Place,
 }
 
 impl Admitted {
-    /// A request with no permit to hold, for the tests' direct way in.
     #[cfg(test)]
     pub fn unmetered(request: Request) -> Self {
         Self {
@@ -154,11 +128,6 @@ impl Admitted {
     }
 }
 
-/// A request whose method the session may call under current policy.
-///
-/// Made only by the socket's authorize step, once the method's grant (or a
-/// paired session's own check) admitted it; a method the manifest does not
-/// declare is never authorized.
 pub struct Authorized {
     method: ProductMethod,
     frame: RequestFrame,

@@ -1,5 +1,3 @@
-//! Bounded stdio MCP transport. One command at a time; cancellation never drops its owner.
-//! Original tool arguments are approved by the ACP client before Claude invokes MCP.
 use crate::shell::{
     application::{RunRequest, RunResult, ShellError, ShellService},
     domain::{RunCause, ShellCommand, StopCause, ToolInvocation, ToolRequestId},
@@ -43,10 +41,7 @@ struct Arguments {
 fn default_timeout() -> u64 {
     120
 }
-/// The most characters in a call's `reason`, the few words a reader sees in
-/// place of the command. The tool's schema states the same bound.
 const MAX_REASON_CHARS: usize = 120;
-/// A reason is required, says something once trimmed, and fits one row.
 fn valid_reason(reason: &str) -> bool {
     !reason.trim().is_empty()
         && reason.chars().count() <= MAX_REASON_CHARS
@@ -72,29 +67,14 @@ struct Active {
     stop: watch::Sender<Option<StopCause>>,
     task: JoinHandle<Completion>,
 }
-/// What one admitted command finished with.
-///
-/// The reply is one fact; whether this server verified the command's process
-/// cleanup and whether any of its audit evidence was accepted are two others,
-/// and a command that ends at EOF or on SIGTERM has no reader left for the
-/// reply. They are carried separately so the last two survive a shutdown that
-/// discards the first. A command's own non-zero exit is not this server failing.
 struct Completion {
     response: Value,
     cleanup_verified: bool,
-    /// An audit delivery that was not acknowledged, at whichever phase:
-    /// admission, which no runner reaches, as well as start and completion.
     audit_error: Option<String>,
 }
-/// A command that stopped without confirming everything it owed.
-///
-/// The two facts stay apart here, rather than being joined into a sentence, so
-/// that a caller can branch on which one held instead of reading the prose.
 #[derive(Debug)]
 pub struct UncleanStop {
-    /// This server could not confirm the command's processes were cleaned up.
     pub cleanup_unverified: bool,
-    /// An audit delivery this server could not get acknowledged.
     pub audit_error: Option<String>,
 }
 impl fmt::Display for UncleanStop {
@@ -112,11 +92,6 @@ impl fmt::Display for UncleanStop {
 impl std::error::Error for UncleanStop {}
 
 impl Completion {
-    /// Why this command was not a clean stop, keeping every reason.
-    ///
-    /// Cleanup and audit delivery are separate facts and a command can fail
-    /// both; reporting only the first one found would drop the other. `None`
-    /// means the command stopped cleanly, whatever its own exit status was.
     fn unclean(&self) -> Option<UncleanStop> {
         let unclean = UncleanStop {
             cleanup_unverified: !self.cleanup_verified,
@@ -155,20 +130,6 @@ async fn serve_loop(
             result = async { match active.as_mut() { Some(a) => (&mut a.task).await, None => std::future::pending().await } } => {
                 *active = None;
                 let completion = result?;
-                // The client is still here, so the reply is where this command's
-                // outcome is reported. A command that ran says so through
-                // `tool_result`, which marks the call an error and carries both
-                // `cleanupVerified` and `auditError`; one refused at admission
-                // has no such fields and says it in its message.
-                //
-                // Unverified cleanup still ends the session, as it always has,
-                // and `main` fails the process over any scope the supervisor
-                // cannot verify on its way down — that check covers cleanup, not
-                // audit. So an audit delivery this server could not get
-                // acknowledged is reported to the client and to the log and
-                // deliberately does not change the exit code while someone is
-                // there to read it. Only the paths with no reader left (see
-                // `finish`) have nothing but the exit code to say it with.
                 let unclean = completion.unclean();
                 let verified = completion.cleanup_verified;
                 write(completion.response).await?;
@@ -238,13 +199,6 @@ async fn serve_loop(
     }
     Ok(())
 }
-/// Stop the admitted command, if any, and keep what it finished with.
-///
-/// Its reply has nowhere to go once the client is gone, so the exit code is all
-/// that is left to carry the outcome: a command that could not verify its
-/// process cleanup, or whose audit was not accepted, must not leave this process
-/// reporting success. What counts as unclean is [`Completion::unclean`], the same
-/// answer the still-connected path reports through the reply.
 async fn finish(active: &mut Option<Active>, cause: StopCause) -> Result<(), Error> {
     if let Some(a) = active.take() {
         a.stop.send_if_modified(|current| {
@@ -255,7 +209,6 @@ async fn finish(active: &mut Option<Active>, cause: StopCause) -> Result<(), Err
                 false
             }
         });
-        // Do not abort: the admitted operation must perform cleanup and commit final evidence.
         if let Some(reason) = a.task.await?.unclean() {
             return Err(reason.into());
         }
@@ -263,28 +216,12 @@ async fn finish(active: &mut Option<Active>, cause: StopCause) -> Result<(), Err
     Ok(())
 }
 
-/// Stop the admitted command while keeping `cause`, which is why the server is
-/// stopping, ahead of anything the stop itself reports.
-///
-/// The read error or protocol violation that ended the loop is the diagnosis; a
-/// command that then failed to stop cleanly is a second fact, logged rather than
-/// substituted for the first.
 async fn finish_after(active: &mut Option<Active>, stop: StopCause, cause: Error) -> Error {
     if let Err(error) = finish(active, stop).await {
         tracing::error!(%error, "the command running at shutdown did not stop cleanly");
     }
     cause
 }
-/// What one command's outcome means for this server, as the two facts that
-/// outlive the reply plus the reply itself.
-///
-/// A `ShellError` is a refusal to admit rather than a command that ran and
-/// failed: nothing started, so there is no process scope left to verify. But
-/// admission is refused precisely because its audit was not acknowledged, and
-/// dropping that here would turn an unaudited command into a clean stop — the
-/// same successful-looking shutdown these facts are carried separately to
-/// prevent. Matched by variant so a future refusal that is not an audit failure
-/// has to say what it is rather than inheriting this one's meaning.
 fn completion(
     reply_id: Value,
     command_id: &str,
@@ -338,8 +275,6 @@ fn tool_result(id: &str, result: RunResult) -> Value {
     json!({"isError":failed,"content":[{"type":"text","text":output.to_string()}]})
 }
 
-// A directory, because a file directly under `tests/` would also be picked up as
-// an integration target; `tests/stdio.rs` is this crate's only one.
 #[cfg(test)]
 #[path = "../tests/mcp/shutdown.rs"]
 mod tests;

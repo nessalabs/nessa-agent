@@ -16,6 +16,7 @@ event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd37
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-processes = { path = "../nessa-processes" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 serde = { version = "1", features = ["derive"] }

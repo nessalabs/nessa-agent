@@ -509,12 +509,15 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "computeJobs.stop",
     "simulators.list",
     "simulators.getScreen",
+    "simulators.watch",
     "simulators.start",
     "simulators.stop",
     "simulators.tap",
     "simulators.drag",
     "simulators.type",
     "simulators.press",
+    "simulators.install",
+    "simulators.cancelInstall",
     "workflows.list",
     "workflows.followList",
     "workflows.get",
@@ -1046,12 +1049,15 @@ pub enum ProductMethod {
     ComputeJobsStop,
     SimulatorsList,
     SimulatorsGetScreen,
+    SimulatorsWatch,
     SimulatorsStart,
     SimulatorsStop,
     SimulatorsTap,
     SimulatorsDrag,
     SimulatorsType,
     SimulatorsPress,
+    SimulatorsInstall,
+    SimulatorsCancelInstall,
     WorkflowsList,
     WorkflowsFollowList,
     WorkflowsGet,
@@ -1580,12 +1586,15 @@ impl ProductMethod {
         ProductMethod::ComputeJobsStop,
         ProductMethod::SimulatorsList,
         ProductMethod::SimulatorsGetScreen,
+        ProductMethod::SimulatorsWatch,
         ProductMethod::SimulatorsStart,
         ProductMethod::SimulatorsStop,
         ProductMethod::SimulatorsTap,
         ProductMethod::SimulatorsDrag,
         ProductMethod::SimulatorsType,
         ProductMethod::SimulatorsPress,
+        ProductMethod::SimulatorsInstall,
+        ProductMethod::SimulatorsCancelInstall,
         ProductMethod::WorkflowsList,
         ProductMethod::WorkflowsFollowList,
         ProductMethod::WorkflowsGet,
@@ -2116,12 +2125,15 @@ impl ProductMethod {
             "computeJobs.stop" => Some(ProductMethod::ComputeJobsStop),
             "simulators.list" => Some(ProductMethod::SimulatorsList),
             "simulators.getScreen" => Some(ProductMethod::SimulatorsGetScreen),
+            "simulators.watch" => Some(ProductMethod::SimulatorsWatch),
             "simulators.start" => Some(ProductMethod::SimulatorsStart),
             "simulators.stop" => Some(ProductMethod::SimulatorsStop),
             "simulators.tap" => Some(ProductMethod::SimulatorsTap),
             "simulators.drag" => Some(ProductMethod::SimulatorsDrag),
             "simulators.type" => Some(ProductMethod::SimulatorsType),
             "simulators.press" => Some(ProductMethod::SimulatorsPress),
+            "simulators.install" => Some(ProductMethod::SimulatorsInstall),
+            "simulators.cancelInstall" => Some(ProductMethod::SimulatorsCancelInstall),
             "workflows.list" => Some(ProductMethod::WorkflowsList),
             "workflows.followList" => Some(ProductMethod::WorkflowsFollowList),
             "workflows.get" => Some(ProductMethod::WorkflowsGet),
@@ -2652,12 +2664,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => "computeJobs.stop",
             ProductMethod::SimulatorsList => "simulators.list",
             ProductMethod::SimulatorsGetScreen => "simulators.getScreen",
+            ProductMethod::SimulatorsWatch => "simulators.watch",
             ProductMethod::SimulatorsStart => "simulators.start",
             ProductMethod::SimulatorsStop => "simulators.stop",
             ProductMethod::SimulatorsTap => "simulators.tap",
             ProductMethod::SimulatorsDrag => "simulators.drag",
             ProductMethod::SimulatorsType => "simulators.type",
             ProductMethod::SimulatorsPress => "simulators.press",
+            ProductMethod::SimulatorsInstall => "simulators.install",
+            ProductMethod::SimulatorsCancelInstall => "simulators.cancelInstall",
             ProductMethod::WorkflowsList => "workflows.list",
             ProductMethod::WorkflowsFollowList => "workflows.followList",
             ProductMethod::WorkflowsGet => "workflows.get",
@@ -3187,12 +3202,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => Some("compute.manage"),
             ProductMethod::SimulatorsList => Some("simulators.manage"),
             ProductMethod::SimulatorsGetScreen => Some("simulators.manage"),
+            ProductMethod::SimulatorsWatch => Some("simulators.manage"),
             ProductMethod::SimulatorsStart => Some("simulators.manage"),
             ProductMethod::SimulatorsStop => Some("simulators.manage"),
             ProductMethod::SimulatorsTap => Some("simulators.manage"),
             ProductMethod::SimulatorsDrag => Some("simulators.manage"),
             ProductMethod::SimulatorsType => Some("simulators.manage"),
             ProductMethod::SimulatorsPress => Some("simulators.manage"),
+            ProductMethod::SimulatorsInstall => Some("simulators.manage"),
+            ProductMethod::SimulatorsCancelInstall => Some("simulators.manage"),
             ProductMethod::WorkflowsList => Some("workflows.read"),
             ProductMethod::WorkflowsFollowList => Some("workflows.read"),
             ProductMethod::WorkflowsGet => Some("workflows.read"),
@@ -4270,6 +4288,11 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::SimulatorsWatch => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::SimulatorsStart => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Simulators,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -4300,6 +4323,18 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::SimulatorsInstall => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::SimulatorsCancelInstall => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Simulators,
+                    access: nessa_types::app_rights::AppRightAccess::Change,
+                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
+                })
+            }
             ProductMethod::WorkflowsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Workflows,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4893,12 +4928,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => false,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => false,
             ProductMethod::SimulatorsStop => false,
             ProductMethod::SimulatorsTap => false,
             ProductMethod::SimulatorsDrag => false,
             ProductMethod::SimulatorsType => false,
             ProductMethod::SimulatorsPress => false,
+            ProductMethod::SimulatorsInstall => false,
+            ProductMethod::SimulatorsCancelInstall => false,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -5428,12 +5466,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => false,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => false,
             ProductMethod::SimulatorsStop => false,
             ProductMethod::SimulatorsTap => false,
             ProductMethod::SimulatorsDrag => false,
             ProductMethod::SimulatorsType => false,
             ProductMethod::SimulatorsPress => false,
+            ProductMethod::SimulatorsInstall => false,
+            ProductMethod::SimulatorsCancelInstall => false,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -5963,12 +6004,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => true,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => true,
             ProductMethod::SimulatorsStop => true,
             ProductMethod::SimulatorsTap => true,
             ProductMethod::SimulatorsDrag => true,
             ProductMethod::SimulatorsType => true,
             ProductMethod::SimulatorsPress => true,
+            ProductMethod::SimulatorsInstall => true,
+            ProductMethod::SimulatorsCancelInstall => true,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -6498,12 +6542,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => false,
             ProductMethod::SimulatorsList => false,
             ProductMethod::SimulatorsGetScreen => false,
+            ProductMethod::SimulatorsWatch => false,
             ProductMethod::SimulatorsStart => true,
             ProductMethod::SimulatorsStop => true,
             ProductMethod::SimulatorsTap => true,
             ProductMethod::SimulatorsDrag => true,
             ProductMethod::SimulatorsType => true,
             ProductMethod::SimulatorsPress => true,
+            ProductMethod::SimulatorsInstall => true,
+            ProductMethod::SimulatorsCancelInstall => true,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -7033,12 +7080,15 @@ impl ProductMethod {
             ProductMethod::ComputeJobsStop => ProductLane::Controls,
             ProductMethod::SimulatorsList => ProductLane::Requests,
             ProductMethod::SimulatorsGetScreen => ProductLane::Requests,
+            ProductMethod::SimulatorsWatch => ProductLane::Requests,
             ProductMethod::SimulatorsStart => ProductLane::Requests,
             ProductMethod::SimulatorsStop => ProductLane::Controls,
             ProductMethod::SimulatorsTap => ProductLane::Requests,
             ProductMethod::SimulatorsDrag => ProductLane::Requests,
             ProductMethod::SimulatorsType => ProductLane::Requests,
             ProductMethod::SimulatorsPress => ProductLane::Requests,
+            ProductMethod::SimulatorsInstall => ProductLane::Requests,
+            ProductMethod::SimulatorsCancelInstall => ProductLane::Requests,
             ProductMethod::WorkflowsList => ProductLane::Requests,
             ProductMethod::WorkflowsFollowList => ProductLane::Requests,
             ProductMethod::WorkflowsGet => ProductLane::Requests,
@@ -7412,6 +7462,9 @@ impl ProductMethod {
             ProductMethod::SimulatorsGetScreen => {
                 within::<nessa_contract_machines::methods::SimulatorsGetScreen>()
             }
+            ProductMethod::SimulatorsWatch => {
+                within::<nessa_contract_machines::methods::SimulatorsWatch>()
+            }
             ProductMethod::SimulatorsStart => {
                 within::<nessa_contract_machines::methods::SimulatorsStart>()
             }
@@ -7429,6 +7482,12 @@ impl ProductMethod {
             }
             ProductMethod::SimulatorsPress => {
                 within::<nessa_contract_machines::methods::SimulatorsPress>()
+            }
+            ProductMethod::SimulatorsInstall => {
+                within::<nessa_contract_machines::methods::SimulatorsInstall>()
+            }
+            ProductMethod::SimulatorsCancelInstall => {
+                within::<nessa_contract_machines::methods::SimulatorsCancelInstall>()
             }
             ProductMethod::WorkflowsRunScript => {
                 within::<nessa_contract_work::methods::WorkflowsRunScript>()
@@ -8949,6 +9008,9 @@ impl ProductMethod {
             ProductMethod::SimulatorsGetScreen => {
                 decodes::<nessa_contract_machines::methods::SimulatorsGetScreen>(params)
             }
+            ProductMethod::SimulatorsWatch => {
+                decodes::<nessa_contract_machines::methods::SimulatorsWatch>(params)
+            }
             ProductMethod::SimulatorsStart => {
                 decodes::<nessa_contract_machines::methods::SimulatorsStart>(params)
             }
@@ -8966,6 +9028,12 @@ impl ProductMethod {
             }
             ProductMethod::SimulatorsPress => {
                 decodes::<nessa_contract_machines::methods::SimulatorsPress>(params)
+            }
+            ProductMethod::SimulatorsInstall => {
+                decodes::<nessa_contract_machines::methods::SimulatorsInstall>(params)
+            }
+            ProductMethod::SimulatorsCancelInstall => {
+                decodes::<nessa_contract_machines::methods::SimulatorsCancelInstall>(params)
             }
             ProductMethod::WorkflowsList => {
                 decodes::<nessa_contract_work::methods::WorkflowsList>(params)

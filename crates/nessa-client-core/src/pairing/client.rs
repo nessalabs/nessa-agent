@@ -334,7 +334,6 @@ impl NativeEnrollmentClient {
                 return Err(NativeClientError::OriginalNotRetryable);
             }
             drop(channel);
-            // No new attempt is generated until the original terminal receipt is read.
             let (stream, deadline) =
                 DeadlineStream::new(retry_stream, clock, retry_endpoint).map_err(physical_error)?;
             stream.blocking().map_err(physical_error)?;
@@ -478,8 +477,6 @@ impl NativeEnrollmentClient {
                     .map_err(NativeClientError::Storage)?
                     .ok_or(NativeClientError::NoPending)?
                     .into_enrollment();
-                // This route is selected from the exact issued pin, not a
-                // suggestion from the relay or another saved connection.
                 if saved.gateway_pin() != route.pin() {
                     return Err(NativeClientError::Phase);
                 }
@@ -542,8 +539,6 @@ impl NativeEnrollmentClient {
         work: impl FnOnce(&dyn ClientPendingStore) -> Result<T, NativeClientError> + Send + 'static,
     ) -> Result<T, NativeClientError> {
         let (worker, lease) = {
-            // `shutdown` closes the semaphore under this lock, so a permit acquired
-            // here is registered before any wake sweep.
             let mut wake = self.wake.lock().unwrap_or_else(PoisonError::into_inner);
             let permit = self
                 .capacity
@@ -562,7 +557,6 @@ impl NativeEnrollmentClient {
             let pending = self.pending.clone();
             let worker = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                // The real private owner drops before capacity on success and unwind.
                 let store = pending;
                 work(store.as_ref())
             });
@@ -689,11 +683,6 @@ fn status_exchange<S: NativeSocket>(
                 .save_tunnel_secret(tunnel_secret.expose())
                 .map_err(NativeClientError::Storage)?;
         }
-        // Authenticated end of this enrollment: the record goes, and
-        // the returned status is the trusted end signal (row A14).
-        // This device's attempt is no longer pending (failed or
-        // superseded): it can never claim, so the person enters a code
-        // again and enroll reserves a new attempt (row A16).
         NativePairingStatus::Terminal { .. } | NativePairingStatus::Unclaimed { .. } => pending
             .end_enrollment(public)
             .map_err(NativeClientError::Storage)?,
@@ -779,7 +768,6 @@ fn complete_enrollment<R: RngCore + CryptoRng>(
     });
     let message =
         message.map_err(|error| pending_error.unwrap_or(NativeClientError::Crypto(error)))?;
-    // Saving may be slow; expiry after durable save sends no KE3 and keeps recovery state.
     check_deadline(deadline).map_err(physical_error)?;
     send(channel, NativePairingRequest::Confirm { public, message })?;
     let status = receive_status(channel, public, None)?;
@@ -798,7 +786,6 @@ pub(super) fn send<S: Read + Write>(
     request: NativePairingRequest,
 ) -> Result<(), NativeClientError> {
     let bytes = wire::encode_request(&request).map_err(NativeClientError::Wire)?;
-    // `DeadlineStream` retries elapsed waits itself, so every error here is final.
     channel.send_envelope(&bytes).map_err(frame_error)
 }
 pub(super) fn receive<S: Read + Write>(

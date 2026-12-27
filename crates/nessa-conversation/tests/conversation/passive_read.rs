@@ -1,5 +1,3 @@
-//! Passive read admission against the local ownership adapter.
-
 use crate::application::{
     AdmitPassiveRead, CatalogueReadError, CatalogueReadFuture, CatalogueReadOperation,
     CatalogueReadResponse, CatalogueReadSource, CatalogueReadValue, ConversationRepository,
@@ -239,7 +237,6 @@ async fn record_use_case_admits_before_metadata_and_rechecks_each_request() {
         max_payload_bytes: 1,
         max_record_bytes: 1,
     };
-    // A Head result cannot satisfy a Page operation, and conversely.
     let result = read
         .execute(
             &session,
@@ -439,7 +436,6 @@ fn access() -> Access {
             MembershipStatus::Active,
         );
         let revision = 1;
-        // This fixture explicitly creates its own original product issuance.
         let original = nessa_auth::domain::CredentialTransition::new(
             credential.id().clone(),
             None,
@@ -697,10 +693,6 @@ async fn every_refusal_precedes_source_and_valid_owner_reaches_it() {
             .map(drop),
         Err(ReadRefusal::WrongReceiver)
     );
-    // A binding names its grantor, who need not be the session's principal
-    // (a peer gateway signs in as itself). Its reads are the grantor's: a
-    // conversation that is not the grantor's is refused, and its catalogue
-    // is the grantor's, narrowed to the receiver's grants by the store.
     *bindings.0.lock().unwrap() = Ok(Some(ReceiverBinding {
         owner_id: PrincipalId::new("other-owner").unwrap(),
         ..binding()
@@ -922,8 +914,6 @@ async fn catalogue_use_case_correlates_admitted_selector_and_operation_before_re
             Err(CatalogueReadError::Admission(actual)) if actual == refusal)
         );
     }
-    // Origin, incarnation and schema are physical facts; the injected adapter
-    // supplies these, while application correlation owns the admitted selector.
     *source.reply.lock().unwrap() = Some(CatalogueReadValue::Head {
         scope: scope(&parts),
         head: 5,
@@ -1061,9 +1051,6 @@ async fn catalogue_use_case_correlates_admitted_selector_and_operation_before_re
     assert_eq!(source.reads.load(Ordering::SeqCst), calls);
 }
 
-/// A page is not admitted on the head grant, and a manifest or resolve is not
-/// admitted on the catalogue-head grant. The operation being executed selects
-/// the grant.
 #[tokio::test]
 async fn each_operation_asks_for_its_own_grant() {
     let asked = AskedActions(Mutex::new(Vec::new()));
@@ -1270,10 +1257,6 @@ impl PolicyEvaluator for AskedActions {
     }
 }
 
-// Read grants (issue 704): rows G1, G3 and G4 of docs/design/read-grants.md.
-// The store is both the ownership repository and the grant table, as
-// composition wires it.
-
 struct GrantFixture {
     _directory: tempfile::TempDir,
     store: LocalConversationStore,
@@ -1357,8 +1340,6 @@ async fn device_session() -> nessa_auth::application::session::AuthenticatedSess
     .unwrap()
 }
 
-/// Rows G1 (refused before its source, for every record read and the head a
-/// records watch is admitted as) and G3 (granted, then admitted).
 #[tokio::test]
 async fn an_ungranted_conversation_is_refused_before_its_source() {
     let fixture = GrantFixture::new().await;
@@ -1415,8 +1396,6 @@ async fn an_ungranted_conversation_is_refused_before_its_source() {
     }
 }
 
-/// Row J1: a Comment or a Drive grant admits a record head and page exactly
-/// as a Read grant does, and a revoke ends them whatever the role was.
 #[tokio::test]
 async fn a_comment_or_drive_grant_reads_records_as_read_does() {
     use crate::application::ShareGrantTransition;
@@ -1473,7 +1452,6 @@ async fn a_comment_or_drive_grant_reads_records_as_read_does() {
     }
 }
 
-/// Row G4: revocation ends the next read; a read already admitted finishes.
 #[tokio::test]
 async fn a_revoke_ends_the_next_read_and_lets_an_admitted_one_finish() {
     let fixture = GrantFixture::new().await;
@@ -1516,7 +1494,6 @@ async fn a_revoke_ends_the_next_read_and_lets_an_admitted_one_finish() {
             7,
             PassiveRead::RecordPage,
             |_: ReceiverReadScope| async {
-                // The owner revokes while this admitted read is running.
                 fixture
                     .change(crate::application::ShareGrantTransition::Revoke)
                     .await;
@@ -1650,9 +1627,6 @@ async fn metadata_query_target_fences_passive_admission_and_shares() {
     );
 }
 
-/// A paired read the access policy cannot decide is unverifiable, never a
-/// conversation the reader may not see, and touches no source; one it
-/// refuses is the answer a missing conversation gets.
 #[tokio::test]
 async fn a_paired_read_the_access_policy_cannot_decide_is_unverifiable() {
     use crate::application::{
@@ -1723,8 +1697,6 @@ async fn a_paired_read_the_access_policy_cannot_decide_is_unverifiable() {
     }
 }
 
-// These existing fixtures contain ordinary credentials only. New owner-phone
-// fixtures must supply the actual canonical registry purpose source and holding port.
 struct OrdinaryPurposeFixture;
 impl nessa_auth::application::pairing::OwnerPhonePurposeSource for OrdinaryPurposeFixture {
     fn owner_phone_purpose<'a>(

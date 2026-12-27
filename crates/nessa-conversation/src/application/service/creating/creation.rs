@@ -1,5 +1,3 @@
-//! Creation command receipts consume the SDK ordering owner and this service's
-//! existing target access, metadata, audit, provider and cleanup path.
 use super::super::{
     conversation_session, load_conversation, ConversationCaller, ConversationError, ConversationId,
     ConversationService, RequestedAgent, RequestedConversation,
@@ -18,17 +16,6 @@ use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 
 impl ConversationService {
-    /// Create through the durable command owner of this request. The caller has already
-    /// been authenticated by the host. The same request returns its original
-    /// saved readiness or a typed interrupted attempt, without opening it again.
-    ///
-    /// Configuration stays in the target's existing metadata/deletion owner;
-    /// only its fixed canonical fingerprint enters command storage. This entry
-    /// point is supplied explicitly with the shared record storage. It
-    /// waits for the original provider attachment and required publication before
-    /// saving readiness; preparation of the live conversation is not completion.
-    /// It preserves the original admitted owner through that wait. The product
-    /// socket calls this entry point for create.
     pub async fn create_command(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -40,7 +27,6 @@ impl ConversationService {
             .await
     }
 
-    /// Ownership preparation cannot adopt the ordinary creation owner's reopen.
     pub(in crate::application::service) async fn create_child_command(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -67,11 +53,6 @@ impl ConversationService {
             None => binding(&id, &caller, &requested),
         }
         .map_err(CreationFailure::Target)?;
-        // Held until readiness is saved, by the task below when it runs, so
-        // the next request for this conversation finds it created. Only
-        // another request waits for it: this same request, still running,
-        // is answered `Busy` by its own command history, never queued
-        // behind itself.
         let creation = match self.inner.records.creations().try_lock(&id) {
             Some(creation) => creation,
             None => {
@@ -121,9 +102,6 @@ impl ConversationService {
         .map_err(|error| CreationFailure::TaskFault(CreationTaskFault::from_join_error(error)))?
     }
 
-    /// Read saved creation progress after checking this caller's current target
-    /// access and deletion. No provider or command is admitted; missing request
-    /// control history is not created. `Attempted` means outcome is unconfirmed.
     pub async fn lookup_creation(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -145,7 +123,6 @@ impl ConversationService {
             .await
     }
 
-    /// Validate the original preparation against the graph's retained digest.
     pub(in crate::application::service) async fn lookup_child_creation(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -167,8 +144,6 @@ impl ConversationService {
             .await
     }
 
-    /// Internal ownership evidence, including after deletion. The caller already
-    /// correlates immutable metadata and graph origin; this grants no live access.
     pub(in crate::application::service) async fn has_child_creation_receipt(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -206,9 +181,6 @@ impl ConversationService {
         }
     }
 
-    /// Discover the original command without guessing an actor from a digest.
-    /// Parent ownership scopes observation; the actual receipt supplies the actor.
-    /// Keep its request exclusion until the caller records ownership absence.
     pub(in crate::application::service) async fn unstarted_child_creation(
         &self,
         id: &ConversationId,
@@ -258,8 +230,6 @@ impl ConversationService {
             else {
                 continue;
             };
-            // Observation alone can be stale. The original command owner must
-            // still prove no authorization; this lease excludes later Attempted.
             if lease
                 .load(actor.request_id())
                 .await
@@ -273,12 +243,6 @@ impl ConversationService {
         Ok(None)
     }
 
-    /// A new request for a conversation that already exists is the existing
-    /// creation owner's reopen. It attaches when the process has no live
-    /// slot, and it does not write a second creation receipt: a stored
-    /// `Ready` would skip that attach on the next restart. An existing
-    /// receipt stays with the coordinator, so an exact retry still does not
-    /// open the provider again.
     async fn reopen_owned(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -316,9 +280,6 @@ impl ConversationService {
             .admit(&record, caller)
             .map_err(ConversationError::from)
             .map_err(CreationFailure::Target)?;
-        // Checked here, under the creation gate, and not only before the
-        // fork placed its seed: a fork that made this id since that check
-        // has saved it by now, and this request did not make it.
         if requested.fork && !super::super::moving::handoffs::created_by(&record, caller) {
             return Err(CreationFailure::Conflict);
         }
@@ -371,9 +332,6 @@ impl CreationTarget for Target {
                     if self.new_only && matches!(stage, None | Some(CreationStage::Accepted)) {
                         return Err(ConversationError::RequestConflict);
                     }
-                    // A missing receipt is not a conflict. The creator comparison
-                    // applies to a saved stage for this request. Lookup of an
-                    // unknown request on a live conversation is absent evidence.
                     if stage.is_some()
                         && (record.creation().action() != self.caller.action_id
                             || record.creation().surface() != self.caller.surface_id)
@@ -441,22 +399,11 @@ fn binding(
         Some(RequestedAgent::Unknown) => return Err(ConversationError::InvalidInput),
     };
     let agent = agent.as_ref().map(AgentId::name);
-    // serde's tuple encoding supplies lengths, null and escaping; concatenating
-    // strings would let distinct field boundaries yield the same fingerprint.
-    // Where it runs is part of what was asked, as its model is: the same
-    // request naming another environment is another request. Named only
-    // when one is, so a request that names none keeps the fingerprint it
-    // always had; the array's length tells the two forms apart.
-    // Its channel is part of what was asked too, the same way: named only
-    // when it is a stored one, so the default channel keeps the fingerprint
-    // a request that names none always had.
     let channel = requested
         .channel
         .as_ref()
         .filter(|channel| !channel.is_default())
         .map(|channel| channel.as_str());
-    // A fork names no place; it enters as none, the name a fork of a
-    // conversation here always asked by, so its fingerprint stays what it was.
     let environment = if requested.fork {
         None
     } else {

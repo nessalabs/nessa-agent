@@ -275,29 +275,19 @@ struct Supervisor {
     spawner: Arc<dyn HelperSpawner>,
     program: PathBuf,
     socket: PathBuf,
-    /// Shepherd owns the process. A dropped server leaves it running.
     kept: bool,
     seen: Arc<std::sync::atomic::AtomicU32>,
     state: Mutex<State>,
     changed: Condvar,
     adopt: Mutex<Option<InventoryHook>>,
-    /// The hub's lane. The reader forwards each frame here and does nothing else.
     frames: Mutex<Option<FrameHook>>,
-    /// Advanced only while `state` is held, in the same step that pushes
-    /// the message. A caller that queues later gets a higher token, which
-    /// is the order the helper applies one control frame at a time.
     next_control: AtomicU64,
-    /// Calls that have entered a control request.
     #[cfg(test)]
     entrants: std::sync::atomic::AtomicUsize,
-    /// Calls that have reached `state` and not yet taken it.
     #[cfg(test)]
     reached_lock: std::sync::atomic::AtomicUsize,
-    /// Parks every caller after the first, before `state` is taken.
     #[cfg(test)]
     second_gate: Mutex<Option<Arc<Gate>>>,
-    /// Held across the gap between taking a token and pushing it, so a
-    /// test can show a second caller does not take a token in that gap.
     #[cfg(test)]
     enqueue_hold: Mutex<Option<EnqueueHold>>,
 }
@@ -967,8 +957,6 @@ impl Supervisor {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// The next token. The caller holds `state`, and the push that uses
-    /// this token happens before that guard is dropped.
     fn allocate_token(&self) -> u64 {
         let token = self.next_control.fetch_add(1, Ordering::Relaxed);
         #[cfg(test)]

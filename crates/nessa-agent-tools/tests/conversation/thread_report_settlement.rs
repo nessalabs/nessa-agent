@@ -1,4 +1,3 @@
-//! Production storage and MCP regressions for report binding and final settlement.
 use super::*;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
@@ -368,7 +367,6 @@ async fn a_pending_mcp_report_survives_a_conflicting_target_retry() {
         sent["structuredContent"]["executionId"]
     );
     assert_eq!(store.pending().await.unwrap().len(), 1);
-    // The queued child's cancellation uses the same report and does not stop its host.
     let execution = sent["structuredContent"]["executionId"].as_str().unwrap();
     let stopped = client
         .call(
@@ -406,8 +404,6 @@ async fn a_pending_mcp_report_survives_a_conflicting_target_retry() {
     serving.await.unwrap();
     drop(release_child);
     retire(service, storage, metadata).await;
-    // Detached report observers retain the service's store handle until they
-    // finish. Seed the crash image only when the test is its sole owner.
     tokio::time::timeout(TURN_HOLD_HANG, async {
         while Arc::strong_count(&store) != 1 {
             tokio::task::yield_now().await;
@@ -424,8 +420,6 @@ async fn a_pending_mcp_report_survives_a_conflicting_target_retry() {
     service.bind_thread_reports(store.clone());
     assert_eq!(service.resume_thread_reports().await.unwrap(), 1);
     assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
-    // The input was already saved before the restart. Its presence does not
-    // mean the asynchronous replay observer has settled the durable row.
     settled_reports(&store).await;
     assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
     retire(service, storage, metadata).await;

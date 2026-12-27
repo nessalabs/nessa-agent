@@ -286,7 +286,6 @@ fn command_terms(terms: &CommandTerms) -> usize {
         .saturating_add(terms.command.cwd().map_or(0, str::len))
 }
 
-// Header and outer slots have one lifetime, separate from element payloads.
 pub(super) fn snapshot_global(value: Option<&SessionSnapshot>) -> usize {
     let Some(value) = value else {
         return 0;
@@ -542,8 +541,6 @@ pub(super) fn acknowledgement(value: &SubmissionAcknowledgement) -> usize {
             .saturating_add(storage.as_ref().map_or(0, StorageError::allocation_bytes)),
     }
 }
-// Only slots and the component touched by this suffix are observed here.
-// Existing events, messages, queue history and unrelated invocations are not read.
 pub(super) fn touched(
     snapshot: Option<&SessionSnapshot>,
     change: &SessionChange,

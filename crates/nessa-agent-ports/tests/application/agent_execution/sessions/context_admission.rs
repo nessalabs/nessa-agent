@@ -42,7 +42,6 @@ fn custom_snapshot_refuses_out_of_range_and_pending_prefix_watermarks() {
 #[test]
 fn fresh_context_publication_preserves_an_earlier_captured_terminal_prefix() {
     use nessa_agent_domain::agent_execution::sessions::ProviderContextAdmissionError;
-    // Opening began after `first`. Later work became terminal while it waited.
     let captured = context("new-context", 1);
     let saved = snapshot(vec![
         turn("first", text(), Vec::new()),

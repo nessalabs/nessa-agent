@@ -1,5 +1,3 @@
-//! The purge-before-forgetting store and the recheck rule, against doubles
-//! that record the order of effects.
 use super::*;
 use nessa_auth::domain::{
     pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId},
@@ -17,8 +15,6 @@ impl Effects {
         std::mem::take(&mut self.0.lock().unwrap())
     }
 }
-/// A record store holding either an issued credential or only a pending
-/// enrollment.
 struct Store {
     effects: Arc<Effects>,
     issued: Mutex<Option<(PublicIntent, String)>>,
@@ -142,8 +138,6 @@ fn holding(
     )
 }
 
-/// Row PC3: an ended enrollment purges the saved receiver, with its receipt,
-/// before the record goes; every other record operation is the store's own.
 #[test]
 fn purge_precedes_record_removal() {
     let effects = Arc::new(Effects::default());
@@ -161,8 +155,6 @@ fn purge_precedes_record_removal() {
     assert_eq!(receipt.receiver.as_str(), "saved-receiver");
 }
 
-/// Rows PC3, PC4: a purge that cannot run or complete keeps the record, so the
-/// next authenticated Terminal status purges again; the cause is kept.
 #[test]
 fn a_failed_purge_keeps_the_enrollment_record() {
     for (open, expected) in [
@@ -185,8 +177,6 @@ fn a_failed_purge_keeps_the_enrollment_record() {
     }
 }
 
-/// Review F3: ending a pending enrollment (an authenticated Unclaimed status)
-/// removes it without opening or purging any cache.
 #[test]
 fn only_ending_an_issued_credential_purges() {
     let effects = Arc::new(Effects::default());
@@ -264,8 +254,6 @@ fn successful_purge_evidence_survives_failed_credential_removal() {
     );
 }
 
-/// Row PC5: authority refusals ask status again; transport, timing, source and
-/// shape failures do not, and nothing here purges by itself.
 #[test]
 fn only_authority_refusals_ask_status_again() {
     for asks in [
@@ -393,8 +381,6 @@ fn published_pinned_classifier_preserves_phase_receiver_and_epoch() {
     );
 }
 
-/// Pairing receiver identities keep their full byte bound when an authenticated
-/// Terminal status purges and removes their credential.
 #[test]
 fn terminal_cleanup_accepts_pairing_receivers_beyond_the_sync_id_bound() {
     for receiver in [

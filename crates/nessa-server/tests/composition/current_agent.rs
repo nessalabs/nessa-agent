@@ -1,5 +1,3 @@
-//! Current-agent composition over substituted runtime and credential effects.
-
 use std::{
     collections::{HashMap, HashSet},
     ffi::OsString,
@@ -709,7 +707,6 @@ fn opencode_is_registered_to_delete_sessions_only_when_configured() {
     let mut erasers = ProviderSessionErasers::default();
     configured.register_session_eraser(&mut erasers);
     assert!(erasers.handles(AgentId::OPENCODE));
-    // Standalone, with no OpenCode launch configured: nothing to register.
     let unconfigured = Arc::new(resolver_from(
         root.path(),
         ResolverTestInput {
@@ -741,14 +738,11 @@ async fn opencode_is_asked_to_delete_a_session_by_its_current_generation() {
     ));
     let eraser = CurrentAgentEraser::new(resolver, AgentId::OPENCODE);
     let session = || ExecutionSessionId::new("provider-session").unwrap();
-    // Not installed now: a known agent not built, so the deletion waits.
     assert!(matches!(
         eraser.erase(session()).await,
         Err(ConversationError::AgentNotConfigured)
     ));
     assert_eq!(runtimes.reads.load(Ordering::SeqCst), 1);
-    // Installed since: observed afresh, and that generation's binding is
-    // launched to ask — here a file that is not a program, so the launch fails.
     runtimes.answer(RuntimeAnswer::Ready(executable(root.path())));
     assert!(matches!(
         eraser.erase(session()).await,
@@ -976,10 +970,6 @@ fn observed_launch(
     }
 }
 
-/// The wrapper's persistent launch history is evidence of launch, not successful
-/// initialization. Live callers additionally require a running PID. A thread waits on the
-/// wall clock and wakes this task once; a runtime timer would lose to the
-/// stall that kept the task from being polled.
 async fn launched(
     path: &Path,
     minimum_launches: usize,
@@ -1014,7 +1004,6 @@ async fn launched(
 fn completed_launch_history_is_recorded_but_live_observation_still_requires_a_process() {
     let root = tempfile::tempdir().unwrap();
     let history = root.path().join("launch-fixture-completed.json");
-    // The process has written its evidence and exited before the first scan.
     let mut child = std::process::Command::new("python3")
         .args([
             "-c",
@@ -1302,8 +1291,6 @@ async fn spec_runupd_005_pin_applies_to_next_spawn() {
 }
 
 fn configured_warm_up_runtime(resolver: &CurrentAgentResolver) -> RuntimeFingerprint {
-    // Observe the actual configured provider without starting preparation.
-    // The completion port owns equality and the successful-preparation fact.
     let agent = AtCapture(resolver.clone())
         .observe_keyed(AgentId::OPENCODE, None)
         .provider
@@ -1329,8 +1316,6 @@ async fn proactive_current_warm_up_opens_and_closes_without_a_conversation_or_pr
 
     let runtime = configured_warm_up_runtime(&resolver);
     resolver.start_warm_up();
-    // ADR 221: from the moment it is scheduled, before any launch, the warm-up
-    // may hold an agent process, so a refused retirement cannot miss it.
     assert!(resolver.warm_up_may_hold_resources());
     let launch = launched(
         &root.path().join("workspace/launch-opencode-startup.json"),
@@ -1356,9 +1341,6 @@ async fn proactive_current_warm_up_opens_and_closes_without_a_conversation_or_pr
         "successful startup warm-up completion must be recorded for its exact runtime"
     );
     assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 2);
-    // No ConversationService or submission exists in this test. The fixture's
-    // launch therefore covers initialize, session/new/configuration and close;
-    // there is no path that can send session/prompt.
 }
 
 #[tokio::test]
@@ -1370,7 +1352,6 @@ async fn proactive_failed_initialization_has_launch_history_but_no_completed_war
         "opencode-failed-startup",
         "opencode/minimax-m3",
     );
-    // Retain the wrapper's real launch history, then fail before ACP initialize.
     let source = std::fs::read_to_string(&path).unwrap();
     assert_eq!(source.matches("os.execv(sys.executable,").count(), 1);
     std::fs::write(
@@ -1741,7 +1722,6 @@ async fn managed_adapter_observes_installation_and_removal_without_restart() {
     assert_eq!(provider.provider.identity().model_id(), "claude-sonnet-5");
     runtimes.answer(RuntimeAnswer::Missing);
     assert!(source.resolve(AgentId::CLAUDE).await.unwrap().is_none());
-    // The already-created provider retains the generation it observed.
     assert_eq!(provider.provider.identity().model_id(), "claude-sonnet-5");
 }
 
@@ -2452,8 +2432,6 @@ fn spec_kirosi_002_login_unanswered() {
     assert_eq!(evidence.authenticated, Some(Err(ProbeFailure::Unanswered)));
 }
 
-/// A Kiro probe whose process may still run keeps its owner, and no later
-/// probe of Kiro is admitted: the login is unanswered, not asked again.
 #[cfg(unix)]
 #[test]
 fn spec_kirosi_002_cleanup_pending() {
@@ -2478,8 +2456,6 @@ fn spec_kirosi_002_cleanup_pending() {
     assert_eq!(resolver.probe_cleanup.lock().unwrap().len(), 1);
 }
 
-/// A Kiro whose helper outlives it keeps the probe's owner: that probe's
-/// cleanup is unconfirmed, and Kiro's login is not asked again.
 #[cfg(unix)]
 #[test]
 fn spec_kirosi_002_cleanup_unconfirmed() {
@@ -2510,8 +2486,6 @@ fn spec_kirosi_002_cleanup_unconfirmed() {
     assert!(!asked.exists());
 }
 
-/// An install whose state is unknown leaves the login unasked, and so
-/// unanswered rather than signed out.
 #[cfg(unix)]
 #[test]
 fn spec_kirosi_002_install_unknown() {

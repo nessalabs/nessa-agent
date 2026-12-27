@@ -1,6 +1,3 @@
-//! Rows for the turns a view leaves before its first one, read again a page
-//! at a time (`earlier_turns`), and for how a view says they are there.
-
 use super::tests::{completed_snapshot, projection};
 use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::tool_uis::NoMcpToolUis;
@@ -16,8 +13,6 @@ use nessa_session_view::view::{
 };
 use std::sync::Arc;
 
-/// A finished conversation of one turn per reply, the person saying `asked
-/// <n>` before each.
 fn chat(replies: &[String]) -> SessionSnapshot {
     let mut snapshot = completed_snapshot("turn-0", Vec::new());
     let template = snapshot.invocations[0].clone();
@@ -48,7 +43,6 @@ fn view_of(snapshot: &SessionSnapshot) -> ConversationView {
     )
 }
 
-/// Where a reader reads before `message`: inside it when it starts partway.
 fn before(message: &ConversationMessage) -> ConversationPoint {
     ConversationPoint {
         execution_id: message.execution_id.clone(),
@@ -72,8 +66,6 @@ fn page(
     .unwrap()
 }
 
-/// What a reader holds once it has read back to the start: each turn's
-/// person's message and reply, pieces of one turn joined at their seam.
 fn read_back(snapshot: &SessionSnapshot) -> Vec<(String, String, String)> {
     let view = view_of(snapshot);
     let mut held: Vec<ConversationMessage> = view.messages.clone();
@@ -138,8 +130,6 @@ fn whole(replies: &[String]) -> Vec<(String, String, String)> {
         .collect()
 }
 
-/// A view lists the newest turns and says older ones are earlier, not left
-/// out: reading back before its first turn gives every turn, in order.
 #[test]
 fn a_long_chat_reads_back_to_its_first_turn() {
     let replies: Vec<String> = (0..60).map(|index| format!("reply {index}")).collect();
@@ -151,8 +141,6 @@ fn a_long_chat_reads_back_to_its_first_turn() {
     assert_eq!(read_back(&snapshot), whole(&replies));
 }
 
-/// A turn too long for one frame is listed from partway, and the rest of it
-/// — the person's message first — is read back in pieces that join exactly.
 #[test]
 fn a_turn_longer_than_a_frame_reads_back_whole() {
     let long: String = (0..30_000).map(|at| format!("w{at:05} ")).collect();
@@ -169,8 +157,6 @@ fn a_turn_longer_than_a_frame_reads_back_whole() {
     assert_eq!(read_back(&snapshot), whole(&replies));
 }
 
-/// Text full of characters JSON escapes is cut by what it takes encoded, and
-/// still joins back exactly.
 #[test]
 fn escaped_text_reads_back_whole() {
     let long = "\"\\\n\u{1}é".repeat(20_000);
@@ -178,8 +164,6 @@ fn escaped_text_reads_back_whole() {
     assert_eq!(read_back(&chat(&replies)), whole(&replies));
 }
 
-/// After the view moved on, what lies between the oldest turn read and the
-/// view's new first turn is read with `after`, and nothing past it.
 #[test]
 fn a_gap_is_read_between_two_points() {
     let replies: Vec<String> = (0..40).map(|index| format!("reply {index}")).collect();
@@ -207,7 +191,6 @@ fn a_gap_is_read_between_two_points() {
             .collect::<Vec<_>>()
     );
     assert!(!gap.more);
-    // From partway through a turn, that turn starts there.
     let long: String = "z".repeat(1_000);
     let snapshot = chat(&[long.clone(), "next".into()]);
     let from = ConversationPartPosition { part: 0, byte: 400 };
@@ -228,7 +211,6 @@ fn a_gap_is_read_between_two_points() {
     assert_eq!(gap.messages[0].parts[0].text, long[400..]);
 }
 
-/// A page lists at most as many turns as the schema allows, however small.
 #[test]
 fn a_page_of_small_turns_stops_at_its_turn_limit() {
     let replies: Vec<String> = (0..400).map(|_| String::new()).collect();
@@ -246,8 +228,6 @@ fn a_page_of_small_turns_stops_at_its_turn_limit() {
     assert_eq!(read_back(&snapshot), whole(&replies));
 }
 
-/// A point this history does not hold, or a place its turn does not have, is
-/// no page at all: the reader's view came from another history.
 #[test]
 fn a_point_the_history_does_not_hold_reads_nothing() {
     let snapshot = chat(&["hello".into(), "there".into()]);
@@ -275,9 +255,6 @@ fn a_point_the_history_does_not_hold_reads_nothing() {
     assert!(read(at("turn-1", 0, 2), None).is_some());
 }
 
-/// A fork's copied turns are the earliest of all: a view that starts after
-/// the first turn leaves them for the page that reaches the start, which
-/// lists them whole.
 #[test]
 fn a_forks_copied_turns_come_with_the_page_that_reaches_the_start() {
     use nessa_agent_domain::agent_execution::prompts::{CarriedHistory, CarriedTurn};
@@ -338,8 +315,6 @@ fn a_forks_copied_turns_come_with_the_page_that_reaches_the_start() {
     assert!(first.handoffs.is_empty());
 }
 
-/// A view with no turn has nothing to read before: copied turns too long for
-/// it are counted as left out, never as earlier.
 #[test]
 fn a_fork_with_no_turn_after_it_counts_what_it_leaves_out() {
     use crate::projection::bound_view_within;
@@ -371,8 +346,6 @@ fn a_fork_with_no_turn_after_it_counts_what_it_leaves_out() {
     assert_eq!(view.handoffs[0].omitted_turns, 4);
 }
 
-/// A queued turn is listed beside its pending entry until it runs: one that
-/// gives way to fit the frame is said to be left out.
 #[test]
 fn a_queued_turn_that_gives_way_is_not_earlier() {
     use crate::projection::bound_view_within;
@@ -397,9 +370,6 @@ fn a_queued_turn_that_gives_way_is_not_earlier() {
     assert!(view.truncated);
 }
 
-/// A person's message too long for a page of its own is left out, not
-/// offered as earlier: a read before it could only give it back cut again,
-/// and reading back would never get past it.
 #[test]
 fn a_message_too_long_for_any_page_is_left_out() {
     let mut snapshot = chat(&["first".to_owned(), "reply ".repeat(20_000)]);

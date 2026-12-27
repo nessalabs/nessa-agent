@@ -1,4 +1,3 @@
-//! Actual product credential/share contracts with synthetic private authorities.
 use crate::conversation::domain::Creation;
 use crate::conversation::{
     application::{
@@ -448,6 +447,7 @@ impl Harness {
                 ),
             },
         )
+        .with_build_version(nessa_gateway_host::env::VERSION)
         .with_passive_read(
             Arc::new(NoReceivers {
                 credentials: credentials.clone(),
@@ -688,8 +688,6 @@ async fn first_issue_worker_panic_seals_admission_and_does_not_confirm_cleanup()
         matches!(f.close().await, Err(CredentialAdminError::Unavailable)),
         "an issued but uninstalled command and worker panic remain failed cleanup"
     );
-    // Actual cold open: old product/router/runtime/Auth/outbox handles have
-    // dropped. No current seed is supplied; replay owns the original intent.
     let private = root.path().join("private");
     let credentials = Arc::new(SignInStore::new(std::sync::Arc::new(
         nessa_auth_adapters::local::RegistryFile::open(
@@ -822,8 +820,6 @@ async fn configured_and_ordinary_product_issue_share_the_same_retained_issuance_
     })
     .await;
     let before = f.issued.lock().unwrap().len();
-    // Collect every observation before asserting, so even a regression releases
-    // the original physical command and joins both real product callers.
     pause.release.notify_one();
     let hook = tokio::time::timeout(WAIT, hook).await.unwrap().unwrap();
     let ordinary = tokio::time::timeout(WAIT, ordinary).await.unwrap().unwrap();
@@ -892,7 +888,7 @@ async fn production_cleanup_joins_the_retained_issue_and_seals_before_reader_dra
         drop(cleanup);
     }
     let report: ShutdownReport = report.into_inner().unwrap().unwrap();
-    let caller = tokio::time::timeout(WAIT, caller).await; // the host closes this socket; its observation may be lost
+    let caller = tokio::time::timeout(WAIT, caller).await;
     let registered = f
         .store
         .registration(CredentialId::new(&intent.issue.credential_id).unwrap())
@@ -1090,8 +1086,6 @@ async fn deleted_conversation_unshare_preserves_webhook_and_departed_receiver_cl
         if webhook {
             assert_eq!(owner.call("grants.set",json!({"requestId":"grant-before-deletion","sessionId":f.a.to_string(),"credentialId":credential.as_str(),"capabilities":["read"]})).await["ok"],true);
         } else {
-            // Real canonical legacy grant whose receiver is no longer paired.
-            // Unshare must remove it without requiring that departed binding.
             let receipt = f
                 .grants
                 .change(ShareGrantChange {
@@ -1219,7 +1213,6 @@ async fn fresh_public_issue_retires_an_expired_idle_registration_before_reissue(
     request["requestId"] = json!("reissue-after-expiry");
     request["expiresAtSeconds"] = json!(200);
     let next = client.call("credentials.issue", request).await;
-    // Collect cleanup before assertions so a failing counterexample owns no server.
     let intents = f.store.intents().await.unwrap();
     let old_registration = f.store.registration(old.clone()).await.unwrap();
     let issued = f.issued.lock().unwrap().len();

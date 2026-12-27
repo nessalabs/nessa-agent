@@ -60,7 +60,6 @@ async fn context(owner: &str, membership: &str, credential: &str, audience: &str
             MembershipStatus::Active,
         );
         let revision = 1;
-        // This fixture explicitly creates its own original product issuance.
         let original = nessa_auth::domain::CredentialTransition::new(
             credential.id().clone(),
             None,
@@ -138,7 +137,6 @@ async fn discovery_preserves_each_authenticated_source_and_exact_composed_destin
         );
         assert_eq!(result.native_endpoint, endpoint.to_string());
         assert_eq!(result.gateway_key, vec![7; 44]);
-        // Consume the canonical Auth-backed mapper, rather than retype consent rules.
         let restored = owner_phone::context(result).unwrap();
         assert_eq!(restored.source().owner().as_str(), owner);
         assert_eq!(restored.endpoint(), endpoint);

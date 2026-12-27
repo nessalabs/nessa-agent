@@ -1,4 +1,3 @@
-//! Native evidence tests; public authorization and physical source are separate.
 use super::*;
 use crate::infrastructure::outbox::{cursor, ResetCommand};
 use std::time::Duration;
@@ -49,7 +48,6 @@ async fn observed_choice_is_scoped_and_replay_survives_later_replacement_and_res
     assert_eq!(following.position, 0);
     assert!(!following.reset_required);
     assert_eq!(following.reset, Some(result.receipt));
-    // An old prepared A page cannot undo the reset to B.
     assert_eq!(f.store.queue(f.record(2)).await, Err(OutboxError::Conflict));
     let original_files = f.audits();
     let mut wrong = command(&f, before.clone());
@@ -62,7 +60,6 @@ async fn observed_choice_is_scoped_and_replay_survives_later_replacement_and_res
     let mut changed = f.record(1);
     changed.expected_source = Some(following.scope.clone());
     changed.capture = following.reset;
-    // Observing A after B requires a new explicit reset even though A existed before.
     assert_eq!(
         f.store.queue(changed).await,
         Err(OutboxError::ResetRequired)
@@ -109,7 +106,6 @@ async fn failed_reset_publication_retains_choice_and_replay_does_not_reselect() 
     let request = before.reset.unwrap();
     let held = f.audit.with_extension("held");
     std::fs::rename(&f.audit, &held).unwrap();
-    // Fail the new reset publication after the reset SQL commit, not before it.
     assert!(matches!(
         f.store.reset_source(command(&f, before.clone())).await,
         Err(OutboxError::Unavailable)
@@ -182,7 +178,7 @@ async fn freeze_at(f: &Fixture, scope: Scope) -> cursor::Cursor {
 async fn identical_looking_checkpoint_after_two_resets_rejects_old_prepared_generation() {
     let f = Fixture::new().await;
     let first = frozen(&f).await;
-    f.store.reset_source(command(&f, first)).await.unwrap(); // B at zero.
+    f.store.reset_source(command(&f, first)).await.unwrap();
     let a = f.record(1).scope;
     let b = replaced_source(f.record(1)).scope;
     let next = freeze_at(&f, a.clone()).await;

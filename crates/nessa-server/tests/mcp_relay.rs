@@ -1,8 +1,3 @@
-//! A real `nessa mcp-relay` process against a relay socket served here, with
-//! a real server behind it ("A session" and "A stand-in" tables): a relay
-//! killed outright still ends its server and everything the server started,
-//! a relay whose server ends exits at once though its stdin stays open, and
-//! a relay reads its session token from its environment, never its arguments.
 #![cfg(unix)]
 
 use nessa_conversation_local::mcp_servers::infrastructure::{ConversationGrants, OsTokens, Relay};
@@ -37,15 +32,11 @@ fn fixture(args: &[&str]) -> StdioMcpServer {
     }
 }
 
-/// The key the relay served here digests with.
 fn key() -> ConfigurationKey {
     ConfigurationKey::new([7; 32])
 }
 
-/// A relay socket in `directory` serving `server`, until the runtime ends,
-/// and a conversation's grant with the token its stand-ins carry.
 async fn serve(directory: &Path, server: &StdioMcpServer) -> (PathBuf, StandInGrant, String) {
-    // In a directory of its own, created private by `bind`, as the gateway's is.
     let socket = directory.join("relay").join("relay.sock");
     let servers = McpServers::new(
         vec![McpServerLaunch {
@@ -73,8 +64,6 @@ struct RelayProcess {
     output: BufReader<ChildStdout>,
 }
 impl RelayProcess {
-    /// The relay for `server`, its session token in its environment when
-    /// there is one, as a harness gives it.
     fn start(socket: &Path, server: &StdioMcpServer, token: Option<&str>) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_nessa"));
         command.env_remove(MCP_SESSION_VARIABLE);
@@ -101,13 +90,11 @@ impl RelayProcess {
             output,
         }
     }
-    /// List the tools, as a harness does before it calls.
     async fn listed(self) -> Self {
         self.ask(json!({ "jsonrpc": "2.0", "id": 0, "method": "tools/list" }))
             .await
             .0
     }
-    /// Ask `name` of the server and read the answer, off the runtime.
     async fn call(self, id: u64, name: &str) -> (Self, Value) {
         self.ask(json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name } }))
             .await
@@ -125,9 +112,6 @@ impl RelayProcess {
     }
 }
 
-/// Whether `pid` is still running: a zombie is not. A descendant killed with
-/// its group is reaped by whatever adopted it, which in a container may be
-/// never.
 fn alive(pid: i64) -> bool {
     // SAFETY: signal 0 only asks whether the process exists.
     if unsafe { libc::kill(pid as libc::pid_t, 0) } != 0 {
@@ -168,7 +152,6 @@ async fn a_relay_killed_outright_ends_its_server_and_everything_it_started() {
         .as_i64()
         .unwrap();
     assert!(alive(pid) && alive(child));
-    // SIGKILL: no clean close of anything.
     relay.child.kill().unwrap();
     relay.child.wait().unwrap();
     gone(pid).await;
@@ -189,7 +172,6 @@ async fn a_relay_whose_server_ends_exits_though_its_stdin_stays_open() {
         mut input,
         output,
     } = relay;
-    // The server exits mid-call; the harness's stdin stays open throughout.
     writeln!(
         input,
         "{}",
@@ -222,8 +204,6 @@ async fn a_relay_refused_exits_with_a_failure() {
         args: vec!["/old.py".into()],
         ..server.clone()
     };
-    // Refused for a changed server, and for a token never given or never
-    // issued.
     for (configured, token) in [
         (&stale, Some(token.as_str())),
         (&server, None),

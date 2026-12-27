@@ -67,7 +67,6 @@ pub(super) async fn emitted_records(
             after = page.records.last().unwrap().position;
             records.extend(page.records);
         }
-        // The final source handle joins its physical worker on this blocking thread.
         drop(source);
         (scope, records)
     })
@@ -301,7 +300,6 @@ async fn completed_prefix_stays_published_during_same_generation_extension_and_c
     };
     let mut candidate = snapshot.clone();
     candidate.provider_context = context.clone();
-    // Refuse the actual next completion insertion after the small Unit is durable.
     sql(&root, "CREATE TRIGGER refuse_completion BEFORE INSERT ON event_records WHEN NEW.offset=X'0000000000000004' BEGIN SELECT RAISE(ABORT, 'fixture completion refusal'); END;");
     assert!(matches!(
         lease
@@ -459,9 +457,6 @@ async fn emitted_record_rejection_preserves_public_projection_and_valid_completi
     let downloaded = fold.downloaded();
     let mut malformed = records[1].clone();
     malformed.payload.truncate(1);
-    // The malformed frame is the record at that position. The opening fact is
-    // skipped with it, and the stored seal is a different payload for a
-    // position already read.
     fold.apply(&[malformed]).unwrap();
     assert_eq!(fold.downloaded(), downloaded + 1);
     assert_eq!(fold.unreadable().len(), 1);

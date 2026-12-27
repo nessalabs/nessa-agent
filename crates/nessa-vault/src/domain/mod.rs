@@ -1,4 +1,3 @@
-//! Pure constrained secrets and the vault's observable lifecycle.
 mod passphrase;
 mod passphrase_change;
 mod recovery;

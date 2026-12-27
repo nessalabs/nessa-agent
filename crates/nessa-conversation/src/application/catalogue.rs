@@ -1,19 +1,3 @@
-//! Owner-scoped current conversation metadata for bounded linked readers.
-//! The repository owns revisions; this port exposes no receiver progress.
-//!
-//! ```text
-//! paired catalogue read ──▶ ConversationCatalogue::page | resolve
-//!                             rows narrowed in SQL to the receiver's
-//!                             grants: an index, each row with the capabilities held
-//!                       ──▶ CatalogueEntryAdmission::admits(descriptor)
-//!                             ──▶ ConversationAccessPolicyEvaluator
-//!                                 (catalogue.entry, a PairedReader)
-//!                             ──▶ Shown | Dropped (logged) | Undecided
-//! ```
-//!
-//! Arrows are calls. The index finds what a reader may be shown; the access
-//! policy decides each entry it found, and an entry it refuses is left out.
-
 use super::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     ConversationAccessPolicyEvaluator, ConversationFuture, Reader, RequestShape,
@@ -44,8 +28,6 @@ pub struct CatalogueDescriptor {
     pub revision: u64,
     pub deleted: bool,
     pub app_namespace: AppNamespace,
-    /// The capabilities of the share grant the reader holds on the conversation,
-    /// read with the row; `None` for the owner, who holds none.
     pub held: Option<Capabilities>,
 }
 
@@ -58,9 +40,7 @@ pub struct CataloguePage {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CataloguePageRequest {
     pub owner: Owner,
-    /// A paired device pages only the rows granted to it; the owner, all.
     pub reader: Reader,
-    /// The actual finite-pass request; query fields are derived, not mirrored.
     pub manifest: ManifestRequest,
 }
 
@@ -71,20 +51,6 @@ pub struct CatalogueValue {
     pub summary: Option<ConversationSummary>,
 }
 
-/// Each read is independently authorized by exact organization, principal and
-/// database incarnation. The caller supplies its current authenticated owner;
-/// a sync adapter additionally checks its exact scope and access epoch.
-/// `reader` narrows a head, a page and a resolve to what that reader was
-/// granted (`share_grants`). The owner's head moves on every catalogue change.
-/// A paired reader's head is the latest revision among its granted rows and
-/// its own grant changes, so a change to a row it may not read never moves
-/// it, while a grant, a revoke or a change to a granted row does. In steady
-/// state it never goes backwards: rows are never removed, a row's revision
-/// only grows, and a revoke journals the revision it stamps on the row it
-/// takes away. The values are still the owner's catalogue revisions, so the
-/// gap between two of them counts the owner's other changes. A reader whose
-/// progress was saved against the owner's head before this rule finds the
-/// head below it once (`docs/design/auth/peer-gateways.md`, Known limits).
 pub trait ConversationCatalogue: Send + Sync {
     fn head(&self, owner: &Owner, reader: &Reader) -> ConversationFuture<'_, CatalogueHead>;
     fn page(&self, request: CataloguePageRequest) -> ConversationFuture<'_, CataloguePage>;
@@ -97,8 +63,6 @@ pub trait ConversationCatalogue: Send + Sync {
     ) -> ConversationFuture<'_, Option<CatalogueValue>>;
 }
 
-/// Who reads a paired catalogue, and the policy each entry it is shown is
-/// admitted by (`catalogue.entry`). Built once per read source.
 #[derive(Clone)]
 pub struct CatalogueEntryAccess {
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,
@@ -106,8 +70,6 @@ pub struct CatalogueEntryAccess {
 }
 
 impl CatalogueEntryAccess {
-    /// A reader whose session signed in as `signed_in_as`, admitted by
-    /// `policy`.
     pub fn new(
         policy: Arc<dyn ConversationAccessPolicyEvaluator>,
         signed_in_as: PrincipalId,
@@ -118,8 +80,6 @@ impl CatalogueEntryAccess {
         }
     }
 
-    /// The admission of the entries `receiver`, bound to `owner`, is shown
-    /// of that owner's catalogue, for one read.
     pub fn reading<'a>(
         &'a self,
         owner: &'a Owner,
@@ -136,25 +96,13 @@ impl CatalogueEntryAccess {
     }
 }
 
-/// What the policy said of one catalogue entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CatalogueEntryAnswer {
-    /// Admitted: the reader is shown it.
     Shown,
-    /// Refused: it is left out, and that logged.
     Dropped,
-    /// The policy could not decide: the read is unavailable.
     Undecided,
 }
 
-/// One read's admission of the entries a paired reader is shown.
-///
-/// Within one read the reader, the organization and the owner are fixed:
-/// the rows are the owner's, as the store checks each record. An ask varies
-/// by entry only in its app namespace, whether it was deleted and the
-/// capabilities held, so each distinct three is asked once and the answer
-/// reused: a page costs at most a handful of evaluations however many
-/// entries it has.
 pub struct CatalogueEntryAdmission<'a> {
     access: &'a CatalogueEntryAccess,
     owner: &'a Owner,
@@ -164,9 +112,6 @@ pub struct CatalogueEntryAdmission<'a> {
 }
 
 impl CatalogueEntryAdmission<'_> {
-    /// Whether the reader is shown `entry`. A refusal is logged at warn: the
-    /// SQL index found the entry by the reader's grant, so the policy
-    /// refusing it means the two disagree.
     pub fn admits(&mut self, entry: &CatalogueDescriptor) -> CatalogueEntryAnswer {
         let key = (entry.app_namespace.clone(), entry.deleted, entry.held);
         let answer = match self.decided.get(&key) {
@@ -198,8 +143,6 @@ impl CatalogueEntryAdmission<'_> {
                 app_namespace: &AppNamespace::DEFAULT,
             }
         } else {
-            // A receiver is bound to a person; nothing is shared from a
-            // catalogue a group owns.
             let binding_owner = match self.owner.subject() {
                 OwnerRef::Person(owner) => owner,
                 OwnerRef::Group(_) => return CatalogueEntryAnswer::Dropped,

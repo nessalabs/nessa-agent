@@ -18,15 +18,10 @@ pub(super) struct ReviewingState {
     voice_lease: OnceLock<Arc<dyn crate::application::VoiceLeaseAuthority>>,
     decision_helper_hook: OnceLock<Arc<dyn DecisionHelperHook>>,
     rule_changes: tokio::sync::broadcast::Sender<RuleChangeNotice>,
-    /// Wakes auto-pick when an ask is kept, paused or resumed, or an owner's
-    /// decision settings change (`auto_picks.rs`).
     auto_pick_wakeup: Notify,
     screening_wakeup: Notify,
     owed_helper_turns_wakeup: Notify,
-    /// Asks auto-pick could not send, with when to try again and how many
-    /// tries failed: kept here only, so a restart tries each at once.
     auto_pick_failures: std::sync::Mutex<HashMap<String, (u64, u32)>>,
-    /// One open `decision` span per waiting ask (`decision_traces.rs`).
     decision_traces: decision_traces::DecisionTraces,
 }
 

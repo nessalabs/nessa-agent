@@ -1,4 +1,3 @@
-//! Real MCP client -> process ownership -> private audit evidence.
 #![cfg(unix)]
 use serde_json::{json, Value};
 use std::{path::Path, process::Stdio, time::Duration};
@@ -230,8 +229,6 @@ async fn the_shell_tool_asks_every_call_for_its_reason() {
     client.close().await;
 }
 
-/// What each pinned agent asks is answered with a revision that agent accepts
-/// (`scripts/agents/mcp-clients.json`).
 #[tokio::test]
 async fn every_pinned_agent_accepts_the_revision_nessa_mcp_answers() {
     let clients: Value =

@@ -118,13 +118,10 @@ fn permission(tool: Value, meta: Option<Value>) -> Value {
 #[test]
 fn a_terminal_pointer_is_replaced_by_the_output_it_pointed_at() {
     let mut tools = ObservedTools::default();
-    // The command itself: a pointer to a terminal this binding does not
-    // implement, and nothing else. Dropping the pointer must not drop the call.
     let started = tool_call(&terminal_command("command-1"), &mut tools).unwrap();
     assert_eq!(started.kind(), &Some(ToolKind::Execute));
     assert_eq!(started.content().as_deref(), None);
 
-    // Output streams in frames carrying nothing but the identifier and the data.
     let streamed = tool_call(
         &json!({"sessionUpdate":"tool_call_update","toolCallId":"command-1",
                 "_meta":{"terminal_output_delta":{"data":"ok\n","terminal_id":"command-1"}}}),
@@ -133,9 +130,6 @@ fn a_terminal_pointer_is_replaced_by_the_output_it_pointed_at() {
     .unwrap();
     assert_eq!(streamed.content().as_deref(), Some(&vec![text("ok\n")][..]));
 
-    // The completion repeats the whole output. Content is replaced rather than
-    // added to, so carrying Codex's own aggregate puts the output on screen
-    // once — not twice, and not only its last delta.
     let completed = tool_call(
         &json!({"sessionUpdate":"tool_call_update","toolCallId":"command-1","status":"completed",
                 "rawOutput":{"formatted_output":"ok\n","exit_code":0},
@@ -160,8 +154,6 @@ fn a_terminal_pointer_is_replaced_by_the_output_it_pointed_at() {
 fn every_streamed_chunk_survives_the_observation_that_replaces_content() {
     let mut tools = ObservedTools::default();
     let mut observed = ToolObservation::default();
-    // The path a real update takes: the mapper's result applied to the
-    // observation the session keeps, not read on its own.
     fn observe(
         observed: ToolObservation,
         frame: &Value,
@@ -179,15 +171,11 @@ fn every_streamed_chunk_survives_the_observation_that_replaces_content() {
             &mut tools,
         );
     }
-    // Everything printed so far, in the order it was printed, and once each.
     assert_eq!(
         observed.content().as_deref(),
         Some(&vec![text("compiling...\nrunning 2 tests\n2 tests passed\n")][..])
     );
 
-    // The completion's aggregate is the same transcript, so replacing the
-    // accumulated snapshot with it leaves the output unchanged rather than
-    // doubled.
     observed = observe(
         observed,
         &json!({"sessionUpdate":"tool_call_update","toolCallId":"command-3","status":"completed",
@@ -207,8 +195,6 @@ fn every_streamed_chunk_survives_the_observation_that_replaces_content() {
 fn a_command_that_outruns_the_window_keeps_its_most_recent_output() {
     let mut tools = ObservedTools::default();
     tool_call(&terminal_command("command-4"), &mut tools).unwrap();
-    // Multi-byte, so a window that cut bytes rather than characters would panic
-    // or retain a fragment of one.
     let chunk = "é".repeat(64 * 1024);
     let mut last = None;
     for _ in 0..40 {
@@ -227,7 +213,6 @@ fn a_command_that_outruns_the_window_keeps_its_most_recent_output() {
     };
     assert!(kept.len() <= MAX_STREAMED_OUTPUT_BYTES, "{}", kept.len());
     assert!(kept.len() > MAX_STREAMED_OUTPUT_BYTES - 4, "{}", kept.len());
-    // What survived is the end of what was printed, still whole characters.
     assert!(kept.chars().all(|character| character == 'é'));
 }
 
@@ -245,8 +230,6 @@ fn output_a_tool_call_never_streamed_is_carried_from_its_completion() {
         completed.content().as_deref(),
         Some(&vec![text("only once\n")][..])
     );
-    // The same aggregate arriving again replaces the content it already set, so
-    // the output stands once however many times Codex restates it.
     let repeated = tool_call(
         &json!({"sessionUpdate":"tool_call_update","toolCallId":"command-2",
                 "rawOutput":{"formatted_output":"only once\n","exit_code":0}}),
@@ -297,7 +280,6 @@ fn diffs_and_links_survive_translation_and_unknown_shapes_do_not_pass_as_empty()
 fn provider_identity_is_retained_and_bounded_and_never_silently_replaced() {
     let mut tools = ObservedTools::default();
     tool_call(&terminal_command("command-3"), &mut tools).unwrap();
-    // A later frame restating only the kind is not a second identity.
     tool_call(
         &json!({"toolCallId":"command-3","kind":"execute","status":"completed"}),
         &mut tools,
@@ -316,7 +298,6 @@ fn provider_identity_is_retained_and_bounded_and_never_silently_replaced() {
         .name,
         "exec_command"
     );
-    // A different name for the same call is a provider contradicting itself.
     assert_eq!(
         tool_call(
             &json!({"toolCallId":"command-3","name":"write_stdin","status":"completed"}),
@@ -324,8 +305,6 @@ fn provider_identity_is_retained_and_bounded_and_never_silently_replaced() {
         ),
         Err(AgentError::Protocol("tool identity changed".into()))
     );
-    // Names are bounded before retention, and the rejected name is not copied
-    // into the error a teardown path would retain.
     let long = "n".repeat(129);
     assert_eq!(
         tool_call(
@@ -362,7 +341,6 @@ fn retained_identities_are_bounded_and_cleared_between_executions() {
         ),
         Err(AgentError::Protocol("tool count limit exceeded".into()))
     );
-    // A call already known keeps being accepted at the limit.
     assert!(tool_call(
         &json!({"toolCallId":"call-0","status":"completed"}),
         &mut tools
@@ -373,7 +351,6 @@ fn retained_identities_are_bounded_and_cleared_between_executions() {
 #[test]
 fn an_approval_asked_with_no_arguments_is_still_reviewed_with_what_codex_said() {
     let mut tools = ObservedTools::default();
-    // Captured pinned-adapter shape: the edit locations are on the tool call.
     let request = permission(
         json!({"toolCallId":"file-change-1","kind":"edit","status":"pending","locations":[{"path":"/workspace/config.txt"}]}),
         Some(json!({"permission":{"version":1,"title":"Make edits?"}})),
@@ -385,7 +362,6 @@ fn an_approval_asked_with_no_arguments_is_still_reviewed_with_what_codex_said() 
         json!({"toolCall":request["toolCall"],"metadata":request["_meta"]})
     );
 
-    // Arguments on the tool call itself are preferred over that fallback.
     let arguments = json!({"command":"npm test","cwd":"/workspace"});
     let review = permission_input(
         &permission(
@@ -401,7 +377,6 @@ fn an_approval_asked_with_no_arguments_is_still_reviewed_with_what_codex_said() 
         arguments
     );
 
-    // An observed name outranks the kind, because it says more about the action.
     tool_call(&terminal_command("command-6"), &mut tools).unwrap();
     assert_eq!(
         permission_input(
@@ -482,7 +457,6 @@ fn a_permission_nothing_can_be_said_about_is_refused_rather_than_reviewed_empty(
     for request in [
         json!({"sessionId":"session-1"}),
         json!({"sessionId":"session-1","toolCall":{"kind":"edit"}}),
-        // Named, but with nothing said about what it would do.
         permission(
             json!({"toolCallId":"file-2","kind":"edit","locations":[]}),
             None,
@@ -504,7 +478,6 @@ fn a_permission_nothing_can_be_said_about_is_refused_rather_than_reviewed_empty(
             json!({"toolCallId":"file-2","kind":"edit","rawInput":"text"}),
             None,
         ),
-        // Asking about something it will not name.
         permission(
             json!({"toolCallId":"file-2","rawInput":{"path":"/a"}}),
             None,
@@ -661,8 +634,6 @@ fn an_mcp_call_names_its_server_and_tool_from_raw_input_never_the_dotted_title()
     let identity = update.mcp_tool().unwrap();
     assert_eq!((identity.server(), identity.tool()), ("charts.app", "show"));
     assert_eq!(update.content(), &None);
-    // Without the marker, or with names the domain will not keep, the call is
-    // shown as before and names nothing.
     let mut unmarked = mcp_call("mcp-2");
     unmarked["_meta"] = json!({});
     let mut spaced = mcp_call("mcp-3");
@@ -700,7 +671,6 @@ fn an_mcp_result_keeps_its_text_blocks_structured_result_and_error() {
             ToolContent::structured(structured.to_string()).unwrap(),
         ])
     );
-    // Empty text, and an empty error, are results: kept exactly, not refused.
     let empty = tool_call(
         &mcp_done(
             "mcp-1",
@@ -737,7 +707,6 @@ fn an_mcp_result_keeps_its_text_blocks_structured_result_and_error() {
     .unwrap();
     assert_eq!(replayed.mcp_tool().unwrap().server(), "charts.app");
     assert_eq!(replayed.content(), &Some(vec![text("again")]));
-    // The same output on a call never marked as MCP is not read as an MCP result.
     let unmarked = tool_call(
         &mcp_done(
             "shell-1",
@@ -748,7 +717,6 @@ fn an_mcp_result_keeps_its_text_blocks_structured_result_and_error() {
     .unwrap();
     assert_eq!(unmarked.content(), &None);
     assert_eq!(unmarked.mcp_tool(), None);
-    // No output yet leaves the observed content as it was.
     let pending = tool_call(&mcp_done("mcp-1", Value::Null), &mut tools).unwrap();
     assert_eq!(pending.content(), &None);
 }
@@ -825,15 +793,12 @@ fn recorded_codex_mcp_calls_carry_identity_text_and_structured_results() {
         let mut named = Vec::new();
         for frame in frames.as_array().unwrap() {
             let update = tool_call(frame, &mut tools).unwrap();
-            // One call's frames are updates to one call: the gateway draws
-            // them as one part (`nessa-protocol` `tool_parts.rs`).
             assert_eq!(update.id().as_str(), frames[0]["toolCallId"], "{tool}");
             if let Some(identity) = update.mcp_tool() {
                 named.push((identity.server().to_owned(), identity.tool().to_owned()));
             }
             last.insert(tool.clone(), update);
         }
-        // Named exactly, and the same on every frame that names it.
         assert!(!named.is_empty(), "{tool}");
         assert!(
             named
@@ -868,7 +833,6 @@ fn recorded_codex_mcp_calls_carry_identity_text_and_structured_results() {
             ToolContent::structured(r#"{"id":2,"name":"beta","value":20}"#).unwrap(),
         ]
     );
-    // Codex reports an MCP error result as a failed call, its text kept.
     assert_eq!(last["always_fails"].status(), &Some(ToolStatus::Failed));
     assert_eq!(
         content("always_fails"),
@@ -892,7 +856,6 @@ fn a_call_codex_ran_without_asking_is_two_frames_naming_that_servers_tool() {
     let mut updates = Vec::new();
     for frame in frames {
         let update = tool_call(frame, &mut tools).unwrap();
-        // Every frame is an update to the one call.
         assert_eq!(update.id().as_str(), frames[0]["toolCallId"]);
         updates.push(update);
     }

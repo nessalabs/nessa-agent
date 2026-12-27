@@ -1,20 +1,13 @@
-//! The one projection of a close reason into what the client does next.
 use nessa_product_values::shapes::ConnectionCloseReason;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectionOutcome {
-    /// Try the same authorization again.
     Retryable,
-    /// Stop. Do not retry this authorization.
     TerminalRevoke,
-    /// The peer ended the session for good: the server shut down, or a
-    /// bridged guest session ended. The authorization stays.
     TerminalShutdown,
-    /// The protocol does not match. The authorization stays.
     TerminalProtocol,
 }
 
-/// Classify a close. `None` is a plain EOF: retryable, and not a revoke.
 pub fn connection_outcome(reason: Option<ConnectionCloseReason>) -> ConnectionOutcome {
     match reason {
         None
@@ -40,10 +33,6 @@ pub fn connection_outcome(reason: Option<ConnectionCloseReason>) -> ConnectionOu
     }
 }
 
-/// How a teammate's gateway closes a bridged guest session for a close the
-/// personal gateway sent (`None`: it sent none). Unlike
-/// [`connection_outcome`], an expired statement and a shutdown are worth
-/// another statement, so they are `GuestRetry`.
 pub fn bridged_close(code: Option<ConnectionCloseReason>) -> ConnectionCloseReason {
     match code {
         Some(

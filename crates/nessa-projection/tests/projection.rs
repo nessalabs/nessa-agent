@@ -1,6 +1,3 @@
-//! Projections are bounded display state, not permission or scheduling authority.
-//! The cases that drive `ConversationService` stay in the gateway's
-//! `tests/conversation/projection.rs`.
 use crate::projection::{
     agent_question, agent_review, bound_view, bound_view_within, clipped, question_entry,
     review_entry, Projection, MAX_LISTED_REVIEWS, MAX_QUESTION_ENTRY_BYTES,
@@ -180,8 +177,6 @@ fn older_committed_read_cannot_replace_a_newer_terminal_view() {
         ConversationMessageStatus::Completed
     );
 }
-/// The protocol spells out what an agent supports before negotiation
-/// without the SDK; it must say what the SDK's own default says.
 #[test]
 fn unnegotiated_features_are_the_sdk_default() {
     assert_eq!(
@@ -283,7 +278,6 @@ fn review(arguments: String) -> ExecutionEvent {
         deadline: None,
     })
 }
-/// The fixture review, published with a deadline that takes `effect` for `reason`.
 fn review_with_deadline(effect: PermissionEffect, reason: &str) -> ExecutionEvent {
     let ExecutionUpdate::PermissionRequested {
         id,
@@ -315,7 +309,6 @@ fn review_with_deadline(effect: PermissionEffect, reason: &str) -> ExecutionEven
         ),
     })
 }
-/// The fixture review cancelled with `reason`, as a live controller records it.
 fn cancelled_review(
     reason: PermissionCancellationReason,
     origin: CancellationOrigin,
@@ -352,8 +345,6 @@ fn cancelled_review(
         .unwrap();
     event(ExecutionUpdate::PermissionCancelled(cancelled))
 }
-/// The review cancelled by `deadline`, the one it published, because no
-/// refusal was offered.
 fn deadline_cancelled_review(deadline: PermissionReviewDeadline) -> ExecutionEvent {
     let ExecutionUpdate::PermissionRequested {
         id, input, options, ..
@@ -524,7 +515,6 @@ fn an_mcp_tool_carries_its_identity_and_structured_result_beside_its_text() {
         )
         .with_mcp_tool(McpTool::new("charts", "show").unwrap()),
     )));
-    // A later update naming nothing keeps the identity.
     events.push(event(ExecutionUpdate::Tool(
         ToolCallUpdate::new(
             tool.clone(),
@@ -551,15 +541,12 @@ fn an_mcp_tool_carries_its_identity_and_structured_result_beside_its_text() {
     );
     assert_eq!(wire["structuredContent"], json);
 
-    // Past the view's bound it is said, not cut; content replaced without one
-    // no longer has one.
     let large = format!("\"{}\"", "a".repeat(MAX_STRUCTURED_CONTENT_BYTES));
     events.push(event(ExecutionUpdate::Tool(
         ToolCallUpdate::new(tool.clone(), None, None, None, None, None)
             .with_content(vec![ToolContent::structured(large).unwrap()]),
     )));
     let view = committed_tool_view(&events);
-    // Left out, not cut; the details are what the text said, here nothing.
     assert_eq!(view.tools[0].structured_content, None);
     assert_eq!(view.tools[0].details, "");
     events.push(event(ExecutionUpdate::Tool(ToolCallUpdate::new(
@@ -608,8 +595,6 @@ fn a_structured_result_after_long_text_is_kept_and_the_last_one_reported_wins() 
     assert!(tool.details.ends_with("[Output truncated]"));
 }
 
-/// Past the budget, a turn's older calls are read as earlier before any
-/// call's structured result is given up: what goes is read again.
 #[test]
 fn a_view_past_its_budget_lets_older_calls_go_before_structured_results() {
     let mut events = Vec::new();
@@ -632,14 +617,12 @@ fn a_view_past_its_budget_lets_older_calls_go_before_structured_results() {
     }
     let view = committed_tool_view(&events);
     assert!(serde_json::to_vec(&view).unwrap().len() <= 60_000);
-    // Nothing was left out that a read does not give back.
     assert!(!view.truncated);
     assert!(view.earlier);
     assert_eq!(view.messages.len(), 1);
     let start = view.messages[0].starts_at.unwrap().part;
     assert_eq!(view.messages[0].parts.len(), 4 - start);
     assert_eq!(view.tools.len(), 4 - start);
-    // Every call still listed keeps its result and details as they were.
     for tool in &view.tools {
         assert_eq!(tool.structured_content.as_deref(), Some(json.as_str()));
         assert_eq!(tool.details, "d".repeat(12_000));
@@ -676,7 +659,6 @@ fn an_mcp_tool_carries_the_arguments_its_connection_saw_and_a_later_update_keeps
         serde_json::to_value(&view.tools[0]).unwrap()["mcp"]["argumentsJson"],
         r#"{"city":"Oslo"}"#
     );
-    // The same server and tool, without repeating the arguments, keeps them.
     events.push(event(ExecutionUpdate::Tool(
         ToolCallUpdate::new(
             tool.clone(),
@@ -697,7 +679,6 @@ fn an_mcp_tool_carries_the_arguments_its_connection_saw_and_a_later_update_keeps
             .as_deref(),
         Some(r#"{"city":"Oslo"}"#)
     );
-    // A different tool does not.
     events.push(event(ExecutionUpdate::Tool(
         ToolCallUpdate::new(tool, None, None, None, None, None)
             .with_mcp_tool(McpTool::new("charts", "other").unwrap()),
@@ -728,8 +709,6 @@ fn a_tool_spans_from_its_first_report_to_the_one_that_settles_it_and_keeps_its_i
     assert_eq!(running.tools[0].started_at_ms, Some(1_000));
     assert_eq!(running.tools[0].ended_at_ms, None);
     assert_eq!(running.tools[0].input, r#"{"pattern":"todo"}"#);
-    // A report that does not repeat the input leaves it; one that settles the
-    // call ends it, and a later report of the settled call does not move that.
     events.push(at(bare(Some(ToolStatus::Running)), 1_200));
     events.push(at(bare(Some(ToolStatus::Completed)), 1_900));
     events.push(at(bare(Some(ToolStatus::Completed)), 2_500));
@@ -740,7 +719,6 @@ fn a_tool_spans_from_its_first_report_to_the_one_that_settles_it_and_keeps_its_i
     let json = serde_json::to_value(&settled.tools[0]).unwrap();
     assert_eq!(json["startedAtMs"], 1_000);
     assert_eq!(json["endedAtMs"], 1_900);
-    // A call saved before times were kept shows none, rather than a guess.
     let old = committed_tool_view(&[event(ExecutionUpdate::Tool(bare(Some(
         ToolStatus::Completed,
     ))))]);
@@ -748,23 +726,18 @@ fn a_tool_spans_from_its_first_report_to_the_one_that_settles_it_and_keeps_its_i
     assert_eq!(old.tools[0].ended_at_ms, None);
     let json = serde_json::to_value(&old.tools[0]).unwrap();
     assert!(json.get("startedAtMs").is_none() && json.get("endedAtMs").is_none());
-    // A call first reported before then, and settled after, keeps its start
-    // unknown: the settling report's time is its end, not its start.
     let straddling = committed_tool_view(&[
         event(ExecutionUpdate::Tool(bare(Some(ToolStatus::Running)))),
         at(bare(Some(ToolStatus::Completed)), 3_000),
     ]);
     assert_eq!(straddling.tools[0].started_at_ms, None);
     assert_eq!(straddling.tools[0].ended_at_ms, Some(3_000));
-    // A time no JSON reader can hold, read back from a damaged file, is left
-    // unknown rather than refusing the whole view.
     let damaged = committed_tool_view(&[at(
         bare(Some(ToolStatus::Completed)),
         nessa_session_view::domain::LATEST_TIME_MS + 1,
     )]);
     assert_eq!(damaged.tools[0].started_at_ms, None);
     assert_eq!(damaged.tools[0].ended_at_ms, None);
-    // A call among many keeps its row, so its settling finds its start.
     let call = |name: &str, status, ms| {
         at(
             ToolCallUpdate::new(
@@ -804,7 +777,6 @@ fn a_tool_lists_the_files_it_changed_and_says_when_a_side_was_cut() {
     let view = committed_tool_view(&[event(ExecutionUpdate::Tool(
         ToolCallUpdate::new(tool.clone(), None, None, None, None, None).with_content(vec![
             ToolContent::text("Applied"),
-            // Created: nothing before it, which is not an empty file.
             ToolContent::diff(path("new.ts"), None, "export {}"),
             ToolContent::diff(path("big.ts"), Some(long.clone()), "short"),
         ]),
@@ -826,8 +798,6 @@ fn a_tool_lists_the_files_it_changed_and_says_when_a_side_was_cut() {
             },
         ]
     );
-    // The details still say the same in text, for readers that print them,
-    // and mark the side that was clipped.
     assert!(view.tools[0].details.contains("File: new.ts"));
     assert_eq!(
         view.tools[0].details.matches("[Output truncated]").count(),
@@ -836,11 +806,8 @@ fn a_tool_lists_the_files_it_changed_and_says_when_a_side_was_cut() {
     let json = serde_json::to_value(&view.tools[0]).unwrap();
     assert_eq!(json["changes"][0]["path"], "new.ts");
     assert!(json["changes"][0].get("before").is_none());
-    // Every reported file is listed, so the list is not marked cut.
     assert!(!view.tools[0].changes_cut);
     assert!(json.get("changesCut").is_none());
-    // A later report replaces the changes, as it does the details; past the
-    // bound the rest are left to the details.
     let many = (0..MAX_TOOL_CHANGES + 2)
         .map(|index| ToolContent::diff(path(&format!("f{index}.ts")), Some("a".into()), "b"))
         .collect();
@@ -848,13 +815,11 @@ fn a_tool_lists_the_files_it_changed_and_says_when_a_side_was_cut() {
         ToolCallUpdate::new(tool, None, None, None, None, None).with_content(many),
     ))]);
     assert_eq!(view.tools[0].changes.len(), MAX_TOOL_CHANGES);
-    // The list says it leaves files out, so no reader totals it as the call's.
     assert!(view.tools[0].changes_cut);
     assert_eq!(
         serde_json::to_value(&view.tools[0]).unwrap()["changesCut"],
         true
     );
-    // Text that fills the details does not hide a later file change.
     let view = committed_tool_view(&[event(ExecutionUpdate::Tool(
         ToolCallUpdate::new(
             ToolCallId::new("long").unwrap(),
@@ -872,8 +837,6 @@ fn a_tool_lists_the_files_it_changed_and_says_when_a_side_was_cut() {
     assert!(view.tools[0].details.ends_with("[Output truncated]"));
     assert_eq!(view.tools[0].changes.len(), 1);
     assert_eq!(view.tools[0].changes[0].path, "after.ts");
-    // A path past its bound would name another file once cut, so its change
-    // is not listed, and the list says it leaves one out.
     let long = "d/".repeat(MAX_TOOL_CHANGE_PATH_BYTES / 2) + "x.ts";
     let view_long = committed_tool_view(&[event(ExecutionUpdate::Tool(
         ToolCallUpdate::new(
@@ -892,7 +855,6 @@ fn a_tool_lists_the_files_it_changed_and_says_when_a_side_was_cut() {
     assert_eq!(view_long.tools[0].changes.len(), 1);
     assert_eq!(view_long.tools[0].changes[0].path, "short.ts");
     assert!(view_long.tools[0].changes_cut);
-    // A view short of room gives the list up and says so.
     let full = serde_json::to_vec(&view).unwrap().len();
     let bounded = bound_view_within(view, full - 1, true);
     assert!(bounded.tools[0].changes.is_empty());
@@ -921,7 +883,6 @@ fn arguments_on_a_later_update_join_the_identity_that_update_does_not_repeat() {
     assert_eq!(mcp.server, "charts");
     assert_eq!(mcp.tool, "show");
     assert_eq!(mcp.arguments_json.as_deref(), Some(r#"{"city":"Oslo"}"#));
-    // No identity to join: the arguments are not invented onto the row.
     let bare = committed_tool_view(&[event(ExecutionUpdate::Tool(
         ToolCallUpdate::new(
             ToolCallId::new("plain").unwrap(),
@@ -949,8 +910,6 @@ fn tool_named(name: &str) -> ExecutionUpdate {
 
 #[test]
 fn a_restored_tool_shows_the_hooks_choice_saved_with_it_not_the_one_in_effect_now() {
-    // After a restart with the switch turned on, the saved calls still say
-    // what their process start used.
     let saved = completed_snapshot(
         "execution",
         vec![
@@ -984,7 +943,6 @@ fn a_restored_tool_shows_the_hooks_choice_saved_with_it_not_the_one_in_effect_no
     };
     assert_eq!(mark("read"), Some(NativeHooksChoice::Off));
     assert_eq!(mark("edit"), Some(NativeHooksChoice::Off));
-    // Saved without a choice: nothing is claimed for it.
     assert_eq!(mark("older"), None);
     assert_eq!(projection.view().capabilities, capabilities);
 }
@@ -1018,8 +976,6 @@ fn a_later_update_of_an_unmarked_tool_fills_in_its_hooks_choice() {
 
 #[test]
 fn saved_hooks_choices_that_disagree_within_one_execution_show_none() {
-    // One execution runs on one process start, so these stamps cannot both be
-    // true. The view skips the choice rather than show whichever came last.
     let saved = completed_snapshot(
         "execution",
         vec![
@@ -1064,9 +1020,6 @@ fn a_view_past_its_budget_gives_up_call_arguments_after_its_history_and_before_t
             McpCallArguments::new(format!(r#"{{"a":"{}"}}"#, "x".repeat(4_000))).unwrap(),
         ),
     ))]);
-    // Nothing of the history can yield, so the arguments are why the tool
-    // would go. They are left out and the tool stays, and the view does not
-    // say it was truncated.
     let message = &mut view.messages[0];
     message.parts.clear();
     message.user_text.clear();
@@ -1085,8 +1038,6 @@ fn a_view_past_its_budget_gives_up_call_arguments_after_its_history_and_before_t
         .is_none());
     assert!(!bounded.truncated);
 
-    // An older message is why the view is over, so it yields and the
-    // arguments stay.
     let mut view = committed_tool_view(&[event(ExecutionUpdate::Tool(
         ToolCallUpdate::new(
             ToolCallId::new("chart").unwrap(),
@@ -1162,17 +1113,8 @@ fn asked(execution: &str, question: &str) -> ExecutionEvent {
     )
 }
 
-/// The view agrees with what the client checks before it will show it.
-///
-/// Every ask and review belongs to a message that is running, and everything
-/// pending to one that is queued — or, in a truncated view, to one no longer
-/// shown. The client refuses the whole view otherwise,
-/// so the projection has to agree with it rather than hope the two never meet.
 #[test]
 fn an_ask_whose_closure_never_reached_storage_is_not_offered_after_restart() {
-    // The gateway stopped with an ask open, so the ask was saved and its
-    // closure was not. Restored, the message is unresolved; offering the ask
-    // beside it made the client refuse the view on every restart.
     let snapshot = review_snapshot(vec![asked("execution", "1")]);
     let restored = Projection::new(
         "conversation".into(),
@@ -1215,9 +1157,6 @@ fn status_of(view: &ConversationView, id: &str) -> ConversationMessageStatus {
         .status
 }
 
-/// The order in docs/design/transcript-fold.md: a turn this projection did
-/// not open onto stays running through the gaps around the active execution,
-/// and offers an interaction only while that execution is active.
 #[test]
 fn a_turn_admitted_after_open_stays_running_until_its_result() {
     let mut admitted = review_snapshot(vec![asked("execution", "1"), review("{}".into())]);
@@ -1240,8 +1179,6 @@ fn a_turn_admitted_after_open_stays_running_until_its_result() {
     ));
     let live = projection.read();
     assert_eq!(live.messages[0].status, ConversationMessageStatus::Running);
-    // What waits is the live owner's to list (`agent_question`): the fold
-    // lists no question.
     assert!(live.questions.is_empty());
 
     assert!(projection.replace_committed(
@@ -1269,9 +1206,6 @@ fn a_turn_admitted_after_open_stays_running_until_its_result() {
     assert!(done.permissions.is_empty());
 }
 
-/// A restart that is still pending reads as queued, because a pending id
-/// whose message is not queued is refused by the client. Leaving the queue
-/// without becoming active is unresolved again.
 #[test]
 fn a_restarted_turn_still_in_the_queue_is_queued_then_unresolved() {
     let snapshot = review_snapshot(vec![asked("execution", "1")]);
@@ -1301,9 +1235,6 @@ fn a_restarted_turn_still_in_the_queue_is_queued_then_unresolved() {
     assert!(left.pending.is_empty());
 }
 
-/// A successor turn still in the queue previews the person's words, as its
-/// message does: the client refuses a pending entry whose text disagrees
-/// with its queued message.
 #[test]
 fn a_queued_retry_previews_the_persons_words() {
     let mut snapshot = review_snapshot(Vec::new());
@@ -1452,8 +1383,6 @@ pub(super) fn scheduled(
     record
 }
 
-/// Injected and cancelled are the last stage, on a restart and on a later
-/// admission. Neither gap around active turns them into unresolved or running.
 #[test]
 fn an_injected_or_cancelled_turn_keeps_that_status() {
     let stages = [
@@ -1504,8 +1433,6 @@ fn an_injected_or_cancelled_turn_keeps_that_status() {
     }
 }
 
-/// The restart set drops only the id this process is running. The other
-/// restored turn stays unresolved, including after the active one is omitted.
 #[test]
 fn running_one_restored_turn_leaves_the_other_unresolved() {
     let mut snapshot = empty_history();
@@ -1534,8 +1461,6 @@ fn running_one_restored_turn_leaves_the_other_unresolved() {
         status_of(&live, "other"),
         ConversationMessageStatus::Unresolved
     );
-    // What waits is the live owner's to list (`agent_question`): the fold
-    // lists no question.
     assert!(live.questions.is_empty());
 
     assert!(projection.replace_committed(
@@ -1552,8 +1477,6 @@ fn running_one_restored_turn_leaves_the_other_unresolved() {
     assert!(gap.questions.is_empty());
 }
 
-/// A restored turn can finish between reads, so its result arrives while it
-/// is still in the restart set and nothing is active. The result is the status.
 #[test]
 fn a_restored_turn_takes_its_result_without_being_passed_as_active() {
     let cases = [
@@ -1631,8 +1554,6 @@ fn a_restarted_turn_stays_unresolved_beside_one_admitted_later() {
     assert!(view.questions.is_empty());
 }
 
-/// A turn the first fold called a restart, which this process then runs,
-/// stays running after it stops being active and before its result is saved.
 #[test]
 fn a_turn_this_process_runs_stays_running_after_it_stops_being_active() {
     let snapshot = review_snapshot(vec![asked("execution", "1"), review("{}".into())]);
@@ -1655,8 +1576,6 @@ fn a_turn_this_process_runs_stays_running_after_it_stops_being_active() {
     ));
     let live = projection.read();
     assert_eq!(live.messages[0].status, ConversationMessageStatus::Running);
-    // What waits is the live owner's to list (`agent_question`): the fold
-    // lists no question.
     assert!(live.questions.is_empty());
 
     assert!(projection.replace_committed(
@@ -1719,12 +1638,6 @@ fn committed_partial_progress_cannot_be_replaced_by_an_older_complete_read() {
     assert!(!projection.read().capabilities.permissions);
 }
 
-/// A reader's receiver let go starts over from the beginning, so its next
-/// read is behind the view a longer read already gave, and is refused. The
-/// head it saw past that view's is not: the view is behind the history now,
-/// and says so, so its reader reads on instead of waiting for a commit that
-/// already happened. A refused read that saw no newer head changes nothing
-/// (`older_committed_read_cannot_replace_a_newer_terminal_view`).
 #[test]
 fn a_read_behind_the_view_that_saw_a_newer_head_marks_it_stale() {
     let mut projection = projection();
@@ -1756,7 +1669,6 @@ fn a_read_behind_the_view_that_saw_a_newer_head_marks_it_stale() {
     );
 }
 
-/// Options that each decide this one request.
 fn once_options() -> PermissionOptions {
     PermissionOptions::new(
         vec![PermissionOption::new(
@@ -1770,7 +1682,6 @@ fn once_options() -> PermissionOptions {
     .unwrap()
 }
 
-/// A review as its live owner holds it while it waits.
 fn pending_review(
     options: PermissionOptions,
     arguments: &str,
@@ -1809,12 +1720,9 @@ fn a_review_reaching_beyond_its_request_is_not_offered() {
         &PermissionOfferPolicy::new(vec![scoped]).unwrap(),
     )
     .unwrap();
-    // Its allow would read as one for this request alone: no choice is offered.
     assert!(agent_review(&pending_review(options, "{}", None)).is_none());
 }
 
-// What a review shows comes from its live owner, never from the folded
-// history: a long history of reviews costs the view nothing.
 #[test]
 fn a_folded_history_lists_no_reviews() {
     let snapshot = review_snapshot(
@@ -1853,7 +1761,6 @@ fn a_folded_history_lists_no_reviews() {
     assert!(!view.truncated);
 }
 
-// A review's input is never cut: its whole is read from the live owner.
 #[test]
 fn a_review_of_a_large_write_carries_its_whole_input() {
     let arguments =
@@ -1865,8 +1772,6 @@ fn a_review_of_a_large_write_carries_its_whole_input() {
     assert_eq!(shown.permission_id, "7");
 }
 
-// An entry is small and of one size whatever its tool is named, so every
-// waiting review fits in the room the view keeps for them.
 #[test]
 fn a_review_entry_clips_its_tool_name_to_a_fixed_encoded_size() {
     for name in ["\"".repeat(500), "\u{1}".repeat(500), "é".repeat(500)] {
@@ -1908,14 +1813,11 @@ fn a_review_says_what_each_offered_option_decides() {
         .iter()
         .map(|option| (option.id.as_str(), option.effect))
         .collect();
-    // On the wire as the schema names it.
     let wire = serde_json::to_value(&shown.options).unwrap();
     assert_eq!(wire[0]["effect"], "deny");
     assert_eq!(wire[1]["effect"], "allow");
-    // The agent's review asks a tool, and says so (D19 on #390).
     assert_eq!(shown.ask, ConversationPermissionAsk::Tool);
     assert_eq!(serde_json::to_value(&shown).unwrap()["ask"], "tool");
-    // The effect is the domain's decision, whatever the label or the order.
     assert_eq!(
         offered,
         [
@@ -1991,8 +1893,6 @@ fn only_the_exact_live_execution_can_offer_a_committed_interaction() {
         Some(&exact),
     );
     projection.transcript_state(ConversationTranscriptState::Complete);
-    // What waits is the live owner's to list (`agent_question`): the fold
-    // lists no question.
     assert!(projection.read().questions.is_empty());
     assert!(!projection.replace_committed(
         &committed("replacement-incarnation", 2, 2, 2, Some(&snapshot)),
@@ -2072,12 +1972,6 @@ fn older_observed_head_cannot_reenable_committed_controls() {
     );
 }
 
-/// The turn running here is listed however many turns are queued after it:
-/// it is the one a person stops, by its id, and a queue longer than the window
-/// would otherwise hide it, so nothing could stop it (found by the conversation
-/// chaos check). The window's oldest other turn gives way instead, and the
-/// view stays within its size bound with that turn's message as large as one
-/// may be.
 #[test]
 fn the_running_turn_stays_listed_past_the_recent_message_window() {
     let sibling_ask = event(ExecutionUpdate::QuestionAsked {
@@ -2111,8 +2005,6 @@ fn the_running_turn_stays_listed_past_the_recent_message_window() {
         let id = ExecutionId::new(format!("queued-{index}")).unwrap();
         let mut record = review_snapshot(Vec::new()).invocations.remove(0);
         record.request.execution_id = id.clone();
-        // Each as long as a queued message may be, so the bound below has to
-        // give messages up.
         record.request.user_message = said(&"q".repeat(ExecutionRequest::MAX_MESSAGE_BYTES));
         record.submission = InvocationSubmissionMode::Queued;
         record.scheduling = vec![InvocationSchedulingEvent {
@@ -2156,8 +2048,6 @@ fn the_running_turn_stays_listed_past_the_recent_message_window() {
         status_of(&view, "queued-24"),
         ConversationMessageStatus::Queued
     );
-    // What waits is the live owner's to list (`agent_question`): the fold
-    // lists no question.
     assert!(view.questions.is_empty());
     let view = bound_view(view);
     assert!(serde_json::to_vec(&view).unwrap().len() <= 60_000);
@@ -2169,7 +2059,6 @@ fn the_running_turn_stays_listed_past_the_recent_message_window() {
     assert!(projection.replace_committed(&current, &order, None));
     assert!(projection.read().questions.is_empty());
     assert!(projection.read().permissions.is_empty());
-    // Reviews are not part of the folded view; their live owner lists them.
     let view = projection.read();
     assert!(view.permissions.is_empty());
     let mut owner = ExecutionController::new(ExecutionSessionId::new("provider-session").unwrap());
@@ -2223,9 +2112,6 @@ fn the_running_turn_stays_listed_past_the_recent_message_window() {
     assert!(projection.read().permissions.is_empty());
 }
 
-/// A question as large as the SDK admits one: its message, and every
-/// question, header and option as long as each may be, in characters that
-/// take the most an encoding can make of them.
 fn largest_question(index: usize) -> AgentQuestion {
     AgentQuestion::new(
         "\"".repeat(1024),
@@ -2250,8 +2136,6 @@ fn largest_question(index: usize) -> AgentQuestion {
     .unwrap()
 }
 
-// All a question asks is read from its live owner, never cut: however
-// large, its entry is small and of one size, and what it shows is whole.
 #[test]
 fn the_largest_question_is_listed_by_a_small_entry_and_shown_whole() {
     let execution = ExecutionId::new("execution").unwrap();
@@ -2302,8 +2186,6 @@ fn a_question_entry_clips_its_message_to_a_fixed_encoded_size() {
     }
 }
 
-// The questions and reviews a view lists keep their room however full the
-// rest of it is: every one of the most it lists, each at its largest.
 #[test]
 fn a_bounded_view_keeps_every_question_and_review_it_lists() {
     let mut projection = projection();
@@ -2332,8 +2214,6 @@ fn a_bounded_view_keeps_every_question_and_review_it_lists() {
         .collect();
     view.messages.push(message);
     view.title = Some("t".repeat(512));
-    // The current selection and pending change remain beside the full keyed
-    // lists, with the largest encoded identities their admission owners allow.
     let model = ConversationModelId::new("\"".repeat(ConversationModelId::MAX_BYTES)).unwrap();
     let actor = ActionContext::new(
         "person",
@@ -3013,8 +2893,6 @@ fn hook_cancellation(outcome: RefusalOutcome, explanation: &str) -> ExecutionEve
     )
 }
 
-/// A declined review and a hook stop are different decisions. The same decimal
-/// may name both, and each sentence stays. Admission accepts that history.
 #[test]
 fn a_hook_stop_stays_beside_a_declined_review_with_the_same_id() {
     let decline = DeclinedReview::selected(
@@ -3094,9 +2972,6 @@ fn a_repeated_permission_id_is_still_one_review() {
     );
 }
 
-/// A deadline settlement and a declined review are different decisions. The
-/// same decimal may name both once admission treats the identities as
-/// different, and each sentence stays.
 #[test]
 fn a_deadline_notice_stays_beside_a_declined_review_with_the_same_id() {
     use nessa_agent_domain::agent_execution::permissions::DeadlineReason;
@@ -3174,8 +3049,6 @@ fn text_len(message: &nessa_session_view::view::ConversationMessage) -> usize {
     message.parts.iter().map(|part| part.text.len()).sum()
 }
 
-/// A turn keeps all of its text: nothing is cut while it is folded, and the
-/// running total always matches what its parts hold.
 #[test]
 fn the_text_budget_keeps_a_running_total() {
     let limit = MAX_TEXT * 2;
@@ -3205,7 +3078,6 @@ fn the_text_budget_keeps_a_running_total() {
         event(ExecutionUpdate::Message(MessageChunk::text("😀"))),
     ]);
     assert!(!emoji.truncated);
-    // One part: the newest chunk joined it whole.
     assert_eq!(emoji.messages[0].parts.len(), 1);
     assert_eq!(
         emoji.messages[0].parts[0].text,
@@ -3348,7 +3220,6 @@ fn the_text_budget_keeps_a_running_total() {
     assert!(trimmed.messages[0].retained_text < kept.messages[0].retained_text);
     assert_eq!(kept.messages[0].retained_text, text_len(&kept.messages[0]));
 
-    // Text and thought taking turns are a part each, and every one is kept.
     let mut capped_events = Vec::new();
     for at in 0..512 {
         let chunk = if at % 2 == 0 {
@@ -3371,9 +3242,6 @@ fn the_text_budget_keeps_a_running_total() {
     );
 }
 
-/// A reply streamed in thousands of small chunks is one part holding all
-/// of it. Bounded for the wire past what one message carries, its oldest
-/// text gives way and its newest words stay.
 #[test]
 fn a_long_streamed_reply_is_one_whole_part() {
     let words: Vec<String> = (0..5000)
@@ -3395,7 +3263,6 @@ fn a_long_streamed_reply_is_one_whole_part() {
     assert_eq!(message.retained_text, text_len(message));
     let bounded = bound_view(view.clone());
     assert!(serde_json::to_vec(&bounded).unwrap().len() <= MAX_VIEW_BYTES);
-    // What gave way is read again as an earlier turn: nothing is lost.
     assert!(!bounded.truncated);
     assert!(bounded.earlier);
     let kept = bounded.messages[0].parts.last().unwrap();
@@ -3414,9 +3281,6 @@ fn a_long_streamed_reply_is_one_whole_part() {
     );
 }
 
-/// Past the byte budget with one turn left, its older parts give way first,
-/// calls with their rows, to be read again as earlier: the reply is what a
-/// person reads.
 #[test]
 fn a_turns_older_calls_are_read_as_earlier_before_its_reply_gives_way() {
     let mut events = Vec::new();
@@ -3446,7 +3310,6 @@ fn a_turns_older_calls_are_read_as_earlier_before_its_reply_gives_way() {
         .map(|part| part.text.as_str())
         .collect();
     assert_eq!(said, "The reply a person reads.");
-    // Each call that went took its row: the view lists no call without one.
     let calls = view.messages[0]
         .parts
         .iter()
@@ -3462,8 +3325,6 @@ fn a_turns_older_calls_are_read_as_earlier_before_its_reply_gives_way() {
     );
 }
 
-/// With one part left and that a call, its output gives way before the call
-/// does, and the row says its output was cut.
 #[test]
 fn the_last_calls_output_gives_way_before_the_call() {
     let view = bound_view_within(
@@ -3492,13 +3353,8 @@ fn the_last_calls_output_gives_way_before_the_call() {
     assert_eq!(view.tools[0].details, "[Output truncated]");
 }
 
-/// Streamed text joins the part before it only when it is the same kind,
-/// from the same message, with no steering message between: a person's
-/// message sent while the reply streamed stays where it was sent.
 #[test]
 fn streamed_text_joins_until_a_steering_message_falls_between() {
-    // The point is known from admission: a steer still queued while text
-    // streams splits it at the same place as one already injected.
     for stage in [InvocationStage::Queued, InvocationStage::Injected] {
         let mut snapshot = review_snapshot(vec![
             event(ExecutionUpdate::Message(MessageChunk::text("before "))),
@@ -3531,8 +3387,6 @@ fn streamed_text_joins_until_a_steering_message_falls_between() {
     }
 }
 
-/// A plan update shows nothing, but it is still one of the turn's events:
-/// a steering point counted after it splits the text at the same place.
 #[test]
 fn a_plan_update_keeps_the_steering_split_where_the_message_was_sent() {
     let mut snapshot = review_snapshot(vec![
@@ -3637,7 +3491,6 @@ fn startup_authentication_uses_primary_retained_cause_without_a_provider_report(
             live.messages[0].required_work_failed
         );
     }
-    // A real report remains authoritative even if a later local operation is auth-related.
     for provider_result in [
         Ok(ExecutionOutcome::Completed),
         Err(AgentError::Provider {
@@ -3773,8 +3626,6 @@ mod notes {
             .collect()
     }
 
-    /// Row J24: each note shows where it stands, the turn that took it or
-    /// why it was retired, the turn it follows, and who left it from where.
     #[test]
     fn the_view_shows_each_note_where_it_stands_and_who_left_it() {
         let mut snapshot = completed_snapshot("execution", Vec::new());
@@ -3821,7 +3672,6 @@ mod notes {
                 },
             ])
         );
-        // Notes are not messages: the transcript is the turn alone.
         assert_eq!(wire["messages"].as_array().unwrap().len(), 1);
     }
 
@@ -3836,7 +3686,6 @@ mod notes {
         let expected: Vec<String> = (3..count).map(|i| format!("note-{i}")).collect();
         assert_eq!(ids(&view), expected);
         assert!(view.truncated);
-        // An older message yields before any note does.
         let full = serde_json::to_vec(&view).unwrap().len();
         let mut longer = view.clone();
         let older = longer.messages[0].clone();
@@ -3845,8 +3694,6 @@ mod notes {
             bound_view_within(longer, full, true).notes.len(),
             MAX_VIEW_NOTES
         );
-        // With the transcript given up, the oldest note goes before any
-        // artifact.
         let mut bare = view;
         bare.messages.clear();
         let full = serde_json::to_vec(&bare).unwrap().len();
@@ -3854,7 +3701,6 @@ mod notes {
         assert!(bounded.truncated);
         assert_eq!(bounded.notes.len(), MAX_VIEW_NOTES - 1);
         assert_eq!(bounded.notes[0].message_id, "note-4");
-        // Kept back for its interactions, a bound still gives notes up.
         snapshot.notes.truncate(1);
         let mut bare = shown_snapshot(&snapshot);
         bare.messages.clear();
@@ -3933,8 +3779,6 @@ fn a_waiting_review_counts_down_from_the_deadline_its_live_owner_keeps() {
     assert_eq!(deadline.effect, ConversationPermissionOptionEffect::Deny);
     assert_eq!(deadline.reason, STANDARD_DENY_REASON);
     assert!(!deadline.stops_turn);
-    // A deadline restored from storage is shown only because the live owner
-    // waits on it now; history alone never puts a review on the card.
     let restored = PermissionReviewDeadline::new(
         PermissionToolClass::Other,
         Duration::from_secs(30),
@@ -4157,8 +4001,6 @@ fn a_deadline_notice_is_shown_only_as_the_one_settlement_its_review_published() 
         .unwrap()
     };
     let deadline = |effect, reason| deadline_after(30, effect, reason);
-    // A cancellation by a deadline the review did not publish never reaches
-    // the projection: the SDK refuses that history.
     let refused = |events| {
         CommittedSession::new(
             SessionId::new("conversation").unwrap(),
@@ -4286,8 +4128,6 @@ fn publishing_model_without_a_selection_does_not_invent_one() {
     assert_eq!(after.revision, before.revision);
 }
 
-/// A queued turn the provider failed: queued, ran, then settled by the
-/// failure, with `error` as its result.
 fn failed_turn(id: &ExecutionId, error: AgentError) -> InvocationRecord {
     let mut record = review_snapshot(Vec::new()).invocations.remove(0);
     record.request.execution_id = id.clone();
@@ -4339,8 +4179,6 @@ fn projected(invocations: Vec<InvocationRecord>) -> ConversationView {
     .read()
 }
 
-/// A failure a retry can fix is marked owed while its chain has a try left;
-/// the history's own resume rule decides, so the window never guesses.
 #[test]
 fn a_failed_turn_the_gateway_will_send_again_is_marked_owed() {
     let id = ExecutionId::new("execution").unwrap();
@@ -4348,12 +4186,9 @@ fn a_failed_turn_the_gateway_will_send_again_is_marked_owed() {
     assert_eq!(view.messages[0].status, ConversationMessageStatus::Failed);
     assert_eq!(view.messages[0].retry_owed, Some(true));
     assert_eq!(view.messages[0].resumed_from, None);
-    // The gateway adds when; the projection never does.
     assert_eq!(view.messages[0].retry_at_ms, None);
 }
 
-/// A sign-in refusal is final, a spent chain has no successor left, and a
-/// person's next message moves past a failure: none is marked owed.
 #[test]
 fn a_failure_no_retry_follows_is_not_marked_owed() {
     let id = ExecutionId::new("execution").unwrap();
@@ -4663,11 +4498,6 @@ fn spec_ttoken_012_a_refused_team_turn_shows_budget_exhausted_in_place_of_its_ow
     assert_eq!(read(completed, outcome.encode()).budget_exhausted, None);
 }
 
-/// A steering message shows where its reply is (target and offset) exactly
-/// while it is injected: a steer that waits or fell back to a turn of its own
-/// shows neither, though its offset was saved at admission. A stop after
-/// injection leaves it injected. Every stage, with and without a later stop,
-/// is read on open.
 #[test]
 fn a_steering_message_shows_its_target_and_offset_only_while_injected() {
     let stages = [
@@ -4719,7 +4549,6 @@ fn a_steering_message_shows_its_target_and_offset_only_while_injected() {
     }
 }
 
-/// Every listed message that joined a turn has that turn listed beside it.
 fn joined_turns_listed(view: &ConversationView) -> bool {
     view.messages.iter().all(|message| {
         message.steering_target.as_deref().is_none_or(|target| {
@@ -4730,13 +4559,6 @@ fn joined_turns_listed(view: &ConversationView) -> bool {
     })
 }
 
-/// A message steered into a turn and that turn leave the recent-message
-/// window together (MIDTURN-008). The window kept the newest turns one by one,
-/// so it let go of a turn a later message had joined and kept the message: the
-/// message read as never ending, since its ending is its turn's (found by the
-/// conversation chaos check, seed 2). Every place of the turn and the message
-/// in a history longer than the window is tried, the view bounded by size
-/// down to one turn, and a page of earlier turns read over both.
 #[test]
 fn a_joined_message_and_its_turn_leave_the_window_together() {
     for host in 0..8 {
@@ -4789,9 +4611,6 @@ fn a_joined_message_and_its_turn_leave_the_window_together() {
     }
 }
 
-/// A turn and the message that joined it, at the start of the window, leave
-/// as earlier turns with no gap; the messages that joined the running turn
-/// stay listed with it however small the view is bounded.
 #[test]
 fn the_window_leaves_no_gap_and_keeps_what_joined_the_running_turn() {
     let mut history = empty_history();

@@ -477,8 +477,6 @@ pub fn admit(
     if snapshot.notes.len() >= NoteRecord::MAX_PER_CONVERSATION {
         return Err(NoteRefusal::Full);
     }
-    // A note past its lifetime is retired by the next turn's admission, and
-    // waits for nothing: it takes no room.
     if request.delivery == NoteDelivery::NextTurn
         && snapshot
             .notes
@@ -490,8 +488,6 @@ pub fn admit(
     {
         return Err(NoteRefusal::Busy);
     }
-    // A note accepted later than now, by a clock since set back, counts too:
-    // setting the clock back never makes room.
     let recent = snapshot
         .notes
         .iter()
@@ -506,7 +502,6 @@ pub fn admit(
     if recent >= NoteRecord::MAX_PER_AUTHOR_IN_WINDOW {
         return Err(NoteRefusal::RateLimited);
     }
-    // A clock past the latest time a receipt can state holds there.
     let now_ms = now_ms.min(NoteRecord::MAX_ACCEPTED_AT_MS);
     Ok(NoteAdmission::New(NoteRecord {
         id: NoteId::mint(),
@@ -694,8 +689,6 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
             return Err(corrupt("two notes share an id or a request"));
         }
     }
-    // Every note a turn took is a `next_turn` note no other turn took and
-    // none retired, left before that turn: after the turn it follows.
     let position: HashMap<&ExecutionId, usize> = snapshot
         .invocations
         .iter()

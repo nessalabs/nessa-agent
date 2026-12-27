@@ -336,12 +336,7 @@ impl Connection {
             let shared = shared.clone();
             let session = session.clone();
             async move {
-                // A caught panic settles itself before this drops. The first
-                // settlement sticks, so this drop does not overwrite it.
                 let _settle = session.writer_settle_guard();
-                // Every await the writer performs is inside this catch:
-                // the queue recv, dispatch, dispatch_reply, and
-                // finish_recovery (including the initialized POST).
                 let panicked = catch_task_panic(async {
                     while let Some(frame) = frames.recv().await {
                         let outcome = match frame {
@@ -364,12 +359,6 @@ impl Connection {
                 if !panicked {
                     return;
                 }
-                // finish_recovery's completion sender drops with this panic.
-                // A completion still sitting in the queue stays in this task
-                // until it returns, which is after ServerGone is recorded.
-                // Recovery waits for the settlement instead of deciding.
-                // The log follows the record, off this runtime, so a subscriber
-                // cannot hold the fence or the cleanup this shutdown queued.
                 session.settle_writer(true);
                 record_session_panic(&session, &shared, HttpTask::Writer);
             }
@@ -644,9 +633,6 @@ impl SessionOwner {
 
 fn record_session_panic(session: &HttpSession, shared: &Shared, task: HttpTask) {
     shutdown_and_end(session, shared, McpError::ServerGone);
-    // The fence and the end are recorded before the log thread starts, so a
-    // subscriber that blocks on the event cannot leave the session unfenced
-    // or hold the runtime that still has to DELETE.
     log_task_panic_off_runtime(session.server(), task);
 }
 
@@ -755,8 +741,6 @@ impl Drop for Pending<'_> {
             if let Some(http) = &self.connection.http {
                 http.cancel_post(self.id);
             }
-            // Best effort: a drop cannot wait for room in the queue, and a
-            // server that misses it answers a request nobody reads.
             let cancelled = json!({
                 "jsonrpc": "2.0",
                 "method": "notifications/cancelled",
@@ -820,8 +804,6 @@ fn deliver(
     let method = message.get("method").and_then(Value::as_str);
     let id = message.get("id").filter(|id| !id.is_null());
     match (method, id) {
-        // A request of the server's own. This client declared no
-        // sampling, roots or elicitation, so only `ping` has an answer.
         (Some(method), Some(id)) => {
             let answer = if method == "ping" {
                 json!({ "jsonrpc": "2.0", "id": id, "result": {} })
@@ -829,8 +811,6 @@ fn deliver(
                 json!({ "jsonrpc": "2.0", "id": id, "error": {
                     "code": -32601, "message": "not supported by this MCP client" } })
             };
-            // Never awaited: waiting here for room in a queue the server
-            // is not draining would stop reading what it writes.
             if let Ok(frame) = framing::encode(&answer) {
                 match reply {
                     Some(context) => {

@@ -1091,6 +1091,30 @@ impl PageKind {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum LiveFeedEnd {
+    #[serde(rename = "ended")]
+    Ended,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "not_found")]
+    NotFound,
+    #[serde(rename = "too_slow")]
+    TooSlow,
+    #[serde(rename = "closing")]
+    Closing,
+}
+impl LiveFeedEnd {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ended => "ended",
+            Self::NotAllowed => "not_allowed",
+            Self::NotFound => "not_found",
+            Self::TooSlow => "too_slow",
+            Self::Closing => "closing",
+        }
+    }
+}
 pub fn wire_shape_connection_challenge(value: &Value) -> bool {
     value.as_object().is_some_and(|object| {
         object.get("minVersion").is_some_and(|field| {

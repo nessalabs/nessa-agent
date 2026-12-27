@@ -1,7 +1,3 @@
-//! Installed apps' own credentials, kept in the same local credential
-//! registry as every other credential: issued through its app path
-//! `appCredential.issue` of the owner), revoked through the credential
-//! admin, and checked by the same store when an app signs in.
 use std::sync::Arc;
 
 use nessa_auth::application::app_credential::{
@@ -26,8 +22,6 @@ use nessa_installed_apps::application::{
     AppCredentialAuthority, AppsCaller, CredentialRefusal, IssuedAppCredential,
 };
 
-/// How long an app's credential lasts. The owner issues a new one by
-/// reinstalling, and uninstalling revokes it at once.
 const APP_CREDENTIAL_LIFETIME_SECONDS: u64 = 365 * 24 * 60 * 60;
 
 pub(super) struct LocalAppCredentials {
@@ -38,7 +32,6 @@ pub(super) struct LocalAppCredentials {
 }
 
 impl LocalAppCredentials {
-    /// The live credentials issued to `app` in `organization`.
     fn live(
         &self,
         organization: &str,
@@ -64,12 +57,6 @@ impl LocalAppCredentials {
             .collect())
     }
 
-    /// Revoke every live credential of `app` under the command
-    /// `request_id`. Issuing supersedes an app's older credential in the
-    /// same commit, so it holds at most one, revoked under the command's own
-    /// key: a retry of the command answers what it revoked (so the caller can
-    /// still record it), and a late retry that finds a newer credential is a
-    /// conflict, never a revoke of that one.
     async fn revoke_live(
         &self,
         organization: &str,
@@ -87,8 +74,6 @@ impl LocalAppCredentials {
             return Ok(usize::from(earlier));
         }
         for (index, credential_id) in live.iter().enumerate() {
-            // More than one is only left from before issuing superseded; each
-            // after the first gets a key no client request id can be.
             let key = match index {
                 0 => request_id.to_owned(),
                 n => internal_key(&format!("extra-{n}"), request_id),
@@ -110,8 +95,6 @@ impl LocalAppCredentials {
     }
 }
 
-/// A command key derived from a client's `request_id` for a step it takes
-/// on its own: a digest, so no request id a client sends can equal it.
 fn internal_key(purpose: &str, request_id: &str) -> String {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(format!("{purpose}\0{request_id}"));
@@ -128,9 +111,6 @@ impl AppCredentialAuthority for LocalAppCredentials {
         rights: AppRights,
     ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal> {
         Box::pin(async move {
-            // The registry ends the app's older credential in the same
-            // commit that issues this one, so a refused or replayed issue
-            // leaves the working one as it was.
             let credential_id = CredentialId::new(format!("app-{}", Uuid::new_v4().simple()))
                 .map_err(|_| CredentialRefusal::Unavailable)?;
             let expires_at = SystemClock.unix_seconds() + APP_CREDENTIAL_LIFETIME_SECONDS;
@@ -214,9 +194,6 @@ impl AppCredentialAuthority for LocalAppCredentials {
 #[path = "../../tests/composition/app_credentials.rs"]
 mod tests;
 
-/// How much an installed app may keep and run, asked by the conversation
-/// service where its create or send takes effect: Cedar
-/// `appCredential.use`, of the credential the app signed in with.
 pub(super) struct AppUsageAdmission {
     pub(super) apps: Arc<AppStore>,
     pub(super) policy: Arc<CedarPolicyEvaluator>,
@@ -233,7 +210,6 @@ impl PrincipalAdmission for AppUsageAdmission {
         usage: PrincipalUsage,
     ) -> PortFuture<'a, bool, ()> {
         Box::pin(async move {
-            // An app's surface is the credential it signed in with.
             let credential = CredentialId::new(&caller.surface_id).map_err(|_| ())?;
             AdmitAppUsage {
                 credentials: self.apps.as_ref(),

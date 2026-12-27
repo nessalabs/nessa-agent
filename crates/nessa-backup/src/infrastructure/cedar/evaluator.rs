@@ -1,4 +1,3 @@
-//! The deletion-inventory policy bundle, loaded and validated once.
 use crate::application::{
     InventoryCapturePolicyEvaluator, InventoryDecision, InventoryDenial, InventoryFacts,
     RestoreFacts, RestorePolicyEvaluator,
@@ -15,15 +14,12 @@ use std::{
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
-/// The checked-in inventory policy, strictly validated.
 pub struct CedarInventoryPolicy {
     schema: Schema,
     policies: PolicySet,
     authorizer: Authorizer,
 }
 
-/// A step of building a request or of evaluating it that failed. The write
-/// is denied, and this is logged.
 struct Unavailable(String);
 
 impl Unavailable {
@@ -33,11 +29,6 @@ impl Unavailable {
 }
 
 impl CedarInventoryPolicy {
-    /// Load and strictly validate the checked-in bundle.
-    ///
-    /// # Errors
-    /// The bundle does not parse, does not validate without warnings, or
-    /// holds a policy without an `@id`. The message says which.
     pub fn new() -> Result<Self, String> {
         Self::from_sources(SCHEMA, POLICIES)
     }

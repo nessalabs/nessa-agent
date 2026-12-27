@@ -1,4 +1,3 @@
-//! CLI reset admission and output consume the actual private cache receipt.
 use super::fixtures::*;
 use super::{catalogue_tests, ReadOnlyCache};
 use crate::read_only_sync::application::CacheError;
@@ -58,7 +57,6 @@ async fn reset_command_outputs_original_receipt_after_reopen() {
     store.apply(plan(&scope, 0, records[..1].to_vec())).unwrap();
     let before = store.cached_progress(&scope).unwrap().unwrap();
     let command = command("reset-records", &scope, before.generation);
-    // An output refusal follows a confirmed reset; retry returns that same receipt.
     assert!(matches!(
         run_local(&command, &mut store, Uuid::nil(), &mut UnavailableOutput),
         Err(CommandError::Output)

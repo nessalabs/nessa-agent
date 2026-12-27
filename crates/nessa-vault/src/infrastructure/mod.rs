@@ -1,4 +1,3 @@
-//! Private-file persistence, reviewed cryptographic primitives and metadata audit.
 mod device_key;
 mod encrypted_file;
 mod file_tries;

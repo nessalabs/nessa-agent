@@ -147,7 +147,6 @@ impl ReadOnlyCache {
         }
     }
 
-    // Target selection locates a scope; only the refreshed owner supplies output facts.
     fn retained_loaded(
         &mut self,
         receiver: &Id,
@@ -162,8 +161,6 @@ impl ReadOnlyCache {
             proceed();
         }
         self.refresh(&saved.scope)?;
-        // Discarding a checkpoint leaves the loaded transcript with no
-        // progress. The retained reader treats that as not loaded.
         Ok(self
             .loaded
             .as_ref()
@@ -223,8 +220,6 @@ impl ReadOnlyCache {
         }
         let schema = Schema::new(include_str!("schema.sql")).map_err(open_error)?;
         let connection = open(path, &schema).map_err(open_error)?;
-        // A poller write and a local open share this file. Wait out a short
-        // lock instead of treating the granted chat as missing.
         connection
             .busy_timeout(std::time::Duration::from_secs(5))
             .map_err(rows::database_error)?;
@@ -495,8 +490,6 @@ impl ReadOnlyCache {
         self.apply_plan_admitted(plan, CheckpointAccess::Normal, |_| Ok(()))
     }
 
-    // The cache retains the only transaction. An admission callback can
-    // refuse publication or lend a permit, but cannot act on SQLite.
     fn apply_plan_admitted<P>(
         &mut self,
         plan: CommitPlan,
@@ -504,8 +497,6 @@ impl ReadOnlyCache {
         admit: impl FnOnce(&CommitPlan) -> Result<P, CacheError>,
     ) -> Result<(), CacheError> {
         let scope = plan.expected().scope();
-        // A loaded fold retains the generation admitted before the source read.
-        // Refreshing it here would erase that witness before the transaction CAS.
         if self
             .loaded
             .as_ref()
@@ -765,8 +756,6 @@ pub(super) fn transcript_error(error: TranscriptError) -> CacheError {
 
 fn open_error(error: OpenError) -> CacheError {
     match error {
-        // A file at an older schema version is refused, not migrated: the
-        // version is the one authority for the cache's shape.
         OpenError::Version { found, expected } if found > 0 && found < i64::from(expected) => {
             CacheError::OutdatedSchema
         }

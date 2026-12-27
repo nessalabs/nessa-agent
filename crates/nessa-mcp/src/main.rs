@@ -1,6 +1,3 @@
-//! Composition for Nessa's local MCP shell tool. Stdout carries JSON-RPC only.
-// Outside tests, time is read only through nessa_timer::clock and a process is
-// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #[cfg(unix)]
 mod mcp;
@@ -48,9 +45,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         audit,
     ));
     let result = mcp::serve(service, workspace, uuid::Uuid::new_v4().to_string()).await;
-    // Serving and the supervisor's own sweep are separate facts, and a command
-    // that stopped badly often fails both. Whichever is returned, the other is
-    // not dropped on the way past.
     if let Err(error) = &result {
         tracing::error!(%error, "MCP serving ended with an unreported outcome");
     }
@@ -61,10 +55,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     result
 }
 
-/// What every command is started with, of this server's own environment.
-/// Provider credentials are not implicitly inherited by shell commands.
-/// Nessa's GitHub sign-in stays in the gateway; a command gets neither its
-/// token nor a git credential helper.
 #[cfg(any(unix, test))]
 fn command_environment(
     variables: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,

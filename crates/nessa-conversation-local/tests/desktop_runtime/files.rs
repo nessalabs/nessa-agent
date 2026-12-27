@@ -136,8 +136,6 @@ async fn audit_failure_never_acknowledges_retirement() {
     assert_eq!(result.audit_error.as_deref(), Some("audit refused"));
 }
 
-/// ADR 221: the file carries a refusal only when there is one, the reader
-/// holds the writer's rule, and an audit failure alone is never `data_missing`.
 #[tokio::test]
 async fn a_refused_retirement_names_why_and_the_file_carries_it() {
     struct MissingData;
@@ -159,7 +157,6 @@ async fn a_refused_retirement_names_why_and_the_file_carries_it() {
     let running =
         || RunningRuntime::new("a".repeat(64), INSTANCE.into(), 123, "c".repeat(64)).unwrap();
 
-    // The retirement audit failing says nothing about what was stopped.
     let refused = retire(
         request(),
         running(),
@@ -191,7 +188,6 @@ async fn a_refused_retirement_names_why_and_the_file_carries_it() {
     assert!(retired.retired);
     assert_eq!(retired.refusal, None);
     files.result(&retired).unwrap();
-    // A retired result is exactly what earlier gateways and hosts wrote.
     assert!(read(&files).get("refusal").is_none());
 
     let mut data_missing = refused.clone();
@@ -209,7 +205,6 @@ async fn a_refused_retirement_names_why_and_the_file_carries_it() {
     contradictory.refusal = Some(RetirementRefusal::NotConfirmed);
     assert!(files.result(&contradictory).is_err());
 
-    // What the writer refuses to write, the reader refuses to read.
     for refusal in [json!("not_confirmed"), json!("stopped_for_fun")] {
         let mut stored = read(&files);
         stored["refusal"] = refusal;
@@ -358,7 +353,6 @@ async fn durable_fence_restores_only_the_admitted_generation_and_preserves_origi
         original_request.id()
     );
 
-    // Both a runtime update and a configuration-only update have their own generation.
     for replacement in [
         running(&restarted_instance, "b", "d"),
         running(&restarted_instance, "a", "d"),
@@ -705,7 +699,6 @@ async fn wrong_generation_rejection_can_be_read_after_restart_and_does_not_poiso
     let root = tempfile::tempdir().unwrap();
     let files = RetirementFiles::new(root.path(), Arc::new(TestClock)).unwrap();
     let (service, _, _, _) = fixture(ConversationLimits::default());
-    // Requested c -> d, but the receiving process already runs generation d.
     let rejected = retire(
         request(INSTANCE),
         running(INSTANCE, "a", "d"),
@@ -903,7 +896,6 @@ async fn cleanup_failure_restores_admission_fence_with_original_correlation() {
     );
 }
 
-/// The conversation store is where it was opened.
 struct PresentData;
 impl nessa_conversation::desktop_runtime::application::ConversationData for PresentData {
     fn missing(&self) -> bool {
@@ -911,7 +903,6 @@ impl nessa_conversation::desktop_runtime::application::ConversationData for Pres
     }
 }
 
-/// Nothing runs outside the conversations.
 struct NoBackgroundWork;
 impl nessa_conversation::desktop_runtime::application::BackgroundWork for NoBackgroundWork {
     fn may_hold_resources(&self) -> bool {

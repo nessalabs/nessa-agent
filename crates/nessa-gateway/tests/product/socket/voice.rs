@@ -11,7 +11,6 @@ use nessa_vault::application::{SecretStore, SecretUnavailable};
 const KEY: &str = "sk-route-test-key";
 const CHAT: &str = "00000000-0000-4000-8000-000000000001";
 
-/// The gateway keeps one conversation, `CHAT`.
 fn with_chat(state: ProductRouteState) -> ProductRouteState {
     state.with_passive_read(
         Arc::new(UnpairedBinding),
@@ -140,7 +139,6 @@ async fn the_key_methods_need_voice_manage_and_a_call_conversation_write() {
         "not_allowed"
     );
     assert!(memory.0.lock().unwrap().is_none());
-    // Admitted to start a call; there is no key to start it with.
     let start = with("2", "voice.startCall", json!({ "sessionId": CHAT }));
     assert_eq!(
         code_of(dispatch(&state, &session, start).await),
@@ -194,7 +192,6 @@ async fn a_saved_key_is_never_answered_and_shapes_are_checked_first() {
     assert_eq!(memory.0.lock().unwrap().as_deref(), Some(KEY.as_bytes()));
     let status = payload(dispatch(&state, &session, request("5", "voice.getStatus")).await);
     assert!(!status.to_string().contains(KEY));
-    // A call names a conversation by its id, or is refused before any record.
     let records = kept.0.lock().unwrap().len();
     let bad = with("6", "voice.startCall", json!({ "sessionId": "not-an-id" }));
     assert_eq!(
@@ -202,8 +199,6 @@ async fn a_saved_key_is_never_answered_and_shapes_are_checked_first() {
         "invalid_request"
     );
     assert_eq!(kept.0.lock().unwrap().len(), records);
-    // The owner may call about a chat it is starting: the window chose its
-    // id, and the first thing said starts it.
     let starting = payload(
         dispatch(
             &state,
@@ -257,7 +252,6 @@ async fn a_paired_device_calls_only_about_a_chat_that_exists() {
     );
     assert_eq!(saved["keySaved"], true);
     let records = kept.0.lock().unwrap().len();
-    // Only the owner starts a chat by voice: a device must name one there.
     let missing = with(
         "2",
         "voice.startCall",

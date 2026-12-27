@@ -1,4 +1,3 @@
-//! Purpose comes from actual issued DevicePairing proof, never coarse action grants.
 use super::super::{DeviceProofBinding, StoredProof};
 use super::DeviceStore;
 use nessa_auth::{

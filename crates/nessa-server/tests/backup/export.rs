@@ -1,6 +1,3 @@
-//! The export lease: admitted work is in the cut, later work waits, and a
-//! failure or retirement publishes nothing.
-
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -973,7 +970,6 @@ impl ExportClock for Clock {
     }
 }
 
-// These adapters are used by single-capture tests only.
 struct UncontendedReconciliation;
 
 impl nessa_backup::application::InventoryReconciliationLease for UncontendedReconciliation {}

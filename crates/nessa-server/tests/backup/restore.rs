@@ -1,9 +1,3 @@
-//! Quarantine, acceptance, and on-demand fetch of a deferred conversation.
-//!
-//! A failed or partial stage leaves the live path untouched. Acceptance is a
-//! rename onto an empty live path. An oversized conversation is fetched only
-//! when it is opened, and only when its stream still matches the cut.
-
 use crate::conversation::domain::Creation;
 use std::fs;
 use std::io::{Read, Write};
@@ -118,8 +112,6 @@ impl MemoryAudit {
         }
     }
 
-    /// Start a new assertion/failure-injection window while retaining actual
-    /// stage/accept records as the journal authority for later opens.
     fn checkpoint(&self) -> Self {
         let mut history = self.history.clone();
         history.extend(self.lines());
@@ -907,8 +899,6 @@ async fn a_marker_that_survives_a_failed_spend_is_retained() {
     assert!(marker.ends_with(b"\n"));
     assert!(audit.lines().iter().all(|line| line.cause != "spent"));
     assert!(!place.live.exists());
-    // Both physical retirement and the invalidating audit failed; the intent
-    // alone must never make this still-present readiness marker authoritative.
     let resumed = audit.checkpoint();
     assert_eq!(accept(&place, &resumed).unwrap_err(), RestoreFault::Tamper);
     let deferred = FakeSource::matching(&session);
@@ -1617,8 +1607,6 @@ async fn a_constant_ready_marker_is_not_a_generation() {
         &FixedStage("stage-fixed"),
     )
     .unwrap();
-    // Deliberately mutate trusted permission metadata to prepare this malformed
-    // fixture; ordinary namespace writers cannot change the protected marker.
     let marker = place.quarantine.join("accept-ready");
     #[cfg(unix)]
     {
@@ -2450,10 +2438,6 @@ async fn an_unaudited_deferred_session_is_not_copied_into_the_serving_store() {
     assert_eq!(count, 1);
 }
 
-/// A cut an older gateway took holds a remote worker's lease ledger, one
-/// lease still open (ADR 1417). It is checked with the rest of the cut, and
-/// not placed: nothing reads it, no worker runs for it, and acceptance asks
-/// for no receipt.
 #[tokio::test]
 async fn an_older_cuts_lease_ledger_is_checked_and_not_placed() {
     let granted = br#"{"kind":"granted","lease":"lease-1"}"#;
@@ -3082,7 +3066,6 @@ async fn a_non_unicode_root_is_not_audited() {
     assert!(!place.live.exists());
 }
 
-/// Removal, the move aside, and emptying all fail for a `.partial` session.
 struct KeepsPartialSession;
 
 impl QuarantineLayout for KeepsPartialSession {
@@ -3449,7 +3432,6 @@ async fn a_session_over_64_mib_is_restored_when_opened() {
         Posture::Quarantined
     );
     assert!(!holds(&place.quarantine, kept));
-    // The ledger an older gateway left is not cut, so no lease waits on a receipt.
     accept(&place, &audit).unwrap();
     assert_eq!(
         fs::read(place.live.join("replay.blocked")).unwrap(),
@@ -3974,7 +3956,6 @@ async fn a_failed_fetch_fallback_empties_the_session() {
     assert!(!path.with_extension("sqlite3.rejected").exists());
 }
 
-/// Remove, rename, and empty all fail once the session file exists.
 struct KeepsBytes;
 
 impl QuarantineLayout for KeepsBytes {
@@ -4162,7 +4143,6 @@ async fn a_promoted_tree_stays_live_when_the_parent_sync_fails() {
         .all(|line| !(line.before == "unchanged" && line.after == "unchanged")));
 }
 
-/// The rename has happened. The parent sync is reported as not durable.
 struct ReportsUnsynced;
 
 impl QuarantineLayout for ReportsUnsynced {
@@ -4415,8 +4395,6 @@ async fn an_unaudited_session_is_not_promoted() {
         .is_file());
 }
 
-/// The rename onto the session name succeeded. After that, removing an absent
-/// path fails, so retiring the temp name fails. The final name is still retired.
 struct ExistsFailsAfterPublish;
 
 impl QuarantineLayout for ExistsFailsAfterPublish {
@@ -4523,8 +4501,6 @@ impl QuarantineLayout for RefusesStageBegin {
     ) -> Result<Box<dyn Staging>, RestoreFault> {
         self.begins.fetch_add(1, Ordering::SeqCst);
         if self.retained {
-            // Model FILE_CREATE succeeding before a constructor's permission
-            // readback fails, before a Staging cleanup owner can be returned.
             fs::create_dir(&self.partial).unwrap();
             Err(RestoreFault::Retained)
         } else {
@@ -4943,7 +4919,6 @@ async fn a_deferred_line_changed_after_loading_is_not_fetched() {
     assert!(!audit.lines().iter().any(|line| line.after == "available"));
 }
 
-/// Model the adapter's typed report after the live rename and a failed source retirement.
 struct ReportsRetainedSource {
     durable: bool,
     attempts: [AtomicUsize; 2],
@@ -5317,8 +5292,6 @@ fn windows_security_bytes(path: &Path) -> Vec<u8> {
     }
     let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let mut needed = 0;
-    // Owner, group, and DACL include the self-relative descriptor's control
-    // flags and each ACE's inheritance flags, not merely rendered permissions.
     let information = 1 | 2 | 4;
     let first = unsafe {
         GetFileSecurityW(
@@ -5335,8 +5308,6 @@ fn windows_security_bytes(path: &Path) -> Vec<u8> {
     assert!(needed > 0);
     let mut descriptor = vec![0u32; (needed as usize).div_ceil(4)];
     let capacity = (descriptor.len() * 4) as u32;
-    // The counted UTF-16 name and aligned writable descriptor storage remain
-    // live for the native call; the returned byte count bounds the final slice.
     let read = unsafe {
         GetFileSecurityW(
             name.as_ptr(),
@@ -5416,9 +5387,6 @@ async fn final_available_audit_keeps_owned_session_names_pinned_without_changing
                         .clone()
                         .expect("the source captured foreign descriptors after admission"),
                 );
-                // The final audit follows owned ACL release. ERROR_SHARING_VIOLATION
-                // on a new writer proves the retained File's sharing pin still
-                // protects each leaf, rather than an unreleased restrictive ACL.
                 for path in [&output, &sidecar] {
                     let bytes = fs::read(path).unwrap();
                     let write = fs::OpenOptions::new().write(true).open(path).unwrap_err();
@@ -5443,8 +5411,6 @@ async fn final_available_audit_keeps_owned_session_names_pinned_without_changing
         let copying = SessionSourceHook {
             inner: &source,
             hook: Mutex::new(Some(|| {
-                // Admission has verified the empty sessions namespace and
-                // begin_session has retained its original parent authority.
                 assert_eq!(windows_security_bytes(&sessions), parent_before);
                 fs::create_dir(sessions.join("foreign-directory")).unwrap();
                 fs::write(&foreign, b"foreign session").unwrap();
@@ -5497,8 +5463,6 @@ async fn final_available_audit_keeps_owned_session_names_pinned_without_changing
             assert_eq!(report.digest, session.digest);
             assert!(!report.already_present);
             assert!(audit.available("conv-bulk", "pub-audit-pins").unwrap());
-            // Normal SQLite pathname opens and mutation resume only after the
-            // successful application call drops the publication attempt.
             assert_eq!(
                 DirectoryQuarantine
                     .session_cut(&output, "conv-bulk")
@@ -5841,8 +5805,6 @@ enum TestRetirement {
     FailPublish,
 }
 
-/// A named-file test owner for the retained-resource matrix. The modes model
-/// adapter outcomes explicitly; real ownership/race tests use DirectoryQuarantine.
 struct TestAttempt {
     mode: TestRetirement,
     temp: PathBuf,
@@ -6103,7 +6065,6 @@ async fn a_failed_release_never_records_or_reuses_an_available_receipt() {
         let session = sealed_session(b"session-v1");
         let (_bundle, place, audit) =
             deferred_bundle(deferred_rows("conv-bulk", session.size, session.digest)).await;
-        // Cross a working sink with a sink that fails after decision+match.
         let audit = if unavailable_audit {
             audit.failing_after(2)
         } else {
@@ -6356,7 +6317,6 @@ async fn restoring_every_old_live_byte_after_a_failed_new_acceptance_does_not_re
         );
         assert_eq!(*source.writes.lock().unwrap(), 0);
         assert!(!place.live.join("sessions/conv-bulk.sqlite3").exists());
-        // A fresh, completely acknowledged generation remains a valid recovery.
         fs::rename(&place.live, &parked_old).unwrap();
         place.quarantine = place._keep.path().join("quarantine-c");
         stage(
@@ -6536,8 +6496,6 @@ async fn a_failed_postpromotion_audit_cannot_publish_a_retained_generation_twice
         Some("stage-once")
     );
     let marker = fs::read(place.quarantine.join("accept-ready")).unwrap();
-    // Persist the live intent, then fail every following append. This targets
-    // the old post-rename source spend and the repaired live completion alike.
     let failed_audit = FailsAfterPromotionIntent {
         inner: audit.checkpoint(),
         target: DirectoryQuarantine
@@ -6588,7 +6546,6 @@ async fn a_failed_postpromotion_audit_cannot_publish_a_retained_generation_twice
     let first_image = snapshot_tree_files(&place.live);
     let resumed = failed_audit.inner.checkpoint();
     let another_live = place._keep.path().join("another-live");
-    // A fresh target and a recovered audit sink cannot reuse this generation.
     assert_eq!(
         accept_quarantine(
             &AcceptRequest {
@@ -6619,7 +6576,6 @@ async fn a_failed_postpromotion_audit_cannot_publish_a_retained_generation_twice
     assert_eq!(fs::read(fresh.live.join("journal.txt")).unwrap(), journal);
 }
 
-/// Fail writes only after the actual live-target promotion intent was stored.
 struct FailsAfterPromotionIntent {
     inner: MemoryAudit,
     target: String,

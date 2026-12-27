@@ -1,4 +1,3 @@
-//! A confirmed model effect survives the real application-to-product boundary.
 use super::{wire_view, ProductRouteState, WithoutListing};
 use crate::conversation::application::{
     ConversationError, ConversationFuture, PlanToken, PreferenceReading, RecordedPreference,
@@ -170,8 +169,6 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
     wire_control_budget(&mut state, &mut projection, effect).await;
 }
 
-// The base projection reserves room for catalog enrichment. Test the real
-// product payload and public RPC encoder against the transport's own bound.
 async fn wire_control_budget(
     state: &mut ProductRouteState,
     projection: &mut Projection,
@@ -278,7 +275,6 @@ async fn wire_control_budget(
     );
 }
 
-// Wire enrichment must not consult credential authorities or open providers.
 struct UnusedAuthority;
 impl CredentialVerifier for UnusedAuthority {
     fn verify<'a>(
@@ -624,11 +620,6 @@ fn reading_projection() -> Projection {
     projection
 }
 
-/// A schedule store whose reads fail, or return a stored preference.
-///
-/// `flip_first` makes successive preference reads disagree. The open row is
-/// still there. A view that reads both through one snapshot does not publish
-/// that disagreement.
 struct ScheduleReads {
     fail_preference: bool,
     fail_open: bool,
@@ -690,8 +681,6 @@ impl ScheduledMessageStore for ScheduleReads {
         schedule_unavailable()
     }
 
-    // This double exercises unrelated store behavior; model invalidation has
-    // dedicated tests against LocalScheduledMessages.
     fn invalidate_usage_limit(
         &self,
         _: SelectionRequest<'_>,

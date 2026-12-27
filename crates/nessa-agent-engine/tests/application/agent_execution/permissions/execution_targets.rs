@@ -132,8 +132,6 @@ fn stale_callbacks_preserve_current_tools_reviews_and_execution_evidence() {
                 .execution_id(),
             &second
         );
-        // A sparse request reads the retained tool snapshot. It must still hold
-        // B's original title; the stale update/request cannot replace it.
         let event = controller
             .request_permission(
                 &second,

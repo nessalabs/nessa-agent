@@ -1,5 +1,3 @@
-//! Block each actual observation phase, then prove source cancellation/deadline
-//! releases the caller and its reader slot without waiting for the blocked port.
 use super::*;
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, ExecutionOutcome};
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
@@ -77,8 +75,6 @@ async fn source_admission_cancel_and_deadline_release_the_tool_reader_slot() {
             }
         );
         assert_eq!(tools.readers.held(&id()), 0);
-        // Existing supervised source admission retains its physical/audit owner;
-        // release that owner independently before shutting the fixture down.
         let _ = release.send(());
         service.shutdown().await.unwrap();
     }
@@ -328,8 +324,6 @@ async fn repeated_cancelled_observers_cannot_exceed_detached_source_capacity() {
         ),
         "capacity refusal must precede source metadata I/O"
     );
-    // Another agent is not counted against this one's admissions: its call
-    // reaches the metadata read the full source was refused before.
     let other = thread("00000000-0000-4000-8000-000000000002").unwrap();
     let (stop_other, stopped) = watch::channel(false);
     let work = tokio::spawn(tools.call(
@@ -470,8 +464,6 @@ impl CommittedEventReader for DeliveryReader {
                     next.clone(),
                     SessionChange::LocalSettlement {
                         execution_id: ExecutionId::new("finished").unwrap(),
-                        // A settlement update, not a turn's end: these pages
-                        // are about cursors, not the reply an end looks up.
                         before: Some(Ok(ExecutionOutcome::Completed)),
                         after: Ok(ExecutionOutcome::Completed),
                         local_outcome: None,
@@ -584,9 +576,6 @@ async fn delivery_reauthorizes_page_idle_and_cached_deadline_after_target_deleti
             }
             let result = work.await.unwrap();
             if matches!(phase, DeliveryPhase::Capacity) {
-                // Busy read workers are retried, not refused: the retry
-                // reauthorizes, and a source that never frees ends at the
-                // preparation bound.
                 assert_eq!(
                     result.unwrap_err(),
                     if deleted {
@@ -663,7 +652,6 @@ async fn already_observed_cancellation_refuses_delivery_before_polling_authoriza
     assert!(!polled);
 }
 
-/// Deliberately ignores EventStart so the actual follower must correlate output.
 struct ScriptedStorage {
     reads: Mutex<Option<VecDeque<EventRead>>>,
     opened: Mutex<Option<EventStart>>,
@@ -705,8 +693,6 @@ fn progress_page(incarnation: &str, position: u64, index: u64) -> EventRead {
         next.clone(),
         SessionChange::LocalSettlement {
             execution_id: ExecutionId::new("trailing").unwrap(),
-            // A settlement update, not a turn's end: these pages are about
-            // cursors, not the reply an end looks up.
             before: Some(Ok(ExecutionOutcome::Completed)),
             after: Ok(ExecutionOutcome::Completed),
             local_outcome: None,
@@ -846,8 +832,6 @@ async fn follow_retains_now_idle_progress_through_preparing_and_valid_trailing_e
     assert_eq!(first["events"][0]["executionId"], "trailing");
 }
 
-/// A turn's end whose history cannot be read now is refused, so the caller
-/// asks again from its cursor, never told the turn ended without a reply.
 #[tokio::test(start_paused = true)]
 async fn an_ended_turn_whose_history_cannot_be_read_is_refused_not_answered_without_a_reply() {
     let next = progress_cursor("incarnation", 1, Some(1));
@@ -872,8 +856,6 @@ async fn an_ended_turn_whose_history_cannot_be_read_is_refused_not_answered_with
     );
 }
 
-/// A read that runs out of time while still behind the thread's events says
-/// so: an empty answer always comes with timedOut, never as a page.
 #[test]
 fn a_deadline_while_behind_is_a_timed_out_answer_not_an_empty_page() {
     let (_stop, stopped) = watch::channel(false);

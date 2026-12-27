@@ -134,8 +134,6 @@ fn native_peer(
     alpn: bool,
     signatures: Arc<AtomicUsize>,
 ) -> (ClientConnection, [u8; 44]) {
-    // This external peer uses ring's public PKCS8 producer and rustls's public
-    // signing provider. It does not use Nessa's private identity/verifier setup.
     let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();
     let mut spki = [0; 44];
@@ -273,7 +271,6 @@ fn public_native_accept_bounds_actual_peer_ingress() {
             Ok(())
         }
     }
-    // A real TLS record header declares a body beyond the native handshake bound.
     let mut bytes = vec![22, 3, 3, 0x20, 0x00];
     bytes.resize(8197, 0);
     let read = Arc::new(AtomicUsize::new(0));
@@ -303,13 +300,11 @@ fn a_relay_proof_verifies_only_for_its_key_and_its_challenge() {
     let challenge = [7; 32];
     let proof = identity.sign_relay_challenge(&challenge).unwrap();
     assert!(verify_relay_proof(&key, &challenge, &proof));
-    // Another challenge, another key, or a flipped bit is not this proof.
     assert!(!verify_relay_proof(&key, &[8; 32], &proof));
     assert!(!verify_relay_proof(&other.public_key(), &challenge, &proof));
     let mut flipped = proof;
     flipped[0] ^= 1;
     assert!(!verify_relay_proof(&key, &challenge, &flipped));
-    // Another key's proof of the same challenge does not stand for this key.
     let theirs = other.sign_relay_challenge(&challenge).unwrap();
     assert!(!verify_relay_proof(&key, &challenge, &theirs));
 }
@@ -338,7 +333,6 @@ fn a_relay_proof_signs_its_context_first_and_never_a_handshake_prefix() {
     UnparsedPublicKey::new(&ED25519, key)
         .verify(&message, &proof)
         .unwrap();
-    // TLS 1.3 signs 64 spaces, then its context; a relay proof never starts so.
     assert_ne!(RELAY_PROOF_CONTEXT[0], b' ');
 }
 

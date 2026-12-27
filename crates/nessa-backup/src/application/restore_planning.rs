@@ -1,5 +1,3 @@
-//! Inspect a verified cut without acquiring any import or activation capability.
-
 use serde::Serialize;
 
 use super::{
@@ -8,8 +6,6 @@ use super::{
 };
 use crate::domain::WRITER_INVENTORY;
 
-/// A report about the bytes inspected, never a permit or an executable plan.
-/// Private fields prevent callers from constructing an allegedly accepted plan.
 #[derive(Debug, Serialize)]
 pub struct OfflineRestorePlan {
     verification: VerificationReport,
@@ -75,9 +71,6 @@ enum PlanningStep {
     ImplementExplicitAuditedAuthorityAcceptance,
 }
 
-/// Verify with the existing bounded reader, then describe unresolved work.
-/// No destination, gateway, identity, network, writer or execution port exists.
-/// Even a complete, empty, authenticated cut cannot produce activation authority.
 pub fn plan_offline_restore(
     format: &dyn VerificationFormat,
     source: &dyn VerificationSource,

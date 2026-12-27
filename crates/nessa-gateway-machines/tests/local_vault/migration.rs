@@ -73,7 +73,6 @@ fn fresh_setup_and_subsequent_unlock_do_not_read_native_stores() {
         .unwrap();
     verify_and_retire(&vault, snapshot.as_ref()).unwrap();
     drop(snapshot);
-    // These are now ordinary consumers' files, not proof of a pre-vault namespace.
     nessa_local_storage::create_directory(&root.path().join("github")).unwrap();
     nessa_local_storage::open(
         &root.path().join("github/credential-lock"),

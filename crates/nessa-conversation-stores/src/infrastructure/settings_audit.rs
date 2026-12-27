@@ -1,8 +1,3 @@
-//! Durable evidence of each change made from Settings, in
-//! `<namespace>/conversations/audit/settings`: one private JSON file per
-//! record, named by its operation and step, written once and synced, as the
-//! approval-mode audit beside it is. A change's records share its operation
-//! id; between changes the only order is `observedAtMs`, on the wall clock.
 use super::mode_audit::write_telling;
 use crate::application::{
     ConversationError, ConversationFuture, HomeAt, SettingsAudit, SettingsAuditRecord,
@@ -27,8 +22,6 @@ impl DurableSettingsAudit {
     }
 }
 
-/// A style choice as kept: `null` inherits. A person's own text is kept
-/// whole, as they typed it, so the record says what agents were told.
 fn style(choice: Option<&ReplyStyle>) -> Value {
     match choice {
         None => Value::Null,
@@ -56,7 +49,6 @@ fn home(at: &HomeAt) -> Value {
     })
 }
 
-/// The record as kept, without its id and observation time.
 pub fn stored(record: &SettingsAuditRecord) -> Value {
     let (kind, target, transition) = match &record.change {
         SettingsChange::AppUntrust { server } => (
@@ -213,7 +205,6 @@ impl SettingsAudit for DurableSettingsAudit {
         let id = format!("settings-{}-{step}", record.operation_id);
         if let Value::Object(fields) = &mut value {
             fields.insert("recordId".into(), json!(id));
-            // When this adapter observed the step, not when the change took effect.
             fields.insert("observedAtMs".into(), json!(self.clock.unix_milliseconds()));
         }
         let fact = fact(&record);

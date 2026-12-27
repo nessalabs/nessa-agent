@@ -348,7 +348,6 @@ async fn stop_preserves_inflight_observation_and_cause() {
 #[tokio::test]
 async fn audit_failure_recovers_before_work() {
     let f = Fixture::new().await;
-    // An unavailable projection after SQL commit must not acknowledge queue.
     let held = f.audit.with_extension("held");
     std::fs::rename(&f.audit, &held).unwrap();
     assert_eq!(
@@ -389,7 +388,6 @@ async fn owner_lock_and_physical_permit_survive_waiter_cancellation() {
         assert_eq!(f.store.owner.capacity.available_permits(), 3);
         drop(connection);
     }
-    // Reconcile the retained physical job before final accounting.
     for _ in 0..100 {
         if f.store.owner.capacity.available_permits() == 4 {
             return;
@@ -680,7 +678,6 @@ async fn restored_rows_are_checked_before_projection_cleanup() {
     assert!(matches!(f.store.due(2000).await, Err(OutboxError::Invalid)));
     {
         let connection = f.store.owner.connection.lock().unwrap();
-        // A contradictory terminal state would be hidden by a ready-only scan.
         connection
             .execute(
                 "UPDATE deliveries SET state=json_set(state,'$.phase','sent')",
@@ -740,8 +737,6 @@ async fn bulk_reset_retention_is_bounded_in_the_commit() {
         f.store.queue(replaced_source(f.record(next))).await,
         Err(OutboxError::ResetRequired)
     );
-    // Read the committed DB directly, without a public operation's recovery
-    // pass masking a transient retention violation.
     let connection = f.store.owner.connection.lock().unwrap();
     assert_eq!(
         connection
@@ -786,7 +781,6 @@ async fn bulk_reset_retention_is_bounded_in_the_commit() {
 fn restored_retry_respects_backoff_without_assuming_wall_clock_order() {
     let id = Uuid::new_v4();
     assert!(Delivery::restore(id, 7, Phase::Retry { due_at_ms: 999 }, 1, Some(20000)).is_err());
-    // A backward wall-clock step can put due before the original timestamp.
     assert!(Delivery::restore(id, 7, Phase::Retry { due_at_ms: 1000 }, 1, Some(20000)).is_ok());
 }
 
@@ -829,8 +823,6 @@ async fn late_retry_keeps_source_refusal_after_cursor_replacement() {
         Err(OutboxError::ResetRequired)
     );
     {
-        // Isolated fixture models a later authorized cursor reset; there is no
-        // production reset API or authorization claim in this store test.
         let connection = f.store.owner.connection.lock().unwrap();
         connection.execute("DELETE FROM cursors", []).unwrap();
     }
@@ -1061,8 +1053,6 @@ async fn restored_capacity_is_bounded_before_collection() {
             let credential = format!("synthetic-key-{n}");
             let principal = format!("synthetic-principal-{n}");
             let request = format!("capacity-fixture-{n}");
-            // Preserve the current valid relationship while exceeding the
-            // count bound; this is not a dangling-reference demonstration.
             transaction.execute("INSERT INTO registration_intents(id,issuer,request,issue,destination,mac_key,observed_at) SELECT ?1,issuer,?5,json_set(issue,'$.credentialId',?2,'$.principal.id',?3,'$.membership.principalId',?3,'$.requestId',?5),destination,mac_key,observed_at FROM registration_intents WHERE id=?4",params![id,credential,principal,f.registration.id.to_string(),request]).unwrap();
             transaction.execute("INSERT INTO registrations(id,credential,principal,organization,owner,destination,mac_key,active,issued_at) SELECT ?1,?2,?3,organization,owner,destination,mac_key,1,issued_at FROM registrations WHERE id=?4",params![id,credential,principal,f.registration.id.to_string()]).unwrap();
         }
@@ -1131,8 +1121,6 @@ async fn audit_acknowledgement_is_exact_and_recoverable() {
         let connection = f.store.owner.connection.lock().unwrap();
         connection.execute_batch("CREATE TRIGGER ignore_ack BEFORE UPDATE OF published ON audit BEGIN SELECT RAISE(IGNORE); END;").unwrap();
     }
-    // The file can be durable while acknowledgement fails. Refuse promptly;
-    // replay verifies those exact bytes and never creates a new delivery id.
     assert_eq!(f.store.queue(f.record(1)).await, Err(OutboxError::Conflict));
     {
         let connection = f.store.owner.connection.lock().unwrap();
@@ -1221,8 +1209,6 @@ async fn restored_registration_facts_are_checked_before_effects() {
                 assert!(
                     matches!(c.execute(&mutation,[]),Err(Error::SqliteFailure(error,_)) if error.code==ErrorCode::ConstraintViolation)
                 );
-                // The live foreign key now prevents this mutation. Model an
-                // offline damaged file separately to preserve the cold guard.
                 c.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
             }
             if set.contains("?1") {
@@ -2025,7 +2011,6 @@ async fn owed_credential_stop_evidence_matches_original_registration_facts() {
     }
 }
 
-/// Corrupt only the private fixture's saved evidence and make publication owed.
 fn edit_evidence(f: &Fixture, kind: &str, cause: &str, edit: impl FnOnce(&mut Value)) -> String {
     let connection = f.store.owner.connection.lock().unwrap();
     let (id, text): (String, String) = connection.query_row(
@@ -2235,7 +2220,6 @@ async fn retirement_evidence_uses_retained_original_facts_after_private_row_dele
                     }
                 }
                 "missing_retirement_record" => {
-                    // Model a damaged private file; the production FK remains enabled.
                     c.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
                     c.execute("DELETE FROM audit WHERE id=?1", [&id]).unwrap();
                     c.execute_batch("PRAGMA foreign_keys=ON").unwrap();
@@ -2244,7 +2228,6 @@ async fn retirement_evidence_uses_retained_original_facts_after_private_row_dele
             }
         }
         if field == "valid" {
-            // The actual FK refuses deletion of the owed retirement identity.
             assert!(f
                 .store
                 .owner
@@ -2445,7 +2428,6 @@ async fn reset_facts_survive_audit_trim_and_decode_completely() {
             let c = f.store.owner.connection.lock().unwrap();
             assert_eq!(c.query_row("SELECT count(*) FROM audit WHERE json_extract(record,'$.kind')='webhook_cursor'",[],|r|r.get::<_,i64>(0)).unwrap(),0);
             if change != "valid" {
-                // Isolated malformed-reference fixture; production FK stays enabled.
                 c.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
                 c.execute(&format!("UPDATE cursors SET {change}"), [])
                     .unwrap();
@@ -2481,7 +2463,6 @@ async fn live_owed_delivery_history_matches_current_before_publication() {
         let text: String = c
             .query_row("SELECT record FROM audit WHERE id=?1", [&id], |r| r.get(0))
             .unwrap();
-        // Locally valid values still describe an impossible owning history.
         audit::Record::decode(&text).unwrap();
     }
     rejects_evidence_before_live_or_restored_publication(&mut f, &id).await;
@@ -2512,7 +2493,6 @@ async fn oversized_stop_is_invalid_in_public_registration_read() {
     let oversized = " ".repeat(super::super::audit::AUDIT_BYTES + 4096);
     {
         let c = f.store.owner.connection.lock().unwrap();
-        // Isolated corrupt-row fixture; production CHECK constraints stay enabled.
         c.execute_batch("PRAGMA ignore_check_constraints=ON")
             .unwrap();
         c.execute("UPDATE registrations SET stop=?1", [oversized])

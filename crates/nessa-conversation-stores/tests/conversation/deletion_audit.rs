@@ -1,5 +1,3 @@
-//! The local deletion record: one per conversation, private, and never
-//! written over by a record that says something else.
 use super::*;
 use crate::domain::ProviderSessionErasure;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
@@ -7,7 +5,6 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// A clock a test moves by hand.
 struct ManualClock(AtomicU64);
 impl Clock for ManualClock {
     fn unix_milliseconds(&self) -> u64 {
@@ -81,8 +78,6 @@ async fn a_deletion_is_recorded_once_with_who_deleted_it_and_the_provider_sessio
             0o600
         );
     }
-    // A history that named no provider session says so, rather than leaving
-    // the field out.
     let mut quiet = deletion();
     quiet.conversation_id = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
     quiet.provider_session_id = None;
@@ -97,7 +92,6 @@ async fn a_deletion_is_recorded_once_with_who_deleted_it_and_the_provider_sessio
     .unwrap();
     assert_eq!(stored["providerSessionId"], serde_json::Value::Null);
     assert_eq!(stored["providerErasure"], "no_provider_session");
-    // Each outcome is written as what it is: an archive is never an erasure.
     for (erasure, written) in [
         (ProviderSessionErasure::Deleted, "deleted"),
         (ProviderSessionErasure::Acknowledged, "acknowledged"),
@@ -128,14 +122,11 @@ async fn a_repeated_deletion_is_acknowledged_and_a_contradicting_one_fails_close
     let path = directory.join("conversation-deleted-00000000-0000-4000-8000-000000000001.json");
     let original = std::fs::read(&path).unwrap();
 
-    // The same deletion seen again, later: acknowledged, and not rewritten.
     clock.0.store(120, Ordering::SeqCst);
     audit.record(deletion()).await.unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), original);
     assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
 
-    // Anything else about the one deletion is a contradiction, refused, and
-    // the stored record stays as it was.
     let contradictions: [fn(&mut ConversationDeletionAuditRecord); 6] = [
         |record| record.correlation_id = "delete-2".into(),
         |record| record.initiator_surface_id = "panel".into(),
@@ -165,7 +156,6 @@ async fn a_deletion_record_that_cannot_be_read_or_written_is_a_visible_failure()
     let root = tempfile::tempdir().unwrap();
     let directory = root.path().join("deletion");
     let (audit, _) = audit_at(directory.clone(), 1);
-    // Damaged where the record should be: never overwritten, never accepted.
     let path = directory.join("conversation-deleted-00000000-0000-4000-8000-000000000001.json");
     std::fs::write(&path, b"{").unwrap();
     assert!(matches!(
@@ -173,7 +163,6 @@ async fn a_deletion_record_that_cannot_be_read_or_written_is_a_visible_failure()
         Err(ConversationError::Audit)
     ));
     assert_eq!(std::fs::read(&path).unwrap(), b"{");
-    // A directory that is gone.
     std::fs::remove_dir_all(&directory).unwrap();
     let mut other = deletion();
     other.conversation_id = ConversationId::new("00000000-0000-4000-8000-000000000003").unwrap();

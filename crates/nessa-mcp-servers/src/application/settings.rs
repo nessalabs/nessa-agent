@@ -24,42 +24,28 @@ use std::{
 };
 use tokio::sync::{watch, Semaphore};
 
-/// What one inspection may spend, as the product schema publishes it
-/// (`x-mcpServerInspect`).
 pub const INSPECT_BOUNDS: InspectBounds = InspectBounds {
     deadline: Duration::from_millis(MCP_SERVER_INSPECT_DEADLINE_MS),
     max_tool_pages: MCP_SERVER_INSPECT_MAX_TOOL_PAGES,
     max_ui_reads: MCP_SERVER_INSPECT_MAX_UI_READS,
 };
 
-/// What a drain allows past the store's lock wait: the blocking publish and
-/// the records, on the file system, and a stopped inspection's kill.
 pub const DRAIN_GRACE: Duration = Duration::from_secs(5);
 
-/// How long shutdown waits for the admitted changes and inspections:
-/// `lock_wait` — the store's bounded wait for its lock — plus
-/// [`DRAIN_GRACE`]. Inspections are stopped, not waited out, so their
-/// deadline is no part of it; the bound must stay inside the supervisors'
-/// stop window (`the_drain_bound_is_inside_the_supervisors_stop_window`).
 pub fn drain_bound(lock_wait: Duration) -> Duration {
     lock_wait + DRAIN_GRACE
 }
 
-/// One row of `mcpServers.list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedServer {
     pub server: StdioServer,
     pub env_names: Vec<String>,
     pub enabled: bool,
-    /// Nessa's own server: no edit names it.
     pub managed: bool,
-    /// Set when this row is a remote server. `server`'s command is not a launch.
     pub remote_id: Option<String>,
-    /// The remote endpoint, when this row is remote.
     pub url: Option<String>,
 }
 
-/// `mcpServers.list`: the stored revision, and each server.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerList {
     pub revision: String,
@@ -74,74 +60,37 @@ pub struct Edited {
     pub live_set: LiveSetOutcome,
 }
 
-/// Why an edit is invalid.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EditProblem {
-    /// The SDK's rules for a server or the set refuse the result.
     Server(ServerProblem),
-    /// A variable of the saved server, `server`, kept with no stored value.
     EnvironmentValueMissing { server: String, name: String },
-    /// A variable of the saved server, `server`, given twice.
     EnvironmentNameRepeated { server: String, name: String },
 }
 
-/// Why a list or a change was refused or failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum McpServerSettingsError {
     Invalid(EditProblem),
     ReservedName,
     NotFound,
-    /// The caller's revision is not the stored one, which this carries.
     RevisionConflict {
         revision: String,
     },
-    /// Another change held the lock past the store's bounded wait; or every
-    /// inspection slot is taken.
     Busy,
     ConfigInvalid,
-    /// The configuration would pass its byte bound as written; or a save's
-    /// resulting list would not fit one frame ([`ListFits`]).
     ConfigTooLarge,
-    /// The configuration could not be read, locked or published, and
-    /// nothing was applied (`applied: false`) — or the task that owned the
-    /// request panicked before it published, or before the inspected
-    /// server's launch began, and its outcome was recorded `failed`,
-    /// `panicked`. `applied: true` is a change published — the file
-    /// replaced and the live set with it — whose directory sync failed, so
-    /// it may not survive a crash; its outcome says `durable: false`.
     StorageUnavailable {
         applied: bool,
     },
-    /// The gateway is stopping: the request was not admitted, and nothing
-    /// was started, written or recorded.
     Stopping,
-    /// A record could not be made durable — or the task that owned the
-    /// request panicked after it published, or after the inspected server's
-    /// launch began, so the outcome was not recorded (`applied: true`).
-    /// `applied` says whether the change
-    /// was published all the same — the live set may not have been replaced
-    /// if the gateway is stopping; `cause` is
-    /// what it would have been answered otherwise — the refusal or failure
-    /// that stopped it, or `StorageUnavailable { applied: true }` for a
-    /// change published but not made durable — so neither cause is lost
-    /// (`s7_an_unwritable_outcome_after_a_publish_says_it_applied`,
-    /// `s_sync_a_publish_whose_directory_sync_fails_is_applied_not_durable`).
-    /// Never itself an `AuditUnavailable`.
     AuditUnavailable {
         applied: bool,
         cause: Option<Box<McpServerSettingsError>>,
     },
-    /// The inspected server failed the inspection, or was not started
-    /// because the gateway is stopping ([`InspectFailure::Stopping`]); it is
-    /// not running.
     Inspect(InspectFailure),
-    /// The file was published and the live set was not. The old token binding
-    /// could not be fenced, so the new URL is not admitted.
     AuthorizationHeld,
 }
 
 impl McpServerSettingsError {
-    /// The reason an outcome record names.
     fn reason(&self) -> &'static str {
         match self {
             Self::Invalid(_) => "invalid",
@@ -170,8 +119,6 @@ impl McpServerSettingsError {
             },
         }
     }
-    /// Whether the change was refused (the caller can act on it) rather than
-    /// failed.
     fn refused(&self) -> bool {
         !matches!(
             self,
@@ -197,31 +144,19 @@ impl From<StoreError> for McpServerSettingsError {
     }
 }
 
-/// The stored servers, the live set they are launched as, the audit of
-/// each change and inspection, and what starts a server to inspect it; and
-/// the task that owns each admitted change and inspection. Composed only
-/// where this gateway holds a live set (`composition::mcp_servers`).
 pub struct McpServerSettings {
     operations: Arc<Operations>,
     admissions: Admissions,
 }
 
-/// What each admitted change and inspection runs on, shared with its task.
 struct Operations {
     store: Arc<dyn McpServerStore>,
     audit: Arc<dyn McpServerAudit>,
     live: Arc<dyn LiveServerSet>,
     inspector: Arc<dyn ServerInspector>,
-    /// Whether a save's resulting list can still be listed.
     list_fits: ListFits,
-    /// Fences a remote token before a new URL or a removal is live.
     handoff: Arc<dyn AuthorizationHandoff>,
-    /// One permit per inspection that may run at once
-    /// (`i6_a_third_inspection_at_once_is_busy`).
     inspections: Arc<Semaphore>,
-    /// Shutdown's stop for the inspections, given by
-    /// [`McpServerSettings::close`]; each inspection observes it
-    /// ([`InspectStop`]).
     stop: watch::Sender<bool>,
 }
 
@@ -249,30 +184,10 @@ impl McpServerSettings {
         }
     }
 
-    /// The stored servers and their revision, with the managed server.
-    ///
-    /// # Errors
-    ///
-    /// [`McpServerSettingsError::ConfigInvalid`] or `ConfigTooLarge` for a
-    /// configuration that does not parse, `StorageUnavailable` when it cannot
-    /// be read.
     pub async fn list(&self) -> Result<ServerList, McpServerSettingsError> {
         self.operations.list().await
     }
 
-    /// Make `edit` to the servers stored at `revision`, for `initiator`, and
-    /// answer the new revision and what it did to the live set. Once
-    /// admitted, the change runs to its outcome record on a task of its own,
-    /// whether or not this future is still polled.
-    ///
-    /// # Errors
-    ///
-    /// [`McpServerSettingsError::Stopping`] once shutdown has begun, and
-    /// nothing is done or recorded; the requested record could not be
-    /// written (`AuditUnavailable`, nothing else done); the lock stayed held
-    /// (`Busy`); a stale revision; the edit refused or invalid; the
-    /// configuration broken, too large or unwritable; or the outcome record
-    /// could not be written (`AuditUnavailable`, with whether it applied).
     pub async fn edit(
         &self,
         initiator: McpServerInitiator,
@@ -286,26 +201,6 @@ impl McpServerSettings {
         .await
     }
 
-    /// Start the server stored as `name` once, for `initiator`, read what it
-    /// offers within [`INSPECT_BOUNDS`], and stop it — a server turned off as
-    /// well as one turned on. The process stops before the answer whatever
-    /// the answer; it is recorded before it is started and after it stops.
-    /// Once admitted, it runs to its outcome record on a task of its own;
-    /// closing stops it — not started, `Inspect(Stopping)`; started, an
-    /// inspection cut [`InspectCut::Stopping`] with no tools.
-    ///
-    /// # Errors
-    ///
-    /// [`McpServerSettingsError::ReservedName`] for the managed server,
-    /// `Stopping` once shutdown has begun, `Busy` while every slot is taken,
-    /// `NotFound`, the store's errors, and none of those starts anything or
-    /// is audited; `AuditUnavailable { applied: false }` when the first
-    /// record cannot be written, and nothing is started; `Inspect` with the
-    /// server's failure, [`InspectFailure::Invalid`] when the stored server
-    /// breaks the SDK's rules, or [`InspectFailure::Stopping`] when the SDK
-    /// refused to start it; and `AuditUnavailable` with whether the server
-    /// was started, and the failure as its cause, when the outcome cannot be
-    /// recorded.
     pub async fn inspect(
         &self,
         initiator: McpServerInitiator,
@@ -320,37 +215,20 @@ impl McpServerSettings {
             .await
     }
 
-    /// Admit no more changes or inspections — each later one is refused
-    /// [`McpServerSettingsError::Stopping`] — and stop every inspection
-    /// under way ([`InspectStop`]), as they change nothing. The changes
-    /// admitted already run on. Called as the gateway's cleanup begins
-    /// (`ProductRouteState::close_mcp_server_admission`).
     pub fn close(&self) {
         self.admissions.close();
         self.operations.stop.send_replace(true);
     }
 
-    /// How long [`Self::shutdown`] waits at most: [`drain_bound`] of the
-    /// store's lock wait.
     pub fn drain_bound(&self) -> Duration {
         drain_bound(self.operations.store.lock_wait())
     }
 
-    /// [`Self::close`], then wait for every admitted change and inspection
-    /// to record its outcome — at most [`Self::drain_bound`]. Called before
-    /// the servers stop (`composition::mcp_servers::stop`).
-    ///
-    /// # Errors
-    ///
-    /// [`Unfinished`] with how many were still running at the bound.
     pub async fn shutdown(&self) -> Result<(), Unfinished> {
         self.close();
         self.admissions.drained(self.drain_bound()).await
     }
 
-    /// `work` on a task this owns and tracks, when admitted, given the
-    /// marks it sets as it goes; its answer — or, when it panicked, what
-    /// [`Operations::panicked`] makes of how far it got.
     async fn owned<T: Send + 'static, F>(
         &self,
         work: impl FnOnce(Reached) -> F,
@@ -365,9 +243,6 @@ impl McpServerSettings {
         let reached = Reached::default();
         let work = work(reached.clone());
         let operations = self.operations.clone();
-        // Dropping the handle with the caller's future leaves the task
-        // running; `running` goes with the task, however it ends — after a
-        // panic's outcome record, which is the owner's and not the caller's.
         let answered = nessa_telemetry::spawn({
             let reached = reached.clone();
             async move {
@@ -379,7 +254,6 @@ impl McpServerSettings {
             }
         })
         .await;
-        // The owner itself ended without answering: the runtime is going.
         answered.unwrap_or(Err(McpServerSettingsError::AuditUnavailable {
             applied: reached.applied(),
             cause: None,
@@ -387,10 +261,6 @@ impl McpServerSettings {
     }
 }
 
-/// How far an owned task got: `applied` set once its change is published, or
-/// its inspected server's launch has begun, so a panic after that is not
-/// answered as if nothing happened; and, once its requested record is
-/// written, the outcome record a panic before that point is to leave.
 #[derive(Clone, Default)]
 struct Reached {
     applied: Arc<AtomicBool>,
@@ -403,19 +273,15 @@ impl Reached {
     fn mark_applied(&self) {
         self.applied.store(true, Ordering::SeqCst);
     }
-    /// The mark an inspector sets as the launch begins: this one.
     fn launch(&self) -> LaunchBegun {
         LaunchBegun::over(self.applied.clone())
     }
-    /// The requested record is written: a panic before `applied` leaves
-    /// `outcome`.
     fn requested(&self, outcome: McpServerAuditRecord) {
         *self
             .if_panicked
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(outcome);
     }
-    /// The store has been read: a panic from here on records what it held.
     fn read(&self, stored: &ServerNames) {
         let mut armed = self
             .if_panicked
@@ -437,20 +303,17 @@ impl Reached {
     }
 }
 
-/// Changes or inspections still running when shutdown's bound passed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unfinished {
     pub running: usize,
 }
 
-/// Whether more are admitted, and how many admitted are still running.
 #[derive(Clone, Copy, Debug, Default)]
 struct Admitted {
     closed: bool,
     running: usize,
 }
 
-/// The admitted tasks: counted in as each is admitted, out as each ends.
 struct Admissions(watch::Sender<Admitted>);
 impl Default for Admissions {
     fn default() -> Self {
@@ -458,8 +321,6 @@ impl Default for Admissions {
     }
 }
 impl Admissions {
-    /// One more running, unless closed: checked and counted in one step,
-    /// so a task is either admitted before the close or refused after it.
     fn admit(&self) -> Option<Running> {
         let mut admitted = false;
         self.0.send_if_modified(|state| {
@@ -477,7 +338,6 @@ impl Admissions {
         self.0.send_modify(|state| state.closed = true);
     }
 
-    /// Once none is running, or `bound` has passed.
     async fn drained(&self, bound: Duration) -> Result<(), Unfinished> {
         let mut state = self.0.subscribe();
         let drained =
@@ -491,7 +351,6 @@ impl Admissions {
     }
 }
 
-/// One admitted task, counted out when it is dropped.
 struct Running(watch::Sender<Admitted>);
 impl Drop for Running {
     fn drop(&mut self) {
@@ -508,11 +367,6 @@ impl Operations {
         Ok(self.listing(stored.revision, &stored.servers))
     }
 
-    /// `servers` at `revision` as `mcpServers.list` shows them: the stored
-    /// ones, then the managed one. A stored entry under the managed name is
-    /// not shown: on a headless gateway it is the managed one, shown as the
-    /// gateway started with it; on the desktop it is never used, and the
-    /// next change drops it from the file ([`Self::publish`]).
     fn listing(&self, revision: String, servers: &[StoredMcpServer]) -> ServerList {
         let mut listed: Vec<ListedServer> = servers
             .iter()
@@ -536,9 +390,6 @@ impl Operations {
                 },
             })
             .collect();
-        // As the gateway started with it, on or off, with its variables'
-        // names: what counts towards the bound, whatever the file says now
-        // (`a_stored_nessa_on_a_headless_gateway_is_the_managed_server_on_or_off`).
         if let Some(managed) = self.live.managed() {
             listed.push(ListedServer {
                 env_names: managed.env_names(),
@@ -581,8 +432,6 @@ impl Operations {
             },
         };
         let operation_id = operation_id();
-        // A change is the caller's operation from end to end: shutdown
-        // waits for it rather than ending it.
         let record = |phase| McpServerAuditRecord {
             operation_id: operation_id.clone(),
             cause: McpServerCause::CallerRequested(initiator.clone()),
@@ -621,7 +470,6 @@ impl Operations {
         let recorded = self
             .record(record(McpServerAuditPhase::Outcome(outcome)))
             .await;
-        // Published but not made durable: applied, and said so.
         let not_durable = McpServerSettingsError::StorageUnavailable { applied: true };
         match (result, recorded) {
             (Ok(change), Ok(())) if change.durable => Ok(Edited {
@@ -677,9 +525,7 @@ impl Operations {
                 action: McpServerAction::Inspect,
                 target: name.to_owned(),
                 previous_name: None,
-                // The revision the server was read at: which configuration ran.
                 revision: stored.revision.clone(),
-                // What ran: its executable and arguments, as stored.
                 server: Some(Box::new(AuditedServer::of(server))),
             },
             phase,
@@ -703,8 +549,6 @@ impl Operations {
             .inspector
             .inspect(server, INSPECT_BOUNDS, stop, reached.launch())
             .await;
-        // Shutdown ended it — not started, or cut — or the caller's
-        // operation ran its course, a deadline or a failure included.
         let cause = match &result {
             Err(InspectFailure::Stopping) => McpServerCause::GatewayStopping,
             Ok(inspection) if inspection.cut == Some(InspectCut::Stopping) => {
@@ -741,8 +585,6 @@ impl Operations {
         }
     }
 
-    /// Lock, read, check the revision, edit, publish and replace. A failure
-    /// carries what was stored before, when it was read.
     async fn change(
         &self,
         revision: &str,
@@ -755,7 +597,6 @@ impl Operations {
             .await
             .map_err(|error| (error.into(), None))?;
         let store = self.store.clone();
-        // The lock goes into the read and comes back out of it.
         let (stored, lock) = blocking(move || (store.read(), lock)).await.ok_or((
             McpServerSettingsError::StorageUnavailable { applied: false },
             None,
@@ -780,8 +621,6 @@ impl Operations {
         }
     }
 
-    /// Edit `stored`, write it, and replace the live set, under `lock`,
-    /// which is let go once the live set is replaced or the change refused.
     async fn publish(
         &self,
         revision: &str,
@@ -795,13 +634,6 @@ impl Operations {
                 revision: stored.revision,
             });
         }
-        // On the desktop the managed server is bundled: a stored entry under
-        // its name is never launched, inspected or listed, and no edit can
-        // name it, so the change drops it, its variables with it. The
-        // outcome's `before` names it and its `after` does not
-        // (`a_desktop_change_drops_a_stored_nessa_and_its_audit_says_so`).
-        // On a headless gateway it is the managed server, and is kept
-        // (`a_headless_change_keeps_the_stored_nessa`).
         let mut kept = stored.servers;
         if self.live.bundled() {
             kept.retain(|server| !server.managed());
@@ -822,12 +654,6 @@ impl Operations {
                 })
             }
         })?;
-        // A remove only shortens the list, so it adds no problem: it is how a
-        // hand-edited list past a bound (more servers than allowed, one
-        // that will not parse) is brought back. Its file is written, and its
-        // server leaves the live set; the rest follows once the list is
-        // valid again
-        // (`a_remove_from_a_list_past_its_bounds_is_written_and_recovers`).
         let problem = match edit {
             ServerEdit::Save(_) | ServerEdit::SaveRemote(_) => self.live.problem(&edited),
             ServerEdit::Remove { .. } => None,
@@ -837,8 +663,6 @@ impl Operations {
                 problem,
             )));
         }
-        // The new revision is a digest of the same length as the stored one,
-        // so the stored one stands in for it in the measure.
         if matches!(edit, ServerEdit::Save(_) | ServerEdit::SaveRemote(_))
             && !(self.list_fits)(&self.listing(stored.revision.clone(), &edited))
         {
@@ -847,13 +671,9 @@ impl Operations {
         let store = self.store.clone();
         let written = edited.clone();
         let expected = stored.revision;
-        // The lock goes into the write and comes back out of it: a caller
-        // gone mid-write leaves it held until the write has finished.
         let (written, lock) = blocking(move || (store.write(&expected, &written), lock))
             .await
             .ok_or(McpServerSettingsError::StorageUnavailable { applied: false })?;
-        // Published, durable or not: the file is new, and the live set
-        // follows it.
         let written = written?;
         reached.mark_applied();
         let changes = binding_changes(&kept, &edited);
@@ -861,22 +681,8 @@ impl Operations {
             drop(lock);
             return Err(McpServerSettingsError::AuthorizationHeld);
         }
-        // Published: the live set follows, under the same lock. A remove
-        // always takes its server out of it: when the list it leaves cannot
-        // be made live as a whole — a hand-edited list still past a bound —
-        // the live set loses that server and keeps the rest
-        // (`a_remove_takes_its_server_out_of_the_live_set_while_the_list_is_past_a_bound`).
-        // Once the gateway is stopping the set is kept: the change still
-        // answers success, its outcome says so, and the next start reads the
-        // file (`a_publish_during_stop_answers_success_and_leaves_the_live_set`).
-        // The lock is let go only after the replacement, so two changes
-        // replace in the order they published
-        // (`a_second_writer_waits_for_the_first_writers_live_replace`).
         let live_set = match (self.live.replace(&edited), edit) {
             (Ok(()), _) => LiveSetOutcome::Replaced,
-            // Withdrawn only when the server was live: one turned off, or
-            // never live, leaves the set as it was
-            // (`a_remove_of_a_server_not_live_from_a_list_past_a_bound_keeps_the_set`).
             (Err(_), ServerEdit::Remove { name }) if self.live.withdraw(name) == Ok(true) => {
                 LiveSetOutcome::Withdrawn
             }
@@ -895,11 +701,6 @@ impl Operations {
         })
     }
 
-    /// What an owned task that panicked answers: past its mark,
-    /// `AuditUnavailable { applied: true }`, its outcome unrecorded; before
-    /// it, `StorageUnavailable { applied: false }`, with the `panicked`
-    /// outcome its requested record left written — or, when that cannot be,
-    /// `AuditUnavailable` with that as its cause.
     async fn panicked(&self, reached: &Reached) -> McpServerSettingsError {
         if reached.applied() {
             return McpServerSettingsError::AuditUnavailable {
@@ -928,9 +729,6 @@ impl Operations {
     }
 }
 
-/// URL changes and removals. A rename, an enable change, and a new id are
-/// not fenced: the token stays bound to the same resource, or there is no
-/// old binding.
 fn binding_changes(before: &[StoredMcpServer], after: &[StoredMcpServer]) -> Vec<BindingChange> {
     let mut changes = Vec::new();
     for previous in before.iter().filter_map(StoredMcpServer::remote) {
@@ -956,7 +754,6 @@ fn binding_changes(before: &[StoredMcpServer], after: &[StoredMcpServer]) -> Vec
     changes
 }
 
-/// `servers` at `revision`, and the one stored as `target`, if any.
 fn names(revision: &str, servers: &[StoredMcpServer], target: Option<&str>) -> ServerNames {
     ServerNames {
         revision: revision.to_owned(),
@@ -967,10 +764,6 @@ fn names(revision: &str, servers: &[StoredMcpServer], target: Option<&str>) -> S
     }
 }
 
-/// `save`'s server as its requested record names it — the executable and
-/// arguments asked for, so a refused save still says which — with its
-/// variables' names, sorted, never their values
-/// (`a_refused_save_still_records_the_executable_it_asked_for`).
 fn requested(save: &ServerSave) -> AuditedServer {
     let mut env_names: Vec<String> = save.env.iter().map(|(name, _)| name.clone()).collect();
     env_names.sort();
@@ -997,7 +790,6 @@ fn requested_remote(save: &RemoteServerSave) -> AuditedServer {
     }
 }
 
-/// A change that was published.
 struct Change {
     before: ServerNames,
     after: ServerNames,
@@ -1005,25 +797,19 @@ struct Change {
     durable: bool,
 }
 
-/// What a publish left: the names after it, whether the live set followed,
-/// and whether the file was made durable.
 struct Published {
     after: ServerNames,
     live_set: LiveSetOutcome,
     durable: bool,
 }
 
-/// The reason an outcome record names for a task that panicked before its
-/// change was published, or before its inspected server's launch began.
 const PANICKED: &str = "panicked";
 pub const AUTHORIZATION_HELD: &str = "authorization_held";
 
-/// A new change's identity.
 fn operation_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-/// `work` on the blocking pool; `None` when it panicked.
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     nessa_telemetry::blocking(work).await.ok()
 }

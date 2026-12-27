@@ -1,21 +1,3 @@
-//! Durable evidence of where each attempt at a submission came from,
-//! committed before the submission is admitted.
-//!
-//! ```text
-//!   submit ──record──▶ this adapter ──▶ <root>/turn-origins/<name>.json
-//!      │                                          │
-//!      └── refuses the submission on failure      └── one file per attempt,
-//!                                                     private, named from a
-//!                                                     digest of the identity
-//! ```
-//!
-//! One record per conversation, submission and attempt, so a retried attempt
-//! reconciles with the record it left, and one attempt that came back
-//! claiming another origin fails closed. An attempt whose origin could not
-//! be read is recorded apart (`-unread`), so reading it on a retry adds a
-//! record rather than contradicting one. The name is derived, never copied
-//! from input: the submission and request identities are whatever a caller
-//! sent.
 use super::evidence_record::{commit_new_evidence, digest_of, told_id};
 use crate::application::{
     ConversationError, ConversationFuture, ConversationTurnOriginAudit,
@@ -26,9 +8,6 @@ use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-/// Most bytes one stored record may be before it is treated as damaged: two
-/// 256-byte identities, a 256-byte grant, an app's server and tool names, and
-/// the envelope fit well inside it.
 const MAX_RECORD_BYTES: usize = 16_384;
 
 pub struct DurableConversationTurnOriginAudit {
@@ -44,8 +23,6 @@ impl DurableConversationTurnOriginAudit {
 
 impl ConversationTurnOriginAudit for DurableConversationTurnOriginAudit {
     fn record(&self, record: ConversationTurnOriginAuditRecord) -> ConversationFuture<'_, ()> {
-        // An origin that could not be read is weaker evidence, not another
-        // claim: kept apart, so a retry that reads it is no contradiction.
         let id = format!(
             "turn-origin-{}-{}-{}{}",
             record.conversation_id,
@@ -76,7 +53,6 @@ impl ConversationTurnOriginAudit for DurableConversationTurnOriginAudit {
     }
 }
 
-/// The record as it is stored.
 fn record_value(id: &str, record: &ConversationTurnOriginAuditRecord) -> Value {
     json!({
         "recordId": id,
@@ -103,8 +79,6 @@ fn record_value(id: &str, record: &ConversationTurnOriginAuditRecord) -> Value {
     })
 }
 
-/// An origin as the record says it, with the names [`TurnOrigin::kind`] and
-/// its device's [`name`](crate::application::Device::name) give it.
 fn origin_value(conversation: &str, origin: &TurnOrigin) -> Value {
     let mut value = json!({"kind": origin.kind()});
     match origin {
@@ -206,17 +180,13 @@ mod tests {
             "request-1",
         );
         audit.record(first.clone()).await.unwrap();
-        // The same attempt again, seen later: it agrees.
         let mut again = first.clone();
         again.observed_at_ms = 9;
         audit.record(again).await.unwrap();
-        // Another attempt at the same submission is its own record.
         audit
             .record(record(Some(TurnOrigin::AutoPick), "request-2"))
             .await
             .unwrap();
-        // An attempt whose origin could not be read, then read on a retry
-        // (or the other way round), is not a contradiction.
         audit.record(record(None, "request-1")).await.unwrap();
         audit.record(record(None, "request-2")).await.unwrap();
         audit.record(record(None, "request-3")).await.unwrap();
@@ -241,7 +211,6 @@ mod tests {
         assert!(records
             .iter()
             .any(|record| record["origin"] == json!({"kind": "autoPick"})));
-        // The caller's identities never name a file.
         for entry in std::fs::read_dir(&directory).unwrap() {
             let name = entry.unwrap().file_name().into_string().unwrap();
             assert!(!name.contains(".."), "{name}");

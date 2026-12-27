@@ -1,12 +1,3 @@
-//! Rows of the lease ordering table (`docs/design/runtime-architecture.md`,
-//! "Lease states and orderings") exercised through the conversation service
-//! on the real record store, with the in-process environment or a substitute
-//! for it. Each test names the rows it holds.
-//!
-//! ```text
-//! service.submit ─▶ start_slot ─▶ open_lease ─▶ Agent::prepare ─▶ issue (Issued | Refused)
-//! service.close / stop ─▶ LiveLease::close ─▶ Ending ─▶ Agent::close ─▶ Ended | Interrupted
-//! ```
 #[path = "leases/cleanup_counts.rs"]
 mod cleanup_counts;
 use super::{
@@ -66,13 +57,6 @@ use tokio::sync::{oneshot, Notify};
 
 const CONVERSATION: &str = "5c0a9f2e-1d3b-4c7a-8e6f-2b9d4a1c7e30";
 
-/// How long a completion wait may take while the Windows server library
-/// suite is running. That suite takes about fifteen minutes with the tests
-/// in parallel. Five seconds was not enough for a turn to be recorded
-/// completed, and ten seconds was not enough for admission to read the
-/// policy: both elapsed while the work was still going. A step that never
-/// finishes still fails this bound. A wait that proves something has not
-/// happened yet stays short.
 const LOADED_SUITE_WAIT: Duration = Duration::from_secs(60);
 
 fn caller(action: &str) -> ConversationCaller {
@@ -85,17 +69,12 @@ fn caller(action: &str) -> ConversationCaller {
     }
 }
 
-/// An environment that runs agents in this process, as the in-process one
-/// does, but declares the sandbox profiles it is given, counts what it is
-/// asked, and answers `account` with what it is told.
 struct Substitute {
     sandbox: SandboxProfiles,
     opened: AtomicUsize,
     accounted: Mutex<Vec<LeaseId>>,
     wrapped: Option<Arc<dyn AgentProvider>>,
-    /// The terms it answers as granted; `None` answers what it was asked.
     granted: Mutex<Option<GrantedTerms>>,
-    /// Holds it answered with that were let go: each ends its lease there.
     released: Arc<AtomicUsize>,
 }
 impl Substitute {
@@ -147,9 +126,6 @@ impl Environment for Substitute {
     }
 }
 
-/// A hold whose Agent's close is the evidence, as in process, counting the
-/// holds let go: an adapter's hold ends its lease where it runs when it is
-/// dropped.
 struct CountedHold(Arc<AtomicUsize>);
 impl LeaseHold for CountedHold {
     fn model_provider(
@@ -172,16 +148,8 @@ impl Drop for CountedHold {
     }
 }
 
-/// Which lease records a save is refused for while it is set.
 pub(super) type FailingRecords = Arc<Mutex<Option<fn(&LeaseRecord) -> bool>>>;
 
-/// The record store, refusing the next save that issues or refuses a lease
-/// while `fail_issue` is set, as a disk that went away for a moment would,
-/// and every save holding a record `failing` names while it is set, as a disk
-/// that stays away would; and stalling, never to return, the next save
-/// holding a record `stall_once` names, as a disk that hangs would.
-/// A save paused after it is entered and before physical I/O, until the
-/// second notify. Input admission and fetch admission select their own saves.
 type SaveGate = Arc<Mutex<Option<(Arc<Notify>, Arc<Notify>)>>>;
 
 struct Records {
@@ -190,14 +158,11 @@ struct Records {
     failing: FailingRecords,
     stall_once: FailingRecords,
     stall_input: SaveGate,
-    /// One FetchAsked save, held before physical I/O for the #1010 ordering probe.
     hold_fetch: SaveGate,
-    /// Every lease record handed to a save, in order.
     saved: SavedRecords,
     saved_changed: Arc<Notify>,
 }
 
-/// Every lease record a store was handed to save.
 type SavedRecords = Arc<Mutex<Vec<LeaseRecord>>>;
 impl SessionStorage for Records {
     fn read_committed(&self, id: SessionId) -> StorageFuture<'_, Option<CommittedSession>> {
@@ -269,8 +234,6 @@ pub(super) struct RecordsLease {
     saved_changed: Arc<Notify>,
 }
 impl RecordsLease {
-    /// `inner`, refusing every save holding a record `failing` names while
-    /// it is set; for another test's store.
     pub(super) fn failing(
         inner: Box<dyn SessionStorageLease>,
         failing: FailingRecords,
@@ -371,9 +334,6 @@ impl SessionStorageLease for RecordsLease {
                 None
             }
         };
-        // The future is lazy: the write starts when it is polled, after the
-        // release, so a grant change can be shown waiting on the admission
-        // hold while this save has not committed.
         let panic_after_issue = self.panic_after_issue.load(Ordering::SeqCst)
             && units
                 .iter()
@@ -424,7 +384,6 @@ fn harness(
     harness_in(root, environment.into(), stop, provider, binding)
 }
 
-/// [`harness`], with every environment its conversations may run in.
 fn harness_in(
     root: &Path,
     environment: Environments,
@@ -435,7 +394,6 @@ fn harness_in(
     harness_working_in(root, environment, stop, provider, binding, None, None)
 }
 
-/// [`harness_in`], with the gateway's own workspace.
 #[allow(
     clippy::too_many_arguments,
     reason = "each is a part of the gateway a test varies"
@@ -552,7 +510,6 @@ impl Harness {
             .unwrap();
     }
 
-    /// Send one message and wait for its turn to complete.
     async fn turn(&self, execution: &str) {
         self.send(execution).await.unwrap();
         self.completes(execution).await;
@@ -605,7 +562,6 @@ impl Harness {
         .expect("the turn completes");
     }
 
-    /// The conversation's stream once no agent holds it.
     async fn snapshot(&self) -> SessionSnapshot {
         let session = SessionId::new(self.id.to_string()).unwrap();
         tokio::time::timeout(LOADED_SUITE_WAIT, async {
@@ -622,7 +578,6 @@ impl Harness {
         .expect("the stream holds a snapshot")
     }
 
-    /// Read durable publication without taking the retained cleanup writer.
     async fn committed_lease(&self) -> CurrentLease {
         self.storage
             .read_committed(SessionId::new(self.id.to_string()).unwrap())
@@ -757,7 +712,6 @@ async fn l1_a_run_is_live_under_a_lease_with_what_was_granted_before_its_first_t
     let root = tempfile::tempdir().unwrap();
     let harness = in_process(root.path(), DELETION_BUDGETS.stop);
     harness.create().await;
-    // Live before any turn: the opening records it.
     let view = harness
         .service
         .read(harness.id.clone(), caller("read"))
@@ -801,7 +755,6 @@ async fn l1_a_run_is_live_under_a_lease_with_what_was_granted_before_its_first_t
             deadline: LeaseDeadline::UntilEnded,
         }
     );
-    // Who opened it: the first command that needed the agent.
     assert_eq!(actor.principal_id(), "person");
 }
 
@@ -870,11 +823,6 @@ async fn l6_a_stop_during_a_close_records_no_second_end() {
     })
     .await
     .expect("the close reaches the agent");
-    // In process two ends of one lease never run side by side: the close
-    // holds the conversation's submission lock until its slot is let go, so
-    // the stop waits behind it, and the joining of a second cause is the
-    // lease aggregate's rule (`l6_a_later_cause_joins_the_first_and_the_lease_ends_with_the_earliest`). What
-    // this holds is that the stop, whenever it runs, records nothing more.
     let service = harness.service.clone();
     let stop = tokio::spawn(async move { service.stop_active_agents().await });
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -901,9 +849,6 @@ async fn l8_a_close_past_its_cleanup_deadline_interrupts_and_its_late_confirmati
     let service = harness.service.clone();
     let id = harness.id.clone();
     let close = tokio::spawn(async move { service.close(id, caller("close")).await });
-    // Wait until the close has reached the agent, then past its deadline.
-    // A fixed sleep from the spawn alone races a slow runner, where the close
-    // may not have started when the sleep ends and so confirms in time.
     tokio::time::timeout(Duration::from_secs(10), async {
         while harness.provider.close_calls.load(Ordering::SeqCst) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -941,8 +886,6 @@ async fn l8_a_close_that_cannot_confirm_cleanup_interrupts_the_lease_until_one_d
         .close(harness.id.clone(), caller("close"))
         .await
         .is_err());
-    // The agent was not let go of; a second close confirms it, and that
-    // confirmation accounts for the interrupted lease.
     *harness.provider.close_failure.lock().unwrap() = None;
     harness
         .service
@@ -971,8 +914,6 @@ async fn l11_l12_l16_a_lease_left_live_by_an_earlier_run_ends_lost_before_the_ne
         .close(harness.id.clone(), caller("close"))
         .await
         .unwrap();
-    // As a gateway that stopped without ending its lease leaves it: issued
-    // and nothing after.
     let session = SessionId::new(harness.id.to_string()).unwrap();
     let stale = LeaseId::new("left-by-an-earlier-run").unwrap();
     {
@@ -1015,8 +956,6 @@ async fn l11_l12_l16_a_lease_left_live_by_an_earlier_run_ends_lost_before_the_ne
         .unwrap();
     let lease = view.lease.unwrap();
     assert_eq!(lease.state, ConversationLeaseState::Live);
-    // The stale lease was ended before this one took the next revision: the
-    // fold refuses a new issuance over a lease still Live.
     assert_eq!(lease.revision, Some(3));
 }
 
@@ -1040,8 +979,6 @@ async fn l5_l11_a_lease_whose_record_failed_to_save_ends_with_the_opening_it_fai
         .close(harness.id.clone(), caller("close"))
         .await
         .unwrap();
-    // The next opening's lease is issued, but saving it fails: the opening
-    // fails, and its close saves the lease ended with it.
     harness.storage.fail_issue.store(true, Ordering::SeqCst);
     let failed = harness
         .service
@@ -1075,7 +1012,6 @@ async fn l5_l11_a_lease_whose_record_failed_to_save_ends_with_the_opening_it_fai
         ending_cause(&lease),
         Some((LeaseEndCause::Closed, Some("turn-2".into())))
     );
-    // So the next opening has nothing to account for: no lease is lost.
     harness.turn("turn-3").await;
     assert!(substitute.accounted.lock().unwrap().is_empty());
 }
@@ -1121,10 +1057,6 @@ async fn l8_a_turn_running_past_the_cleanup_deadline_settles_and_the_lease_is_ac
     let service = harness.service.clone();
     let id = harness.id.clone();
     let close = tokio::spawn(async move { service.close(id, caller("close")).await });
-    // Observe the semantic deadline result with the provider still held.
-    // The save observer records the handed-off fact before physical I/O;
-    // the final snapshot below proves its durable history. Neither this
-    // handshake nor close assumes storage finishes within five seconds (#935).
     loop {
         let changed = harness.storage.saved_changed.notified();
         if harness
@@ -1140,8 +1072,6 @@ async fn l8_a_turn_running_past_the_cleanup_deadline_settles_and_the_lease_is_ac
         changed.await;
     }
     go.send(()).unwrap();
-    // The existing bounded CI test step catches a stuck close; its valid
-    // settlement and durable writes have no separate throughput contract.
     close.await.unwrap().unwrap();
     let snapshot = harness.snapshot().await;
     assert!(snapshot
@@ -1157,8 +1087,6 @@ async fn l8_a_turn_running_past_the_cleanup_deadline_settles_and_the_lease_is_ac
 
 #[tokio::test]
 async fn l21_a_latest_lease_this_build_cannot_read_is_never_issued_over() {
-    // Whether or not the environment would refuse the opening: a refusal is
-    // not written over a lease this build cannot read either.
     for profiles in [SandboxProfiles::HARNESS_DEFAULT, SandboxProfiles::NONE] {
         a_latest_lease_this_build_cannot_read_is_never_issued_over(profiles).await;
     }
@@ -1174,8 +1102,6 @@ async fn a_latest_lease_this_build_cannot_read_is_never_issued_over(profiles: Sa
         .close(harness.id.clone(), caller("close"))
         .await
         .unwrap();
-    // As a later build leaves it: a lease of a kind this build cannot read,
-    // which may still be Live there.
     let session = SessionId::new(harness.id.to_string()).unwrap();
     let later = LeaseRecord::Unreadable {
         kind: "issued_v9".into(),
@@ -1232,19 +1158,16 @@ async fn a_latest_lease_this_build_cannot_read_is_never_issued_over(profiles: Sa
         crate::application::error_code(&refused),
         SessionErrorCode::SessionUnreadable
     );
-    // Nothing ran, nothing was accounted for, and nothing was written over it.
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), opened);
     assert!(substitute.accounted.lock().unwrap().is_empty());
     let lease = restarted.lease().await;
     assert_eq!(kinds(&lease), ["unreadable"]);
     assert_eq!(lease.records()[0], later);
-    // The view claims nothing about it, not even the revision before it.
     let view = nessa_projection::lease_view(&lease);
     assert_eq!(view.state, ConversationLeaseState::Unreadable);
     assert_eq!(view.revision, None);
 }
 
-/// A second service on the same stores, as after a restart.
 fn harness_on(
     root: &Path,
     environment: Arc<dyn Environment>,
@@ -1292,7 +1215,6 @@ async fn l2_a_sandbox_the_environment_cannot_enforce_is_refused_and_nothing_runs
         provider.clone(),
         binding,
     );
-    // Creating the conversation opens its agent, and that opening is refused.
     let refused = harness
         .service
         .create(
@@ -1310,7 +1232,6 @@ async fn l2_a_sandbox_the_environment_cannot_enforce_is_refused_and_nothing_runs
         crate::application::error_code(&refused),
         SessionErrorCode::SandboxUnavailable
     );
-    // Neither the environment nor the agent was asked to run anything.
     assert_eq!(substitute.opened.load(Ordering::SeqCst), 0);
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
     let lease = harness.lease().await;
@@ -1319,7 +1240,6 @@ async fn l2_a_sandbox_the_environment_cannot_enforce_is_refused_and_nothing_runs
         unreachable!()
     };
     assert_eq!(*refusal, LeaseRefusal::SandboxUnavailable);
-    // What was asked, since nothing was granted.
     assert_eq!(terms.sandbox, SandboxProfile::HarnessDefault);
 }
 
@@ -1352,8 +1272,6 @@ async fn l2_a_refusal_whose_record_failed_to_save_is_still_the_refusal() {
         ConversationError::LeaseRefused(LeaseRefusal::SandboxUnavailable)
     ));
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
-    // The record stayed retained, and the opening's close saved it: the
-    // refusal is in the records.
     let lease = harness.lease().await;
     assert_eq!(kinds(&lease), ["refused"]);
     let LeaseRecord::Refused { refusal, .. } = &lease.records()[0] else {
@@ -1376,7 +1294,6 @@ async fn l2_a_refusal_that_cannot_be_saved_is_a_storage_failure_and_is_retried_o
         provider.clone(),
         binding,
     );
-    // The disk stays away for the refusal: its write and the retry fail.
     *harness.storage.failing.lock().unwrap() =
         Some(|record| matches!(record, LeaseRecord::Refused { .. }));
     let failed = harness
@@ -1388,14 +1305,10 @@ async fn l2_a_refusal_that_cannot_be_saved_is_a_storage_failure_and_is_retried_o
         )
         .await
         .unwrap_err();
-    // A refusal the records do not hold is not reported as if they did.
     assert!(
         matches!(failed, ConversationError::Storage(_)),
         "{failed:?}"
     );
-    // Nothing was attached, so nothing holds the conversation: once the disk
-    // is back the next command opens it again rather than being answered
-    // from the failure.
     *harness.storage.failing.lock().unwrap() = None;
     let refused = harness
         .service
@@ -1413,8 +1326,6 @@ async fn l2_a_refusal_that_cannot_be_saved_is_a_storage_failure_and_is_retried_o
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
 }
 
-/// A conversation that has run a turn, whose next cleanup records cannot be
-/// saved.
 async fn with_cleanup_records_failing(
     root: &Path,
     failing: fn(&LeaseRecord) -> bool,
@@ -1435,9 +1346,6 @@ async fn with_cleanup_records_failing(
     (harness, substitute)
 }
 
-/// Once the disk is back, the conversation opens again, and that opening
-/// accounts for the lease the records do not show ended, before it issues
-/// the next.
 async fn opens_again_and_accounts_for_the_lease(harness: &Harness, substitute: &Substitute) {
     assert_eq!(harness.provider.close_calls.load(Ordering::SeqCst), 1);
     *harness.storage.failing.lock().unwrap() = None;
@@ -1457,7 +1365,6 @@ async fn opens_again_and_accounts_for_the_lease(harness: &Harness, substitute: &
 async fn l7_a_close_whose_cleanup_record_cannot_be_saved_says_so_and_the_next_opening_accounts_for_it(
 ) {
     let root = tempfile::tempdir().unwrap();
-    // The records keep the lease Ending.
     let (harness, substitute) = with_cleanup_records_failing(root.path(), |record| {
         matches!(
             record,
@@ -1465,8 +1372,6 @@ async fn l7_a_close_whose_cleanup_record_cannot_be_saved_says_so_and_the_next_op
         )
     })
     .await;
-    // The agent is let go of, but the evidence of it is not saved: the close
-    // does not answer as if it were.
     let failed = harness
         .service
         .close(harness.id.clone(), caller("close"))
@@ -1486,7 +1391,6 @@ async fn l7_a_close_whose_cleanup_record_cannot_be_saved_says_so_and_the_next_op
 #[tokio::test]
 async fn l7_l8_a_failed_cleanup_whose_records_cannot_be_saved_answers_both_and_keeps_its_cause() {
     let root = tempfile::tempdir().unwrap();
-    // Not even the Ending is saved.
     let (harness, _substitute) = with_cleanup_records_failing(root.path(), |record| {
         matches!(
             record,
@@ -1503,7 +1407,6 @@ async fn l7_l8_a_failed_cleanup_whose_records_cannot_be_saved_answers_both_and_k
         .close(harness.id.clone(), caller("close"))
         .await
         .unwrap_err();
-    // The caller hears the storage failure, with the cleanup failure kept.
     assert!(
         matches!(
             &failed,
@@ -1515,8 +1418,6 @@ async fn l7_l8_a_failed_cleanup_whose_records_cannot_be_saved_answers_both_and_k
         ),
         "{failed:?}"
     );
-    // The agent was kept; once storage and cleanup recover, the next close
-    // writes the retained records, so the first close's cause survives.
     *harness.storage.failing.lock().unwrap() = None;
     *harness.provider.close_failure.lock().unwrap() = None;
     harness
@@ -1539,7 +1440,6 @@ async fn l7_l8_a_failed_cleanup_whose_records_cannot_be_saved_answers_both_and_k
 async fn l5_a_desktop_stop_whose_cleanup_record_cannot_be_saved_says_so_and_the_conversation_opens_again(
 ) {
     let root = tempfile::tempdir().unwrap();
-    // The records keep the lease Live: not even its Ending is saved.
     let (harness, substitute) = with_cleanup_records_failing(root.path(), |record| {
         matches!(
             record,
@@ -1559,8 +1459,6 @@ async fn l5_a_desktop_stop_whose_cleanup_record_cannot_be_saved_says_so_and_the_
         ),
         "{failed:?}"
     );
-    // The stopped agent is not kept marked as stopping: the next message
-    // opens the conversation again rather than being refused.
     opens_again_and_accounts_for_the_lease(&harness, &substitute).await;
 }
 
@@ -1575,8 +1473,6 @@ async fn l5_l11_reopening_flushes_the_failed_issuance_before_the_next_lease() {
         .close(harness.id.clone(), caller("close"))
         .await
         .unwrap();
-    // The disk stays away for the next opening's lease: neither the issue
-    // nor the close that ends it can be saved.
     *harness.storage.failing.lock().unwrap() = Some(|record| {
         matches!(
             record,
@@ -1641,15 +1537,12 @@ async fn l7_a_delete_whose_cleanup_record_cannot_be_saved_still_erases_the_histo
             LeaseRecord::Ended { .. } | LeaseRecord::CleanupReported { .. }
         )
     });
-    // The agent's cleanup is confirmed. The record of it is in the history
-    // the delete erases, so its durability is not what the delete waits for.
     assert!(harness
         .service
         .delete(harness.id.clone(), caller("delete"))
         .await
         .unwrap());
     assert_eq!(harness.provider.close_calls.load(Ordering::SeqCst), 1);
-    // Its history is erased, and nothing holds it.
     let session = SessionId::new(harness.id.to_string()).unwrap();
     if let Some(lease) = harness.storage.open_existing(session).await.unwrap() {
         assert!(lease.load().await.unwrap().snapshot().is_none());
@@ -1659,8 +1552,6 @@ async fn l7_a_delete_whose_cleanup_record_cannot_be_saved_still_erases_the_histo
 #[tokio::test]
 async fn an_agent_runs_against_whatever_provider_its_environment_hands_back() {
     let root = tempfile::tempdir().unwrap();
-    // The binding the configuration names is never opened; the environment's
-    // own provider is the one the agent runs on, behind the lease's fence.
     let configured = Arc::new(ProviderFactory::default());
     let elsewhere = Arc::new(ProviderFactory::default());
     let mut substitute = Substitute::new(SandboxProfiles::HARNESS_DEFAULT);
@@ -1704,23 +1595,13 @@ async fn the_view_of_an_ended_lease_says_why_it_ended() {
     assert_eq!(view.cause, Some(ConversationLeaseCause::Closed));
 }
 
-/// An environment that can end its own leases, as the service sees it:
-/// counts its openings, ends its leases for the cause sent (row L10 lost,
-/// I7 expired, I8 revoked, K1 drained), may grant a duration, and answers
-/// its end with `release`. Every gateway's own environment is the
-/// in-process one, which never ends a lease of its own accord; this keeps
-/// the service's side of that port held.
 pub(super) struct Host {
     opened: AtomicUsize,
-    /// Ends its leases for the cause sent.
     lose: tokio::sync::watch::Sender<Option<LeaseEndCause>>,
-    /// The duration it grants each lease, if any.
     lease_ms: Mutex<Option<u64>>,
     pub(super) release: Arc<Mutex<Option<LeaseCleanup>>>,
     end_calls: Arc<AtomicUsize>,
     pub(super) end_ids: Arc<Mutex<Vec<LeaseId>>>,
-    /// Sent once it can answer an End it left unanswered; its holds say so
-    /// only when it has subscribers to tell.
     accounted: Option<tokio::sync::watch::Sender<bool>>,
 }
 
@@ -1825,17 +1706,12 @@ impl LeaseHold for HostHold {
     }
 }
 
-/// A gateway whose own environment is `host`.
 fn with_host(root: &Path, host: Arc<Host>) -> Harness {
     let provider = Arc::new(ProviderFactory::default());
     let binding = Arc::new(Provider::new(provider.clone()));
     harness(root, host, DELETION_BUDGETS.stop, provider, binding)
 }
 
-/// Row I7 through the service: a duration the environment grants is
-/// recorded on the issued lease as its deadline, from the service's clock
-/// (`a_granted_duration_is_recorded_as_the_deadline` shows that clock is
-/// read before the lease is asked for).
 #[tokio::test]
 async fn a_granted_duration_is_recorded_on_the_issued_lease() {
     let root = tempfile::tempdir().unwrap();
@@ -1844,7 +1720,6 @@ async fn a_granted_duration_is_recorded_on_the_issued_lease() {
     let harness = with_host(root.path(), host.clone());
     harness.create().await;
     harness.turn("turn-1").await;
-    // Read once the conversation lets its stream go.
     harness
         .service
         .close(harness.id.clone(), caller("close"))
@@ -1861,20 +1736,12 @@ async fn a_granted_duration_is_recorded_on_the_issued_lease() {
     );
 }
 
-/// Row I7: the environment ending a lease past its granted duration stops
-/// the conversation as the system, never a person: the lease is recorded
-/// ending (expired), its End asked, and ended with the environment's
-/// cleanup, or interrupted when no answer comes.
 async fn an_environment_expiry_ends_the_lease(
     release: Option<LeaseCleanup>,
 ) -> (CurrentLease, Vec<&'static str>) {
     an_environment_ends_the_lease(LeaseEndCause::Expired, release).await
 }
 
-/// The environment's hold ending the lease for `cause` stops the
-/// conversation as the system, never a person: the lease is recorded ending
-/// for that cause, by the system's actor for it, its End asked, and ended
-/// with the environment's cleanup, or interrupted when no answer comes.
 async fn an_environment_ends_the_lease(
     cause: LeaseEndCause,
     release: Option<LeaseCleanup>,
@@ -1945,10 +1812,6 @@ async fn an_expiry_whose_end_goes_unanswered_is_interrupted() {
     assert_eq!(view.cause, Some(ConversationLeaseCause::Expired));
 }
 
-/// An End left unanswered is asked again by the gateway itself once the
-/// environment says it can account for the lease: the kept owner is let go
-/// with nobody closing the conversation, and the next turn opens again
-/// (`docs/state/services/gateway/sandbox-lost-lease.md`).
 #[tokio::test]
 async fn an_unanswered_end_is_asked_again_once_the_environment_accounts_for_it() {
     let root = tempfile::tempdir().unwrap();
@@ -2003,9 +1866,6 @@ async fn an_unanswered_end_is_asked_again_once_the_environment_accounts_for_it()
     assert_eq!(host.opened.load(Ordering::SeqCst), 2);
 }
 
-/// Row I8: a paired environment revoked while its lease runs is ended as
-/// revoked, by the system, and ended with the environment's cleanup, or
-/// interrupted when no answer comes.
 #[tokio::test]
 async fn an_environment_revocation_is_recorded_ending_then_ended_with_its_cleanup() {
     let (lease, kinds) = an_environment_ends_the_lease(
@@ -2028,9 +1888,6 @@ async fn a_revocation_whose_end_goes_unanswered_is_interrupted() {
     assert_eq!(view.cause, Some(ConversationLeaseCause::Revoked));
 }
 
-/// Row K1: a paired environment draining before it stops ends its lease as a
-/// system stop by `environment_drained`, never a person and never lost, and
-/// ended with the environment's cleanup.
 #[tokio::test]
 async fn k1_an_environment_drain_is_recorded_stopped_by_the_system_then_ended() {
     let (lease, kinds) = an_environment_ends_the_lease(
@@ -2045,11 +1902,6 @@ async fn k1_an_environment_drain_is_recorded_stopped_by_the_system_then_ended() 
     assert_eq!(view.cleanup, Some(ConversationLeaseCleanup::Confirmed));
 }
 
-/// Row L1 with an environment that keeps its own policy: what is recorded
-/// is what it answered, so an answer granting other terms than asked — here
-/// a sandbox nobody asked for — is recorded refused, not granted as asked;
-/// nothing runs, and the hold it answered with is let go, ending the lease
-/// there.
 #[tokio::test]
 async fn l1_an_environment_granting_other_terms_than_asked_is_refused_and_nothing_runs() {
     let root = tempfile::tempdir().unwrap();
@@ -2090,11 +1942,9 @@ async fn l1_an_environment_granting_other_terms_than_asked_is_refused_and_nothin
         unreachable!()
     };
     assert_eq!(*refusal, LeaseRefusal::EnvironmentNotGranted);
-    // What was asked, since nothing was granted.
     assert_eq!(terms.sandbox, SandboxProfile::HarnessDefault);
 }
 
-/// A Drive tool audit that keeps what it is given, or refuses it.
 #[derive(Default)]
 struct RecordedDriveTools {
     records: Mutex<Vec<super::DriveToolAuditRecord>>,
@@ -2114,8 +1964,6 @@ impl super::DriveToolAudit for RecordedDriveTools {
 }
 
 impl Harness {
-    /// Send turn `execution` as Drive grant `grant` at `revision`; `true`
-    /// when admitted, `false` when refused `DrivePolicyUnenforceable`.
     async fn send_as_driver(&self, execution: &str, grant: &str, revision: u64) -> bool {
         use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
         let sent = self
@@ -2155,7 +2003,6 @@ impl Harness {
     }
 }
 
-/// A grant journal that names no policy at any revision.
 struct NoEntry;
 
 impl super::ShareGrants for NoEntry {
@@ -2196,9 +2043,6 @@ impl super::ShareGrants for NoEntry {
     }
 }
 
-/// Row J26: a Drive turn is refused `DrivePolicyUnenforceable`, and nothing
-/// reaches the agent, on a gateway that binds nothing to check its tools,
-/// and where the grant journal names no policy at its revision.
 #[tokio::test]
 async fn j26_a_drive_turn_nothing_can_check_is_refused_and_reaches_no_agent() {
     let root = tempfile::tempdir().unwrap();
@@ -2214,8 +2058,6 @@ async fn j26_a_drive_turn_nothing_can_check_is_refused_and_reaches_no_agent() {
     assert!(harness.provider.executions.lock().unwrap().is_empty());
 }
 
-/// `policy_at` answers from the real journal, then waits, so a test can
-/// revoke the grant after the read and before admission continues.
 struct PausingGrants {
     inner: Arc<LocalConversationStore>,
     entered: Arc<Notify>,
@@ -2371,8 +2213,6 @@ async fn submit_drive(
         .await
 }
 
-/// Row J31: a grant revoked, or its policy replaced, after `policy_at` and
-/// before the turn is saved does not start that turn.
 async fn moved_during_admission(revoke: bool) {
     use crate::domain::{Capabilities, ShareAccess, ToolPolicy, ToolPreset};
     let root = tempfile::tempdir().unwrap();
@@ -2463,9 +2303,6 @@ async fn a_grant_whose_policy_changes_during_admission_starts_no_turn() {
     moved_during_admission(false).await;
 }
 
-/// Row J31: `hold_revision` refuses after the command is `Attempted`. The
-/// receipt is settled as no effect. The same request is `revoked` again,
-/// not `submission_unresolved`, and the turn is not saved.
 #[tokio::test]
 async fn a_revoked_admission_settles_the_command_and_the_same_request_is_revoked_again() {
     use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
@@ -2572,8 +2409,6 @@ async fn a_revoked_admission_settles_the_command_and_the_same_request_is_revoked
     assert!(harness.provider.executions.lock().unwrap().is_empty());
 }
 
-/// The hold before the save succeeds. The save check, the second hold, fails
-/// with `after_save`.
 struct SecondHoldRevokes {
     holds: AtomicUsize,
     after_save: ConversationError,
@@ -2632,9 +2467,6 @@ impl super::ShareGrants for SecondHoldRevokes {
     }
 }
 
-/// Row J31: a native steer saved, then refused by the second revision hold,
-/// settles the command. The same request is `revoked_after_save` again, and
-/// the saved turn keeps the SDK's `RefusedAfterSave`.
 #[tokio::test]
 async fn a_saved_steer_revoked_after_save_settles_the_command_and_the_same_request_is_refused_again(
 ) {
@@ -2752,10 +2584,6 @@ async fn a_saved_steer_revoked_after_save_settles_the_command_and_the_same_reque
     );
 }
 
-/// Row J31: a native steer saved, then left unchecked because the second
-/// revision hold cannot be read, settles the command. The same request is
-/// `unavailable_after_save` again, and the saved turn keeps the SDK's
-/// `AfterSaveUnavailable`.
 #[tokio::test]
 async fn a_saved_steer_unavailable_after_save_settles_the_command_and_the_same_request_is_unavailable_again(
 ) {
@@ -2876,8 +2704,6 @@ async fn a_saved_steer_unavailable_after_save_settles_the_command_and_the_same_r
     );
 }
 
-/// Row J31: the revision hold spans the save, so a revoke cannot commit
-/// until the turn's record is written.
 #[tokio::test]
 async fn a_grant_change_waits_until_the_turn_is_saved() {
     let root = tempfile::tempdir().unwrap();
@@ -2964,9 +2790,6 @@ async fn a_grant_change_waits_until_the_turn_is_saved() {
         .is_empty());
 }
 
-/// Row J31: a stalled save on one conversation does not block another
-/// conversation's revoke or its Drive turn. The permit is the grant's, not
-/// the process's.
 #[tokio::test]
 async fn a_stalled_save_on_one_conversation_does_not_block_another() {
     use crate::domain::{Capabilities, ShareAccess, ToolPolicy, ToolPreset};
@@ -3065,8 +2888,6 @@ async fn a_stalled_save_on_one_conversation_does_not_block_another() {
         .unwrap();
 }
 
-/// Notifies when dropped, including when an assertion panics, so a stalled
-/// save does not outlive the test.
 struct ReleaseWhenDropped(Arc<Notify>);
 
 impl Drop for ReleaseWhenDropped {
@@ -3098,8 +2919,6 @@ async fn submit_drive_on(
         .await
 }
 
-/// Row J31: a retry of a turn already saved is answered from that save
-/// after the grant is revoked, and is not admitted again.
 #[tokio::test]
 async fn a_saved_drive_turn_is_retried_after_its_grant_is_revoked() {
     let root = tempfile::tempdir().unwrap();
@@ -3132,15 +2951,11 @@ async fn a_saved_drive_turn_is_retried_after_its_grant_is_revoked() {
     assert_eq!(driven.len(), 1);
 }
 
-/// An environment that makes a machine ready before it opens a lease, as a
-/// cloud thread's connector does: it says each step to `steps` and waits on
-/// `gate` while the machine is being made.
 struct MadeReady {
     inner: Arc<Substitute>,
     steps: Arc<crate::application::SetupSteps>,
     id: ConversationId,
     gate: Arc<tokio::sync::Semaphore>,
-    /// When set, the machine says nothing until a permit comes.
     ahead: Option<Arc<tokio::sync::Semaphore>>,
     entered: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -3200,8 +3015,6 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
     harness.id = id.clone();
     harness.service.bind_setup_steps(steps.clone());
     let harness = Arc::new(harness);
-    // A chat is created as its first message is sent: its machine is made
-    // then, and the creation answers once its agent is up.
     let created = tokio::spawn({
         let harness = harness.clone();
         async move { harness.create().await }
@@ -3213,7 +3026,6 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
     })
     .await
     .expect("the machine starts being made");
-    // The follower is not held for the opening: it reads the step now.
     let read = || async {
         tokio::time::timeout(
             Duration::from_secs(5),
@@ -3234,7 +3046,6 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
         view.setup[0].steps[0].step,
         ConversationSetupStepKind::Creating
     );
-    // The first message waits on that same opening, which is now its.
     let service = harness.service.clone();
     let sent = tokio::spawn({
         let id = id.clone();
@@ -3273,7 +3084,6 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
     gate.add_permits(1);
     created.await.unwrap();
     sent.await.unwrap().unwrap();
-    // Once the agent attached, the opening is ready, its agent step last.
     let mut ready = None;
     for _ in 0..500 {
         let (view, _) = harness
@@ -3341,8 +3151,6 @@ async fn a_follower_behind_a_send_reads_at_once_and_is_woken_by_the_first_setup_
     })
     .await
     .expect("the machine starts being made");
-    // The first message takes the selection lock and waits on the opening,
-    // before the machine has said its first step.
     let service = harness.service.clone();
     let sent = tokio::spawn({
         let id = id.clone();

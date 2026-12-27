@@ -54,7 +54,6 @@ impl RecordWriter {
     ) -> Result<Self, StorageError> {
         let bounds = reader.bounds(&stream).await.map_err(store_error)?;
         if bounds.floor.offset != 0 || bounds.floor.stream != stream {
-            // The store's retained prefix, not a batch this conversation saved.
             return Err(StorageError::Store(
                 "conversation record prefix is unavailable".into(),
             ));
@@ -77,7 +76,6 @@ impl RecordWriter {
             receipt: None,
             changes: None,
         };
-        // One pass over the history, a page at a time (#1006).
         let mut scanner =
             FactScanner::up_to(&writer.stream, &bounds.tail, READ_PAGE).map_err(fact_error)?;
         loop {
@@ -88,9 +86,6 @@ impl RecordWriter {
             {
                 FactRead::Absent => break,
                 FactRead::Partial => {
-                    // Recovery terminates only the physical attempt, then re-reads
-                    // its retained start identity/digest on the next iteration,
-                    // from the tail the abort left.
                     stream_fact::abort_partial_fact(reader, &writer.stream, &writer.cursor)
                         .await
                         .map_err(fact_error)?;
@@ -209,7 +204,6 @@ impl RecordWriter {
                 self.unfinished = true;
             }
             FactKind::SaveComplete => {
-                // `staged` is now the completed state.
                 self.completed = Continuation::applied_len(&self.applied);
                 self.next = binding(
                     &self.stream,
@@ -226,8 +220,6 @@ impl RecordWriter {
                     header.previous,
                 )?);
                 self.unfinished = false;
-                // Actual SaveComplete is the publication owner; Unit seals and
-                // Abort only advance retained private/physical work.
                 self.cursor = cursor.clone();
                 self.publish_committed();
             }
@@ -263,17 +255,10 @@ impl RecordWriter {
         if units.is_empty() {
             return Err(corrupt("semantic save plan is empty"));
         }
-        // Every unit must apply, in order, before any append or
-        // reconciliation: a retry or extension to the state before its
-        // binding's units, a new save to the last completed state. Units are
-        // taken back for the check and applied again, so it costs what the
-        // units cost.
         let keep = if same { 0 } else { self.completed };
         let checked = self
             .staged
             .after_applied(&mut self.applied, keep, |state| state.check_units(units));
-        // Units that applied before always apply again; if they do not, this
-        // writer's state is no longer the stream's, so it writes nothing more.
         self.blocked |= checked.is_err();
         checked??;
         let opens_another = units
@@ -294,8 +279,6 @@ impl RecordWriter {
             headers.push(header);
         }
         let terminal = completion_for_prefix(&identity, &headers, chain, units.len())?;
-        // Compare original committed bytes in one sequential bounded read, not
-        // a retained copy of every earlier unit or digest-only equivalence.
         let mut through = if same {
             Cursor::new(self.stream.clone(), self.start)
         } else {
@@ -365,8 +348,6 @@ impl RecordWriter {
         if self.pending.as_ref().is_some_and(|pending| {
             pending.key.kind() == FactKind::SaveComplete && *pending != terminal
         }) {
-            // Local terminals are one atomic inline event. Partial/Abort here
-            // cannot belong to that original terminal (design O7g).
             match stream_fact::read_next_fact(runtime, &self.stream, &self.cursor)
                 .await
                 .map_err(|error| self.live_error(error))?
@@ -542,9 +523,6 @@ fn corrupt(message: &'static str) -> StorageError {
 }
 
 fn store_error(error: event_stream::Error) -> StorageError {
-    // A database lock during replay is not this session's writer lease.
-    // [`super::record::store_error`] answers `StoreInUse` as [`StorageError::Busy`],
-    // which a delete reads as a history held elsewhere.
     if matches!(error, event_stream::Error::StoreInUse) {
         return StorageError::Io(error.to_string()).bounded();
     }
@@ -746,9 +724,6 @@ mod tests {
         }
     }
 
-    // #1006: replay read a long history one fact at a time, a bound and a
-    // page per fact, so opening a long conversation after a restart cost as
-    // many store round trips as it had saves. The condition: a long history.
     #[tokio::test]
     async fn opening_a_long_history_reads_it_in_pages_not_once_per_save() {
         let directory = tempfile::tempdir().unwrap();

@@ -7,8 +7,6 @@ use nessa_session_view::view::ConversationListEntry;
 
 pub const MAX_SHARED_CHATS: usize = 200;
 
-/// The chats of one project a caller may read, newest first, and whether
-/// the answer left none out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SharedChats {
     pub chats: Vec<ConversationListEntry>,

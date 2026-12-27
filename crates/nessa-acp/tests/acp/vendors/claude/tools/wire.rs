@@ -57,8 +57,6 @@ fn validates_claude_schemas_and_preserves_complete_review_arguments() {
             "{name} must preserve additive provider fields for host review"
         );
     }
-    // Both spellings are in the pinned SDK's current schema; conflicts cannot
-    // be hidden from the host by choosing a projection precedence.
     assert!(tool_input("Grep", &json!({"pattern":"x","context":1,"-C":2})).is_err());
     for (name, input) in [
         ("Bash", json!({"command":"true"})),
@@ -101,8 +99,6 @@ fn sparse_tool_updates_keep_omission_distinct_from_empty_and_preserve_diffs() {
         &mut names
     )
     .is_err());
-    // A denied tool is observed rather than refused: the call happened, and the
-    // person watching should see it. What it does not get is a review.
     tool_call(
         &json!({"toolCallId":"b","_meta":{"claudeCode":{"toolName":"Bash"}}}),
         &mut names,
@@ -133,10 +129,6 @@ fn invalid_content_does_not_reserve_a_provider_tool_name() {
 fn provider_name_retention_is_bounded_by_name_identity_and_entry_limits() {
     let mut names = HashMap::new();
     let oversized = "Write".repeat(1024 * 1024);
-    // A name too large to be a name is refused as one. The frame is still
-    // observed — refusing the frame is what ended whole executions — but
-    // nothing of that name is retained, so a caller cannot spend this map's
-    // budget by choosing a long enough tool name.
     for id in ["first", "second"] {
         tool_call(
             &json!({
@@ -187,8 +179,6 @@ fn provider_name_retention_is_bounded_by_name_identity_and_entry_limits() {
     .is_err());
     assert_eq!(names.len(), 4096);
     names.clear();
-    // An identity too large to be an identity is still refused outright: there
-    // is nothing to place the observation under.
     assert!(tool_call(
         &json!({"toolCallId": "x".repeat(257), "_meta": {"claudeCode": {"toolName": "Write"}}}),
         &mut names
@@ -249,8 +239,6 @@ fn enabled_native_inputs_are_preserved_and_unmanaged_shell_is_rejected() {
 
 #[test]
 fn deferred_schema_loading_is_admitted_before_the_tool_it_loads() {
-    // The pinned harness defers tool schemas: a turn that needs WebSearch first
-    // calls ToolSearch to load it. Refusing the loader refused the whole turn.
     let mut names = HashMap::new();
     for (name, kind) in [("ToolSearch", "other"), ("WebSearch", "fetch")] {
         tool_call(
@@ -268,10 +256,6 @@ fn deferred_schema_loading_is_admitted_before_the_tool_it_loads() {
 
 #[test]
 fn execution_and_escaping_tools_are_denied_even_though_admission_is_open() {
-    // Admission is open, so this list is the whole boundary. Each name here is
-    // a way out of what Nessa owns: shell execution outside Shepherd, the
-    // permission mode itself, work that outlives its execution, and effects on
-    // services beyond this machine. A permission prompt is not ownership.
     let mut names = HashMap::new();
     for name in [
         "Bash",
@@ -298,9 +282,6 @@ fn execution_and_escaping_tools_are_denied_even_though_admission_is_open() {
             "{name} must stay denied once admission is open"
         );
         assert!(!enabled_name(name, &[]), "denied tool {name} was admitted");
-        // The call is observed so it can be shown, and refused where the
-        // refusal can be answered: the review. Ending the execution over it is
-        // what left a caller staring at silence.
         tool_call(
             &json!({"toolCallId":name,"_meta":{"claudeCode":{"toolName":name}}}),
             &mut names,
@@ -312,16 +293,11 @@ fn execution_and_escaping_tools_are_denied_even_though_admission_is_open() {
             Err(AgentError::Unsupported(_) | AgentError::Protocol(_))
         ));
     }
-    // Denial reserves no provider name, whatever the caller sends.
     assert!(names
         .values()
         .all(|observed| *observed == ObservedTool::Declined));
     assert_eq!(names.len(), DISALLOWED_TOOLS.len());
 
-    // The pinned SDK canonicalizes these historical spellings before applying
-    // permission rules. They are not a second local compatibility contract:
-    // raw names reaching this parser follow the same open review path as any
-    // other bounded native name.
     for alias in ["BashOutput", "KillShell"] {
         assert!(enabled_name(alias, &[]));
         tool_call(
@@ -335,9 +311,6 @@ fn execution_and_escaping_tools_are_denied_even_though_admission_is_open() {
 
 #[test]
 fn admission_reviews_every_harness_tool_except_denials_and_unconfigured_namespaces() {
-    // Which built-ins the pinned harness offers is its fact, reached through
-    // deferred schema loading. Nessa reviews them all rather than refusing the
-    // ones it has not heard of, which used to fail the whole execution.
     for name in [
         "Read",
         "Write",
@@ -362,8 +335,6 @@ fn admission_reviews_every_harness_tool_except_denials_and_unconfigured_namespac
     for name in ["", " Read", "Read!", &"T".repeat(129)] {
         assert!(!enabled_name(name, &[]), "unbounded tool name {name:?}");
     }
-    // An MCP name must belong to a configured server rather than merely look
-    // like one, whatever the harness offers.
     for name in ["mcp__nessa__shell", "mcp__nessa__", "mcp__other__shell"] {
         assert!(!enabled_name(name, &[]), "unconfigured tool {name}");
     }
@@ -388,8 +359,6 @@ fn admission_reviews_every_harness_tool_except_denials_and_unconfigured_namespac
         args.to_string()
     );
 
-    // A built-in Nessa has never heard of is reviewed with its input preserved,
-    // not refused: refusing it ended the turn with nothing to show the caller.
     let future = json!({
         "toolCallId":"future",
         "kind":"other",
@@ -407,8 +376,6 @@ fn admission_reviews_every_harness_tool_except_denials_and_unconfigured_namespac
             .arguments_json,
         future_args.to_string()
     );
-    // A denied tool is observed without reserving a provider name; the review
-    // is where it is refused.
     super::tool_call(
         &json!({"toolCallId":"denied","_meta":{"claudeCode":{"toolName":"Bash"}}}),
         &mut names,
@@ -422,10 +389,6 @@ fn admission_reviews_every_harness_tool_except_denials_and_unconfigured_namespac
 
 #[test]
 fn a_full_entry_budget_forgets_a_declined_call_rather_than_refusing_its_frame() {
-    // Refusing the frame here would hand a provider a way to end an execution
-    // by calling denied tools often enough, which is the failure the decline
-    // path exists to remove. A reviewable call still cannot be admitted without
-    // a place to keep it: one that cannot be retained cannot be reviewed.
     let mut names = HashMap::new();
     for i in 0..4096 {
         tool_call(
@@ -451,10 +414,6 @@ fn a_full_entry_budget_forgets_a_declined_call_rather_than_refusing_its_frame() 
 
 #[test]
 fn a_call_cannot_change_between_reviewable_and_declined_under_one_identity() {
-    // What a refused call is not: two different tools wearing one identity.
-    // A declined name is not retained, so a flip between two declined names is
-    // not detectable here — and does not need to be, because neither is
-    // reviewed. A flip across that boundary is what would change the answer.
     let mut names = HashMap::new();
     tool_call(
         &json!({"toolCallId":"a","_meta":{"claudeCode":{"toolName":"Read"}}}),
@@ -477,7 +436,6 @@ fn a_call_cannot_change_between_reviewable_and_declined_under_one_identity() {
         &mut names
     )
     .is_err());
-    // Declined to declined: accepted, and still declined.
     tool_call(
         &json!({"toolCallId":"b","_meta":{"claudeCode":{"toolName":"Artifact"}}}),
         &mut names,
@@ -516,7 +474,6 @@ fn an_mcp_call_names_its_configured_server_and_tool() {
         assert_eq!((identity.server(), identity.tool()), (server, tool));
         assert_eq!(reviewable(&names, name).as_deref(), Some(name));
     }
-    // The completion repeats the name, and the text result stays as it was.
     let done = json!({"toolCallId":"mcp__nessa__shell","status":"completed",
         "content":[{"type":"content","content":{"type":"text","text":"{\"ok\":true}"}}],
         "_meta":{"claudeCode":{"toolName":"mcp__nessa__shell"}}});
@@ -532,13 +489,6 @@ fn an_mcp_call_names_its_configured_server_and_tool() {
 fn a_call_is_left_without_an_mcp_identity_where_none_can_be_named_exactly() {
     let mut names = HashMap::new();
     let mut parents = ParentTools::default();
-    // Built-in tools, a frame naming nothing, an unconfigured server, and a
-    // name two configured servers both fit.
-    // A configured name holds no `__` and neither starts nor ends with `_`
-    // (`StdioMcpServer::problem`), so no configuration gives two fitting
-    // prefixes. These are handed in directly — `a` and `a_` both fit
-    // `mcp__a___c` — to show the split withholds an identity rather than
-    // guess, were two ever to fit.
     let ambiguous = vec!["mcp__a__".to_owned(), "mcp__a___".to_owned()];
     for (frame, prefixes) in [
         (mcp_frame("read", "Read"), vec!["mcp__nessa__".to_owned()]),
@@ -555,7 +505,6 @@ fn a_call_is_left_without_an_mcp_identity_where_none_can_be_named_exactly() {
         let update = super::tool_call(&frame, &mut names, &mut parents, &prefixes).unwrap();
         assert_eq!(update.mcp_tool(), None, "{frame}");
     }
-    // The ambiguous call is still reviewable; only its identity is withheld.
     assert_eq!(reviewable(&names, "both").as_deref(), Some("mcp__a___c"));
 }
 
@@ -574,10 +523,7 @@ fn recorded_claude_mcp_calls_name_their_server_and_keep_their_text() {
     for (name, frames) in recorded["calls"].as_object().unwrap() {
         for frame in frames.as_array().unwrap() {
             let update = super::tool_call(frame, &mut names, &mut parents, &configured).unwrap();
-            // One call's frames are updates to one call: the gateway draws
-            // them as one part (`nessa-protocol` `tool_parts.rs`).
             assert_eq!(update.id().as_str(), frames[0]["toolCallId"], "{name}");
-            // Every frame names the tool, so every frame carries the same identity.
             let identity = update.mcp_tool().map(|tool| (tool.server(), tool.tool()));
             match name.strip_prefix("mcp__mcptest__") {
                 Some(tool) => assert_eq!(identity, Some(("mcptest", tool)), "{name}"),
@@ -586,10 +532,7 @@ fn recorded_claude_mcp_calls_name_their_server_and_keep_their_text() {
             last.insert(name.clone(), update);
         }
     }
-    // The dotted `rows.get` arrives in the harness's spelling.
     assert!(last.contains_key("mcp__mcptest__rows_get"));
-    // The CLI replaces an MCP result's text with its structured result's JSON:
-    // it reaches Nessa as text, indistinguishable from any other text.
     assert_eq!(
         last["mcp__mcptest__report_rows"].content(),
         &Some(vec![ToolContent::text(
@@ -736,7 +679,6 @@ fn an_unretained_query_replacement_clears_the_cached_input() {
             &mut names,
         )
         .unwrap();
-        // Omitting the object leaves the cached query, even with a full budget.
         tool_call(
             &json!({"toolCallId":"search-1","status":"pending"}),
             &mut names,

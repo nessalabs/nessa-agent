@@ -1,6 +1,3 @@
-//! The record on disk is the only evidence a warm-up ever happened, so what it
-//! says about cause, initiator and failure is the behaviour, not a detail of
-//! the writer.
 use super::{DurableWarmUpAudit, ProviderFailure, WarmUpAudit, WarmUpAuditRecord};
 use crate::agent_warm_up::application::WarmUpFault;
 use crate::agent_warm_up::domain::{RuntimeFingerprint, WarmUpCause, WarmUpState};
@@ -39,7 +36,6 @@ fn record(failure: Option<ProviderFailure>) -> WarmUpAuditRecord {
     }
 }
 
-/// The single record in `directory`, parsed.
 fn written(directory: &Path) -> serde_json::Value {
     let mut entries: Vec<_> = std::fs::read_dir(directory)
         .unwrap()
@@ -58,7 +54,6 @@ async fn a_completed_warm_up_names_an_automatic_cause_and_the_gateway_as_initiat
 
     let value = written(&directory);
     assert_eq!(value["kind"], "agent_runtime_warm_up");
-    // Nobody asked for this, and the record says so rather than naming a person.
     assert_eq!(value["cause"], "automatic_runtime_warm_up");
     assert_eq!(value["initiator"]["principalId"], "gateway");
     assert_eq!(value["initiator"]["surfaceId"], "runtime_warm_up");
@@ -74,8 +69,6 @@ async fn a_completed_warm_up_names_an_automatic_cause_and_the_gateway_as_initiat
     assert_eq!(value["observedAtMs"], 2_000);
 }
 
-/// The step that ran out of budget is the reason a reader opens one of these,
-/// so it is a field they can branch on rather than a rendered Rust enum.
 #[tokio::test]
 async fn a_failed_warm_up_records_the_startup_step_as_data() {
     let root = tempfile::tempdir().unwrap();
@@ -99,7 +92,6 @@ async fn a_failed_warm_up_records_the_startup_step_as_data() {
     assert_eq!(value["failure"]["error"]["kind"], "startup_deadline");
     assert_eq!(value["failure"]["error"]["step"], "session_resume");
     assert_eq!(value["failure"]["error"]["context"], "restored");
-    // A launch that may still be running is not a clean failure.
     assert_eq!(value["failure"]["cleanupUnconfirmed"], true);
 }
 
@@ -202,15 +194,11 @@ async fn every_failure_a_warm_up_can_reach_is_discriminated() {
     }
 }
 
-/// A sink that cannot accept evidence has to say so: the service refuses to
-/// record completion on an audit failure, so swallowing this would let an
-/// unrecorded transition look like one that never happened.
 #[tokio::test]
 async fn a_directory_that_cannot_be_written_reports_an_audit_failure() {
     let root = tempfile::tempdir().unwrap();
     let directory = root.path().join("warm-up");
     let audit = DurableWarmUpAudit::new(directory.clone()).unwrap();
-    // Replace the directory with a file: the next write has nowhere to land.
     std::fs::remove_dir_all(&directory).unwrap();
     std::fs::write(&directory, b"not a directory").unwrap();
     assert!(matches!(

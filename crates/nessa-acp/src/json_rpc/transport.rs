@@ -89,9 +89,6 @@ impl<R: AsyncRead + Unpin> Reader<R> {
                 max_work_units: self.bytes.len(),
             };
             if self.offset == self.length {
-                // The previous decode may have stopped at its one-item budget
-                // after retaining later complete frames internally. Drain those
-                // frames before consulting transport readiness.
                 let step = self.framer.decode(&[], budget);
                 if matches!(step.state, DecodeState::Failed(_)) {
                     self.failure = Some(protocol("frame exceeds configured limit"));
@@ -119,9 +116,6 @@ impl<R: AsyncRead + Unpin> Reader<R> {
                 }
                 self.frame_in_progress = true;
             }
-            // The framer can consume bytes belonging to the following frame
-            // while returning the preceding one. Track the consumed prefix,
-            // including bytes retained privately by the framer.
             let available = &self.bytes[self.offset..self.length];
             let step = self.framer.decode(available, budget);
             let consumed = step.consumed_bytes;
@@ -139,7 +133,6 @@ impl<R: AsyncRead + Unpin> Reader<R> {
                     return parse_within(frame.item.as_bytes(), self.json_items);
                 }
             }
-            // Even an uninterrupted stream of whitespace leaves closure responsive.
             self.decoding_yielded = true;
             tokio::task::yield_now().await;
             self.decoding_yielded = false;
@@ -193,7 +186,6 @@ impl Reader<ProcessOutput> {
         let descriptor = pipe.as_raw_fd();
         loop {
             // SAFETY: `bytes` is writable for its full declared length and the
-            // borrowed child stdout descriptor remains open for this call.
             let read =
                 unsafe { libc::read(descriptor, self.bytes.as_mut_ptr().cast(), self.bytes.len()) };
             if read > 0 {
@@ -228,7 +220,6 @@ impl Reader<ProcessOutput> {
         };
         let mut available = 0;
         // SAFETY: the child stdout handle remains owned by `self.input`; every
-        // optional output pointer except `available` is intentionally null.
         let result = unsafe {
             PeekNamedPipe(
                 pipe.as_raw_handle().cast(),

@@ -481,6 +481,7 @@
         "nessa-agent-domain",
         "nessa-agent-launch",
         "nessa-agent-ports",
+        "nessa-processes",
         "nessa-timer",
         "nessa-types"
       ]
@@ -574,6 +575,13 @@
       "area": "desk"
     },
     "nessa-gateway-machines": {
+      "layer": "adapters",
+      "area": "machines"
+    },
+    "nessa-gateway-live": {
+      "layer": "adapters"
+    },
+    "nessa-gateway-simulators": {
       "layer": "adapters",
       "area": "machines"
     },

@@ -1,46 +1,19 @@
-//! What a launch on an account is handed (docs/design/agent-accounts.md,
-//! "Launch").
-//!
-//! ```text
-//! AgentAccounts::launch(agent, id) ──▶ AccountLaunch { kind, home }
-//! account_environment(launch, process, credentials)
-//!   default ──▶ unchanged
-//!   folder  ──▶ every login variable removed ──▶ home variable = the account's folder
-//!   apiKey  ──▶ every login variable removed ──▶ home variable = the account's folder
-//!                                              ──▶ its key, read at each start
-//! ```
-//!
-//! The agent ranks a login variable above the login in its home, so a launch
-//! on an account hands it none: a kept key or a variable of the gateway's own
-//! environment would otherwise run a Work chat on the default sign-in.
-
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
 use super::{AccountCommandError, AccountKey, AgentAccounts};
 use nessa_types::agents::accounts::{AccountPresence, AgentAccountId};
 use nessa_types::agents::{AccountKind, AgentId};
 
-/// One account as a launch runs on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountLaunch {
     pub agent: AgentId,
     pub id: AgentAccountId,
     pub kind: AccountKind,
-    /// The account's folder; none for `default`, which runs on the agent's
-    /// own home.
     pub home: Option<PathBuf>,
-    /// An `apiKey` account's key, the one credential the launch is handed.
     pub key: Option<AccountKey>,
 }
 
 impl AgentAccounts {
-    /// How `agent` launches on its account `id` now.
-    ///
-    /// # Errors
-    /// `NotFound` for an account with no row or of another agent,
-    /// `NotActive` for one being removed, and `Unavailable` when the store
-    /// cannot answer. Whether a chat may run on it is decided before this is
-    /// asked; whether a process may start on it is admission's answer.
     pub fn launch(
         &self,
         agent: AgentId,
@@ -65,12 +38,7 @@ impl AgentAccounts {
     }
 }
 
-/// Where a launch learns how to run on an account: the registry.
 pub trait AccountLaunches: Send + Sync {
-    /// As [`AgentAccounts::launch`].
-    ///
-    /// # Errors
-    /// As [`AgentAccounts::launch`].
     fn launch(
         &self,
         agent: AgentId,
@@ -88,7 +56,6 @@ impl AccountLaunches for AgentAccounts {
     }
 }
 
-/// No registry: every account other than `default` is unknown.
 pub struct NoAccountLaunches;
 
 impl AccountLaunches for NoAccountLaunches {
@@ -110,9 +77,6 @@ impl AccountLaunches for NoAccountLaunches {
     }
 }
 
-/// `process` and `credentials`, the environment and kept sign-in a launch of
-/// `launch.agent` would start with on `default`, made into those of a launch
-/// on `launch`'s account.
 pub fn account_environment(
     launch: &AccountLaunch,
     process: &mut BTreeMap<OsString, OsString>,

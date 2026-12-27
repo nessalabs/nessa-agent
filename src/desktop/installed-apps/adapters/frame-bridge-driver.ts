@@ -35,6 +35,7 @@ import {
   type SessionNews,
 } from "./app-sessions"
 import { stopMethod, type FollowTold } from "../model/frame-follows"
+import { frameLiveFeeds } from "./frame-live-feeds"
 
 const openReference = "window.show"
 
@@ -149,6 +150,15 @@ export function frameBridge(
   let ended = false
   let keepPress = () => {}
   const shows = new WeakMap<object, () => string | undefined>()
+
+  const live = frameLiveFeeds(
+    (ticket, reader) => {
+      if (sessions) return sessions.openFeed(appId, ticket, reader)
+      queueMicrotask(() => reader.ended?.("lost"))
+      return { close: () => {} }
+    },
+    (told) => post?.({ jsonrpc: "2.0", method: pageMessages.live, params: told }),
+  )
 
   const settled = (call: FrameCall, result: unknown): BridgeAnswer => {
     const show =
@@ -268,6 +278,9 @@ export function frameBridge(
     listening: () => dispatch({ type: "documentListening", document: state.document }),
     attended: () => dispatch({ type: "attended" }),
     followHeard: () => dispatch({ type: "followHeard", document: state.document }),
+    live: (said) => {
+      if (!ended) live.heard(said)
+    },
     commandWaiting: () => dispatch({ type: "commandWaiting" }),
     project: (projectId) => dispatch({ type: "project", projectId }),
     at: (at) => dispatch({ type: "at", at }),
@@ -300,6 +313,7 @@ export function frameBridge(
     pick: (id, params) =>
       dispatch({ type: "pickAsked", document: state.document, id, params }),
     left: () => {
+      live.end()
       post = undefined
       dispatch({ type: "documentLeft" })
     },
@@ -307,6 +321,7 @@ export function frameBridge(
       if (ended) return
       for (const { name } of state.follows.open) stopFollow(state.document, name)
       ended = true
+      live.end()
       keepPress()
       if (state.picking) picks.dropped()
       post = undefined

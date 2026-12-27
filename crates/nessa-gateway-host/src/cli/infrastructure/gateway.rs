@@ -1,4 +1,3 @@
-//! CLI command interpretation over the shared bounded local product transport.
 use super::surface_call_wait;
 use crate::cli::application::{
     BrowserToken, CliError, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
@@ -17,15 +16,11 @@ use std::{
     time::Duration,
 };
 use zeroize::Zeroizing;
-/// Which gateway a session reaches, and what it signs in with.
 enum Dial {
-    /// This machine's gateway, with a private credential file.
     Local {
         address: SocketAddr,
         credential: PathBuf,
     },
-    /// A hosted organization gateway, with its provider's ID token. The
-    /// token is only ever sent to `address`.
     Hosted {
         address: HostedAddress,
         id_token: Zeroizing<String>,
@@ -43,7 +38,6 @@ impl LocalGateway {
     pub fn connect(address: SocketAddr, credential_file: &Path) -> Result<Self, CliError> {
         Self::connect_as(address, credential_file, ProductCaller::CLI)
     }
-    /// [`connect`] as `caller`. The credential file is whose grants Cedar sees.
     pub fn connect_as(
         address: SocketAddr,
         credential_file: &Path,
@@ -51,7 +45,6 @@ impl LocalGateway {
     ) -> Result<Self, CliError> {
         Self::open(address, credential_file.to_path_buf(), caller, None)
     }
-    /// `wait` is how long one surface call may run before its outcome is unknown.
     pub fn open(
         address: SocketAddr,
         credential: PathBuf,
@@ -67,7 +60,6 @@ impl LocalGateway {
             wait,
         )
     }
-    /// A session to the hosted gateway at `address`, signed in with `id_token`.
     pub fn hosted(
         address: HostedAddress,
         id_token: Zeroizing<String>,

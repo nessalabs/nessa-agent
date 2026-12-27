@@ -3324,6 +3324,13 @@
       "lane": "requests",
       "result": "SimulatorScreen"
     },
+    "simulators.watch": {
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "right": "simulators.read.everywhere",
+      "lane": "requests",
+      "result": "LiveFeed"
+    },
     "simulators.start": {
       "params": "SimulatorPowerParams",
       "grant": "simulators.manage",
@@ -3361,6 +3368,20 @@
     },
     "simulators.press": {
       "params": "SimulatorPressParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.install": {
+      "params": "SimulatorsInstallParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.cancelInstall": {
+      "params": "SimulatorsCancelInstallParams",
       "grant": "simulators.manage",
       "right": "simulators.change.everywhere",
       "lane": "requests",

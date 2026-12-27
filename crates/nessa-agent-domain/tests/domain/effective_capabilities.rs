@@ -403,7 +403,6 @@ fn image_input_is_offered_only_with_recorded_limits_and_carries_them() {
     assert!(recorded.supports(R::Input(M::Image)));
     assert_eq!(recorded.image_input(), Some(&image_limits()));
 
-    // The model lists images but nothing records what an acceptable one is.
     let unrecorded = EffectiveCapabilities::new(
         &bare_model("unrecorded", sees_images),
         binding(sees_images),
@@ -414,7 +413,6 @@ fn image_input_is_offered_only_with_recorded_limits_and_carries_them() {
     assert!(unrecorded.supports(R::Input(M::Text)));
     assert_eq!(unrecorded.image_input(), None);
 
-    // A text-only binding removes the limits along with the modality.
     let text_binding = EffectiveCapabilities::new(
         &model("narrowed", sees_images),
         binding(features(false, false, false, false)),
@@ -435,13 +433,11 @@ fn effort_levels_are_the_models_own_and_go_with_reasoning() {
         .with_effort_levels(published.clone())
         .unwrap();
 
-    // Model and binding both reason: the model's levels, in its own order.
     let offered =
         EffectiveCapabilities::new(&recorded, binding(reasons), limits(800, 150)).unwrap();
     assert!(offered.supports(R::Reasoning));
     assert_eq!(offered.effort_levels(), Some(&published));
 
-    // A binding that cannot run reasoning removes the levels with it.
     let narrowed = EffectiveCapabilities::new(
         &recorded,
         binding(features(false, false, false, false)),
@@ -451,7 +447,6 @@ fn effort_levels_are_the_models_own_and_go_with_reasoning() {
     assert!(!narrowed.supports(R::Reasoning));
     assert_eq!(narrowed.effort_levels(), None);
 
-    // A model that reasons with no levels recorded is offered none.
     let unrecorded = EffectiveCapabilities::new(
         &bare_model("unrecorded", reasons),
         binding(reasons),
@@ -461,7 +456,6 @@ fn effort_levels_are_the_models_own_and_go_with_reasoning() {
     assert!(unrecorded.supports(R::Reasoning));
     assert_eq!(unrecorded.effort_levels(), None);
 
-    // A binding that reasons cannot give a model that does not any levels.
     let silent = EffectiveCapabilities::new(
         &bare_model("silent", features(false, false, false, false)),
         binding(reasons),

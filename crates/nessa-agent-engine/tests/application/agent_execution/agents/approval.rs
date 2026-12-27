@@ -251,7 +251,6 @@ async fn a_verified_approval_change_is_retained_by_later_attachments_and_admissi
     assert_eq!(agent.approval_mode(), Some(ApprovalMode::Auto));
 
     agent.close(close_action()).await.unwrap();
-    // Detached admissions retain the durably confirmed configuration.
     assert_eq!(agent.approval_mode(), Some(ApprovalMode::Auto));
     let detached = agent
         .enqueue(request("queued-detached"), Submitter::owner(close_action()))
@@ -287,7 +286,6 @@ async fn a_verified_approval_change_is_retained_by_later_attachments_and_admissi
             Some(ApprovalMode::Auto),
         ]
     );
-    // The same factory retains the confirmed setting for the next attachment.
     assert_eq!(
         *provider.opened.lock().unwrap(),
         [ApprovalMode::Ask, ApprovalMode::Auto]
@@ -388,9 +386,6 @@ async fn a_close_during_admission_save_keeps_the_live_mode_on_the_record() {
     let (queued, modes) = admit_across_close(false).await;
     assert_eq!(queued, Ok(()));
     assert_eq!(modes, vec![Some(ApprovalMode::Auto)]);
-    // Idle steering reaches the same save, then refuses the queue because close
-    // has already detached, and writes no admission record. A record from that
-    // path would still have to name the captured preset.
     let (steered, modes) = admit_across_close(true).await;
     assert!(
         matches!(steered, Err(AgentError::Closed)),
@@ -447,7 +442,6 @@ async fn a_dropped_approval_caller_still_publishes_its_acknowledged_mode_for_adm
             _ = backend.started.notified() => {},
             result = &mut changing => panic!("response must remain pending: {result:?}"),
         }
-        // Drop the actual caller future, not a proxy task waiting on it.
     }
     assert_eq!(agent.approval_mode(), Some(ApprovalMode::Ask));
     release
@@ -590,8 +584,6 @@ async fn a_turn_that_asks_for_a_mode_is_refused_where_it_would_run_at_another() 
         Ok(ExecutionOutcome::Completed)
     );
 
-    // Detached admissions still use the durably confirmed preset. A stale
-    // caller expectation is refused before any new record or queue effect.
     agent.close(close_action()).await.unwrap();
     assert_eq!(
         agent
@@ -611,7 +603,6 @@ async fn a_turn_that_asks_for_a_mode_is_refused_where_it_would_run_at_another() 
         .enqueue(request("detached"), at(ApprovalMode::Auto))
         .await
         .unwrap();
-    // Only the admitted turns were recorded or saved.
     assert_eq!(
         *audit.0.lock().unwrap(),
         [Some(ApprovalMode::Auto), Some(ApprovalMode::Auto)]

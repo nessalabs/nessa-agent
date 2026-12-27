@@ -128,8 +128,6 @@ pub fn file_result(answer: FileAnswer) -> ChangesReadFileResult {
     }
 }
 
-/// The wire code for `error`; `None` for a store that did not answer, which
-/// the caller reports as temporarily unavailable.
 pub fn error_code(error: &ChangesError) -> Option<ChangesErrorCode> {
     Some(match error {
         ChangesError::InvalidRequest(_) => ChangesErrorCode::InvalidRequest,
@@ -155,7 +153,6 @@ pub fn error_code(error: &ChangesError) -> Option<ChangesErrorCode> {
     })
 }
 
-/// What to fix, for a person or an agent reading the refusal.
 pub fn error_message(error: &ChangesError) -> String {
     match error {
         ChangesError::InvalidRequest(what) => format!("The request is not valid: {what}."),

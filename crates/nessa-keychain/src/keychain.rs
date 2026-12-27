@@ -6,8 +6,6 @@ use std::path::Path;
 #[cfg(not(target_os = "linux"))]
 use zeroize::Zeroizing;
 
-/// Persistent native storage: Keychain, Credential Manager, or Secret Service.
-/// Namespace bytes include stage and instance through the host's canonical path.
 pub struct KeychainSecret {
     pub(super) service: String,
     pub(super) purpose: &'static str,

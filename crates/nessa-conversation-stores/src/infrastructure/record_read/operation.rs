@@ -1,4 +1,3 @@
-//! One SDK physical operation executes outside Tokio enter and joins its source on drop.
 use super::source::ReadSelection;
 use crate::application::{RecordHead, RecordReadError, RecordReadOperation, RecordReadValue};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
@@ -9,17 +8,10 @@ use nessa_sync::replication::{application::SourceError, domain::Scope};
 use std::sync::Arc;
 use tokio::runtime::Handle;
 
-/// One physical operation and when its discovery calls must stop.
 pub(super) struct ReadWork {
     pub(super) operation: RecordReadOperation,
-    /// Most SDK discovery calls this read makes.
     pub(super) steps: usize,
-    /// Asked before every call after the first: true once the read's budget
-    /// has passed, its waiter is gone, or read worker shutdown has started.
-    /// A test may hold the worker inside this callback until that is true.
     pub(super) stopped: Box<dyn Fn() -> bool + Send>,
-    /// The same end, without a test hold. An occupied cache waits on this
-    /// so the hold at a real step boundary is not also the wait for an owner.
     pub(super) budget_elapsed: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
@@ -73,21 +65,10 @@ pub(super) fn execute(
             .map(RecordReadValue::Page)
         }
     };
-    // The final SDK source drop joins its internal worker
-    // here because this thread is outside a Tokio enter.
     drop(source);
     value
 }
 
-/// Ask the SDK again while it is still validating, up to `steps` calls or until
-/// `stopped`. The first call is always made, so every read advances; the SDK
-/// keeps every step's progress, so a later read resumes where this one stopped.
-/// The first refusal ends the read.
-///
-/// [`RecordReadStatus::Occupied`] did no validation. It does not count as one
-/// of `steps`. `wait_for_owner` blocks until a checked-out entry comes back
-/// or the read's budget elapses; `budget_elapsed` is that flag without the
-/// step-boundary test hold `stopped` may include.
 fn discover<T>(
     steps: usize,
     stopped: &dyn Fn() -> bool,
@@ -115,8 +96,6 @@ fn discover<T>(
             RecordReadStatus::Occupied => wait_for_owner(),
         }
     }
-    // The step loop ended because it ran out, not because the read was asked
-    // to stop. Stopping at the budget is the caller's to name.
     if exhausted {
         crate::limit_log::note_limit("record.discovery_steps");
     }
@@ -126,9 +105,6 @@ fn discover<T>(
 pub(super) fn storage_error(error: StorageError) -> RecordReadError {
     match error {
         StorageError::IdentityMismatch => RecordReadError::IdentityChanged,
-        // `Store` is the records database. `Corrupt` and `AnotherVersion` are
-        // this conversation's bytes. This read does not open the chat, so
-        // every one of them stays temporarily unavailable.
         _ => RecordReadError::TemporarilyUnavailable,
     }
 }

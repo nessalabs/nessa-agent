@@ -1,4 +1,3 @@
-//! Explicit reads retry stopped cleanup without replaying an acknowledged control.
 use super::*;
 use crate::application::{
     HistoryGeneration, PreferenceUpdate, ScheduleActor, ScheduleDraft, ScheduledMessageStore,
@@ -110,9 +109,6 @@ async fn a_recovered_model_change_cancels_the_open_continuation() {
     prepared.service.shutdown().await.unwrap();
 }
 
-/// A model change left pending by a failed cleanup does not refuse a later
-/// mode change as `model_change_uncertain`: the mode change settles it
-/// first, as a send would, and is judged against the model it applied.
 #[tokio::test]
 async fn a_mode_change_settles_a_stranded_model_change_first() {
     let PreparedStop {
@@ -126,9 +122,6 @@ async fn a_mode_change_settles_a_stranded_model_change_first() {
         action_id: "mode-after-stranded-model".into(),
         ..actor
     };
-    // The test catalogue's second model takes Ask only: the refusal names
-    // the mode, judged against the model the recovery applied, not the
-    // stranded model change.
     let refused = tokio::time::timeout(
         Duration::from_secs(5),
         service.set_approval_mode(id.clone(), mode_caller, ConversationApprovalMode::Auto),

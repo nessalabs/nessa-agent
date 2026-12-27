@@ -80,7 +80,6 @@ async fn a_gateway_and_a_reader_on_blocking_sockets_are_joined_over_tcp_and_stop
         .await
         .unwrap();
 
-    // Stopping the relay closes everything it held.
     stop.send(()).unwrap();
     serving.await.unwrap();
     let ended = tokio::task::spawn_blocking(move || {

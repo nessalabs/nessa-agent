@@ -721,8 +721,6 @@ fn command_kind(terms: &CommandTerms, refusal: Option<CommandRefusal>) -> &'stat
 fn text<T: Serialize>(kind: &str, body: &T) -> WireLease {
     WireLease {
         kind: kind.into(),
-        // These bodies hold only strings, numbers and unit variants, which
-        // always serialize.
         body: serde_json::to_string(body).expect("a lease record body serializes"),
     }
 }
@@ -930,8 +928,6 @@ impl WireLease {
                 let terms = saved.terms.decode()?;
                 let actor = saved.actor.decode()?;
                 let refusal = saved.refusal.map(LeaseRefusal::from);
-                // Each shape holds only what it was written with: the first
-                // kinds never name another environment or a newer refusal.
                 if issuance_kind(&terms, refusal) != self.kind {
                     return Err(corrupt("a lease issuance is stored under the wrong kind"));
                 }
@@ -1388,7 +1384,6 @@ mod tests {
             cleanup: None,
         });
         let cases = [
-            // An issuance carrying a refusal, and a refusal carrying none.
             WireLease {
                 kind: COMMAND_ISSUED.into(),
                 body: refused.body.clone(),
@@ -1415,7 +1410,6 @@ mod tests {
                 kind: COMMAND_ENDED.into(),
                 body: ended.body.replace(r#""parent":"lease""#, r#""parent":"""#),
             },
-            // A tail no record of this build could hold.
             WireLease {
                 kind: COMMAND_ENDED.into(),
                 body: ended
@@ -1490,7 +1484,6 @@ mod tests {
                 ended.body.replace(r#""path":"/srv/a.bin""#, r#""path":"""#),
             ),
             (FETCH_ENDED, ended.body.replace("Placed", "Moved")),
-            // An end with no answer must say whether every byte was delivered.
             (
                 FETCH_ENDED,
                 timed_out.body.replace(r#"{"delivered":false}"#, "null"),
@@ -1547,7 +1540,6 @@ mod tests {
                 REFUSED_V2,
             ),
             (
-                // Here, with a refusal only a host gives.
                 LeaseRecord::Refused {
                     lease: id("lease-1"),
                     revision: LeaseRevision::FIRST,
@@ -1558,7 +1550,6 @@ mod tests {
                 REFUSED_V2,
             ),
             (
-                // An install's refusal, which the second shape cannot hold.
                 LeaseRecord::Refused {
                     lease: id("lease-1"),
                     revision: LeaseRevision::FIRST,
@@ -1572,7 +1563,6 @@ mod tests {
                 REFUSED_V3,
             ),
             (
-                // On a paired environment, which no earlier shape names.
                 LeaseRecord::Issued {
                     lease: id("lease-1"),
                     revision: LeaseRevision::FIRST,
@@ -1592,8 +1582,6 @@ mod tests {
                 REFUSED_V4,
             ),
             (
-                // Not granted as asked, which no earlier shape can hold,
-                // on a host as on a paired environment.
                 LeaseRecord::Refused {
                     lease: id("lease-1"),
                     revision: LeaseRevision::FIRST,
@@ -1620,7 +1608,6 @@ mod tests {
         for (record, kind) in cases {
             let wire = WireLease::from(&record);
             assert_eq!(wire.kind, kind);
-            // Read back exactly.
             assert_eq!(
                 WireLease {
                     kind: wire.kind.clone(),
@@ -1630,7 +1617,6 @@ mod tests {
                 .unwrap(),
                 record
             );
-            // Under the earlier kinds it is corrupt, never a lease here.
             let earlier: &[&str] = match kind {
                 ISSUED_V2 => &[ISSUED],
                 REFUSED_V2 => &[REFUSED],
@@ -1650,7 +1636,6 @@ mod tests {
                 ));
             }
         }
-        // What slice A wrote is still written and read as it was.
         assert_eq!(WireLease::from(&every_kind()[0]).kind, ISSUED);
         assert_eq!(WireLease::from(&every_kind()[1]).kind, REFUSED);
     }
@@ -1886,7 +1871,6 @@ mod tests {
         let text = checkpoint(&snapshot);
         let read = decode(&text).unwrap();
         assert_eq!(read, snapshot);
-        // Only the fetch still under way is kept: its end is owed.
         assert_eq!(
             read.lease.unwrap().records(),
             [records[0].clone(), fetch_asked("call-2", "b.bin")]
@@ -1943,7 +1927,6 @@ mod tests {
             snapshot.lease = Some(second_lease(second));
             let text = checkpoint(&snapshot);
             assert_eq!(decode(&text).unwrap(), snapshot);
-            // The saved revision is still the one its records must name.
             let saved = r#""lease":{"revision":2,"#;
             assert!(text.contains(saved));
             for revision in ["1", "3"] {

@@ -154,7 +154,6 @@ async fn switching_keeping(claude: bool, adjustment: bool, hosted: bool, keeps_m
         .await
         .unwrap();
     timeout(Duration::from_secs(3), async { loop { let event = events.next().await.unwrap().unwrap(); if matches!(event.update(), ExecutionUpdate::Message(text) if text.as_str() == "native turn running") { break; } } }).await.unwrap();
-    // Kept presets are stepped down only between turns: let the first finish.
     let (first, finished) = if keeps_mode {
         let outcome = timeout(Duration::from_secs(3), first.wait()).await.unwrap();
         (None, Some(outcome))
@@ -253,7 +252,6 @@ async fn switching_keeping(claude: bool, adjustment: bool, hosted: bool, keeps_m
             &std::fs::read_to_string(root.path().join("model-steering-observed")).unwrap(),
         )
         .unwrap();
-        // Auto at startup, then Ask once the model change kept it.
         let modes = if claude {
             ["auto", "default"]
         } else {
@@ -381,7 +379,6 @@ async fn claude_model_ack_can_drop_auto_and_effort_together() {
 async fn claude_model_kept_at_an_unverified_preset_is_stepped_to_ask() {
     switching_keeping(true, true, false, true).await;
 }
-// Codex's Auto is verified for this model on macOS, where nothing is stepped.
 #[cfg(not(target_os = "macos"))]
 #[tokio::test]
 async fn codex_model_kept_at_an_unverified_preset_is_stepped_to_ask() {
@@ -410,7 +407,6 @@ impl nessa_agent_engine::agent_execution::providers::HarnessHost for UnstartedHo
     }
 }
 
-// #922 R2: equal workspace/configuration attributes do not identify a host owner.
 #[test]
 fn model_choices_require_the_same_captured_host_owner() {
     for claude in [true, false] {

@@ -1,4 +1,3 @@
-//! Source-bound agent conversation tools over the gateway's existing MCP relay.
 use crate::decision_helper_tools;
 use crate::helper_answers;
 pub use crate::owner_ask::{owner_ask, owner_ask_input_schema};
@@ -70,10 +69,7 @@ const MAX_WAIT_MS: u64 = 30_000;
 const DEFAULT_LIMIT: usize = 50;
 const MAX_LIMIT: usize = 100;
 const SUBSCRIPTION_SETUP_TIMEOUT: Duration = Duration::from_secs(10);
-/// The wait before retrying a read step every physical read worker refused.
 const READ_RETRY: Duration = Duration::from_millis(25);
-/// The most of a thread's reply one subscribe answer carries, within the
-/// answer's own 32 KiB with room for its events.
 const MAX_REPLY_BYTES: usize = 16 * 1024;
 const REPLY_CUT: &str = "\n[cut to fit]";
 
@@ -592,8 +588,6 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             let (Some(service), Ok(source)) = (service, source) else {
                 return failed("agent_tools_unavailable").into();
             };
-            // Bounded per source, not across the server, so the readers grow
-            // with the agents.
             let _reader = if tool == "subscribe" {
                 match readers.try_acquire(&source) {
                     Some(permit) => Some(permit),
@@ -678,8 +672,6 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     Err(code) => failed(&code),
                 }
             };
-            // Only an answer that carries what was asked does anything once
-            // delivered.
             if result["isError"] == true {
                 delivered = None;
             }
@@ -769,7 +761,6 @@ struct Send {
     #[serde(default, deserialize_with = "supplied")]
     request_id: Option<String>,
 }
-/// Decoded only from its published string, never serde's map form of a variant.
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(try_from = "String")]
 enum SendMode {
@@ -805,11 +796,9 @@ struct Stop {
     #[serde(default, deserialize_with = "supplied")]
     request_id: Option<String>,
 }
-/// `read_window` takes nothing; an object with any field is refused.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Window {}
-/// `arrange_window`: each field one change, in this order.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Arrange {
@@ -841,7 +830,6 @@ impl Arrange {
             .collect()
     }
 }
-/// "open" or "closed", decoded only from its published string.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(try_from = "String")]
 enum Shown {
@@ -902,13 +890,11 @@ struct OpenThread {
     #[serde(default, rename = "where", deserialize_with = "supplied")]
     place: Option<Where>,
 }
-/// `focus_pane` and `close_pane`: the thread whose pane it is.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Pane {
     thread_id: String,
 }
-/// `read_turn`: the turn whose origin to follow.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ReadTurn {
@@ -917,17 +903,13 @@ struct ReadTurn {
     #[serde(default, deserialize_with = "supplied")]
     earlier: Option<usize>,
 }
-/// `request_access`: raise the chat's access, by the owner's hand.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RequestAccess {
-    /// Read as its published name, never serde's map form of an enum.
     access: String,
     reason: String,
 }
 impl RequestAccess {
-    /// The ask as it is kept, under a key new to it, refused as `ask_owner`
-    /// refuses a reason that is not one short line.
     fn kept(self) -> Result<(RaisedAccess, String, String), String> {
         let access = match self.access.as_str() {
             "auto" => RaisedAccess::Auto,
@@ -944,7 +926,6 @@ impl RequestAccess {
     }
 }
 
-/// `close_thread`: the calling agent's own thread, or one it created.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Close {
@@ -966,15 +947,12 @@ struct Follow {
     #[serde(default, deserialize_with = "supplied")]
     limit: Option<usize>,
 }
-/// The published agent enum is a decode constraint, refused before admission.
 fn supplied_agent<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<AgentId>, D::Error> {
     let name = String::deserialize(deserializer)?;
     AgentId::parse(&name)
         .map(Some)
         .ok_or_else(|| serde::de::Error::custom("unknown agent"))
 }
-/// A window tool's arguments as the changes they ask, in order, and the
-/// thread they name, for the admission's audit.
 fn window_actions(
     tool: &str,
     arguments: Value,
@@ -1027,7 +1005,6 @@ fn request(value: Option<String>, call: &str) -> Result<String, String> {
     }
     Ok(value)
 }
-/// Stable UUID defaults keep one logical retry bound to the original target.
 pub(super) fn identity(source: &ConversationId, request: &str, purpose: &str) -> String {
     derived_id(&(source.to_string(), request, purpose))
 }
@@ -1288,8 +1265,6 @@ fn place_refused(why: &PlaceRefused) -> String {
     format!("{PLACE_REFUSED}: {why}; nothing was made")
 }
 
-/// What `create_thread` answers when the agent already has as many threads
-/// at work as it may (`subagents.maxLiveThreads`).
 const NOT_YOUR_THREAD: &str = "not_your_thread: close_thread with a threadId closes only a thread this thread created; ask that thread to close itself";
 const NOTE_TAKES_NO_WORDS: &str = "invalid_request: a passive note takes no attach; send it queued or steering, or leave attach out";
 const MACHINE_TAKES_NO_WORDS: &str = "invalid_request: a thread on another machine takes no attach yet; quote what the person asked in your message; nothing was made or sent";
@@ -1587,7 +1562,6 @@ async fn run(
         "subscribe" => {
             let args: Follow = parse(arguments)?;
             let target = thread(&args.thread_id)?;
-            // Waiting on a turn is the point of naming it: one call should do.
             let wait = args.wait_ms.unwrap_or(if args.execution_id.is_some() {
                 MAX_WAIT_MS
             } else {
@@ -1622,17 +1596,12 @@ async fn run(
                 Ok(result) => result.map_err(code)?,
                 Err(ended) => return control.finish(&target, ended),
             };
-            // While this call waits on the turn, its reply is this call's
-            // to take, and the turn's report holds back.
             let awaited = args.execution_id.clone().map(|execution| {
                 let held = service.await_thread_turn(&target, &execution, source.conversation());
                 (execution, held)
             });
             let (value, whole) =
                 follow(&service, target.clone(), source.caller(), args, control).await?;
-            // The answer holds the turn's whole reply: once the caller has
-            // it, a report would only repeat it. Until then the report stays
-            // held, and an answer the caller never gets lets it go.
             if let (true, Some((execution, held))) = (whole, awaited) {
                 *delivered = Some(Box::new(move || {
                     tokio::spawn(async move {
@@ -1666,8 +1635,6 @@ async fn run(
             Ok(window_view(source.conversation(), &reading))
         }
         "arrange_window" | "show_panel_tab" | "open_thread" | "focus_pane" | "close_pane" => {
-            // Decoded whole before admission: an off-schema argument is
-            // refused without an audit record or a window asked.
             let (actions, target) = window_actions(&tool, arguments)?;
             let purpose = format!("window.{tool}");
             let action = identity(&source, &call, &purpose);
@@ -2141,8 +2108,6 @@ async fn run(
                     stop,
                 )
                 .await
-                // Given another thread, a refusal is the policy's answer that
-                // it is not this thread's to close.
                 .map_err(|error| match error {
                     ConversationError::NotFound if target.is_some() => NOT_YOUR_THREAD.to_owned(),
                     error => code(error),
@@ -2163,17 +2128,9 @@ async fn run(
         _ => Err("unknown_tool".into()),
     }
 }
-/// The most one tool answer's JSON text may take.
 pub(super) const MAX_ANSWER_BYTES: usize = 32 * 1024;
-/// The most UTF-8 bytes of one relayed turn's said in a `read_turn` answer.
-/// The turn the chain starts at gets what the answer has left.
 const RELAYED_SAID_BYTES: usize = 2 * 1024;
-/// The most UTF-8 bytes of one of the person's earlier messages in an answer.
 const EARLIER_SAID_BYTES: usize = 4 * 1024;
-/// A `read_turn` answer: each turn, newest first, where the chain ends, and
-/// the person's earlier messages when asked for. `startedBy` names the
-/// start's origin when the chain reached it, so the one fact an agent asks
-/// for is one field.
 fn turn_chain(chain: &TurnChain) -> Value {
     let reached = chain.end == ChainEnd::Start;
     let count = chain.turns.len();
@@ -2227,10 +2184,6 @@ fn turn_chain(chain: &TurnChain) -> Value {
         }
         answer
     };
-    // Escaping can make the text several times its bytes, so the cuts are
-    // made against the serialized answer. The start's own words are the
-    // point: cut the person's earlier messages first, then the relays, and
-    // the start's words last, each time halving the longest in that group.
     let relays = if reached {
         count.saturating_sub(1)
     } else {
@@ -2257,7 +2210,6 @@ fn turn_chain(chain: &TurnChain) -> Value {
         } else if let Some(index) = longest(&entries[relays..]) {
             &mut entries[relays + index]
         } else {
-            // Only the ids and origins are left, which always fit.
             return current;
         };
         let said = entry["said"].as_str().unwrap_or_default();
@@ -2266,7 +2218,6 @@ fn turn_chain(chain: &TurnChain) -> Value {
         entry["saidCut"] = json!(true);
     }
 }
-/// One turn of a `read_turn` answer, its said cut to `room` bytes.
 fn turn_entry(turn: &TurnReading, room: usize) -> Value {
     let (said, cut) = cut_text(&turn.said, room);
     let mut entry = json!({
@@ -2300,7 +2251,6 @@ fn turn_entry(turn: &TurnReading, room: usize) -> Value {
     }
     entry
 }
-/// `text` cut at a character boundary to at most `most` bytes, and whether it was.
 fn cut_text(text: &str, most: usize) -> (String, bool) {
     if text.len() <= most {
         return (text.to_owned(), false);
@@ -2315,7 +2265,6 @@ pub(super) fn fits(value: &Value) -> bool {
     answer_pages::fits_in(MAX_ANSWER_BYTES, value)
 }
 
-/// Where a directory answer starts: past an entry name, or at a byte.
 enum Page {
     After(Option<String>),
     Offset(usize),
@@ -2336,13 +2285,6 @@ pub(super) fn read_page_into(text: &str, offset: usize, base: &Value) -> Result<
     answer_pages::read_page(MAX_ANSWER_BYTES, text, offset, base)
 }
 
-/// `read_window`, as the agent reads it: every window, the most recently
-/// published first, every pane with its place in words, and where the asking
-/// conversation is shown. Where it is shown more than once, `you` names the
-/// focused pane if one is, else the first. A window showing the overview or a
-/// widget over its panes has them `covered`, and so is `you` there. Windows
-/// past what one tool result holds are left out and counted in `more`, the
-/// ones showing the asking conversation kept first.
 fn window_view(source: &ConversationId, reading: &WindowReading) -> Value {
     let mut you: Option<Value> = None;
     let mut views: Vec<(bool, Value)> = Vec::new();
@@ -2424,7 +2366,6 @@ fn window_view(source: &ConversationId, reading: &WindowReading) -> Value {
         views.push((mine_here, view));
     }
     let you = you.unwrap_or_else(|| json!({"threadId": source.to_string(), "shown": false}));
-    // Kept in order, the asking conversation's windows first, while they fit.
     let total = views.len();
     let mut windows = Vec::new();
     let mut room = WINDOW_BYTES.saturating_sub(you.to_string().len());
@@ -2448,10 +2389,7 @@ fn window_view(source: &ConversationId, reading: &WindowReading) -> Value {
     }
     value
 }
-/// What `read_window` lists, in bytes of JSON: room under the 32 KiB of text
-/// a tool result may be (`answer`).
 const WINDOW_BYTES: usize = 30 * 1024;
-/// The focused chat's panel, in the words `read_window` uses for the side columns.
 fn panel_words(panel: &WindowPanel) -> Value {
     let mut value = json!({
         "open": open(panel.open()),
@@ -2538,20 +2476,14 @@ enum SubscriptionEnd {
     Deadline,
 }
 
-/// Every awaited observation phase shares source cancellation and a deadline.
-/// The preparation budget begins before source admission, not after reader open.
 struct SubscriptionControl {
     stop: watch::Receiver<bool>,
     prepare_by: Instant,
     wait_by: Option<Instant>,
     wait_ms: u64,
-    /// The furthest point read, where a call ended by its deadline resumes.
     checkpoint: Option<CommittedEventCursor>,
-    /// The checkpoint is short of the head: more is waiting.
     behind: bool,
-    /// The turn this call waits on, if it names one.
     execution: Option<String>,
-    /// The last look at that turn could not read its history.
     unreadable: bool,
 }
 impl SubscriptionControl {
@@ -2586,7 +2518,6 @@ impl SubscriptionControl {
             result = work => Ok(result),
         }
     }
-    /// Everything up to `cursor` is read, and the wait for more begins.
     fn idle(&mut self, cursor: CommittedEventCursor) {
         self.checkpoint = Some(cursor);
         self.behind = false;
@@ -2594,7 +2525,6 @@ impl SubscriptionControl {
         self.wait_by
             .get_or_insert_with(|| clock::now() + Duration::from_millis(wait_ms));
     }
-    /// Everything up to `cursor` is read, and more is waiting after it.
     fn read_to(&mut self, cursor: CommittedEventCursor) {
         self.checkpoint = Some(cursor);
         self.behind = true;
@@ -2605,8 +2535,6 @@ impl SubscriptionControl {
     fn finish(&self, target: &ConversationId, ended: SubscriptionEnd) -> Result<Value, String> {
         match ended {
             SubscriptionEnd::Cancelled => Err("cancelled".into()),
-            // A history unreadable to the last look says nothing about the
-            // turn: an unfinished answer would be a guess.
             SubscriptionEnd::Deadline if self.execution.is_some() && self.unreadable => {
                 Err(code(ConversationError::Unavailable))
             }
@@ -2624,9 +2552,6 @@ impl SubscriptionControl {
     }
 }
 
-/// One retained reader per call. Cancellation drops its local future; physical
-/// SDK read ownership and admitted source audit delivery retain their own owners.
-/// Also says whether the answer holds the whole reply of the turn it names.
 async fn follow(
     service: &ConversationService,
     target: ConversationId,
@@ -2635,9 +2560,6 @@ async fn follow(
     mut control: SubscriptionControl,
 ) -> Result<(Value, bool), String> {
     let value = observe(service, &target, &caller, args, &mut control).await?;
-    // This is the publication admission point for Page, Idle, and a retained
-    // checkpoint at the observation deadline. An expired wait cannot certify
-    // current access; final authorization has a separate bounded attempt.
     match control
         .step_until(
             service.authorize_read(&target, &caller),
@@ -2688,8 +2610,6 @@ async fn observe(
             Err(ended) => return control.finish(target, ended),
         }
         let read = match control.step(reader.read(limits)).await {
-            // Every physical read worker is busy: a moment's wait, not a
-            // refusal, within this call's own deadline.
             Ok(Err(EventReadError::Capacity)) => {
                 if let Err(ended) = control.step(clock::sleep(READ_RETRY)).await {
                     return control.finish(target, ended);
@@ -2757,8 +2677,6 @@ async fn observe(
                     }
                     continue;
                 }
-                // A page of events this projection keeps out (message text,
-                // thinking) is read past, never answered as an empty page.
                 if events.is_empty() {
                     if !caught_up {
                         control.read_to(next);
@@ -2770,8 +2688,6 @@ async fn observe(
                     }
                     continue;
                 }
-                // One ended turn per answer, with its reply; the rest follows
-                // after its cursor.
                 let Some(end) = events.iter().position(|event| event.kind == "turn.ended") else {
                     return Ok(
                         json!({"threadId":target.to_string(),"events":events,"cursor":next.encode(),"more":!caught_up,"timedOut":false}),
@@ -2781,8 +2697,6 @@ async fn observe(
                 events.truncate(end + 1);
                 let ended = &events[end];
                 let execution = ended.execution_id.clone().unwrap_or_default();
-                // Bounded on its own, as final authorization is: the page
-                // is read, so a deadline here is no idle checkpoint.
                 let reply = match control
                     .step_until(
                         service.thread_turn_end(target, caller, &execution),
@@ -2796,9 +2710,6 @@ async fn observe(
                         return Err(code(ConversationError::Unavailable))
                     }
                 };
-                // An ended turn whose history cannot be read now, or that is
-                // still settling, is not a turn without a reply: the caller
-                // asks again from its cursor.
                 let ThreadTurn::Ended(outcome, reply) = reply else {
                     return Err(code(ConversationError::Unavailable));
                 };
@@ -2849,10 +2760,6 @@ async fn observe(
     }
 }
 
-/// When a call naming a turn looks in the thread's history for its end: at
-/// once, again whenever a page shows a turn ending or settling, and again
-/// every `LOOK_RETRY` while the history cannot be read, or while an end the
-/// call saw is still settling.
 #[derive(Default)]
 struct TurnLooks {
     looked: bool,
@@ -2867,8 +2774,6 @@ impl TurnLooks {
         !self.looked || signal || self.retry_at.is_some_and(|at| clock::now() >= at)
     }
 
-    /// A look did not find the end: `readable` says whether the history
-    /// could be read at all.
     fn missed(&mut self, signal: bool, readable: bool) {
         self.looked = true;
         self.end_seen |= signal;
@@ -2886,8 +2791,6 @@ fn answered(
     json!({"threadId":target.to_string(),"events":events,"cursor":cursor.encode(),"more":more,"timedOut":false,"turn":turn})
 }
 
-/// An ended turn as an agent reads it: its outcome and final reply, cut so
-/// the reply as written in the answer's JSON fits `MAX_REPLY_BYTES`.
 fn turn_value(execution: &str, (outcome, reply): (&'static str, Option<String>)) -> Value {
     let written = |text: &str| serde_json::to_string(text).map_or(usize::MAX, |json| json.len());
     let (reply, cut) = match reply {
@@ -3083,8 +2986,6 @@ mod tests {
             origin,
             said,
         };
-        // Quotes double in JSON and control characters take six bytes: four
-        // earlier messages and eight relays of them overflow the answer alone.
         let mut turns: Vec<TurnReading> = (0..7)
             .map(|hop| {
                 reading(
@@ -3149,8 +3050,6 @@ mod tests {
         tokio::time::advance(LOOK_RETRY).await;
         assert!(looks.due(false), "until it has settled");
 
-        // A turn that ended before the call, whose history could not be read
-        // at the first look, is looked for again with no sign at all.
         let mut looks = TurnLooks::default();
         looks.missed(false, false);
         assert!(!looks.due(false));
@@ -3359,7 +3258,6 @@ mod tests {
                     decode(name, Value::Object(arguments.clone())).is_ok(),
                     "valid {name}.{field}"
                 );
-                // Serde's map form of a valid value, e.g. {"steering": null}.
                 let valid = example(shape);
                 let key = valid
                     .as_str()
@@ -3416,9 +3314,6 @@ mod tests {
         );
     }
 
-    /// An ask is one short question, two to four distinct one-line choices
-    /// and a recommendation with why; anything else is refused with a code
-    /// that says what to shorten, before it is admitted.
     #[test]
     fn an_ask_is_short_or_refused_with_what_to_fix() {
         let ask = |question: &str, labels: &[&str], recommended: u8, reason: &str| {
@@ -3560,9 +3455,6 @@ mod tests {
         );
     }
 
-    /// An ask may say more: a summary, and per choice its undo, effort,
-    /// pros and cons. Each is bounded like the rest, and an auto-pick is
-    /// allowed only when the recommended choice is easy to undo.
     #[test]
     fn an_ask_may_say_more_within_bounds() {
         let ask = |extra: serde_json::Value, choice: serde_json::Value| {
@@ -3651,8 +3543,6 @@ mod tests {
             ask(json!({}), json!({"pros": ["one\ntwo"]})).unwrap_err(),
             "ask_not_one_line"
         );
-        // A background may run over lines, as Markdown does; steps are one
-        // line each. The whole ask still has to fit what the store keeps.
         let detailed = ask(
             json!({"background": " Found:\n\n- the flake\n", "steps": [" Ran it 120 times ", "Traced it"]}),
             json!({}),
@@ -3673,8 +3563,6 @@ mod tests {
             json!({"steps": vec!["s"; MAX_ASK_STEPS + 1]}),
             json!({"steps": ["s".repeat(MAX_ASK_STEP_BYTES + 1)]}),
             json!({"background": "\u{7}"}),
-            // Each part within its own bound is checked by the loop; the whole
-            // ask, escaped, is checked below.
         ] {
             assert_eq!(ask(extra, json!({})).unwrap_err(), "ask_details");
         }
@@ -3801,7 +3689,6 @@ mod tests {
             json!({"threadId":"target","message":"hello","sourceExecutionId":"forged"})
         )
         .is_err());
-        // close_thread names at most a thread; read_turn names exactly a turn.
         assert!(parse::<Close>(json!({"threadId":"child"}))
             .unwrap()
             .thread_id
@@ -4008,7 +3895,6 @@ mod tests {
             )
         };
         let said = |view: Value| view["windows"][0]["panel"].clone();
-        // Closed: the chat's tabs stay listed, and the front is named.
         let closed = said(reading_of(
             me.clone(),
             false,
@@ -4027,7 +3913,6 @@ mod tests {
             closed["front"],
             json!({"plugin": "subagents", "id": "chat"})
         );
-        // Open with the same tabs.
         let open = said(reading_of(
             me.clone(),
             true,
@@ -4037,7 +3922,6 @@ mod tests {
         assert_eq!(open["open"], "open");
         assert_eq!(open["tabs"], closed["tabs"]);
         assert_eq!(open["front"], closed["front"]);
-        // The other tab comes to the front. The order stays.
         let front = said(reading_of(
             me.clone(),
             true,
@@ -4050,7 +3934,6 @@ mod tests {
             front["front"],
             json!({"plugin": "mcp:huddle", "id": "call-1"})
         );
-        // The other chat in front: its tabs. Open is the window's.
         let switched = said(reading_of(other, true, vec![notes.clone()], Some(notes)));
         assert_eq!(switched["open"], "open");
         assert_eq!(
@@ -4058,7 +3941,6 @@ mod tests {
             json!([{"plugin": "subagents", "id": "other"}])
         );
         assert_eq!(switched["front"]["id"], "other");
-        // The last tab closed: the panel stays open and names no front.
         let empty = said(reading_of(me.clone(), true, vec![], None));
         assert_eq!(empty["open"], "open");
         assert_eq!(empty["tabs"], json!([]));
@@ -4097,7 +3979,6 @@ mod tests {
             revision: 1,
             window,
         };
-        // Shown unfocused in the first window, focused under the overview in the second.
         let reading = WindowReading {
             windows: vec![
                 published(shown(WindowShowing::Panes, false)),
@@ -4111,8 +3992,6 @@ mod tests {
         assert_eq!(view["windows"][1]["covered"], true);
         assert!(view.get("more").is_none());
 
-        // More windows than one result holds: the rest are counted, and the
-        // window showing the caller is kept.
         let other = ConversationId::new("1c4c9f1f-7054-4b62-8e66-1f8f5f8f9b22").unwrap();
         let full = |content: &dyn Fn() -> PaneContent| {
             published(Arc::new(

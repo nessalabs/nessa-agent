@@ -337,7 +337,6 @@ mod tests {
     fn retirement(reason: NoteRetirementReason) -> NoteRetirement {
         NoteRetirement {
             reason,
-            // Past every fixture note's lifetime.
             at_ms: 1_700_000_000_500 + NoteRecord::PENDING_LIFETIME_MS,
         }
     }
@@ -375,7 +374,6 @@ mod tests {
             decode_batch(&encoded, &ProviderContext::Absent).unwrap(),
             changes
         );
-        // A turn that took none writes none.
         let without = encode_batch(&[SessionChange::InputAccepted(Box::new(
             snapshot.invocations[0].clone(),
         ))])
@@ -454,7 +452,6 @@ mod tests {
                 "{key}: {refused:?}"
             );
         }
-        // A turn names at most as many notes as a message carries.
         let mut turn = history_fixture(1).invocations.remove(0);
         turn.request.user_message =
             nessa_agent_domain::agent_execution::prompts::UserMessage::text_only(
@@ -463,7 +460,6 @@ mod tests {
         turn.notes = (0..=nessa_agent_domain::agent_execution::prompts::UserMessage::MAX_NOTES)
             .map(|index| NoteId::new(format!("n{index}")).unwrap())
             .collect();
-        // Refused before it is written, by the same check a read makes.
         assert!(matches!(
             encode_batch(&[SessionChange::InputAccepted(Box::new(turn))]),
             Err(StorageError::Corrupt(message)) if message.contains("collection exceeds decoding limit")

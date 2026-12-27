@@ -2,7 +2,6 @@ use std::net::{IpAddr, SocketAddr};
 use url::{Host, Url};
 use uuid::Uuid;
 
-/// Identity of one server process publishing and answering for an endpoint.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EndpointIdentity {
     instance: String,
@@ -33,7 +32,6 @@ impl EndpointIdentity {
     }
 }
 
-/// One numeric-loopback WebSocket endpoint and the process that owns it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayEndpoint {
     web_socket_url: String,
@@ -81,7 +79,6 @@ impl GatewayEndpoint {
         self.web_socket_url.clone()
     }
 
-    /// Numeric listener captured by the same validated endpoint constructor.
     pub fn socket_address(&self) -> SocketAddr {
         self.socket_address
     }

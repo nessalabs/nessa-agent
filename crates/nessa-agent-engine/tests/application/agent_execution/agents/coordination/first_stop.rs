@@ -27,8 +27,6 @@ async fn explicit_close_owns_waiters_first_stopped_during_automatic_cleanup() {
         let waiting = agent.inner.lifecycle.accept_waiting_work().unwrap();
         let native = agent.inner.lifecycle.accept_control().unwrap();
         let report = CleanupReport::confirmed(CloseOutcome { forced: false });
-        // A native operation reports completed physical cleanup. Its active work
-        // stops now; the previously admitted waiting input remains eligible.
         agent.inner.lifecycle.record_provider_state(
             &native,
             &ProviderSessionState::CleanupReported(report.clone()),
@@ -65,7 +63,6 @@ async fn explicit_close_owns_waiters_first_stopped_during_automatic_cleanup() {
             backend.closes.lock().unwrap().is_empty(),
             "physical cleanup remains shared"
         );
-        // Reopen the actual saved cancellation through the original storage owner.
         drop(agent);
         let restored = SessionManager::open(
             Some(id),

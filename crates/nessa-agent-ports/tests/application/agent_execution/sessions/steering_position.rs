@@ -84,7 +84,6 @@ fn a11_a_steered_snapshot_without_its_offset_cannot_name_a_later_call() {
 /// short is restored, as the target may have run on after the message.
 #[test]
 fn a_steering_offset_is_bounded_by_the_target_history_each_path_holds() {
-    // The target observed one event before the message, and none after.
     let log = steered_log(&[], DRAWN, text(), vec![tool_call("plain")], Vec::new());
     let valid = fold_changes(None, &log).unwrap();
     for offset in [0, 2] {
@@ -184,7 +183,6 @@ fn a_saved_steering_position_needs_a_recorded_provider_context() {
 /// and the injection replayed after it is accepted.
 #[test]
 fn a_replayed_injection_holds_after_a_failed_unit_takes_back_its_targets_later_events() {
-    // The target observed one event before the message: `k` is 1.
     let offset = 1;
     let log = steered_log(&[], DRAWN, text(), vec![tool_call("plain")], Vec::new());
     let (admitted, injection) = log.split_at(log.len() - 1);
@@ -210,7 +208,6 @@ fn a_replayed_injection_holds_after_a_failed_unit_takes_back_its_targets_later_e
         })
         .cloned()
         .unwrap();
-    // Both observations are staged, then the unit fails on its last change.
     assert_eq!(
         continuation.apply_unit(&[observed("more"), observed("again"), accepted_again]),
         Err(StorageError::Corrupt(

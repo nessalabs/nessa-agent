@@ -531,12 +531,15 @@ export const productGroups = {
   simulators: {
     list: "simulators.list",
     getScreen: "simulators.getScreen",
+    watch: "simulators.watch",
     start: "simulators.start",
     stop: "simulators.stop",
     tap: "simulators.tap",
     drag: "simulators.drag",
     type: "simulators.type",
     press: "simulators.press",
+    install: "simulators.install",
+    cancelInstall: "simulators.cancelInstall",
   },
   workflows: {
     list: "workflows.list",
@@ -702,12 +705,15 @@ export const pluginGroups = {
   simulators: {
     list: "simulators.list",
     getScreen: "simulators.getScreen",
+    watch: "simulators.watch",
     start: "simulators.start",
     stop: "simulators.stop",
     tap: "simulators.tap",
     drag: "simulators.drag",
     type: "simulators.type",
     press: "simulators.press",
+    install: "simulators.install",
+    cancelInstall: "simulators.cancelInstall",
   },
   workflows: {
     list: "workflows.list",

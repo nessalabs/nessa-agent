@@ -1,4 +1,3 @@
-//! Real enrollment, registry, Cedar and grant-file boundaries for #893.
 use super::support::{pending, private_root, Fixture, WAIT};
 use nessa_auth::{
     adapters::pairing::{FilePairingState, ManualCode, OsEntropy},
@@ -41,7 +40,6 @@ use std::{
 };
 use zeroize::Zeroizing;
 
-/// Synthetic peer keys stay stable across re-enrollment, as a real gateway's do.
 struct KeyedStore {
     inner: Arc<FilePairingState>,
     seed: u8,
@@ -581,8 +579,6 @@ async fn enrollment_revoke_commits_phase_before_unlink_and_retry_keeps_owner_cau
     fixture.gateway.shutdown().await;
 }
 
-/// An injected credential authority with a finite peer lifetime. The local
-/// enrollment issuer uses no expiry, so this exercises the port's expiry case.
 struct FiniteSource(Vec<nessa_auth::application::pairing::PairingLinkEvidence>);
 impl nessa_auth::application::pairing::PairingLinkSource for FiniteSource {
     fn with_current_links(
@@ -809,8 +805,6 @@ async fn an_owed_gateway_link_does_not_interrupt_device_or_owner_phone_activatio
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn attribution_requires_the_exact_granted_credential_and_organization() {
     let fixture = Fixture::new().await;
-    // Leave the effect source unbound so this adapter test can retain a stale
-    // physical row and prove admission's independent credential/organization join.
     let root = private_root(fixture.directory.path(), "unbound-grants");
     let path = root.join("metadata.sqlite3");
     let metadata = LocalConversationStore::open(&path)
@@ -1055,8 +1049,6 @@ async fn expiry_before_the_first_link_consumes_the_choice_without_replay() {
         "a choice consumed before insertion stays consumed after restart and clock rollback"
     );
     assert_eq!(audit_count(&path), 1);
-    // An old source cut can also meet a newer credential's committed link.
-    // Its receipt must describe no removal, and leave that link byte-for-byte.
     fixture.time.set(111_000);
     let later_path = root.join("later.sqlite3");
     let links = LocalPersonLinks::open(&later_path, source.clone(), fixture.time.clone()).unwrap();

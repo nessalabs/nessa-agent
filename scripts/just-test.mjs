@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { gitBase } from "./check-changed.mjs"
 import { scriptTests } from "./check-scripts-changed.mjs"
 import { planChange, readWorkspace } from "./ci-plan.mjs"
+import { buildSpecIndex, loadStateCatalog, planSpecForDiff } from "./spec-index.mjs"
 import { boundPages, checkedCrates, provedCrates, scope } from "./spec-scope.mjs"
 import { REPLAY_SOURCES } from "./state-docs/replays/manifest.mjs"
 import { planTs } from "./ts-plan.mjs"
@@ -15,6 +16,7 @@ const SUBCOMMANDS = new Set([
   "changed",
   "plan",
   "unit",
+  "spec",
   "ci",
   "kani",
   "models",
@@ -22,7 +24,7 @@ const SUBCOMMANDS = new Set([
   "help",
 ])
 
-const USAGE = `usage: just test [changed|plan|unit|ci|kani|models|all] [--base <ref>] [--files <path>...] [--all] [--json]`
+const USAGE = `usage: just test [changed|plan|unit|spec|ci|kani|models|all] [--base <ref>] [--files <path>...] [--feature <path>...] [--all] [--json]`
 
 export function parseArgs(argv) {
   let command = "changed"
@@ -30,6 +32,7 @@ export function parseArgs(argv) {
   let all = false
   let json = false
   let files = null
+  let features = []
 
   let i = 0
   if (argv.length > 0 && !argv[0].startsWith("-")) {
@@ -59,6 +62,15 @@ export function parseArgs(argv) {
         files.push(argv[i])
         i += 1
       }
+    } else if (arg === "--feature") {
+      i += 1
+      if (i >= argv.length || argv[i].startsWith("-")) {
+        throw new Error(`--feature requires a feature spec path\n${USAGE}`)
+      }
+      while (i < argv.length && !argv[i].startsWith("-")) {
+        features.push(argv[i])
+        i += 1
+      }
     } else if (arg === "-h" || arg === "--help") {
       command = "help"
       i += 1
@@ -67,7 +79,7 @@ export function parseArgs(argv) {
     }
   }
 
-  return { command, base, all, json, files }
+  return { command, base, all, json, files, features }
 }
 
 function gitLines(root, args) {
@@ -147,7 +159,11 @@ function reachableWorkspaceCrates(startCrates, workspace) {
   return [...reached]
 }
 
-export function buildTestPlan(changedFiles, root, { all = false } = {}) {
+export function buildTestPlan(
+  changedFiles,
+  root,
+  { all = false, features = [], catalog = null } = {},
+) {
   const workspace = readWorkspace(root)
   const rustInput = changedFiles.map((filename) => ({ filename }))
   const rustPlan = planChange(rustInput, workspace, {
@@ -155,9 +171,6 @@ export function buildTestPlan(changedFiles, root, { all = false } = {}) {
   })
   const tsPlan = planTs(changedFiles, { all })
   const proved = provedCrates(root)
-  const specPlan = all
-    ? { models: true, evidence: true, probes: "--registered", kaniCrates: proved }
-    : scope(changedFiles, checkedCrates(root), boundPages(root), REPLAY_SOURCES, proved)
 
   const directCrates = all
     ? workspace.members.map((m) => m.name).sort()
@@ -167,9 +180,53 @@ export function buildTestPlan(changedFiles, root, { all = false } = {}) {
     : [
         ...new Set([
           ...rustPlan.rustPackages,
+          ...(rustPlan.reached ?? []),
           ...reachableWorkspaceCrates(directCrates, workspace),
         ]),
-      ]
+      ].sort()
+
+  const baseSpecPlan = all
+    ? { models: true, evidence: true, probes: "--registered", kaniCrates: proved }
+    : scope(
+        changedFiles,
+        checkedCrates(root),
+        boundPages(root),
+        REPLAY_SOURCES,
+        proved,
+        allAffectedRust,
+      )
+
+  const specIndex = buildSpecIndex(root, { catalog })
+  const diffSpec = all
+    ? {
+        features: [...specIndex.featuresByFile.keys()].sort(),
+        ruleIds: [],
+        rulePrefixes: [],
+        rustCrates: [...specIndex.rustRuleIdsByCrate.keys()].sort(),
+        tsTestFiles: [...specIndex.tsRuleIdsByFile.keys()].sort(),
+        kaniCrates: specIndex.kaniCrates,
+        modelPages: [],
+        replayModels: specIndex.replays.map((r) => r.id).sort(),
+        allModels: true,
+      }
+    : planSpecForDiff(changedFiles, specIndex, {
+        affectedRustCrates: allAffectedRust,
+        featurePaths: features,
+      })
+
+  const specPlan = {
+    ...baseSpecPlan,
+    kaniCrates: [...new Set([...baseSpecPlan.kaniCrates, ...diffSpec.kaniCrates])].sort(),
+    features: diffSpec.features,
+    ruleIds: diffSpec.ruleIds,
+    rulePrefixes: diffSpec.rulePrefixes,
+    rustCrates: diffSpec.rustCrates,
+    tsTestFiles: diffSpec.tsTestFiles,
+    modelPages: diffSpec.modelPages,
+    replayModels: diffSpec.replayModels,
+    allModels: all || diffSpec.allModels,
+  }
+
   const nodeScriptTests = all
     ? []
     : scriptTests(changedFiles, (p) => existsSync(join(root, p)))
@@ -185,7 +242,8 @@ export function buildTestPlan(changedFiles, root, { all = false } = {}) {
     nodeScriptTests.length === 0 &&
     !specPlan.models &&
     !specPlan.evidence &&
-    specPlan.kaniCrates.length === 0
+    specPlan.kaniCrates.length === 0 &&
+    specPlan.features.length === 0
 
   const archScriptsChanged =
     all || changedFiles.some((file) => file.startsWith("scripts/architecture/"))
@@ -208,7 +266,21 @@ export function buildTestPlan(changedFiles, root, { all = false } = {}) {
   }
 }
 
-export function buildSteps(command, plan) {
+function hasNextest() {
+  const probe = spawnSync("cargo", ["nextest", "--version"], { stdio: "ignore" })
+  return probe.status === 0
+}
+
+function hasNessaDocs(root) {
+  if (process.env.NESSA_DOCS_ROOT) return true
+  return existsSync(join(root, "..", "nessa-docs"))
+}
+
+export function buildSteps(
+  command,
+  plan,
+  { useNextest = false, docsAvailable = true } = {},
+) {
   const steps = []
 
   const addRustTests = (packages) => {
@@ -217,7 +289,7 @@ export function buildSteps(command, plan) {
       steps.push({
         name: `rust-test (${packages.length} crate${packages.length === 1 ? "" : "s"})`,
         cmd: "cargo",
-        args: ["test", ...pkgArgs],
+        args: useNextest ? ["nextest", "run", ...pkgArgs] : ["test", ...pkgArgs],
       })
     }
   }
@@ -236,6 +308,7 @@ export function buildSteps(command, plan) {
           "vitest",
           "related",
           "--run",
+          "--passWithNoTests",
           "--config",
           "vitest.config.ts",
           ...plan.ts.relatedFiles,
@@ -270,16 +343,51 @@ export function buildSteps(command, plan) {
     }
   }
 
-  const addModels = () => {
-    if (plan.spec.models || plan.spec.evidence) {
-      steps.push({ name: "state-models", cmd: "pnpm", args: ["docs:state:models"] })
-      const probeArgs = plan.spec.probes.split(/\s+/).filter(Boolean)
+  const addModels = ({ strictDocs = true } = {}) => {
+    const runAllModels = Boolean(plan.spec.allModels)
+    const pages = plan.spec.modelPages ?? []
+    const replayModels = plan.spec.replayModels ?? []
+    const shouldCheckModels = runAllModels || plan.spec.models || pages.length > 0
+    const shouldCheckReplays = runAllModels || replayModels.length > 0
+
+    if (shouldCheckModels) {
+      if (strictDocs || docsAvailable) {
+        const pageArgs = runAllModels ? [] : pages.map((page) => `--page=${page}`)
+        steps.push({
+          name:
+            pageArgs.length > 0
+              ? `state-models (${pageArgs.length} page${pageArgs.length === 1 ? "" : "s"})`
+              : "state-models (all)",
+          cmd: process.execPath,
+          args: ["scripts/state-docs/check.mjs", "--models", ...pageArgs],
+        })
+      }
+      const probeArgs =
+        runAllModels || pages.length === 0
+          ? ["--registered"]
+          : pages.map((page) => `--page=${page}`)
       steps.push({
-        name: "state-probes",
-        cmd: "node",
+        name:
+          runAllModels || pages.length === 0
+            ? "state-probes (registered)"
+            : `state-probes (${pages.length} page${pages.length === 1 ? "" : "s"})`,
+        cmd: process.execPath,
         args: ["scripts/state-docs/probe-models.mjs", ...probeArgs],
       })
-      steps.push({ name: "state-replays", cmd: "pnpm", args: ["docs:state:replay"] })
+    }
+
+    if (shouldCheckReplays) {
+      const modelArgs = runAllModels
+        ? []
+        : replayModels.map((model) => `--model=${model}`)
+      steps.push({
+        name:
+          modelArgs.length > 0
+            ? `state-replays (${modelArgs.length} model${modelArgs.length === 1 ? "" : "s"})`
+            : "state-replays (all)",
+        cmd: process.execPath,
+        args: ["scripts/state-docs/replay-models.mjs", ...modelArgs],
+      })
     }
   }
 
@@ -297,13 +405,72 @@ export function buildSteps(command, plan) {
     return steps
   }
 
+  if (command === "spec") {
+    const specCrates = plan.spec.rustCrates ?? []
+    const prefixes = (plan.spec.rulePrefixes ?? []).map((p) => p.toLowerCase())
+    if (specCrates.length > 0) {
+      const pkgArgs = specCrates.flatMap((pkg) => ["-p", pkg])
+      if (useNextest) {
+        const filterExpr =
+          prefixes.length > 0
+            ? `test(/(^|::)(spec|prop)_(${prefixes.join("|")})_/)`
+            : "test(/(^|::)(spec|prop)_/)"
+        steps.push({
+          name: `spec-rust (${specCrates.length} crate${specCrates.length === 1 ? "" : "s"})`,
+          cmd: "cargo",
+          args: ["nextest", "run", ...pkgArgs, "-E", filterExpr],
+        })
+      } else {
+        const filters =
+          prefixes.length > 0 ? prefixes.map((p) => `_${p}_`) : ["spec_", "prop_"]
+        steps.push({
+          name: `spec-rust (${specCrates.length} crate${specCrates.length === 1 ? "" : "s"})`,
+          cmd: "cargo",
+          args: ["test", ...pkgArgs, "--", ...filters],
+        })
+      }
+    }
+    const specTsFiles = plan.spec.tsTestFiles ?? []
+    const vitestFiles = specTsFiles.filter(
+      (file) => file.startsWith("src/") || file.startsWith("packages/"),
+    )
+    const nodeTestFiles = specTsFiles.filter(
+      (file) => !file.startsWith("src/") && !file.startsWith("packages/"),
+    )
+    if (vitestFiles.length > 0) {
+      steps.push({
+        name: `spec-ts (${vitestFiles.length} file${vitestFiles.length === 1 ? "" : "s"})`,
+        cmd: "pnpm",
+        args: [
+          "exec",
+          "vitest",
+          "run",
+          "--passWithNoTests",
+          "--config",
+          "vitest.config.ts",
+          ...vitestFiles,
+        ],
+      })
+    }
+    if (nodeTestFiles.length > 0) {
+      steps.push({
+        name: `spec-node (${nodeTestFiles.length} file${nodeTestFiles.length === 1 ? "" : "s"})`,
+        cmd: process.execPath,
+        args: ["--test", ...nodeTestFiles],
+      })
+    }
+    addKani()
+    addModels({ strictDocs: false })
+    return steps
+  }
+
   if (command === "kani") {
     addKani()
     return steps
   }
 
   if (command === "models") {
-    addModels()
+    addModels({ strictDocs: true })
     return steps
   }
 
@@ -312,7 +479,7 @@ export function buildSteps(command, plan) {
     addTsUnit()
     addScriptTests()
     addKani()
-    addModels()
+    addModels({ strictDocs: false })
     return steps
   }
 
@@ -336,6 +503,7 @@ export function buildSteps(command, plan) {
     }
     steps.push({ name: "format-check", cmd: "pnpm", args: ["format:check"] })
     steps.push({ name: "lint", cmd: "pnpm", args: ["lint"] })
+    addRustTests(plan.rust.packages)
     if (plan.rust.clippy && plan.rust.packages.length > 0) {
       const pkgArgs = plan.rust.packages.flatMap((pkg) => ["-p", pkg])
       steps.push({
@@ -349,11 +517,10 @@ export function buildSteps(command, plan) {
         args: ["clippy", ...pkgArgs, "--all-targets", "--", "-D", "warnings"],
       })
     }
-    addRustTests(plan.rust.packages)
     addTsUnit()
     addScriptTests()
     addKani()
-    addModels()
+    addModels({ strictDocs: true })
     return steps
   }
 
@@ -382,14 +549,28 @@ export function resolveCommand(cmd, args, root, platform = process.platform) {
 }
 
 function printHumanPlan(plan, base) {
+  const modelSummary = plan.spec.allModels
+    ? "all (--registered)"
+    : (plan.spec.modelPages?.length ?? 0) > 0
+      ? `${plan.spec.modelPages.length} page(s): ${plan.spec.modelPages.join(", ")}`
+      : "none"
+  const replaySummary = plan.spec.allModels
+    ? "all"
+    : (plan.spec.replayModels?.length ?? 0) > 0
+      ? `${plan.spec.replayModels.length} model(s): ${plan.spec.replayModels.join(", ")}`
+      : "none"
   const lines = [
     `base: ${base} (${plan.changedFiles.length} changed file${plan.changedFiles.length === 1 ? "" : "s"})`,
     `docs-only: ${plan.docsOnly}`,
     `rust crates (${plan.rust.packages.length}): ${plan.rust.packages.length > 0 ? plan.rust.packages.join(", ") : "none"}`,
     `ts mode: ${plan.ts.mode}${plan.ts.relatedFiles.length > 0 ? ` (${plan.ts.relatedFiles.length} files)` : ""}${plan.ts.runWebhooks ? " +webhooks" : ""}${plan.ts.runClient ? " +client" : ""}`,
     `script tests (${plan.scriptTests.length}): ${plan.scriptTests.length > 0 ? plan.scriptTests.join(", ") : "none"}`,
+    `spec features (${plan.spec.features?.length ?? 0}): ${plan.spec.features?.length > 0 ? plan.spec.features.join(", ") : "none"}`,
+    `spec rust crates (${plan.spec.rustCrates?.length ?? 0}): ${plan.spec.rustCrates?.length > 0 ? plan.spec.rustCrates.join(", ") : "none"}`,
+    `spec ts files (${plan.spec.tsTestFiles?.length ?? 0}): ${plan.spec.tsTestFiles?.length > 0 ? plan.spec.tsTestFiles.join(", ") : "none"}`,
     `kani crates (${plan.spec.kaniCrates.length}): ${plan.spec.kaniCrates.length > 0 ? plan.spec.kaniCrates.join(", ") : "none"}`,
-    `state models: ${plan.spec.models || plan.spec.evidence ? `yes (${plan.spec.probes})` : "none"}`,
+    `state models: ${modelSummary}`,
+    `state replays: ${replaySummary}`,
   ]
   process.stdout.write(`${lines.join("\n")}\n`)
 }
@@ -454,8 +635,15 @@ if (invoked) {
 
   const discovered = parsed.files
     ? { base: "--files", files: parsed.files }
-    : discoverChangedFiles(root, parsed.base)
-  const plan = buildTestPlan(discovered.files, root, { all: parsed.all })
+    : parsed.features.length > 0 && parsed.command === "spec"
+      ? { base: "--feature", files: parsed.features }
+      : discoverChangedFiles(root, parsed.base)
+  const catalog = await loadStateCatalog(root)
+  const plan = buildTestPlan(discovered.files, root, {
+    all: parsed.all,
+    features: parsed.features,
+    catalog,
+  })
 
   if (parsed.command === "plan") {
     if (parsed.json) {
@@ -468,6 +656,15 @@ if (invoked) {
     process.exit(0)
   }
 
-  const steps = buildSteps(parsed.command, plan)
+  const steps = buildSteps(parsed.command, plan, {
+    useNextest: hasNextest(),
+    docsAvailable: hasNessaDocs(root),
+  })
+  if (parsed.json) {
+    process.stdout.write(
+      `${JSON.stringify({ command: parsed.command, steps }, null, 2)}\n`,
+    )
+    process.exit(0)
+  }
   process.exit(runSteps(parsed.command, steps, root))
 }

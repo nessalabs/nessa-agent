@@ -1,4 +1,3 @@
-//! Independent device-signature boundary and exact original replay identity.
 use nessa_auth::{
     adapters::pairing::{verify_owner_phone_request, NativeIdentity},
     application::pairing::PrivateKeyMaterial,

@@ -32,7 +32,6 @@ fn create(tree: &GroupTree, group: &str, parent: &str) -> GroupTree {
     .unwrap()
 }
 
-/// root > a > b, root > c
 fn sample() -> GroupTree {
     let tree = create(&tree(), "a", "root");
     let tree = create(&tree, "b", "a");
@@ -100,7 +99,6 @@ fn a_chain_deeper_than_the_cap_is_refused() {
         }),
         Err(GroupRefusal::TooDeep)
     );
-    // Moving a subtree under the deepest group is checked the same way.
     let tree = create(&tree, "side", "root");
     assert_eq!(
         tree.apply(&GroupChange::Move {
@@ -204,9 +202,6 @@ fn the_closure_is_direct_groups_their_ancestors_and_the_root() {
     assert_eq!(tree.closure(&member("other")), vec![id("root")]);
 }
 
-/// Every sequence of up to three changes over a small tree, applied from
-/// every reachable tree: whatever is accepted keeps the whole tree valid, the
-/// closure holds each group's parent, and nothing refused changes anything.
 #[test]
 fn every_short_sequence_of_changes_keeps_the_tree_valid() {
     let groups = ["root", "a", "b", "c", "n"];

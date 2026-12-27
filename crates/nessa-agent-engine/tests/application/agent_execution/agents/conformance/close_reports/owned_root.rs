@@ -126,7 +126,6 @@ async fn bare_owned_root_cannot_acknowledge_pending_executable_use_release() {
     eprintln!(
         "bare-root pending: result={first:?}, graph={pending_state:?}, scope={pending_scope}, resources={pending_resources}, backend_closed={pending_backend_closed}, close_calls={pending_calls}"
     );
-    // Preserve the original probe's real retry before its captured-state assertion.
     *backend.cleanup.lock().unwrap() = CleanupReport::confirmed(CloseOutcome { forced: false });
     let ending = end_root(&coordinator, &root);
     let retry = bounded(agent.close(close_action())).await;
@@ -168,7 +167,6 @@ async fn bare_owned_root_cannot_acknowledge_pending_executable_use_release() {
     assert!(!agent.may_hold_provider_resources());
     assert!(*backend.closed.borrow());
     assert_eq!(backend.shutdowns.lock().unwrap().len(), 2);
-    // Roots do not reserve child capacity. Do not infer child-capacity behavior.
     assert_eq!(room.reservations.load(Ordering::SeqCst), 0);
     assert_eq!(room.releases.load(Ordering::SeqCst), 0);
 }
@@ -222,8 +220,6 @@ async fn bare_root_pending_release_waits_for_real_receipt_in_both_close_modes() 
                 assert!(agent.may_hold_provider_resources());
                 assert!(!*backend.closed.borrow());
 
-                // This same backend withholds the actual release receipt. Merely
-                // requesting its retry does not release the graph or SDK owner.
                 let (acknowledge, held) = oneshot::channel();
                 *backend.cleanup_gate.lock().unwrap() = Some(held);
                 *backend.cleanup.lock().unwrap() = CleanupReport::new(

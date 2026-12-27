@@ -47,7 +47,6 @@ impl AgentProvider for OutputProvider {
 impl ExecutionEventStream for OutputEvents {
     fn next(&mut self) -> ProviderObservationFuture<'_> {
         Box::pin(async {
-            // This fixture produces invocation observations only after execute starts.
             let target = self.0.target.lock().unwrap().clone();
             let Some(target) = target else {
                 return std::future::pending().await;
@@ -215,7 +214,7 @@ async fn drained_output_limit_preserves_evidence_and_reuses_only_after_acknowled
             let saved = storage.snapshot();
             let record = &saved.invocations[0];
             assert_eq!(record.result, Some(result));
-            assert_eq!(record.events.len(), 31); // 32 full chunks plus slots/identities exceed128MiB.
+            assert_eq!(record.events.len(), 31);
             assert!(record.events.iter().all(|event| matches!(event.update(), ExecutionUpdate::Message(chunk) if chunk.as_str().len() == 4 * 1024 * 1024)));
         }
         assert_eq!(

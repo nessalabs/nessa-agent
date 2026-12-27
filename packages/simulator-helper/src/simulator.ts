@@ -63,9 +63,11 @@ const reasonOf = ({ status, body }: Reply): { code: string; words: string } => {
 
 const isOk = ({ status }: Reply) => status >= 200 && status < 300
 
+const isBroken = ({ status }: Reply) => status >= 500
+
 function wanted<Body>(reply: Reply): Body {
   if (isOk(reply)) return reply.body as Body
-  throw new NotDone("notDone", reasonOf(reply).words)
+  throw new NotDone(isBroken(reply) ? "notDone" : "refused", reasonOf(reply).words)
 }
 
 const part = (length: number, whole: number) =>
@@ -124,7 +126,7 @@ export class Simulator {
     const { screen: shown } = await this.#shown()
     if (turnIsKnown(screen, shown)) return screen
     throw new NotDone(
-      "notDone",
+      "refused",
       "The phone was turned outside Nessa, so a place on it can't be found. Turn it upright and try again.",
     )
   }
@@ -139,7 +141,7 @@ export class Simulator {
     if (isOk(reply)) return
     const { code, words } = reasonOf(reply)
     if (goneCodes.has(code)) throw new NotDone("gone", words)
-    throw new NotDone(reply.status >= 500 ? "perhapsDone" : "notDone", words)
+    throw new NotDone(isBroken(reply) ? "perhapsDone" : "refused", words)
   }
 
   async #touch(

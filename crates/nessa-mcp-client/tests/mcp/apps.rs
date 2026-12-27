@@ -45,7 +45,6 @@ async fn an_apps_call_reaches_its_conversations_own_session_and_no_other() {
     assert_eq!(result["structuredContent"], json!({ "x": 1 }));
     assert_eq!(launcher.server(0).with_method("tools/call").len(), 1);
     assert!(launcher.server(1).with_method("tools/call").is_empty());
-    // A call with no arguments sends none.
     servers
         .call_tool(&conversation("a"), "fixture", "echo", None, CALL)
         .await
@@ -93,7 +92,6 @@ async fn a_listed_tool_is_found_by_its_exact_name_with_what_it_said_of_its_effec
             json!({ "name": "reads", "annotations": { "readOnlyHint": true } }),
             json!({ "name": "keeps", "annotations": { "destructiveHint": false } }),
             json!({ "name": "silent" }),
-            // Not booleans: as if unsaid.
             json!({ "name": "odd", "annotations": { "readOnlyHint": "yes", "destructiveHint": 0 } }),
         ]],
         ..Behaviour::default()
@@ -114,7 +112,6 @@ async fn a_listed_tool_is_found_by_its_exact_name_with_what_it_said_of_its_effec
     assert_eq!(destructive("keeps"), Some(false));
     assert_eq!(destructive("silent"), Some(true));
     assert_eq!(destructive("odd"), Some(true));
-    // Exactly as listed: no other spelling, nothing unlisted.
     assert_eq!(destructive("Reads"), None);
     assert_eq!(destructive("missing"), None);
 }
@@ -125,11 +122,8 @@ async fn a_listed_tool_is_found_with_who_its_server_said_may_call_it() {
         pages: vec![vec![
             json!({ "name": "both" }),
             json!({ "name": "app_only", "_meta": { "ui": { "visibility": ["app"] } } }),
-            // A `visibility` that cannot be read is no one's (#412): an app
-            // asking for it is told it is not for apps.
             json!({ "name": "app_string", "_meta": { "ui": { "visibility": "app" } } }),
             json!({ "name": "null", "_meta": { "ui": { "visibility": null } } }),
-            // A `_meta.ui` that is not an object is no one's (#424).
             json!({ "name": "ui_string", "_meta": { "ui": "app" } }),
             json!({ "name": "ui_array", "_meta": { "ui": ["app"] } }),
             json!({ "name": "ui_number", "_meta": { "ui": 1 } }),
@@ -176,7 +170,6 @@ async fn a_calls_failures_are_the_servers_error_or_its_silence() {
         .await
         .unwrap();
     session.list_tools().await.unwrap();
-    // No answer within the budget: timed out, and cancelled upstream.
     let a = conversation("a");
     let call = servers.call_tool(&a, "fixture", "echo", None, CALL);
     let timed_out = clock.passing(|wait| wait.limit() == CALL, call);
@@ -200,8 +193,6 @@ async fn a_read_unanswered_within_the_callers_budget_times_out() {
     let a = conversation("a");
     let uri = UiResourceUri::new(CHART).unwrap();
     let read = servers.read_app_resource(&a, "fixture", &uri, READ);
-    // Only a wait of the caller's budget is let pass; a read waiting on any
-    // other never ends, which the guard reports.
     let timed_out = clock.passing(|wait| wait.limit() == READ, read);
     let ended = tokio::time::timeout(Duration::from_secs(5), timed_out)
         .await
@@ -223,7 +214,6 @@ async fn a_servers_refusal_and_an_answer_that_is_no_result_are_typed() {
             .await,
         Err(McpError::Remote { code: -32602, .. })
     ));
-    // A result that is not an object is no CallToolResult.
     let mut behaviour = Behaviour::default();
     behaviour.silent.insert("tools/call");
     let (servers, launcher, _) = super::servers(behaviour);

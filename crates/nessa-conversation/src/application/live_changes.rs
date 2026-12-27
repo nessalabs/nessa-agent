@@ -1,14 +1,3 @@
-//! Wakes a reader of a conversation's view for live facts such as an agent
-//! opening, an approval-mode change, or an MCP App's pending reviews. It also
-//! wakes the reader when a retained conversation's transcript advances in the
-//! peer cache. The SDK's record watch covers locally committed records.
-//!
-//! A change is a counter bump on a `tokio::sync::watch` value, so publishing
-//! never waits for a reader and many changes before a read collapse into one.
-//! A reader subscribes **before** it reads: a change during or after the read
-//! then leaves its receiver changed, and nothing is missed
-//! (`a_change_after_subscribing_is_seen_and_changes_collapse`).
-
 use nessa_conversation_core::ConversationId;
 use std::{
     collections::HashMap,
@@ -58,7 +47,6 @@ impl LiveChanges {
         on(signals.entry(id.clone()).or_default()).subscribe()
     }
 
-    /// Something live about `id` changed. Never waits.
     pub fn publish(&self, id: &ConversationId) {
         let signals = self.signals.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(one) = signals.get(id) {
@@ -66,15 +54,11 @@ impl LiveChanges {
         }
     }
 
-    /// Something live about every followed conversation changed. A gateway
-    /// preference is one of those facts: each open transcript re-reads it.
     pub fn publish_followed(&self) {
         let signals = self.signals.lock().unwrap_or_else(PoisonError::into_inner);
         signals.values().for_each(Signals::wake);
     }
 
-    /// Whether anybody follows `id`'s view now: a window or phone showing
-    /// it. The parking sweep keeps such a conversation's agent running.
     pub fn followed(&self, id: &ConversationId) -> bool {
         self.signals
             .lock()
@@ -83,8 +67,6 @@ impl LiveChanges {
             .is_some_and(|one| one.shown.receiver_count() > 0)
     }
 
-    /// A publisher bound to one conversation, for an owner that knows only
-    /// its own conversation's changes (an MCP App's reviews).
     pub fn publisher(self: &Arc<Self>, id: &ConversationId) -> LiveChangePublisher {
         let changes = self.clone();
         let id = id.clone();
@@ -100,7 +82,6 @@ impl LiveChanges {
     }
 }
 
-/// Says one conversation's live facts changed.
 pub type LiveChangePublisher = Arc<dyn Fn() + Send + Sync>;
 
 #[cfg(test)]

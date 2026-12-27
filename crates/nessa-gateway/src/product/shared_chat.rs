@@ -27,34 +27,23 @@ use uuid::Uuid;
 use super::state::ProductRouteState;
 use crate::conversation::application::{load_conversation, ConversationError};
 
-/// One saved chat, as the retained fold already projects it.
 pub struct OpenedReplica {
     pub view: ConversationView,
     pub cursor: CommittedCursor,
     pub(super) live_route: Option<PeerLiveRecordSelection>,
 }
 
-/// The follower's copy of chats a peer has granted.
 #[async_trait]
 pub trait SharedChats: Send + Sync {
-    /// Chats still in the cache. `archived` selects the archived list.
-    /// [`SharedCatalogue::complete`] is false when a peer cache could not be
-    /// read: the chats it holds are not known to be absent.
     async fn list(&self, archived: bool) -> Result<SharedCatalogue, ConversationError>;
-    /// The saved transcript, or nothing when this id is not a granted chat.
     async fn open(&self, id: &ConversationId) -> Result<Option<OpenedReplica>, ConversationError>;
-    /// Whether the cache still holds `id`.
     async fn holds(&self, id: &ConversationId) -> Result<bool, ConversationError>;
-    /// Turns before `before` when `id` is a retained chat. `Ok(None)` when it
-    /// is not. A point the history does not contain is invalid input.
     async fn earlier(
         &self,
         id: &ConversationId,
         before: &ConversationBound,
         after: Option<&ConversationBound>,
     ) -> Result<Option<ConversationEarlier>, ConversationError>;
-    /// One range of a file `id` holds on the peer that granted it.
-    /// [`SharedFileRead::Elsewhere`] when this cache does not hold `id`.
     async fn read_file(
         &self,
         id: &ConversationId,
@@ -62,43 +51,27 @@ pub trait SharedChats: Send + Sync {
     ) -> Result<SharedFileRead, ConversationError>;
 }
 
-/// The shared chats one list read found.
 pub struct SharedCatalogue {
-    /// Chats whose caches were read, in peer order. The first peer to name an
-    /// id is the one a later open of that id uses.
     pub rows: Vec<SessionSummary>,
-    /// Every active peer cache was read.
     pub complete: bool,
 }
 
 pub struct SharedFileRequest {
-    /// The digest the view carries.
     pub digest: String,
-    /// The media type the view carries.
     pub media_type: String,
-    /// The size the view carries, with the digest and media type.
     pub size: u64,
-    /// Where the range starts.
     pub offset: u64,
-    /// How many bytes the range asks for.
     pub max_bytes: usize,
 }
 
-/// What a shared-file range read found.
 pub enum SharedFileRead {
-    /// `id` is not a chat this cache holds.
     Elsewhere,
-    /// The peer returned this range.
     Range(Vec<u8>),
-    /// The peer holds the chat and does not hold this file.
     NotHeld,
-    /// The chat is gone on the peer.
     Missing,
-    /// The peer could not be asked now.
     Unavailable,
 }
 
-/// The peer records this gateway already keeps.
 pub struct PeerCacheChats {
     peers: Arc<PeerCommands>,
     wall: Arc<dyn WallClock>,
@@ -210,16 +183,10 @@ impl PeerCacheChats {
     }
 }
 
-/// The shared-chat port composition injected. Production injects the peer
-/// cache. A test injects a stand-in through the same field.
 pub(super) fn source(state: &ProductRouteState) -> Option<Arc<dyn SharedChats>> {
     state.linking.shared_chats.clone()
 }
 
-/// One range of a file a granted chat names, read from the peer that granted
-/// it. Cedar's `owner.read` admits the catalogue owner. A local conversation,
-/// or a caller Cedar does not admit, is [`SharedFileRead::Elsewhere`] so the
-/// local hold answers instead. Nothing is written into this gateway's store.
 pub(super) async fn read_shared_file(
     state: &ProductRouteState,
     session: &nessa_auth::application::session::AuthenticatedSession,
@@ -235,8 +202,6 @@ pub(super) async fn read_shared_file(
     chats.read_file(id, file).await
 }
 
-/// The saved view when `id` is not one of this gateway's own conversations
-/// and Cedar allows `session` to read the local catalogue owner's chats.
 pub(super) async fn open_replica(
     state: &ProductRouteState,
     session: &nessa_auth::application::session::AuthenticatedSession,
@@ -261,8 +226,6 @@ pub(super) async fn may_be_copied(
         && catalogue_admitted(state, session, false).await?)
 }
 
-/// Turns before `before` when `id` is a granted chat the caller may read.
-/// `Ok(None)` when it is not one, so the local history answers instead.
 pub(super) async fn read_earlier(
     state: &ProductRouteState,
     session: &nessa_auth::application::session::AuthenticatedSession,
@@ -279,10 +242,6 @@ pub(super) async fn read_earlier(
     chats.earlier(id, before, after).await
 }
 
-/// Refuse a write on a granted chat the caller may read. A local conversation
-/// is left to the service. Someone Cedar does not allow is told nothing:
-/// the command falls through and is not found. A cache that cannot be read
-/// is unavailable, so the write is not saved here while the grant is unknown.
 pub(super) async fn refuse_write(
     state: &ProductRouteState,
     session: &nessa_auth::application::session::AuthenticatedSession,
@@ -302,8 +261,6 @@ pub(super) async fn refuse_write(
     Ok(())
 }
 
-/// Whether Cedar's `owner.list` or `owner.read` allows this caller the local
-/// catalogue. No catalogue owner on the route means the cache is not shown.
 pub(super) async fn catalogue_admitted(
     state: &ProductRouteState,
     session: &nessa_auth::application::session::AuthenticatedSession,
@@ -322,9 +279,6 @@ pub(super) async fn catalogue_admitted(
     }
 }
 
-/// Add `replicas` that fit in `limit`, after `skip` of them that an earlier
-/// page of this walk already returned. `Some` is where the next page starts
-/// when this one could not hold the rest. A remainder keeps the page incomplete.
 pub(super) fn append_bounded(
     rows: &mut Vec<SessionSummary>,
     replicas: Vec<SessionSummary>,
@@ -332,8 +286,6 @@ pub(super) fn append_bounded(
     complete: &mut bool,
     skip: usize,
 ) -> Option<u64> {
-    // The first peer to name an id wins, the same order `list_cached` and
-    // `find_cached` walk. A later peer's copy of that id is not a second row.
     let mut seen = HashSet::new();
     let mut replicas = replicas
         .into_iter()
@@ -358,21 +310,12 @@ pub(super) fn append_bounded(
     Some(skip.saturating_add(placed) as u64)
 }
 
-/// Append one shared-catalogue read. A peer cache that could not be read keeps
-/// the page incomplete even when every row that was read fits.
-/// Where a shared page stopped, and the fingerprint of the list it walked.
 pub(super) struct SharedAppend {
     pub next: Option<u64>,
     pub fingerprint: u32,
-    /// Every shared chat this filter includes, when the cache was read and
-    /// the set fits the list field. `None` when it was not read, the read
-    /// was incomplete, or the set is longer than the field can carry.
     pub shared_ids: Option<Vec<String>>,
 }
 
-/// The shared ids a list may name. The wire field holds at most
-/// [`MAX_CATALOGUE_ENTRIES`]. A longer set is left off: cutting it would
-/// look like the chats that did not fit had been withdrawn.
 pub(super) fn shared_membership(ids: Vec<String>) -> Option<Vec<String>> {
     if ids.len() > MAX_CATALOGUE_ENTRIES {
         None
@@ -393,10 +336,6 @@ pub(super) fn append_catalogue(
         *complete = false;
     }
     let fingerprint = replica_fingerprint(&catalogue.rows);
-    // The offset names a position in the list that minted it. A changed
-    // list is not a later page of the walk the caller already accumulated:
-    // that walk stays incomplete and offers no cursor, so it cannot claim
-    // the withdrawn chat is still a member.
     if matches!(expected, Some(seen) if seen != fingerprint) {
         *complete = false;
         return SharedAppend {
@@ -412,17 +351,11 @@ pub(super) fn append_catalogue(
     }
 }
 
-/// The replica list a shared-page cursor was issued against, and how far
-/// into that list the next page starts.
 pub(super) struct SharedMark {
-    /// [`replica_fingerprint`] of the list when the cursor was minted.
     pub fingerprint: u32,
     pub offset: usize,
 }
 
-/// The mark in a cursor minted by [`shared_page_cursor`]. The id is a
-/// canonical UUID whose middle run [`ConversationId`] refuses, so a local
-/// catalogue cursor, which is the last conversation's id, cannot carry it.
 pub(super) fn shared_page_mark(cursor: &SessionObserveCursor) -> Option<SharedMark> {
     let (fingerprint, offset) = cursor.id.split_once("-ffff-ffff-ffff-")?;
     if fingerprint.len() != 8 || offset.len() != 12 {
@@ -434,9 +367,6 @@ pub(super) fn shared_page_mark(cursor: &SessionObserveCursor) -> Option<SharedMa
     })
 }
 
-/// A cursor the desktop will walk after `base`. `fingerprint` is the replica
-/// list it continues, and `offset` is where the next page starts. No `base`
-/// is the first observe of a walk.
 pub(super) fn shared_page_cursor(
     base: Option<&SessionObserveCursor>,
     offset: u64,
@@ -470,8 +400,6 @@ pub(super) fn shared_page_cursor(
     }
 }
 
-/// A stable fingerprint of replica ids in order. A later page trusts its
-/// offset only when the list still hashes to the cursor's fingerprint.
 pub(super) fn replica_fingerprint(rows: &[SessionSummary]) -> u32 {
     let mut hash = 0x811c_9dc5u32;
     for row in rows {
@@ -484,9 +412,6 @@ pub(super) fn replica_fingerprint(rows: &[SessionSummary]) -> u32 {
     hash
 }
 
-/// Drop replicas whose id is already a local conversation. Opening prefers
-/// the local row, including one that is archived or deleted, so the list
-/// must not show the peer's copy of it.
 pub(super) fn omit_local(
     rows: Vec<SessionSummary>,
     local: &HashSet<String>,
@@ -496,9 +421,6 @@ pub(super) fn omit_local(
         .collect()
 }
 
-/// The replica ids that are already local conversations, archived and deleted
-/// included. `load` returns a tombstone, which is the same fact `open` uses
-/// to prefer the local row.
 pub(super) async fn local_ids(
     state: &ProductRouteState,
     rows: &[SessionSummary],
@@ -580,9 +502,6 @@ fn list_cached(
     })
 }
 
-/// The first peer to hold an id is the conversation every later read opens.
-/// Its archived flag decides the list. A later peer's copy of that id is not
-/// a second chat, and it does not replace an archived copy with an active one.
 pub(super) fn choose_peer_rows(
     peers: Vec<Vec<SessionSummary>>,
     archived: bool,
@@ -617,7 +536,6 @@ fn find_earlier(
             Ok(EarlierHit::Page(page)) => return Ok(Some(page)),
             Ok(EarlierHit::NotLoaded) => return Err(ConversationError::Unavailable),
             Ok(EarlierHit::NotInHistory) => return Err(ConversationError::InvalidInput),
-            // This peer holds the id. A later peer's history is not a substitute.
             Err(error) => {
                 tracing::warn!(
                     receiver = %peer.receiver,
@@ -633,7 +551,6 @@ fn find_earlier(
 
 enum EarlierHit {
     Elsewhere,
-    /// The chat is retained, and its transcript is not loaded yet.
     NotLoaded,
     NotInHistory,
     Page(ConversationEarlier),
@@ -768,8 +685,6 @@ fn find_cached(
         match peer_open(records, peer, &wall, &monotonic, id, project, live) {
             Ok(PeerCopy::Opened(opened)) => return Ok(Some(*opened)),
             Ok(PeerCopy::Absent) => {}
-            // The first peer that holds the id wins, including when its
-            // transcript cannot be read. A later peer's copy is not this chat.
             Ok(PeerCopy::Unreadable) => return Err(ConversationError::Unavailable),
             Err(error) => {
                 tracing::warn!(
@@ -788,17 +703,12 @@ fn find_cached(
     }
 }
 
-/// What one peer's cache holds for an id.
 enum PeerCopy {
-    /// This peer does not have the conversation.
     Absent,
     Opened(Box<OpenedReplica>),
-    /// This peer has the conversation, and its transcript cannot be read.
     Unreadable,
 }
 
-/// Where a held chat's transcript was stored: the catalogue's origin and
-/// stream, or the follow's copy of this one conversation.
 fn held_place(
     cache: &mut RetainedCache,
     receiver: &str,
@@ -806,9 +716,6 @@ fn held_place(
 ) -> Result<Option<(String, String)>, ReadFailure> {
     let catalogue = cache.saved_catalogue_scope(receiver)?;
     let name = id.to_string();
-    // A follow can copy a transcript after the catalogue snapshot. That copy's
-    // origin is the one the transcript was stored under, which is not the
-    // catalogue's when the catalogue was read first.
     let origin = match cache.transcript_origin(receiver, &name)? {
         Some(origin) => origin,
         None => match catalogue.as_ref() {
@@ -823,11 +730,6 @@ fn held_place(
     Ok(Some((origin, stream)))
 }
 
-/// List rows for chats a follow copied without a catalogue.
-///
-/// The boolean is false when a retained transcript could not be read. Those
-/// rows are left out, and the list stays incomplete, so the omission is not
-/// a claim that the chat is gone.
 fn grant_rows(
     cache: &mut RetainedCache,
     receiver: &str,
@@ -851,8 +753,6 @@ fn grant_rows(
             continue;
         };
         let view = snapshot.view();
-        // The fold's saved activity, not the clock of this read. An idle
-        // chat stays where that time puts it.
         rows.push(SessionSummary {
             session_id: view.conversation_id.clone(),
             title: view.title.clone(),
@@ -871,10 +771,6 @@ fn grant_rows(
     Ok((rows, complete))
 }
 
-/// A transcript the cache could not read is not proof the chat is gone.
-/// `complete` becomes false so the list does not treat the omission as a
-/// withdrawal. A transcript the cache did answer, including one not loaded
-/// yet, leaves `complete` as it was.
 fn listed_transcript(
     transcript: Result<RetainedTranscript, ReadFailure>,
     complete: &mut bool,
@@ -923,21 +819,12 @@ fn peer_rows(
         };
         after = Some(next);
     }
-    // The catalogue snapshot stays as it was when the follow opened. A grant
-    // revoked after that is gone from the replica and is not a row, even
-    // though the snapshot still names it.
     let granted = cache.saved_grants(&peer.receiver)?;
     rows = rows_still_granted(rows, granted.as_deref());
-    // A grant copied after this catalogue snapshot is not one of its entries.
-    // A transcript that could not be read leaves the list incomplete rather
-    // than reporting a complete list that does not name the chat.
     let (retained, retained_complete) = grant_rows(&mut cache, &peer.receiver)?;
     Ok((include_retained(rows, retained), retained_complete))
 }
 
-/// Catalogue rows, kept only when `granted` is absent or names them. A saved
-/// grant frame is that membership: a row the snapshot still has after the
-/// grant was revoked is not listed.
 fn rows_still_granted(
     rows: Vec<SessionSummary>,
     granted: Option<&[String]>,
@@ -950,9 +837,6 @@ fn rows_still_granted(
         .collect()
 }
 
-/// Catalogue rows, plus retained grants the snapshot does not name. A grant
-/// the catalogue already lists stays that row. Its update time stays the
-/// catalogue's unless the retained transcript's saved activity is later.
 fn include_retained(
     mut rows: Vec<SessionSummary>,
     retained: Vec<SessionSummary>,
@@ -1019,8 +903,6 @@ fn peer_open(
     if !project {
         return Ok(PeerCopy::Opened(Box::new(placeholder(id))));
     }
-    // A catalogue read names its origin and stream. A follow stores each
-    // transcript under the conversation's own stream and writes no catalogue.
     let Some((origin, stream)) = held_place(&mut cache, &peer.receiver, id)? else {
         return Ok(PeerCopy::Absent);
     };
@@ -1037,9 +919,6 @@ fn peer_open(
         }
     };
     let RetainedTranscript::Retained(snapshot) = &transcript else {
-        // Not loaded yet: there is no transcript cursor. An empty incarnation
-        // is not a view the client accepts, so the read stays unavailable
-        // until the copy has one.
         return Ok(PeerCopy::Unreadable);
     };
     let live_route = live.then(|| PeerLiveRecordSelection {
@@ -1095,9 +974,6 @@ fn project_transcript(
         RetainedTranscript::Retained(snapshot) => {
             let progress = snapshot.progress();
             let mut view = snapshot.view().clone();
-            // The catalogue snapshot names the agent the list shows. It wins
-            // over the provider the transcript fold recorded. A grant the
-            // snapshot does not name keeps that provider.
             if let Some(selection) = selection {
                 view.selection = Some(selection);
             }
@@ -1130,7 +1006,6 @@ fn project_transcript(
                 },
             }
         }
-        // `peer_open` answers a deleted transcript before this match.
         RetainedTranscript::Deleted => OpenedReplica {
             live_route: None,
             view: Projection::new(id.to_string(), ConversationCapabilities::read_only(), None)
@@ -1145,7 +1020,6 @@ fn project_transcript(
     }
 }
 
-/// A membership answer. The caller asked only whether the id is held.
 fn placeholder(id: &ConversationId) -> OpenedReplica {
     OpenedReplica {
         live_route: None,
@@ -1540,7 +1414,6 @@ mod tests {
             nessa_auth::domain::PrincipalId::new("owner").unwrap(),
         ))
         .with_shared_chats(chats);
-        // The registry directory has to outlive the store.
         std::mem::forget(directory);
         (state, session)
     }
@@ -1574,8 +1447,6 @@ mod tests {
     async fn a_replica_without_a_transcript_cursor_is_not_a_view() {
         let held = replica();
         let id = held.id.clone();
-        // An empty incarnation is what a transcript that has not loaded used
-        // to send. The client rejects it, so the read is unavailable.
         let empty = Arc::new(Held {
             id: id.clone(),
             view: held.view.clone(),
@@ -2038,8 +1909,6 @@ mod tests {
         assert!(super::shared_page_mark(&near).is_none());
     }
 
-    /// The local catalogue's last page: full, finished, and without a cursor.
-    /// The shared chat has to come back on a later page the desktop can ask for.
     struct FullPage;
 
     impl crate::conversation::application::ConversationListing for FullPage {
@@ -2183,8 +2052,6 @@ mod tests {
         assert_eq!(shared.len(), 1);
         assert_eq!(shared[0]["sessionId"], shared_id);
 
-        // A later local page: the cursor has to stay in that pass and move
-        // forward, which is the only continuation the desktop follows.
         let later = ask(
             &state,
             &session,

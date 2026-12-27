@@ -1,15 +1,3 @@
-//! Which program each agent starts from: its own, or its mock.
-//!
-//! ```text
-//! config.json "mock" ──seeds once──▶ launch-sources.json ──read at start──▶ provider build
-//!                 agents.setLaunchSource ──writes──┘        (applies after a restart)
-//! ```
-//!
-//! The stored choice is the only authority on whether an agent runs its
-//! mock. A gateway reads it once, when it builds its providers, so a change
-//! applies from the next start; `agents.list` shows both the source the
-//! running gateway started with and the choice stored now.
-
 use nessa_protocol::agents::MAX_EXECUTABLE_PATH_BYTES;
 use nessa_types::agents::{vendors, AgentId};
 use std::collections::{BTreeMap, BTreeSet};
@@ -58,12 +46,9 @@ impl From<LaunchSourceChoice> for LaunchSourceSetting {
     }
 }
 
-/// The program a person chose for an agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LaunchSourceChoice {
-    /// The agent's own program, however Nessa finds it.
     Default,
-    /// The agent's mock, its descriptor's `mock_command`.
     Mock,
 }
 
@@ -82,8 +67,6 @@ impl LaunchSourceChoice {
             _ => None,
         }
     }
-    /// Whether `agent` can be given this choice: every agent can run its own
-    /// program, and only an agent with a mock can run its mock.
     pub fn offered_for(self, agent: AgentId) -> bool {
         match self {
             Self::Default => true,
@@ -94,7 +77,6 @@ impl LaunchSourceChoice {
     }
 }
 
-/// The stored choice for every agent; an agent not named runs its own program.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LaunchSourceSelection {
     mocked: BTreeSet<AgentId>,
@@ -102,7 +84,6 @@ pub struct LaunchSourceSelection {
 }
 
 impl LaunchSourceSelection {
-    /// The choice for `agent`.
     pub fn get(&self, agent: AgentId) -> LaunchSourceChoice {
         if self.mocked.contains(&agent) {
             LaunchSourceChoice::Mock
@@ -111,8 +92,6 @@ impl LaunchSourceSelection {
         }
     }
 
-    /// This selection with `agent` set to `choice`, or nothing when the agent
-    /// is not offered that choice.
     pub fn with(&self, agent: AgentId, choice: LaunchSourceChoice) -> Option<Self> {
         choice
             .offered_for(agent)
@@ -163,15 +142,10 @@ impl LaunchSourceSelection {
     }
 }
 
-/// The source an agent's providers were built from at this gateway's start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StartedSource {
-    /// Its own program.
     Default,
-    /// Its mock.
     Mock,
-    /// The mock was chosen, but its command was not on the agent's search
-    /// path at start; the agent is refused, never started on its own program.
     MockMissing,
 }
 
@@ -184,14 +158,10 @@ impl StartedSource {
         }
     }
 
-    /// Whether a start could have made this of `choice`: a missing mock was
-    /// still started from the mock choice, so it owes no restart.
     pub fn agrees_with(self, choice: LaunchSourceChoice) -> bool {
         self == Self::at_start(choice, self == Self::Mock)
     }
 
-    /// What a start makes of a stored `choice`, given whether the mock's
-    /// command was found.
     pub fn at_start(choice: LaunchSourceChoice, mock_found: bool) -> Self {
         match (choice, mock_found) {
             (LaunchSourceChoice::Default, _) => Self::Default,
@@ -201,13 +171,9 @@ impl StartedSource {
     }
 }
 
-/// Requested before the stored choice moves, outcome once it has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaunchSourcePhase {
-    /// Written before the file is touched: names the caller, the choice in
-    /// effect, and the choice asked for.
     Requested,
-    /// Written once the stored choice is the one asked for.
     Outcome,
 }
 
@@ -220,38 +186,24 @@ impl LaunchSourcePhase {
     }
 }
 
-/// One `agents.setLaunchSource` command, with who sent it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LaunchSourceChange {
-    /// The agent to change.
     pub agent: AgentId,
-    /// The choice asked for.
     pub setting: LaunchSourceSetting,
     pub asked: Option<String>,
-    /// Stable id for this command. A retry reuses it.
     pub request_id: String,
-    /// Organization of the caller.
     pub organization_id: String,
-    /// Principal of the caller.
     pub principal_id: String,
-    /// Credential id of the caller. This is the surface.
     pub surface_id: String,
-    /// `person`, `agent`, `integration`, `gateway`, or `unknown`.
     pub caller_kind: String,
 }
 
-/// One audit record of a launch source change.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LaunchSourceEvidence {
     pub change: LaunchSourceChange,
     pub phase: LaunchSourcePhase,
-    /// The stored choice before this command.
     pub before: LaunchSourceSetting,
-    /// The stored choice when the outcome record is written.
     pub after: Option<LaunchSourceSetting>,
-    /// The stored revision when the command's requested record was written.
-    /// Each change moves it by one, so a retry can tell whether anything
-    /// else changed the stored choice since its first attempt.
     pub revision: u64,
 }
 
@@ -273,25 +225,17 @@ impl LaunchSourceChange {
     }
 }
 
-/// Who asked for a gateway restart onto the stored launch sources.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LaunchSourceRestart {
-    /// Stable id for this command. A retry reuses it.
     pub request_id: String,
-    /// Organization of the caller.
     pub organization_id: String,
-    /// Principal of the caller.
     pub principal_id: String,
-    /// Credential id of the caller. This is the surface.
     pub surface_id: String,
-    /// `person`, `agent`, `integration`, `gateway`, or `unknown`.
     pub caller_kind: String,
-    /// Each agent whose started source disagrees with its stored choice.
     pub owed: Vec<(AgentId, StartedSource, LaunchSourceChoice)>,
 }
 
 impl LaunchSourceSelection {
-    /// The agents among `started` that a restart would build differently.
     pub fn owed(
         &self,
         started: impl IntoIterator<Item = (AgentId, StartedSource)>,
@@ -304,16 +248,11 @@ impl LaunchSourceSelection {
     }
 }
 
-/// Where a restart onto the stored launch sources got to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaunchSourceRestartPhase {
-    /// Written before the restart is scheduled: no record, no restart.
     Requested,
-    /// The drain finished and the process is replacing itself.
     Exec,
-    /// The process could not replace itself; the run ends as a failure.
     ExecFailed,
-    /// The run ended without starting again: a stop won, or the drain failed.
     Cancelled,
 }
 
@@ -328,25 +267,13 @@ impl LaunchSourceRestartPhase {
     }
 }
 
-/// The port a launch source change records through. A requested record that
-/// is not written stops the change; an outcome record that is not written
-/// fails the command, and the requested record still says who asked.
 pub trait LaunchSourceAudit: Send + Sync {
-    /// The requested record an earlier attempt of this command (same agent,
-    /// principal and request id) wrote, if any. A retry keeps its before
-    /// value; a reuse of the id for another choice is refused.
     fn requested(
         &self,
         change: &LaunchSourceChange,
     ) -> Result<Option<LaunchSourceEvidence>, LaunchSourceAuditFailed>;
-    /// Whether this command already wrote its outcome record, made durable
-    /// before it answers yes. A command with an outcome is finished: a retry
-    /// of it changes nothing.
     fn finished(&self, change: &LaunchSourceChange) -> Result<bool, LaunchSourceAuditFailed>;
-    /// Write one record. A record already written for this command must
-    /// agree with it, or the write fails.
     fn record(&self, evidence: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed>;
-    /// Write one record of a restart onto the stored launch sources.
     fn record_restart(
         &self,
         restart: &LaunchSourceRestart,
@@ -354,7 +281,6 @@ pub trait LaunchSourceAudit: Send + Sync {
     ) -> Result<(), LaunchSourceAuditFailed>;
 }
 
-/// The audit record was not written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LaunchSourceAuditFailed;
 

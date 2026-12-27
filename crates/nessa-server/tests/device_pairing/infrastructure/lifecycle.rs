@@ -31,7 +31,6 @@ use std::{
     },
 };
 
-/// Run one synchronous registration on a blocking worker, as create does.
 async fn register<R: RngCore + CryptoRng + Send + 'static>(
     worker: &Arc<RegistrationWorker>,
     fixture: &Fixture,
@@ -91,8 +90,6 @@ async fn native_shutdown_keeps_original_physical_capacity() {
         ));
         let identity = NativeIdentity::generate(&mut OsEntropy).unwrap();
         let pin = fixture.gateway.identity().public_spki();
-        // Completing real TLS proves this original physical socket was admitted;
-        // its enrollment read remains blocked without a Hello frame.
         peers.push(
             tokio::task::spawn_blocking(move || {
                 NativeTransport::connect(client, &identity, GatewayTrust::Pinned(pin))
@@ -116,9 +113,6 @@ async fn native_shutdown_keeps_original_physical_capacity() {
         NativeConnectionFailure::Capacity
     );
     drop(other);
-    // The eight workers are blocked reading their sockets, with 30 s left on
-    // their enrollment deadline; the wake must end them within its tick on
-    // every OS, so the drain finishes long before the deadline could.
     tokio::time::timeout(std::time::Duration::from_secs(5), connections.shutdown())
         .await
         .expect("shutdown wakes blocked socket reads");
@@ -268,7 +262,6 @@ async fn native_create_observer_loss_keeps_original_owner_until_drain() {
         release.open();
         tokio::time::timeout(WAIT, shutdown).await.unwrap();
     }
-    // After shutdown a create is refused as shutting down (design row S19).
     assert!(matches!(
         owner
             .create(session, ConsentClass::DeviceRead, false, OsEntropy)
@@ -302,8 +295,6 @@ async fn native_create_observer_loss_keeps_original_owner_until_drain() {
     accepted.gateway.shutdown().await;
 }
 
-/// Delay only the acknowledgement return of an actual public private-file save.
-/// The durable record and all bytes come from the production TLS/PAKE exchange.
 struct AcknowledgedSave {
     state: Arc<FilePairingState>,
     entered: Mutex<Option<SyncSender<()>>>,
@@ -398,7 +389,6 @@ async fn native_client_observer_loss_keeps_pending_save_and_operation_owned() {
     assert_eq!(state.load_pending().unwrap().unwrap().intent(), public);
     release.open();
     tokio::time::timeout(WAIT, shutdown).await.unwrap();
-    // Collect the original gateway peer before starting a fresh status operation.
     stop.send(()).unwrap();
     tokio::time::timeout(WAIT, listener)
         .await
@@ -408,8 +398,6 @@ async fn native_client_observer_loss_keeps_pending_save_and_operation_owned() {
     connections.shutdown().await;
     let (address, stop, listener, connections) = fixture.listener().await;
     let resumed = NativeEnrollmentClient::new(state.clone(), RuntimeDependencies::default().clock);
-    // `retry` reads the original status itself and keeps the record for its
-    // new attempt; `status` would remove it (slice 2b row A16).
     assert_eq!(state.load_pending().unwrap().unwrap().intent(), public);
     let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
     let retried = tokio::time::timeout(
@@ -458,7 +446,6 @@ async fn native_client_observer_loss_keeps_pending_save_and_operation_owned() {
     fixture.gateway.shutdown().await;
 }
 
-/// Fills once, then panics: create's identifiers succeed, registration panics.
 struct PanicAfterFirstFill(bool);
 impl RngCore for PanicAfterFirstFill {
     fn next_u32(&mut self) -> u32 {
@@ -511,7 +498,6 @@ async fn native_worker_faults_preserve_type_and_allow_new_work() {
         Err(PairingRuntimeError::WorkerFault(PairingWorkerFault::Panic))
     ));
     assert!(fixture.devices.pending_pairings().unwrap().is_empty());
-    // A panic inside create's registration stage is the create's worker fault.
     assert!(matches!(
         fixture
             .gateway
@@ -525,7 +511,6 @@ async fn native_worker_faults_preserve_type_and_allow_new_work() {
         Err(PairingRuntimeError::WorkerFault(PairingWorkerFault::Panic))
     ));
     assert!(fixture.devices.pending_pairings().unwrap().is_empty());
-    // A panicking registration releases its slot on unwind.
     let worker = Arc::new(RegistrationWorker::new());
     assert!(matches!(
         register(&worker, &fixture, PanicEntropy, 25).await,
@@ -584,9 +569,6 @@ async fn native_worker_faults_preserve_type_and_allow_new_work() {
     fixture.gateway.shutdown().await;
 }
 
-/// Design rows S12, S19: shutdown closes owner-command admission, refuses a
-/// command arriving after that before any store call, and waits for a command
-/// it already admitted, even one whose caller has stopped waiting.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_shutdown_waits_for_an_admitted_owner_command() {
     let store = std::sync::OnceLock::new();
@@ -613,11 +595,9 @@ async fn native_shutdown_waits_for_an_admitted_owner_command() {
     let session = fixture.session.clone();
     let held = tokio::spawn(async move { gateway.owner_status(&session, id).await });
     tokio::time::timeout(WAIT, entered).await.unwrap().unwrap();
-    // The caller stops waiting; the admitted command keeps its lease.
     held.abort();
     let gateway = fixture.gateway.clone();
     let shutdown = tokio::spawn(async move { gateway.shutdown().await });
-    // A command arriving once admission is closed is refused before the store.
     let refused = tokio::time::timeout(WAIT, async {
         loop {
             match fixture.gateway.pending(&fixture.session).await {

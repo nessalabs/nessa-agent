@@ -1,7 +1,3 @@
-//! Agent37 connection in the existing encrypted vault, as the Boat one is:
-//! the workspace API key, the install's SSH key pair and the pinned
-//! template release. Unlock generation fences validation/write and reads;
-//! nothing of it is on disk outside the vault.
 use crate::workspaces::{
     application::Settings,
     domain::{Agent37Connection, CloudConnection, Failure},

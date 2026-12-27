@@ -1,5 +1,3 @@
-//! What goes to the platform decoder, what never does, and what happens to
-//! what it returns. A substitute stands in, so these run on every system.
 mod support;
 
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
@@ -7,7 +5,6 @@ use nessa_images::{normalize_with, DecodedImage, Encoding, Error, PlatformDecode
 use std::{io::Cursor, sync::Mutex};
 use support::{limits, ALL, HEIC};
 
-/// Answers every decode with `answer` and remembers what it was asked.
 struct Substitute {
     answer: Result<DecodedImage, Error>,
     asked: Mutex<Vec<(usize, u32)>>,
@@ -45,9 +42,7 @@ fn photo(width: u32, height: u32) -> DecodedImage {
 fn an_encoding_only_the_system_reads_is_decoded_there_and_fitted_here() {
     let platform = Substitute::answering(Ok(photo(300, 200)));
     let fitted = normalize_with(&HEIC, &limits(&ALL, 1 << 20, 1200), Some(&platform)).unwrap();
-    // Asked once, for the whole input, bounded to what is worth sending.
     assert_eq!(platform.asked(), [(HEIC.len(), 1200)]);
-    // A photograph: JPEG, not a PNG several times the size.
     assert_eq!(
         (fitted.encoding, fitted.width, fitted.height, fitted.changed),
         (Encoding::Jpeg, 300, 200, true)
@@ -57,12 +52,10 @@ fn an_encoding_only_the_system_reads_is_decoded_there_and_fitted_here() {
 
 #[test]
 fn what_the_system_returns_still_obeys_every_limit() {
-    // A decoder that ignored the bound it was given is scaled here anyway.
     let platform = Substitute::answering(Ok(photo(900, 600)));
     let fitted = normalize_with(&HEIC, &limits(&ALL, 1 << 20, 300), Some(&platform)).unwrap();
     assert_eq!((fitted.width, fitted.height), (300, 200));
 
-    // See-through pixels keep PNG; a consumer of PNG alone gets PNG.
     let mut see_through = photo(64, 64);
     see_through.pixels.put_pixel(0, 0, Rgba([0, 0, 0, 0]));
     let platform = Substitute::answering(Ok(see_through));
@@ -112,7 +105,6 @@ fn encodings_read_here_never_reach_the_system_decoder() {
         ImageFormat::Pnm,
     ] {
         let mut input = Cursor::new(Vec::new());
-        // An icon holds a PNG, and its decoder insists on one with an alpha channel.
         let source = if format == ImageFormat::Ico {
             DynamicImage::from(DynamicImage::from(pixels.clone()).to_rgba8())
         } else {
@@ -160,8 +152,6 @@ fn only_what_begins_like_a_named_encoding_is_put_to_the_system_decoder() {
         assert_eq!(platform.asked(), [(input.len(), 1200)], "{name}");
         assert!(fitted.is_ok(), "{name}");
     }
-    // A substitute that would render anything, as ImageIO renders a PDF, is
-    // never asked about any of these.
     for (name, input) in [
         ("nothing", Vec::new()),
         ("text", b"not an image at all".to_vec()),
@@ -190,7 +180,6 @@ fn only_what_begins_like_a_named_encoding_is_put_to_the_system_decoder() {
     }
 }
 
-/// One TIFF directory entry holding a single SHORT or LONG.
 #[derive(Clone, Copy)]
 struct Entry {
     tag: u16,
@@ -218,9 +207,6 @@ const MAKE: u16 = 0x010f;
 const SUB_DIRECTORIES: u16 = 0x014a;
 const DNG_VERSION: u16 = 0xc612;
 
-/// A TIFF header and one directory of `entries`, in either byte order. There
-/// are no pixels: read as a TIFF it fails, which is how these tests tell that
-/// it stayed here.
 fn tiff_with(little_endian: bool, entries: &[Entry]) -> Vec<u8> {
     let u16_bytes = |value: u16| {
         if little_endian {
@@ -251,7 +237,6 @@ fn tiff_with(little_endian: bool, entries: &[Entry]) -> Vec<u8> {
         if entry.long {
             bytes.extend(u32_bytes(entry.value));
         } else {
-            // A SHORT sits at the start of the four-byte value field.
             bytes.extend(u16_bytes(entry.value as u16));
             bytes.extend([0, 0]);
         }
@@ -292,15 +277,12 @@ fn a_camera_raw_in_a_tiff_container_is_not_read_as_its_small_preview() {
                 normalize_with(&raw, &limits(&ALL, 1 << 20, 1200), Some(&platform)).unwrap();
             assert_eq!(platform.asked(), [(raw.len(), 1200)], "{name}");
             assert_eq!((fitted.width, fitted.height), (400, 300));
-            // And with nothing to read it, it is refused rather than mistaken.
             assert_eq!(
                 normalize_with(&raw, &limits(&ALL, 1 << 20, 1200), None),
                 Err(Error::UnsupportedEncoding),
                 "{name}"
             );
         }
-        // None of these proves a preview, so each stays here. They are only
-        // headers, so they fail to decode rather than being sent on.
         for (name, entries) in [
             (
                 "a full-resolution first image",
@@ -326,7 +308,6 @@ fn a_camera_raw_in_a_tiff_container_is_not_read_as_its_small_preview() {
             assert!(refused.is_err(), "{name}");
         }
     }
-    // Canon's CR2 marks itself only with two letters after the header.
     let mut cr2 = tiff_with(true, &[long(IMAGE_WIDTH, 5184)]);
     cr2.splice(8..8, *b"CR\x02\0");
     cr2[4..8].copy_from_slice(&12_u32.to_le_bytes());
@@ -335,9 +316,6 @@ fn a_camera_raw_in_a_tiff_container_is_not_read_as_its_small_preview() {
     assert_eq!(platform.asked(), [(cr2.len(), 1200)]);
 }
 
-/// `tiff`, a real encoded TIFF, with `extra` LONG entries added to its first
-/// directory. The directory is rewritten at the end of the file, in tag order
-/// as TIFF requires, and the header pointed at it; the pixels are untouched.
 fn with_directory_entries(tiff: &[u8], extra: &[(u16, u32)]) -> Vec<u8> {
     assert_eq!(
         &tiff[..4],
@@ -373,8 +351,6 @@ fn with_directory_entries(tiff: &[u8], extra: &[(u16, u32)]) -> Vec<u8> {
 
 #[test]
 fn a_pyramidal_tiff_is_read_here_and_whole() {
-    // A real TIFF whose first directory also lists other directories, as the
-    // smaller levels of a pyramid are listed. The first image is the picture.
     let pixels = RgbImage::from_fn(1100, 8, |x, _| Rgb([(x % 256) as u8, 7, 9]));
     let mut plain = Cursor::new(Vec::new());
     DynamicImage::from(pixels.clone())

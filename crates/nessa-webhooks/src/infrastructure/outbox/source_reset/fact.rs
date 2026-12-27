@@ -1,4 +1,3 @@
-//! The original source replacement, independent of its current cursor view.
 use super::super::{
     codec::{self, SavedScope, SourceStop},
     cursor, integer, invalid, uuid,
@@ -87,14 +86,12 @@ impl Fact {
         }
         integer(self.prior_position)?;
         integer(self.stop.at_ms)?;
-        // Scope encoding retains the owner's byte bound as well as valid IDs.
         codec::scope_text(&self.prior_scope)?;
         codec::scope_text(&self.observed_scope)?;
         Ok(())
     }
 }
 
-/// Immutable owner choice; the original source-change provenance remains in Fact.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(in super::super) struct Selection {

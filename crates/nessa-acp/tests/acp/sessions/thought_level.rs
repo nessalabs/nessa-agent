@@ -103,7 +103,6 @@ fn finds_the_option_by_category_under_the_id_a_level_is_sent_to() {
             choices: vec!["default", "low", "medium", "high", "xhigh", "max"],
         }
     );
-    // Not under another agent's id, nor a non-`thought_level` option under ours.
     assert_eq!(thought_level(&claude, "reasoning_effort").unwrap(), None);
     assert_eq!(thought_level(&claude, "model").unwrap(), None);
     let codex = codex();
@@ -117,13 +116,11 @@ fn narrows_to_the_catalogue_levels_the_agent_also_offers() {
         Some(&["none", "low", "medium", "high", "xhigh", "max"]),
         true,
     );
-    // No `none` from the agent, and its `ultra` is not a catalogue level.
     assert_eq!(
         narrowed(&codex(), &gpt, "reasoning_effort").unwrap(),
         ["low", "medium", "high", "xhigh", "max"]
     );
     let opus = capabilities(Some(&["low", "medium", "high", "xhigh", "max"]), true);
-    // Claude's own `default` is not a level either.
     assert_eq!(
         narrowed(&claude(), &opus, "effort").unwrap(),
         ["low", "medium", "high", "xhigh", "max"]
@@ -132,7 +129,6 @@ fn narrows_to_the_catalogue_levels_the_agent_also_offers() {
 
 #[test]
 fn offers_nothing_without_an_option_catalogue_levels_or_binding_reasoning() {
-    // claude-agent-acp on Haiku 4.5 advertises no effort option.
     let haiku = json!({"configOptions": [select("model", "model", "haiku", &["haiku"])]});
     assert_eq!(thought_level(&haiku, "effort").unwrap(), None);
     let levels: &[&str] = &["low", "high"];
@@ -140,13 +136,11 @@ fn offers_nothing_without_an_option_catalogue_levels_or_binding_reasoning() {
         narrowed(&haiku, &capabilities(Some(levels), true), "effort"),
         None
     );
-    // The catalogue records no levels for the model.
     assert!(
         offered(&claude(), &capabilities(None, true), Some("effort"))
             .unwrap()
             .is_empty()
     );
-    // The binding cannot run the model's reasoning: no catalogue levels survive.
     assert!(offered(
         &claude(),
         &capabilities(Some(levels), false),
@@ -154,7 +148,6 @@ fn offers_nothing_without_an_option_catalogue_levels_or_binding_reasoning() {
     )
     .unwrap()
     .is_empty());
-    // Nothing the agent advertises is a catalogue level.
     let other = json!({"configOptions": [select("effort", "thought_level", "a", &["a", "b"])]});
     assert!(
         offered(&other, &capabilities(Some(levels), true), Some("effort"))
@@ -210,7 +203,6 @@ fn refuses_an_ambiguous_or_malformed_option_under_its_own_id() {
             "{label}"
         );
     }
-    // Exactly the bound is read.
     let most: Vec<String> = (0..MAX_CHOICES)
         .map(|index| format!("level-{index}"))
         .collect();
@@ -232,7 +224,6 @@ fn refuses_an_ambiguous_or_malformed_option_under_its_own_id() {
 
 #[test]
 fn options_under_other_ids_are_not_read() {
-    // Twice, malformed, or without an id: not the option a level is sent to.
     let others = json!({"configOptions": [
         {"category": "thought_level", "options": []},
         {"id": "speed", "category": "thought_level"},
@@ -261,7 +252,6 @@ const RECORDED_CODEX_SOL: &str =
 #[test]
 fn reads_what_the_pinned_agents_actually_sent() {
     let parse = |recorded: &str| serde_json::from_str::<Value>(recorded).unwrap();
-    // The shipped catalogue's levels for these models.
     let opus = capabilities(Some(&["low", "medium", "high", "xhigh", "max"]), true);
     let sol = capabilities(
         Some(&["none", "low", "medium", "high", "xhigh", "max"]),
@@ -290,11 +280,9 @@ fn reads_what_the_pinned_agents_actually_sent() {
 #[test]
 fn offers_nothing_under_an_id_no_level_is_sent_to() {
     let opus = capabilities(Some(&["low", "medium", "high", "xhigh", "max"]), true);
-    // Codex's option id, as a Claude profile would never set it.
     assert!(offered(&claude(), &opus, Some("reasoning_effort"))
         .unwrap()
         .is_empty());
-    // A profile that sends no level offers none, and does not read the response.
     assert!(offered(&json!({}), &opus, None).unwrap().is_empty());
     assert!(!offered(&claude(), &opus, Some("effort"))
         .unwrap()

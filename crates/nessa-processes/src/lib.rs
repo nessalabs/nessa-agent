@@ -1,33 +1,36 @@
-//! What the gateway reads about a process a resume report names: whether it
-//! is there, its parent, when it started, whose it is and where it works.
-//! A seam, so the rules that use it are tested without real processes.
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 use std::path::PathBuf;
 
-/// One process, as the operating system describes it now.
+pub mod groups;
+#[cfg(unix)]
+mod hold;
+#[cfg(windows)]
+pub mod jobs;
+
+#[cfg(unix)]
+pub use hold::Hold;
+
+#[derive(Debug)]
+pub enum NotStarted<R> {
+    Refused(R),
+    Failed(std::io::Error),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessFacts {
     pub parent: u32,
-    /// When it started, in the system's own units: the same pid with a
-    /// different start is another process.
     pub started: u64,
     pub uid: u32,
-    /// Its working folder, where the system says.
     pub cwd: Option<PathBuf>,
 }
 
-/// Reads processes.
 pub trait Processes: Send + Sync {
-    /// `pid` as it is now; `None` once it is gone (or cannot be read).
     fn facts(&self, pid: u32) -> Option<ProcessFacts>;
-    /// The account the gateway runs as.
     fn own_uid(&self) -> u32;
 }
 
-/// The longest parent chain walked from a report's owner to the terminal.
 const MAX_ANCESTRY: usize = 64;
 
-/// Whether `pid` runs under `root` (a child, grandchild…, not `root`).
 pub fn descends_from(processes: &dyn Processes, pid: u32, root: u32) -> bool {
     let mut at = pid;
     for _ in 0..MAX_ANCESTRY {
@@ -45,7 +48,6 @@ pub fn descends_from(processes: &dyn Processes, pid: u32, root: u32) -> bool {
     false
 }
 
-/// The machine's processes.
 pub struct SystemProcesses;
 
 impl Processes for SystemProcesses {
@@ -71,11 +73,8 @@ fn system_facts(pid: u32) -> Option<ProcessFacts> {
     use std::os::unix::fs::MetadataExt;
     let base = PathBuf::from(format!("/proc/{pid}"));
     let stat = std::fs::read_to_string(base.join("stat")).ok()?;
-    // `pid (comm) state ppid …`: comm may hold spaces and parentheses, so
-    // the fields are read after its last `)`.
     let rest = &stat[stat.rfind(')')? + 1..];
     let fields: Vec<&str> = rest.split_whitespace().collect();
-    // After comm: state is field 3, ppid 4, starttime 22 (from 1).
     let state = *fields.first()?;
     if state == "Z" || state == "X" {
         return None;
@@ -96,7 +95,6 @@ fn system_facts(pid: u32) -> Option<ProcessFacts> {
 fn system_facts(pid: u32) -> Option<ProcessFacts> {
     let pid = libc::c_int::try_from(pid).ok()?;
     // SAFETY: proc_bsdinfo is plain old data; proc_pidinfo writes at most
-    // the size it is given and says how much it wrote.
     let info = unsafe {
         let mut info: libc::proc_bsdinfo = std::mem::zeroed();
         let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
@@ -112,7 +110,6 @@ fn system_facts(pid: u32) -> Option<ProcessFacts> {
         }
         info
     };
-    // SZOMB: a zombie has ended; only its parent has not read its status.
     if info.pbi_status == 5 {
         return None;
     }

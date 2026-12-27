@@ -11,54 +11,36 @@ use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::launch::{OpeningLease, OpeningPurpose};
 use nessa_types::agents::{AccountKind, AgentId};
 
-/// How long a waiting removal leaves the account before it looks again for
-/// leases and older process groups.
 pub const REMOVAL_RECHECK: Duration = Duration::from_millis(250);
 
-/// How a removal's logout ended, as its record keeps it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogoutOutcome {
-    /// The agent's own sign-out ran and exited successfully.
     Done,
-    /// It could not run or did not succeed: the vendor's stored login named
-    /// for the folder may remain.
     Failed,
-    /// Nothing to sign out: an API key account, or no installed program.
     Skipped,
 }
 
-/// The conversation service, asked to end the idle harnesses that hold an
-/// account being removed. A harness in a turn keeps its lease until the
-/// turn ends; the removal waits for it.
 pub trait IdleHarnesses: Send + Sync {
     fn suspend_idle(&self, agent: AgentId, id: &AgentAccountId);
 }
 
-/// No chat runs on an added account yet, so there is none to suspend.
 pub struct NoIdleHarnesses;
 
 impl IdleHarnesses for NoIdleHarnesses {
     fn suspend_idle(&self, _: AgentId, _: &AgentAccountId) {}
 }
 
-/// The agent's own sign-out for one folder account.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignOutCommand {
     pub program: PathBuf,
     pub args: Vec<String>,
-    /// The home variable and the account's folder.
     pub home: (String, PathBuf),
-    /// Every variable the agent would take a sign-in from, removed so the
-    /// sign-out acts on the folder's login only.
     pub removed: Vec<String>,
 }
 
-/// The sign-out could not run, did not exit successfully, or ran too long.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SignOutFailed;
 
-/// Runs a sign-out as an admitted opening: it reports its process group to
-/// `lease` before the program runs, and returns once it has exited.
 pub trait AccountSignOut: Send + Sync {
     fn sign_out(
         &self,
@@ -67,7 +49,6 @@ pub trait AccountSignOut: Send + Sync {
     ) -> Result<(), SignOutFailed>;
 }
 
-/// No sign-out runner: every sign-out fails.
 pub struct NoAccountSignOut;
 
 impl AccountSignOut for NoAccountSignOut {
@@ -76,7 +57,6 @@ impl AccountSignOut for NoAccountSignOut {
     }
 }
 
-/// What a removal needs besides the rows, and the removals running now.
 pub(super) struct RemovalParts {
     pub(super) idle: Arc<dyn IdleHarnesses>,
     pub(super) sign_out: Arc<dyn AccountSignOut>,
@@ -93,7 +73,6 @@ impl Default for RemovalParts {
     }
 }
 
-/// Takes an account off the running set when its removal returns.
 struct Running<'a> {
     parts: &'a RemovalParts,
     key: (AgentId, AgentAccountId),
@@ -110,8 +89,6 @@ impl Drop for Running<'_> {
 }
 
 impl AgentAccounts {
-    /// The registry asking `idle` to suspend idle harnesses and running
-    /// sign-outs with `sign_out`.
     #[must_use]
     pub fn with_removal(
         mut self,
@@ -123,13 +100,6 @@ impl AgentAccounts {
         self
     }
 
-    /// Mark `caller`'s account for removal at the revision they read, and
-    /// answer it, `removing`. A retry on an account already being removed
-    /// answers it as it is. Run [`Self::finish_removal`] after.
-    ///
-    /// # Errors
-    /// `NotFound`, `Forbidden` (the policy; never `default`),
-    /// `RevisionMoved`, and `Unavailable` when the store cannot answer.
     pub fn remove(
         &self,
         caller: &AccountCaller,
@@ -155,11 +125,6 @@ impl AgentAccounts {
         }
     }
 
-    /// Every account a removal is still owed for: those marked before a
-    /// restart. Run [`Self::finish_removal`] for each once serving.
-    ///
-    /// # Errors
-    /// `Unavailable` when the store cannot answer.
     pub fn removals_left(&self) -> Result<Vec<(AgentId, AgentAccountId)>, AccountCommandError> {
         Ok(self
             .store
@@ -169,14 +134,6 @@ impl AgentAccounts {
             .collect())
     }
 
-    /// Carry a marked removal to its end; blocks until it is done. A second
-    /// call while one runs for the same account returns at once with `None`.
-    /// An account already gone answers its own path swept.
-    ///
-    /// # Errors
-    /// `NotActive` for an account not marked for removal, `Unavailable`
-    /// when the store, the folder or the key store fails: the row stays
-    /// `removing` and the next start carries on.
     pub fn finish_removal(
         self: &Arc<Self>,
         agent: AgentId,
@@ -243,11 +200,6 @@ impl AgentAccounts {
         Ok(Some(logout))
     }
 
-    /// A logout lease once nothing else holds the account: every chat and
-    /// every process group still recorded on it has ended. `None` once the
-    /// row is gone. Asked again after the sign-out, so a sign-out whose
-    /// group may outlive it (its record kept) holds the folder until that
-    /// group is confirmed gone.
     fn sole_lease(
         self: &Arc<Self>,
         agent: AgentId,
@@ -267,8 +219,6 @@ impl AgentAccounts {
         }
     }
 
-    /// The agent's own sign-out for a folder account; none for an API key
-    /// account, an agent with no sign-out, or no installed program.
     fn sign_out_command(
         &self,
         row: &AgentAccount,
@@ -309,8 +259,6 @@ impl AgentAccounts {
     }
 }
 
-/// Who a removal's last step is recorded as: the registry, on the owner's
-/// behalf, since a removal carried on after a restart has no caller.
 fn removed_by(
     row: &AgentAccount,
     accounts: &AgentAccounts,

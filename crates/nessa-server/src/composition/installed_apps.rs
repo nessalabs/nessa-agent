@@ -1,6 +1,3 @@
-//! The owner's installed apps, composed once per run: the private SQLite
-//! store at `<namespace>/conversations/installed-apps.sqlite3` and the audit
-//! beside the voice one.
 use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};

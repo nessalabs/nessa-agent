@@ -1,6 +1,3 @@
-//! Deletion inventory: revoked grants and credentials, idempotent fences,
-//! and a failed append that leaves the previous log.
-
 use crate::conversation::domain::Creation;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -491,9 +488,6 @@ impl DeletionLogStore for RefusedReconciliation {
     }
 }
 
-/// The first read captured a revoke before a re-grant. Without a lease,
-/// the re-grant's empty-to-empty capture returns, then the older read can
-/// store an obsolete revoke against that unchanged empty base.
 #[tokio::test]
 async fn a_noop_regrant_capture_waits_for_an_older_revoke_read() {
     let revoke = DeletionFence::share_grant("c", "r", "cred", GrantRole::Read, 4).unwrap();
@@ -557,9 +551,6 @@ impl FenceSource for ObservedEmpty {
     }
 }
 
-/// Another capture stores a share-grant revoke as this writer loads. The
-/// fence source is empty until that store is visible. Reading fences before
-/// the load would drop the revoke; reading them after the load keeps it.
 #[tokio::test]
 async fn a_concurrent_revoke_is_not_dropped_by_a_stale_fence_snapshot() {
     let revoke = DeletionFence::share_grant("c", "r", "cred", GrantRole::Read, 4).unwrap();
@@ -573,8 +564,6 @@ async fn a_concurrent_revoke_is_not_dropped_by_a_stale_fence_snapshot() {
     assert!(keys.contains(&revoke.key()), "{keys:?}");
 }
 
-/// The revoke is absent from the fence source until `load` has observed the
-/// log that already holds it.
 struct RevokeLandsOnLoad {
     log: Mutex<DeletionLog>,
     revoke: DeletionFence,
@@ -630,8 +619,6 @@ impl DeletionLogStore for RevokeLandsOnLoad {
     }
 }
 
-/// The first `store` reports [`LogStoreError::Stale`] after another fence
-/// landed. The retry has to keep that fence.
 struct StaleOnce {
     log: Mutex<DeletionLog>,
     other: Mutex<Option<DeletionFence>>,
@@ -855,7 +842,6 @@ impl CanonicalProbe for nessa_backup::domain::FenceKind {
     }
 }
 
-// These adapters are used by single-capture tests only.
 struct UncontendedReconciliation;
 
 impl nessa_backup::application::InventoryReconciliationLease for UncontendedReconciliation {}
@@ -866,7 +852,6 @@ struct HeldReconciliation {
 
 impl nessa_backup::application::InventoryReconciliationLease for HeldReconciliation {}
 
-/// The same independent grant dataset production backup reads.
 fn namespace_grants(root: &std::path::Path) -> std::path::PathBuf {
     let path = nessa_conversation_stores::infrastructure::access_grants_path(root);
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
@@ -936,8 +921,6 @@ async fn production_capture_and_inventory_read_independent_grants_not_a_decoy_si
         .key()
         .contains("production-revoked"));
     assert!(!first.entries()[0].fence().key().contains("decoy"));
-    // A different, initially empty inventory exercises read_committed_fences,
-    // independently of the inventory capture_namespace just populated.
     let committed = CommittedInventory::open(root, Arc::new(Time)).unwrap();
     committed.capture_as("person").await.unwrap();
     let second = FileDeletionLog::open(root.join("backup"))

@@ -1,16 +1,3 @@
-//! WorkOS as a hosted gateway's identity provider: OIDC settings for AuthKit,
-//! and the directory feed read from the Events API.
-//!
-//! Membership facts are `organization_membership.created`, `.updated` and
-//! `.deleted` events. An `active` membership is a member with the role whose
-//! slug is the admin slug, or a member; `inactive` (deactivated), `pending`
-//! (invited) and deleted are removed. The fact's subject is the membership's
-//! `user_id`, the same `user_…` id AuthKit puts in the token's `sub`.
-//!
-//! Cursors are the provider's event ids. A resync stores `since:<time>`, the
-//! moment before the member list was read, and the next read starts there
-//! with `range_start`. The API keeps 90 days of events; a request whose
-//! `after` it refuses is answered `CursorExpired`, and the leader resyncs.
 #[cfg(test)]
 mod tests;
 
@@ -29,44 +16,29 @@ use std::sync::Arc;
 const EVENTS: &str =
     "organization_membership.created,organization_membership.updated,organization_membership.deleted";
 const SINCE: &str = "since:";
-/// Pages of one snapshot; 100 members each.
 const MAX_PAGES: usize = 1_000;
 
-/// One answer from the WorkOS API.
 pub struct ApiAnswer {
     pub status: u16,
     pub body: Vec<u8>,
 }
 
-/// GET a path (with query) on the WorkOS API. Composition supplies it and
-/// adds the API key; this crate never sees the key and opens no socket.
 pub trait WorkosApi: Send + Sync {
     fn get<'a>(&'a self, path_and_query: &'a str) -> PortFuture<'a, ApiAnswer>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkosSettings {
-    /// The AuthKit domain, exactly as the tokens' `iss`.
     pub issuer: String,
     pub client_id: String,
-    /// The `aud` AuthKit puts in this application's access tokens: the
-    /// environment's client id, or the resource the application asks for.
     pub token_audience: String,
-    /// The organization deployment's id, published to clients.
     pub audience: String,
-    /// The WorkOS organization (`org_…`) this deployment serves.
     pub organization: String,
-    /// The role slug that means admin.
     pub admin_role: String,
     pub scopes: Vec<String>,
 }
 
 impl WorkosSettings {
-    /// OIDC settings for AuthKit. AuthKit names the organization (`org_id`)
-    /// only in its access token; its ID token carries identity alone. So
-    /// clients present the access token, whose `aud` is the environment or
-    /// resource and whose `client_id` is this application, and sign-in asks
-    /// for this organization. The role comes from the feed.
     pub fn oidc(&self) -> OidcSettings {
         OidcSettings {
             issuer: self.issuer.clone(),
@@ -110,7 +82,6 @@ impl WorkosDirectory {
         }
     }
 
-    /// One event as a fact, or `None` for an event this feed does not use.
     fn fact(&self, event: &Value) -> Result<Option<DirectoryFact>, AccessError> {
         let kind = event
             .get("event")
@@ -238,7 +209,6 @@ impl WorkosDirectory {
     }
 }
 
-/// Percent-encode a query value (RFC 3986 unreserved characters pass).
 fn encode(value: &str) -> String {
     value
         .bytes()
@@ -251,7 +221,6 @@ fn encode(value: &str) -> String {
         .collect()
 }
 
-/// Unix seconds as ISO 8601 UTC with `Z`, as `range_start` needs.
 fn iso8601(seconds: u64) -> String {
     let days = (seconds / 86_400) as i64;
     let rest = seconds % 86_400;

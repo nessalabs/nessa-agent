@@ -16,7 +16,7 @@ sources:
   - crates/nessa-gateway-host/src/host_install/infrastructure/files.rs
   - crates/nessa-gateway-host/src/host_install/infrastructure/systemd.rs
   - crates/nessa-gateway-host/src/env/namespace_lock.rs
-  - crates/nessa-gateway/src/server/listen_record.rs
+  - crates/nessa-gateway-endpoint/src/infrastructure/listen_record.rs
   - crates/nessa-gateway-host/tests/host_install/service.rs
   - verification/eval/desktop/stories/host-service.ts
 diagramLinks: {}

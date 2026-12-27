@@ -78,7 +78,6 @@ impl StandInGrant {
 }
 impl fmt::Debug for StandInGrant {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Its values are the host's secrets: never printed.
         f.debug_struct("StandInGrant")
             .field("variables", &self.environment.len())
             .field("forwarded", &self.forwarded)

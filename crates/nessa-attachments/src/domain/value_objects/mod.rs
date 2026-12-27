@@ -1,4 +1,3 @@
-//! Immutable, validated descriptions. A change produces a replacement value.
 mod artifact_id;
 mod attachment;
 mod caller;

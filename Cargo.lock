@@ -4120,6 +4120,7 @@ dependencies = [
  "nessa-agent-engine",
  "nessa-agent-launch",
  "nessa-agent-ports",
+ "nessa-processes",
  "nessa-session-store",
  "nessa-timer",
  "nessa-types",
@@ -5596,6 +5597,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -5658,6 +5660,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-gateway-live"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures-util",
+ "nessa-browser-sessions",
+ "nessa-contract-machines",
+ "nessa-gateway-frame",
+ "nessa-product-values",
+ "nessa-timer",
+ "tokio",
+ "tokio-tungstenite",
+ "uuid",
+]
+
+[[package]]
 name = "nessa-gateway-machines"
 version = "0.1.0"
 dependencies = [
@@ -5710,7 +5729,6 @@ dependencies = [
  "nessa-protocol",
  "nessa-session-store",
  "nessa-session-view",
- "nessa-simulators",
  "nessa-ssh-forward",
  "nessa-telemetry",
  "nessa-timer",
@@ -5814,6 +5832,26 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-gateway-simulators"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "nessa-auth",
+ "nessa-contract-machines",
+ "nessa-gateway-frame",
+ "nessa-local-storage",
+ "nessa-product-values",
+ "nessa-protocol",
+ "nessa-simulators",
+ "nessa-telemetry",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -5988,6 +6026,7 @@ version = "0.1.0"
 dependencies = [
  "reqwest 0.13.4",
  "rustls",
+ "sha2 0.10.9",
  "tempfile",
 ]
 
@@ -6354,6 +6393,7 @@ name = "nessa-processes"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6688,9 +6728,11 @@ dependencies = [
  "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-gateway-host",
+ "nessa-gateway-live",
  "nessa-gateway-machines",
  "nessa-gateway-people",
  "nessa-gateway-sessions",
+ "nessa-gateway-simulators",
  "nessa-gateway-work",
  "nessa-github",
  "nessa-github-access",
@@ -6868,13 +6910,19 @@ name = "nessa-simulators-apple"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "flate2",
+ "fs2",
+ "nessa-https-archives",
  "nessa-local-storage",
  "nessa-simulators",
  "nessa-timer",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "tar",
  "tempfile",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

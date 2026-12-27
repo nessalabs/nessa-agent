@@ -71,8 +71,6 @@ async fn permission_is_typed_once_only_and_can_be_denied() {
                 .id()
                 .clone(),
         };
-        // The harness's always-allow is kept, with its own id. It is still
-        // one request: the harness remembers it, Nessa does not replace it.
         assert_eq!(options.choices().len(), 3);
         assert!(options
             .choices()
@@ -178,8 +176,6 @@ async fn provider_cancellation_retires_only_the_matching_permission() {
             }
         );
         assert_eq!(audit.records.lock().unwrap().as_slice(), &[cancellation]);
-        // The marker follows request cancellation, a duplicate and an unknown ID on
-        // the same stream. Receiving it proves those notifications have been consumed.
         assert_eq!(
             next(&mut opened).await,
             ExecutionUpdate::Message(MessageChunk::text("provider cancellation processed"))
@@ -373,9 +369,6 @@ async fn dropping_the_event_reader_retains_cancellation_in_the_audit() {
         panic!("expected permission")
     };
     drop(opened.events);
-    // The first backpressure is the drive loop observing consumer loss. The
-    // second is the separately attempted final execution-event publication;
-    // the cancellation record below proves teardown still ran between them.
     assert_eq!(
         active.await.unwrap(),
         Err(ordered_failures(&[
@@ -436,7 +429,6 @@ async fn pending_reviews_retain_their_execution_end_cause_in_the_audit() {
             reason.view(),
             PermissionCancellationReasonView::DeadlineExceeded
         ) {
-            // The review is pending when the execution's bound passes.
             clock.advance(limit);
         }
         let result = promptly(active).await.unwrap();
@@ -485,12 +477,6 @@ async fn provider_error_cannot_hide_a_failed_cancellation_audit() {
         reject: true,
         ..Default::default()
     });
-    // This check is about a provider error not hiding a failed cancellation
-    // audit, so the child must be reaped inside its budget rather than adding
-    // honest uncertain-cleanup evidence to the failure being asserted. The
-    // shared fixture's two-second budget has been measured close to the time a
-    // busy host needs, and it stays short there because other checks escalate
-    // against a stop-resistant child. Widen it only here.
     let (root, mut config, model) = test_acp_configuration("permission-provider-error", 16);
     config.kill_timeout = Duration::from_secs(30);
     let binding =
@@ -649,7 +635,6 @@ async fn a_stalled_audit_is_bounded_and_does_not_prevent_process_cleanup() {
         next(&mut opened).await,
         ExecutionUpdate::PermissionRequested { .. }
     ));
-    // Each stalled audit record is bounded by the grace, which passes.
     let closing = opened
         .session
         .shutdown(SessionCloseRequest::Explicit(close_action()));
@@ -706,7 +691,6 @@ async fn websearch_permission_is_reviewed_and_can_be_denied() {
             query,
             "{mode}"
         );
-        // `allow-with-updates` is the harness's always-allow, passed through.
         assert_eq!(options.choices().len(), 3, "{mode}");
         assert!(
             options
@@ -847,24 +831,18 @@ async fn a_declined_review_refuses_the_tool_and_leaves_the_turn_running() {
             Some("Bash"),
         ),
         (
-            // No choice this binding can offer: the kind is not one it knows,
-            // so the review is cancelled instead.
             "declined-options",
             ReviewDeclineReason::UnusableOptions,
             serde_json::json!({"outcome":"cancelled"}),
             Some("Write"),
         ),
         (
-            // A choice longer than any surface may show (`MAX_REVIEW_OPTION_LABEL_BYTES`).
             "declined-long-label",
             ReviewDeclineReason::UnusableOptions,
             serde_json::json!({"outcome":"selected","optionId":"deny-one"}),
             Some("Write"),
         ),
         (
-            // Unreadable, but the provider still offered a rejection to choose:
-            // why this binding refuses does not change how plainly it can say
-            // so, and a chosen "no" is plainer than a cancellation.
             "declined-unreadable",
             ReviewDeclineReason::UnreadableRequest,
             serde_json::json!({"outcome":"selected","optionId":"deny-one"}),
@@ -879,8 +857,6 @@ async fn a_declined_review_refuses_the_tool_and_leaves_the_turn_running() {
             .unwrap();
         let active = start(&opened, "write").await;
 
-        // The call is observed. Refusing the frame hid the tool as well as
-        // ending the turn, so the tool row still has to arrive.
         assert!(
             matches!(next(&mut opened).await, ExecutionUpdate::Tool(_)),
             "{mode}: the declined call was not shown"
@@ -889,8 +865,6 @@ async fn a_declined_review_refuses_the_tool_and_leaves_the_turn_running() {
         assert_eq!(notice.reason(), reason, "{mode}");
         assert_eq!(notice.declared(), named, "{mode}");
         assert_eq!(delivery, ReviewDeclineStage::WriteConfirmed, "{mode}");
-        // No review reaches a host: there was nothing this binding could put
-        // to one. The turn carries on to its own ending.
         let ExecutionUpdate::Message(chunk) = next(&mut opened).await else {
             panic!("{mode}: expected the turn to continue after the decline");
         };
@@ -904,15 +878,12 @@ async fn a_declined_review_refuses_the_tool_and_leaves_the_turn_running() {
             "{mode}: a refused tool ended the execution"
         );
 
-        // The agent was told, and told in the strongest terms the frame
-        // allowed: a chosen rejection where one was offered.
         let answered: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(root.path().join("permission-outcome")).unwrap(),
         )
         .unwrap();
         assert_eq!(answered, outcome, "{mode}");
 
-        // Both halves of the evidence: the decision, then what the wire did.
         let declines = audit.declines.lock().unwrap().clone();
         assert_eq!(declines.len(), 2, "{mode}: {declines:?}");
         for record in &declines {
@@ -923,11 +894,9 @@ async fn a_declined_review_refuses_the_tool_and_leaves_the_turn_running() {
         }
         assert_eq!(declines[0].delivery(), &PermissionAnswerDelivery::Selected);
         assert_eq!(declines[1].delivery(), &PermissionAnswerDelivery::Written);
-        // A decline is not a cancellation: nothing was pending to cancel.
         assert!(audit.records.lock().unwrap().is_empty(), "{mode}");
         assert!(audit.answers.lock().unwrap().is_empty(), "{mode}");
 
-        // The session outlives the refusal and can still be closed cleanly.
         opened
             .session
             .shutdown(SessionCloseRequest::Explicit(close_action()))
@@ -961,25 +930,14 @@ async fn a_refusal_reaches_the_agent_even_when_its_audit_cannot_be_recorded() {
         ReviewDeclineStage::WriteConfirmed
     );
 
-    // The execution ends on the audit failure — evidence is mandatory here, and
-    // that is a different failure from "a tool was unfamiliar".
     let outcome = timeout(Duration::from_secs(3), active)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(outcome, Err(rejected_audits(4)), "{outcome:?}");
 
-    // The refusal went anyway: the provider recorded the answer it was given.
-    // Exactly one answer, and it is the refusal: a request answered twice is
-    // its own protocol fault, and the audit failure must not cause one.
-    //
-    // The execution ends on its own audit failure, which says nothing about
-    // whether the provider has read the refusal yet — so wait for the provider
-    // to say so rather than assuming this side's ending ordered the other's.
     wait_for_file(&root, "permission-outcomes").await;
     let answered = std::fs::read_to_string(root.path().join("permission-outcomes")).unwrap();
-    // Compared as JSON, not as text: which order a serializer writes an
-    // object's keys in is a build's business, not this contract's.
     assert_eq!(
         answered
             .lines()
@@ -1064,9 +1022,6 @@ async fn a_refusal_failing_to_write_and_to_record_preserves_both_causes() {
         .await
         .unwrap()
         .unwrap();
-    // The sink refuses the teardown's own records too, so the refusal's pair of
-    // causes arrives inside that outer failure rather than instead of it. All
-    // four survive, each still saying what it is.
     assert_eq!(
         outcome,
         Err(ordered_failures(&[
@@ -1121,8 +1076,6 @@ async fn a_declared_name_is_recorded_as_a_claim_and_does_not_decide_the_refusal(
 
     let declines = audit.declines.lock().unwrap().clone();
     assert_eq!(declines.len(), 2, "{declines:?}");
-    // Refused for what was observed under this identity — a denied tool — and
-    // not for the reviewable name the frame put forward.
     assert_eq!(
         declines[0].decline().reason(),
         ReviewDeclineReason::ToolNotReviewable
@@ -1175,7 +1128,6 @@ async fn a_question_reaches_a_host_and_its_answer_reaches_the_agent() {
     assert_eq!(asked.options()[0].value(), "staging");
     assert_eq!(asked.options()[0].description(), Some("Safe to break"));
 
-    // An answer that chooses what the question did not offer never leaves here.
     let refused = opened
         .session
         .answer_question(QuestionAnswer {
@@ -1209,8 +1161,6 @@ async fn a_question_reaches_a_host_and_its_answer_reaches_the_agent() {
         )
         .unwrap()]),
     };
-    // Shown under another key, it is another question that reused these ids:
-    // the worker holding this one refuses it, and it still waits.
     let stale = opened
         .session
         .answer_question(QuestionAnswer {
@@ -1229,8 +1179,6 @@ async fn a_question_reaches_a_host_and_its_answer_reaches_the_agent() {
         .await
         .unwrap();
 
-    // Losing the acknowledgement cannot make the same consumed ask answerable
-    // again. Its second selection adds neither an answer nor audit evidence.
     let repeated = opened
         .session
         .answer_question(answer)
@@ -1238,8 +1186,6 @@ async fn a_question_reaches_a_host_and_its_answer_reaches_the_agent() {
         .map_err(ProviderOperationFailure::into_error);
     assert!(matches!(repeated, Err(AgentError::InvalidInput(_))));
 
-    // The ask stops waiting as its own observation, so a surface that did not
-    // answer still sees it close.
     let ExecutionUpdate::QuestionClosed { id: closed } = next(&mut opened).await else {
         panic!("expected the question to close");
     };
@@ -1257,7 +1203,6 @@ async fn a_question_reaches_a_host_and_its_answer_reaches_the_agent() {
         Ok(ExecutionOutcome::Completed)
     );
 
-    // What the agent received is the content its own schema asked for.
     wait_for_file(&root, "question-answer").await;
     let answered: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(root.path().join("question-answer")).unwrap(),
@@ -1270,7 +1215,6 @@ async fn a_question_reaches_a_host_and_its_answer_reaches_the_agent() {
         "and only the eu region"
     );
 
-    // Both halves of the evidence, in order.
     let answers = audit.answered_questions.lock().unwrap().clone();
     assert_eq!(answers.len(), 2, "{answers:?}");
     assert_eq!(answers[0].delivery(), &PermissionAnswerDelivery::Selected);
@@ -1280,8 +1224,6 @@ async fn a_question_reaches_a_host_and_its_answer_reaches_the_agent() {
         assert_eq!(record.question_id(), &id);
         assert_eq!(record.question(), &question);
         assert_eq!(record.session_id(), opened.session.id());
-        // Who answered is kept, not merely checked on the way in: an explicit
-        // answer's audit without its initiator is not evidence of anything.
         assert_eq!(record.actor(), Some(&answerer()));
         let QuestionResponse::Answered(accepted) = record.response() else {
             panic!("the question was answered, not declined");
@@ -1372,8 +1314,6 @@ async fn two_asks_whose_ids_share_their_text_are_answered_separately() {
         Ok(ExecutionOutcome::Completed)
     );
 
-    // Each provider request received the answer meant for it: number `1` got
-    // the first, string `"1"` the second.
     let answers = provider_answers(&root);
     assert_eq!(answers.len(), 2, "{answers:?}");
     let answered = |id: serde_json::Value| {
@@ -1419,13 +1359,11 @@ async fn a_withdrawn_ask_closes_is_recorded_and_can_no_longer_be_answered() {
         Ok(ExecutionOutcome::Completed)
     );
 
-    // The provider was told, so it is not left waiting.
     let answers = provider_answers(&root);
     assert_eq!(answers.len(), 1, "{answers:?}");
     assert_eq!(answers[0]["id"], "ask");
     assert_eq!(answers[0]["result"]["action"], "cancel");
 
-    // The ending is recorded with its cause, and with no initiator invented.
     let records = audit.answered_questions.lock().unwrap().clone();
     assert_eq!(records.len(), 1, "{records:?}");
     assert_eq!(
@@ -1433,11 +1371,9 @@ async fn a_withdrawn_ask_closes_is_recorded_and_can_no_longer_be_answered() {
         &QuestionResponse::Cancelled(QuestionCancellation::ProviderWithdrawal)
     );
     assert_eq!(records[0].actor(), None);
-    // The ask it ended travels with it, as asked.
     assert_eq!(records[0].question().message(), "Which environment?");
     assert_eq!(records[0].delivery(), &PermissionAnswerDelivery::Written);
 
-    // Nothing is waiting any more, so an answer is refused rather than sent.
     let late = opened
         .session
         .answer_question(QuestionAnswer {
@@ -1493,11 +1429,7 @@ async fn asks_beyond_what_a_surface_can_show_are_answered_rather_than_stranded()
         .find(|answer| answer["id"] == "a8")
         .expect("the ninth ask was answered");
     assert_eq!(overflow["result"]["action"], "cancel");
-    // A refusal the agent acts on is a decision, so it is on record — decided,
-    // then written — and says which limit it ran into.
     assert_refused(&audit, QuestionRefusalReason::TooManyOpen);
-    // The eight it did admit were still open when the turn finished. The turn
-    // ended and the session did not, and each record says exactly that.
     let ended = audit.answered_questions.lock().unwrap().clone();
     assert_eq!(ended.len(), MAX_OPEN_QUESTIONS, "{ended:?}");
     for record in &ended {
@@ -1523,10 +1455,7 @@ fn assert_refused(audit: &RecordingAudit, reason: QuestionRefusalReason) {
     }
     assert_eq!(records[0].delivery(), &PermissionAnswerDelivery::Selected);
     assert_eq!(records[1].delivery(), &PermissionAnswerDelivery::Written);
-    // One refused request, named alike on its decision and its write.
     assert_eq!(records[0].id(), records[1].id());
-    // A refusal for room keeps the ask it could not fit and what was already
-    // open; any other refusal happened before there was an ask to keep.
     for record in &records {
         match reason {
             QuestionRefusalReason::TooManyOpen | QuestionRefusalReason::TooLarge => {
@@ -1561,13 +1490,9 @@ async fn an_ask_that_cannot_be_put_to_anybody_is_refused_on_the_record() {
     for (mode, reason) in [
         ("ask-unsupported", QuestionRefusalReason::Unsupported),
         ("ask-unreadable", QuestionRefusalReason::UnreadableQuestion),
-        // Valid, and more than a surface could show: admitted, nobody could
-        // ever have answered it.
         ("ask-too-large", QuestionRefusalReason::TooLarge),
     ] {
         let audit = Arc::new(RecordingAudit::default());
-        // Room for an ask that is valid on the wire and still too large to
-        // show: its carrying cost runs well ahead of its frame.
         let (root, mut config, model) = test_acp_configuration(mode, 16);
         config.max_incoming_frame_bytes = 64 * 1024;
         let binding = AcpBinding::<Claude>::new(
@@ -1598,7 +1523,6 @@ async fn an_ask_that_cannot_be_put_to_anybody_is_refused_on_the_record() {
         assert_eq!(answers.len(), 1, "{mode}: {answers:?}");
         assert_eq!(answers[0]["result"]["action"], "cancel");
         assert_refused(&audit, reason);
-        // Refused, not asked: there is no ask to have answered or ended.
         assert!(audit.answered_questions.lock().unwrap().is_empty());
         let _ = opened
             .session
@@ -1630,8 +1554,6 @@ async fn a_refused_ask_the_audit_will_not_take_is_answered_once_and_reported() {
             .await
             .unwrap()
             .unwrap(),
-        // Each record the sink refused is its own fact: the refusal's decision
-        // and its write, then the turn's own lifecycle records.
         Err(rejected_audits(4))
     );
     let answers = provider_answers(&root);
@@ -1945,9 +1867,6 @@ async fn a_stopped_turn_holds_the_next_prompt_until_the_provider_answers() {
         next(&mut opened).await,
         ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)
     ));
-    // The domain turn is finished and the provider has not answered. The next
-    // prompt is admitted and held until that reply; starting it earlier is the
-    // domain's one-execution Busy, which is a different refusal.
     let second = start(&opened, "second-turn").await;
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(

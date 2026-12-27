@@ -1,6 +1,7 @@
 import { createNessaPage, type NessaPage } from "../presentation/nessa-page.js"
 import { chatFiles } from "../application/client-files.js"
 import type { PageHostContext, PageTheme } from "../protocol/page-messages.js"
+import { pageLiveFeeds } from "../application/page-live-feeds.js"
 import { PageLink } from "../application/page-link.js"
 import type { PagePort } from "../ports/page-port.js"
 import { PageSession } from "../application/page-session.js"
@@ -63,6 +64,7 @@ export function openNessaPage({ port, theme, wear, random }: PageHost): NessaPag
   const client = Object.freeze({
     ...together(groupsOf(pluginGroups, calls), pluginClientFollows(follower)),
     files,
+    live: pageLiveFeeds(link),
   })
   return createNessaPage(link, client, theme, wear)
 }

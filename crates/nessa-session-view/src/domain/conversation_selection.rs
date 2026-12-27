@@ -1,12 +1,7 @@
-//! Immutable choices fixed or committed on one conversation.
-
-/// A catalog model ID. Availability belongs to gateway composition; this
-/// value only prevents an invalid identity reaching durable storage.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationModelId(String);
 
 impl ConversationModelId {
-    /// Maximum UTF-8 bytes in a persisted model identity.
     pub const MAX_BYTES: usize = 256;
 
     pub fn new(value: impl Into<String>) -> Result<Self, &'static str> {
@@ -26,7 +21,6 @@ impl ConversationModelId {
     }
 }
 
-/// Product choice whose native meaning is owned by the selected ACP binding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversationApprovalMode {
     Ask,
@@ -35,7 +29,6 @@ pub enum ConversationApprovalMode {
 }
 
 impl ConversationApprovalMode {
-    /// Every supported persisted approval mode.
     pub const ALL: &[Self] = &[Self::Ask, Self::Auto, Self::Full];
 
     pub fn as_str(self) -> &'static str {

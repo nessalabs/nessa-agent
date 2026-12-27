@@ -53,8 +53,6 @@ pub(super) fn decode(bytes: &[u8]) -> Result<PhoneIntent, IntentError> {
 }
 
 fn push_str(bytes: &mut Vec<u8>, value: &str) {
-    // Command ids, turn ids, conversation ids, text, digests, and media types
-    // are bounded under u16::MAX before encode is called.
     let len = u16::try_from(value.len()).expect("validated phone field fits in a u16 length");
     bytes.extend_from_slice(&len.to_be_bytes());
     bytes.extend_from_slice(value.as_bytes());

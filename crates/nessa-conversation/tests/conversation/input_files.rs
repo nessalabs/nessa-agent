@@ -39,7 +39,6 @@ impl Fixture {
         #[cfg(unix)]
         let directory = {
             use std::os::unix::fs::PermissionsExt;
-            // A chosen workspace is the trust root, not its writable locator.
             std::fs::set_permissions(public_parent.path(), std::fs::Permissions::from_mode(0o777))
                 .unwrap();
             let directory = tempfile::tempdir_in(public_parent.path()).unwrap();
@@ -397,7 +396,6 @@ async fn a_fifo_destination_is_refused_without_blocking_placement() {
         }
     })
     .await;
-    // Unblock a regressed blocking open before reporting a deadline failure.
     if view.is_err() {
         use std::os::unix::fs::OpenOptionsExt;
         let _ = std::fs::OpenOptions::new()

@@ -1,4 +1,3 @@
-//! Durable conversation-creation evidence, committed before creation is acknowledged.
 use super::audit_diagnostics::{observe_io, unavailable};
 use super::evidence_record::told_id;
 use crate::application::{

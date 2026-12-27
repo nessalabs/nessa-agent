@@ -1,4 +1,3 @@
-//! Durable outbox operations acknowledge complete state and audit commits.
 use super::{MacKey, Target};
 use crate::domain::{Delivery, Destination, Observation, Phase};
 use async_trait::async_trait;
@@ -16,7 +15,6 @@ pub const MAX_CURSORS: usize = 1024;
 pub const MAX_SOURCE_RESETS: usize = MAX_CURSORS + PENDING_LIMIT + RETAINED_LIMIT;
 pub const SOURCE_RESET_BYTES: usize = 16 * 1024;
 
-/// One committed registration. Debug deliberately excludes endpoint and key.
 #[derive(Clone)]
 pub struct Registration {
     pub id: Uuid,
@@ -25,12 +23,10 @@ pub struct Registration {
     pub key: Arc<MacKey>,
 }
 
-/// Exact source bytes and scope selected under current read authority.
 pub struct QueuedRecord {
     pub registration: Uuid,
     pub conversation: ConversationId,
     pub scope: Scope,
-    /// Native source context captured before physical preparation, not authority.
     pub expected_source: Option<Scope>,
     pub capture: Option<Uuid>,
     pub expected_after: u64,
@@ -61,7 +57,6 @@ pub enum OutboxError {
     ResetRequired,
 }
 
-/// Identifies the observing source reader independently of affected deliveries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QueueInitiator {
@@ -93,8 +88,6 @@ pub enum DeliveryCause {
 }
 
 impl DeliveryCause {
-    /// Persistence checks the proposed replacement against the domain owner.
-    /// It does not implement a second transition table or admit authority.
     pub(crate) fn allows(self, before: &Delivery, after: &Delivery, at_ms: u64) -> bool {
         let is_after = |candidate: Result<Delivery, _>| candidate.as_ref() == Ok(after);
         match self {
@@ -126,14 +119,8 @@ impl DeliveryCause {
 
 #[async_trait]
 pub trait Outbox: Send + Sync {
-    /// Cursor and the first queued row commit together. Duplicate checkpoints
-    /// resolve the original identity; cursor CAS prevents skipping a predecessor.
     async fn queue(&self, record: QueuedRecord) -> Result<Uuid, OutboxError>;
-    /// The sole sender reads bounded work from durable state, not an in-memory
-    /// notification queue. Sending rows are recovered before startup admission.
     async fn due(&self, now_ms: u64) -> Result<Vec<PendingDelivery>, OutboxError>;
-    /// Compare-and-swap the complete prior value and append immutable transition
-    /// evidence in one commit. Acknowledgement precedes any POST effect.
     async fn transition(
         &self,
         before: &Delivery,
@@ -141,7 +128,5 @@ pub trait Outbox: Send + Sync {
         cause: DeliveryCause,
         at_ms: u64,
     ) -> Result<(), OutboxError>;
-    /// Startup only, before the sole sender begins. Sending has no known remote
-    /// observation and becomes terminal Unknown; it is never automatically POSTed.
     async fn recover(&self, at_ms: u64) -> Result<(), OutboxError>;
 }

@@ -1,17 +1,9 @@
-//! What each deletion launched, kept until its process is released (ADR 221).
-//!
-//! For the wrappers that make an SDK binding or an eraser per deletion; they
-//! run only where the agents they wrap do.
 use crate::application::ProviderSessionEraser;
 use nessa_agent_ports::agent_execution::providers::ProviderSessionDeleter;
 use std::{future::Future, pin::Pin, sync::Arc};
 
-/// What a deletion launched and may still be releasing: an SDK binding or an
-/// eraser. Implemented for the two kinds [`LaunchedDeletions`] keeps.
 pub trait DeletionOwner: Send + Sync {
-    /// Wait, within the owner's own bound, for what it launched to be released.
     fn settled(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
-    /// Whether what it launched may still hold a process, past that bound too.
     fn cleanup_outstanding(&self) -> bool;
 }
 impl<T: ProviderSessionDeleter> DeletionOwner for T {
@@ -31,13 +23,6 @@ impl DeletionOwner for dyn ProviderSessionEraser {
     }
 }
 
-/// The bindings a wrapper's deletions launched, kept until each is released.
-///
-/// The one rule for a wrapper that makes a binding per deletion (ADR 221):
-/// `settled` waits on each within its own bound, and whatever is still
-/// outstanding after that stays here, so `cleanup_outstanding` keeps saying so
-/// until its process is actually gone
-/// (`launched_deletions_keep_what_is_still_outstanding`).
 pub struct LaunchedDeletions<T: ?Sized>(std::sync::Mutex<Vec<Arc<T>>>);
 impl<T: ?Sized> Default for LaunchedDeletions<T> {
     fn default() -> Self {
@@ -45,15 +30,9 @@ impl<T: ?Sized> Default for LaunchedDeletions<T> {
     }
 }
 impl<T: DeletionOwner + ?Sized> LaunchedDeletions<T> {
-    /// Keep `owner`, launched for one deletion.
     pub fn push(&self, owner: Arc<T>) {
         self.launched().push(owner);
     }
-    /// Wait on each within its own bound, then let go of what is released.
-    ///
-    /// Nothing is removed while waiting, so `cleanup_outstanding` asked at the
-    /// same time, by a retirement racing a shutdown, still sees every owner
-    /// (`cleanup_outstanding_is_answered_while_settling`).
     pub async fn settled(&self) {
         let launched = self.launched().clone();
         for owner in &launched {
@@ -61,7 +40,6 @@ impl<T: DeletionOwner + ?Sized> LaunchedDeletions<T> {
         }
         self.launched().retain(|owner| owner.cleanup_outstanding());
     }
-    /// Whether any kept owner may still hold a process or what it launched.
     pub fn cleanup_outstanding(&self) -> bool {
         self.launched()
             .iter()
@@ -91,8 +69,6 @@ mod launched_deletions_tests {
         }
     }
 
-    /// ADR 221: a retirement racing a shutdown asks while `settled` is still
-    /// waiting; the owner being waited on is still counted.
     #[tokio::test]
     async fn cleanup_outstanding_is_answered_while_settling() {
         struct Slow {
@@ -138,8 +114,6 @@ mod launched_deletions_tests {
         assert!(launched.launched().is_empty());
     }
 
-    /// ADR 221: settling waits on each launched owner and keeps whatever is
-    /// still outstanding, so the wrapper keeps saying so until it is released.
     #[tokio::test]
     async fn launched_deletions_keep_what_is_still_outstanding() {
         let released = Arc::new(Owner(AtomicBool::new(false)));

@@ -206,9 +206,6 @@ fn withdraw_entries(
                 withdrawn.push(id);
             }
         }
-        // A copy can store a transcript and then fail before the grant row
-        // is committed. A later replacement that no longer names that chat
-        // has no grant row to find, so the transcript is listed on its own.
         let mut statement = transaction
             .prepare("SELECT DISTINCT stream FROM transcript_progress WHERE receiver = ?1")
             .map_err(super::rows::database_error)?;

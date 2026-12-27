@@ -1,6 +1,3 @@
-//! The private SQLite dataset that keeps waiting thread reports across a
-//! gateway restart (`thread-reports.sqlite3`, `thread_reports.sql`).
-
 use crate::application::{
     ConversationCaller, ConversationError, ConversationFuture, PendingReport, ThreadReport,
     ThreadReportStore,
@@ -18,14 +15,11 @@ use std::{
 
 const DEFINITION: &str = include_str!("thread_reports.sql");
 
-/// Waiting thread reports, one row each, keyed by the report's execution.
 pub struct LocalThreadReports {
     connection: Arc<Mutex<Connection>>,
 }
 
 impl LocalThreadReports {
-    /// Open the database at `path`, in a private directory owned by this OS
-    /// user, creating it when absent.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         let connection = nessa_data::local::open(path, &Schema::new(DEFINITION)?)?;
         Ok(Self {
@@ -187,7 +181,6 @@ impl ThreadReportStore for LocalThreadReports {
                             },
                         });
                     }
-                    // A row this build cannot name is left as it is.
                     None => {
                         tracing::warn!(report, "a saved thread report names an invalid identity")
                     }
@@ -291,8 +284,6 @@ mod tests {
         );
     }
 
-    /// Saved reports outlive the store that saved them; a second save of one
-    /// changes nothing, and settling or deleting a conversation lets go.
     #[tokio::test]
     async fn waiting_reports_survive_reopening_until_settled() {
         let directory = tempfile::tempdir().unwrap();

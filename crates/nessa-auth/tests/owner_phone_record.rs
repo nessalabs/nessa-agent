@@ -1,6 +1,3 @@
-//! Signed ownership is a separate causal path, not a manufactured charged PAKE
-//! claim; an owner phone redeemed by code is the ordinary PAKE path, which the
-//! owner approves for the exact key.
 use nessa_auth::domain::{
     pairing::{
         AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, DeviceKey, InvitationId,
@@ -9,7 +6,6 @@ use nessa_auth::domain::{
     },
     AudienceId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
-/// A record of `class`, made for a signed original request or redeemed by code.
 fn initial(class: ConsentClass, signed: bool) -> PairingRecord {
     let intent = ConsentIntent::new(
         ConsentIntentId::new([3; 16]),
@@ -76,7 +72,6 @@ fn signed_owner_approval_is_atomic_distinct_and_requires_exact_owner_before_expi
     assert!(approved
         .transition(event.clone(), owner.clone(), 102)
         .is_err());
-    // A record redeemed by code, of any class, takes no signed approval.
     for class in ConsentClass::ALL {
         assert!(initial(class, false)
             .transition(event.clone(), owner.clone(), 101)
@@ -101,8 +96,6 @@ fn signed_owner_approval_is_atomic_distinct_and_requires_exact_owner_before_expi
         .is_err());
 }
 
-/// An owner phone redeemed by code takes the ordinary path: one key claims it,
-/// and only the owner's approval of that exact key makes it owner-approved.
 #[test]
 fn an_owner_phone_redeemed_by_code_is_owner_approved_only_for_the_claimed_key() {
     let record = initial(ConsentClass::OwnerPhoneReadWrite, false);
@@ -125,7 +118,6 @@ fn an_owner_phone_redeemed_by_code_is_owner_approved_only_for_the_claimed_key() 
     let claimed = claimed.after();
     assert_eq!(claimed.phase(), PairingPhase::Claimed);
     assert_eq!(claimed.owner_approved_key(), None);
-    // Another key, the device itself, or a signed approval cannot stand in.
     assert_eq!(
         claimed
             .transition(
@@ -163,8 +155,6 @@ fn an_owner_phone_redeemed_by_code_is_owner_approved_only_for_the_claimed_key() 
     assert_eq!(approved.owner_phone_approval(), None);
 }
 
-/// A signed owner-phone record admits no code attempt, and a code-redeemed
-/// record of any class does.
 #[test]
 fn only_a_signed_record_refuses_a_code_attempt() {
     let key = DeviceKey::new([6; 32]);

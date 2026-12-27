@@ -16,7 +16,6 @@ use std::{
 use uuid::Uuid;
 
 const MAX_LAUNCH_BYTES: u64 = 4096;
-// A verifier child owns one fixture profile and consumes one host launch.
 static LAUNCHED: AtomicBool = AtomicBool::new(false);
 
 #[uniffi::export]
@@ -58,7 +57,6 @@ impl NativeDeviceSession {
             held_conversation: ConversationId::new(&conversation)
                 .map_err(|_| NativeCallError::InvalidArgument)?,
         };
-        // A direct connection to port zero is refused. The verifier has no tunnel.
         let refused = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
         let value = super::NativeSession::open(&root, Path::new(&directory), Some(refused), None)
             .map_err(NativeCallError::from)?;

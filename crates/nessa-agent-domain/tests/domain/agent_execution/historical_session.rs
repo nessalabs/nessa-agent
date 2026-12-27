@@ -236,8 +236,6 @@ fn a_hook_refusal_code_withdraws_only_the_review_it_was_issued_for() {
         )
         .unwrap(),
     );
-    // A copy of the recorded reason, as evidence exposes it, cannot withdraw
-    // another review, nor every review at once.
     assert_eq!(
         session
             .cancel_permission(&execution(), &other, issued.clone())
@@ -250,7 +248,6 @@ fn a_hook_refusal_code_withdraws_only_the_review_it_was_issued_for() {
             .unwrap_err(),
         ExecutionError::ReservedCancellationCode
     );
-    // A saved reason is rebuilt with no review, so it withdraws none.
     let saved = PermissionCancellationReason::custom(
         CustomPermissionCancellationReason::restore("hook-refusal.end_turn", "hook refused")
             .unwrap(),
@@ -285,7 +282,6 @@ fn a_saved_hook_refusal_code_must_be_one_the_runner_writes() {
         CustomPermissionCancellationReason::restore(format!("hook-refusal.{name}"), "saved")
             .unwrap();
     }
-    // The runner's own reason is held to the same bounds.
     assert_eq!(
         CustomPermissionCancellationReason::hook_refusal(
             &context(),
@@ -334,7 +330,6 @@ fn a_hook_refusal_code_does_not_withdraw_a_review_with_the_same_id_in_a_later_tu
     session
         .finish_execution(&execution(), Ok(ExecutionOutcome::Completed))
         .unwrap();
-    // A provider may reuse a review id in the next turn.
     let later = ExecutionId::new("later").unwrap();
     session.begin_execution(later.clone()).unwrap();
     session.observe_tool(&later, update("again")).unwrap();
@@ -372,8 +367,6 @@ fn a_hook_refusal_code_does_not_withdraw_the_same_review_in_another_session() {
         )
         .unwrap(),
     );
-    // Turn and review ids repeat across sessions, so a copy of a reason
-    // issued in another session must not withdraw this one's review.
     let mut session = active();
     session
         .observe_tool(&execution(), update("original"))

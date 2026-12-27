@@ -35,16 +35,13 @@ use std::collections::{HashMap, HashSet};
 /// A name added here must be checked against that normalization: this list and
 /// the harness must deny the same set for admission to be open safely.
 pub(in crate::vendors::claude) const DISALLOWED_TOOLS: &[&str] = &[
-    // Execution Nessa does not own.
     "Bash",
     "TaskOutput",
     "TaskStop",
     "Monitor",
     "REPL",
-    // Permission mode.
     "EnterPlanMode",
     "ExitPlanMode",
-    // Work that outlives or escapes this execution.
     "Workflow",
     "CronCreate",
     "CronDelete",
@@ -52,7 +49,6 @@ pub(in crate::vendors::claude) const DISALLOWED_TOOLS: &[&str] = &[
     "ScheduleWakeup",
     "EnterWorktree",
     "ExitWorktree",
-    // Effects beyond this machine.
     "Artifact",
     "PushNotification",
     "RemoteTrigger",
@@ -616,8 +612,6 @@ pub(in crate::vendors::claude) fn permission_input(
     let id = identifier(tool, "toolCallId")?;
     let name = match names.get(id) {
         Some(ObservedTool::Reviewable { name, .. }) => name.clone(),
-        // Observed, and refused. Answering the review is the caller's, and it
-        // is an answer about this tool rather than about the execution.
         Some(ObservedTool::Declined) => {
             return Err(AgentError::Unsupported(
                 "tool is outside the configured tool profile".into(),
@@ -648,7 +642,7 @@ pub(in crate::vendors::claude) fn permission_input(
     };
     tool_input(&name, &arguments, mcp_prefixes)
 }
-#[allow(dead_code)] // These structs validate the pinned harness schemas; preserve original arguments below.
+#[allow(dead_code)]
 pub(in crate::vendors::claude) fn tool_input(
     name: &str,
     value: &Value,

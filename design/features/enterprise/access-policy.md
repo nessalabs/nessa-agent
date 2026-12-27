@@ -124,7 +124,7 @@ Administration, for an active admin only:
 | `plugins.manage` | Administer installed plugins and MCP servers. | 27 |
 | `sessions.manage` | Administer sessions. | 2 |
 | `sharing.manage` | Administer shares, offers and guests. | 9 |
-| `simulators.manage` | Use the simulators of this computer. | 8 |
+| `simulators.manage` | Use the simulators of this computer. | 9 |
 | `terminals.manage` | Administer terminals. | 14 |
 | `usage.manage` | Administer usage and cost limits. | 5 |
 | `voice.manage` | Administer voice calls. | 3 |

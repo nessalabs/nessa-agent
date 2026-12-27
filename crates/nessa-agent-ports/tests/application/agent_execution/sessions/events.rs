@@ -38,7 +38,6 @@ fn refused(events: Vec<CommittedEvent>, next: CommittedEventCursor, head: Commit
 
 #[test]
 fn page_constructor_accepts_ordered_correlated_changes() {
-    // One unit may contain a readable opening beside its typed unreadable gap.
     let last = cursor("session", "incarnation", 2, Some(1));
     let page = CommittedEventPage::new(
         vec![
@@ -53,7 +52,6 @@ fn page_constructor_accepts_ordered_correlated_changes() {
     assert_eq!(page.events().len(), 3);
     assert_eq!(page.next(), &last);
     assert_eq!(page.captured_head().position(), 3);
-    // The enclosing boundary may equal the last location under this page contract.
     let same_position = cursor("session", "incarnation", 2, None);
     assert!(CommittedEventPage::new(vec![opened(last.clone())], last, same_position).is_ok());
 }

@@ -1,5 +1,3 @@
-//! Explicit path arguments for the standalone read-only tool.
-
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -16,7 +14,6 @@ pub enum VerificationCommand {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VerificationUsageError;
 
-/// Both inputs are explicit absolute paths. No profile or environment fallback.
 pub fn parse_verification(
     arguments: &[OsString],
 ) -> Result<VerificationCommand, VerificationUsageError> {

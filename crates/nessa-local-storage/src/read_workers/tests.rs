@@ -20,7 +20,6 @@ impl TestReadGate {
         while !*open {
             open = self.released.wait(open).unwrap();
         }
-        // Panic models physical work failure, not poisoning the fixture gate.
         drop(open);
         assert!(!self.panic_after_release, "injected read worker panic");
     }
@@ -51,7 +50,6 @@ async fn reported_worker_panic_fences_reads_and_retains_other_work() {
     let result = workers
         .run("failed-physical-read", || panic!("physical read failed"))
         .await;
-    // Observe the actual admission boundary before another run could reap the handle.
     let admission = workers.admit();
     let executions = Arc::new(AtomicUsize::new(0));
     let attempted = executions.clone();
@@ -70,7 +68,6 @@ async fn reported_worker_panic_fences_reads_and_retains_other_work() {
         Poll::Ready(matches!(replacement.as_mut().poll(cx), Poll::Pending))
     })
     .await;
-    // Release actual physical work before assertions so a failed probe is finite.
     gate.release();
     let shutdown = replacement.await;
     live.await.unwrap().unwrap();
@@ -128,7 +125,6 @@ async fn cancelled_read_panic_fences_without_reaping(result_panics: bool) {
     })
     .await
     .unwrap();
-    // Neither the cancelled observer nor a later run has persisted/reaped the fault.
     let admission = workers.admit();
     let shutdown = workers.shutdown().await;
     assert_eq!(admission, Err(ReadWorkerError::WorkerPanicked));

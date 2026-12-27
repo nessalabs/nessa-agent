@@ -19,8 +19,6 @@
 //!
 //! Without the `runtime` feature only [`wall_now`] and [`os`] are here: a crate
 //! with no async runtime still reads the time through this module.
-// This module is the clock: the only production code that calls what
-// clippy.toml's `disallowed-methods` lists.
 use std::time::SystemTime;
 #[cfg(feature = "runtime")]
 use std::{

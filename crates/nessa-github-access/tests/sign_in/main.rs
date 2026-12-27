@@ -1,6 +1,3 @@
-//! The sign-in owner against a scripted GitHub, a store and an audit that
-//! can fail, and a timer the test moves. One test at least for each row of
-//! the table in `docs/design/github-connect.md`.
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -49,7 +46,6 @@ fn caller(credential: &str) -> GithubCaller {
     }
 }
 
-/// GitHub, answering from a script. A poll with nothing scripted is pending.
 struct ScriptedGithub {
     device: Mutex<Result<DeviceAuthorization, ApiFailure>>,
     device_requests: Mutex<usize>,
@@ -57,7 +53,6 @@ struct ScriptedGithub {
     device_started: Notify,
     polls: Mutex<VecDeque<Result<PollAnswer, ApiFailure>>>,
     polled: Mutex<usize>,
-    /// Held polls wait here until the test lets them answer.
     hold_polls: Mutex<Option<Arc<Notify>>>,
     accounts: Mutex<VecDeque<Result<GithubAccount, ApiFailure>>>,
     reads: Mutex<Vec<(AccessToken, GithubRepository, GithubReadKind)>>,
@@ -207,7 +202,6 @@ struct MemoryStore {
     save_started: Notify,
     unreadable: Mutex<bool>,
     unwritable: Mutex<bool>,
-    /// A save writes the file, then fails (its directory not synced).
     fails_after_writing: Mutex<bool>,
 }
 
@@ -254,10 +248,8 @@ impl GithubTokenStore for MemoryStore {
     }
 }
 
-/// Which events an audit refuses to keep.
 type Refusal = fn(&GithubAuditEvent) -> bool;
 
-/// Records every event; refuses the ones `refuse` names.
 #[derive(Default)]
 struct RecordingAudit {
     hold_connected: Mutex<Option<Arc<Notify>>>,
@@ -308,7 +300,6 @@ struct Fixture {
     store: Arc<MemoryStore>,
     audit: Arc<RecordingAudit>,
     timer: Arc<ManualTimer>,
-    /// Waits already run out by [`Self::next_poll`].
     seen: Mutex<usize>,
 }
 
@@ -335,13 +326,10 @@ impl Fixture {
         .await
     }
 
-    /// The code's deadline, for an attempt started at the timer's origin.
     fn expires_at(&self) -> Moment {
         Moment::from_origin(LIFETIME)
     }
 
-    /// Run out the next wait between polls: the next one started that is
-    /// not the code's own deadline.
     async fn next_poll(&self) -> Duration {
         let seen = *self.seen.lock().unwrap();
         let expires_at = self.expires_at();
@@ -360,7 +348,6 @@ impl Fixture {
         wait.limit()
     }
 
-    /// Wait, in real time, until `connections` says what `wanted` accepts.
     async fn settled(
         &self,
         connections: &GithubConnections,
@@ -388,7 +375,6 @@ fn signed_out(last: Option<ConnectEnd>) -> GithubStatus {
     }
 }
 
-/// Signed out by `end`, which the audit refused to keep.
 fn unrecorded(end: ConnectEnd) -> GithubStatus {
     GithubStatus::SignedOut {
         last: Some(end),
@@ -455,7 +441,6 @@ async fn an_approved_code_signs_in_records_first_and_gives_agents_the_token() {
             expires_in_seconds: 900,
         }
     );
-    // Asking again answers the same code and asks GitHub for no other.
     assert_eq!(connections.connect(caller("other")).await.unwrap(), waiting);
     assert_eq!(*fixture.github.device_requests.lock().unwrap(), 1);
     assert_eq!(connections.token(), None);
@@ -487,7 +472,6 @@ async fn an_approved_code_signs_in_records_first_and_gives_agents_the_token() {
     let records = fixture.audit.records.lock().unwrap().clone();
     assert_eq!(records[0].operation_id, records[1].operation_id);
     assert_eq!(records[1].caller, caller("panel"), "the starter's sign-in");
-    // Connecting again while signed in changes nothing.
     assert_eq!(
         connections.connect(caller("panel")).await.unwrap(),
         connected()
@@ -581,13 +565,11 @@ async fn an_end_the_audit_refuses_still_ends_the_attempt_and_says_so() {
         connections.connect(caller("panel")).await.unwrap();
         fixture.github.answer([answer]);
         fixture.next_poll().await;
-        // The cause stands, and the status says it is not on record.
         fixture
             .settled(&connections, |status| *status == unrecorded(end))
             .await;
         assert_eq!(connections.token(), None);
     }
-    // A cancel the audit refuses still stops the code, refuses, and says so.
     let fixture = Fixture::new();
     *fixture.audit.refuse.lock().unwrap() =
         Some(|event| matches!(event, GithubAuditEvent::ConnectCancelled { .. }));
@@ -623,7 +605,6 @@ async fn a_token_written_before_its_save_failed_is_deleted_and_never_held_again(
             cause: EndCause::StoreFailed
         })
     );
-    // The next start does not find it.
     assert_eq!(fixture.connections().await.token(), None);
 }
 
@@ -631,7 +612,6 @@ async fn a_token_written_before_its_save_failed_is_deleted_and_never_held_again(
 async fn a_disconnect_while_signed_out_deletes_a_stray_token() {
     let fixture = Fixture::new();
     let connections = fixture.connections().await;
-    // A token the owner does not hold, left on disk by an earlier failure.
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("ghu_stray"),
@@ -642,7 +622,6 @@ async fn a_disconnect_while_signed_out_deletes_a_stray_token() {
         Ok(signed_out(None))
     );
     assert_eq!(fixture.store.held.lock().unwrap().clone(), None);
-    // One that cannot be deleted is refused, as a held one's would be.
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("ghu_stray"),
@@ -689,7 +668,6 @@ async fn the_code_running_out_ends_the_attempt_expired() {
             *status == signed_out(Some(ConnectEnd::Expired))
         })
         .await;
-    // The deadline here decided it, not an answer from GitHub.
     assert_eq!(
         fixture.audit.events().last(),
         Some(&GithubAuditEvent::ConnectEnded {
@@ -699,8 +677,6 @@ async fn the_code_running_out_ends_the_attempt_expired() {
     );
 }
 
-/// G12: the person approved, but whose it is never came back before the
-/// code's time ran out. That is GitHub out of reach, not the code expiring.
 #[tokio::test]
 async fn an_approval_whose_account_never_comes_back_ends_unreachable() {
     let fixture = Fixture::new();
@@ -743,7 +719,6 @@ async fn a_cancelled_attempts_late_approval_is_dropped() {
         .github
         .answer([Ok(PollAnswer::Granted(token("ghu_late")))]);
     fixture.next_poll().await;
-    // The poll is with GitHub when another window cancels.
     assert_eq!(
         connections.cancel(caller("other")).await.unwrap(),
         signed_out(Some(ConnectEnd::Cancelled))
@@ -764,7 +739,6 @@ async fn a_cancelled_attempts_late_approval_is_dropped() {
         }
     );
     assert_eq!(records.last().unwrap().caller, caller("panel"));
-    // Nothing waits, so a second cancel changes nothing.
     assert_eq!(
         connections.cancel(caller("other")).await.unwrap(),
         signed_out(Some(ConnectEnd::Cancelled))
@@ -801,7 +775,6 @@ async fn github_out_of_reach_or_refusing_the_app_starts_nothing() {
             ]
         );
         assert!(fixture.timer.waits().is_empty(), "nothing polls");
-        // Its end not on record, the answer still says why nothing started.
         let fixture = Fixture::new();
         *fixture.github.device.lock().unwrap() = Err(failure);
         *fixture.audit.refuse.lock().unwrap() =
@@ -855,7 +828,6 @@ async fn an_approval_that_cannot_be_recorded_or_stored_is_dropped() {
 
 fn never_stopped() -> tokio::sync::watch::Receiver<bool> {
     let (send, receive) = tokio::sync::watch::channel(false);
-    // A retained false sender represents a live call in these positive tests.
     tokio::spawn(async move { send.closed().await });
     receive
 }
@@ -886,7 +858,6 @@ async fn a_disconnect_records_then_deletes_and_stops_giving_the_token() {
             GithubAuditEvent::Disconnected
         ]
     );
-    // Signed out, it changes nothing.
     assert_eq!(
         connections.disconnect(caller("panel")).await.unwrap(),
         signed_out(None)
@@ -976,7 +947,6 @@ async fn a_disconnect_while_waiting_cancels_the_attempt() {
         connections.disconnect(caller("panel")).await.unwrap(),
         signed_out(Some(ConnectEnd::Cancelled))
     );
-    // A new attempt starts afresh.
     assert!(matches!(
         connections.connect(caller("panel")).await.unwrap(),
         GithubStatus::Connecting { .. }
@@ -999,7 +969,6 @@ async fn the_time_left_is_counted_down_on_the_timer() {
             ..
         }
     ));
-    // Moving the timer did not reach the first poll's wait.
     assert_eq!(
         fixture.timer.now(),
         Moment::from_origin(Duration::from_secs(4))
@@ -1278,7 +1247,6 @@ async fn same_generation_disconnect_follows_restore_and_cannot_be_undone_by_its_
     tokio::time::timeout(Duration::from_secs(5), f.store.load_started.notified())
         .await
         .unwrap();
-    // Poll the concurrent operation once so its admission is before the receipt.
     let disconnect = connections.disconnect(caller("disconnecting-desktop"));
     tokio::pin!(disconnect);
     tokio::select! {
@@ -1473,8 +1441,6 @@ async fn a_closed_vault_during_approved_receipts_preserves_a_new_restoration_and
         tokio::time::timeout(Duration::from_secs(5), reached.notified())
             .await
             .unwrap();
-        // Queue a real old-generation command: its eventual rejection proves
-        // the old completion released its generation gate after publication.
         let cancel = connections.cancel(caller("departed-desktop"));
         tokio::pin!(cancel);
         tokio::select! {
@@ -1497,8 +1463,6 @@ async fn a_closed_vault_during_approved_receipts_preserves_a_new_restoration_and
             token: token("new-session-token"),
             refresh_token: None,
         });
-        // When the old save has not started, model the scoped store's refusal.
-        // Real read/save/delete generation fences are exercised by token_vault tests.
         *f.store.unwritable.lock().unwrap() = audit_wait;
         tokio::time::timeout(Duration::from_secs(5), connections.restore())
             .await

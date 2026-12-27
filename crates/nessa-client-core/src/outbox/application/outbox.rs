@@ -60,9 +60,6 @@ where
                     .insert(&record, self.event(Cause::Held, record.outcome(), by))
                 {
                     Ok(()) => Ok(record.view()),
-                    // Another holder saved this command between the load and
-                    // the insert. The same bytes are the saved draft
-                    // (`a_concurrent_hold_of_the_same_bytes_keeps_one_draft`).
                     Err(StoreError::Conflict) => {
                         match self.store.load(record.intent().command())? {
                             Some(existing) if existing.intent().same_bytes(record.intent()) => {
@@ -334,8 +331,6 @@ where
                         self.asked_or_kept(&record, &next, Cause::Bound, by, Evidence::Lookup)?;
                     return Ok(carry(chain, step));
                 }
-                // Lookup failed at the budget writes nothing
-                // (`a_spent_budget_keeps_lookup_failed`).
                 Budget::Stop => return Ok(chain),
                 Budget::Send => {}
             }
@@ -397,10 +392,6 @@ where
                             return Ok(carry(chain, step));
                         }
                         Applied::Resend { record: next } => {
-                            // Not found under the budget writes Lookup only
-                            // when that changes the outcome. The resend is
-                            // recorded with its answer
-                            // (`a_lost_answer_retransmits_the_same_bytes_until_the_bound`).
                             if next.outcome() != bumped.outcome() {
                                 let marked = self.asked_or_kept(
                                     &bumped,
@@ -417,8 +408,6 @@ where
                             record = next;
                             cause = Cause::ForegroundSend;
                         }
-                        // An impossible receipt, or not-found after an
-                        // unreadable answer, leaves the marked row.
                         Applied::Keep => return Ok(chain),
                         Applied::Mark { .. } | Applied::Return { .. } => {
                             return Err(OutboxError::Unsaved)

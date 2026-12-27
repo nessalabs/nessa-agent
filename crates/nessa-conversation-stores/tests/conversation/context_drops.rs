@@ -1,8 +1,3 @@
-//! The one recorder of held MCP App contexts dropped unsent (#390,
-//! `docs/design/mcp-app-calls.md`, rows C15 and C15b): every drop reported
-//! before the gateway stops is written before the recorder returns, in the
-//! order reported; a drop whose record fails is logged by its conversation
-//! and call, and the next is still written.
 use super::*;
 use crate::application::{
     ContextDrop, ConversationError, ConversationFuture, McpAppAsk, McpAppAuditPhase,
@@ -12,8 +7,6 @@ use nessa_auth::domain::OrganizationId;
 use nessa_conversation_core::ConversationId;
 use std::sync::{Mutex, PoisonError};
 
-/// An audit that keeps what it commits, and fails the record of every call
-/// whose id begins `lost`.
 #[derive(Default)]
 struct Kept {
     records: Mutex<Vec<McpAppAuditRecord>>,
@@ -41,7 +34,6 @@ impl Kept {
     }
 }
 
-/// The drop of the update `call` held.
 fn dropped(call: &str) -> McpAppAuditRecord {
     McpAppAuditRecord {
         conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
@@ -75,16 +67,12 @@ async fn a_stopping_recorder_writes_every_drop_already_reported_in_order() {
     let sender = ContextDropReports(sender);
     let audit = Arc::new(Kept::default());
     let (stop, stopping) = tokio::sync::oneshot::channel();
-    // The conversations end, reporting their drops, then the gateway stops —
-    // before the recorder has had a turn. The sender lives on.
     for call in ["u1", "u2", "u3"] {
         sender.context_dropped(dropped(call));
     }
     let _ = stop.send(());
     audit_context_drops(drops, audit.clone(), stopping).await;
     assert_eq!(audit.calls(), ["u1", "u2", "u3"]);
-    // A drop reported once it stopped has no one to write it, and says so,
-    // by its conversation and its call.
     sender.context_dropped(dropped("u4"));
     assert_eq!(audit.calls().len(), 3);
     let logged = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
@@ -151,10 +139,7 @@ async fn a_drop_whose_record_fails_is_logged_by_its_call_and_the_next_is_written
     sender.context_dropped(dropped("lost"));
     sender.context_dropped(dropped("kept"));
     let _ = stop.send(());
-    // Run here, on this thread, so its log reaches the capture; a failure
-    // that panicked would fail the test here.
     audit_context_drops(drops, audit.clone(), stopping).await;
-    // The next is written all the same.
     assert_eq!(audit.calls(), ["kept"]);
     let logged = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
     assert!(

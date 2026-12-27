@@ -1,4 +1,3 @@
-//! Finite scheduling over a real private cache and SDK-produced facts.
 use super::fixtures::*;
 use super::{catalogue_tests, ReadOnlyCache};
 use crate::read_only_sync::application::driver::{

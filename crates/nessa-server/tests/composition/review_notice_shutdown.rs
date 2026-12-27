@@ -1,4 +1,3 @@
-//! Host cleanup observes the application-owned review selection lifetime.
 use super::*;
 use crate::conversation::application::{
     ReviewNoticeAudit, ReviewNoticeAuditCause, ReviewNoticeAuditFailure, ReviewNoticeAuditRecord,
@@ -91,7 +90,6 @@ async fn review_audit_ready_completion_wins_expired_deadline() {
     assert!(read_report(&slot, ShutdownReport::confirmed));
 }
 
-// Block the real worker's physical clock, after its admission but before write.
 #[derive(Default)]
 struct PhysicalClock {
     released: Mutex<bool>,

@@ -1,11 +1,3 @@
-//! Owning app namespaces for gateway resources and sessions.
-//!
-//! `AppNamespace::Nessa` is the built-in default app, represented as a fixed
-//! enum variant compiled into the binary ([`DEFAULT_APP_NAMESPACE`] = `"nessa"`).
-//! Every other installed app or external client is an [`ExtensionAppId`];
-//! [`ExtensionAppId::new`] rejects `"nessa"` with
-//! [`ExtensionAppIdError::Reserved`]; namespace construction translates it to
-//! [`DomainError::ReservedAppNamespace`].
 use super::DomainError;
 use nessa_types::app_identity::{ExtensionAppId, ExtensionAppIdError, DEFAULT_APP_NAMESPACE};
 
@@ -22,36 +14,22 @@ fn namespace_error(error: ExtensionAppIdError) -> DomainError {
     }
 }
 
-/// The owning app namespace of a gateway resource, principal, or session.
-///
-/// [`Self::Nessa`] is the built-in default app, compiled into the binary and
-/// never configurable. Every other app or external client is
-/// [`Self::Extension`].
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum AppNamespace {
-    /// The built-in default Nessa app, compiled into the binary.
     #[default]
     Nessa,
-    /// An installed app or external SDK client.
     Extension(ExtensionAppId),
 }
 
 impl AppNamespace {
-    /// The hardcoded built-in default app namespace.
     pub const DEFAULT: Self = Self::Nessa;
 
-    /// Construct an extension namespace. Cannot construct [`Self::Nessa`]
-    /// (`extension_constructor_cannot_claim_default_namespace`).
     pub fn extension(value: impl Into<String>) -> Result<Self, DomainError> {
         ExtensionAppId::new(value)
             .map(Self::Extension)
             .map_err(namespace_error)
     }
 
-    /// Restore a namespace from a trusted persisted or serialized value.
-    ///
-    /// `"nessa"` restores [`Self::Nessa`]; any other value must be a valid
-    /// [`ExtensionAppId`].
     pub fn parse(value: &str) -> Result<Self, DomainError> {
         if value == DEFAULT_APP_NAMESPACE {
             return Ok(Self::Nessa);
@@ -61,7 +39,6 @@ impl AppNamespace {
             .map_err(namespace_error)
     }
 
-    /// Canonical wire and storage spelling of this namespace.
     pub fn as_str(&self) -> &str {
         match self {
             Self::Nessa => DEFAULT_APP_NAMESPACE,
@@ -69,7 +46,6 @@ impl AppNamespace {
         }
     }
 
-    /// Whether this is the built-in default Nessa app namespace.
     pub fn is_default(&self) -> bool {
         matches!(self, Self::Nessa)
     }

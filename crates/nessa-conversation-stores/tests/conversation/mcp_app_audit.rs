@@ -1,5 +1,3 @@
-//! What the durable MCP App record holds, what it keeps out, and what it
-//! refuses to overwrite.
 use super::*;
 use crate::application::{ContextDrop, McpAppRef, TicketEnd};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -7,7 +5,6 @@ use nessa_conversation_core::ConversationId;
 use nessa_product_values::shapes::SessionErrorCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// A clock that answers what it is told, one tick per question.
 struct TestClock(AtomicU64);
 impl Clock for TestClock {
     fn unix_milliseconds(&self) -> u64 {
@@ -132,9 +129,6 @@ async fn a_resource_read_records_the_uri_it_asked_for() {
     );
 }
 
-/// Every phase variant, each with the initiator that takes that step, and the
-/// fields and cause it carries. Also what keeps each phase's `kind` distinct:
-/// one request, eleven phases, eleven records.
 #[tokio::test]
 async fn every_phase_of_one_request_is_its_own_record() {
     let root = tempfile::tempdir().unwrap();
@@ -358,7 +352,6 @@ async fn each_context_drop_keeps_its_cause_and_each_message_outcome_its_code() {
             json!({"kind": "context_dropped", "cause": name})
         );
     }
-    // A message taken without its evidence says what failed (row M14).
     let root = tempfile::tempdir().unwrap();
     let directory = root.path().join("mcp-apps");
     audit_at(&directory, 1)
@@ -406,8 +399,6 @@ async fn another_call_app_mount_or_conversation_is_its_own_record() {
         .await
         .unwrap();
 
-    // Another request, another app in the same execution, another mount of the
-    // same app, another conversation: each is its own step, not a retry.
     let mut other_request = call(McpAppAuditPhase::Admitted, app_initiator());
     other_request.call_id = "call-2".into();
     let mut other_app = call(McpAppAuditPhase::Admitted, app_initiator());
@@ -470,7 +461,6 @@ async fn contradictory_evidence_for_the_same_step_is_refused() {
             Err(ConversationError::Audit)
         ));
     }
-    // The first evidence stands, unrepaired.
     assert_eq!(sole_record(&directory), before);
 }
 
@@ -540,10 +530,6 @@ fn stored_damage_is_refused_rather_than_read_as_agreement() {
     ));
 }
 
-/// The record is evidence of who asked for what and what happened, not a copy
-/// of the call. The port carries no arguments, result or bytes, so this holds
-/// the record to the closed set of fields the adapter writes: a field added to
-/// the record has to be added here, deliberately.
 #[tokio::test]
 async fn no_argument_result_or_resource_content_is_stored() {
     let root = tempfile::tempdir().unwrap();

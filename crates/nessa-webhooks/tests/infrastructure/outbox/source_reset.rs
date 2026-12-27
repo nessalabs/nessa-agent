@@ -149,7 +149,6 @@ async fn history_cannot_claim_reset_before_the_original_capture_state() {
         r["sourceResetId"] = json!(reset.to_string());
         r["sourceStop"] = json!({"initiator":"live","at_ms":1002});
     });
-    // Keep the audit FK projection consistent, so only causal order rejects it.
     f.store
         .owner
         .connection
@@ -189,8 +188,6 @@ async fn first_reset_survives_later_cursor_deletion_replacement_and_restart() {
         next.scope.schema().clone(),
         next.scope.access_epoch().clone(),
     );
-    // This is a fresh observation after the synthetic cursor replacement,
-    // not a page retaining the first incarnation's preparation context.
     next.expected_source = Some(replacement_scope);
     next.initiator = QueueInitiator::Restart;
     assert_eq!(f.store.queue(next).await, Err(OutboxError::ResetRequired));
@@ -344,7 +341,6 @@ fn owed_selection_work_does_not_grow_with_published_history() {
         let mut c = Connection::open_in_memory().unwrap();
         c.execute_batch(SCHEMA).unwrap();
         let tx = c.transaction().unwrap();
-        // Selector-only SQL fixture, not fabricated domain restoration evidence.
         for i in 0..=count {
             tx.execute("INSERT INTO audit(id,registration,record,published) VALUES(?1,'synthetic','{}',?2)",params![i.to_string(),i!=count]).unwrap();
         }
@@ -541,7 +537,6 @@ async fn cursor_capacity_refuses_new_chat_without_partial_queue_or_reset() {
     {
         let mut c = f.store.owner.connection.lock().unwrap();
         let tx = c.transaction().unwrap();
-        // Bounded cursor-only history fixture; no authorization/E2E claim.
         for _ in 0..MAX_CURSORS {
             let chat = Uuid::new_v4().to_string();
             let scope = f.record(1).scope;
@@ -607,8 +602,6 @@ async fn reset_factory_count_capacity_does_not_insert_a_partial_fact() {
     let f = Fixture::new().await;
     let mut c = f.store.owner.connection.lock().unwrap();
     let tx = c.transaction().unwrap();
-    // Isolate the factory's count guard with typed, audit-referenced facts.
-    // This intentionally does not claim an assembled queue/cleanup history.
     for _ in 0..MAX_SOURCE_RESETS {
         let fact = source_reset::Fact {
             selection: None,
@@ -664,7 +657,6 @@ async fn oversized_fact_is_not_materialized_before_typed_decoding() {
             params![id.to_string(), f.registration.id.to_string(), raw],
         )
         .unwrap();
-        // Exact owned read query, measured before fetching a Rust String.
         let kind = tx
             .query_row(
                 source_reset::READ,
@@ -704,8 +696,6 @@ async fn reset_metadata_substitutions_reject_before_recovery_publication() {
         captured_sender(&f).await;
         let reset = current_reset(&f);
         if field == "position" {
-            // Historical cursor evidence still owns the original position after
-            // its mutable cursor projection has been removed.
             f.store
                 .owner
                 .connection
@@ -738,8 +728,6 @@ async fn reset_metadata_substitutions_reject_before_recovery_publication() {
                 "position" => ("$.prior_position".into(), json!(2)),
                 _ => unreachable!(),
             };
-            // SQLite preserves field order. Bypass only the immutable guard to
-            // model a damaged file, then restore the original schema before open.
             c.execute(
                 "UPDATE source_reset_facts SET fact=json_set(fact,?1,json(?2))",
                 params![path, value.to_string()],

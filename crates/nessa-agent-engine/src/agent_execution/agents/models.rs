@@ -68,8 +68,6 @@ impl Agent {
             .record_attachment_audit(ExecutionAuditRecord::ConfigurationControlled(requested))
             .await
             .map_err(|error| before_effect(error, ModelChangeCause::Audit))?;
-        // The audit owner supervises callbacks beyond the native operation port,
-        // including factory normalization, retention and final acknowledgement.
         let operation = async {
             if changes_configuration {
                 permit

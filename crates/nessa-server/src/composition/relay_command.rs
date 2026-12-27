@@ -1,13 +1,3 @@
-//! `nessa relay serve --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]`: run a relay until stopped
-//! (issue #266, `docs/design/auth/relay.md`).
-//!
-//! ```text
-//! bind HOST:PORT ──▶ Relay (TokioTimer, OsRelayEntropy, Ed25519Proofs, default limits)
-//!   ──▶ serve_tcp until SIGINT or SIGTERM (Ctrl-C elsewhere) ──▶ every connection closed
-//! ```
-//!
-//! Arrows are construction, then calls in order. The relay keeps nothing on
-//! disk and reads no configuration: everything it holds ends with it.
 use crate::{
     cli::entrypoint::RelayOrg,
     core::RunError,
@@ -24,10 +14,6 @@ use std::{
 };
 use tokio::net::TcpListener;
 
-/// `nessa relay serve --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]`.
-///
-/// # Errors
-/// The address cannot be listened on, or the organization or a key is malformed.
 pub(super) async fn execute(listen: &str, org: Option<RelayOrg>) -> Result<(), RunError> {
     let org = org.map(statements).transpose()?;
     let listener = TcpListener::bind(listen)
@@ -50,7 +36,6 @@ pub(super) async fn execute(listen: &str, org: Option<RelayOrg>) -> Result<(), R
             RelayLimits::default(),
         ),
     };
-    // Best effort: a closed or broken stderr must not stop a bound relay.
     let _ = writeln!(io::stderr(), "Relay listening on {address}");
     serve_tcp(listener, relay, timer, stopped()).await;
     Ok(())
@@ -74,8 +59,6 @@ fn statements(org: RelayOrg) -> Result<OrgStatements, RunError> {
     ))
 }
 
-/// Resolves on the first SIGINT or SIGTERM, or on Ctrl-C where there are
-/// no Unix signals. A relay that cannot hear them stops only when killed.
 async fn stopped() {
     #[cfg(unix)]
     {

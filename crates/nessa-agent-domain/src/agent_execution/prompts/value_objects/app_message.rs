@@ -203,8 +203,6 @@ impl AppModelContext {
                 max_bytes: Self::MAX_BYTES,
             });
         }
-        // One JSON value whose first byte past any whitespace opens an
-        // object is one object.
         if let Some(structured) = &structured_content {
             if !is_json(structured) || !structured.trim_start().starts_with('{') {
                 return Err(ExecutionError::InvalidStructuredContent);

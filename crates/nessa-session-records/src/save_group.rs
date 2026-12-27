@@ -20,8 +20,6 @@ pub fn validate_unit_payload(payload: &[u8]) -> Result<(), StorageError> {
     Ok(())
 }
 
-// The field declaration generates both serde's typed wire contract and the
-// preflight resource map. Consumers never restate keys or array widths.
 #[derive(Clone, Copy)]
 pub(crate) enum MetadataValueKind {
     Identity,
@@ -164,7 +162,6 @@ checkpoint_metadata! {
 }
 impl GroupCheckpoint {
     fn agrees_with_original_unit(&self) -> bool {
-        // Restore has already admitted the nonzero completed Unit count.
         Header {
             identity: self.identity.clone(),
             ordinal: self.count - 1,

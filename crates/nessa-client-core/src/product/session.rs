@@ -270,9 +270,6 @@ impl Owner {
             state.interrupt.take();
             state.calls.end(cause)
         };
-        // All tickets share one wake. Keep observers behind their ticket
-        // locks until that callback's outcome has joined the owner's cause;
-        // no injected callback runs after this batch freezes its settlements.
         let mut states: Vec<_> = tickets
             .iter()
             .map(|(ticket, _)| lock(&ticket.state))
@@ -508,7 +505,6 @@ impl ProductSession {
         if text.len() > MAX_PROTECTED_REQUEST_BYTES {
             return Err(ProductFailure::RequestTooLarge);
         }
-        // Consume the protocol's unique-key/value-budget decoder as outer owner.
         RequestFrame::decode(&text).map_err(|_| ProductFailure::InvalidRequest)?;
         let deadline = now
             .checked_add(owner.limits.wait_ms(method, &params))
@@ -613,7 +609,6 @@ pub(super) struct Ticket {
     pub(super) deadline: u64,
     pub(super) lane: ProductLane,
     owner: Weak<Owner>,
-    // Publication fallback when the injected wake port itself has failed.
     settled: Condvar,
     state: Mutex<TicketState>,
 }
@@ -682,9 +677,6 @@ impl ProductTicket {
         }
     }
     fn settled_after_wake_failure(&self, owner: &Owner) -> ProductSettlement {
-        // A waiter owns observation only. In particular, the physical
-        // finisher may already hold its detached batch; an empty queue here
-        // says nothing about whether this ticket reached the wire.
         owner.stop();
         let mut state = lock(&self.ticket.state);
         while state.completion.is_none() {

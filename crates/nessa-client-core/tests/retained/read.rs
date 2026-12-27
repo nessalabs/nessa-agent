@@ -1,6 +1,3 @@
-//! How one read of a paired reader's cache walks the cached conversations,
-//! and how it ends: a full cache still withdraws what the gateway no longer
-//! grants, and a read its budget cut short counts only if it saved something.
 use super::*;
 use nessa_protocol::relay::RelayFrame;
 
@@ -200,12 +197,9 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
     }
 }
 
-/// A walk over conversations whose answers the test sets, keeping what the
-/// walk asked of each.
 struct Scripted {
     answers: Vec<(&'static str, Result<Conversation, ReadFailure>)>,
     withdraw_fails: Option<ReadFailure>,
-    /// Each read asked: the conversation and whether it was withdraw-only.
     asked: Vec<(String, bool)>,
     withdrawn: Vec<String>,
     spent_after: usize,
@@ -240,7 +234,6 @@ impl EachConversation for Scripted {
             .map(|(_, answer)| answer.clone())
             .unwrap();
         match answer {
-            // A withdraw-only ask never reads records.
             Ok(Conversation::Read { .. }) if withdraw_only => Ok(Conversation::Unread {
                 connection_kept: true,
             }),
@@ -265,7 +258,6 @@ fn walk(scripted: &mut Scripted, held_back: Option<ReadFailure>) -> Result<bool,
 
 #[test]
 fn a_full_cache_still_withdraws_what_the_gateway_no_longer_grants() {
-    // A is over quota; B, after it, is no longer granted; C is still granted.
     let mut scripted = Scripted::new(vec![
         ("a", Err(ReadFailure::Quota)),
         ("b", Ok(Conversation::Withdrawn)),
@@ -273,7 +265,6 @@ fn a_full_cache_still_withdraws_what_the_gateway_no_longer_grants() {
     ]);
     assert_eq!(walk(&mut scripted, None), Err(ReadFailure::Quota));
     assert_eq!(scripted.withdrawn, ["b"], "B is withdrawn past A's quota");
-    // Once full, the rest are only asked whether they are still granted.
     assert_eq!(
         scripted.asked,
         [
@@ -298,7 +289,6 @@ fn a_full_catalogue_still_withdraws_and_quota_outranks_a_storage_failure() {
     assert_eq!(scripted.withdrawn, ["a", "c"]);
     assert!(scripted.asked.iter().all(|(_, only)| *only));
 
-    // A storage failure alone is reported as such, after the withdrawals.
     let mut scripted = Scripted::new(vec![
         ("a", Err(ReadFailure::Cache)),
         ("b", Ok(Conversation::Withdrawn)),
@@ -353,7 +343,6 @@ fn a_walk_reports_whether_every_conversation_was_read_to_the_end() {
         ("b", Ok(Conversation::Read { complete: true })),
     ]);
     assert_eq!(walk(&mut scripted, None), Ok(false));
-    // No conversation starts once the budget is spent.
     let mut scripted = Scripted::new(vec![
         ("a", Ok(Conversation::Read { complete: true })),
         ("b", Ok(Conversation::Read { complete: true })),
@@ -363,8 +352,6 @@ fn a_walk_reports_whether_every_conversation_was_read_to_the_end() {
     assert_eq!(scripted.asked.len(), 1);
 }
 
-/// Row m3: a full cache stays listed full when the walk past it is then
-/// stopped or loses its connection; a damaged cache or a refusal still wins.
 #[test]
 fn a_held_quota_outlasts_a_stop_or_a_lost_connection() {
     for cut in [ReadFailure::Stopped, ReadFailure::Unreachable] {
@@ -379,7 +366,6 @@ fn a_held_quota_outlasts_a_stop_or_a_lost_connection() {
             "{cut:?}"
         );
         assert_eq!(scripted.withdrawn, ["b"]);
-        // A catalogue held back the same way.
         let mut scripted = Scripted::new(vec![("a", Err(cut))]);
         assert_eq!(
             walk(&mut scripted, Some(ReadFailure::Quota)),
@@ -435,10 +421,6 @@ fn progress(completed: u64, generation: u64) -> CatalogueProgress {
     }
 }
 
-/// A cache whose catalogue progress is at the head but which notes no
-/// finished walk there is walked: an earlier walk was cut short after its
-/// catalogue pass, and the conversations it did not reach may no longer be
-/// granted. Only a walk noted at the same head and generation settles it.
 #[test]
 fn a_cache_without_the_walk_marker_is_walked_at_an_unchanged_head() {
     let saved = progress(7, 3);
@@ -452,14 +434,10 @@ fn a_cache_without_the_walk_marker_is_walked_at_an_unchanged_head() {
         "walked before the catalogue was reset"
     );
     assert!(settled(Some(&saved), Some((7, 3)), 7));
-    // The gateway's head moved on: walk, whatever was noted.
     assert!(!settled(Some(&saved), Some((7, 3)), 8));
     assert!(!settled(None, Some((7, 3)), 7), "no progress at all");
 }
 
-/// Only a walk that finished is noted, and one whose note cannot be written
-/// fails as the cache's failure, so it is backed off, not walked again at
-/// once: the note is what the next read settles on.
 #[test]
 fn a_marker_that_cannot_be_written_fails_the_read() {
     assert_eq!(walked(true, || Ok(())), Ok(true));
@@ -471,16 +449,12 @@ fn a_marker_that_cannot_be_written_fails_the_read() {
         walked(true, || Err(CacheError::Quota)),
         Err(ReadFailure::Quota)
     );
-    // An incomplete walk notes nothing.
     assert_eq!(
         walked(false, || panic!("an incomplete walk is never noted")),
         Ok(false)
     );
 }
 
-/// A read withdraws at most as many conversations as its caller allows, so
-/// the evidence one read leaves stays bounded; it then ends incomplete, and
-/// the next read withdraws the rest.
 #[test]
 fn a_read_withdraws_at_most_its_cap_and_ends_incomplete() {
     let mut scripted = Scripted::new(vec![
@@ -523,15 +497,12 @@ fn a_kept_page_is_announced_only_for_the_failures_that_leave_it() {
 #[test]
 fn a_read_its_budget_cut_short_counts_only_if_it_saved_something() {
     for cut in [ReadFailure::Stopped, ReadFailure::Unreachable] {
-        // Saved something: incomplete, and the next read carries on.
         assert_eq!(read_end(Err(cut), false, true, true), ReadEnd::Incomplete);
-        // Saved nothing: the peer did not answer in time.
         assert_eq!(
             read_end(Err(cut), false, true, false),
             ReadEnd::Failed(ReadFailure::Unreachable)
         );
     }
-    // A walk the budget stopped before any conversation, having saved nothing.
     assert_eq!(
         read_end(Ok(report(false)), false, true, false),
         ReadEnd::Failed(ReadFailure::Unreachable)
@@ -540,36 +511,28 @@ fn a_read_its_budget_cut_short_counts_only_if_it_saved_something() {
         read_end(Ok(report(false)), false, true, true),
         ReadEnd::Read(report(false))
     );
-    // Unreachable before the budget was spent is unreachable, not masked.
     assert_eq!(
         read_end(Err(ReadFailure::Unreachable), false, false, true),
         ReadEnd::Failed(ReadFailure::Unreachable)
     );
-    // A stop is a stop, whatever the read saw first.
     assert_eq!(
         read_end(Err(ReadFailure::Unreachable), true, true, true),
         ReadEnd::Failed(ReadFailure::Stopped)
     );
-    // Up to date is synced, saved or not.
     assert_eq!(
         read_end(Ok(report(true)), false, true, false),
         ReadEnd::Read(report(true))
     );
-    // Other failures pass as they are.
     assert_eq!(
         read_end(Err(ReadFailure::Quota), false, true, true),
         ReadEnd::Failed(ReadFailure::Quota)
     );
 }
 
-/// A stop reaches a read blocked on a silent peer within one slice, by the
-/// flag alone: as on Windows, where shutting the socket from another thread
-/// does not wake a blocked receive. The wait the caller set is far longer.
 #[test]
 fn a_stop_ends_a_blocked_read_without_shutting_its_socket() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    // Accepted and silent.
     let (_held, _) = listener.accept().unwrap();
     let stop = ReadStop::new();
     let reading = std::thread::spawn({
@@ -584,15 +547,12 @@ fn a_stop_ends_a_blocked_read_without_shutting_its_socket() {
         }
     });
     std::thread::sleep(STOP_SLICE * 4);
-    // The flag only: no socket is shut.
     stop.stopped.store(true, Ordering::SeqCst);
     let (read, waited) = reading.join().unwrap();
     assert_eq!(read, Err(std::io::ErrorKind::ConnectionAborted));
     assert!(waited < Duration::from_secs(5), "{waited:?}");
 }
 
-/// A wait with no stop still lasts as long as the caller set, slice by
-/// slice, and ends as the operating system's timeout would.
 #[test]
 fn a_sliced_wait_lasts_as_long_as_the_caller_set() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -625,7 +585,6 @@ fn uncertain_cache_commit_is_distinct_from_a_pre_effect_failure() {
     assert!(!holds_back(ReadFailure::CacheUncertain));
 }
 
-/// A monotonic clock the test moves by hand.
 struct Moved(std::sync::atomic::AtomicU64);
 impl MonotonicClock for Moved {
     fn elapsed_ms(&self) -> u64 {
@@ -633,12 +592,8 @@ impl MonotonicClock for Moved {
     }
 }
 
-/// A connect with a relay ends once the read's budget on the injected clock
-/// is spent, though neither dial has answered and their own deadlines, on
-/// the system clock, are far off.
 #[test]
 fn a_relayed_connect_ends_when_the_injected_budget_is_spent() {
-    // A relay that takes the connection and never answers it.
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let clock = Arc::new(Moved(std::sync::atomic::AtomicU64::new(0)));
     let ending = Arc::new(Stopping::new(ReadStop::new(), clock.clone(), 1_000));
@@ -656,8 +611,6 @@ fn a_relayed_connect_ends_when_the_injected_budget_is_spent() {
             std::thread::sleep(Duration::from_millis(100));
             clock.0.store(1_000, Ordering::SeqCst);
         });
-        // Port 0 is never a listener's, so the direct dial is refused and
-        // the relay leg starts at once.
         connector.connect(
             Some(SocketAddr::from(([127, 0, 0, 1], 0))),
             Duration::from_secs(30),
@@ -670,9 +623,6 @@ fn a_relayed_connect_ends_when_the_injected_budget_is_spent() {
     assert!(started.elapsed() < Duration::from_secs(15));
 }
 
-/// Issue #266, R3: a read that never reached its gateway is `Away` only when
-/// its relay said the gateway is not registered with it; every other end,
-/// a busy gateway's `NoAnswer` included, is reported as before.
 #[test]
 fn a_read_is_away_only_when_its_relay_said_the_gateway_is_offline() {
     let unreachable = ReadEnd::Failed(ReadFailure::Unreachable);
@@ -691,7 +641,6 @@ fn a_read_is_away_only_when_its_relay_said_the_gateway_is_offline() {
     }
 }
 
-/// A monotonic clock that never moves, so no budget runs out.
 struct Still;
 impl MonotonicClock for Still {
     fn elapsed_ms(&self) -> u64 {
@@ -699,7 +648,6 @@ impl MonotonicClock for Still {
     }
 }
 
-/// A relay that takes one `Connect` and answers `answer`.
 fn answering_relay(answer: RelayFrame) -> (RelayAddress, std::thread::JoinHandle<()>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = RelayAddress::try_from(listener.local_addr().unwrap().to_string()).unwrap();
@@ -711,9 +659,6 @@ fn answering_relay(answer: RelayFrame) -> (RelayAddress, std::thread::JoinHandle
     (address, serving)
 }
 
-/// The connector notes the relay's `Offline` whichever way the race ends,
-/// does not take a busy gateway's `NoAnswer` for it, and clears it once a
-/// connect succeeds.
 #[test]
 fn the_connector_notes_a_relay_offline_and_a_connect_clears_it() {
     let refused = SocketAddr::from(([127, 0, 0, 1], 0));
@@ -769,8 +714,6 @@ fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
         Arc::new(Time(Instant::now())) as Arc<dyn MonotonicClock>,
     );
     let stop = ReadStop::new();
-    // A separate live operation shares cancellation with each one-shot below.
-    // No background thread or timing race is needed to hold its socket open.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let mut sibling_socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let (mut sibling_peer, _) = listener.accept().unwrap();
@@ -904,7 +847,7 @@ fn scoped_stop_registration_drop_and_late_registration_keep_their_owners() {
     first.register(&first_socket).unwrap();
     second.register(&second_socket).unwrap();
     assert_eq!(stop.lock().len(), 2);
-    first.release(); // Explicit close and later drop are idempotent and scoped.
+    first.release();
     assert_eq!(stop.lock().len(), 1);
     drop(first);
     assert_eq!(stop.lock().len(), 1);

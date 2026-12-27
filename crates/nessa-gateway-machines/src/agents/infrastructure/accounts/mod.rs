@@ -1,12 +1,7 @@
-//! The agent accounts store: rows, each person's default per agent, and the
-//! durable record of every process admitted on an account. The account
-//! registry is its only writer (docs/design/agent-accounts.md).
-
 use nessa_data::local::rusqlite::Connection;
 use nessa_data::local::{OpenError, Schema};
 use std::path::{Path, PathBuf};
 
-/// Beside the gateway's other local stores.
 pub fn agent_accounts_path(namespace: &Path) -> PathBuf {
     namespace
         .join("agent-accounts")
@@ -28,8 +23,6 @@ pub fn open(path: &Path) -> Result<Connection, OpenError> {
     }
 }
 
-/// Deletes the store's file and any journal it left, through its own
-/// folder, so no link above it can send the removal elsewhere.
 fn reset(path: &Path) -> Result<(), OpenError> {
     let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(OpenError::File(std::io::ErrorKind::NotFound.into()));

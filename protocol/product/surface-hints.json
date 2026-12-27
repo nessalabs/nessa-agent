@@ -1615,6 +1615,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "simulators.watch": {
+    "readOnly": true,
+    "destructive": false
+  },
   "simulators.start": {
     "readOnly": false,
     "destructive": false
@@ -1636,6 +1640,14 @@
     "destructive": true
   },
   "simulators.press": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "simulators.install": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "simulators.cancelInstall": {
     "readOnly": false,
     "destructive": true
   },

@@ -156,12 +156,6 @@ impl LinkedFile {
         if path.ends_with('/') {
             return Err(ExecutionError::FilePathWithoutName);
         }
-        // Every component below the root has to be a name, because a component
-        // that is not one does not survive being written as a URI: an empty
-        // component is dropped and a `.` or `..` is resolved away, either of
-        // which leaves the link naming a path that is not the one given. That
-        // is the one thing this value exists to prevent, and no file picker
-        // produces such a path, so refusing is both honest and free.
         for component in path[1..].split('/') {
             if component.is_empty() {
                 return Err(ExecutionError::RepeatedSeparatorInFilePath);
@@ -287,7 +281,6 @@ impl UserMessage {
                 max: Self::MAX_IMAGES,
             });
         }
-        // Each size is at most `ImageReference::MAX_BYTES`, so ten cannot overflow.
         if images.iter().map(ImageReference::size).sum::<u64>() > Self::MAX_IMAGE_BYTES {
             return Err(ExecutionError::ValueTooLong {
                 field: "user message images",

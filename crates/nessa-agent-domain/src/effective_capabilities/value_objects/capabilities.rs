@@ -116,8 +116,6 @@ impl EffectiveCapabilities {
         configured_limits: TokenLimits,
     ) -> Result<Self, CapabilityError> {
         let published = model.features();
-        // Images are offered only when the model's image limits are recorded:
-        // without them nothing can prepare an image the model will accept.
         let image_input = (published.input().image() && binding.features.input().image())
             .then(|| model.image_input().cloned())
             .flatten();
@@ -157,8 +155,6 @@ impl EffectiveCapabilities {
             }
         }
         let reasoning = published.reasoning() && binding.features.reasoning();
-        // The levels go with reasoning: a binding that cannot run the model's
-        // reasoning selection offers none of its levels.
         let effort_levels = reasoning.then(|| model.effort_levels().cloned()).flatten();
         Ok(Self {
             model: model.key().clone(),

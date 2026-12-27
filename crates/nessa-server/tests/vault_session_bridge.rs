@@ -1,5 +1,3 @@
-//! The real retained CLI child against a disposable numeric-loopback peer.
-//! No Nessa data store is opened and every credential/phrase is synthetic.
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Write},

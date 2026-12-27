@@ -1,5 +1,3 @@
-//! Each agent's own gateway parts, and the one registry of them.
-
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -104,40 +102,17 @@ pub fn provider_credentials(
 
 pub(crate) type VendorStore = fn(Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure>;
 
-/// Where one agent's sign-in could be on this machine, resolved once.
-///
-/// Held as data rather than asked for on each call because none of it changes
-/// while the server runs: this process's environment is fixed at start, and so
-/// is where an agent keeps its file. Whether the file is *there* is asked every
-/// time, which is the part a person can change by signing in.
-/// Where one agent keeps its sign-in.
 #[derive(Clone)]
 pub(crate) struct SignIn {
-    /// The agent's own credentials file.
     pub(crate) credentials: CredentialsFile,
-    /// The agent's own account store, asked the agent's own way — a keychain
-    /// item for one agent, the agent's own command-line status for another.
-    /// `None` for an agent that keeps its sign-in nowhere but the two sources
-    /// above: a source that does not exist for this agent is not a source that
-    /// failed to answer.
-    ///
-    /// A keychain item is there to be read whether or not anything would be
-    /// started; an agent that answers by running has nothing to ask.
     pub(crate) vendor_store: Option<VendorStore>,
-    /// A mark of the vendor store's credential that changes when it is
-    /// rewritten, for a store that has one.
     pub(crate) vendor_version: Option<fn() -> Option<String>>,
 }
 
-/// Where an agent writes its credentials file on this host.
 #[derive(Clone)]
 pub(crate) enum CredentialsFile {
-    /// The agent keeps no credentials file, so there is no file to ask about.
     NotUsed,
-    /// The agent keeps one, and this host has nowhere it could be (no home
-    /// directory): a question that could not be asked.
     Nowhere,
-    /// The agent keeps one at this path.
     At(PathBuf),
 }
 
@@ -147,7 +122,6 @@ impl CredentialsFile {
     }
 }
 
-/// Where every agent that keeps a sign-in of its own on this machine keeps it.
 pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
     HashMap::from([
         (

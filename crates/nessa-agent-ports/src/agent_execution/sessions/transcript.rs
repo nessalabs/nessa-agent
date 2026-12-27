@@ -77,7 +77,6 @@ impl CommittedTranscript {
     pub fn snapshot(&self) -> Option<&SessionSnapshot> {
         self.continuation.snapshot.as_ref()
     }
-    // This is the explicit full-history read-publication materialization.
     #[doc(hidden)]
     pub fn snapshot_handle(&self) -> Option<Arc<SessionSnapshot>> {
         self.snapshot().map(|snapshot| {
@@ -231,9 +230,6 @@ impl CommittedTranscript {
         facts: u64,
     ) -> Result<Self, StorageError> {
         Self::validate_fact_count(applied, facts)?;
-        // A snapshot was opened, so at least one unit was counted. Units that
-        // could not be read are counted too, and then the snapshot may still
-        // be absent.
         if (snapshot.is_some() && facts == 0) || (applied == 0 && snapshot.is_some()) {
             return Err(StorageError::Corrupt(
                 "semantic checkpoint positions disagree".into(),

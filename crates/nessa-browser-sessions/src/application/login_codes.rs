@@ -9,7 +9,6 @@ use nessa_auth::application::{
 };
 use std::sync::{Mutex, PoisonError};
 
-/// How many unexpired codes may wait at once.
 pub const LOGIN_CODE_CAPACITY: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,10 +22,6 @@ struct Waiting {
     grant: LoginGrant,
 }
 
-/// The gateway's waiting login codes, kept in memory as digests
-/// (docs/state/services/host/startup/browser-login-claim.md). Taking a code
-/// is one step under one lock that also judges its expiry by the clock the
-/// caller read for that step, so two claims of one code cannot both pass.
 #[derive(Default)]
 pub struct LoginCodes {
     waiting: Mutex<Vec<Waiting>>,
@@ -81,11 +76,6 @@ impl LoginCodes {
     }
 }
 
-/// Spend a login code and issue the window credential it names, answering
-/// that credential's secret for the sign-in that follows. A code that is
-/// unknown, spent or expired, or whose minter has ended, is
-/// `InvalidCredential` and issues nothing
-/// (docs/state/services/host/startup/browser-window-credential.md).
 pub struct ClaimLoginCode<'a> {
     pub codes: &'a LoginCodes,
     pub windows: &'a dyn WindowCredentials,

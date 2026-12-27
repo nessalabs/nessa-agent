@@ -1,5 +1,3 @@
-//! Arguments for the restore command. Paths are absolute and explicit.
-
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -44,7 +42,6 @@ pub enum RestoreCommand {
         destination: PathBuf,
         conversation: String,
     },
-    /// One accepted restore for the conversation stress check.
     Prepare {
         destination: PathBuf,
         namespace: PathBuf,

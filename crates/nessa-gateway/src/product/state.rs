@@ -35,8 +35,6 @@ use std::{sync::Arc, time::Duration};
 
 use super::shown_agents::ShownAgents;
 
-/// The receiver bindings, ownership and read grants a paired device's reads
-/// are admitted by.
 pub type PassiveReadAuthorities = (
     Arc<dyn ReceiverAuthority>,
     Arc<dyn ConversationRepository>,
@@ -50,22 +48,13 @@ impl Clock for ProcessTimeline {
     }
 }
 
-/// Dependencies and trusted gateway selectors for the product route.
-///
-/// This state is constructed only in composition.
 #[derive(Clone)]
 pub struct ProductRouteState {
-    /// One capacity pool per lane; which lane a method waits in is the
-    /// manifest's, how many permits it holds [`OperationalLimits`]'s.
     pub admission: Admission,
     pub follow_name: Arc<nessa_gateway_follows::GatewayName>,
-    /// Becomes true once host cleanup begins. Every authenticated socket
-    /// then closes `temporary_unavailable`, so a client reconnects after the
-    /// restart instead of reading from a gateway that is stopping.
     pub closing: Arc<tokio::sync::watch::Sender<bool>>,
+    pub feeds: Arc<nessa_gateway_frame::Feeds>,
     pub settings: SessionSettings,
-    /// Admission counts and the cold-read budget. `admission` is built from
-    /// it; a socket reads its slot sizes from it too.
     pub limits: OperationalLimits,
     pub(crate) runs: Runs,
     pub(super) areas: Arc<super::areas::Areas>,
@@ -76,19 +65,10 @@ pub struct ProductRouteState {
     pub verifier: Arc<dyn CredentialVerifier>,
     pub access: Arc<dyn AccessReader>,
     pub clock: Arc<dyn Clock>,
-    /// Send-to-first-token samples written under the log directory. Quiet
-    /// until composition points it at that file. Nothing leaves the machine.
     pub local_timings: Arc<TurnTimings>,
     pub policy: Arc<dyn PolicyEvaluator>,
     pub uptime_clock: Arc<dyn UptimeClock>,
-    /// The time a conversation view tells a client, which it measures every
-    /// deadline's `dueAtMs` against. It reads the timeline the agents' review
-    /// deadlines are promised on, not [`Self::clock`]: the two answer the
-    /// same question only until the operating system corrects its wall clock.
     pub view_clock: Arc<dyn Clock>,
-    // Each feature's dependencies, grouped by the methods that use them. A
-    // field is `None` where composition did not set that feature up, and its
-    // methods then answer `*_not_configured` or `*_unavailable`.
     pub browser: BrowserRoutes,
     pub owner_phone: OwnerPhoneRoutes,
     pub conversation: ConversationRoutes,
@@ -112,16 +92,12 @@ pub struct ProductRouteState {
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
 }
 
-/// The browser sign-in a socket or HTTP request arrived with, and the
-/// store that remembers browser sessions.
 #[derive(Clone, Default)]
 pub struct BrowserRoutes {
     pub sessions: Option<Arc<dyn nessa_browser_sessions::application::SessionStore>>,
     pub login_codes: Arc<nessa_browser_sessions::application::LoginCodes>,
     pub session_id: Option<String>,
     pub session_origin: Option<String>,
-    /// On a hosted organization gateway, which identity provider signs
-    /// people in, as `GET /.well-known/nessa-identity` publishes it.
     pub hosted_sign_in: Option<Arc<nessa_auth::application::identity_verifier::SignInDescriptor>>,
     pub served: nessa_browser_sessions::served_origin::ServedOrigin,
 }
@@ -135,7 +111,6 @@ impl BrowserRoutes {
     }
 }
 
-/// How the owner's own phone is told apart and what it may reach.
 #[derive(Clone)]
 pub struct OwnerPhoneRoutes {
     pub purpose: Arc<dyn OwnerPhonePurposeSource>,
@@ -143,13 +118,10 @@ pub struct OwnerPhoneRoutes {
     pub receivers: Option<Arc<dyn OwnerPhoneReceiverAuthority>>,
 }
 
-/// Conversations and what a turn answers to: the service, remembered
-/// permission rules, and the deletion inventory an unshare reconciles.
 #[derive(Clone, Default)]
 pub struct ConversationRoutes {
     pub service: Option<Arc<ConversationService>>,
     pub artifacts: Option<Arc<nessa_chat_artifacts::ChatArtifacts>>,
-    /// Remembered permission rules, and the board a waiting review notifies.
     pub permission_rules: Option<Arc<dyn RememberedRules>>,
     pub fence_capture: Option<Arc<dyn FenceCapture>>,
 }
@@ -158,45 +130,26 @@ pub struct ConversationRoutes {
 pub struct ReadRoutes {
     pub record_watches: Option<Arc<dyn WatchRecords>>,
     pub catalogue_watches: Option<Arc<dyn WatchCatalogue>>,
-    /// Passive reads use these independent authorities without opening an Agent.
-    /// The read grants are also what every socket read asks for a paired
-    /// device (`read_access`).
     pub passive_read: Option<PassiveReadAuthorities>,
-    /// Checked metadata dependency for review notices; composed with passive reads.
     pub review_metadata: Option<ConversationMetadataReader>,
-    /// Admitted policy evidence outlives its publisher and precedes UI disclosure.
-    /// Host cleanup fences this shared owner and observes its admitted selections.
     pub review_auditor: Option<Arc<ReviewNoticeAuditor>>,
-    /// What decides a paired party's access to a conversation or a
-    /// catalogue; set with `passive_read`.
     pub conversation_access: Option<Arc<dyn ConversationAccessPolicyEvaluator>>,
     pub catalogue_source: Option<Arc<dyn CatalogueReadSource>>,
     pub record_source: Option<Arc<dyn RecordReadSource>>,
     pub(super) mounted_record_carrier: Option<super::native::MountedRecordCarrier>,
-    /// The local catalogue's owner, from the credential registry. A granted
-    /// chat is that owner's. Absent, the peer cache is not shown.
     pub(crate) catalogue_owner: Option<Owner>,
 }
 
-/// Attachments: uploads in pieces, and held files read back.
 #[derive(Clone, Default)]
 pub struct FileRoutes {
     pub attachments: Option<AttachmentService>,
     pub held_reads: Option<HeldReads>,
 }
 
-/// Stored MCP servers, their remote authorization, and the MCP App
-/// resources held behind tickets.
 #[derive(Clone, Default)]
 pub struct McpRoutes {
-    /// The MCP App resources held behind tickets: issued by the conversation
-    /// service, redeemed at `GET /mcp-resources`, which records each
-    /// redemption in the audit beside it before serving. `None` when no MCP server is
-    /// composed, and then that route answers every ticket `404`.
     pub resource_tickets: Option<(Arc<dyn ResourceTicketRedeemer>, Arc<dyn McpAppAudit>)>,
     pub settings: Option<Arc<McpServerSettings>>,
-    /// Remote MCP authorization. `None` when this gateway is not managing
-    /// stored servers. `mcpServers.authorize` and `mcpServers.revoke` use it.
     pub authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
     pub team: Option<Arc<TeamConnectorOwner>>,
     pub consent_host: Option<Arc<dyn ConsentCallbackHost>>,
@@ -204,32 +157,24 @@ pub struct McpRoutes {
     pub github_tokens: Option<Arc<dyn nessa_github_access::GithubInstallationTokens>>,
 }
 
-/// Pairing devices and peers, native linking, and the web tunnel.
 #[derive(Clone, Default)]
 pub struct LinkingRoutes {
     pub commands: Option<Arc<PairingOwnerCommands>>,
     pub tunnel: Option<nessa_device_pairing::tunnel::application::TunnelView>,
     pub relay: Option<nessa_protocol::relay::RelayAddress>,
-    /// Paired devices' tunnel secrets. `None` when this gateway does not pair devices.
     pub tunnel_secrets:
         Option<std::sync::Arc<dyn nessa_device_pairing::tunnel::application::DeviceTunnelSecrets>>,
     pub peers: Option<Arc<PeerCommands>>,
-    /// Granted chats, read from the peer cache. Composition injects the
-    /// adapter. `None` shows no shared chats.
     pub shared_chats: Option<Arc<dyn super::shared_chat::SharedChats>>,
 }
 
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
-    /// The session journal: sign-ins, refusals, ends and denied calls of
-    /// every session. `None` journals nothing and admits no guest.
     pub sessions: Option<Arc<dyn nessa_auth::application::session::SessionJournal>>,
     pub admin: Option<Arc<dyn CredentialAdmin>>,
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
-    /// The registry's admission fence: held while work is given to a group,
-    /// so no membership change, disable or group delete lands in between.
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
     pub github: Option<Arc<nessa_github_access::GithubConnections>>,
     pub apps: Option<Arc<nessa_installed_apps::application::InstalledApps>>,
@@ -257,17 +202,12 @@ impl FromRef<ProductRouteState> for Arc<dyn ShownAgents> {
     }
 }
 
-/// The upload route is given the attachment service and nothing else. It
-/// authenticates nobody, so it must not be able to reach a verifier, a policy,
-/// or a conversation: a ticket the socket issued is all it acts on.
 impl FromRef<ProductRouteState> for UploadRoute {
     fn from_ref(state: &ProductRouteState) -> Self {
         UploadRoute::new(state.files.attachments.clone())
     }
 }
 
-/// The resource route is given the ticket store and nothing else, for the
-/// same reason as the upload route: a ticket is all it acts on.
 impl FromRef<ProductRouteState> for ResourceRoute {
     fn from_ref(state: &ProductRouteState) -> Self {
         ResourceRoute::new(state.mcp.resource_tickets.clone())
@@ -280,25 +220,14 @@ impl FromRef<ProductRouteState> for nessa_browser_sessions::served_origin::Serve
     }
 }
 
-/// Typed dependencies selected once by the server composition root.
 pub struct ProductDependencies {
-    /// Verifies opaque proof and resolves a Nessa credential binding.
     pub verifier: Arc<dyn CredentialVerifier>,
-    /// Reads a coherent current credential and membership snapshot.
     pub access: Arc<dyn AccessReader>,
-    /// Absolute time for expiry checks; never replaced by the uptime fixture.
     pub clock: Arc<dyn Clock>,
-    /// Embedded policy engine constructed and validated once at startup.
     pub policy: Arc<dyn PolicyEvaluator>,
-    /// Canonical current proof classification, independent of native listener configuration.
-    /// Unavailable evidence is a refusal; it cannot become an ordinary owner.
     pub owner_phone_purpose: Arc<dyn OwnerPhonePurposeSource>,
-    /// Additional first-party phone method/target policy, constructed before serving.
     pub owner_phone_policy: Arc<dyn OwnerPhonePolicyEvaluator>,
-    /// Original receiver holding, independently composed from optional read services.
-    /// None is unavailable for a genuine phone purpose, never ordinary owner access.
     pub owner_phone_receivers: Option<Arc<dyn OwnerPhoneReceiverAuthority>>,
-    /// Existing server clock used only to report health uptime.
     pub uptime_clock: Arc<dyn UptimeClock>,
     pub agents: Arc<dyn ShownAgents>,
 }
@@ -309,14 +238,10 @@ fn name_of(stores: uuid::Uuid) -> nessa_gateway_follows::GatewayName {
 }
 
 impl ProductRouteState {
-    /// Begin host cleanup: every authenticated socket closes
-    /// `temporary_unavailable` ([`Self::closed`]).
     pub fn close_sockets(&self) {
         self.closing.send_replace(true);
     }
 
-    /// Resolves once [`Self::close_sockets`] has been called, at once if it
-    /// already was.
     pub async fn closed(&self) {
         let mut closing = self.closing.subscribe();
         let _ = closing.wait_for(|closing| *closing).await;
@@ -328,7 +253,6 @@ impl ProductRouteState {
         }
     }
 
-    /// Bind trusted gateway ownership and audience to an isolated dependency scope.
     pub fn new(
         gateway_id: ResourceId,
         gateway_organization_id: OrganizationId,
@@ -336,7 +260,9 @@ impl ProductRouteState {
         dependencies: ProductDependencies,
     ) -> Self {
         let limits = OperationalLimits::small();
+        let closing = Arc::new(tokio::sync::watch::Sender::new(false));
         Self {
+            feeds: nessa_gateway_frame::Feeds::new(closing.subscribe()),
             settings: SessionSettings::default(),
             limits,
             runs: Runs::default(),
@@ -345,7 +271,7 @@ impl ProductRouteState {
             build_version: String::new(),
             admission: Admission::new(limits),
             follow_name: Arc::new(name_of(uuid::Uuid::new_v4())),
-            closing: Arc::new(tokio::sync::watch::Sender::new(false)),
+            closing,
             gateway: Resource::new(gateway_organization_id, gateway_id),
             audience,
             verifier: dependencies.verifier,
@@ -461,7 +387,6 @@ impl ProductRouteState {
         self
     }
 
-    /// A hosted organization gateway: publish its identity provider.
     pub fn with_hosted_sign_in(
         mut self,
         descriptor: nessa_auth::application::identity_verifier::SignInDescriptor,
@@ -502,15 +427,12 @@ impl ProductRouteState {
         self
     }
 
-    /// Replace the gateway admission and the limits a socket reads.
-    /// Called once, from composition, before anything is served.
     pub fn with_limits(mut self, limits: OperationalLimits) -> Self {
         self.admission = Admission::new(limits);
         self.limits = limits;
         self
     }
 
-    /// Register credential lifecycle operations; missing administration fails closed.
     pub fn with_admin(mut self, admin: Arc<dyn CredentialAdmin>) -> Self {
         self.accounts.admin = Some(admin);
         self
@@ -524,12 +446,6 @@ impl ProductRouteState {
         self
     }
 
-    /// The registry's admission hold, taken while work is given to a group:
-    /// a group change waits for it, so the group the write checked is the
-    /// group it writes to. A person owner needs none.
-    ///
-    /// # Errors
-    /// `Unavailable` when no registry is bound or it cannot be held.
     pub(super) async fn group_hold(
         &self,
         credential: &nessa_auth::domain::CredentialId,
@@ -557,13 +473,6 @@ impl ProductRouteState {
             .map_or_else(Default::default, |service| service.owner_moves().clone())
     }
 
-    /// The registry's admission, held for the whole of a change a
-    /// membership decides: a membership change, disable or group delete
-    /// waits until it is written. `None` on a gateway with no teams, where
-    /// no membership but the caller's own can decide anything.
-    ///
-    /// # Errors
-    /// `Unavailable` when the registry cannot be held.
     pub(super) async fn admission_hold(
         &self,
         credential: &nessa_auth::domain::CredentialId,
@@ -577,17 +486,6 @@ impl ProductRouteState {
         }
     }
 
-    /// What a change a share admits holds from its check to its write, so a
-    /// revoke, a membership change or an unlink waits until the change is
-    /// written. Every path takes these in one order: the guest roster (a
-    /// guest's bound fence), the registry, owner moves (when `moves`), then
-    /// the share rows. A guest is asked again under them whether its
-    /// session is still current; a registry caller's hold reads its
-    /// credential again.
-    ///
-    /// # Errors
-    /// `InvalidCredential` when the caller is no longer current,
-    /// `Unavailable` when the registry or the rows cannot be held.
     pub(super) async fn shared_hold(
         &self,
         session: &nessa_auth::application::session::AuthenticatedSession,
@@ -651,8 +549,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Record share revocations in the deletion inventory. Without it, an
-    /// unshare still revokes the grant.
     pub fn with_fence_capture(mut self, capture: Arc<dyn FenceCapture>) -> Self {
         self.conversation.fence_capture = Some(capture);
         self
@@ -709,7 +605,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the reusable vault independently of provider configuration.
     pub fn with_session_journal(
         mut self,
         journal: Arc<dyn nessa_auth::application::session::SessionJournal>,
@@ -736,7 +631,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the web tunnel this run serves (Unix only).
     #[cfg_attr(not(unix), allow(dead_code))]
     pub fn with_tunnel(
         mut self,
@@ -751,7 +645,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the tunnel secrets issued at pairing.
     pub fn with_tunnel_secrets(
         mut self,
         secrets: std::sync::Arc<dyn nessa_device_pairing::tunnel::application::DeviceTunnelSecrets>,
@@ -765,7 +658,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the installed-app store the apps methods answer for.
     pub fn with_apps(
         mut self,
         apps: Arc<nessa_installed_apps::application::InstalledApps>,
@@ -779,21 +671,16 @@ impl ProductRouteState {
         self
     }
 
-    /// The registry's catalogue owner. Shared chats are admitted as this
-    /// owner's, by Cedar's `owner.read` and `owner.list`.
     pub fn with_catalogue_owner(mut self, owner: Owner) -> Self {
         self.reads.catalogue_owner = Some(owner);
         self
     }
 
-    /// Read granted chats through `chats`. Composition passes the peer cache.
-    /// A test passes a stand-in.
     pub fn with_shared_chats(mut self, chats: Arc<dyn super::shared_chat::SharedChats>) -> Self {
         self.linking.shared_chats = Some(chats);
         self
     }
 
-    /// Share server-owned Agents across authenticated sockets. No socket owns cleanup.
     pub fn with_conversations(mut self, service: Arc<ConversationService>) -> Self {
         self.conversation.service = Some(service);
         self
@@ -804,14 +691,11 @@ impl ProductRouteState {
         self
     }
 
-    /// Bind the remembered permission rules and the waiting-review notices.
     pub fn with_permission_rules(mut self, rules: Arc<dyn RememberedRules>) -> Self {
         self.conversation.permission_rules = Some(rules);
         self
     }
 
-    /// Bind the server-owned receiver state and conversation ownership
-    /// source, and the access policy a paired party's reads are decided by.
     pub fn with_passive_read(
         mut self,
         receivers: Arc<dyn ReceiverAuthority>,
@@ -825,8 +709,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Bind the shared application owner of unpaired review-policy audit attempts.
-    /// A route with metadata but without this dependency refuses review publication.
     pub fn with_review_notice_auditor(mut self, auditor: Arc<ReviewNoticeAuditor>) -> Self {
         self.reads.review_auditor = Some(auditor);
         self
@@ -842,21 +724,16 @@ impl ProductRouteState {
         self
     }
 
-    /// Inject current catalogue metadata reads behind passive admission.
     pub fn with_catalogue_source(mut self, source: Arc<dyn CatalogueReadSource>) -> Self {
         self.reads.catalogue_source = Some(source);
         self
     }
 
-    /// Inject the bounded SDK record adapter without opening a conversation Agent.
     pub fn with_record_source(mut self, source: Arc<dyn RecordReadSource>) -> Self {
         self.reads.record_source = Some(source);
         self
     }
 
-    /// Replace the clock a conversation view's `serverNowMs` is read from.
-    /// Composition keeps the default, the agents' own timeline; a test
-    /// injects a clock it controls.
     pub fn with_view_clock(mut self, clock: Arc<dyn Clock>) -> Self {
         self.view_clock = clock;
         self
@@ -867,19 +744,12 @@ impl ProductRouteState {
         self
     }
 
-    /// Share one attachment service between the socket that issues tickets and
-    /// the route that redeems them, and read held files back over the same
-    /// store. Composed only alongside conversations.
     pub fn with_attachments(mut self, service: AttachmentService, reads: HeldReads) -> Self {
         self.files.attachments = Some(service);
         self.files.held_reads = Some(reads);
         self
     }
 
-    /// Share one resource ticket store between the conversation service that
-    /// issues tickets and the route that redeems them, and the audit the
-    /// service records an app's calls in, which the route records each
-    /// redemption in. Composed only with MCP servers.
     pub fn with_resource_tickets(
         mut self,
         tickets: Arc<dyn ResourceTicketRedeemer>,
@@ -898,16 +768,6 @@ impl ProductRouteState {
     }
 }
 
-/// Validated per-route connection deadlines; no process-wide mutable settings.
-///
-/// Every deadline here becomes a timer on an authenticated socket, and a zero
-/// interval is not a fast timer but a panic inside `tokio::time::interval`. The
-/// fields are private and [`SessionSettings::new`] is fallible so that a caller
-/// embedding this server reaches the same rejection the configuration file does,
-/// rather than a panicking socket task after authentication has already
-/// succeeded. A test builds deadlines a server must never be given through a
-/// `#[cfg(test)]` seam, which is what keeps that out of the running server —
-/// the privacy here is what keeps it out of every other caller's reach.
 #[derive(Clone, Copy, Debug)]
 pub struct SessionSettings {
     handshake_timeout: Duration,
@@ -915,21 +775,13 @@ pub struct SessionSettings {
     current_state_interval: Duration,
 }
 
-/// Which deadline could not be turned into a timer.
-///
-/// A variant rather than a field name, so a caller decides on the deadline
-/// rather than on the wording of a message.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InvalidSessionSettings {
-    /// How long the challenge, authentication, and its reply may take together.
     HandshakeTimeout,
-    /// How long one write to a socket may take.
     WriteTimeout,
-    /// How often an authenticated session rechecks its own current authority.
     CurrentStateInterval,
 }
 impl InvalidSessionSettings {
-    /// The rejected deadline's name, for a message.
     pub fn field(self) -> &'static str {
         match self {
             Self::HandshakeTimeout => "handshake_timeout",
@@ -950,13 +802,6 @@ impl std::fmt::Display for InvalidSessionSettings {
 impl std::error::Error for InvalidSessionSettings {}
 
 impl SessionSettings {
-    /// Validate connection deadlines before any of them can become a timer.
-    ///
-    /// Each duration must be positive — a zero interval panics inside
-    /// `tokio::time::interval` — and must be small enough to add to the current
-    /// instant, which is a sanity bound on the configured magnitude rather than a
-    /// guarantee about the clock a timer is later built on. Returns the first
-    /// field that fails.
     pub fn new(
         handshake_timeout: Duration,
         write_timeout: Duration,
@@ -981,21 +826,16 @@ impl SessionSettings {
         })
     }
 
-    /// How long the challenge, authentication, and its reply may take together.
     pub fn handshake_timeout(&self) -> Duration {
         self.handshake_timeout
     }
-    /// How long one write to a socket may take before the session is abandoned.
     pub fn write_timeout(&self) -> Duration {
         self.write_timeout
     }
-    /// How often an authenticated session rechecks its own current authority.
     pub fn current_state_interval(&self) -> Duration {
         self.current_state_interval
     }
 
-    /// Deadlines a test needs but a running server must never be given, such as
-    /// one that has already elapsed. Not compiled into the server itself.
     #[cfg(test)]
     pub fn with_deadlines(
         mut self,
@@ -1012,8 +852,6 @@ impl SessionSettings {
     }
 }
 impl Default for SessionSettings {
-    /// Through [`SessionSettings::new`], so the built-in deadlines answer to the
-    /// same rule as every other set and the invariant keeps one owner.
     fn default() -> Self {
         Self::new(
             Duration::from_secs(10),
@@ -1084,8 +922,6 @@ mod tests {
             Duration::from_millis(250)
         );
 
-        // The built-in deadlines themselves, so changing one has to be deliberate
-        // rather than silently round-tripping through the constructor.
         let default = SessionSettings::default();
         assert_eq!(default.handshake_timeout(), Duration::from_secs(10));
         assert_eq!(default.write_timeout(), Duration::from_secs(5));

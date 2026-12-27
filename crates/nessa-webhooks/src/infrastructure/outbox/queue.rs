@@ -1,4 +1,3 @@
-//! One transaction advances the contiguous source cursor with its delivery.
 use super::journal::{commit, delivery_audit};
 use super::publication::publish;
 use super::stored::{self, StoredDelivery};

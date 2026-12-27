@@ -1,8 +1,3 @@
-//! The text alphabet shared by backup listings and bundle names.
-
-/// Percent-decode the alphabet [`encode_identity`] writes.
-///
-/// `max_bytes` is the decoded length. A short or non-hex escape is refused.
 #[allow(
     clippy::result_unit_err,
     reason = "the failure carries nothing; the caller only refuses the cut"
@@ -30,7 +25,6 @@ pub fn decode_identity(value: &str, max_bytes: usize) -> Result<String, ()> {
     String::from_utf8(out).map_err(|_| ())
 }
 
-/// Percent-encode to an unreserved alphabet so a value cannot break a line.
 pub fn encode_identity(value: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::new();

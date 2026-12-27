@@ -459,6 +459,7 @@ describe("connectWindow", () => {
           "onClose",
           "close",
           "files",
+          "live",
           "chat",
         ].sort(),
       )

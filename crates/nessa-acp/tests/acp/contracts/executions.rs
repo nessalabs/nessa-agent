@@ -12,7 +12,6 @@ async fn slow_consumer_hits_shared_byte_budget_and_still_audits_and_cleans_up() 
             reject: reject_audit,
             ..Default::default()
         });
-        // These individually valid maxima previously allowed about 64 GiB of text.
         let (root, mut config, model) = test_acp_configuration("permission-byte-flood", 4096);
         config.max_frame_bytes = 16 * 1024 * 1024;
         config.max_incoming_frame_bytes = 16 * 1024 * 1024;
@@ -33,15 +32,6 @@ async fn slow_consumer_hits_shared_byte_budget_and_still_audits_and_cleans_up() 
         let ExecutionUpdate::PermissionRequested { id, .. } = next(&mut opened).await else {
             panic!("expected review before oversized stream");
         };
-        // Keep the event consumer alive without reading its large messages. Byte
-        // exhaustion, not the 4096-slot count or consumer loss, must end execution.
-        // The fixture must decode more than the fixed 32 MiB queue budget to
-        // exercise this boundary, which an idle debug build moves through the real
-        // child-process transport in about ten seconds per pass. This bound is a
-        // deadlock guard, never a throughput assertion, so it is sized far above
-        // that cost: a host running the rest of this suite alongside it has been
-        // measured at three times the idle figure, and exceeding the bound must
-        // mean nothing is moving at all.
         let failure = timeout(Duration::from_secs(180), active)
             .await
             .unwrap()
@@ -176,7 +166,6 @@ async fn a_slow_consumer_keeps_a_burst_larger_than_the_queue_alive() {
             assert_eq!(chunk.kind(), MessageKind::Text);
             texts += 1;
         }
-        // Slower than the agent writes, well inside the consumer's patience.
         if texts % 100 == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -397,9 +386,6 @@ async fn blocked_prompt_write_obeys_execution_deadline_or_the_default_write_boun
         request.user_message =
             UserMessage::text_only(PromptText::new("x".repeat(2 * 1024 * 1024)).unwrap());
         let began = clock.now();
-        // Without an execution deadline the write has its own bound, which
-        // grows with the frame: one second, and one more for each whole
-        // mebibyte of this two-mebibyte prompt.
         let expected = limit.unwrap_or(Duration::from_secs(3));
         let session = opened.session.clone();
         let running = tokio::spawn(async move {
@@ -408,8 +394,6 @@ async fn blocked_prompt_write_obeys_execution_deadline_or_the_default_write_boun
                 .await
                 .into_result()
         });
-        // The blocked write waits for exactly that bound, and the clock goes
-        // there and no further before the closure is recorded.
         timeout(
             Duration::from_secs(10),
             clock.run_out(|wait| wait.deadline == began + expected),
@@ -420,7 +404,6 @@ async fn blocked_prompt_write_obeys_execution_deadline_or_the_default_write_boun
             .await
             .unwrap()
             .unwrap();
-        // Stopping the agent, whose pipe is still full, spends its grace.
         let result = timeout(Duration::from_secs(10), clock.passing(a_grace, running))
             .await
             .unwrap()
@@ -530,9 +513,6 @@ async fn an_agent_that_opens_a_half_megabyte_picture_finishes_its_turn() {
 #[tokio::test]
 async fn an_agent_frame_over_the_inbound_ceiling_fails_although_the_host_writes_larger_ones() {
     let _process_slot = process_test_slot().await;
-    // What this host writes and what it will accept are two separate ceilings.
-    // Carrying images needs the first to be large; the second is the buffer an
-    // agent subprocess can make this host allocate, and stays small.
     let (root, mut config, model) = test_acp_configuration("oversize", 16);
     config.max_frame_bytes = 16 * 1024 * 1024;
     config.max_incoming_frame_bytes = 8192;
@@ -551,8 +531,6 @@ async fn an_agent_frame_over_the_inbound_ceiling_fails_although_the_host_writes_
     let mut large = prompt("large");
     let text = "x".repeat(64 * 1024);
     large.user_message = UserMessage::text_only(PromptText::new(&text).unwrap());
-    // This message is eight times the inbound ceiling and is admitted and
-    // written; the fixture's twenty-thousand-byte answer is what fails.
     let result = timeout(
         Duration::from_secs(5),
         opened.session.execute(large, Arc::new(|| Ok(()))),

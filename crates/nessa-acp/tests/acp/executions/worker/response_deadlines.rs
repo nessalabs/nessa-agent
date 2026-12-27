@@ -175,7 +175,6 @@ async fn live_nested_responses_observe_earliest_execution_or_steering_deadline()
             .unwrap();
             worker.config.tools_enabled = false;
             let deadline = worker.current_deadline();
-            // The earlier of the two is the one waited for.
             let result = ending_at(
                 &clock,
                 soon,
@@ -307,7 +306,6 @@ async fn completion_permission_timeout_does_not_restart_shutdown_grace() {
             Some(Ok(ExecutionOutcome::Completed))
         );
         assert_eq!(worker.shutdown_deadline, Some(grace_ends));
-        // Answered without the clock moving: no second grace interval.
         assert_eq!(
             promptly(worker.send_cancellation("context")).await,
             Ok(()),
@@ -414,7 +412,6 @@ async fn successful_completion_releases_its_temporary_shutdown_deadline() {
         .unwrap();
     assert_eq!(worker.shutdown_deadline, None);
     assert!(worker.active.is_none());
-    // A later turn must use its own budget, not the completed turn's grace.
     let id = ExecutionId::new("following").unwrap();
     execution.begin_execution(id.clone()).unwrap();
     let (reply, _) = oneshot::channel();
@@ -458,7 +455,6 @@ async fn shutdown_grace_preserves_explicit_cause_past_old_steering_deadline() {
         reply,
         deadline: began + Duration::from_millis(5),
     });
-    // The grace, not the older steering deadline, is what the loop waits for.
     let result = ending_at(
         &clock,
         began + Duration::from_millis(20),
@@ -488,8 +484,6 @@ async fn a_steering_acknowledgement_is_armed_with_what_the_read_left() {
     let (mut worker, mut execution, _events, _recovery, clock) = blocked_worker("", false).await;
     worker.steering_supported = true;
     let began = clock.now();
-    // Most of the steering deadline went on reading this message's images
-    // before its command reached the worker, and this is the rest of it.
     let remaining = Duration::from_millis(300);
     assert!(remaining < steering::RESPONSE_TIMEOUT);
     let (reply, _outcome) = oneshot::channel();
@@ -524,8 +518,6 @@ async fn an_execution_write_is_armed_with_what_the_read_left() {
     let (mut worker, _, _events, _recovery, clock) = blocked_worker("", false).await;
     worker.active = None;
     let mut execution = ExecutionController::new(ExecutionSessionId::new("context").unwrap());
-    // The configured limit is longer than what is left, so arming from it
-    // would give this prompt more time than its caller was promised.
     let configured = worker.config.execution_timeout.expect("a configured limit");
     let remaining = Duration::from_millis(300);
     assert!(remaining < configured);
@@ -602,8 +594,6 @@ async fn asks_ended_by_a_teardown_are_closed_and_recorded_even_when_its_deadline
             .unwrap();
     }
     assert_eq!(worker.questions.len(), 3);
-    // The provider never reads, so every cancellation waits for the grace to
-    // run out, and the teardown ends exactly there.
     let deadline = worker.begin_shutdown_grace();
     assert_eq!(
         ending_at(&clock, deadline, worker.send_cancellation("context")).await,
@@ -680,7 +670,6 @@ async fn an_ask_ends_with_evidence_when_a_pending_review_cannot_be_cancelled() {
         .await
         .map_err(WorkerFailure::into_error)
         .unwrap();
-    // The provider is gone: nothing can be written to it at all.
     worker.scope.stdin = None;
     assert_eq!(
         promptly(worker.send_cancellation("context")).await,
@@ -782,8 +771,6 @@ async fn an_ask_whose_answer_could_not_be_recorded_is_still_ended_with_evidence(
             _ => None,
         })
         .collect();
-    // The refused decision was offered to the sink, and the ending after it
-    // is recorded with its own cause and no initiator invented.
     assert_eq!(ended.len(), 2, "{records:?}");
     assert_eq!(ended[0].response(), &QuestionResponse::Declined);
     assert_eq!(
@@ -1053,9 +1040,6 @@ async fn armed_permissions_are_empty_after_the_turn_ends_and_after_provider_canc
         Some(ExecutionOutcome::Cancelled),
         "a provider-cancelled turn did not tear the session down"
     );
-    // Disarm is `cancel_wire_requests` during teardown, not this branch.
-    // The map is still armed until that runs; settling it here would be the
-    // deadline answering a turn the provider already stopped.
     promptly(worker.cancel_wire_requests())
         .await
         .unwrap_or_else(|error| panic!("{error:?}"));
@@ -1145,7 +1129,6 @@ async fn a_deadline_answer_that_cannot_be_written_publishes_no_notice() {
         .map_err(WorkerFailure::into_error)
         .unwrap();
     assert_eq!(worker.armed_permissions.len(), 1, "the review is armed");
-    // The provider is gone: the deadline's answer cannot be written.
     worker.scope.stdin = None;
     clock.advance(Duration::from_secs(30));
     let settled = promptly(worker.settle_due_permissions(&mut execution, clock.now()))
@@ -1240,7 +1223,6 @@ async fn an_unpublished_deadline_cancellation_is_not_written_to_the_provider() {
         .next()
         .cloned()
         .expect("the review is armed");
-    // Nothing can be published any more.
     drop(events);
     worker.scope.stdin = None;
     clock.advance(Duration::from_secs(30));
@@ -1364,8 +1346,6 @@ async fn a_held_review_keeps_its_full_window_after_the_hook() {
             .is_some_and(|at| clock.now() >= at),
         "the window did not end after the configured wait"
     );
-    // The provider pipe is already full. Closing it makes the settlement's
-    // write fail at once, which is how this test sees that the review was due.
     worker.scope.stdin = None;
     let settled = promptly(worker.settle_due_permissions(&mut execution, clock.now()))
         .await

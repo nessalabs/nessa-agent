@@ -314,12 +314,15 @@ answered_by_areas! {
     ComputeJobsStop
     SimulatorsList
     SimulatorsGetScreen
+    SimulatorsWatch
     SimulatorsStart
     SimulatorsStop
     SimulatorsTap
     SimulatorsDrag
     SimulatorsType
     SimulatorsPress
+    SimulatorsInstall
+    SimulatorsCancelInstall
     RecordsList
     RecordsGet
     RecordsSet

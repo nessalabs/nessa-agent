@@ -175,14 +175,8 @@ impl From<&Record> for StoredRecord {
         }
     }
 }
-/// Why a record was not appended. Either way the caller is told
-/// `Unavailable`; open alone needs the difference, because a refusal is the
-/// same on every start and an I/O failure may not be.
 enum CommitError {
-    /// The same state refuses the same record every time: illegal, too long,
-    /// or more than the journal has room for.
     Refused(&'static str),
-    /// Reading the journal's length, or writing and syncing the record, failed.
     Io,
 }
 impl From<CommitError> for AccessError {
@@ -298,8 +292,6 @@ pub fn retire_older_journal(directory: &std::path::Path) -> std::io::Result<bool
     }
 }
 
-/// Private append-only session journal. Each acknowledged write includes its audit
-/// evidence and is synced before publication. A write failure fails closed until restart.
 pub struct PersistentSessions(Arc<Mutex<State>>, Arc<Semaphore>);
 impl PersistentSessions {
     pub fn open(journal: SqlStore, now: u64) -> Result<Self, JournalOpenError> {
@@ -539,21 +531,6 @@ impl State {
                             })
                             .flatten()
                     });
-                    // Provenance and restoration eligibility are separate questions.
-                    //
-                    // Eligibility is judged against the record's own instant, as
-                    // `IdleExpired` and `Renewed` already are. What that instant
-                    // may claim is bounded at `open`, which retires any live
-                    // state a clock cannot vouch for. A remembered prior needs
-                    // no such bound of its own: the record that replaced it
-                    // carried it as a `before`, so it could not precede that
-                    // record, and this one cannot precede that one either.
-                    // The record must name the prior this login actually replaced,
-                    // but a prior that is not restorable at this record's instant
-                    // — outside its own active window, or whose ID a later
-                    // transition already owns — is legitimately left where it is.
-                    // Reclaiming the abandoned login must not depend on being
-                    // able to resurrect what it replaced.
                     let remembered = self.login_replacements.get(&change.id);
                     let provenance = match (remembered, &restored) {
                         (Some(Some(prior)), Some(restored)) => prior == restored,
@@ -590,10 +567,6 @@ impl State {
                     before.expiration_reason(record.at) == Some(RemovalReason::IdleExpired)
                         && change.initiator.is_none()
                 }
-                // The one transition whose `before` may postdate the record: it
-                // exists precisely to retire state no clock could vouch for.
-                // The condition is self-contained, so replaying this record
-                // later under any clock reaches the same verdict.
                 (Reason::FutureRenewal, Some(before), None) => {
                     !before.is_plausible_at(record.at) && change.initiator.is_none()
                 }
@@ -658,7 +631,6 @@ impl State {
             at,
             changes,
         };
-        // Validate using the same replay rules before touching the durable sink.
         let mut proposed = State {
             sessions: self.sessions.clone(),
             login_replacements: self.login_replacements.clone(),
@@ -808,7 +780,6 @@ impl SessionStore for PersistentSessions {
             let after = before
                 .renewed_for_check(now)
                 .ok_or(AccessError::InvalidCredential)?;
-            // Renew at most hourly; the returned cookie always uses the stored deadline.
             if after == before {
                 return Ok(before);
             }
@@ -850,10 +821,7 @@ impl SessionStore for PersistentSessions {
             {
                 match state.sessions.get(&prior_id) {
                     Some(existing) if existing == &prior => {}
-                    Some(_) => {
-                        // A competing transition now owns this ID. The undisclosed
-                        // login is still reclaimed without replacing newer state.
-                    }
+                    Some(_) => {}
                     None => changes.push(Change {
                         id: prior_id,
                         before: None,
@@ -867,7 +835,6 @@ impl SessionStore for PersistentSessions {
         })
     }
 }
-/// Isolated adapter for tests; uses the same transition validation as persistence.
 pub struct MemorySessions(PersistentSessions);
 impl Default for MemorySessions {
     fn default() -> Self {

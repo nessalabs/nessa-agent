@@ -1,8 +1,3 @@
-//! Original uploaded input becomes confirmed links under one execution lease.
-//!
-//! admission -> exact holds + submitted evidence -> durable SDK input
-//! dispatch -> asked evidence -> local placement -> outcome evidence
-//! Physical work and its outcome outlive a dropped provider preparation waiter.
 use super::{
     ConversationAttachments, ConversationFileLinkAudit, EnvironmentFuture, HeldRange,
     HeldRangeError, HeldSource, HeldSourceFailure,
@@ -30,7 +25,6 @@ use std::sync::{
 };
 use tokio::sync::{watch, Semaphore};
 
-/// Consequential stages of original-input naming and automatic delivery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputFileStage {
     Submitted,
@@ -40,8 +34,6 @@ pub enum InputFileStage {
     Cancelled,
     Uncertain,
 }
-/// Immutable input/delivery evidence. System delivery joins the sender's saved
-/// submission by execution identity; it does not fabricate a tool call or person.
 #[derive(Clone, Debug)]
 pub struct InputFileAudit {
     pub conversation: ConversationId,
@@ -58,21 +50,16 @@ pub struct InputFileAudit {
     pub observed_at_ms: u64,
 }
 
-/// Placement and time are injected by composition, separately from upload storage.
 pub struct InputFileDelivery {
     pub local: Arc<dyn LocalInputFilePlacement>,
     pub timer: Arc<dyn crate::timer::Timer>,
 }
-/// Local filesystem boundary, injected separately from upload storage.
-/// Constructing a placement future performs no I/O; physical work stays owned
-/// until completion even when its waiter disappears.
 pub trait LocalInputFilePlacement: Send + Sync {
     fn place(
         &self,
         request: LocalInputFile,
     ) -> EnvironmentFuture<'static, Result<String, UserFileError>>;
 }
-// The request port remains shared; only Unix composition consumes its fields.
 #[cfg_attr(not(unix), allow(dead_code))]
 pub struct LocalInputFile {
     pub workspace: String,
@@ -82,8 +69,6 @@ pub struct LocalInputFile {
     pub delivered: Arc<AtomicBool>,
 }
 
-/// Audit writes own any physical persistence after their waiter is dropped.
-/// A deadline prevents a failed audit adapter from retaining delivery capacity.
 pub(super) async fn record_input(
     timer: &dyn crate::timer::Timer,
     audit: &dyn ConversationFileLinkAudit,
@@ -145,9 +130,6 @@ impl ConversationInputFiles {
             timer,
         }
     }
-    /// The person whose turn `execution` is, from the session's record of
-    /// it: a file is read as the one who sent it, not whoever made the
-    /// conversation.
     async fn initiator(&self, execution: &ExecutionId) -> Result<PrincipalId, AgentError> {
         let unavailable = || AgentError::UserFile(UserFileError::Unavailable);
         let committed = crate::timer::within(
@@ -262,15 +244,10 @@ impl ConversationInputFiles {
             result = &mut placement => result,
             _ = async { tokio::select! { _ = stop.wait_for(|value| *value) => {}, _ = lease_stop.wait_for(|value| *value) => {} } } => {
                 cancelled.store(true, Ordering::SeqCst);
-                // A local blocking writer retains its directory and temp-file
-                // authority until joined. Remote fetch has its own abandoned-transfer
-                // cleanup and acknowledgement semantics.
                 if local { (&mut placement).await } else { Err(if delivered.load(Ordering::SeqCst) { UserFileError::Uncertain } else { UserFileError::Cancelled }) }
             }
 
         };
-        // Drop a remote transfer before recording its end, so its structural
-        // abandonment runs even if the audit sink blocks or fails.
         drop(placement);
         let reported = result.as_ref().ok().cloned();
         let expected = std::path::Path::new(&self.workspace).join(file.destination_name());

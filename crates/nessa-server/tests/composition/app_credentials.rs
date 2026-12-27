@@ -1,5 +1,3 @@
-//! An installed app's credential, issued, checked and revoked in a real
-//! local registry, as the gateway composes it.
 use super::*;
 use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
@@ -141,7 +139,6 @@ impl Registry {
             .unwrap_or_else(|refusal| panic!("issue refused: {refusal:?}"))
     }
 
-    /// The app `secret` signs in as, or why it cannot.
     async fn sign_in(
         &self,
         secret: &str,
@@ -168,7 +165,6 @@ async fn an_issued_credential_signs_in_as_its_app_with_exactly_its_capabilities(
     );
     assert!(issued.expires_at > SystemClock.unix_seconds() + 300 * 24 * 60 * 60);
     assert_eq!(registry.sign_in(&issued.secret).await.unwrap(), "notes");
-    // The ordinary verifier never takes an app's credential as a person's.
     let evidence = CredentialEvidence::new(issued.secret.as_bytes().to_vec()).unwrap();
     assert!(AuthenticateSession {
         policy: registry.policy.as_ref(),
@@ -198,7 +194,6 @@ async fn issuing_again_revokes_the_one_before_and_a_replay_is_a_conflict() {
         )
         .await;
     assert!(matches!(replay, Err(CredentialRefusal::Conflict)));
-    // A refused replay leaves the app's working credential alone.
     assert_eq!(registry.sign_in(&second.secret).await.unwrap(), "notes");
 }
 
@@ -213,7 +208,6 @@ async fn a_late_retry_of_a_revoke_never_reaches_a_credential_issued_after_it() {
     };
     assert_eq!(revoke("r2").await.unwrap(), 1);
     let fresh = registry.issue("r3", "notes").await;
-    // The retry is refused, and the credential issued after it still works.
     assert!(matches!(
         revoke("r2").await,
         Err(CredentialRefusal::Conflict)
@@ -237,15 +231,12 @@ async fn revoking_an_app_ends_only_its_own_credentials() {
         registry.sign_in(&calendar.secret).await.unwrap(),
         "calendar"
     );
-    // A retry of the same command answers what it revoked, so its caller
-    // can still record it.
     let retried = registry
         .credentials
         .revoke_all("org".into(), "owner".into(), "r3".into(), app("notes"))
         .await
         .unwrap();
     assert_eq!(retried, 1);
-    // Nothing left to revoke is not a failure.
     let again = registry
         .credentials
         .revoke_all("org".into(), "owner".into(), "r4".into(), app("notes"))

@@ -1,5 +1,3 @@
-//! The per-server owner. One step is chosen under the server's lock; the
-//! network, the store and the audit run after that lock is released.
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -22,24 +20,18 @@ use crate::domain::{
     Refusal, RemoteObservation, ServerAuth, TokenAvailability, CONSENT_DEADLINE_MS,
 };
 
-/// What a load found. Absent is a missing record. Unavailable is a record
-/// that could not be read, and must not be treated as absent.
 enum Recalled {
     Present(Arc<Mutex<Slot>>),
     Absent,
     Unavailable,
 }
 
-/// Attempt and resource captured before the token POST. The reply is
-/// stored only when this pair is still the live one.
 struct Reply {
     attempt: u64,
     resource: String,
     refresh: Option<u64>,
 }
 
-/// Token-endpoint inputs captured with the callback, so a later URL
-/// replace cannot send this code to the replacement authorization server.
 struct PendingExchange {
     reply: Reply,
     endpoint: Option<String>,
@@ -48,8 +40,6 @@ struct PendingExchange {
     client_id: Option<String>,
 }
 
-/// Admission is decided once under the domain lock. The stream can release
-/// its listener before an accepted callback starts any external effect.
 enum AuthCallbackOutcome {
     PendingStale(Arc<Mutex<Slot>>),
     Refused {
@@ -95,8 +85,6 @@ struct Slot {
     redirect_uri: Option<String>,
     token_endpoint: Option<String>,
     revocation_endpoint: Option<String>,
-    /// Set while this process is driving revoke cleanup. A saved `Revoking`
-    /// record with this clear has no worker, so the next revoke resumes it.
     revoke_running: Arc<AtomicBool>,
 }
 
@@ -105,7 +93,6 @@ struct RefreshFlight {
     result: Mutex<Option<Result<Option<AdmittedToken>, AdmissionRefusal>>>,
 }
 
-/// Gateway-owned authorization for every remote server.
 pub struct AuthorizationOwner {
     slots: Mutex<HashMap<Uuid, Arc<Mutex<Slot>>>>,
     flights: Mutex<HashMap<Uuid, Arc<RefreshFlight>>>,
@@ -186,8 +173,6 @@ impl AuthorizationOwner {
         let probe = self.http.get(resource).await;
         let challenge = match probe {
             Ok(response) if response.status == 401 => response.www_authenticate,
-            // A definite answer other than 401 did not ask for a token. A
-            // streamable server often answers 405 to this GET.
             Ok(_) => return self.finish_no_auth(&slot).await,
             Err(OAuthCallFailure::NotSent) | Err(OAuthCallFailure::Lost) => {
                 return self.fail_discovery(&slot, false).await;
@@ -401,11 +386,6 @@ impl AuthorizationOwner {
         self.revoke_slot(&slot, Command::Revoke).await
     }
 
-    /// Fence a configured remote whose stored resource is not the URL it
-    /// would be called on, and resume a revoke that was still unfinished.
-    /// Called at startup, before the process accepts a session, so a URL
-    /// written while this process was down is not called with the previous
-    /// token.
     pub async fn revalidate(&self, remotes: &[(Uuid, String)]) -> Result<(), FenceRefusal> {
         for (id, url) in remotes {
             let slot = match self.existing(*id).await {
@@ -547,8 +527,6 @@ impl AuthorizationOwner {
         self.publish_token(slot, &response.body, &reply, None).await
     }
 
-    /// Apply `command` only while `reply` is still the live attempt. A
-    /// replacement authorize keeps its own phase.
     async fn exchange_stopped(
         &self,
         slot: &Arc<Mutex<Slot>>,
@@ -624,7 +602,6 @@ impl AuthorizationOwner {
         });
         let material = TokenMaterial {
             access_token: access.clone(),
-            // RFC 6749 §6: a successful refresh need not replace its token.
             refresh_token: parsed.refresh.or(previous_refresh),
             generation,
         };
@@ -686,8 +663,6 @@ impl AuthorizationOwner {
         }
     }
 
-    /// Remove the token this reply stored when that reply is no longer current.
-    /// A different generation is a replacement and stays.
     async fn discard_written(&self, server: Uuid, access_token: &str, generation: u64) {
         let Ok(Some(current)) = self.records.load_secret(server).await else {
             return;
@@ -702,8 +677,6 @@ impl AuthorizationOwner {
             let mut guard = slot.lock().await;
             let decision = guard.auth.step(command);
             guard.auth = decision.auth.clone();
-            // Another call in this process is already driving cleanup. A
-            // `Revoking` record loaded after that driver stopped is resumed.
             if decision.refusal == Some(Refusal::JoinRevoke)
                 && guard.revoke_running.load(Ordering::SeqCst)
             {
@@ -737,9 +710,6 @@ impl AuthorizationOwner {
         snapshot(slot).await
     }
 
-    /// Write the revoking record, or delete the secret, before the remote
-    /// call. Restart then refuses the token this revoke was already retiring.
-    /// The deleted token is returned so that call can still name it.
     async fn seal_revoke(&self, slot: &Arc<Mutex<Slot>>) -> Result<Option<TokenMaterial>, ()> {
         if self.persist(slot).await.is_ok() {
             return Ok(None);
@@ -864,8 +834,6 @@ impl AuthorizationOwner {
         result
     }
 
-    /// Runs after the flight is published, on its own task. Dropping a waiter
-    /// does not drop the token request or leave joiners waiting.
     async fn drive_refresh(
         self: &Arc<Self>,
         server: Uuid,
@@ -983,8 +951,6 @@ impl AuthorizationOwner {
         flight.notify.notify_waiters();
     }
 
-    /// What `bearer` may do against the URL configured now. No configured
-    /// URL refuses a token.
     fn live_admission(&self, guard: &Slot, server: Uuid) -> Admission {
         if matches!(guard.auth.phase, Phase::Unauthenticated) {
             return Admission::NoneRequired;
@@ -995,8 +961,6 @@ impl AuthorizationOwner {
         }
     }
 
-    /// Load the secret after the slot lock is released, then return it only
-    /// when the same generation is still admitted for the live URL.
     async fn release_bearer(
         &self,
         slot: &Arc<Mutex<Slot>>,
@@ -1031,8 +995,6 @@ impl AuthorizationOwner {
         discovered: Discovered,
         scope: Option<String>,
     ) -> Option<Discovered> {
-        // The challenge scope is what consent asks for. `scopes_supported`
-        // is only the fallback when the challenge names none.
         let scopes = match scope {
             Some(scope) => scope.split_whitespace().map(str::to_owned).collect(),
             None => discovered.scopes.clone(),
@@ -1318,8 +1280,6 @@ fn absent_revoke() -> RevokeAnswer {
     }
 }
 
-/// The record could not be read, so the sealed secret and the remote
-/// revocation are both unobserved. This is not a settlement.
 fn held_revoke() -> RevokeAnswer {
     RevokeAnswer {
         settled: false,
@@ -1496,7 +1456,6 @@ impl crate::application::AuthorizationHandoff for AuthorizationOwner {
 }
 
 impl AuthorizationOwner {
-    /// The token to send for `server`, or none when the server needs none.
     pub async fn bearer(
         self: &Arc<Self>,
         server: Uuid,
@@ -1530,7 +1489,6 @@ impl AuthorizationOwner {
         self.refresh(server, sent).await
     }
 
-    /// `server` answered 403 `insufficient_scope`. The call is not retried.
     pub async fn insufficient_scope(&self, server: Uuid, _www_authenticate: &str) {
         if let Recalled::Present(slot) = self.existing(server).await {
             self.apply(&slot, Command::InsufficientScope).await;

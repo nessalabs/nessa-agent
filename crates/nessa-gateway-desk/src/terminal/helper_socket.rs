@@ -25,7 +25,6 @@ pub fn same_user(stream: &UnixStream) -> bool {
     peer_uid(stream) == Some(unsafe { libc::geteuid() })
 }
 
-/// The process on the other end of a connected socket.
 #[cfg(target_os = "linux")]
 pub fn peer_pid(stream: &UnixStream) -> Option<u32> {
     let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
@@ -42,7 +41,6 @@ pub fn peer_pid(stream: &UnixStream) -> Option<u32> {
     (rc == 0).then_some(cred.pid as u32)
 }
 
-/// The process on the other end of a connected socket.
 #[cfg(target_os = "macos")]
 pub fn peer_pid(stream: &UnixStream) -> Option<u32> {
     let mut pid: libc::pid_t = 0;

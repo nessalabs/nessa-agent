@@ -46,11 +46,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::OwnedMutexGuard;
 
-/// Whether `live`'s agent runs at its conversation's approval mode. Attached,
-/// the mode is the one applied to that attachment. With none yet, or one
-/// still opening, it is the mode the agent opens its attachment at
-/// (`Agent::approval_mode`): a message sent just after the conversation
-/// opened again is checked against that, not refused for being early.
 async fn mode_holds(live: &LiveConversation) -> bool {
     let _ = live.join_attachment_owner().await;
     if live.agent.state().start_fault().is_some() {
@@ -69,12 +64,6 @@ async fn mode_holds(live: &LiveConversation) -> bool {
     })
 }
 
-/// What a turn that completed said last, as the saved session records it.
-///
-/// A reply that calls tools is several runs of text with the tool calls
-/// between them, and a list previews the last run: what the agent said when it
-/// finished, not what it said it was about to do. Only text is read, never a
-/// thought, and no more of it than a preview could use.
 fn completed_reply(snapshot: Option<&SessionSnapshot>, execution: &str) -> Option<String> {
     let start = nessa_projection::reply_from(snapshot?, execution)?;
     let record = snapshot?
@@ -123,19 +112,6 @@ impl AfterSaveCheck for ReleaseAnswer {
     fn provider_operation_started(&self) {}
 }
 
-/// Whether the saved session still has a turn that names images and has not
-/// settled. Such a turn is dispatched when the agent next opens, and its images
-/// are read then, so its conversation's files must outlive a close that did not
-/// reach the agent. Without a snapshot nothing is known, which is not the same
-/// as knowing there is nothing.
-/// Whether a submission offers the agent the notes waiting for a turn: a
-/// person's queued message not already admitted. It is offered whether or
-/// not the conversation looks idle now; the agent decides that under the
-/// lock that admits the turn, so a turn that ends in between cannot leave an
-/// idle admission without the notes it should take.
-/// Drops one grant's admission permit after the steer is saved, then
-/// compares the live revision. A match keeps that second permit until the
-/// provider operation starts. Drop releases it if `steer` never asks.
 struct ConfirmSavedGrant {
     hold: std::sync::Mutex<Option<RevisionHold>>,
     grants: Arc<dyn ShareGrants>,
@@ -149,10 +125,6 @@ impl AfterSaveCheck for ConfirmSavedGrant {
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Result<(), AfterSaveRefusal>> + Send + 'a>> {
         Box::pin(async move {
-            // The permit taken before the save. Released before the
-            // compare, so a change that waited on the save can land and
-            // this compare can see it. The std mutex is not held across
-            // the compare.
             drop(
                 self.hold
                     .lock()
@@ -200,9 +172,6 @@ impl ConversationService {
         .map(|_| ())
     }
 
-    /// The command bytes a receipt may name. Invalid input is refused here, before
-    /// any durable stage, because a request that was never sent must stay reusable
-    /// once its bytes are corrected.
     pub(in crate::application::service) fn canonical_user_message(
         max_input_bytes: usize,
         execution_id: &str,
@@ -220,8 +189,6 @@ impl ConversationService {
         }
         let execution =
             ExecutionId::new(execution_id).map_err(|_| ConversationError::InvalidInput)?;
-        // Blank text is no text. The message's own rules then decide whether
-        // what remains is a message: some text, some images, or both.
         let prompt = (!message.text.trim().is_empty())
             .then(|| PromptText::new(message.text))
             .transpose()
@@ -240,13 +207,6 @@ impl ConversationService {
                 .map_err(|_| ConversationError::InvalidInput)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        // Nothing is opened, resolved, or followed here. Whether the file
-        // is there is only true or false when the agent opens it, which is
-        // later than this and behind a permission the reader answers, so a
-        // check now would prove nothing and would refuse a file the reader
-        // is about to create. What the gateway does check is the whole of
-        // what it can: that the path can be said faithfully, which is the
-        // domain's rule and which every path travels through.
         let files = message
             .files
             .into_iter()
@@ -307,8 +267,6 @@ impl ConversationService {
         Ok((execution, message))
     }
 
-    /// Reorder the complete pending queue without changing message identities or priority.
-    /// Dispatch/removal races return QueueChanged; failed writes may have applied the move.
     pub async fn reorder(
         &self,
         id: ConversationId,
@@ -339,7 +297,6 @@ impl ConversationService {
         .await
     }
 
-    /// Admit one SDK-owned queued/steering input. Its completion outlives this call and its socket.
     pub async fn submit(
         &self,
         id: ConversationId,
@@ -373,10 +330,6 @@ impl ConversationService {
             .await
     }
 
-    /// [`Self::submit_as`] for a caller already holding admission for the
-    /// whole call (`held`), which is not asked for again. Tokio's lock is
-    /// fair: a second read queues behind a waiting retirement, which waits on
-    /// the first, and neither moves until retirement gives up waiting.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::application) async fn submit_admitted_as(
         &self,
@@ -402,7 +355,6 @@ impl ConversationService {
         .await
     }
 
-    /// Reuse the scheduler's selection lock without queueing behind ourselves.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::application::service) async fn submit_admitted_as_permitted(
         &self,
@@ -416,21 +368,8 @@ impl ConversationService {
         selection: Option<Arc<SubmissionPermit>>,
         on_admission: Option<Arc<dyn AdmissionNotice>>,
     ) -> Result<SubmissionReceipt, SubmitFailure> {
-        // A message that reaches an agent between a failed turn and its
-        // recovery is refused with nothing taken (`Halt::Again`): the agent
-        // is stopping, or would run it at a mode other than the
-        // conversation's. It is offered again until the agent has recovered,
-        // or is found stuck and the conversation opened again, for as long
-        // as a stop may take. Every offer carries the same message identity,
-        // so one the agent did take is answered with its own delivery
-        // (`messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode`).
-        // What an offer took from the apps and was refused with is offered
-        // again with the message, not reported dropped and then missing
-        // from it; should no offer be taken, it is reported dropped unsent
-        // as this goes (row C11).
         let deadline = nessa_timer::clock::now() + self.inner.deletion_budgets.stop;
         let carried = Carried::default();
-        // Who answers for the turn's span between offers.
         let hand_off = SpanHandOff::default();
         let (asked, outcome) = loop {
             if selection.is_none() && !writer.is_app() {
@@ -467,7 +406,6 @@ impl ConversationService {
         );
         let failure = match outcome {
             Ok(Ok(receipt)) => return Ok(receipt),
-            // Only before anything is asked: admission, and the resolve.
             Ok(Err(Halt::Retired)) => SubmitFailure::Retired,
             Ok(Err(Halt::Failed(error) | Halt::Again(error))) if asked => {
                 SubmitFailure::Asked(error)
@@ -478,8 +416,6 @@ impl ConversationService {
         Err(failure)
     }
 
-    /// The submission task, shared by normal supervision and controlled polling
-    /// in the desktop-stop ordering test. Refusal attribution stays on this task.
     #[allow(clippy::too_many_arguments)]
     #[cfg(test)]
     pub(in crate::application::service) fn submission_future(
@@ -530,11 +466,8 @@ impl ConversationService {
         impl Future<Output = Result<SubmissionReceipt, Halt>> + Send + 'static,
     ) {
         let service = self.clone();
-        // Set just before the agent is asked to take it, on the submission's
-        // own task: what the caller reads to know whether it was.
         let asked = Arc::new(AtomicBool::new(false));
         let asking = asked.clone();
-        // Who wrote it, read as it is refused (M10).
         let refused_for = writer.clone();
         let asked_when_refused = asked.clone();
         let submission = async move {
@@ -579,9 +512,6 @@ impl ConversationService {
                 &execution_id,
                 message,
             )?;
-            // A deferred restored conversation is fetched before a message
-            // opens an agent. A missing source refuses the send, and does not
-            // start a fresh session over the history that was not fetched.
             service.prepare_restored_history(&id).await?;
             if let Some(ask) = message.artifact() {
                 if writer.is_owner()
@@ -622,11 +552,6 @@ impl ConversationService {
                 }
                 _ => None,
             };
-            // An app's message is for a live opening, and opens none: one
-            // ended by the desktop stopping the agent is refused below, not
-            // opened again for it.
-            // An opening this message waits on is its own: the view says
-            // so, and a reply says how long the machine took.
             let _sending = service
                 .inner
                 .setup
@@ -635,27 +560,9 @@ impl ConversationService {
             let (mut owner, mut live) = service
                 .resolve_opening(&id, &caller, !writer.opens_nothing())
                 .await?;
-            // A message is use: an agent is not parked from under it.
             owner.touch(service.inner.clock.unix_milliseconds());
-            // Opened again at most once for this message: by the stuck agent
-            // it found, or by one that failed while it was being checked.
             let mut reopened = false;
             let (original, saved_initiation, saved_facts, known, non_default_mode) = {
-                // An agent that stopped itself and waits for its owner's
-                // close takes nothing more (`Agent::awaits_close`): the
-                // conversation is stopped, not gone, so a person's message
-                // closes it and opens the conversation again, as a desktop
-                // stop would have. So is one whose attachment failed, or that
-                // lost the conversation's approval mode with it
-                // (`resumption::stuck`): it would open again at the mode it
-                // was first opened with, and the check below would refuse
-                // every message for as long as it lived. Its failed turn and
-                // what was queued behind it settle first, as they do before
-                // the gateway's own retry closes it; a message that came
-                // while they settle waits for that rather than being refused
-                // (`messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode`).
-                // An app's message opens nothing, and is refused below as
-                // before.
                 let refused = matches!(
                     live.agent.state().start_fault(),
                     Some(StartFault::ContextNotRestored { .. })
@@ -676,25 +583,12 @@ impl ConversationService {
                     None
                 };
                 if let Some(reason) = reopen {
-                    // The ended agent holds its history's lease until the last
-                    // handle goes, so this one goes before the conversation
-                    // opens again.
                     drop(live);
                     service.reopen_ended(&id, owner, reason).await;
                     (owner, live) = service.resolve_opening(&id, &caller, true).await?;
                     reopened = true;
                 }
                 service.finish_agent_switch_before_submission(&id).await?;
-                // A submission the agent already has is the agent's to answer:
-                // the same message recovers its original delivery and any
-                // other is a conflict, whatever this conversation holds today.
-                // Its images were checked when it was first accepted. Asking
-                // again would turn a retry of a delivered turn into "not
-                // found" once its upload was let go, where the same retry of a
-                // text turn succeeds. A retry carries what its saved record
-                // holds, never what is held now: the agent compares it with
-                // the message it has
-                // (`c12_a_retry_of_a_message_the_agent_has_carries_what_its_record_holds`).
                 let original = live.agent.session().snapshot().await.and_then(|snapshot| {
                     snapshot
                         .invocations
@@ -724,10 +618,6 @@ impl ConversationService {
                 let (original, saved) = original.unzip();
                 let (saved_initiation, saved_facts) = saved.unzip();
                 let known = original.is_some();
-                // A submission the agent already has shares the span its
-                // first offer opened, and that turn is running: an earlier
-                // pass of this attempt that was offered again must not end
-                // it as refused.
                 if known {
                     hand_off.taken_over();
                 } else if !owner.stopping.load(Ordering::SeqCst) {
@@ -750,19 +640,10 @@ impl ConversationService {
                         .admit_model(live.opened_agent, &model, &brief)
                         .await?;
                 }
-                // A thread its agent closed is open again for new work. A
-                // retry of a message the agent already has is not new work:
-                // the turn that closed the thread may be that very message.
                 if !known && owner.closing.load(Ordering::SeqCst) {
                     service.inner.metadata.open_thread(&id).await?;
                     service.refresh_closing(&id, &owner).await?;
                 }
-                // Asked under the submission lock, which a desktop stop takes
-                // to mark the owner: an owner being stopped is handed no new
-                // message (`an_owner_marked_as_stopping_is_handed_no_message`,
-                // #528), before anything about it is recorded. A message it
-                // already has is still answered with its own delivery
-                // (`a_retry_of_a_message_the_stopping_owner_has_recovers_its_delivery`).
                 if owner.stopping.load(Ordering::SeqCst) && !known {
                     return Err(ConversationError::Closed.into());
                 }
@@ -784,11 +665,6 @@ impl ConversationService {
                         .await?)
                     && !mode_holds(&live).await
                 {
-                    // Its attachment failed, lost its mode, or is opening
-                    // again at the agent's first mode, after it was looked at
-                    // above, or it has not settled yet: offered again (see
-                    // `submit_as`), it is found settled and stuck, and the
-                    // conversation opened again.
                     if !reopened
                         && !writer.opens_nothing()
                         && !owner.stopping.load(Ordering::SeqCst)
@@ -805,10 +681,6 @@ impl ConversationService {
                     non_default_mode,
                 )
             };
-            // New work of a governed principal (an installed app) is admitted
-            // under its gate, held until this future ends, past the enqueue:
-            // the next call it makes, and a fence, find this one landed
-            // (`principals`). A message the agent already has is not new.
             let mut principal = if known {
                 None
             } else {
@@ -817,9 +689,6 @@ impl ConversationService {
             if let Some(admitted) = principal.as_mut() {
                 admitted.working(&id);
             }
-            // Checked above, and again by the agent as it admits the turn:
-            // its attachment can fail in between, and a turn admitted then
-            // would run at the mode the agent was opened with.
             let required_mode = if non_default_mode
                 || service
                     .inner
@@ -837,16 +706,8 @@ impl ConversationService {
             } else {
                 None
             };
-            // A Drive grant's turn is admitted only where every call it asks
-            // about is checked against the grant's policy, and is saved as
-            // checked (rows J26 and J27).
-            // A retry by the same initiator is answered from what was saved,
-            // checked or not, and is not admitted again; one by another is
-            // the agent's conflict to refuse.
             let retried = saved_initiation
                 .filter(|saved| saved.initiator() == writer.initiation().initiator());
-            // Read before `retried` moves into `initiation`. A saved turn's
-            // retry is not checked again.
             let fresh = retried.is_none();
             let initiation = match (retried, writer.initiation().initiator()) {
                 (Some(saved), _) => saved,
@@ -878,8 +739,6 @@ impl ConversationService {
                 (None, Initiator::Agent(source)) => Initiation::agent(source.clone()),
             };
             if !message.images().is_empty() && !known {
-                // Refuse before acceptance what the agent would refuse at dispatch,
-                // and any digest this conversation did not upload itself.
                 let operation_capabilities = *live.agent.about().operations();
                 let attachments = service
                     .inner
@@ -957,22 +816,6 @@ impl ConversationService {
                     .await?;
                 }
             }
-            // A message naming paths is recorded before it is admitted, and
-            // what is recorded is the naming — not a read, and not even a
-            // successful admission, both of which happen later and may not
-            // happen at all. Before rather than after because the failure to
-            // avoid is an agent holding a path with no record of who pointed it
-            // there; a record for a submission that is then refused is the
-            // harmless direction, and is still true.
-            //
-            // Only for a submission the agent has not already seen. A retry is
-            // the SDK's to settle: the same message recovers its original
-            // delivery, and any other message under the same identity is a
-            // conflict it refuses. Recording here would write evidence naming
-            // paths that the conflicting retry never delivered — and, because
-            // the first submission of that identity may have named no files at
-            // all and so written nothing to contradict, that evidence would
-            // stand unopposed. That is the forgery this condition closes.
             if !message.files().is_empty() && !known {
                 service
                     .inner
@@ -996,16 +839,6 @@ impl ConversationService {
                     .await
                     .map_err(|_| ConversationError::Audit)?;
             }
-            // Where this attempt came from is recorded before it is
-            // admitted, for the same reason as a naming above, and only for
-            // a submission the agent has not already seen: a retry the agent
-            // settles from what it saved was recorded when it was first sent.
-            // Read as `read_turn` will read the saved turn, so the record and
-            // a later read cannot disagree. A reading that fails is recorded
-            // as unread rather than refusing the message: the facts it would
-            // have been read from are recorded beside it, and an unread
-            // record is kept apart from a read one, so a retry that reads
-            // where an earlier attempt could not is no contradiction.
             let origin = if known {
                 None
             } else {
@@ -1057,8 +890,6 @@ impl ConversationService {
                 }
                 _ => None,
             };
-            // The turn's span starts once its origin is on record, and ends
-            // as refused unless the agent takes the turn (`Unadmitted`).
             let mut unadmitted = origin.as_ref().map(|origin| {
                 let telemetry = service.telemetry();
                 let conversation = id.to_string();
@@ -1135,14 +966,9 @@ impl ConversationService {
                         .await?,
                 ),
             };
-            // A saved request owns its admission budget after model changes.
-            // The incoming message is replaced below so SDK recovery still
-            // checks content, actor, initiation and operation conflicts.
             let answer_tokens = if known {
                 None
             } else {
-                // ACP owns hidden context/tokenization. Fresh submissions
-                // conservatively reserve the verified effective context budget.
                 let capabilities = live.agent.about().model_limits().clone();
                 let limits = capabilities.limits();
                 let reserved = service.reserved_for_submission(&id, &live).await?;
@@ -1180,18 +1006,7 @@ impl ConversationService {
                 revision_hold = Some(grants.hold_revision(&id, &receiver, revision).await?);
                 saved_grant = Some((grants, receiver, revision));
             }
-            // Just before the enqueue, still under the submission lock, which
-            // every submission to this conversation takes: an app's message is
-            // for the opening it was admitted in, its mount not released
-            // (`m10_a_release_before_the_submission_lock_refuses_the_message`).
             writer.still_admitted(&live)?;
-            // Idle: nothing runs and nothing waits, so a message admitted now
-            // starts at once, with nothing ahead of it to reorder or remove.
-            // Only such a message carries what apps hold
-            // (`c10_a_message_queued_behind_a_turn_carries_no_context_and_leaves_it_held`),
-            // and an app's own message is only ever admitted so
-            // (`m11_an_apps_message_waits_for_nobody_it_is_refused_while_a_turn_runs`).
-            // A retry is the agent's to settle, whatever runs now.
             let idle = !known && live.agent.state().unfinished().is_empty();
             if writer.is_app() && !known && !idle {
                 return Err(ConversationError::TurnRunning.into());
@@ -1251,18 +1066,6 @@ impl ConversationService {
                     )
                     .await?;
             }
-            // Past every refusal that takes nothing (M10's recheck above, and
-            // `turn_running`): a message admitted while idle takes what is
-            // held, and from here they are its own. A release or an end finds
-            // them gone, and a mount's newer update is held anew
-            // (`c9_a_message_takes_the_contexts_and_a_release_meanwhile_drops_none`).
-            // What it took is this task's own: should the task end, however,
-            // before the agent was asked, each is reported dropped unsent as
-            // it goes (row C11).
-            // An earlier offer of this message to this same agent, refused
-            // to be offered again, took them already: they are offered again
-            // as they were. One taken from an agent since replaced, or not
-            // carried now, is reported dropped unsent as it goes.
             let mut taken = None;
             let offered_before = carried
                 .lock()
@@ -1297,19 +1100,11 @@ impl ConversationService {
                     writer.offers_remember() && matches!(initiation.initiator(), Initiator::Owner),
                 );
             }
-            // Marked before the agent is asked, so a restart from here on
-            // finds this conversation and resumes the turn (`resumption`).
             service.mark_unfinished(&id).await?;
-            // Asked from here: whatever becomes of this task, what it took
-            // follows the message, and only the agent's own refusal hands
-            // it back (C11b).
             if let Some(took) = taken.as_mut() {
                 took.asking();
             }
             asking.store(true, Ordering::SeqCst);
-            // Saved as started by whom it was admitted for: the owner, or
-            // the Drive grant as it stood at admission, its tools checked
-            // (rows J15 and J27).
             let shared_turn = matches!(initiation.initiator(), Initiator::Shared(_));
             let settler_principal =
                 settler_principal_for(message.sender(), &actor, initiation.initiator())
@@ -1356,29 +1151,11 @@ impl ConversationService {
                 Err(error) => Err(ConversationError::from(error)),
                 Ok(steered) => Ok((steered, None)),
             };
-            // Enqueue kept the permit through the save and through starting
-            // the runner, and drops it here, before the turn is watched. A
-            // native steer released its second permit when the provider
-            // operation started, before the response wait. A revoke of this
-            // grant applies from here, not across the turn itself.
             drop(revision_hold);
             drop(steady);
-            // Saved: a share that moved between admission and the save is
-            // asked again now, and the turn stopped if nothing lets it run.
             if shared_turn {
                 service.shared_turns_changed();
             }
-            // Refused: what it took went nowhere, and each is reported
-            // dropped unsent (`c11_a_refused_submission_drops_what_it_took_on_record`).
-            // Admitted, and saved before the agent answered: what it carried
-            // went with it, and should the turn then fail, it is lost (C13).
-            // A steer refused or left unchecked after that save is the same:
-            // the contexts stay with the saved turn
-            // (`c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carried`,
-            // `c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_carried`).
-            // Unresolved: it follows the message, whose record covers it.
-            // Refused for now, to be offered again: what it took goes with
-            // the next offer (`a_message_offered_again_carries_the_contexts_it_took`).
             let again = match &delivery {
                 Err(ConversationError::ApprovalModeNotApplied | ConversationError::Closed) => true,
                 Err(ConversationError::Send(error)) => matches!(**error, SendError::CutOff),
@@ -1401,11 +1178,6 @@ impl ConversationService {
                 Err(error) if again => return Err(Halt::Again(error)),
                 delivery => delivery?,
             };
-            // The agent has the message now, so the list says so — before the
-            // turn's watcher can record its reply, which must land after it. A
-            // retry of a message the agent already had says nothing new.
-            // The same write takes down the question the message answered:
-            // the list never shows the message and the question still up.
             let shows = answered.is_some()
                 || nessa_projection::message_shows(&message)
                 || !live.agent.session().shows_only_posts().await;
@@ -1453,13 +1225,6 @@ impl ConversationService {
         };
         let outcome = async move {
             let submitted: Result<SubmissionReceipt, Halt> = submission.await;
-            // An app's message refused before the agent was asked, while its
-            // own apps say its opening had ended or its mount been released:
-            // the stop or the release came first, whatever the refusal says
-            // (row M10). Read here, on its own task, as it is refused — not
-            // once its caller has the answer, when a release that came after
-            // a refusal for its own reason would take that reason's place
-            // (`m10_a_release_after_a_turn_running_refusal_keeps_turn_running`).
             match submitted {
                 Err(Halt::Failed(_) | Halt::Again(_))
                     if !asked_when_refused.load(Ordering::SeqCst)
@@ -1473,9 +1238,6 @@ impl ConversationService {
         (asked, outcome)
     }
 
-    /// `new_submission` is false for a retry of a submission the agent already
-    /// had. One found already settled then says nothing new, so neither its
-    /// reply nor its sign-in outcome is reported as if it had just happened.
     pub(in crate::application::service) async fn watch_turn(
         &self,
         conversation: &ConversationId,
@@ -1491,14 +1253,10 @@ impl ConversationService {
                 self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             }
             let reply = completed_reply(snapshot.as_ref(), &id).filter(|_| new_submission);
-            // Decided once whoever submitted it lets the conversation go.
             let service = self.clone();
             let settled_in = conversation.clone();
             let settled = live.clone();
             tokio::spawn(async move { service.after_settle(&settled_in, settled).await });
-            // Let go of the agent before waiting for the summary lock: a
-            // summary is not a reason to keep a stopped agent's history
-            // leased (`a_reply_waiting_to_be_summarized_does_not_keep_a_deleted_history_leased`).
             drop(live);
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
@@ -1519,9 +1277,6 @@ impl ConversationService {
             service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             let reply = completed_reply(snapshot.as_ref(), &id);
             live.watched.lock().await.remove(&id);
-            // As above: the agent is let go of before the summary lock is
-            // waited for, so a watcher cannot hold a stopped agent's history
-            // leased past a delete's wait for it.
             service.after_settle(&conversation, live).await;
             if let Some(reply) = reply {
                 service.summarize_reply(&conversation, &reply).await;

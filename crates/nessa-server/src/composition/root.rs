@@ -27,10 +27,12 @@ use nessa_gateway_desk::previews::preview_routes;
 use nessa_gateway_endpoint::{
     application::PublishGatewayEndpoint,
     domain::{
-        EndpointIdentity, GatewayEndpoint, GatewayEndpointAdvertisement, ManagedRuntimeIdentity,
+        EndpointIdentity, GatewayEndpoint, GatewayEndpointAdvertisement, ListenRecord,
+        ManagedRuntimeIdentity,
     },
-    infrastructure::FileEndpointPublication,
+    infrastructure::{listen_record, FileEndpointPublication},
 };
+use nessa_gateway_live::live_route;
 use nessa_gateway_sessions::ServiceDecisions;
 use std::future::Future;
 use std::io::{Error, Write};
@@ -63,12 +65,6 @@ fn print_limits() -> Result<(), RunError> {
 pub struct CompositionRoot;
 
 impl CompositionRoot {
-    /// Dispatch the single CLI contract; local provisioning never contacts a server.
-    ///
-    /// `launch` is what started this process, resolved once at the edge. Only a
-    /// launch the desktop host registered may touch that registration's
-    /// recovery record, so it travels with the command rather than being
-    /// re-derived from the environment wherever it is needed.
     pub async fn run(command: Command, launch: &Launch) -> Result<(), RunError> {
         match command {
             Command::Help => {
@@ -164,11 +160,6 @@ impl CompositionRoot {
                 configuration,
             } => {
                 let ended = relay_socket::run(&socket, &server, &configuration).await;
-                // Exits here rather than returning: the harness's stdin is read
-                // on a blocking thread nothing can cancel, and the runtime
-                // would wait for it on the way out — leaving a relay whose
-                // server has ended alive for as long as the harness keeps its
-                // stdin open. Its stdout was flushed when the relay ended.
                 let status = match ended {
                     Ok(()) => 0,
                     Err(failure) => {
@@ -217,8 +208,6 @@ impl CompositionRoot {
     }
 
     pub async fn serve(options: ServerOptions, launch: &Launch) -> Result<(), RunError> {
-        // A headless gateway given `--runtime` runs that runtime's agents
-        // but is no desktop service: it has no registration to identify.
         let runtime = options
             .runtime
             .as_deref()
@@ -230,8 +219,6 @@ impl CompositionRoot {
         Self::serve_runtime(runtime.as_deref(), Service::Headless, options, launch).await
     }
 
-    /// The packaged app owns its private namespace and has no operator to run the
-    /// offline commands, so it always provisions what is missing.
     async fn serve_desktop(bundle: &std::path::Path, launch: &Launch) -> Result<(), RunError> {
         Self::serve_runtime(
             Some(bundle),
@@ -248,17 +235,9 @@ impl CompositionRoot {
         options: ServerOptions,
         launch: &Launch,
     ) -> Result<(), RunError> {
-        // A managed launch supersedes whatever its own registration last wrote
-        // down about giving up. Nothing else may: a `nessa server` someone runs
-        // in the same data directory while diagnosing exactly this problem
-        // would otherwise erase the record the desktop host is about to recover
-        // the service by. One launchd service per label means no second process
-        // can be holding this generation while this one starts.
         launch.forget_startup_failure();
         let config = Environment::from_system()?;
         check_server_options(&options, &config)?;
-        // The namespace lock on one machine, or a shared deployment's lease:
-        // this process leads from here on, at a new epoch (ADR 1705).
         let leader = super::leader::lead(&config).await?;
         leader.stop_when_deposed();
         let namespace = config
@@ -341,8 +320,6 @@ impl CompositionRoot {
             workflows,
         } = composed;
         let conversations = product.conversation.service.clone();
-        // Shared with the retirement below, which asks whether any of them may
-        // still hold an agent process (ADR 221).
         let warm_ups = Arc::new(warm_ups);
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         let retirement_clock = product.clock.clone();
@@ -377,9 +354,6 @@ impl CompositionRoot {
         } else {
             None
         };
-        // On Unix the stop subscriptions must exist before any listener
-        // address is visible to a caller. The existing cleanup owner below
-        // still waits for and handles the stop request.
         let shutdown = shutdown_signal().map_err(RunError::Serve)?;
         let listen_addr = config.listen_addr();
         let listener = match leader.take_listener() {
@@ -428,8 +402,6 @@ impl CompositionRoot {
             Some(path) => Some(GatewaySocket::bind(path).map_err(RunError::Serve)?),
             None => None,
         };
-        // After the browser bind and before anything is advertised: a native
-        // bind failure drops the browser listener unserved (design row S10).
         let native = match native {
             Some(prepared) => {
                 let bound = super::native_pairing::bind(
@@ -491,9 +463,9 @@ impl CompositionRoot {
             .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
             .map_err(RunError::Serve)?;
         }
-        let listen_record = config.namespace().map(crate::env::listen_record);
-        if let Some(path) = &listen_record {
-            let record = crate::server::listen_record::ListenRecord {
+        let listen_path = config.namespace().map(crate::env::listen_record);
+        if let Some(path) = &listen_path {
+            let record = ListenRecord {
                 gateway_id: product.gateway_id().as_str().to_owned(),
                 build_version: crate::env::VERSION.to_owned(),
                 #[cfg(unix)]
@@ -508,12 +480,10 @@ impl CompositionRoot {
                 ),
             };
             let path = path.clone();
-            nessa_telemetry::blocking(move || {
-                crate::server::listen_record::publish(&path, &record)
-            })
-            .await
-            .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
-            .map_err(RunError::Serve)?;
+            nessa_telemetry::blocking(move || listen_record::publish(&path, &record))
+                .await
+                .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
+                .map_err(RunError::Serve)?;
         }
 
         let _github_relay = github_live.and_then(|live| {
@@ -528,7 +498,9 @@ impl CompositionRoot {
             super::github_relay::start(&config, live, sources, linked)
         });
         let shutdown_product = product.clone();
-        let mut router = http::router(product).merge(preview_routes(desk.previews));
+        let (feeds, within) = (product.feeds.clone(), product.settings.handshake_timeout());
+        let live = live_route(feeds, served.clone(), within);
+        let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
         if let Some(sandboxes) = &sandboxes {
             router = router.merge(sandboxes.router(served.clone()));
         }
@@ -583,18 +555,12 @@ impl CompositionRoot {
             });
         }
 
-        // Only now: the runtime's first launch is slow because the operating
-        // system scans it, and that wait belongs here, with the window already
-        // up, rather than inside the user's first message.
         for warm_up in warm_ups.iter() {
             warm_up.start();
         }
-        // Stand-ins reach their servers through the relay from here on; each
-        // opens a session, and a server process, of its own.
         #[cfg(unix)]
         let mcp_servers = mcp.map(|mcp| {
             tokio::spawn(relay_socket::listen(mcp.relay, mcp.listener));
-            // Ends by itself once the last holder of the store lets go of it.
             tokio::spawn(
                 nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
                     std::sync::Arc::downgrade(&mcp.resource_tickets),
@@ -605,14 +571,6 @@ impl CompositionRoot {
         });
         #[cfg(not(unix))]
         let _ = mcp;
-        // Deletions a tombstone says did not finish — interrupted by the last
-        // run's exit, or stopped short — are finished now, in the background:
-        // a deletion that cannot finish is reported, never a reason to hold up
-        // startup. Asking an agent about its own record of a session does not
-        // wait for the warm-up just above; it spends its own launch budget.
-        // Thread reports the last run saved are looked at again: delivered
-        // when their turn finished, reported interrupted when it did not.
-        // Only the leader runs these, and each ends with its term.
         let scheduler = leader.scheduler();
         if let Some(sandboxes) = &sandboxes {
             sandboxes.run(&scheduler);
@@ -653,8 +611,6 @@ impl CompositionRoot {
             scheduler.spawn("finish_deletions", Box::pin(async move {
                 match service.finish_deletions().await {
                     Ok(left) if left.unfinished.is_empty() && left.unreadable == 0 => {}
-                    // A tombstone that could not be read is a deletion that
-                    // cannot even be seen, so it is counted here too.
                     Ok(left) => tracing::warn!(
                         unfinished = left.unfinished.len(),
                         unreadable = left.unreadable,
@@ -667,11 +623,6 @@ impl CompositionRoot {
                 }
             }));
         }
-        // Turns the last run left unfinished — cut off by a crash, or
-        // suspended by its shutdown — are carried on now, in the background,
-        // each conversation opened as its owner's and its agent told what was
-        // cut off (#970). Turns a failure left owed are retried after their
-        // backoff, by the retry loop, for as long as the gateway runs.
         if let Some(service) = conversations.clone() {
             let retries = service.clone();
             scheduler.spawn(
@@ -683,15 +634,11 @@ impl CompositionRoot {
                 "scheduled_messages",
                 Box::pin(async move { continuations.run_scheduled_messages().await }),
             );
-            // Idle agents nobody watches are stopped after
-            // `limits.agentIdleSeconds`; their conversations stay open (#998).
             let parking = service.clone();
             scheduler.spawn(
                 "parking",
                 Box::pin(async move { parking.run_parking().await }),
             );
-            // Asks nobody answered in time are answered with their
-            // recommended choice, where the agent allowed it.
             let picks = service.clone();
             scheduler.spawn(
                 "auto_picks",
@@ -782,15 +729,9 @@ impl CompositionRoot {
                 }
             });
         }
-        // An accept failure that ends the native listener, or its task ending
-        // any other way, stops the whole gateway through the same path as a
-        // process signal (design rows S14, S15).
         let (native_failure, native_failed) = tokio::sync::watch::channel(None);
         let mut native = native.map(|bound| super::native_pairing::start(bound, native_failure));
         let native_watch = native.as_ref().map(|_| native_failed.clone());
-        // Admission stops independently of physical reader drain. The process
-        // joins the cleanup owner and carries its retained report into its exit.
-        // A panic before publication leaves the report unconfirmed.
         let report: Arc<ReportSlot> = Arc::new(Mutex::new(None));
         let slot = report.clone();
         #[cfg(unix)]
@@ -798,8 +739,6 @@ impl CompositionRoot {
         #[cfg(not(unix))]
         let asked = shutdown;
         let stop = stop_signal(asked, native_watch);
-        // The native listener ending stops the run too: a restart not yet
-        // asked for does not happen.
         #[cfg(unix)]
         let stop = {
             let restart = restart.clone();
@@ -808,9 +747,6 @@ impl CompositionRoot {
                 restart.stop_unless_restarting();
             }
         };
-        // Construction and every fallible bind/signal preparation have ended.
-        // Start immediately before entering the existing retained serve/cleanup
-        // owner, with no intervening await or fallible startup operation.
         if let Some(delivery) = webhook_delivery {
             webhooks
                 .as_ref()
@@ -830,16 +766,10 @@ impl CompositionRoot {
         let unix_listener = None;
         let (served, cleanup) =
             serve_with_cleanup(listener, unix_listener, router, stop, async move {
-                // Terminals end with the gateway; that is not the person ending
-                // their programs, so the ones kept to come back stay kept.
                 desk.hub.freeze();
-                // Native peers are woken before anything else is waited on;
-                // their drain is joined last, into the same report (row S12).
                 if let Some(native) = native.as_mut() {
                     native.signal_stop();
                 }
-                // Then admission closes before any physical cleanup is polled
-                // (cleanup_product), and every outcome joins one report.
                 cleanup_product(
                     &slot,
                     &shutdown_product,
@@ -861,10 +791,6 @@ impl CompositionRoot {
                         let slot = &slot;
                         async move {
                             let drained = service.shutdown().await;
-                            // A held file's ranges are read for surfaces, not for
-                            // conversations, but end with them: fenced, and the
-                            // read under way finished, before the store goes. A
-                            // drain that failed joins the report beside them.
                             if let Some(reads) = held_reads {
                                 let result = reads.shutdown().await;
                                 update_report(slot, |report| report.observe_held_reads(result));
@@ -873,7 +799,6 @@ impl CompositionRoot {
                         }
                     }),
                     async {
-                        // After agents, whose stand-ins end with their servers.
                         #[cfg(unix)]
                         if let Some((servers, tickets, drops)) = mcp_servers {
                             let stopped = super::mcp_servers::stop(
@@ -881,10 +806,6 @@ impl CompositionRoot {
                                 &servers,
                             )
                             .await;
-                            // Last: the conversations' ends released their
-                            // tickets and dropped their apps' contexts, and each
-                            // end and each drop is recorded before exit, both
-                            // recorders together under one bound.
                             super::mcp_servers::finish_recorders(
                                 [tickets, drops].into_iter().flatten(),
                                 super::mcp_servers::RECORDERS_FINISH,
@@ -910,8 +831,8 @@ impl CompositionRoot {
                 }
             })
             .await;
-        if let Some(path) = &listen_record {
-            if let Err(error) = crate::server::listen_record::withdraw(path, std::process::id()) {
+        if let Some(path) = &listen_path {
+            if let Err(error) = listen_record::withdraw(path, std::process::id()) {
                 tracing::warn!(%error, "listen record could not be withdrawn");
             }
         }
@@ -924,30 +845,20 @@ impl CompositionRoot {
             use crate::core::self_restart::RestartEnd;
             tracing::info!("nessa starting again to apply its saved configuration");
             restart.finish(RestartEnd::Exec);
-            // exec replaces the process: what telemetry holds goes first.
             super::telemetry::flush_at_exit();
             let error = crate::core::self_restart::exec_again();
             restart.finish(RestartEnd::ExecFailed);
-            // A serve failure: non-zero, so launchd starts a managed gateway
-            // again, and a standalone one says why it ended.
             return Err(RunError::Serve(std::io::Error::new(
                 error.kind(),
                 format!("nessa could not start itself again: {error}"),
             )));
         }
-        // A restart still held did not happen: a stop won, or the drain failed.
         #[cfg(unix)]
         restart.finish(crate::core::self_restart::RestartEnd::Cancelled);
         ended
     }
 }
 
-/// The process result from browser serving, the native listener, the shutdown
-/// report, and the cleanup task's join.
-///
-/// A join failure is [`RunError::Shutdown`]`(None)` only when [`serve_outcome`]
-/// succeeded. An unconfirmed report is returned instead, so the join does not
-/// replace it.
 fn compose_run_result(
     served: std::io::Result<()>,
     native_failed: Option<std::io::ErrorKind>,
@@ -967,7 +878,6 @@ type UnixListener = tokio::net::UnixListener;
 #[cfg(not(unix))]
 type UnixListener = std::convert::Infallible;
 
-/// Signal Axum before waiting for cleanup; retain and join the cleanup task.
 async fn serve_with_cleanup(
     listener: impl Listener<Io = TcpStream, Addr = SocketAddr>,
     unix: Option<UnixListener>,
@@ -1074,19 +984,6 @@ impl Drop for GatewaySocket {
     }
 }
 
-/// This process's result, from serving, from the native listener, and from
-/// what shutdown reported.
-///
-/// The report is read before either failure is propagated. A browser serve
-/// error keeps an unconfirmed shutdown beside it as
-/// [`RunError::ServeAndShutdown`]; a confirmed shutdown leaves only the
-/// browser error, because there is no shutdown failure to keep. Axum 0.8's
-/// graceful-shutdown future always ends in `Ok(())`, so `served` is vestigial
-/// today; it is taken and propagated rather than ignored in case a later axum
-/// gives the serve loop an error path again. A native listener failure is what
-/// stopped the gateway when browser serving itself succeeded (design row S14),
-/// so it is the result ahead of the report. An unconfirmed report is taken, so
-/// a later read is [`RunError::Shutdown`]`(None)` and cannot claim success.
 fn serve_outcome(
     served: std::io::Result<()>,
     native_failed: Option<std::io::ErrorKind>,
@@ -1101,33 +998,24 @@ fn serve_outcome(
             }
         }),
         (Ok(()), Some(kind)) => {
-            // Read the report even though the listener failure is the result,
-            // so a later read cannot treat an unconfirmed shutdown as success.
             let _ = take_shutdown(report);
             Err(RunError::Native(NativeFailure::Listener(kind)))
         }
     }
 }
 
-/// Resolves on a process signal, or when the native listener's channel changes:
-/// a published failure (row S14), or its closing because the listener task
-/// ended without being asked to, as on a panic (row S15). With native pairing
-/// off there is no channel, and only the process signal stops the gateway.
 async fn stop_signal(
     signal: impl Future<Output = ()>,
     native: Option<tokio::sync::watch::Receiver<Option<std::io::ErrorKind>>>,
 ) {
     let native_ended = async {
         match native {
-            // Either outcome means the listener is no longer serving.
             Some(mut native) => {
                 let _ = native.changed().await;
             }
             None => std::future::pending().await,
         }
     };
-    // The signal first: when it and the native listener end together, the
-    // signal's own handling (a restart's drain keeps listening) still runs.
     tokio::select! {
         biased;
         () = signal => {}
@@ -1135,13 +1023,8 @@ async fn stop_signal(
     }
 }
 
-/// What the joined cleanup owner has published: `None` until it starts, then
-/// one report it updates as each owner returns.
 type ReportSlot = Mutex<Option<ShutdownReport>>;
 
-/// What [`take_shutdown`] found. A confirmed report stays in the slot.
-/// Whether a gateway runs as the desktop app's registered service, which
-/// carries the identity its launcher gave it, or headless on its own.
 #[derive(Clone, Copy)]
 enum Service {
     Desktop,
@@ -1150,15 +1033,9 @@ enum Service {
 
 enum ShutdownRead {
     Confirmed,
-    /// Not confirmed. The report was taken; `None` means it was never published.
     Unconfirmed(Option<ShutdownFailure>),
 }
 
-/// Normal host consumer: close the product sockets and review-audit and MCP
-/// server admission before polling physical cleanup.
-// Each argument is one independently owned cleanup stage (two readers,
-// conversations, MCP, native) or the shared deadline; the report orders them,
-// so they stay separate parameters.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn cleanup_product(
     slot: &ReportSlot,
@@ -1175,10 +1052,6 @@ pub(crate) async fn cleanup_product(
     if let Some(auditor) = &product.reads.review_auditor {
         auditor.close();
     }
-    // A stored MCP server change or inspection admitted from here on would
-    // outlive the drain before the servers stop; and the inspections under
-    // way are stopped now, not after the conversations drain
-    // (`x_early_admission_closes_and_inspections_are_cut_while_conversations_drain`).
     product.close_mcp_server_admission();
     passive_cleanup(
         webhooks,
@@ -1194,13 +1067,6 @@ pub(crate) async fn cleanup_product(
     .await;
 }
 
-/// Own reader drain, conversation/MCP cleanup, and their report together.
-/// The report is published before the first await, and each result is
-/// recorded in it synchronously before the next await, so an owner that ends
-/// early leaves every known outcome behind and the rest `Unknown`.
-// Each argument is one independently owned cleanup stage (two readers,
-// conversations, MCP, native) or the shared deadline; the report orders them,
-// so they stay separate parameters.
 #[allow(clippy::too_many_arguments)]
 async fn passive_cleanup(
     webhooks: Option<&WebhookRuntime>,
@@ -1229,8 +1095,6 @@ async fn passive_cleanup(
     tokio::pin!(record, catalogue, review_audit, webhook_drain);
     let timeout = clock::sleep(deadline);
     tokio::pin!(timeout);
-    // One deadline covers every drain: it stays armed while any is pending and
-    // fires once, recording evidence only against the drains still pending.
     let mut deadline_passed = false;
     loop {
         let (record_pending, catalogue_pending, audit_pending, webhook_pending) =
@@ -1246,11 +1110,8 @@ async fn passive_cleanup(
         if !record_pending && !catalogue_pending && !audit_pending && !webhook_pending {
             break;
         }
-        // Ready completions win over a simultaneous deadline, including zero.
-        // Each observed result is published synchronously before another await.
         tokio::select! {
             biased;
-            // Poll first: retained command admission seals before reader drains.
             result = &mut webhook_drain, if webhook_pending => update_report(slot, |report| report.observe_webhooks(result)),
             result = &mut record, if record_pending => update_report(slot, |report| report.observe_record(result)),
             result = &mut catalogue, if catalogue_pending => update_report(slot, |report| report.observe_catalogue(result)),
@@ -1267,7 +1128,6 @@ async fn passive_cleanup(
             }
         }
     }
-    // Absent conversations are successful no-work evidence.
     let conversations = match conversations {
         Some(conversations) => conversations.await,
         None => Ok(()),
@@ -1284,22 +1144,16 @@ async fn passive_cleanup(
     });
 }
 
-/// Reads the report this cleanup owner published at its start.
 fn read_report<T>(slot: &ReportSlot, read: impl FnOnce(&ShutdownReport) -> T) -> T {
     let report = slot.lock().unwrap_or_else(PoisonError::into_inner);
     read(report.as_ref().expect("published at cleanup start"))
 }
 
-/// Records one result in the report this cleanup owner published at its start.
 fn update_report(slot: &ReportSlot, update: impl FnOnce(&mut ShutdownReport)) {
     let mut report = slot.lock().unwrap_or_else(PoisonError::into_inner);
     update(report.as_mut().expect("published at cleanup start"));
 }
 
-/// Turn what graceful shutdown reported into this process's result.
-///
-/// Serving finishing is not the same fact as conversations confirming their
-/// cleanup and audit delivery. See [`take_shutdown`] for how the slot is read.
 fn shutdown_result(report: &ReportSlot) -> Result<(), RunError> {
     match take_shutdown(report) {
         ShutdownRead::Confirmed => Ok(()),
@@ -1307,16 +1161,6 @@ fn shutdown_result(report: &ReportSlot) -> Result<(), RunError> {
     }
 }
 
-/// Read the shutdown report once.
-///
-/// A poisoned slot is read through rather than discarded: the value is still
-/// whatever was last written, and throwing away a recorded failure to report
-/// "never reported" would be a worse answer than the one it replaced.
-///
-/// Taking an unconfirmed report leaves `None` behind. Only one read happens
-/// today, but a second one must not be able to call a run confirmed on the
-/// strength of having already reported that it was not — nor invent a failure
-/// for one that was confirmed, which is why a confirmed report is left alone.
 fn take_shutdown(report: &ReportSlot) -> ShutdownRead {
     let mut slot = report.lock().unwrap_or_else(PoisonError::into_inner);
     if slot.as_ref().is_some_and(ShutdownReport::confirmed) {
@@ -1348,8 +1192,6 @@ fn shutdown_signal() -> std::io::Result<impl Future<Output = ()> + Send + 'stati
     })
 }
 
-/// The startup warm-ups, as the work outside conversations a refused
-/// retirement must account for (ADR 221).
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 struct StartupWarmUps(Arc<Vec<super::local_auth::StartupWarmUp>>);
 
@@ -1376,7 +1218,6 @@ mod tests {
     use tokio::sync::oneshot::Sender;
     use tokio::sync::{oneshot, Notify};
 
-    /// The unconfirmed report a process result carries.
     pub(super) fn failure(result: Result<(), RunError>) -> ShutdownFailure {
         match result {
             Err(RunError::Shutdown(Some(failure))) => failure,
@@ -1384,8 +1225,6 @@ mod tests {
         }
     }
 
-    /// The conversation failure of a complete report in which every other
-    /// owner confirmed.
     fn only_conversations_failed(result: Result<(), RunError>) -> ConversationError {
         let failure = failure(result);
         let report = failure.report();
@@ -1400,7 +1239,6 @@ mod tests {
             .expect("conversation cleanup failed")
     }
 
-    /// A complete report: every owner returned success, conversations this.
     fn report_with(conversations: Result<(), ConversationError>) -> ShutdownReport {
         let mut report = ShutdownReport::default();
         report.observe_record(Ok(()));
@@ -1413,7 +1251,6 @@ mod tests {
         report
     }
 
-    /// A slot holding a confirmed report.
     fn confirmed_slot() -> ReportSlot {
         Mutex::new(Some(report_with(Ok(()))))
     }
@@ -1673,7 +1510,6 @@ mod tests {
                 .await;
             },
         ));
-        // Prove the same listener admits before the shutdown signal.
         drop(TcpStream::connect(address).await.unwrap());
         signal.send(()).unwrap();
         tokio::time::timeout(Duration::from_secs(2), entered.notified())
@@ -1730,14 +1566,10 @@ mod tests {
         assert!(shutdown_result(&report).is_ok());
         let cleanup = cleanup.expect_err("the cleanup task panicked");
         assert!(cleanup.is_panic());
-        // The report had confirmed, so the join is the process result, and
-        // the confirmed report stays in the slot.
         let error = compose_run_result(Ok(()), None, &report, Err(cleanup)).unwrap_err();
         assert!(matches!(error, RunError::Shutdown(None)));
         assert!(shutdown_result(&report).is_ok());
 
-        // An unconfirmed report is the process result. The join does not
-        // replace it with "never reported".
         let unconfirmed = Mutex::new(Some(report_with(Err(ConversationError::Audit))));
         let join = tokio::spawn(async { panic!("cleanup fault") })
             .await
@@ -1747,8 +1579,6 @@ mod tests {
             ConversationError::Audit
         ));
 
-        // A browser serve error keeps the published failure. The join does not
-        // replace either fact.
         let both = Mutex::new(Some(report_with(Err(ConversationError::Audit))));
         let join = tokio::spawn(async { panic!("cleanup fault") })
             .await
@@ -1772,9 +1602,6 @@ mod tests {
             Some(ConversationError::Audit)
         ));
 
-        // A native listener failure is the result when browser serving
-        // succeeded, for a confirmed report and for one that is not. The join
-        // is discarded either way.
         for (report, confirmed) in [
             (confirmed_slot(), true),
             (
@@ -2189,7 +2016,6 @@ mod tests {
                 cleanup_error: Some(Box::new(ConversationError::Audit)),
             },
         ))));
-        // The typed failure survives the boundary rather than becoming a log line.
         let ConversationError::RetirementAdmission { cleanup_error } =
             only_conversations_failed(shutdown_result(&undrained))
         else {
@@ -2199,12 +2025,10 @@ mod tests {
             cleanup_error.as_deref(),
             Some(ConversationError::Audit)
         ));
-        // Taken once, and what is left behind is not confirmation.
         assert!(matches!(
             shutdown_result(&undrained),
             Err(RunError::Shutdown(None))
         ));
-        // A run that was confirmed stays confirmed, however often it is read.
         let confirmed_twice = confirmed_slot();
         assert!(shutdown_result(&confirmed_twice).is_ok());
         assert!(shutdown_result(&confirmed_twice).is_ok());
@@ -2218,7 +2042,6 @@ mod tests {
 
     #[test]
     fn the_process_result_carries_both_serving_and_what_shutdown_reported() {
-        // Serving finishing is not confirmation that conversations stopped.
         let unconfirmed = Mutex::new(Some(report_with(Err(ConversationError::Audit))));
         assert!(matches!(
             only_conversations_failed(serve_outcome(Ok(()), None, &unconfirmed)),
@@ -2228,7 +2051,6 @@ mod tests {
         let confirmed = confirmed_slot();
         assert!(serve_outcome(Ok(()), None, &confirmed).is_ok());
 
-        // A confirmed shutdown has no failure to keep beside the browser error.
         let confirmed_serve = confirmed_slot();
         let served = Err(std::io::Error::other("listener died"));
         assert!(matches!(
@@ -2237,9 +2059,6 @@ mod tests {
         ));
         assert!(confirmed_serve.lock().unwrap().is_some());
 
-        // A reported conversation failure stays that failure, beside the
-        // original browser error. The slot is taken, so a second read cannot
-        // call the run confirmed.
         let both = Mutex::new(Some(report_with(Err(ConversationError::Audit))));
         let served = Err(std::io::Error::other("listener died"));
         let error = serve_outcome(served, None, &both).unwrap_err();
@@ -2260,7 +2079,6 @@ mod tests {
             Err(RunError::Shutdown(None))
         ));
 
-        // Native stop's typed failure is kept the same way.
         let native = NativeShutdownFailure::ListenerFault(PairingWorkerFault::Panic);
         let mut native_report = ShutdownReport::default();
         native_report.observe_record(Ok(()));
@@ -2284,9 +2102,6 @@ mod tests {
         assert!(shutdown.report().conversations().is_ok());
     }
 
-    /// Browser serving failed and the cleanup owner never published. The
-    /// browser error and the unreported shutdown are both returned; the
-    /// missing report is not turned into a successful stop.
     #[test]
     fn serving_failure_preserves_unreported_shutdown() {
         let unreported = Mutex::new(None);
@@ -2348,15 +2163,11 @@ mod tests {
 
     #[test]
     fn a_shutdown_that_never_reported_is_not_treated_as_confirmed() {
-        // Armed before the await and never cleared: the cleanup owner did not finish.
         let unreported = Mutex::new(None);
         let error = shutdown_result(&unreported).unwrap_err();
         assert!(matches!(error, RunError::Shutdown(None)));
-        // Said plainly, rather than borrowing another failure's meaning.
         assert!(error.to_string().contains("never reported"));
 
-        // A poisoned slot is read through, so a failure already recorded is
-        // still the answer rather than being downgraded to "never reported".
         let poisoned = Mutex::new(Some(report_with(Err(ConversationError::Audit))));
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _guard = poisoned.lock().unwrap();
@@ -2368,8 +2179,6 @@ mod tests {
         ));
     }
 
-    /// Row S12: native pairing's drain is joined into the same report, and its
-    /// failure is kept beside whatever the earlier stages said.
     #[tokio::test]
     async fn native_shutdown_failure_is_retained_beside_other_cleanup() {
         let fault = NativeShutdownFailure::ListenerFault(PairingWorkerFault::Panic);
@@ -2392,7 +2201,6 @@ mod tests {
                     Ok(())
                 },
                 async {
-                    // MCP stop has returned before native's join is observed.
                     assert!(servers_stopped.load(Ordering::SeqCst));
                     Err(fault)
                 },
@@ -2410,7 +2218,6 @@ mod tests {
                 conversation_fails
             );
         }
-        // A confirmed native join leaves an otherwise clean report confirmed.
         let report = Mutex::new(None);
         passive_cleanup(
             None,
@@ -2427,8 +2234,6 @@ mod tests {
         assert!(shutdown_result(&report).is_ok());
     }
 
-    /// Row S12: a report taken while native's drain is still pending says so;
-    /// it is never Confirmed.
     #[tokio::test]
     async fn unreported_native_drain_is_not_confirmed() {
         let report = Mutex::new(None);
@@ -2461,8 +2266,6 @@ mod tests {
         ));
     }
 
-    /// Row S12: a drain failure and a native drain failure in the same
-    /// shutdown are both kept in the one report.
     #[tokio::test]
     async fn reader_and_native_shutdown_failures_are_both_retained() {
         let fault = NativeShutdownFailure::ListenerFault(PairingWorkerFault::Panic);
@@ -2491,8 +2294,6 @@ mod tests {
         assert!(report.conversations().is_ok() && report.servers().is_ok());
     }
 
-    /// Row S14: a native listener failure stops the gateway like a process
-    /// signal and is the process result, read after the shutdown report.
     #[tokio::test]
     async fn native_listener_failure_stops_the_gateway_and_is_the_process_result() {
         let (failure, failed) = tokio::sync::watch::channel(None);
@@ -2515,8 +2316,6 @@ mod tests {
             report.lock().unwrap().is_none(),
             "the report was read before the listener failure was returned"
         );
-        // With native pairing off there is no channel; only the process
-        // signal stops the gateway.
         let (signal, signalled) = oneshot::channel::<()>();
         let stop = tokio::spawn(stop_signal(
             async {
@@ -2533,8 +2332,6 @@ mod tests {
             .unwrap();
     }
 
-    /// Row S15: a native listener task that ends without publishing a failure,
-    /// as on a panic, drops its sender; that also stops the gateway.
     #[tokio::test]
     async fn a_vanished_native_listener_stops_the_gateway() {
         let (failure, failed) = tokio::sync::watch::channel(None);
@@ -2549,7 +2346,6 @@ mod tests {
         )
         .await
         .expect("a vanished listener resolves the stop signal");
-        // It is no listener failure: the shutdown report carries the fault.
         let report = confirmed_slot();
         assert!(serve_outcome(Ok(()), *failed.borrow(), &report).is_ok());
     }

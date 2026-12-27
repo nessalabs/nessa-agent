@@ -1,49 +1,3 @@
-//! A Drive grant's turn calls only the tools its grant's policy allows
-//! (slice J4 of #707). `docs/design/read-grants.md` holds the rules and the
-//! state table its tests are written from.
-//!
-//! A turn names the grant it was started under and the revision admitted
-//! (`Initiation`); the grant journal says what that revision's policy was
-//! ([`ShareGrants::policy_at`]). Admission reads it once and keeps it for the
-//! conversation in [`AdmittedPolicies`]. The turn proceeds only while
-//! [`ShareGrants::hold_revision`] still finds that grant at that revision
-//! (row J31), and it is saved as checked. The hold is that grant, not every
-//! conversation. A native steer drops it after the save and compares the
-//! revision again before the provider is asked. Every tool call of that turn is
-//! then asked of [`ToolPolicyEvaluator`]:
-//!
-//! - a call the agent asks permission for, by [`DriveToolHook`] before a
-//!   person is asked;
-//! - the gateway's own `run`, `artifacts_publish` and `artifacts_fetch`, by
-//!   the gateway before it runs them ([`decision`]). Each of these decisions,
-//!   allowed or refused, is committed to [`DriveToolAudit`] first; a decision
-//!   that could not be recorded refuses the call.
-//!
-//! ```text
-//! send ─▶ admit: Claude or Codex, Ask mode, no native hooks, policy_at(rev)
-//!           │                                     └─▶ AdmittedPolicies
-//!           ▼
-//!         hold_revision(rev) ─ this grant still at that revision? ─ else revoked
-//!           ▼
-//!         save the turn as checked
-//!           │  native steer: drop the hold, compare the revision, then inject
-//!           ▼
-//!         drop the hold once the turn is saved (queued) or the compare returns
-//!           ▼
-//! turn ─▶ review hook ─────────▶ refusal(initiation, call) ─▶ Cedar
-//! turn ─▶ run / publish / fetch ─▶ decision(initiation, call) ─▶ Cedar
-//!                                        └─▶ DriveToolAudit, then answer
-//! ```
-//!
-//! Only a call the agent asks about is a call this checks. In Ask mode
-//! Claude reads files and Codex runs commands inside its read-only, offline
-//! sandbox without asking: no policy takes those away, and a deny pattern
-//! naming a read tool does not stop them.
-//!
-//! The owner's turns are never checked here, and a missing or unreadable
-//! policy refuses the call: nothing stands in for an answer the grant journal
-//! could not give.
-
 use super::directory_grants::{
     DirectoryAccess, DirectoryApproval, DirectoryCall, DirectoryCommand, DirectoryOperation,
 };
@@ -65,38 +19,23 @@ use nessa_types::agents::AgentId;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// What checks a Drive grant's tools: the grant journal, the evaluator, and
-/// where the gateway's own tool decisions are recorded. Composition binds it
-/// once; a gateway that has not admits no Drive turn.
 pub struct DriveTools {
     pub grants: Arc<dyn ShareGrants>,
     pub evaluator: Arc<dyn ToolPolicyEvaluator>,
     pub audit: Arc<dyn DriveToolAudit>,
 }
 
-/// Under what a turn's tool call was decided: the Drive grant that started
-/// the turn and the revision of its policy, or a share of the chat with the
-/// person who started it (phase 8B), asked again for this call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DriveAuthority {
     Grant { grant: String, revision: u64 },
     Share,
 }
 
-/// Immutable evidence of one decision on a tool call of a turn a Drive grant
-/// or a share started, committed before the call is answered or run.
-///
-/// `allowed` with its `rules` is what the policy said; `reason` is why a
-/// refused call was refused, which names an unavailable policy when there
-/// were no rules to name. The sink assigns the observation time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriveToolAuditRecord {
     pub conversation_id: ConversationId,
-    /// The turn the call was made in, when the decision knows it.
     pub turn: Option<String>,
-    /// The tool call's identity.
     pub call: String,
-    /// The person who started the turn, and from where.
     pub initiator_principal_id: String,
     pub initiator_surface_id: String,
     pub authority: DriveAuthority,
@@ -106,50 +45,30 @@ pub struct DriveToolAuditRecord {
     pub reason: Option<String>,
 }
 
-/// Commits a gateway tool decision of a Drive turn. Records are idempotent by
-/// conversation, call, tool and outcome: the same decision repeated is
-/// acknowledged again, a contradicting one refused. An unavailable sink
-/// refuses the call.
 pub trait DriveToolAudit: Send + Sync {
     fn record(&self, record: DriveToolAuditRecord) -> ConversationFuture<'_, ()>;
 }
 
-/// What the policy of the Drive grant that started a turn said about one
-/// call: whether it is allowed, the deciding policy ids, and why not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriveDecision {
     pub grant: String,
     pub revision: u64,
     pub rules: Vec<String>,
-    /// `None` when the call is allowed.
     pub refusal: Option<String>,
 }
 
-/// The tool source of a conversation's agent, or `None` for an agent whose
-/// calls are not all asked about: an agent that runs the tools it trusts
-/// without asking could have only some of its calls judged.
 pub fn checked_source(agent: AgentId) -> Option<ToolSource> {
     ToolSource::of(agent)
 }
 
-/// The most policies one conversation keeps for its admitted Drive turns.
-/// A conversation holds at most eight Drive grants, and a policy is let go
-/// of only once this many others were admitted since it last was; a turn
-/// still needing it has its calls refused, never allowed.
 pub const MAX_ADMITTED_POLICIES: usize = 64;
 
-/// The tool policies of the Drive turns one conversation admitted, by grant
-/// and revision. A revision's policy never changes, so a kept copy cannot
-/// drift from the journal it was read from.
 #[derive(Default)]
 pub struct AdmittedPolicies {
     held: Mutex<VecDeque<(String, u64, ToolPolicy)>>,
 }
 
 impl AdmittedPolicies {
-    /// Keep `policy` as `grant`'s at `revision`, as the one most recently
-    /// admitted, letting go of the least recently admitted past
-    /// [`MAX_ADMITTED_POLICIES`].
     pub fn admit(&self, grant: &str, revision: u64, policy: ToolPolicy) {
         let mut held = self
             .held
@@ -173,11 +92,6 @@ impl AdmittedPolicies {
     }
 }
 
-/// What the policy of the Drive grant that started `initiation` says about
-/// `call`, or `None` for the owner's turns, which are not checked. A grant's
-/// call is refused when no Drive tools are bound, its policy was not kept,
-/// the policy could not be evaluated, or the policy refuses it; the reason
-/// names the grant, its revision, the tool and the deciding policy ids.
 pub fn decision(
     drive: &OnceLock<DriveTools>,
     admitted: &AdmittedPolicies,
@@ -186,8 +100,6 @@ pub fn decision(
 ) -> Option<DriveDecision> {
     let grant = match initiation.initiator() {
         Initiator::Grant(grant) => grant,
-        // A shared person's calls are asked of the share, by the hook
-        // (`SharedCalls`), never of a grant's policy.
         Initiator::Owner | Initiator::Shared(_) | Initiator::Agent(_) => return None,
     };
     let (name, revision) = (grant.grant(), grant.policy_revision());
@@ -236,8 +148,6 @@ pub fn decision(
     }
 }
 
-/// Why `call` may not run for a turn started as `initiation`, or `None` when
-/// it may: [`decision`]'s refusal.
 pub fn refusal(
     drive: &OnceLock<DriveTools>,
     admitted: &AdmittedPolicies,
@@ -281,16 +191,6 @@ pub fn helper_refusal(drive: &OnceLock<DriveTools>, call: ToolCall<'_>) -> Optio
     }
 }
 
-/// Checks every call a conversation's agent asks permission for against the
-/// tool policy of the Drive grant that started its turn, before a person is
-/// asked. A refused call is answered as the hook and the turn goes on; the
-/// refusal and its reason are saved with the review.
-///
-/// When the turn's subject holds or held a directory grant, every call but
-/// Nessa's own directory tools is decided first by that grant
-/// ([`directory_verdict`]): commands and native file and search tools are
-/// refused and recorded, whatever the Drive policy says, and the directory
-/// tools are left to decide each call themselves.
 pub struct DriveToolHook {
     pub drive: Arc<OnceLock<DriveTools>>,
     pub directory: Arc<OnceLock<Arc<DirectoryAccess>>>,
@@ -301,21 +201,11 @@ pub struct DriveToolHook {
     pub is_helper: bool,
 }
 
-/// Whether a share still lets `person` use `conversation` for the tool call
-/// `call` of `tool`, asked again at every call under the share guard (phase
-/// 8B), with the decision and its deciding policies committed to the Drive
-/// tool audit before it is answered. Called from the hook's own thread, so
-/// it may wait.
 pub trait SharedCalls: Send + Sync {
-    /// `Ok(true)` allowed, `Ok(false)` refused, `Err` not known now or not
-    /// recorded.
     fn allowed(&self, conversation: &str, person: &str, call: &str, tool: &str)
         -> Result<bool, ()>;
 }
 
-/// What the hook answers for one call of a turn a share started: allowed
-/// while a share lets its person use the chat, and otherwise the turn ends,
-/// so nothing it still planned runs.
 fn shared_verdict(
     shared: &dyn SharedCalls,
     conversation: &str,
@@ -389,8 +279,6 @@ impl InvocationHook for DriveToolHook {
         )
     }
 
-    /// Record, for a constrained subject, every call the harness ran
-    /// without asking: those ran outside Nessa's gate.
     fn after_invocation(
         &self,
         context: &InvocationContext<'_>,
@@ -421,8 +309,6 @@ impl InvocationHook for DriveToolHook {
     }
 }
 
-/// The calls `observations` saw run that were never asked about, by id and
-/// name, each once. A directory tool decided and recorded its own call.
 pub fn unasked_calls(observations: &InvocationObservationWindow<'_>) -> Vec<(String, String)> {
     let mut asked = Vec::new();
     let mut ran: Vec<(String, String)> = Vec::new();
@@ -447,8 +333,6 @@ pub fn unasked_calls(observations: &InvocationObservationWindow<'_>) -> Vec<(Str
     ran
 }
 
-/// The directory subject of a turn: the receiver a grant's turn runs as.
-/// The owner's turns have none.
 pub fn directory_subject(initiation: &Initiation) -> Option<DirectorySubject> {
     let Initiator::Grant(grant) = initiation.initiator() else {
         return None;
@@ -456,10 +340,6 @@ pub fn directory_subject(initiation: &Initiation) -> Option<DirectorySubject> {
     DirectorySubject::new(DirectorySubjectKind::Receiver, grant.grant().to_owned()).ok()
 }
 
-/// Whether a turn `grant` sends on `source` is held to a folder grant its
-/// harness cannot keep. A harness that runs commands in its own sandbox
-/// without asking cannot keep one, so a constrained subject's turn is
-/// refused on it.
 pub fn folder_grant_unkept(
     directory: &DirectoryAccess,
     grant: &str,
@@ -470,17 +350,10 @@ pub fn folder_grant_unkept(
             .map_or(true, |subject| directory.constrained(&subject))
 }
 
-/// The names of Nessa's directory tools, which open paths through the
-/// granted folder's handle and decide each call themselves.
 pub const DIRECTORY_TOOLS: [&str; 3] = ["directory_list", "directory_read", "directory_write"];
 
-/// The most of a call's text a decision record keeps.
 const MAX_RECORDED_INPUT: usize = 4096;
 
-/// A constrained subject's `call`: `Ok` for one of Nessa's directory
-/// tools, which decide and record each call themselves, or why it is
-/// refused, decided and recorded by [`DirectoryAccess`]. `None` when the
-/// subject is not constrained.
 pub fn directory_verdict(
     directory: &DirectoryAccess,
     conversation: &str,
@@ -511,18 +384,12 @@ pub fn directory_verdict(
         None,
     );
     Some(Err(decided.refusal().unwrap_or_else(|| {
-        // Cedar admits nothing here today; an allow would still not be
-        // bounded to the folder, so it stays refused.
         "this folder grant admits only Nessa's directory tools".to_owned()
     })))
 }
 
-/// The MCP server Nessa's directory tools are on.
 pub const DIRECTORY_TOOL_SERVER: &str = "nessa-agents";
 
-/// The server and tool a call's name gives (`mcp__server__tool`,
-/// `server.tool`, `server/tool`). Only the name the harness gave is read:
-/// arguments are the agent's, and never say which tool is called.
 fn mcp_tool(name: &str) -> (Option<&str>, &str) {
     if let Some((server, tool)) = name
         .strip_prefix("mcp__")
@@ -536,13 +403,11 @@ fn mcp_tool(name: &str) -> (Option<&str>, &str) {
     }
 }
 
-/// Whether `name` is one of Nessa's directory tools.
 fn is_directory_tool(name: &str) -> bool {
     let (server, tool) = mcp_tool(name);
     server == Some(DIRECTORY_TOOL_SERVER) && DIRECTORY_TOOLS.contains(&tool)
 }
 
-/// A command tool's literal argv, or the tool as a tool.
 fn classify(tool: &str, arguments: &serde_json::Value) -> (DirectoryOperation, String) {
     const COMMANDS: [&str; 5] = ["Bash", "shell", "exec_command", "local_shell", "run"];
     let text = arguments.to_string();
@@ -580,13 +445,10 @@ fn classify(tool: &str, arguments: &serde_json::Value) -> (DirectoryOperation, S
             },
             text,
         ),
-        // Not one program with literal arguments: refused as a tool.
         None => (DirectoryOperation::Tool, text),
     }
 }
 
-/// `line` split on spaces when it is one program with literal arguments:
-/// no shell syntax, quoting, substitution or newline.
 fn literal_argv(line: &str) -> Option<Vec<String>> {
     if line
         .chars()

@@ -1,19 +1,10 @@
-//! Directory grant facts, independent of policy evaluation and filesystem I/O.
-
-/// Maximum UTF-8 bytes in a host-attested canonical path.
 pub const MAX_DIRECTORY_PATH_BYTES: usize = 4096;
-/// Maximum command rules in a grant.
 pub const MAX_DIRECTORY_RULES: usize = 16;
-/// Maximum UTF-8 bytes in a program's file name.
 pub const MAX_DIRECTORY_PROGRAM_BYTES: usize = 128;
-/// Maximum argument positions in one command matcher.
 pub const MAX_DIRECTORY_ARGV_ITEMS: usize = 8;
-/// Maximum UTF-8 bytes in each argument pattern.
 pub const MAX_DIRECTORY_ARGV_PATTERN_BYTES: usize = 128;
-/// Maximum UTF-8 bytes in a durable grant selector.
 pub const MAX_DIRECTORY_SELECTOR_BYTES: usize = 256;
 
-/// The subject's identity space; equal text in different spaces is distinct.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DirectorySubjectKind {
     Principal,
@@ -21,7 +12,6 @@ pub enum DirectorySubjectKind {
     Project,
 }
 
-/// Validated, compact immutable selector for one kind of subject.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DirectorySubject {
     kind: DirectorySubjectKind,
@@ -48,8 +38,6 @@ impl DirectorySubject {
     }
 }
 
-/// The canonical location the grantor attested in the named environment.
-/// This value does not check the filesystem or prove that the path still exists.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DirectoryResource {
     environment: Box<str>,
@@ -57,7 +45,6 @@ pub struct DirectoryResource {
 }
 
 impl DirectoryResource {
-    /// Store an already resolved path; never resolve a path in this value type.
     pub fn from_canonical(
         environment: String,
         canonical_path: String,
@@ -71,12 +58,10 @@ impl DirectoryResource {
         })
     }
 
-    /// Environment that attested the path.
     pub fn environment(&self) -> &str {
         &self.environment
     }
 
-    /// Exact canonical path in that environment.
     pub fn canonical_path(&self) -> &str {
         &self.canonical_path
     }
@@ -90,14 +75,10 @@ fn valid_text(value: &str, bound: usize) -> bool {
     !value.trim().is_empty() && value.len() <= bound && !value.chars().any(char::is_control)
 }
 
-/// A directory capability. Authorization is decided separately by Cedar.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DirectoryCapability {
-    /// Read a path within the directory.
     Read,
-    /// Write a path within the directory.
     Write,
-    /// Run a command within an independently enforced boundary.
     Exec,
 }
 
@@ -111,12 +92,10 @@ impl DirectoryCapability {
     }
 }
 
-/// A validated nonempty subset of directory capabilities.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DirectoryCapabilities(u8);
 
 impl DirectoryCapabilities {
-    /// Construct a nonempty set.
     pub fn new(values: &[DirectoryCapability]) -> Result<Self, InvalidDirectoryGrant> {
         let bits = values.iter().fold(0, |bits, one| bits | one.bit());
         Self::from_bits(bits)
@@ -134,7 +113,6 @@ impl DirectoryCapabilities {
         self.0 & one.bit() != 0
     }
 
-    /// The read (1), write (2) and exec (4) bits.
     pub fn bits(self) -> u8 {
         self.0
     }
@@ -144,16 +122,12 @@ impl DirectoryCapabilities {
     }
 }
 
-/// The effect of one stored matcher. Its precedence is owned by Cedar.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DirectoryRuleEffect {
-    /// Permit a matching command.
     Allow,
-    /// Forbid a matching command.
     Deny,
 }
 
-/// Validated matcher facts, not Cedar source text.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DirectoryCommandRule {
     effect: DirectoryRuleEffect,
@@ -162,7 +136,6 @@ pub struct DirectoryCommandRule {
 }
 
 impl DirectoryCommandRule {
-    /// Empty argv matches all arguments; nonempty matches exact arity.
     pub fn new(
         effect: DirectoryRuleEffect,
         program: String,
@@ -204,7 +177,6 @@ pub(crate) fn compact_argv(values: Vec<String>) -> Box<[Box<str>]> {
     values.into_iter().map(String::into_boxed_str).collect()
 }
 
-/// Validated grant facts (not permission).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DirectoryGrant {
     capabilities: DirectoryCapabilities,
@@ -212,7 +184,6 @@ pub struct DirectoryGrant {
 }
 
 impl DirectoryGrant {
-    /// Validate the owned command rule data without interpreting any match.
     pub fn new(
         capabilities: DirectoryCapabilities,
         command_rules: Vec<DirectoryCommandRule>,
@@ -226,24 +197,18 @@ impl DirectoryGrant {
         })
     }
 
-    /// Durable capability facts. Cedar decides whether they allow the request.
     pub fn capabilities(&self) -> DirectoryCapabilities {
         self.capabilities
     }
 
-    /// Ordered durable matcher data.
     pub fn command_rules(&self) -> &[DirectoryCommandRule] {
         &self.command_rules
     }
 }
 
-/// Structurally invalid directory grant data, not a policy refusal.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InvalidDirectoryGrant;
 
-/// What a subject that once held a directory grant holds now. A subject that
-/// never held one has no constraint (`Option::None`); a revoked one keeps
-/// its constraint, so it is never treated as one that never held a grant.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DirectoryConstraint {
     Live {
@@ -257,7 +222,6 @@ pub enum DirectoryConstraint {
 }
 
 impl DirectoryConstraint {
-    /// The grant change that set this state.
     pub fn revision(&self) -> i64 {
         match self {
             Self::Live { revision, .. } | Self::Revoked { revision } => *revision,

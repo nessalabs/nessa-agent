@@ -1,4 +1,3 @@
-//! Validated connection values and durable allocation facts. No IO or clocks.
 use super::Agent37Connection;
 use nessa_vault::domain::Secret;
 use sha2::{Digest, Sha256};
@@ -15,8 +14,6 @@ pub enum Failure {
     Missing,
 }
 
-/// Who Nessa is on Boat: the user's infrastructure token. Transient,
-/// redacted and zeroizing. It says nothing about any VM.
 #[derive(Clone)]
 pub struct BoatAccount {
     pub token: Secret,
@@ -63,7 +60,6 @@ const BY_KEY: &str = "key";
 
 pub use nessa_conversation::domain::Cloud;
 
-/// A saved cloud connection: its account, and what new VMs are made from.
 #[derive(Clone)]
 pub enum CloudConnection {
     Boat(BoatConnection),
@@ -100,29 +96,18 @@ impl CloudConnection {
     }
 }
 
-/// The saved Boat connection: the account, and the environment and image
-/// chosen when it was connected.
 #[derive(Clone)]
 pub struct BoatConnection {
     pub account: BoatAccount,
     pub environment: String,
     pub image: String,
-    /// Present when the account came from Sign in with Boat: what renews
-    /// `account`'s token, which then lasts only until `expires_at_ms`.
-    /// Absent for a pasted API token, which does not expire.
     pub grant: Option<BoatGrant>,
 }
 
-/// What Sign in with Boat left: the refresh token that renews the access
-/// token, when that access token stops working, and whose account it is.
-/// Boat rotates the refresh token on every renewal, so only the newest one
-/// ever works.
 #[derive(Clone)]
 pub struct BoatGrant {
     pub refresh: Secret,
-    /// Wall-clock milliseconds since the Unix epoch.
     pub expires_at_ms: u64,
-    /// The Boat login the person signed in as, shown in Settings.
     pub login: String,
 }
 impl BoatGrant {
@@ -140,13 +125,11 @@ impl BoatGrant {
             login,
         })
     }
-    /// Whether the access token is past, or within `margin_ms` of, its end.
     pub fn due(&self, now_ms: u64, margin_ms: u64) -> bool {
         now_ms.saturating_add(margin_ms) >= self.expires_at_ms
     }
 }
 
-/// A token Boat could have issued: 1 to 4096 characters, no whitespace.
 fn token_shaped(token: &str) -> bool {
     !token.is_empty() && token.chars().count() <= 4096 && !token.chars().any(char::is_whitespace)
 }
@@ -171,32 +154,21 @@ impl BoatConnection {
             grant: None,
         })
     }
-    /// The same connection, renewed by `grant`: its token is an access
-    /// token Sign in with Boat issued.
     pub fn with_grant(mut self, grant: BoatGrant) -> Self {
         self.grant = Some(grant);
         self
     }
 }
 
-/// Where a cloud serves one port of a VM at an address of its own, as a
-/// client opens a WebSocket there: an `https` host (Boat's
-/// `<subdomain>-<port>.on.boat.dev`), or, for a stand-in cloud on this
-/// machine, a loopback port. It holds a host and nothing else, so it can
-/// never carry a token or a path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublicOrigin(Origin);
 
-/// Private, so an origin is only ever made by a checking constructor.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Origin {
-    /// Served over TLS at this host (and port, when not 443).
     Secure(String),
-    /// Served in the clear on this machine's loopback, at this port.
     Loopback(u16),
 }
 impl PublicOrigin {
-    /// A TLS origin at `authority` (`host` or `host:port`).
     pub fn secure(authority: &str) -> Result<Self, Failure> {
         let plain = !authority.is_empty()
             && authority.len() <= 253 + 6
@@ -210,7 +182,6 @@ impl PublicOrigin {
         }
     }
 
-    /// A stand-in cloud's origin on this machine's loopback, at `port`.
     pub fn loopback(port: u16) -> Result<Self, Failure> {
         if port == 0 {
             return Err(Failure::InvalidInput);
@@ -218,7 +189,6 @@ impl PublicOrigin {
         Ok(Self(Origin::Loopback(port)))
     }
 
-    /// The WebSocket URL a client opens there.
     pub fn websocket_url(&self) -> String {
         match &self.0 {
             Origin::Secure(authority) => format!("wss://{authority}"),

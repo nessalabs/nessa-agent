@@ -1104,7 +1104,6 @@ fn complete_body(value: Value, sse: bool, streamed: bool) -> HttpBody {
     if !streamed {
         return HttpBody::Buffered(bytes);
     }
-    // The sender closes after supplying EOF; the owned chunks remain gated substitutes.
     let (probe, body) = Probe::body();
     probe.send.send(Ok(Some(bytes))).unwrap();
     probe.send.send(Ok(None)).unwrap();
@@ -1436,8 +1435,6 @@ async fn j12_lost_completion_cannot_admit_queued_call() {
     else {
         panic!("recovery handoff")
     };
-    // Keep startup alive while the writer's independently controlled delivery
-    // receiver disappears after dispatch began, before its terminal commit.
     let (completed, receiver) = tokio::sync::oneshot::channel();
     let finishing = tokio::spawn({
         let session = session.clone();
@@ -1552,8 +1549,6 @@ async fn j13_completed_commit_defeats_late_timeout() {
         SendOutcome::Done
     ));
     assert_eq!(clock.now(), deadline);
-    // The startup timer won after delivery. Its late failure is suppressed,
-    // and queued/public admission still sees the committed success.
     assert!(matches!(call(&session, 3).await, SendOutcome::Done));
     assert_eq!(
         peer.count(
@@ -2774,8 +2769,6 @@ async fn preterminal_recovery(stale_request: bool) {
         old.event(json!({"id":2,"result":{"tools":[]}}));
         bounded(waiting).await.unwrap().unwrap().unwrap();
     }
-    // Retirement is a finite barrier after the late terminal is consumed,
-    // rather than a delay used to infer absence of replacement effects.
     let _ = replacement.send.send(Ok(Some(
         format!(
             "data: {}\n\n",
@@ -2867,7 +2860,6 @@ async fn j19_reader_failure_fences_http_owner_before_ended() {
     );
 }
 
-// Poll to an actual queue or reply wait, rather than Tokio's cooperative yield.
 async fn pending<F: Future>(future: Pin<&mut F>) {
     let mut future = std::pin::pin!(tokio::task::unconstrained(future));
     assert!(poll_fn(|context| Poll::Ready(future.as_mut().poll(context).is_pending())).await);
@@ -3116,7 +3108,6 @@ async fn j23_terminal_admission_wakes_physical_waiters_and_refuses_ended_notific
     for physical_wait in [true, false] {
         let (connection, session, peer, probe, gate, clock) = held_recovery(202).await;
         let cause = if physical_wait {
-            // Controls hold every physical slot while ordinary permits remain free.
             for id in 0..OUTGOING_FRAMES + HTTP_CONTROL_RESERVE {
                 acknowledge_peer_request(&connection, &probe, 70 + id as u64, "ping").await;
             }
@@ -3133,7 +3124,6 @@ async fn j23_terminal_admission_wakes_physical_waiters_and_refuses_ended_notific
             assert_eq!(bounded(notification).await.unwrap_err(), cause);
             cause
         } else {
-            // The writer is held, but the queue is empty when the deadline ends admission.
             clock.advance(INITIALIZE_TIMEOUT);
             let cause = McpError::Timeout;
             assert_eq!(bounded(connection.ended()).await, cause);
@@ -3160,7 +3150,6 @@ async fn j23_terminal_admission_wakes_physical_waiters_and_refuses_ended_notific
             peer.count(|request| method_of(request, "notifications/cancelled")),
             1
         );
-        // Every terminal assertion above completes before this custom exchange drains.
         gate.release();
         stop(&session).await;
         probe.released().await;
@@ -3179,9 +3168,6 @@ async fn j23_terminal_admission_wakes_physical_waiters_and_refuses_ended_notific
 
 #[tokio::test]
 async fn j23_closed_control_queue_is_explicit() {
-    // Aborting the writer closes its queue and records nothing. The recovery
-    // body is still reading, so the next peer request hits the closed-queue
-    // arm, ends with ServerGone, and cleanup DELETEs the id that request claimed.
     let (connection, session, peer, probe, gate, _) = held_recovery(202).await;
     connection.abort_http_writer_for_test();
     bounded(async {
@@ -3272,8 +3258,6 @@ async fn j27_writer_panic_ends_without_later_input() {
     bounded(finished.wait_for(|done| *done)).await.unwrap();
     connection.close(McpError::Closed);
     assert_eq!(connection.end_cause(), Some(McpError::ServerGone));
-    // The failed call released the previous id. The replacement is not claimed,
-    // so neither the panic nor the later close sends a DELETE.
     assert_eq!(
         peer.count(|request| request.method == HttpMethod::Delete),
         0
@@ -3397,8 +3381,6 @@ async fn j27_close_releases_a_held_writer_and_deletes_once() {
     let mut finished = session.finished();
     connection.close(McpError::Closed);
     bounded(finished.wait_for(|done| *done)).await.unwrap();
-    // The test and the connection still hold the session. The writer and its
-    // watch must have dropped theirs.
     bounded(async {
         while Arc::strong_count(&session) > 2 {
             tokio::task::yield_now().await;
@@ -3467,10 +3449,6 @@ async fn j27_delete_panic_releases_the_claim_for_reuse() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn j27_queued_recovery_keeps_the_writer_panic() {
-    // A queued completion stays in the writer until that task returns, which
-    // is after it has recorded ServerGone. The in-flight sender drops when
-    // finish_recovery panics. The settlement-versus-deadline ordering is
-    // j27_due_recovery_deadline_defers_to_the_writer.
     let (connection, session, peer, probe, gate, _) = held_recovery(202).await;
     probe.event(json!({"id":0,"result":{"protocolVersion":"2025-06-18"}}));
     probe.released().await;
@@ -3498,9 +3476,6 @@ async fn j27_queued_recovery_keeps_the_writer_panic() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn j27_finish_recovery_panic_defers_to_the_writer() {
-    // The initialized POST panics while it owns the completion sender. The
-    // writer records ServerGone. Which cause recovery itself resolves, when
-    // the deadline is already due, is j27_due_recovery_deadline_defers_to_the_writer.
     let cancelled = Arc::new(Gate::default());
     let initialized = Arc::new(Gate::default());
     let (probe, body) = Probe::body();
@@ -3557,10 +3532,6 @@ async fn j27_finish_recovery_panic_defers_to_the_writer() {
 
 #[tokio::test]
 async fn j27_due_recovery_deadline_defers_to_the_writer() {
-    // The test owns the completion sender. Dropping it is the panic drop.
-    // The deadline is already due before recovery polls that drop, and
-    // settlement is published only after that poll. Recovery's own error on
-    // the existing inbound channel is the observation.
     let clock = Arc::new(ManualClock::default());
     let peer = Arc::new(Peer::new());
     let (session, mut incoming) = transport(peer.clone(), Arc::default());
@@ -3579,8 +3550,6 @@ async fn j27_due_recovery_deadline_defers_to_the_writer() {
     drop(completed);
     clock.advance(INITIALIZE_TIMEOUT);
     assert!(clock.now() >= deadline);
-    // Recovery must observe the drop while the deadline is ready and before
-    // settlement. Those turns are the poll where `within` would choose Timeout.
     for _ in 0..8 {
         tokio::task::yield_now().await;
     }
@@ -3636,8 +3605,6 @@ async fn j24_ordinary_capacity_releases_on_dequeue_and_cancellation() {
     drop(frames);
     assert!(bounded(closed).await.is_err());
 
-    // A sender can own an ordinary permit while waiting behind controls.
-    // Dropping that send must release the permit as well as its encoded frame.
     let (queue, mut frames) = OutgoingQueue::new(1, 1);
     for _ in 0..2 {
         let (completed, _) = tokio::sync::oneshot::channel();
@@ -3752,7 +3719,6 @@ async fn j26_close_fences_http_and_publishes_before_response_wakes() {
     let closing = tokio::task::spawn_blocking(move || closing_connection.close(McpError::Closed));
     bounded(wake.entered.notified()).await;
     assert_eq!(connection.end_cause(), Some(McpError::Closed));
-    // Capture all three boundaries while close is paused inside a response wake.
     let notified = bounded(connection.notify("notifications/test", None)).await;
     let mut ended = Box::pin(connection.ended());
     let published = poll_fn(|context| Poll::Ready(ended.as_mut().poll(context))).await;

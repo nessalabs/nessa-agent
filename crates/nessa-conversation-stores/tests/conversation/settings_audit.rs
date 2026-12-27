@@ -1,5 +1,3 @@
-//! A settings change is kept as written: who asked, for what, from what,
-//! and what came of it; a step recorded again is acknowledged, not doubled.
 use super::*;
 use crate::application::ConversationCaller;
 use crate::domain::ChannelId;
@@ -53,7 +51,6 @@ async fn a_coordinator_switch_keeps_both_states_its_main_chat_and_who_asked() {
             outcome,
         };
         audit.record(record.clone()).await.unwrap();
-        // The same step again is acknowledged, not written twice.
         audit.record(record).await.unwrap();
     }
     let asked = read(

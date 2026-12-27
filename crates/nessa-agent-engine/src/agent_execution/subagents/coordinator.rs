@@ -89,9 +89,6 @@ impl ChildCommand {
             None => task_digest(&self.task),
             Some(session) => {
                 let mut digest = Sha256::new();
-                // Ordinary task preimages are UTF-8. This tag makes preparation
-                // preimages disjoint without changing stored ordinary task digests.
-                // `preparation_and_spawn_have_disjoint_bindings_for_crafted_utf8_tasks`.
                 digest.update([0xff]);
                 digest.update(b"nessa.child.preparation\0");
                 digest.update((session.as_str().len() as u64).to_be_bytes());
@@ -1081,11 +1078,6 @@ impl Shared {
             )
             .await
         {
-            // Publication failure has already revoked admission before its
-            // fallback evidence awaits; only now may a definite slot return.
-            // Rejected means the publication did not happen, so this reservation
-            // is not a live child. The graph row stays so an identical retry
-            // still finds it and does not prepare a second child.
             if matches!(
                 error,
                 OwnershipFailure::Audit(PortFailure::Rejected)
@@ -1129,9 +1121,6 @@ impl Shared {
                 });
                 self.release_slot(&admitted.child);
                 self.notify.notify_waiters();
-                // Preserve this actual flight-owned exclusion in the acknowledged
-                // Closing safety snapshot. The immutable publication failure
-                // remains the generation's result even if this write succeeds.
                 let _ = self.commit_snapshot().await;
             }
             return Err(error);
@@ -1139,7 +1128,6 @@ impl Shared {
         let child = admitted.child.clone();
         let result = self.preparing_factory(&command, admitted).await;
         if result.is_err() {
-            // Only this invocation's admitted child belongs to this fallback.
             let closing = self.revoke_child(&child);
             self.persist_revocation(closing).await;
         }
@@ -1352,8 +1340,6 @@ impl Shared {
         let prepared = match prepared {
             Ok(prepared) => prepared,
             Err(failure) => {
-                // Stop new attachment admission before any fallible safety publication.
-                // This revokes permission; it does not prove physical cleanup.
                 let closing = self.revoke_child(&admitted.child);
                 if let Some(cleanup) = failure.cleanup {
                     self.bound
@@ -1425,8 +1411,6 @@ impl Shared {
         if command.session.is_some() {
             self.advance(&command.request_id, SpawnProgress::Ready)
                 .await?;
-            // Ready publication can await audit/storage while the parent closes.
-            // Reuse the graph's admission decision after that publication.
             match self
                 .with_graph(|graph| graph.dispatch_after_prepare(&command.request_id))
                 .map_err(OwnershipFailure::Domain)?
@@ -1493,8 +1477,6 @@ impl Shared {
                     .await;
                 Err(OwnershipFailure::Submission(PortFailure::Uncertain))
             }
-            // There is no fallback await here; drive_spawn synchronously
-            // revokes its locally admitted child before returning this error.
             Err(PortFailure::Rejected) => Err(OwnershipFailure::Submission(PortFailure::Rejected)),
         }
     }
@@ -1502,9 +1484,6 @@ impl Shared {
     async fn finish_startup(self: &Arc<Self>, request: &SpawnRequestId, child: &AgentLifetimeId) {
         let owner = self.with_graph(|graph| graph.close_owner(child));
         if let Some(owner) = owner {
-            // Ready definite failure has installed its actual owner or absence,
-            // and this invocation will never submit. Release only this phase's
-            // flight exclusion before the owned drain checks outstanding work.
             self.inflight.lock().expect("inflight spawns").remove(child);
             self.notify.notify_waiters();
             if self.with_graph(|graph| graph.has_absence(child)) {
@@ -1606,8 +1585,6 @@ impl Shared {
         Ok(())
     }
 
-    // Caller holds the existing graph/admission scope, including authority
-    // selection when a bare attachment publishes its own resource observation.
     fn install_report_on_graph(
         &self,
         graph: &mut OwnershipGraph,
@@ -1677,7 +1654,6 @@ impl Shared {
                 failure.get_or_insert(error);
             }
         }
-        // Actual Closing proof/debt must be durable before aggregate Completion.
         let saved = self
             .commit_snapshot()
             .await
@@ -1934,7 +1910,6 @@ impl Shared {
                 Initiator::Runtime,
             )
             .ok()?;
-        // Joins still seal every actual gate, but are not another first close.
         first_close.then_some(evidence)
     }
 
@@ -1951,11 +1926,8 @@ impl Shared {
 
     async fn persist_revocation(&self, evidence: Option<OwnershipEvidence>) {
         if let Some(evidence) = evidence {
-            // The original typed operation failure remains the returned error.
             let _ = self.persist_evidence(&evidence).await;
         } else {
-            // A joined close may need a conservative writer retry; that does
-            // not acknowledge or re-audit its existing evidence debt.
             let _ = self.commit_snapshot().await;
         }
     }
@@ -1989,8 +1961,6 @@ impl Shared {
         if let Some(evidence) = close {
             let _ = self.record_audit(&evidence).await;
         }
-        // Already-Unconfirmed and other terminal safety positions need no new
-        // progress transition, but their close facts still use the same writer.
         let _ = self.commit_snapshot().await;
     }
 
@@ -2126,14 +2096,7 @@ impl Shared {
     ) -> Option<watch::Receiver<Option<Result<(), OwnershipFailure>>>> {
         let requested = root;
         let root = self.with_graph(|graph| graph.close_owner(&requested))?;
-        // An external descendant caller cannot excuse its first owner's own
-        // attachment cleanup. Registration still joins that owner's generation.
-        // Enforcer: cascaded_child_external_close_does_not_skip_first_owner_physical_cleanup.
         let external = external && requested == root;
-        // Closing is decided before the drains lock. Nothing holds the tree
-        // scope and then takes `drains`, so holding `drains` across the later
-        // graph read cannot cycle. The running-slot check and the insert share
-        // one guard: two closes cannot both pass the check and start two drains.
         if !self.with_graph(|graph| {
             matches!(
                 graph.lifetime_state(&root),
@@ -2378,8 +2341,6 @@ impl Shared {
             .spawns
             .iter()
             .filter(|row| {
-                // Match the existing resource-transfer and slot-release authorities.
-                // Audit delivery alone never proves physical release.
                 !restored_snapshot.settlements.iter().any(|settlement| {
                     settlement.target == row.child_lifetime
                         && settlement.physical == PhysicalFact::Released
@@ -2402,8 +2363,6 @@ impl Shared {
                 for (acquired, _) in retained.difference(&held).enumerate() {
                     let reservation = synchronous(|| self.room.try_reserve());
                     if reservation != Some(true) {
-                        // A panicked call has an unknown outcome. Release only the
-                        // reservations whose successful acquisition was observed.
                         for _ in 0..acquired {
                             release_uncertain |= synchronous(|| self.room.release()).is_none();
                         }
@@ -2421,7 +2380,6 @@ impl Shared {
             }
             *graph = restored;
             *self.publication.lock().expect("ownership publication") = publication;
-            // A restored identity cannot prove never-bound absence.
             self.bound
                 .lock()
                 .expect("bound lifetimes")
@@ -2622,8 +2580,6 @@ impl OwnedLifetime for LifetimeGate {
         };
         let mut installed_release = false;
         let owner = shared.with_graph(|graph| {
-            // Quiescent restoration replaces gates. An old capability cannot
-            // publish into, or hand off a phase of, the reconstructed lifetime.
             if !shared
                 .gates
                 .lock()
@@ -2659,16 +2615,11 @@ impl OwnedLifetime for LifetimeGate {
             shared.release_slot(&self.lifetime);
         }
         if let Some(owner) = owner {
-            // No graph lock while acquiring drains: registration takes them in
-            // the opposite order. A descendant cannot release its ancestor's
-            // still-running external attachment phase.
             if owner == self.lifetime {
                 if let Some(drain) = shared.drains.lock().expect("close drains").get(&owner) {
                     drain.external.store(false, Ordering::Release);
                 }
             }
-            // The actual resource close may be waiting for this callback.
-            // Hand off and notify; do not await that close here.
             let _ = shared.start_drain(owner, false);
         }
         shared.notify.notify_waiters();
@@ -2751,7 +2702,6 @@ mod process_cleanup {
                 pid: child.id() as i32,
                 released: AtomicBool::new(false),
             });
-            // Leak the Child handle so dropping it does not kill ahead of the close.
             std::mem::forget(child);
             *self.child.lock().expect("process") = Some(Arc::clone(&process));
             let _ = request;
@@ -3153,7 +3103,6 @@ mod lifetime_races {
             .bind_resources(root.clone(), owner.clone())
             .unwrap();
         pause.release.notify_one();
-        // Observe the original owned drain; no end_lifetime call starts a retry.
         let result = nessa_timer::clock::timeout(
             Duration::from_secs(3),
             original_drain(&coordinator, &root),
@@ -3246,8 +3195,6 @@ mod lifetime_races {
         });
         assert_eq!(coordinator.active_root_for_session(&session), None);
 
-        // This is the first scope boundary after conservative retention. No
-        // audit/store await or drain is needed to revoke attachment authority.
         let _ = coordinator.inner.retain_and_seal_root(&root).unwrap();
         coordinator.inner.with_graph(|graph| {
             assert_eq!(graph.lifetime_state(&root), Some(LifetimeState::Closing));
@@ -3278,8 +3225,6 @@ mod lifetime_races {
             .with_graph(|graph| graph.snapshot().spawns.is_empty()));
         assert_eq!(resources.closes.load(Ordering::SeqCst), 0);
 
-        // Closing still accepts an actual cleanup owner; retention never
-        // manufactures absence, and repeated sealing preserves the first cause.
         coordinator
             .bind_resources(root.clone(), Arc::new(Released))
             .unwrap();

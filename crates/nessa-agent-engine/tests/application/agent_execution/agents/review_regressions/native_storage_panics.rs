@@ -95,7 +95,6 @@ async fn native_steering_storage_panic_keeps_receipt_evidence_and_cleanup_barrie
             assert_eq!(backend.closes.load(Ordering::SeqCst), 0);
             release_execution.send(()).unwrap();
             assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Completed));
-            // A later successful save cannot erase the uncertain committed admission.
             assert_eq!(
                 agent
                     .enqueue(input("next"), Submitter::owner(actor()))

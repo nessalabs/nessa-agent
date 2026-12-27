@@ -1,6 +1,3 @@
-//! A team chat's stand-ins reach its profile's connectors and nothing else:
-//! not its members' configured servers, not a built-in server that acts with
-//! a person's own sign-in, and nothing at all before the team relay is wired.
 use super::{
     built_in_digest, read_line, team_digest, write_line, Answer, ConversationGrants, Hello,
     Refusal, Relay, TeamSlot,

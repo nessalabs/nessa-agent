@@ -1,6 +1,3 @@
-//! Ask Cedar whether a stored rule answers a review, and whether a caller
-//! may change the rules.
-
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, Policy,
     PolicyId, PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
@@ -78,17 +75,12 @@ fn loaded(schema: &str, rules: &str) -> Result<Arc<Loaded>, PermissionRuleUnavai
 static SHIPPED: LazyLock<Result<Arc<Loaded>, PermissionRuleUnavailable>> =
     LazyLock::new(|| loaded(SCHEMA, RULES));
 
-/// The Cedar evaluator for remembered permission rules.
 #[derive(Clone)]
 pub struct CedarPermissionRuleEvaluator {
     loaded: Arc<Loaded>,
 }
 
 impl CedarPermissionRuleEvaluator {
-    /// Load and strictly validate the checked-in schema and policies.
-    ///
-    /// Opening the rules file calls this, so a broken bundle refuses to open
-    /// instead of failing closed on the first review.
     pub(in super::super) fn validated() -> Result<Self, PermissionRuleUnavailable> {
         SHIPPED.clone().map(|loaded| Self { loaded })
     }
@@ -157,7 +149,6 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         Ok(match (decision, rule_id) {
             (Decision::Allow, Some(rule_id)) => RuleSettlement::Allow { rule_id },
             (Decision::Deny, Some(rule_id)) => RuleSettlement::Deny { rule_id },
-            // No stored policy took part. Cedar's default deny is "ask".
             _ => RuleSettlement::Ask,
         })
     }

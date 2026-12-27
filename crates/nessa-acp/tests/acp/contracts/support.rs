@@ -96,9 +96,6 @@ pub(super) struct RecordingAudit {
 impl ExecutionAudit for RecordingAudit {
     fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
         Box::pin(async move {
-            // Recorded at process start, before the audit this fixture is
-            // aimed at. Rejecting or stalling it fails or hangs startup on a
-            // clock the test has not started moving.
             if let ExecutionAuditRecord::NativeHooksLaunch(launch) = record {
                 self.launches.lock().unwrap().push(launch);
                 return Ok(());
@@ -273,8 +270,6 @@ pub(super) fn test_acp_configuration(
             nessa_agent_domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
         launch_timeout: Duration::from_secs(10),
         startup_timeout: Duration::from_secs(10),
-        // Unbounded unless a test bounds it, on a clock it moves: a real
-        // bound here is one a slow machine reaches before the test's close.
         execution_timeout: None,
         shutdown_grace: SHUTDOWN_GRACE,
         kill_timeout: Duration::from_secs(2),
@@ -643,9 +638,6 @@ pub(super) async fn next_after_restore(opened: &mut OpenedProviderSession) -> Ex
     .unwrap()
 }
 
-// Native startup and reaping use real OS scheduling. Bound concurrent scenarios
-// independently of libtest's CPU-based thread count; individual isolation tests
-// still start multiple workers. No backend or client state is shared.
 static PROCESS_TEST_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 pub(super) async fn process_test_slot() -> tokio::sync::SemaphorePermit<'static> {

@@ -1,16 +1,3 @@
-//! `launch-sources.json`: the stored launch source of every agent, written
-//! through a private temporary file renamed into place.
-//!
-//! ```text
-//! open(seed from config.json when no file) ──▶ selection() ──▶ provider build, agents.list
-//! set(change) ──▶ requested record ──▶ file replaced ──▶ outcome record
-//!                                            └──▶ changes() wakes agents.list readers
-//! ```
-//!
-//! The cached selection follows the file: once the file is renamed into
-//! place it is the stored choice, even when the directory sync after it
-//! fails, so `agents.list` and the next start agree.
-
 use crate::agents::application::{
     ExecutablePin, LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange,
     LaunchSourceChoice, LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart,
@@ -31,32 +18,19 @@ use std::sync::{Arc, Mutex};
 const FILE: &str = "launch-sources.json";
 const MAX_BYTES: u64 = 1024 * 1024;
 
-/// Why a launch source could not be stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaunchSourceError {
-    /// The agent has no mock.
     NotOffered,
-    /// The file could not be written, or was written and its directory not
-    /// synced; `selection()` is what the file holds either way.
     Storage,
-    /// The request id was used before for another choice, or the stored
-    /// choice has moved since its first attempt; a new request id makes the
-    /// change.
     RequestReused,
-    /// An audit record was not written. Before the change, nothing moved;
-    /// after it, the change stands and its requested record names the caller.
     Audit,
 }
 
-/// Where a failed write stopped.
 enum WriteFailure {
-    /// The file in place is the one before.
     Unpublished,
-    /// The new file is in place; its directory sync failed.
     Unsynced,
 }
 
-/// The stored launch sources, and a wake for each change.
 pub struct LaunchSourcePreferences {
     directory: PathBuf,
     stored: Mutex<Stored>,
@@ -93,9 +67,6 @@ fn command_id(change: &LaunchSourceChange) -> String {
 }
 
 impl LaunchSourcePreferences {
-    /// Load `launch-sources.json` under `directory`. When there is no file,
-    /// `seed` (the agents config.json marks `"mock": true`) is the stored
-    /// choice, written once so the file is from then on the only authority.
     pub fn open(
         directory: PathBuf,
         seed: &[AgentId],
@@ -140,8 +111,6 @@ impl LaunchSourcePreferences {
         }))
     }
 
-    /// Record a restart onto the stored choices, through the same audit as
-    /// a change.
     pub fn record_restart(
         &self,
         restart: &LaunchSourceRestart,
@@ -152,7 +121,6 @@ impl LaunchSourcePreferences {
             .map_err(|_| LaunchSourceError::Audit)
     }
 
-    /// The choice stored now.
     pub fn selection(&self) -> LaunchSourceSelection {
         self.stored
             .lock()
@@ -161,8 +129,6 @@ impl LaunchSourcePreferences {
             .clone()
     }
 
-    /// Store the change's choice, recorded before and after. Answers whether
-    /// this command changed the stored choice.
     pub fn set(&self, change: LaunchSourceChange) -> Result<bool, LaunchSourceError> {
         let mut current = self.stored.lock().unwrap_or_else(|p| p.into_inner());
         let next = current
@@ -243,7 +209,6 @@ impl LaunchSourcePreferences {
             .map_err(|LaunchSourceAuditFailed| LaunchSourceError::Audit)
     }
 
-    /// Wakes after each stored change.
     pub fn changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.changes.subscribe()
     }
@@ -279,9 +244,6 @@ impl PinStore for LaunchSourcePreferences {
     }
 }
 
-/// The stored selection, or none when there is no file. A file that cannot
-/// be read or parsed runs every agent on its own program: the mock is a
-/// developer's choice, and its absence never stops the gateway.
 fn read(path: &Path) -> Option<Stored> {
     let file = match open(path, OpenMode::Read) {
         Ok(file) => file,
@@ -396,9 +358,6 @@ fn write(directory: &Path, stored: &Stored, sync: DirectorySync) -> Result<(), W
     sync(directory).map_err(|_| WriteFailure::Unsynced)
 }
 
-/// Audit records of launch source changes, one file each under
-/// `audit/launch-sources`. A retry of a command keeps the record its first
-/// attempt wrote.
 pub struct DurableLaunchSourceAudit {
     directory: PathBuf,
     clock: Arc<dyn Clock>,
@@ -442,8 +401,6 @@ impl DurableLaunchSourceAudit {
     }
 }
 
-/// A stored record with its observation time left out: the time is set when
-/// the record is first written, and a retry's record matches it without it.
 fn without_time(mut record: Value) -> Value {
     if let Value::Object(members) = &mut record {
         members.remove("observedAtMs");
@@ -622,8 +579,6 @@ fn setting_named(kind: Option<&str>, value: &Value) -> Option<LaunchSourceSettin
 }
 
 impl DurableLaunchSourceAudit {
-    /// Publish `record` at `destination` once. A record already there must
-    /// agree with it, apart from its observation time.
     fn write(&self, destination: &Path, record: Value) -> Result<(), LaunchSourceAuditFailed> {
         let agrees = |stored: Option<Value>| {
             stored.is_some_and(|stored| without_time(stored) == without_time(record.clone()))

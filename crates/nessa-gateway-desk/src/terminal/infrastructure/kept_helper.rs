@@ -24,8 +24,6 @@ struct KeptInner {
     pid: watch::Receiver<u32>,
     connected: AtomicU32,
     stop: watch::Sender<Option<Halt>>,
-    /// Set when the owner thread has finished leaving the process. The next
-    /// owner can adopt that process only after this one has let go of it.
     left: Arc<Left>,
 }
 

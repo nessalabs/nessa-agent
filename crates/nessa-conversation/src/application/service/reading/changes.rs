@@ -1,8 +1,3 @@
-//! A conversation's folder, and the change of the repository that holds it
-//! (#1568, `docs/design/change-review.md`). One function owns "this
-//! conversation's folder" and admits nothing; each caller admits first:
-//! `terminal_place` for a terminal, the `changes_*` methods for a person,
-//! and the agent tools through `admit_agent_tool`.
 use super::super::{
     load_conversation, ConversationCaller, ConversationError, ConversationFolder,
     ConversationService,
@@ -20,12 +15,9 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Why a changes call was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChangesFailure {
-    /// The conversation is not one the caller may see.
     NotFound,
-    /// Changes are not served here, or metadata did not answer.
     Unavailable,
     Changes(ChangesError),
 }
@@ -52,9 +44,6 @@ pub enum ConversationChanges {
 }
 
 impl ConversationService {
-    /// Serve changes with `changes`.
-    /// Acknowledge each person's changes decision with `audit` before it is
-    /// served.
     pub fn bind_changes_audit(&self, audit: Arc<dyn ChangesAudit>) {
         let _ = self.inner.reading.changes_audit.set(audit);
     }
@@ -112,7 +101,6 @@ impl ConversationService {
         self.write_guide(id, version, guide).await
     }
 
-    /// `read_changes`, for the agent turn `source` admitted.
     pub async fn agent_read_changes(
         &self,
         source: &AgentToolSource,
@@ -121,7 +109,6 @@ impl ConversationService {
         self.changes_of(source.conversation(), page).await
     }
 
-    /// `set_change_guide`, for the agent turn `source` admitted.
     pub async fn agent_set_change_guide(
         &self,
         source: &AgentToolSource,

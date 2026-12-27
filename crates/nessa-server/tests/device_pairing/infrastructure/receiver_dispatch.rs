@@ -1,4 +1,3 @@
-//! Physical receiver dispatch authority using actual enrollment and registry leases.
 use super::{
     activation,
     support::{pending, Fixture, WAIT},
@@ -132,7 +131,6 @@ async fn receiver_dispatch_original_pair_survives_terminal_and_blocks_new_pair()
     assert!(ReceiverDispatch::for_pair(&stage).is_err());
     assert!(ReceiverDispatch::for_fence(&stage).is_err());
     assert!(fixture.devices.clone().acquire_stage(id).is_err());
-    // An already admitted physical dispatch retains its original correlation.
     assert_eq!(real.pair(&admitted).unwrap(), original);
     let terminal = fixture
         .devices
@@ -200,8 +198,6 @@ async fn receiver_dispatch_fence_cannot_replace_original_receipt_with_regranted_
         )
         .await
         .unwrap();
-    // Receiver regrant requires a changed credential. Exercise the canonical
-    // P46 path through a replacement and its revocation before returning.
     for (replacement, active, request) in [
         (
             Some(nessa_auth::domain::CredentialId::new("dispatch-replacement").unwrap()),
@@ -234,7 +230,6 @@ async fn receiver_dispatch_fence_cannot_replace_original_receipt_with_regranted_
         .await
         .unwrap();
     assert!(regranted.access_epoch > revoked.access_epoch);
-    // Substituting the new epoch would conceal the intervening original revocation.
     assert_eq!(
         real.fence(&fence, original.receiver(), regranted.access_epoch),
         Err(ReceiverError::Conflict)

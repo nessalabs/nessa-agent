@@ -1,40 +1,27 @@
-//! What a notice is, and what the system lets a process do with one.
-
 use std::fmt::Write as _;
 
-/// The longest id part accepted: a conversation, review or app tag.
 pub const MAX_ID_BYTES: usize = 256;
-/// The longest title a notice shows, in characters. Longer is cut, not
-/// refused: the notice is still worth showing.
 pub const MAX_TITLE_CHARS: usize = 120;
-/// The longest body a notice shows, in characters.
 pub const MAX_BODY_CHARS: usize = 240;
 
-/// Which notice this is. Two notices with the same id are the same notice.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NoticeId {
     target: String,
     identifier: String,
 }
 
-/// Why a notice id was not made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeRefusal {
-    /// A part was empty, too long, or held a control character.
     MalformedId,
 }
 
 impl NoticeId {
-    /// The notice named by `parts` in `namespace`, whose click hands back
-    /// `target`.
     pub fn new(namespace: &str, parts: &[&str], target: &str) -> Result<Self, NoticeRefusal> {
         for part in parts.iter().chain([&target]) {
             if part.is_empty() || part.len() > MAX_ID_BYTES || part.chars().any(char::is_control) {
                 return Err(NoticeRefusal::MalformedId);
             }
         }
-        // Hex keeps the system's identifier free of whatever the parts hold,
-        // and the lengths keep `a`+`bc` apart from `ab`+`c`.
         let mut identifier = format!("{namespace}.");
         for part in parts {
             let _ = write!(identifier, "{}.", part.len());
@@ -50,20 +37,15 @@ impl NoticeId {
         })
     }
 
-    /// What a click on the notice hands back.
     pub fn target(&self) -> &str {
         &self.target
     }
 
-    /// The notice's name to the system, the same for the same id. Linux's
-    /// service names notices itself.
     pub fn identifier(&self) -> &str {
         &self.identifier
     }
 }
 
-/// One notice: which, and what it says. The one owner of what a notice's
-/// text may be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
     id: NoticeId,
@@ -72,8 +54,6 @@ pub struct Notice {
 }
 
 impl Notice {
-    /// A notice whose text is one line each, cut to what a notification
-    /// shows.
     pub fn new(id: NoticeId, title: &str, body: &str) -> Self {
         Self {
             id,
@@ -95,8 +75,6 @@ impl Notice {
     }
 }
 
-/// `text` trimmed, its control characters made spaces, and cut on a
-/// character to at most `max` and an ellipsis.
 pub fn clip(text: &str, max: usize) -> String {
     let text: String = text
         .trim()
@@ -113,12 +91,9 @@ pub fn clip(text: &str, max: usize) -> String {
     }
 }
 
-/// Whether the system lets this process show notices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeAccess {
-    /// This host has no notices the process can post and take back.
     Unsupported,
-    /// The person has not been asked yet. Only macOS asks.
     NotAsked,
     Allowed,
     Denied,

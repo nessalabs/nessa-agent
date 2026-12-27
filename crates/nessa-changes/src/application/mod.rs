@@ -1,16 +1,3 @@
-//! Use cases over a repository: list its change, read one file's two
-//! sides, and read or write its guide.
-//!
-//! ```text
-//! ChangesService ──> Listings (one run per root) ──> RepositoryReader (port)
-//!        │
-//!        ├──> GuideShape (port, the schema)    ├──> GuideStore (port)
-//!        └──> domain: Listing, GuideOutline checks
-//! ```
-//!
-//! An arrow means "calls". The service owns the order: a guide writer takes
-//! the root's guide lock, waits for a listing that starts after it, checks,
-//! stores, and only then lets go (`docs/state/services/gateway/change-listing.md`).
 mod listings;
 mod ports;
 mod service;

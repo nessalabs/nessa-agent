@@ -9,26 +9,14 @@ use nessa_app_package::MAX_ENCODED_BYTES;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-/// The most bytes one transfer holds: the JSON of a package of the whole
-/// profile, every field base64. The product schema publishes it.
 pub const MAX_TRANSFER_BYTES: u64 = 3 * 1024 * 1024;
-/// The most bytes one part carries; its base64 fits a socket frame. The
-/// product schema publishes it.
 pub const MAX_TRANSFER_PART_BYTES: usize = 32 * 1024;
-/// Transfers held at once, across the gateway.
 pub const MAX_TRANSFERS: usize = 8;
-/// Transfers one connection holds at once: a review and an install in
-/// flight together, each with its answer.
 pub const MAX_CONNECTION_TRANSFERS: usize = 4;
-/// How long a transfer is kept after it was last touched.
 pub const TRANSFER_IDLE: Duration = Duration::from_secs(600);
 
 const _: () = assert!(MAX_ENCODED_BYTES + 256 * 1024 <= MAX_TRANSFER_BYTES as usize);
 
-/// The gateway's room for held transfers, shared by every connection. It
-/// holds every transfer's bytes and when each was last touched, so a
-/// transfer left idle on a connection that stays open ends, bytes and all,
-/// as soon as any connection next steps, and its room is free again.
 #[derive(Default)]
 pub struct TransferRoom {
     held: Mutex<HashMap<Key, Held>>,
@@ -36,15 +24,12 @@ pub struct TransferRoom {
 }
 
 impl TransferRoom {
-    /// The held transfers, every one untouched for [`TRANSFER_IDLE`] ended
-    /// first, whichever connection holds it.
     fn held(&self, now: Instant) -> MutexGuard<'_, HashMap<Key, Held>> {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         held.retain(|_, held| now.saturating_duration_since(held.touched) < TRANSFER_IDLE);
         held
     }
 
-    /// How many transfers the gateway holds, and how many bytes they keep.
     pub fn holding(&self) -> (usize, usize) {
         let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         (
@@ -54,11 +39,8 @@ impl TransferRoom {
     }
 }
 
-/// A transfer is named by the connection that holds it and its id: a
-/// connection looks up only its own, so it can never reach another's.
 type Key = (u64, String);
 
-/// A complete transfer, as an answer names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeldTransfer {
     pub transfer_id: String,
@@ -66,24 +48,15 @@ pub struct HeldTransfer {
     pub digest: String,
 }
 
-/// Why a transfer step was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransferError {
-    /// No transfer with that id is held for this caller.
     NotFound,
-    /// A part out of order, more bytes than begun, or a whole that is not
-    /// the size and digest begun. The transfer ended.
     Mismatch,
-    /// Larger than any package the profile allows.
     TooLarge,
-    /// As many transfers are held as the gateway, or this connection, keeps.
     Capacity,
-    /// The request itself is malformed: a size of zero, a digest that is not
-    /// hex SHA-256, an empty part that is not the last, a range of nothing.
     Invalid,
 }
 
-/// What a part was answered with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Written {
     pub received: u64,
@@ -103,8 +76,6 @@ struct Held {
     touched: Instant,
 }
 
-/// One connection's handle on the transfers it holds in the gateway's room.
-/// Dropped with the connection, which ends them all.
 pub struct Transfers {
     room: Arc<TransferRoom>,
     connection: u64,
@@ -131,7 +102,6 @@ impl Transfers {
         (self.connection, id.to_owned())
     }
 
-    /// Keep `held` as a new transfer of this connection, room allowing.
     fn add(&self, held: Held, now: Instant) -> Result<String, TransferError> {
         let mut all = self.room.held(now);
         let mine = all
@@ -146,7 +116,6 @@ impl Transfers {
         Ok(id)
     }
 
-    /// Open a transfer of `size` bytes whose SHA-256 is `digest`.
     pub fn begin(
         &mut self,
         size: u64,
@@ -172,8 +141,6 @@ impl Transfers {
         )
     }
 
-    /// Hold `bytes` the gateway made, complete, for this connection to read
-    /// back.
     pub fn hold(&mut self, bytes: Vec<u8>, now: Instant) -> Result<HeldTransfer, TransferError> {
         let size = bytes.len() as u64;
         if size == 0 {
@@ -200,8 +167,6 @@ impl Transfers {
         })
     }
 
-    /// Take one part at `offset`. Every refusal of a part of a transfer still
-    /// receiving ends it; a part for a complete transfer changes nothing.
     pub fn write(
         &mut self,
         id: &str,
@@ -218,7 +183,6 @@ impl Transfers {
         let held = all.get_mut(&key).ok_or(TransferError::NotFound)?;
         held.touched = now;
         let received = held.bytes.len() as u64;
-        // A part after the last changes nothing: the bytes stay as checked.
         let Stage::Receiving(hasher) = &mut held.stage else {
             return Err(TransferError::Mismatch);
         };
@@ -254,8 +218,6 @@ impl Transfers {
         })
     }
 
-    /// Up to `max_bytes` of a complete transfer from `offset`; empty past its
-    /// end. The range that reaches its end is its one use, and ends it.
     pub fn read(
         &mut self,
         id: &str,
@@ -278,9 +240,6 @@ impl Transfers {
         Ok(range)
     }
 
-    /// The whole of a complete transfer, for the one method that uses it.
-    /// It ends here, whatever that method then answers: a retry sends the
-    /// bytes again.
     pub fn take(&mut self, id: &str, now: Instant) -> Result<Vec<u8>, TransferError> {
         let key = self.key(id);
         let mut all = self.room.held(now);
@@ -289,7 +248,6 @@ impl Transfers {
     }
 }
 
-/// This connection's complete transfer under `key`, touched `now`.
 fn complete<'a>(
     all: &'a mut HashMap<Key, Held>,
     key: &Key,

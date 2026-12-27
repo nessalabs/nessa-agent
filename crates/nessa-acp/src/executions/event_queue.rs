@@ -72,9 +72,6 @@ impl EventSender {
         if self.sender.is_closed() {
             return Err(QueueError::Closed);
         }
-        // Queue time on the open's clock, not the supervisor's later read. A
-        // slow consumer keeps this stamp; the session replaces a time the
-        // provider wrote.
         let event = event.stamped_at_arrival(self.clock.unix_milliseconds());
         let bytes = u32::try_from(event_bytes(&event)).map_err(|_| QueueError::Full)?;
         let charge = self
@@ -108,7 +105,6 @@ impl EventSender {
             if free >= headroom || self.sender.is_closed() {
                 break;
             }
-            // One more free slot than now: the consumer took an event.
             tokio::select! { biased;
                 taken = self.sender.reserve_many(free + 1) => {
                     if taken.is_err() {
@@ -141,16 +137,11 @@ impl EventSender {
 impl EventReceiver {
     pub(crate) async fn recv(&mut self) -> Option<ExecutionEvent> {
         let QueuedEvent { event, charge } = self.receiver.recv().await?;
-        // The consumer now owns the payload; its retained copies are outside the queue budget.
         drop(charge);
         Some(event)
     }
 }
 
-// Charge fixed event storage and retained payload allocations, including capacities
-// exposed by the owned value types. Shared immutable cancellation requests are
-// conservatively charged in full for each queued event. Channel/allocator overhead,
-// transient JSON decoding, domain state, and consumer/audit copies are separate.
 fn event_bytes(event: &ExecutionEvent) -> usize {
     event
         .retained_bytes()

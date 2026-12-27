@@ -1,4 +1,3 @@
-//! Immutable ownership transition evidence using the existing durable audit writer.
 use super::evidence_record::told_id;
 use super::mode_audit::write_telling;
 use crate::application::ConversationError;
@@ -41,7 +40,6 @@ impl OwnershipAudit for DurableOwnershipAudit {
         let bytes = serde_json::to_vec(&value).map_err(|_| PortFailure::Rejected)?;
         let id = format!("ownership-{:x}", Sha256::digest(bytes));
         value["observedAtMs"] = json!(self.clock.unix_milliseconds());
-        // A failed physical acknowledgement is uncertain; do not promise rollback.
         write_telling(self.directory.clone(), id, value, fact(evidence))
             .await
             .map_err(|_| PortFailure::Uncertain)

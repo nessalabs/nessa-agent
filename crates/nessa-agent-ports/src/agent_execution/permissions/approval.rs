@@ -10,8 +10,6 @@ use nessa_agent_domain::agent_execution::{
     sessions::ExecutionSessionId,
 };
 
-// All retained actor, mode, rule, and revision text in this attribution contract
-// uses one bound; provider/execution identifiers own their separate limits.
 fn required(value: impl Into<String>, field: &str) -> Result<Box<str>, AgentError> {
     let value = value.into();
     if value.trim().is_empty() {
@@ -23,8 +21,6 @@ fn required(value: impl Into<String>, field: &str) -> Result<Box<str>, AgentErro
             ActionContext::MAX_IDENTITY_BYTES
         )));
     }
-    // Compact immutable storage prevents caller-provided spare capacity from
-    // multiplying across invocation, scheduling, and permission evidence clones.
     Ok(value.into_boxed_str())
 }
 

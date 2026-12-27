@@ -57,7 +57,7 @@ async fn queued_provider_panic_settles_receipts_and_allows_explicit_recovery() {
                 .unwrap();
             let (release_cleanup, gate) = oneshot::channel();
             *backend.close_gate.lock().unwrap() = Some(gate);
-            drop(panic); // Probe panics while polling the admitted provider execution.
+            drop(panic);
             backend.closing.notified().await;
             assert!(storage.snapshot().invocations[0].result.is_none());
             release_cleanup.send(()).unwrap();
@@ -93,8 +93,6 @@ async fn queued_provider_panic_settles_receipts_and_allows_explicit_recovery() {
                 .unwrap()
                 .actor
                 .is_none());
-            // The scheduling supervisor caught this panic, so local evidence
-            // recovery still needs explicit close even after provider cleanup.
             assert!(matches!(
                 agent
                     .enqueue(input("blocked"), Submitter::owner(actor()))
@@ -152,7 +150,7 @@ async fn native_steering_panic_is_retained_even_after_caller_loss_and_prior_clos
         ] {
             let (agent, backend, storage) = probe(false).await;
             agent.close(close_action()).await.unwrap();
-            backend.closing.notified().await; // Consume the earlier close notification.
+            backend.closing.notified().await;
             reattach_after_explicit_close(&agent).await;
             let (execution_release, gate) = oneshot::channel();
             *backend.execution_gate.lock().unwrap() = Some(gate);
@@ -190,7 +188,7 @@ async fn native_steering_panic_is_retained_even_after_caller_loss_and_prior_clos
             *backend.cleanup_report.lock().unwrap() = report.clone();
             let (release_cleanup, gate) = oneshot::channel();
             *backend.close_gate.lock().unwrap() = Some(gate);
-            drop(panic); // Probe panics in native delivery, after admission was saved.
+            drop(panic);
             backend.closing.notified().await;
             assert!(matches!(
                 backend.close_requests.lock().unwrap().last(),
@@ -214,8 +212,6 @@ async fn native_steering_panic_is_retained_even_after_caller_loss_and_prior_clos
             let saved = storage.snapshot();
             assert_eq!(saved.invocations[2].result, Some(Err(error)));
             let terminal = saved.invocations[2].scheduling.last().unwrap();
-            // The panic stops this generation before delivery returns. Keep that
-            // cancellation alongside the original panic and cleanup result above.
             assert_eq!(terminal.cause, SchedulingCause::RunnerStopped);
             assert_eq!(terminal.stage, InvocationStage::Cancelled);
             assert!(terminal.actor.is_none());
@@ -230,8 +226,6 @@ async fn native_steering_panic_is_retained_even_after_caller_loss_and_prior_clos
                 .actor
                 .is_none());
             assert_eq!(backend.steers.load(Ordering::SeqCst), 1);
-            // Provider panics become a typed CleanupRequired report. Successful
-            // owned cleanup permits reuse; uncertain resources or audit still fence it.
             if let Some(error) = &cleanup {
                 let expected = if report.as_ref().is_some_and(CleanupReport::is_confirmed) {
                     error.clone()
@@ -393,8 +387,6 @@ async fn queued_storage_panics_retain_current_and_pending_receipts() {
             assert_eq!(active.await.unwrap(), Ok(ExecutionOutcome::Completed));
             if let Some(release) = prepare_release {
                 backend.preparing.notified().await;
-                // Rejected dispatch has no terminal event; it still stops and
-                // audits the entire pending batch.
                 *backend.execution_error.lock().unwrap() =
                     Some(AgentError::InvalidInput("stop queued work".into()));
                 backend.suppress_terminal.store(true, Ordering::SeqCst);
@@ -480,8 +472,6 @@ impl InvocationHook for RejectPausedBeforeHook {
     fn before_invocation(&self, _: &InvocationContext<'_>) -> Result<(), HookError> {
         if let Some(entered) = self.entered.lock().unwrap().take() {
             entered.send(()).unwrap();
-            // Bounded, so a test that never releases fails rather than parking
-            // this worker for the life of the runtime.
             tokio::task::block_in_place(|| {
                 self.release
                     .lock()
@@ -512,15 +502,11 @@ async fn dispatch_save_panic_does_not_inherit_previous_close_actor() {
     .await
     .unwrap();
     let (agent, backend) = probe_with_manager(false, manager).await;
-    // Every wait from here is bounded, so a regression fails with the step
-    // that stalled instead of holding CI until its job limit (#366).
     let bound = Duration::from_secs(5);
     timeout(bound, agent.close(close_action()))
         .await
         .expect("the first close stalled")
         .unwrap();
-    // Reattachment restarts the queue runner with nothing queued, and the
-    // direct invoke below can race it for the invocation slot.
     timeout(bound, reattach_after_explicit_close(&agent))
         .await
         .expect("reattachment stalled");

@@ -1,4 +1,3 @@
-//! Public command diagnostics preserve the existing stderr evidence exactly.
 use super::{CommandError, CommandFailure};
 use crate::{composition, read_only_sync::application::CacheError};
 use nessa_agent_ports::agent_execution::sessions::StorageError;

@@ -1,16 +1,9 @@
-//! An agent's plan: what `update_plan` on Nessa's own agents server takes,
-//! what makes one valid, and how a view says which plan a conversation shows.
-//! The tool and the projection both read a plan through [`checked`], so a plan
-//! the tool refused is never shown and one it showed is never refused. How
-//! many bytes a saved plan takes is the session record's bound
-//! (`nessa_sdk`'s `PlanSteps::MAX_BYTES`), which the tool applies.
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 pub const PLAN_SERVER: &str = "nessa-agents";
 pub const PLAN_TOOL: &str = "update_plan";
 pub const MAX_PLAN_STEPS: usize = 64;
-/// Characters in one step's text, and in its note.
 pub const MAX_PLAN_TEXT_CHARS: usize = 200;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -36,19 +29,13 @@ pub struct ConversationPlanStep {
     pub note: Option<String>,
 }
 
-/// The plan a conversation shows: its newest accepted `update_plan` call,
-/// unless that call cleared the plan, or the plan finished and a later turn
-/// the person started has begun since.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationAgentPlan {
-    /// The call that set it, as `executionId/toolId`. A new call is a new
-    /// version, so a reader that hid one version shows the next.
     pub version: String,
     #[serde(rename = "turnId")]
     pub execution_id: String,
     pub steps: Vec<ConversationPlanStep>,
-    /// The plan's turn, or a later one, is still running.
     pub running: bool,
 }
 
@@ -89,8 +76,6 @@ fn one_line(text: &str) -> Option<String> {
     .then(|| trimmed.to_owned())
 }
 
-/// The plan `arguments` give, each text and note trimmed, or why it is
-/// refused. An empty list is a valid plan: it clears the one shown.
 pub fn checked(arguments: Value) -> Result<Vec<ConversationPlanStep>, PlanRefusal> {
     if !arguments.is_object() {
         return Err(PlanRefusal::InvalidRequest);
@@ -119,7 +104,6 @@ pub fn checked(arguments: Value) -> Result<Vec<ConversationPlanStep>, PlanRefusa
     Ok(steps)
 }
 
-/// Every step is done or skipped.
 pub fn finished(steps: &[ConversationPlanStep]) -> bool {
     !steps.is_empty()
         && steps.iter().all(|step| {

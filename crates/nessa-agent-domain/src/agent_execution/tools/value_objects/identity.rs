@@ -11,7 +11,6 @@ impl ToolCallId {
         if value.trim().is_empty() {
             return Err(ExecutionError::EmptyValue("tool call ID"));
         }
-        // Compact immutable storage makes retained identity bytes equal text length.
         Ok(Self(value.into_boxed_str()))
     }
     /// Borrow the exact identity text without normalization.

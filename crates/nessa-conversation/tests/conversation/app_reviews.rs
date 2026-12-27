@@ -1,9 +1,3 @@
-//! A conversation's apps ("A review" and "A conversation's apps",
-//! `docs/design/mcp-app-calls.md`): a review ends exactly once — allowed or
-//! denied by the person, expired, or withdrawn by its request going, its
-//! mount's release, or its conversation's end, by whoever did it — and
-//! nothing is admitted, opens or is issued for a mount released or an
-//! opening ended.
 use super::*;
 use crate::application::mcp_apps::{
     ContextDrop, DroppedContexts, McpAppAsk, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator,
@@ -45,10 +39,8 @@ fn releaser() -> McpAppInitiator {
     }
 }
 
-/// The epoch of a conversation's first opening.
 const EPOCH: u64 = 1;
 
-/// Each drop a conversation's apps reported, as they reported it.
 #[derive(Default)]
 struct Reported(Mutex<Vec<McpAppAuditRecord>>);
 impl DroppedContexts for Reported {
@@ -57,8 +49,6 @@ impl DroppedContexts for Reported {
     }
 }
 impl Reported {
-    /// The drops reported since last asked: each by the call of the update
-    /// that held what it dropped, why, and by whom.
     fn take(&self) -> Vec<(String, ContextDrop, McpAppInitiator)> {
         std::mem::take(&mut *self.0.lock().unwrap())
             .into_iter()
@@ -72,7 +62,6 @@ impl Reported {
     }
 }
 
-/// A conversation's apps, no opening begun, and what they report dropped.
 fn unopened() -> (Arc<AppReviews>, Arc<Reported>) {
     let reported = Arc::new(Reported::default());
     (
@@ -81,9 +70,6 @@ fn unopened() -> (Arc<AppReviews>, Arc<Reported>) {
     )
 }
 
-/// Every change to the open reviews is told, so a view subscription reads
-/// again; a call that changes none of them tells nothing
-/// (`docs/design/record-subscriptions.md`, "Live overlay").
 #[tokio::test]
 async fn each_change_to_the_open_reviews_is_told_and_nothing_else() {
     let told = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -122,8 +108,6 @@ async fn each_change_to_the_open_reviews_is_told_and_nothing_else() {
     assert_eq!(count(), 9, "opened, then its opening ended");
 }
 
-/// A conversation's apps, in its first opening, and what they report
-/// dropped.
 fn reporting() -> (Arc<AppReviews>, Arc<Reported>) {
     let (reviews, reported) = unopened();
     assert_eq!(reviews.begin(), EPOCH);
@@ -131,9 +115,6 @@ fn reporting() -> (Arc<AppReviews>, Arc<Reported>) {
     (reviews, reported)
 }
 
-/// A conversation's apps, in its first opening.
-/// The key the open review `permission` is listed under, or one no review
-/// has once it is not open.
 fn key_of(reviews: &AppReviews, permission: &str) -> String {
     reviews
         .reviews()
@@ -178,8 +159,6 @@ async fn a_review_is_shown_with_its_app_origin_and_ends_as_answered() {
     assert_eq!(shown[0].tool_id, "t1");
     assert_eq!(shown[0].permission_id, waiting.permission_id);
     assert_eq!(shown[0].arguments_json, "{\"id\":1}");
-    // The review names the tool the app asked to call, as its origin does,
-    // and says it asks to run it (D19 on #390).
     assert_eq!(shown[0].tool_name, "delete_rows");
     assert_eq!(shown[0].ask, ConversationPermissionAsk::Tool);
     assert_eq!(serde_json::to_value(&shown[0]).unwrap()["ask"], "tool");
@@ -250,8 +229,6 @@ async fn an_ended_review_is_no_longer_the_apps_and_a_wrong_answer_changes_nothin
         reviews.answer("e1", &id, &key_of(&reviews, &id), ALLOW, person()),
         ReviewAnswer::Ended
     );
-    // Ended: the identity names no open app review, so it is the agent's to
-    // answer — which answers it stale itself — and nothing happens here.
     assert_eq!(
         reviews.answer("e1", &id, &key_of(&reviews, &id), DENY, person()),
         ReviewAnswer::NotAnAppReview
@@ -260,8 +237,6 @@ async fn an_ended_review_is_no_longer_the_apps_and_a_wrong_answer_changes_nothin
         waiting.ended(APP_REVIEW_DEADLINE).await,
         ReviewEnd::Allowed(person())
     );
-    // Open, but answered for another execution or with an option it did not
-    // offer: stale, and still open.
     let other = open(&reviews, "i1").unwrap();
     let other_id = other.permission_id.clone();
     assert_eq!(
@@ -284,8 +259,6 @@ async fn an_ended_review_is_no_longer_the_apps_and_a_wrong_answer_changes_nothin
         ),
         ReviewAnswer::Stale
     );
-    // Open under the same identities, but not the review the person was
-    // shown: an answer naming another key is stale, and it waits on.
     for stale in ["0".repeat(32), key_of(&reviews, &id)] {
         assert_eq!(
             reviews.answer("e1", &other_id, &stale, ALLOW, person()),
@@ -302,8 +275,6 @@ async fn an_ended_review_is_no_longer_the_apps_and_a_wrong_answer_changes_nothin
 
 #[test]
 fn an_agents_review_is_the_agents_whatever_it_is_named() {
-    // An agent names its own reviews: one named as an app's would be is
-    // still the agent's, since no app review is open by that name.
     let reviews = reviews();
     for name in ["1", "app-1", "app-6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c"] {
         assert_eq!(
@@ -324,8 +295,6 @@ async fn a_review_nobody_answers_expires_at_its_deadline() {
 
 #[tokio::test(start_paused = true)]
 async fn an_answer_at_the_deadline_is_what_the_review_ended_with() {
-    // The deadline fires, but the answer ended the review first: the answer
-    // is not lost to the expiry.
     let reviews = reviews();
     let waiting = open(&reviews, "i1").unwrap();
     let id = waiting.permission_id.clone();
@@ -363,7 +332,6 @@ async fn releasing_a_mount_withdraws_only_its_own_reviews_as_the_releasers() {
     let left = reviews.reviews();
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].permission_id, other_mount.permission_id);
-    // Releasing it again withdraws nothing more.
     reviews.release_app(&app("i1"), &releaser(), || {});
     assert_eq!(reviews.reviews().len(), 1);
     drop(other_mount);
@@ -378,7 +346,6 @@ async fn a_released_mount_opens_and_is_issued_nothing_again() {
         reviews.issue(EPOCH, &app("i1"), || "ticket").err(),
         Some(ReviewRefusal::Released)
     );
-    // Another mount of the same tool call is its own.
     assert!(open(&reviews, "i2").is_ok());
     assert_eq!(reviews.issue(EPOCH, &app("i2"), || "ticket"), Ok("ticket"));
 }
@@ -411,7 +378,6 @@ async fn a_conversation_ending_withdraws_every_review_as_whoever_ended_it() {
         );
     }
     assert!(reviews.reviews().is_empty());
-    // Ended once: a second end releases nothing again.
     reviews.end(EPOCH, &McpAppInitiator::System, || released += 1);
     assert_eq!(released, 1);
 }
@@ -433,7 +399,6 @@ async fn a_wait_dropped_before_its_review_ended_withdraws_it_as_the_apps() {
     let reviews = reviews();
     let waiting = open(&reviews, "i1").unwrap();
     let id = waiting.permission_id.clone();
-    // The app's request went, mid-wait.
     let wait = tokio::spawn(waiting.ended(APP_REVIEW_DEADLINE));
     tokio::task::yield_now().await;
     wait.abort();
@@ -459,7 +424,6 @@ async fn past_the_count_no_review_opens_until_one_ends() {
 #[tokio::test]
 async fn the_open_reviews_take_at_most_their_share_of_the_view() {
     let reviews = reviews();
-    // One review alone past the share is never opened.
     let large = format!("{{\"a\":\"{}\"}}", "x".repeat(MAX_APP_REVIEW_BYTES));
     assert!(!fits(
         "app-x",
@@ -483,7 +447,6 @@ async fn the_open_reviews_take_at_most_their_share_of_the_view() {
             .err(),
         Some(ReviewRefusal::TooLarge)
     );
-    // Reviews that fit alone are opened until together they would not.
     let half = format!("{{\"a\":\"{}\"}}", "x".repeat(MAX_APP_REVIEW_BYTES / 2));
     let first = reviews
         .open(
@@ -510,7 +473,6 @@ async fn the_open_reviews_take_at_most_their_share_of_the_view() {
             .err(),
         Some(ReviewRefusal::Full)
     );
-    // An ended review gives its share back.
     drop(first);
     assert!(reviews
         .open(
@@ -531,7 +493,6 @@ fn a_conversation_remembers_its_last_released_mounts() {
     for mount in 0..=MAX_RELEASED_MOUNTS {
         reviews.release_app(&app(&mount.to_string()), &releaser(), || {});
     }
-    // The newest are remembered; the oldest, one past the bound, is not.
     assert_eq!(
         reviews
             .issue(EPOCH, &app(&MAX_RELEASED_MOUNTS.to_string()), || ())
@@ -555,8 +516,6 @@ async fn an_ended_opening_admits_nothing_and_the_next_opening_is_its_own() {
         ReviewEnd::Withdrawn { .. }
     ));
     assert_eq!(reviews.admit(EPOCH, &app("i1")), Err(ReviewRefusal::Ended));
-    // Opened again: a call that resolved the old opening still admits,
-    // opens and is issued nothing — the new one is another epoch.
     let next = reviews.begin();
     assert_ne!(next, EPOCH);
     assert_eq!(reviews.admit(EPOCH, &app("i1")), Err(ReviewRefusal::Ended));
@@ -566,7 +525,6 @@ async fn an_ended_opening_admits_nothing_and_the_next_opening_is_its_own() {
         Some(ReviewRefusal::Ended)
     );
     assert_eq!(reviews.admit(next, &app("i1")), Ok(()));
-    // Ending the old opening again ends nothing of the new one.
     let mut released = 0;
     reviews.end(EPOCH, &McpAppInitiator::System, || released += 1);
     assert_eq!(released, 0);
@@ -575,7 +533,6 @@ async fn an_ended_opening_admits_nothing_and_the_next_opening_is_its_own() {
 
 #[test]
 fn a_release_outlasts_the_opening_it_came_in_and_any_before_one() {
-    // Released before any opening, and kept through two.
     let (reviews, _) = unopened();
     reviews.release_app(&app("i1"), &releaser(), || {});
     let first = reviews.begin();
@@ -606,12 +563,10 @@ async fn a_deleted_conversations_apps_take_nothing_and_keep_nothing() {
             by: Some(releaser()),
         }
     );
-    // No opening begins again, and a release racing it keeps nothing.
     let after = reviews.begin();
     assert_eq!(reviews.admit(after, &app("i2")), Err(ReviewRefusal::Ended));
     reviews.release_app(&app("i3"), &releaser(), || {});
     assert_eq!(reviews.admit(after, &app("i3")), Err(ReviewRefusal::Ended));
-    // Its opening ended already: what it held was let go then, not again.
     let (ended, _) = unopened();
     let epoch = ended.begin();
     ended.end(epoch, &McpAppInitiator::System, || {});
@@ -624,7 +579,6 @@ async fn a_deleted_conversations_apps_take_nothing_and_keep_nothing() {
 async fn an_opening_never_carries_another_s_reviews() {
     let reviews = reviews();
     let waiting = open(&reviews, "i1").unwrap();
-    // Should an opening ever begin over one not ended, its reviews end.
     let next = reviews.begin();
     assert!(matches!(
         waiting.ended(APP_REVIEW_DEADLINE).await,
@@ -637,10 +591,6 @@ async fn an_opening_never_carries_another_s_reviews() {
     assert_eq!(reviews.admit(next, &app("i1")), Ok(()));
 }
 
-// --- An app in its conversation (#390): its messages' reviews, and the
-// contexts it holds ("An app in its conversation: the gateway") -----------
-
-/// A context the update `update` gave, saying `text`.
 fn context(update: &str, text: &str) -> AppModelContext {
     AppModelContext::new(
         McpAppSource::new(
@@ -665,8 +615,6 @@ fn held(reviews: &AppReviews) -> Vec<String> {
         .collect()
 }
 
-/// The record of `mount`'s update whose call is `call`: what a drop of its
-/// context is recorded against.
 fn update(mount: &str, call: &str) -> McpAppAuditRecord {
     McpAppAuditRecord {
         conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
@@ -682,12 +630,10 @@ fn update(mount: &str, call: &str) -> McpAppAuditRecord {
     }
 }
 
-/// The calls of the updates `taken` names.
 fn calls(taken: &[McpAppAuditRecord]) -> Vec<String> {
     taken.iter().map(|update| update.call_id.clone()).collect()
 }
 
-/// Each of `calls`' updates dropped for `cause` by `by`, in that order.
 fn each(
     calls: &[&str],
     cause: ContextDrop,
@@ -699,8 +645,6 @@ fn each(
         .collect()
 }
 
-/// `mount`'s update in `epoch`, its call the context's own update: held as
-/// the service holds one, once on record.
 fn hold(
     reviews: &AppReviews,
     epoch: u64,
@@ -714,8 +658,6 @@ fn hold(
     reviews.hold(epoch, &app(mount), context, &update(mount, &call))
 }
 
-/// `mount`'s update in the first opening, as the service gives one: its
-/// room asked, then held — `None` clears.
 fn give(reviews: &AppReviews, mount: &str, context: Option<AppModelContext>) {
     reviews.room(EPOCH, &app(mount), context.is_some()).unwrap();
     hold(reviews, EPOCH, mount, context).unwrap();
@@ -728,7 +670,6 @@ fn c5_c7_each_update_replaces_its_mounts_context_and_a_clear_drops_it() {
     give(&reviews, "i1", Some(context("u2", "new")));
     assert_eq!(held(&reviews), ["new"]);
     give(&reviews, "i2", Some(context("u3", "other")));
-    // Held in the order given: a replacement is given last.
     give(&reviews, "i1", Some(context("u4", "newest")));
     assert_eq!(held(&reviews), ["other", "newest"]);
     give(&reviews, "i1", None);
@@ -750,10 +691,8 @@ fn c6_a_fifth_mount_finds_no_room_and_a_mount_holds_a_place_only_while_it_holds_
         reviews.room(EPOCH, &app("other"), true),
         Err(ContextRefusal::Full)
     );
-    // A mount that holds one may replace it, and anyone may clear.
     assert_eq!(reviews.room(EPOCH, &app("i0"), true), Ok(()));
     assert_eq!(reviews.room(EPOCH, &app("other"), false), Ok(()));
-    // Cleared, its place is free.
     give(&reviews, "i0", None);
     give(&reviews, "other", Some(context("u9", "x")));
     assert_eq!(held(&reviews).len(), MAX_HELD_CONTEXTS);
@@ -764,13 +703,11 @@ fn c17_an_update_whose_mount_was_released_or_whose_opening_ended_after_its_room_
     let (reviews, reported) = reporting();
     reviews.room(EPOCH, &app("i1"), true).unwrap();
     reviews.release_app(&app("i1"), &releaser(), || {});
-    // Not held, and said so, for the service to record.
     assert_eq!(
         hold(&reviews, EPOCH, "i1", Some(context("u1", "late"))),
         Err(NotHeld)
     );
     assert!(held(&reviews).is_empty());
-    // A clear that came too late has nothing to say.
     assert_eq!(hold(&reviews, EPOCH, "i1", None), Ok(()));
     assert_eq!(
         reviews.room(EPOCH, &app("i1"), true),
@@ -787,7 +724,6 @@ fn c17_an_update_whose_mount_was_released_or_whose_opening_ended_after_its_room_
         reviews.room(EPOCH, &app("i2"), false),
         Err(ContextRefusal::Gone(ReviewRefusal::Ended))
     );
-    // Never held, so never dropped here: its `not_held` is its own call's.
     assert!(reported.take().is_empty());
 }
 
@@ -825,7 +761,6 @@ fn c9_a_take_empties_the_mounts_frees_their_room_and_leaves_a_release_or_an_end_
         reviews.room(EPOCH, &app("other"), true),
         Err(ContextRefusal::Full)
     );
-    // Every one, in the order given, with the update that gave it.
     let taken = reviews.take_held();
     assert_eq!(
         taken
@@ -836,16 +771,12 @@ fn c9_a_take_empties_the_mounts_frees_their_room_and_leaves_a_release_or_an_end_
         ["c0", "c1", "c2", "c3"]
     );
     assert_eq!(calls(&taken.updates), ["u0", "u1", "u2", "u3"]);
-    // Gone from the mounts at once: their room is free, and a release or an
-    // end has nothing of them to drop.
     assert!(held(&reviews).is_empty());
     assert_eq!(reviews.room(EPOCH, &app("other"), true), Ok(()));
     reviews.release_app(&app("i0"), &releaser(), || {});
-    // Each taken follows its message once the agent is asked for it.
     let mut first = taken;
     first.asking();
     drop(first);
-    // A mount's newer update is held anew; a second take takes only it.
     give(&reviews, "i1", Some(context("u5", "newer")));
     assert_eq!(held(&reviews), ["newer"]);
     let mut second = reviews.take_held();
@@ -860,10 +791,7 @@ fn c9_a_take_empties_the_mounts_frees_their_room_and_leaves_a_release_or_an_end_
     let mut taken = reviews.take_held();
     taken.asking();
     reviews.end(EPOCH, &releaser(), || {});
-    // Nothing taken was dropped by the release or the end.
     assert!(reported.take().is_empty());
-    // A message that took some and that the agent refused hands them back:
-    // each dropped as not sent, by the system, against its own update.
     taken.handed_back();
     drop(taken);
     assert_eq!(
@@ -877,8 +805,6 @@ fn c11_what_a_message_took_is_reported_dropped_as_it_goes_unless_the_agent_was_a
     let (reviews, reported) = reporting();
     give(&reviews, "i1", Some(context("u1", "one")));
     give(&reviews, "i2", Some(context("u2", "two")));
-    // Gone before the agent was asked — refused, failed, its task unwound
-    // or let go of: each reported dropped unsent, by the system, as it goes.
     let taken = reviews.take_held();
     assert!(reported.take().is_empty());
     drop(taken);
@@ -890,14 +816,11 @@ fn c11_what_a_message_took_is_reported_dropped_as_it_goes_unless_the_agent_was_a
             &McpAppInitiator::System
         )
     );
-    // Once the agent is asked they follow the message: taken, or unknown,
-    // it reports nothing as it goes (row C11b).
     give(&reviews, "i1", Some(context("u3", "three")));
     let mut taken = reviews.take_held();
     taken.asking();
     drop(taken);
     assert!(reported.take().is_empty());
-    // Asked, then refused by the agent: handed back, reported once.
     give(&reviews, "i1", Some(context("u4", "four")));
     let mut taken = reviews.take_held();
     taken.asking();
@@ -907,8 +830,6 @@ fn c11_what_a_message_took_is_reported_dropped_as_it_goes_unless_the_agent_was_a
         reported.take(),
         each(&["u4"], ContextDrop::NotSent, &McpAppInitiator::System)
     );
-    // A task that panics before it asks unwinds through what it took: still
-    // reported.
     give(&reviews, "i1", Some(context("u5", "five")));
     let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _taken = reviews.take_held();
@@ -927,8 +848,6 @@ fn c14_c15_contexts_are_dropped_with_their_mount_the_openings_end_a_new_opening_
     give(&reviews, "i1", Some(context("u1", "i1")));
     give(&reviews, "i2", Some(context("u2", "i2")));
     give(&reviews, "i3", Some(context("u5", "i3")));
-    // Each drop is reported as it is made, against the update that held
-    // what it dropped, by whoever dropped it, once.
     reviews.release_app(&app("i1"), &releaser(), || {});
     assert_eq!(
         reported.take(),
@@ -950,8 +869,6 @@ fn c14_c15_contexts_are_dropped_with_their_mount_the_openings_end_a_new_opening_
     assert!(held(&reviews).is_empty());
     reviews.end(EPOCH, &releaser(), || {});
     assert!(reported.take().is_empty());
-    // An opening that was never ended still gives the next nothing, and
-    // its contexts are dropped by the system.
     let next = reviews.begin();
     assert!(reported.take().is_empty());
     reviews.room(next, &app("i2"), true).unwrap();
@@ -969,7 +886,6 @@ fn c14_c15_contexts_are_dropped_with_their_mount_the_openings_end_a_new_opening_
     assert!(held(&reviews).is_empty());
     reviews.room(after, &app("i2"), true).unwrap();
     hold(&reviews, after, "i2", Some(context("u4", "once more"))).unwrap();
-    // A delete's, by the deleter it is given.
     let deleter = McpAppInitiator::Person {
         principal_id: PrincipalId::new("person").unwrap(),
         surface_id: "pane".into(),
@@ -990,11 +906,9 @@ fn m6b_a_messages_turn_is_in_flight_once_until_its_call_ends() {
     let reviews = reviews();
     let first = reviews.start_message("app-turn").unwrap();
     assert!(reviews.start_message("app-turn").is_none());
-    // Another turn is its own.
     let other = reviews.start_message("app-other").unwrap();
     drop(first);
     let again = reviews.start_message("app-turn").unwrap();
-    // A panic while it was in flight frees it too.
     let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let _in_flight = again;
         panic!("the message's call fell over");
@@ -1031,8 +945,6 @@ fn a_message_review_says_what_it_asks() {
             tool: "show".into(),
         }
     );
-    // What it asks is typed, so a surface tells it from a tool's review
-    // without reading its title (D19 on #390).
     assert_eq!(shown[0].ask, ConversationPermissionAsk::Message);
     assert_eq!(serde_json::to_value(&shown[0]).unwrap()["ask"], "message");
     drop(waiting);
@@ -1071,7 +983,6 @@ async fn every_message_is_its_own_review_and_allowing_one_allows_no_other() {
         first.ended(Duration::from_secs(1)).await,
         ReviewEnd::Allowed(person())
     );
-    // The same mount's other message still waits on its own review.
     let open = reviews.reviews();
     assert_eq!(open.len(), 1);
     assert_eq!(open[0].permission_id, second.permission_id);

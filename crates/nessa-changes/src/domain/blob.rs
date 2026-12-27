@@ -2,7 +2,6 @@ use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use std::fmt;
 
-/// The hash a repository names its objects with (`extensions.objectFormat`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ObjectFormat {
     Sha1,
@@ -18,7 +17,6 @@ impl ObjectFormat {
     }
 }
 
-/// A git object id: lowercase hex, 40 characters (SHA-1) or 64 (SHA-256).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ObjectId(String);
 
@@ -36,7 +34,6 @@ impl ObjectId {
         &self.0
     }
 
-    /// Git's id for "no object": all zeros.
     pub fn is_null(&self) -> bool {
         self.0.bytes().all(|byte| byte == b'0')
     }
@@ -48,8 +45,6 @@ impl fmt::Display for ObjectId {
     }
 }
 
-/// The id git gives a blob of `bytes`: the hash of `"blob <len>\0"` then the
-/// bytes, in the repository's object format.
 pub fn blob_id(format: ObjectFormat, bytes: &[u8]) -> ObjectId {
     let header = format!("blob {}\0", bytes.len());
     let hex = match format {
@@ -65,8 +60,6 @@ pub fn blob_id(format: ObjectFormat, bytes: &[u8]) -> ObjectId {
     ObjectId(hex)
 }
 
-/// [`blob_id`] over bytes that arrive in pieces, for a file too large to
-/// hold. `len` is the length the pieces add up to.
 pub struct BlobHasher {
     state: Hasher,
     expected: u64,
@@ -100,7 +93,6 @@ impl BlobHasher {
         }
     }
 
-    /// The id, or `None` when the pieces did not add up to the length given.
     pub fn finish(self) -> Option<ObjectId> {
         if self.seen != self.expected {
             return None;

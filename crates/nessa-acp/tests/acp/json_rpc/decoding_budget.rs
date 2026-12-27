@@ -33,8 +33,6 @@ fn values_in_retained_and_ignored_arrays_share_one_exact_budget() {
 
 #[test]
 fn object_keys_are_charged_before_their_values() {
-    // Envelope + result array + its object consume eight items; each member
-    // consumes two more, even when its value is an empty collection.
     let entries = (MAX_JSON_ITEMS - 8) / 2;
     let object = (0..entries)
         .map(|index| format!("\"{index}\":[]"))

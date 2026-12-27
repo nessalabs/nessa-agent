@@ -1,4 +1,3 @@
-//! One endpoint rule before disclosure, signing, or retained authorization.
 use nessa_auth::domain::{
     pairing::{
         DeviceKey, OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource,

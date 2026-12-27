@@ -1,5 +1,3 @@
-//! The standalone verifier only constructs read capabilities for its two inputs.
-
 use std::ffi::OsString;
 use std::io::Write;
 
@@ -25,8 +23,6 @@ enum VerificationOutput {
     Usage,
 }
 
-/// Run without the gateway bootstrap, configuration, logging or live-profile
-/// adapters. The process edge supplies arguments and its stdout writer.
 pub fn run_backup_verifier(arguments: &[OsString], output: &mut dyn Write) -> u8 {
     let command = match parse_verification(arguments) {
         Ok(command) => command,

@@ -1,5 +1,3 @@
-//! [`MachineProbe`] over `sysinfo`: the host's name, system, processors,
-//! memory, and its local disks.
 use crate::devices::application::MachineProbe;
 use nessa_protocol::lease::{MachineDisk, MachineReport, MAX_MACHINE_DISKS, MAX_MACHINE_FIGURE};
 use nessa_timer::clock;
@@ -9,12 +7,9 @@ use std::{
 };
 use sysinfo::{CpuRefreshKind, DiskRefreshKind, Disks, MemoryRefreshKind, RefreshKind, System};
 
-/// This machine. With no local disk found, its disk is the one `data` is on.
 pub struct SystemMachine {
     data: PathBuf,
-    /// Kept between reads: processor use is measured between two of them.
     system: Mutex<Option<System>>,
-    /// The last report read, answered again while another read runs.
     last: Mutex<Option<MachineReport>>,
 }
 
@@ -30,9 +25,6 @@ impl SystemMachine {
 
 impl MachineProbe for SystemMachine {
     fn read(&self) -> Option<MachineReport> {
-        // A read still running (one given up on, say) holds it: this one
-        // answers the last report, rather than wait behind it on another
-        // thread.
         let mut held = match self.system.try_lock() {
             Ok(held) => held,
             Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
@@ -51,9 +43,6 @@ impl MachineProbe for SystemMachine {
                 system
             }
             None => {
-                // The first read has nothing to measure processor use
-                // against: it measures over the shortest interval sysinfo
-                // allows.
                 let mut system = System::new_with_specifics(
                     RefreshKind::nothing()
                         .with_cpu(CpuRefreshKind::nothing().with_cpu_usage())
@@ -111,20 +100,13 @@ impl MachineProbe for SystemMachine {
     }
 }
 
-/// File systems kept on a disk of this machine. A network share, a memory
-/// file system or a packed image is not one, and is never asked its size: a
-/// share that does not answer would hold the read.
 const LOCAL_FILE_SYSTEMS: &[&str] = &[
     "apfs", "hfs", "ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "f2fs", "bcachefs", "ntfs",
     "refs", "exfat",
 ];
 
-/// Where a volume of the system's own is mounted, beside the one disk it
-/// shares: macOS mounts its data, virtual memory and boot volumes there.
 const SYSTEM_VOLUMES: &[&str] = &["/System/Volumes/", "/private/var/vm", "/boot"];
 
-/// Each local disk, once however many volumes share it, the root first.
-/// Listed without asking any its size, then each kept one is asked alone.
 fn local_disks() -> Vec<MachineDisk> {
     let listed = Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing());
     let mut seen = std::collections::BTreeSet::new();
@@ -141,10 +123,6 @@ fn local_disks() -> Vec<MachineDisk> {
         })
         .filter_map(|disk| {
             let (total_bytes, used_bytes) = disk_of(disk.mount_point());
-            // A device mounted twice is one disk; so are the volumes of one
-            // APFS container, which each answer the container's size. The
-            // container is the one its volumes' devices name, never matched
-            // by its figures: two containers can answer the same ones.
             let shared = disk
                 .file_system()
                 .eq_ignore_ascii_case("apfs")
@@ -169,9 +147,6 @@ fn local_disks() -> Vec<MachineDisk> {
     kept
 }
 
-/// The APFS container a volume's device is in: `disk3` for `/dev/disk3s1`
-/// or `/dev/disk3s1s1` (a snapshot of it), whose synthesized disk is that
-/// container's alone. `None` for a device named otherwise.
 fn apfs_container(device: &str) -> Option<&str> {
     let name = device.strip_prefix("/dev/").unwrap_or(device);
     let digits = name.strip_prefix("disk")?;
@@ -181,15 +156,12 @@ fn apfs_container(device: &str) -> Option<&str> {
     (end > 0).then(|| &name[..4 + end])
 }
 
-/// The device `mount` is mounted from, as that file system says
-/// (`statfs`): asked of the one mount, as its size is.
 #[cfg(target_os = "macos")]
 fn mounted_from(mount: &std::path::Path) -> Option<String> {
     use std::os::unix::ffi::OsStrExt;
     let path = std::ffi::CString::new(mount.as_os_str().as_bytes()).ok()?;
     let mut answer = std::mem::MaybeUninit::<libc::statfs>::uninit();
     // SAFETY: `path` is a valid C string and `answer` is written in full
-    // when the call succeeds, and read only then.
     let answer = unsafe {
         if libc::statfs(path.as_ptr(), answer.as_mut_ptr()) != 0 {
             return None;
@@ -201,17 +173,11 @@ fn mounted_from(mount: &std::path::Path) -> Option<String> {
     Some(from.to_string_lossy().into_owned())
 }
 
-/// Only macOS keeps APFS volumes, and names their devices so.
 #[cfg(not(target_os = "macos"))]
 fn mounted_from(_: &std::path::Path) -> Option<String> {
     None
 }
 
-/// The size and use of the disk `path` is on, asked of that one file
-/// system (`statvfs`, `GetDiskFreeSpaceEx`, once for its size and once for
-/// what is free): never a walk of every mount,
-/// where a network share that does not answer would hold the read.
-/// Nothing known is `(0, 0)`.
 fn disk_of(path: &std::path::Path) -> (u64, u64) {
     match (fs2::total_space(path), fs2::available_space(path)) {
         (Ok(total), Ok(available)) => (total, total.saturating_sub(available)),
@@ -228,7 +194,6 @@ mod tests {
         assert_eq!(apfs_container("/dev/disk3s1s1"), Some("disk3"));
         assert_eq!(apfs_container("/dev/disk3s5"), Some("disk3"));
         assert_eq!(apfs_container("disk12s2"), Some("disk12"));
-        // Another container answering the same figures is another disk.
         assert_ne!(
             apfs_container("/dev/disk4s1"),
             apfs_container("/dev/disk3s1")
@@ -242,8 +207,6 @@ mod tests {
     fn reads_at_once_each_answer_the_machine() {
         let directory = tempfile::tempdir().unwrap();
         let machine = std::sync::Arc::new(SystemMachine::new(directory.path().to_path_buf()));
-        // The first read holds the probe while it measures processor use;
-        // one asked meanwhile answers the last report, once there is one.
         let first = machine.read().unwrap();
         assert!(first.is_bounded() && first.memory_total_bytes > 0);
         let reads: Vec<_> = (0..4)

@@ -61,7 +61,6 @@ mod tests {
         const MCP_PROMPT: &str = "\n\nUse the workspace server to look up project files.";
         const SKILL_PROMPT: &str = "\n\nFor Rust changes, keep domain rules independent of I/O.";
 
-        // The host resolves these texts, then appends each layer with its contributor.
         let prompt = SystemPromptBuilder::new()
             .text(
                 PromptSource::new(PromptSourceKind::Core, "nessa/system").unwrap(),
@@ -82,7 +81,6 @@ mod tests {
             .build()
             .unwrap();
 
-        // The assembled prompt contains only the supplied text, in append order.
         assert_eq!(
             prompt.text().as_str(),
             "You are Nessa, a helpful assistant.\n\n\
@@ -91,7 +89,6 @@ mod tests {
              For Rust changes, keep domain rules independent of I/O."
         );
 
-        // A future UI can inspect who contributed each section and its exact text.
         let contributions: Vec<_> = prompt
             .contributions()
             .map(|part| (part.source().kind(), part.source().name(), part.text()))

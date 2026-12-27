@@ -149,8 +149,6 @@ impl OwnershipPublication {
 
     fn eligible_lifetimes(&self, snapshot: &OwnershipSnapshot) -> HashSet<AgentLifetimeId> {
         let mut retained = self.roots.clone();
-        // Retain identities only with their retained ancestor chain. Admission
-        // uses this same authority; graph Open alone does not grant transfer.
         loop {
             let before = retained.len();
             for row in &snapshot.spawns {
@@ -191,10 +189,6 @@ impl OwnershipPublication {
                 row.progress = safety;
                 continue;
             }
-            // A returned submit receipt is an observed effect, even when its
-            // permission-publication audit failed. Prepared likewise records a
-            // transferred factory owner. An unaudited Attached permission is
-            // conservatively represented by that prior physical preparation.
             let known = match row.progress.known() {
                 milestone @ KnownMilestone::TaskAdmitted { .. } => milestone,
                 KnownMilestone::Prepared => KnownMilestone::Prepared,
@@ -315,8 +309,6 @@ mod tests {
             })
             .unwrap();
         assert_eq!(admitted.child_lifetime, Some(child.clone()));
-        // An acknowledged child below an unpublished ancestor cannot become
-        // a standalone root after projection/reload, even with stale metadata.
         let mut orphaned = OwnershipPublication::default();
         let token = orphaned.begin(
             PublicationTarget::Spawn(SpawnRequestId::new("request").unwrap()),

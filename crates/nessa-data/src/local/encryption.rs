@@ -1,12 +1,9 @@
-//! SQLCipher's authenticated page encryption. Keys are raw random bytes, held
-//! separately by the caller; SQLite's temporary work stays in memory.
 use super::{open_mode, OpenError, Schema};
 use nessa_local_storage::{open, sync_directory, OpenMode, PrivateTempFile};
 use rusqlite::Connection;
 use std::{io::Read, path::Path};
 use zeroize::Zeroizing;
 
-/// A random 256-bit key; Debug and serialization deliberately absent.
 pub struct DatabaseKey(Zeroizing<[u8; 32]>);
 impl DatabaseKey {
     pub fn new(bytes: [u8; 32]) -> Self {
@@ -24,7 +21,6 @@ impl DatabaseKey {
     }
 }
 pub(super) fn apply_key(db: &Connection, raw: &str) -> Result<(), OpenError> {
-    // The raw key is constructed from bytes only; never enable SQL tracing here.
     db.pragma_update(None, "key", raw)?;
     db.pragma_update(None, "temp_store", "MEMORY")?;
     let version: String = db.pragma_query_value(None, "cipher_version", |row| row.get(0))?;
@@ -34,10 +30,6 @@ pub(super) fn apply_key(db: &Connection, raw: &str) -> Result<(), OpenError> {
     Ok(())
 }
 
-/// Open an encrypted database, converting an existing plaintext database once.
-/// The caller must supply the existing key; a decryption failure preserves the
-/// source. The process-shared lock covers export and replacement, so two new
-/// callers do not migrate different snapshots (`plaintext_upgrade_preserves_rows`).
 pub fn open_encrypted(
     path: &Path,
     schema: &Schema,

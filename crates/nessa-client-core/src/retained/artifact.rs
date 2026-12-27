@@ -512,16 +512,12 @@ fn publish_part(ending: &Stopping, part: &mut impl HeldPart) -> PublishEnd {
             result: Err(refusal),
         };
     }
-    // The sync can cross the deadline. The link has not started.
-    // Note that end before returning, so a later stop does not replace it.
     if ending.note_end() {
         return PublishEnd {
             phase: Publication::Stopped,
             result: Err(KeepRefusal::Stopped),
         };
     }
-    // Read the deadline again inside the gate, immediately before the link.
-    // An expiry in the gap after the check above has not started publication.
     match stop.admit(|| {
         if ending.note_end() {
             None
@@ -581,9 +577,6 @@ impl FetchFiles for StopGate<'_> {
     }
     fn keep(&mut self) -> Result<(), KeepRefusal> {
         let end = publish_part(self.ending, &mut self.files);
-        // Only a gate that refused the link becomes `ReadFailure::Stopped`.
-        // A failure already returned, including a cleanup failure after the
-        // link, keeps its cause.
         self.keep_saw_stop = end.phase == Publication::Stopped;
         end.result
     }

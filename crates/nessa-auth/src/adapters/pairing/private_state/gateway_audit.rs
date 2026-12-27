@@ -84,8 +84,6 @@ impl FilePairingState {
         intent: &KeyIntent,
         clock: &dyn Clock,
     ) -> Result<(), PrivateStateError> {
-        // Derivation asks the native key owner. The additional Nessa-owned seed
-        // copy remains zeroizing; ring's internal erasure is not claimed.
         let identity =
             NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new(*key.expose_bytes())))
                 .map_err(|_| PrivateStateError::Unavailable)?;
@@ -123,8 +121,6 @@ impl GatewayKeyStore for FilePairingState {
         let intent = self.key_intent(gateway)?;
         let Some(bytes) = bytes else {
             self.validate_key_outcome_presence(false)?;
-            // An unfinished original intent may continue only under this lifetime
-            // lock, after coherent absence of any original key-file effect.
             return Ok(None);
         };
         let intent = intent.ok_or(PrivateStateError::Corrupt)?;
@@ -180,7 +176,6 @@ impl GatewayKeyStore for FilePairingState {
                 intent
             }
         };
-        // Validate an existing outcome before any key-file effect.
         self.validate_key_outcome_presence(saved.is_some())?;
         if saved.is_some() {
             self.reconcile(GATEWAY_FILE, &bytes)?;

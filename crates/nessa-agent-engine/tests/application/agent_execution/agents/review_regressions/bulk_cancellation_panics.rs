@@ -127,8 +127,6 @@ async fn explicit_close_storage_panics_settle_every_pending_receipt_and_finalize
                 .enqueue_steering(input("pending-two"), Submitter::owner(actor()))
                 .await
                 .unwrap();
-            // Steering drains first. This ordinary input follows the faulted
-            // ordinary input and proves the batch continues after its save panic.
             let tail = agent
                 .enqueue(input("pending-three"), Submitter::owner(actor()))
                 .await
@@ -166,7 +164,6 @@ async fn explicit_close_storage_panics_settle_every_pending_receipt_and_finalize
                 timeout(Duration::from_secs(2), tail.wait()).await.unwrap(),
                 Err(AgentError::Closed)
             );
-            // Receipt settlement must not wait for the active invocation to finish.
             release.send(()).unwrap();
             let _ = active.await.unwrap();
             let closed = timeout(Duration::from_secs(2), closing)
@@ -229,8 +226,6 @@ async fn explicit_close_storage_panics_settle_every_pending_receipt_and_finalize
                     .await,
                 first_result
             );
-            // The confirmed cleanup was finalized even though close returned the
-            // storage failure; caller-authorized reattachment opens a new generation.
             reattach_after_explicit_close(&agent).await;
             assert_eq!(
                 agent

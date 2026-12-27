@@ -63,7 +63,6 @@ pub(super) struct CurrentAgentResolver {
     credentials: Arc<dyn AgentCredentialSource>,
     provider: ProviderDependencies,
     warm_up: CurrentKeyedWarmUp,
-    /// Warm-up resolutions scheduled and not yet returned, shared by clones.
     warm_up_resolving: Arc<AtomicUsize>,
     slots: Arc<Semaphore>,
     launches: Arc<dyn crate::agents::application::AccountLaunches>,
@@ -86,14 +85,10 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) catalog: Arc<dyn nessa_catalog::application::CatalogReader>,
     pub(super) permission_memory: Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
     pub(super) warm_up: CurrentKeyedWarmUp,
-    /// Where OpenCode's execution audit is also told as turn spans.
     pub(super) telemetry: nessa_telemetry::Telemetry,
-    /// The clock every agent binding measures on (`ProviderDependencies`).
     pub(super) agent_clock: Arc<dyn nessa_sdk::clock::Clock>,
     pub(super) team_homes: Option<std::path::PathBuf>,
-    /// The account registry's gate every agent process is admitted by.
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
-    /// The account registry, which says how an agent runs on an account.
     pub(super) launches: Arc<dyn crate::agents::application::AccountLaunches>,
     pub(super) host_environment: Arc<dyn crate::agents::application::HostEnvironment>,
     pub(super) startup_capture: crate::agents::application::Capture,
@@ -152,14 +147,12 @@ impl CurrentAgentResolver {
         configured
     }
 
-    /// Agents started on a mock that was not found ([`super::agent::StartedSources::mock_missing`]).
     fn mock_missing(&self) -> impl Iterator<Item = AgentId> + '_ {
         self.provider
             .started_sources
             .mock_missing(self.config.agents().into_iter().map(|(agent, _)| agent))
     }
 
-    /// The keyed agents configured here.
     pub(super) fn configured_keyed(&self) -> Vec<AgentId> {
         self.keyed
             .iter()
@@ -168,9 +161,6 @@ impl CurrentAgentResolver {
             .collect()
     }
 
-    /// Register how each keyed agent deletes its own record of a session, when it is
-    /// configured here: by its current generation, observed on each ask
-    /// (`opencode_is_registered_to_delete_sessions_only_when_configured`).
     pub(super) fn register_session_eraser(
         self: &Arc<Self>,
         erasers: &mut crate::conversation::application::ProviderSessionErasers,
@@ -589,8 +579,6 @@ impl AtCapture {
         }
     }
 
-    /// How the current generation of a keyed agent deletes its own record of
-    /// a session: `None` when it is not installed or has no credential now.
     fn keyed_session_eraser(
         &self,
         agent: AgentId,
@@ -651,9 +639,6 @@ impl AtCapture {
         Ok(Some(runtime))
     }
 
-    /// How a keyed launch signs in: the kept key first, and, with none, the
-    /// agent's own login when its descriptor runs on one and the agent says
-    /// it is signed in (design/features/agents/kiro-sign-in.md, KIROSI-002).
     fn keyed_sign_in(
         &self,
         profile: &KeyedProfile,
@@ -705,8 +690,6 @@ impl AtCapture {
             .ok_or(ProbeFailure::Unanswered)
     }
 
-    /// Resolve a keyed agent from a fresh observation. Only OpenCode's
-    /// default generation goes through the warm-up lane, which is OpenCode's.
     async fn resolve_keyed(
         &self,
         agent: AgentId,
@@ -740,8 +723,6 @@ impl AtCapture {
                     return Ok(Some(built));
                 }
                 CurrentWarmUpAdmission::Reobserve(wait) => {
-                    // `built` owns this observation's credential-bearing provider.
-                    // Drop it before waiting, then rebuild every external fact.
                     drop(built);
                     wait.released().await;
                 }
@@ -795,10 +776,6 @@ impl AgentProbe for CurrentAgentResolver {
 }
 
 impl CurrentAgentResolver {
-    /// This resolver, building every agent to work in `place.folder` and to
-    /// be told `place.instructions`. Nothing built for the configured
-    /// workspace is reused: not a fixed agent's default provider, and not
-    /// OpenCode's warm-up, which was prepared there.
     fn placed(&self, place: &AgentPlace) -> Self {
         let mut placed = self.clone();
         placed.config.workspace = place.folder.clone();
@@ -1229,8 +1206,6 @@ impl ConversationAgentSource for CurrentAgentResolver {
         ))
     }
 
-    /// With a job or a style, the agent is built for this conversation
-    /// alone, as a placed one is: nothing composed without them is reused.
     fn resolve_briefed<'a>(
         &'a self,
         agent: AgentId,
@@ -1561,13 +1536,6 @@ pub(super) fn standard_sign_in(
     }
 }
 
-/// A keyed agent's current generation, asked to delete its own record of a session.
-///
-/// Built from a fresh observation on every ask, in the resolver's one blocking
-/// lane, as a cold conversation's provider is: not installed, or with no
-/// credential now, is [`ConversationError::AgentNotConfigured`] — a known agent
-/// not built this run, whose deletion stays unfinished until it is. Every
-/// binding it launched is kept until it has settled.
 pub(super) struct CurrentAgentEraser {
     agent: AgentId,
     resolver: Arc<CurrentAgentResolver>,
@@ -1583,8 +1551,6 @@ impl CurrentAgentEraser {
         }
     }
 
-    /// Build the current binding of this agent, as `resolver` builds it, and
-    /// ask it to delete `session`.
     async fn erase_with(
         &self,
         resolver: Arc<CurrentAgentResolver>,
@@ -1654,12 +1620,8 @@ impl ProviderSessionEraser for CurrentAgentEraser {
     }
 }
 
-/// The environment the current generation of a keyed agent is launched with.
-/// What a keyed launch signs in with.
 enum KeyedSignIn {
-    /// The key Nessa keeps, handed in the descriptor's variable.
     Key(OsString),
-    /// The agent's own login, kept in this folder.
     Own(PathBuf),
 }
 
@@ -1681,8 +1643,6 @@ impl KeyedSignIn {
     }
 }
 
-/// Settle an earlier probe's cleanup for `agent`: false while a process it
-/// started may still be running, which admits no further probe.
 fn clear_pending(pending: &mut HashMap<AgentId, ProbeCleanup>, agent: AgentId) -> bool {
     if let Some(cleanup) = pending.get_mut(&agent) {
         match cleanup {
@@ -1698,10 +1658,6 @@ fn clear_pending(pending: &mut HashMap<AgentId, ProbeCleanup>, agent: AgentId) -
     true
 }
 
-/// Run a status command of `command` under the same process-use admission
-/// as a conversation. An answer `unconfirmed` says may have left a process
-/// running keeps its guard, so durable use evidence keeps blocking
-/// reclamation and no further probe is admitted for `agent`.
 fn admitted<T>(
     pending: &mut HashMap<AgentId, ProbeCleanup>,
     agent: AgentId,
@@ -1755,7 +1711,6 @@ fn path_exists(path: &Path) -> Result<bool, ProbeFailure> {
 #[path = "../../tests/composition/current_agent.rs"]
 mod tests;
 
-/// Only confirmed process cleanup permits retrying durable release.
 enum ProbeCleanup {
     Release(Box<dyn ExecutableUseGuard>),
     UnknownProcess { _guard: Box<dyn ExecutableUseGuard> },

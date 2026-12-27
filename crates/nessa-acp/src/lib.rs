@@ -15,8 +15,6 @@
 //! result an MCP stand-in forwarded for a call's completed update
 //! (`sessions::forwarded`); acp depends on no MCP module for it.
 #![deny(missing_docs)]
-// Outside tests, time is read only through nessa_timer::clock and a process is
-// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #[cfg(test)]
 extern crate self as nessa_acp;
@@ -38,7 +36,6 @@ pub mod workspace_paths;
 
 pub(crate) use nessa_agent_ports::agent_execution::provider_fields as fields;
 
-// Kept in the shared tests tree, compiled internally for crate-private controls.
 #[cfg(all(test, unix))]
 #[path = "../tests/acp/mod.rs"]
 mod tests;

@@ -556,8 +556,11 @@ async fn spec_artstore_029_a_guest_follows_through_the_shared_chat() {
     } = linked().await;
     let (_store, artifacts) =
         crate::conversation_test_support::bind_memory_chat_artifacts(&fixture.service);
-    fixture.state = fixture.state.with_artifacts(artifacts.clone());
-    let state = state.with_artifacts(artifacts);
+    fixture.state = with_follows(fixture.state.with_artifacts(artifacts.clone()), None);
+    let state = crate::product::library_door::tests::with_work_follows(
+        state.with_artifacts(artifacts),
+        None,
+    );
     grants(
         &fixture.authority,
         &nessa_types::permissions::person_and(&[]),

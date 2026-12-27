@@ -1,22 +1,12 @@
-//! Tier-3 operational limits: counts and the cold-read budget a deployment
-//! may set, validated once into a value nothing later mutates.
-//!
-//! The numbers a fresh gateway uses live only in [`OperationalLimits::default`].
-//! A configuration file replaces a field or it does not; it never invents a
-//! second default. Fixed limits (a socket's record slot, the request frame)
-//! stay with their owners and are not fields here.
 use crate::conversation::application::READ_WORK_BUDGET;
 use crate::timer::clock;
 use nessa_product_values::limits::MAX_CONNECTION_CONTROLS;
 use std::time::Duration;
 
-/// The most permits one semaphore is built with. Above this, `Semaphore::new`
-/// panics; the value object refuses the count first.
 const MAX_ADMISSION: u64 = 65_536;
 
 pub(crate) const EVENT_SLOTS: usize = 2;
 
-/// The numbers a configuration file stated, before they are checked.
 #[derive(Clone, Copy, Debug)]
 pub struct ConfiguredLimits {
     pub requests: u64,
@@ -28,19 +18,12 @@ pub struct ConfiguredLimits {
     pub control_slots: u64,
     pub app_calls_per_socket: u64,
     pub live_conversations: u64,
-    /// Seconds an idle agent nobody watches runs before it is parked; 0
-    /// never parks one.
     pub agent_idle_seconds: u64,
-    /// Leases of an agent at once across every paired environment; 0
-    /// bounds none.
     pub organization_leases: u64,
-    /// Commands at once across every paired environment; 0 bounds none.
     pub organization_commands: u64,
     pub read_work_budget: Duration,
 }
 
-/// How many of each admission a gateway allows, and how long one cold read
-/// may look before it answers that the source is still preparing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OperationalLimits {
     requests: usize,
@@ -58,10 +41,6 @@ pub struct OperationalLimits {
     read_work_budget: Duration,
 }
 
-/// Which configured limit could not be used.
-///
-/// A variant rather than a parsed sentence, so a caller decides on the field
-/// rather than on the wording of a message.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InvalidOperationalLimits {
     Requests,
@@ -71,10 +50,8 @@ pub enum InvalidOperationalLimits {
     Deletions,
     OrdinarySlots,
     ControlSlots,
-    /// App calls must leave one slot another mount can take.
     AppCalls,
     LiveConversations,
-    /// An idle wait longer than [`MAX_AGENT_IDLE_SECONDS`].
     AgentIdle,
     OrganizationLeases,
     OrganizationCommands,
@@ -82,7 +59,6 @@ pub enum InvalidOperationalLimits {
 }
 
 impl InvalidOperationalLimits {
-    /// The rejected field's name, for a message.
     pub fn field(self) -> &'static str {
         match self {
             Self::Requests => "requests",
@@ -136,9 +112,6 @@ impl std::error::Error for InvalidOperationalLimits {}
 impl Default for OperationalLimits {
     fn default() -> Self {
         Self {
-            // Sized so ten thousand sockets each with a request, a control and
-            // a read in flight are admitted, not refused: what holds them
-            // back is the work, which waits its turn behind these.
             requests: 16_384,
             controls: 16_384,
             record_reads: 1_024,
@@ -147,16 +120,8 @@ impl Default for OperationalLimits {
             ordinary_slots: 16,
             control_slots: MAX_CONNECTION_CONTROLS,
             app_calls_per_socket: 4,
-            // Each live conversation holds an agent process and its pipes, so
-            // a machine's open-file limit can run out first; nothing lowers
-            // this to fit it yet (#994).
             live_conversations: 65_536,
-            // Long enough that a person reading a reply and answering keeps
-            // the agent, short enough that a swarm's quiet members stop
-            // holding memory (docs/design/agent-parking.md).
             agent_idle: Some(Duration::from_secs(120)),
-            // An operator's choice: nothing a person starts is held back
-            // until one is made (#791).
             organization_leases: None,
             organization_commands: None,
             read_work_budget: READ_WORK_BUDGET,
@@ -165,11 +130,6 @@ impl Default for OperationalLimits {
 }
 
 impl OperationalLimits {
-    /// A gateway of a few sockets: the limits a product state starts with
-    /// before composition gives it the configured ones
-    /// (`ProductState::with_limits`), small enough that a test fills them.
-    /// The gateway never runs on these; it runs on [`Self::default`] or what
-    /// `config.json` says.
     pub fn small() -> Self {
         Self {
             requests: 128,
@@ -180,9 +140,6 @@ impl OperationalLimits {
         }
     }
 
-    /// Check `input`. A count outside 1..=65536, fewer than two app calls, or
-    /// a budget that cannot be a deadline is refused. Nothing here is mutated
-    /// afterward.
     pub fn configured(input: ConfiguredLimits) -> Result<Self, InvalidOperationalLimits> {
         Ok(Self {
             requests: admit(input.requests, InvalidOperationalLimits::Requests)?,
@@ -237,34 +194,24 @@ impl OperationalLimits {
     pub fn app_calls_per_socket(self) -> usize {
         self.app_calls_per_socket
     }
-    /// One less than the socket's app lane, so a mount's waiting reviews
-    /// leave a slot another app can take.
     pub fn app_calls_per_mount(self) -> usize {
         self.app_calls_per_socket - 1
     }
     pub fn ordinary_lane(self) -> usize {
         self.ordinary_slots + self.app_calls_per_socket + EVENT_SLOTS
     }
-    /// The control lane holds one frame per control slot.
     pub fn control_lane(self) -> usize {
         self.control_slots
     }
-    /// The most conversations that may be open, each with its agent, at once.
     pub fn live_conversations(self) -> usize {
         self.live_conversations
     }
-    /// How long an idle agent nobody watches keeps running before it is
-    /// parked; `None` never parks one.
     pub fn agent_idle(self) -> Option<Duration> {
         self.agent_idle
     }
-    /// The most leases of an agent this gateway's paired environments run
-    /// at once, together; `None` bounds none.
     pub fn organization_leases(self) -> Option<usize> {
         self.organization_leases
     }
-    /// The most commands this gateway's paired environments run at once,
-    /// together; `None` bounds none.
     pub fn organization_commands(self) -> Option<usize> {
         self.organization_commands
     }
@@ -273,7 +220,6 @@ impl OperationalLimits {
     }
 }
 
-/// The longest idle wait a configuration may ask for: a week.
 pub const MAX_AGENT_IDLE_SECONDS: u64 = 7 * 24 * 60 * 60;
 
 fn agent_idle(seconds: u64) -> Result<Option<Duration>, InvalidOperationalLimits> {
@@ -291,7 +237,6 @@ fn admit(count: u64, invalid: InvalidOperationalLimits) -> Result<usize, Invalid
     usize::try_from(count).map_err(|_| invalid)
 }
 
-/// A count where 0 is no bound at all.
 fn unless_zero(
     count: u64,
     invalid: InvalidOperationalLimits,

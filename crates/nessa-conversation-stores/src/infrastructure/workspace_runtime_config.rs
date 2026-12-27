@@ -1,5 +1,3 @@
-//! The ordinary Boat lifetime section of config.json. The shared ConfigJson
-//! reader validates it with RuntimeConfig before any writer changes the file.
 #[cfg(any(unix, test, feature = "test-support"))]
 use crate::domain::VmLifetimeSettings;
 use crate::domain::{ChannelId, VmLifetime};
@@ -7,15 +5,12 @@ use serde::{de, Deserialize, Deserializer};
 use serde_json::{Error, Map, Value};
 use std::collections::BTreeMap;
 
-/// Validated default and overrides from one configuration document.
 #[derive(Debug, Default)]
 pub struct BoatRuntimeConfig {
     default: Option<VmLifetime>,
     channels: BTreeMap<ChannelId, VmLifetime>,
 }
 impl BoatRuntimeConfig {
-    /// Read only this section while retaining raw duplicate-key detection.
-    /// Other runtime sections are owned by their existing readers.
     pub fn from_document(bytes: &[u8]) -> Result<Self, Error> {
         #[derive(Deserialize)]
         struct Document {
@@ -24,7 +19,6 @@ impl BoatRuntimeConfig {
         }
         serde_json::from_slice::<Document>(bytes).map(|document| document.boat)
     }
-    /// Resolve both values from the same configuration document.
     #[cfg(any(unix, test, feature = "test-support"))]
     pub fn snapshot(&self, channel: Option<&ChannelId>) -> VmLifetimeSettings {
         match channel {
@@ -36,7 +30,6 @@ impl BoatRuntimeConfig {
             ),
         }
     }
-    /// Only validated non-secret settings are included in a backup record.
     pub fn section(&self) -> Value {
         let channels = self
             .channels

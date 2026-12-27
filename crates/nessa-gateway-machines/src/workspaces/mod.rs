@@ -1,6 +1,3 @@
-//! Cloud accounts and Cloud Boxes (ADR 1417): Nessa owns the connection to
-//! each cloud and each box's receipt; the SDK owns the VM mechanisms behind
-//! infrastructure ports.
 pub mod application;
 pub mod domain;
 pub mod infrastructure;

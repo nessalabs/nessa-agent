@@ -1,4 +1,3 @@
-//! Complete compact envelopes; real TLS admission and local adoption are separate owners.
 use super::super::{
     dto::{WireConsent, WireReply, WireStatus},
     encode,
@@ -27,7 +26,6 @@ fn original() -> OwnerPhoneRequestId {
     OwnerPhoneRequestId::new([255; 16]).unwrap()
 }
 
-// Pure domain events describe codec evidence; they are not signature or policy proof.
 fn largest_records(escaped: &str) -> Vec<PairingRecord> {
     assert_eq!(escaped.len(), MAX_IDENTIFIER_BYTES);
     let resource = Resource::new(
@@ -188,8 +186,6 @@ fn every_terminal_wire_cause_fits_with_maximal_complete_consent() {
     let record = largest_records(&"\"".repeat(MAX_IDENTIFIER_BYTES)).remove(3);
     let public = PublicIntent::from_record(&record, AttemptId::new(*original().bytes())).unwrap();
     let consent = DisclosedConsent::from_intent(public, record.intent()).unwrap();
-    // This is a representation-capacity fixture for every published terminal
-    // variant, not a claim that these causes came from the same record history.
     for cause in [
         TerminalCause::CredentialRevoked,
         TerminalCause::Denied,

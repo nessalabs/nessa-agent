@@ -41,8 +41,6 @@ impl AgentSource {
     ) -> Result<Self, ExecutionError> {
         Self::checked(conversation.into(), execution)
     }
-    // Not generic, so every caller's instantiation of `new` shares one
-    // validation body and its failure paths.
     fn checked(conversation: String, execution: ExecutionId) -> Result<Self, ExecutionError> {
         if conversation.trim().is_empty() {
             return Err(ExecutionError::EmptyValue("source conversation"));
@@ -102,8 +100,6 @@ impl GrantInitiator {
     pub fn new(grant: impl Into<String>, policy_revision: u64) -> Result<Self, ExecutionError> {
         Self::checked(grant.into(), policy_revision)
     }
-    // Not generic, so the checks are one function that every caller's
-    // instantiation of `new` shares.
     fn checked(grant: String, policy_revision: u64) -> Result<Self, ExecutionError> {
         if grant.trim().is_empty() {
             return Err(ExecutionError::EmptyValue("share grant"));
@@ -114,7 +110,6 @@ impl GrantInitiator {
                 max_bytes: Self::MAX_GRANT_BYTES,
             });
         }
-        // Compact storage keeps the retained bytes equal to the text length.
         Ok(Self {
             grant: grant.into_boxed_str(),
             policy_revision,

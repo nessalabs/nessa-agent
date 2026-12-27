@@ -176,6 +176,7 @@ pub(crate) fn work_follows(
     state: &ProductRouteState,
     workflows: Option<Arc<dyn WorkflowsView>>,
 ) -> Arc<WorkFollows> {
+    let state = state.clone().with_follow_openers(FollowOpeners::new());
     Arc::new(WorkFollows {
         artifacts: state.conversation.artifacts.clone(),
         artifact_door: Arc::new(ToArtifacts(ArtifactAccess::over(state.clone()))),

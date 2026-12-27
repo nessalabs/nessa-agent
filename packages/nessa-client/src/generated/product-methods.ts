@@ -365,6 +365,7 @@ import type {
   LinkedFoldersAddParams,
   LinkedFoldersListParams,
   LinkedFoldersRemoveParams,
+  LiveFeed,
   MachineEntry,
   MachineFoldersCreateParams,
   MachineFoldersListParams,
@@ -686,6 +687,8 @@ import type {
   SimulatorTapParams,
   SimulatorTypeParams,
   Simulators,
+  SimulatorsCancelInstallParams,
+  SimulatorsInstallParams,
   StepAgents,
   StepAgentsGetParams,
   StepAgentsSetParams,
@@ -5709,6 +5712,16 @@ export interface ProductMethods {
       | "simulator_stopped"
       | "simulators_not_ready"
   }
+  "simulators.watch": {
+    params: SimulatorParams
+    result: LiveFeed
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
   "simulators.start": {
     params: Omit<SimulatorPowerParams, "requestId">
     result: EmptyResult
@@ -5769,6 +5782,18 @@ export interface ProductMethods {
       | "simulator_off"
       | "simulator_stopped"
       | "simulators_not_ready"
+  }
+  "simulators.install": {
+    params: Omit<SimulatorsInstallParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "simulator_failed" | "simulators_not_ready"
+  }
+  "simulators.cancelInstall": {
+    params: Omit<SimulatorsCancelInstallParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "simulator_failed"
   }
   "workflows.list": {
     params: Record<string, never>

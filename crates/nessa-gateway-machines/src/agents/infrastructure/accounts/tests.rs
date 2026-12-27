@@ -358,11 +358,12 @@ mod registry_adapters {
     };
     use crate::agents::application::{
         AccountCaller, AccountCommandError, AccountFolders, AccountIds, AddAccount, AdmissionParts,
-        AgentAccounts,
+        AgentAccounts, ProcessGroups,
     };
     use crate::agents::infrastructure::accounts::RandomAccountIds;
     use nessa_auth::domain::PrincipalId;
     use nessa_types::agents::accounts::AgentAccountId;
+    use nessa_types::agents::launch::{OpeningLease, OpeningPurpose};
     use nessa_types::agents::{AccountKind, AgentId};
 
     fn person(id: &str) -> PrincipalId {
@@ -868,6 +869,65 @@ mod registry_adapters {
             folders.delete(AgentId::CLAUDE, &AgentAccountId::default_account()),
             Err(crate::agents::application::FolderFailed)
         );
+    }
+
+    #[cfg(unix)]
+    fn leaves_a_process_behind() -> std::process::Command {
+        use std::os::unix::process::CommandExt;
+        let mut command = std::process::Command::new("/bin/sh");
+        command.args(["-c", "sleep 60 & read go"]).process_group(0);
+        command
+    }
+
+    #[cfg(windows)]
+    fn leaves_a_process_behind() -> std::process::Command {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("cmd");
+        command
+            .args(["/C", "start /b ping -n 60 127.0.0.1"])
+            .creation_flags(nessa_processes::jobs::HELD);
+        command
+    }
+
+    #[test]
+    fn spec_aacct_009_what_a_process_left_behind_is_ended() {
+        let data = tempfile::tempdir().expect("data");
+        let accounts = std::sync::Arc::new(registry(data.path()));
+        let work = accounts.add(add("Work", "r1")).expect("work");
+        let records = || -> i64 {
+            nessa_data::local::rusqlite::Connection::open(agent_accounts_path(data.path()))
+                .expect("read")
+                .query_row("SELECT COUNT(*) FROM agent_account_processes", [], |row| {
+                    row.get(0)
+                })
+                .expect("count")
+        };
+        let mut lease = accounts
+            .admit(AgentId::CODEX, work.id(), OpeningPurpose::Turn)
+            .expect("a turn");
+        let mut child = leaves_a_process_behind()
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("child");
+        let group = child.id();
+        #[cfg(windows)]
+        nessa_processes::jobs::let_run_recorded(
+            std::os::windows::io::AsHandle::as_handle(&child),
+            |group| lease.spawned(group),
+        )
+        .expect("recorded, then run");
+        #[cfg(unix)]
+        lease.spawned(group).expect("recorded");
+        let started = SystemProcessGroups.started(group).expect("start");
+        drop(child.stdin.take());
+        child.wait().expect("the child ends");
+        assert!(SystemProcessGroups.still_runs(group, started));
+        assert_eq!(records(), 1);
+
+        drop(lease);
+        assert!(!SystemProcessGroups.still_runs(group, started));
+        assert_eq!(records(), 0);
     }
 
     #[test]

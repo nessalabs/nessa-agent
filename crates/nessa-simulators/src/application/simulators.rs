@@ -11,11 +11,13 @@ use std::{
 use nessa_timer::clock;
 use tokio::sync::{watch, Mutex as Turn, OwnedMutexGuard};
 
-use crate::domain::{listed, Ask, Element, Listed, Mac, Missing, Power, SimulatorId};
+use crate::domain::{listed, Ask, Element, Listed, Mac, Power, SimulatorId};
 
 use super::{
+    installs::Installs,
     requests::{Request, Requests},
-    Apple, Helper, HelperFailure, Helpers, PowerAudit, PowerChange, PowerEnd, SimulatorError,
+    Apple, Audit, Change, Helper, HelperFailure, Helpers, Installer, Picture, PowerChange,
+    PowerEnd, SimulatorError,
 };
 
 const LONGEST_WAIT: Duration = Duration::from_secs(240);
@@ -33,12 +35,19 @@ struct Taken {
     _turn: OwnedMutexGuard<()>,
 }
 
+pub struct Watched {
+    stops: watch::Receiver<u64>,
+    picture: Box<dyn Picture>,
+}
+
 pub struct Simulators {
     apple: Arc<dyn Apple>,
     helpers: Arc<dyn Helpers>,
-    audit: Arc<dyn PowerAudit>,
+    pub(super) installer: Arc<dyn Installer>,
+    audit: Arc<dyn Audit>,
     phones: Mutex<HashMap<SimulatorId, Arc<Phone>>>,
-    requests: Requests,
+    pub(super) installs: Installs,
+    pub(super) requests: Requests,
 }
 
 async fn unless_stopped<T>(
@@ -50,6 +59,21 @@ async fn unless_stopped<T>(
         biased;
         _ = stops.changed() => Err(SimulatorError::Stopped { perhaps_done }),
         done = work => done,
+    }
+}
+
+impl Watched {
+    pub fn stopped(&self) -> impl Future<Output = ()> + Send + 'static {
+        let mut stops = self.stops.clone();
+        async move { drop(stops.changed().await) }
+    }
+
+    pub async fn next(&mut self) -> Option<Vec<u8>> {
+        tokio::select! {
+            biased;
+            _ = self.stops.changed() => None,
+            packet = self.picture.next() => packet,
+        }
     }
 }
 
@@ -70,27 +94,31 @@ impl Simulators {
     pub fn new(
         apple: Arc<dyn Apple>,
         helpers: Arc<dyn Helpers>,
-        audit: Arc<dyn PowerAudit>,
+        installer: Arc<dyn Installer>,
+        audit: Arc<dyn Audit>,
     ) -> Arc<Self> {
         Arc::new(Self {
             apple,
             helpers,
+            installer,
             audit,
             phones: Mutex::default(),
+            installs: Installs::default(),
             requests: Requests::default(),
         })
     }
 
-    async fn read(&self) -> Result<Mac, SimulatorError> {
+    pub(super) async fn read(&self) -> Result<Mac, SimulatorError> {
         let mut mac = self.apple.read().await?;
-        if mac.missing.is_none() && !self.helpers.are_here() {
-            mac.missing = Some(Missing::Helper);
-        }
+        mac.missing = mac.missing.or_else(|| self.helpers.missing());
         Ok(mac)
     }
 
     pub async fn list(&self) -> Result<Listed, SimulatorError> {
-        Ok(listed(self.read().await?))
+        let mac = self.read().await?;
+        self.record_again().await;
+        let install = self.installs.told(mac.missing);
+        Ok(listed(mac, install))
     }
 
     fn phone(&self, id: &SimulatorId) -> Arc<Phone> {
@@ -133,7 +161,7 @@ impl Simulators {
                     return Ok(());
                 }
                 let change = PowerChange::asked(&id, before, Power::On, asker);
-                if !all.is_kept(&change).await {
+                if !all.is_kept(Change::Power(change.clone())).await {
                     return Err(SimulatorError::failed(
                         "the record of who asked could not be written, so it was not turned on",
                     ));
@@ -172,7 +200,7 @@ impl Simulators {
                     before = Power::Starting;
                 }
                 let change = PowerChange::asked(&id, before, Power::Off, asker);
-                let asked_is_kept = all.is_kept(&change).await;
+                let asked_is_kept = all.is_kept(Change::Power(change.clone())).await;
                 let turned = all.apple.turn_off(&id).await;
                 if turned.is_ok() {
                     phone.may_still_start.store(false, Ordering::Relaxed);
@@ -216,17 +244,52 @@ impl Simulators {
         ask: &Ask,
     ) -> Result<Vec<Element>, SimulatorError> {
         let mut held = phone.helper.lock().await;
-        let helper = match &mut *held {
-            Some(helper) => helper,
-            None => held.insert(self.open(id).await?),
+        let done = self.helper(id, &mut held).await?.ask(ask).await;
+        self.kept_if_well(id, &mut held, done).await
+    }
+
+    pub async fn watch(&self, id: &SimulatorId) -> Result<Watched, SimulatorError> {
+        let phone = self.phone(id);
+        let mut taken = phone.turn().await?;
+        let opened = async {
+            let mut held = phone.helper.lock().await;
+            let done = self.helper(id, &mut held).await?.picture().await;
+            self.kept_if_well(id, &mut held, done).await
         };
-        let failure = match helper.ask(ask).await {
-            Ok(elements) => return Ok(elements),
-            Err(HelperFailure::Gone) => return Err(SimulatorError::ElementGone),
-            Err(failure) => failure,
-        };
-        *held = None;
-        Err(self.why(id, failure).await)
+        let done = unless_stopped(&mut taken.stops, false, opened).await;
+        let done = done.map(|picture| Watched {
+            stops: taken.stops.clone(),
+            picture,
+        });
+        self.told(id, phone, done)
+    }
+
+    async fn helper<'a>(
+        &self,
+        id: &SimulatorId,
+        held: &'a mut Option<Box<dyn Helper>>,
+    ) -> Result<&'a mut Box<dyn Helper>, SimulatorError> {
+        match held {
+            Some(helper) => Ok(helper),
+            None => Ok(held.insert(self.open(id).await?)),
+        }
+    }
+
+    async fn kept_if_well<T>(
+        &self,
+        id: &SimulatorId,
+        held: &mut Option<Box<dyn Helper>>,
+        done: Result<T, HelperFailure>,
+    ) -> Result<T, SimulatorError> {
+        match done {
+            Ok(done) => Ok(done),
+            Err(failure) => {
+                if !matches!(failure, HelperFailure::Gone | HelperFailure::Refused(_)) {
+                    *held = None;
+                }
+                Err(self.why(id, failure).await)
+            }
+        }
     }
 
     async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, SimulatorError> {
@@ -245,7 +308,7 @@ impl Simulators {
         match failure {
             HelperFailure::Gone => SimulatorError::ElementGone,
             HelperFailure::PerhapsDone(words) => SimulatorError::perhaps(words),
-            HelperFailure::NotDone(words) => {
+            HelperFailure::Refused(words) | HelperFailure::NotDone(words) => {
                 let on = self.apple.read().await.map(|mac| mac.power(id));
                 match on {
                     Ok(Some(Power::On)) | Err(_) => SimulatorError::failed(words),
@@ -255,10 +318,10 @@ impl Simulators {
         }
     }
 
-    async fn is_kept(&self, change: &PowerChange) -> bool {
-        let kept = self.audit.record(change.clone()).await;
+    pub(super) async fn is_kept(&self, change: Change) -> bool {
+        let kept = self.audit.record(change).await;
         if let Err(error) = &kept {
-            tracing::error!(%error, "a record of turning a simulator on or off could not be written");
+            tracing::error!(%error, "a record of a change to the simulators could not be written");
         }
         kept.is_ok()
     }
@@ -273,7 +336,7 @@ impl Simulators {
             Ok(()) => PowerEnd::Done,
             Err(error) => PowerEnd::Failed(error.clone()),
         });
-        let end_is_kept = self.is_kept(&change).await;
+        let end_is_kept = self.is_kept(Change::Power(change.clone())).await;
         turned?;
         if asked_is_kept && end_is_kept {
             return Ok(());
@@ -288,7 +351,7 @@ impl Simulators {
 fn power_of(mac: &Mac, id: &SimulatorId) -> Result<Power, SimulatorError> {
     match (mac.power(id), mac.missing) {
         (Some(power), _) => Ok(power),
-        (None, Some(missing)) if missing != Missing::Helper => {
+        (None, Some(missing)) if !missing.has_simulators() => {
             Err(SimulatorError::NotReady(missing))
         }
         (None, _) => Err(SimulatorError::NotFound),
@@ -304,7 +367,10 @@ mod tests {
     use tokio::sync::Notify;
 
     use super::*;
-    use crate::{application::Apple, domain::Simulator};
+    use crate::{
+        application::{Apple, Cancel, NotInstalled},
+        domain::{Missing, Part, Simulator},
+    };
 
     #[derive(Default)]
     struct Slow {
@@ -323,7 +389,6 @@ mod tests {
                 return Ok(Mac::default());
             }
             Ok(Mac {
-                missing: None,
                 simulators: vec![Simulator {
                     id: id(),
                     name: "iPhone".to_owned(),
@@ -334,6 +399,7 @@ mod tests {
                         Power::Starting
                     },
                 }],
+                ..Mac::default()
             })
         }
 
@@ -357,8 +423,8 @@ mod tests {
 
     #[async_trait]
     impl Helpers for Here {
-        fn are_here(&self) -> bool {
-            true
+        fn missing(&self) -> Option<Missing> {
+            None
         }
 
         async fn open(&self, _: &SimulatorId) -> Result<Box<dyn Helper>, String> {
@@ -367,8 +433,20 @@ mod tests {
     }
 
     #[async_trait]
-    impl PowerAudit for Here {
-        async fn record(&self, _: PowerChange) -> Result<(), String> {
+    impl Installer for Here {
+        async fn install(
+            &self,
+            _: Part,
+            _: &(dyn Fn(u8) + Send + Sync),
+            _: Cancel,
+        ) -> Result<(), NotInstalled> {
+            Err(NotInstalled::Cancelled)
+        }
+    }
+
+    #[async_trait]
+    impl Audit for Here {
+        async fn record(&self, _: Change) -> Result<(), String> {
             Ok(())
         }
     }
@@ -386,7 +464,7 @@ mod tests {
 
     fn slow() -> (Arc<Slow>, Arc<Simulators>) {
         let slow = Arc::new(Slow::default());
-        let all = Simulators::new(slow.clone(), Arc::new(Here), Arc::new(Here));
+        let all = Simulators::new(slow.clone(), Arc::new(Here), Arc::new(Here), Arc::new(Here));
         (slow, all)
     }
 

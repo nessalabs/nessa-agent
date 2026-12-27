@@ -185,7 +185,6 @@ impl OwnerPhoneRequest {
             &mut bytes,
             ConsentClass::OwnerPhoneReadWrite.as_str().as_bytes(),
         );
-        // The capability owner supplies the whole ordered set, never caller-provided actions.
         for grant in &self.capabilities {
             field(&mut bytes, grant.action().as_str().as_bytes());
             field(

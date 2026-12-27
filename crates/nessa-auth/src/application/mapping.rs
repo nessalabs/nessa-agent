@@ -1,4 +1,3 @@
-//! Validation mappings, not authorization. Only trusted use cases persist results.
 use super::dto::*;
 use crate::domain::*;
 
@@ -83,9 +82,6 @@ impl TryFrom<CredentialMetadataDto> for Credential {
 
 impl TryFrom<CredentialTransitionDto> for CredentialTransition {
     type Error = DomainError;
-    /// Validate recorded evidence under the same rule a live change satisfies.
-    /// Storage-assigned `sequence`, `revision`, and `correlation` are not part
-    /// of the domain record and are checked by the adapter that owns them.
     fn try_from(dto: CredentialTransitionDto) -> Result<Self, Self::Error> {
         let lifecycle = |value: CredentialLifecycleDto| CredentialLifecycle {
             issued_at: value.issued_at,
@@ -134,7 +130,6 @@ impl TryFrom<CredentialTransitionDto> for CredentialTransition {
 }
 
 impl CredentialTransitionDto {
-    /// Record domain evidence under the identity its committing adapter assigns.
     pub fn record(
         transition: &CredentialTransition,
         sequence: u64,
