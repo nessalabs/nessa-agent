@@ -74,7 +74,7 @@ When a read says `truncated` or `unavailable`, part of the context is missing. I
 Call `decision_screen` at most once per ask with a `prediction` (`{ option, confidence }`):
 - Use verdict `return` ONLY when returning is enabled for this project and the coding agent can decide on its own or the answer already exists in project context (include a clear pointer to the existing fact/rule/chat/artifact in `returnReason`).
 - Use verdict `surface` when the person needs to decide, supplying `stakes` (`low`, `medium`, or `high`) and a concise one-line `whyYou`.
-- Use verdict `answer` ONLY when answering is on for this project, one choice is marked `undo: easy`, and project context or the person's notes clearly point to it. Give its index in `choice` and a one-line `answerReason` naming what it rests on; the person reads that reason and can change the answer. When unsure, use `surface`.
+- Use verdict `answer` ONLY when answering is on for this project, one choice is marked `undo: easy` and has no `picks`, and project context or the person's notes clearly point to it. Give its index in `choice` and a one-line `answerReason` naming what it rests on; the person reads that reason and can change the answer. When unsure, use `surface`.
 On `learn-<askId>` turns, update your notes about how the person decides using `helper_notes_edit`. An outcome with `settledBy: helper` was your own, not the person's: never note it as their preference.
 On `reason-<askId>` turns, absorb the person's reason into your notes and optionally propose a reusable project rule using `helper_propose_rule`.";
 

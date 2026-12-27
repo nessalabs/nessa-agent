@@ -1162,12 +1162,72 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
         true,
         "full"
     )));
+    needs.set(PluginRight::ArtifactsChange);
     for action in [
         AccessAction::AskOwner,
         AccessAction::RequestAccess,
         AccessAction::PublishFile,
     ] {
         assert!(!allowed(&ask(action, &made(false), &org, &app, true, auto)));
+    }
+}
+
+#[test]
+fn spec_appchats_006_an_apps_agent_publishes_only_with_the_apps_right_to_change_artifacts() {
+    let policy = policy();
+    let (org, elsewhere, app, guest) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("app-lab"),
+        principal("guest"),
+    );
+    let made =
+        |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
+    let ask = |chat: &Conversation,
+               organization: &OrganizationId,
+               principal: &PrincipalId,
+               owner_initiated,
+               held: PluginRight| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization,
+                principal,
+                owner_initiated,
+                conversation: "source",
+                is_helper: false,
+            },
+            action: AccessAction::PublishFile,
+            resource: AccessResource::of(chat),
+            held: None,
+            request: RequestShape {
+                app_holds: Some(&[held]),
+                app_needs: Some(PluginRight::ArtifactsChange),
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
+    for right in PluginRight::ALL {
+        for asked in [true, false] {
+            assert_eq!(
+                allowed(&ask(&made(false), &org, &app, asked, right)),
+                right.includes(PluginRight::ArtifactsChange),
+                "{right:?}"
+            );
+        }
+    }
+    let held = PluginRight::ArtifactsChange;
+    assert_eq!(
+        allowed_by(&ask(&made(false), &org, &app, false, held)),
+        Some(&["app.agent_publishes".to_owned()][..])
+    );
+    for (chat, organization, principal) in [
+        (made(false), &org, &guest),
+        (made(false), &elsewhere, &app),
+        (made(true), &org, &app),
+        (conversation("org", "owner", false), &org, &app),
+    ] {
+        assert!(!allowed(&ask(&chat, organization, principal, true, held)));
     }
 }
 
@@ -5325,4 +5385,31 @@ fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
             &Paired::default()
         )));
     }
+}
+
+#[test]
+fn spec_review_010_a_folder_choice_is_never_easy_for_the_voice_or_the_helper() {
+    let ask = |picks: Option<&str>| {
+        let mut choice = serde_json::json!({
+            "label": "Choose a folder", "consequence": "I start there.", "undo": "easy",
+        });
+        if let Some(picks) = picks {
+            choice["picks"] = picks.into();
+        }
+        serde_json::from_value::<nessa_session_view::view::OwnerAsk>(serde_json::json!({
+            "askId": "0123456789abcdef0123456789abcdef",
+            "question": "Where is the code?",
+            "choices": [choice, {"label": "Nothing", "consequence": "I write it here."}],
+            "recommended": 0,
+            "reason": "It is there already.",
+            "askedAtMs": 5,
+        }))
+        .unwrap()
+    };
+    let easy = |picks| {
+        let answer = "Choose a folder. /home/ada/code on my computer";
+        crate::application::VoiceSettleFact::of(&ask(picks), answer, true).choice_easy
+    };
+    assert!(easy(None));
+    assert!(!easy(Some("folder")));
 }

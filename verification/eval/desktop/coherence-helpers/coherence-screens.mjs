@@ -1655,6 +1655,10 @@ export const screens = [
     "overview-gateway",
     "overview-own",
     "helper-change",
+    "folder",
+    "folder-chosen",
+    "folder-typed",
+    "folder-sending",
   ].map((state) => ({
     name: `decisions-preview-${state}`,
     page: `/decisions-preview.html?state=${state}`,
@@ -1672,6 +1676,7 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/decisions-helper.tsx",
       "src/desktop/workspace/ui/decisions/decision-pill.tsx",
       "src/desktop/workspace/ui/decisions/decision-doc.tsx",
+      "src/desktop/workspace/ui/decisions/folder-answer.tsx",
       "src/desktop/workspace/ui/decisions/decision-ports.tsx",
       "src/desktop/workspace/ui/decisions/show-anyway.tsx",
     ],

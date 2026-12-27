@@ -10,6 +10,10 @@ export default {
 const states = [
   "queue",
   "folded",
+  "folder",
+  "folder-chosen",
+  "folder-typed",
+  "folder-sending",
   "listening",
   "filled",
   "held",

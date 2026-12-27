@@ -26,7 +26,7 @@ import {
   type DecisionsFilter,
 } from "../../model/decisions"
 import { agentName, agentOf } from "../../model/workspace-index"
-import { answerText } from "../../model/waiting-decisions"
+import { answerText, toPick } from "../../model/waiting-decisions"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectWaitingDecisions } from "../../adapters/store/selectors"
 import { undoLabels } from "../../../../conversation"
@@ -40,6 +40,7 @@ import {
 } from "../decisions/decision-answers"
 import { waitingForTurn } from "../failure-copy"
 import { useInsightsSource } from "../decisions/decision-ports"
+import { useFolderAnswer } from "../decisions/folder-answer"
 import { useRemovalFocus } from "../decisions/removal-focus"
 import {
   ShowAnywayButton,
@@ -134,17 +135,38 @@ function DecisionsFocus({
   const blocked = !live || !canSend(viewer, waitingDecisions, sessionId, live.item)
   const waiting = useWaitingAnswer(live)
   const failure = live && entryOf(viewer.failures, live.item)
-  const pick = useCallback(
-    (index: number, words = note) => {
+  const {
+    ask: askFolder,
+    choosing,
+    surface: folderWindow,
+  } = useFolderAnswer((askId) => live?.ask.askId === askId)
+  const write = useCallback(
+    (index: number, words: string) => {
       if (live && !blocked && index < live.ask.choices.length)
         change({ type: "draft", askId: live.item, draft: { choice: index, note: words } })
     },
-    [blocked, change, live, note],
+    [blocked, change, live],
+  )
+  const pick = useCallback(
+    (index: number) => {
+      if (!live || blocked) return
+      const folder = live.ask.choices[index]?.picks
+      if (folder && askFolder)
+        return askFolder({
+          askId: live.ask.askId,
+          sessionId: live.sessionId,
+          question: live.ask.question,
+          onChosen: (words) => write(index, words),
+        })
+      const folderBefore = picked !== null && live.ask.choices[picked]?.picks
+      write(index, index !== picked && (folder || folderBefore) ? "" : note)
+    },
+    [askFolder, blocked, live, note, picked, write],
   )
   // 1–4 picks a choice wherever focus is in the dialog, unless typing.
   const choices = live?.ask.choices.length ?? 0
   useEffect(() => {
-    if (!choices || blocked) return
+    if (!choices || blocked || choosing) return
     const onKey = (event: KeyboardEvent) => {
       const target = event.target
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
@@ -156,9 +178,14 @@ function DecisionsFocus({
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [choices, blocked, pick])
+  }, [choices, blocked, choosing, pick])
+  const needsFolder =
+    live !== undefined && picked !== null && live.ask.choices[picked]?.picks !== undefined
+  const unpicked =
+    live && picked !== null ? toPick(live.ask, { choice: picked, note }) : undefined
   const answer = () => {
     if (!live || blocked || picked === null) return
+    if (unpicked !== undefined) return pick(unpicked)
     const text = answerText(live.ask, { choice: picked, note })
     if (text) void send(live, text, { choice: picked })
   }
@@ -247,15 +274,15 @@ function DecisionsFocus({
       <AutoPickLine sessionId={sessionId} askId={live.ask.askId} />
       <Input
         className="decisions-answer-note"
-        aria-label="Note for the agent"
-        placeholder="Add a note (optional)"
+        aria-label={needsFolder ? "Folder" : "Note for the agent"}
+        placeholder={needsFolder ? "The folder's path" : "Add a note (optional)"}
         value={note}
         disabled={blocked}
         data-decisions-note=""
         onChange={(event) =>
           picked === null
             ? setPendingNote(event.target.value)
-            : pick(picked, event.target.value)
+            : write(picked, event.target.value)
         }
         onKeyDown={(event) => {
           if (event.key === "Enter" && !composing(event)) {
@@ -265,7 +292,7 @@ function DecisionsFocus({
         }}
       />
       <Button
-        disabled={picked === null || blocked}
+        disabled={picked === null || blocked || (unpicked !== undefined && !askFolder)}
         data-decisions-send=""
         onClick={answer}
       >
@@ -291,42 +318,45 @@ function DecisionsFocus({
     </div>
   ) : null
   return (
-    <FocusView
-      container={frame.container}
-      open
-      onOpenChange={(next) => {
-        if (!next) frame.onClose()
-      }}
-      title="Decisions"
-      description={title}
-      data-decisions-dialog=""
-      sidebar={{
-        content: sidebar,
-        label: "Decisions",
-        available: true,
-        hidden: frame.sidebarHidden,
-        onHiddenChange: frame.onSidebarHiddenChange,
-      }}
-      sideChat={frame.sideChat}
-    >
-      {decision ? (
-        <DecisionDetail
-          sessionId={sessionId}
-          decision={decision}
-          asker={model ? agentName(agentOf(model)) : undefined}
-          now={now}
-          answering={live !== undefined}
-          blocked={blocked}
-          picked={live ? picked : null}
-          onPick={pick}
-        />
-      ) : (
-        <p className="chat-context-none decisions-dialog-empty">
-          Pick a decision to see it
-        </p>
-      )}
-      {footer}
-    </FocusView>
+    <>
+      <FocusView
+        container={frame.container}
+        open
+        onOpenChange={(next) => {
+          if (!next) frame.onClose()
+        }}
+        title="Decisions"
+        description={title}
+        data-decisions-dialog=""
+        sidebar={{
+          content: sidebar,
+          label: "Decisions",
+          available: true,
+          hidden: frame.sidebarHidden,
+          onHiddenChange: frame.onSidebarHiddenChange,
+        }}
+        sideChat={frame.sideChat}
+      >
+        {decision ? (
+          <DecisionDetail
+            sessionId={sessionId}
+            decision={decision}
+            asker={model ? agentName(agentOf(model)) : undefined}
+            now={now}
+            answering={live !== undefined}
+            blocked={blocked}
+            picked={live ? picked : null}
+            onPick={pick}
+          />
+        ) : (
+          <p className="chat-context-none decisions-dialog-empty">
+            Pick a decision to see it
+          </p>
+        )}
+        {footer}
+      </FocusView>
+      {folderWindow}
+    </>
   )
 }
 

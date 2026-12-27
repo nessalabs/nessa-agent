@@ -70,6 +70,9 @@ stateDiagram-v2
     Idle --> Noting: letter (pick kept, note field open for this ask)
     Noting --> Idle: Esc (pick and note kept)
     Noting --> Held: Enter (label, or label and note)
+    Idle --> PickingFolder: letter or Go on a choice that picks a folder
+    PickingFolder --> Idle: Esc or Cancel (nothing picked)
+    PickingFolder --> Noting: Choose (path and computer in the note field)
     Idle --> Rethinking: R or Not true (the assumption quoted)
     Rethinking --> Idle: Esc (dropped)
     Rethinking --> Held: Send [some words] (held as a return)
@@ -79,6 +82,11 @@ stateDiagram-v2
     Held --> Idle: hold ends or page closes, list no longer asks it (not sent, "no longer asked")
     Sending --> Idle: settled
 ```
+
+A choice whose `picks` is `folder` is never held by its label alone. Its
+folder window opens over Decisions, and what is chosen there becomes the note,
+which the person reads and sends like any other. Where the window has no
+folders to show, the note field opens at once and takes the path as words.
 
 ## Model
 
@@ -115,7 +123,8 @@ Bounds: two asks (three, with notes, passes 5,000 states, over the probe
 runner's limit), and a note is typed only before the first hold, so a note
 after an Undo is not modelled; the viewer tests cover that order.
 
-Excluded: the hold's length (any length keeps the rules), the page's drawing,
+Excluded: the folder window, which only writes a note for the ask it was opened
+on, the hold's length (any length keeps the rules), the page's drawing,
 and question pages, whose answer goes when the last page is decided, as the
 [Needs you viewer](needs-you-viewer.md) says.
 

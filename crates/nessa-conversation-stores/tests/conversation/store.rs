@@ -6038,6 +6038,7 @@ async fn spec_dset_009_chat_delete_keeps_project_decision_log_and_project_delete
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
             OwnerAskChoice {
                 label: "Plan B".into(),
@@ -6047,6 +6048,7 @@ async fn spec_dset_009_chat_delete_keeps_project_decision_log_and_project_delete
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
         ],
         recommended: 0,
@@ -6173,6 +6175,7 @@ async fn spec_dovr_001_decision_log_pages_newest_first_and_filters_group_asked_o
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
             OwnerAskChoice {
                 label: "No".into(),
@@ -6182,6 +6185,7 @@ async fn spec_dovr_001_decision_log_pages_newest_first_and_filters_group_asked_o
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
         ],
         recommended: 0,

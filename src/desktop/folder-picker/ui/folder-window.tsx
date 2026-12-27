@@ -53,6 +53,7 @@ export default function FolderWindow({
   start,
   onChoose,
   onCancel,
+  onFocusReturn,
   now,
 }: {
   source: MachineFoldersSource
@@ -62,6 +63,7 @@ export default function FolderWindow({
   start: { readonly machineId: string; readonly path?: string }
   onChoose: (picked: PickedFolder) => void
   onCancel: () => void
+  onFocusReturn?: (event: Event) => void
   now: number
 }) {
   const area = useRef<HTMLDivElement>(null)
@@ -110,6 +112,7 @@ export default function FolderWindow({
       showCloseButton={false}
       initialFocus={area}
       className="folder-window"
+      onCloseAutoFocus={onFocusReturn}
       onOpenChange={(open) => {
         if (!open) onCancel()
       }}
