@@ -201,7 +201,7 @@ describe("the Handoffs of one project", () => {
     button("Answer").focus()
     await answer("Accept")
     expect(button("Answer").getAttribute("aria-disabled")).toBe("true")
-    expect(document.activeElement).toBe(button("Answer"))
+    await vi.waitFor(() => expect(document.activeElement).toBe(button("Answer")))
     await answer("Accept")
     expect(document.querySelector('[role="menu"]')).toBeNull()
     expect(accept).toHaveBeenCalledTimes(1)
@@ -210,5 +210,33 @@ describe("the Handoffs of one project", () => {
       expect(button("Answer").getAttribute("aria-disabled")).toBe("false"),
     )
     expect(document.activeElement).toBe(button("Answer"))
+  })
+
+  it("the keyboard moves to the title once an accepted chat leaves its button", async () => {
+    const { store, accept } = await asked(undefined, testIndex().sessions[0]?.channelId)
+    accept.mockResolvedValueOnce({ sessionId: "s-new", stays: null })
+    button("Answer").focus()
+    await answer("Accept")
+    await vi.waitFor(() => expect(document.activeElement).toBe(button("Answer")))
+    await act(async () => {
+      store.dispatch(
+        workspaceActions.handoversHeard({
+          handovers: [
+            {
+              sessionId: "s-new",
+              side: "received",
+              stage: "arriving",
+              username: "maya",
+              trouble: null,
+              told: null,
+            },
+          ],
+        }),
+      )
+      store.dispatch(
+        workspaceActions.handoverAsksHeard({ asks: { ...waiting, items: [] } }),
+      )
+    })
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Handoffs"))
   })
 })

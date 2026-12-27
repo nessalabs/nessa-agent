@@ -66,13 +66,17 @@ export default function HandoffsPage({ channel }: { channel?: string }) {
   const opening = Object.keys(accepted)
   const [isOver, setOver] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
+  const listed = [
+    ...asks.map(({ invitationId }) => invitationId),
+    ...[...arriving, ...given].map(({ sessionId }) => sessionId),
+  ].join()
   const count = asks.length + arriving.length + given.length
   useEffect(() => {
     void dispatch(lookForAsks())
   }, [dispatch])
   useLayoutEffect(() => {
     if (document.activeElement === document.body) title.current?.focus()
-  }, [count])
+  }, [listed])
   const settled = (sessionId: string, came: boolean) => {
     setAccepted(({ [sessionId]: _, ...others }) => others)
     if (!came) setOver(true)
@@ -250,6 +254,7 @@ function Ask({
       note={answer?.said && toldAs(answer.said, username)}
     >
       <Answer
+        title={title ?? "New chat"}
         channel={channel}
         isWaiting={isWaiting}
         onAccept={(projectId) => void accept(projectId)}
@@ -260,11 +265,13 @@ function Ask({
 }
 
 function Answer({
+  title,
   channel,
   isWaiting,
   onAccept,
   onDecline,
 }: {
+  title: string
   channel: string | undefined
   isWaiting: boolean
   onAccept: (projectId: string | null) => void
@@ -279,7 +286,12 @@ function Answer({
   return (
     <DropdownMenu open={isOpen} onOpenChange={(opens) => setOpen(opens && !isWaiting)}>
       <DropdownMenuTrigger asChild>
-        <Button variant="tinted" size="28" aria-disabled={isWaiting}>
+        <Button
+          variant="tinted"
+          size="28"
+          aria-label={`Answer ${title}`}
+          aria-disabled={isWaiting}
+        >
           Answer
           <DesktopIcon name="chevronDown" size={12} />
         </Button>
