@@ -14,7 +14,7 @@ mod registry_refusal_audit;
 
 pub use registry::{
     BootstrapOutcome, BootstrapRequest, DeviceCredentialVerifier, GrantorPeer,
-    HostedBootstrapRequest, LocalCredentialStore, LocalIdentity, LocalStoreConfig,
+    HostedBootstrapRequest, LocalCredentialStore, LocalIdentity, LocalStoreConfig, RegistryFile,
     CREDENTIAL_REGISTRY_SCOPE,
 };
 pub use registry_refusal_audit::DurableCredentialRegistryRefusalAudit;

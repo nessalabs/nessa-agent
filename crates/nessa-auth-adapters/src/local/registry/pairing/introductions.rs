@@ -119,7 +119,7 @@ impl LocalCredentialStore {
                 now,
             )
             .map_err(store)?;
-        self.config
+        self.file.config
             .validate_pairing_count(
                 current
                     .pairings

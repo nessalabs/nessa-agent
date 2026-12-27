@@ -1,7 +1,7 @@
 //! Bridge the registry's one serialized history to the grant owner's effect.
 use super::super::{
     domain_credential, principal_kind, revocation_of, LocalCredentialStore, LocalStoreError,
-    Registry,
+    Registry, RegistryFile,
 };
 use nessa_auth::application::{
     pairing::{PairingLinkEvidence, PairingLinkSource, PairingPersonLinks, PersonLinkError},
@@ -86,10 +86,8 @@ impl PairingLinkSource for LocalCredentialStore {
     }
 }
 
-impl LocalCredentialStore {
-    /// Bind the existing grant owner once at composition and reconcile before
-    /// serving. A failed effect remains owed by durable credential history.
-    pub fn bind_person_links(
+impl RegistryFile {
+    pub(in crate::local::registry) fn bind_person_links(
         &self,
         links: Arc<dyn PairingPersonLinks>,
     ) -> Result<(), PersonLinkError> {
@@ -142,5 +140,31 @@ impl LocalCredentialStore {
             None if record.intent().same_person() => Err(PersonLinkError::Unavailable),
             None => Ok(()),
         }
+    }
+}
+
+impl LocalCredentialStore {
+    /// Bind the existing grant owner once at composition and reconcile before
+    /// serving. A failed effect remains owed by durable credential history.
+    pub fn bind_person_links(
+        &self,
+        links: Arc<dyn PairingPersonLinks>,
+    ) -> Result<(), PersonLinkError> {
+        self.file.bind_person_links(links)
+    }
+
+    pub(in crate::local::registry) fn reconcile_person_links(
+        &self,
+        registry: &Registry,
+    ) -> Result<(), LocalStoreError> {
+        self.file.reconcile_person_links(registry)
+    }
+
+    pub(super) fn require_person_link_absent(
+        &self,
+        registry: &Registry,
+        record: &PairingRecord,
+    ) -> Result<(), PersonLinkError> {
+        self.file.require_person_link_absent(registry, record)
     }
 }

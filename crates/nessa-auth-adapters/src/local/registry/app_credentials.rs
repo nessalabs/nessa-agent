@@ -1760,7 +1760,7 @@ mod tests {
             panic!("new test surface")
         };
         let other = ready(auth.execute(&evidence, &audience)).unwrap();
-        let before = std::fs::read(store.root.join(&store.path)).unwrap();
+        let before = std::fs::read(store.file.root.join(&store.file.path)).unwrap();
         assert!(matches!(
             ready(store.issue_app(
                 &other,
@@ -1770,7 +1770,7 @@ mod tests {
             )),
             Err(LocalStoreError::Conflict)
         ));
-        store.fail_before_replace.store(true, Ordering::Release);
+        store.file.fail_before_replace.store(true, Ordering::Release);
         assert!(matches!(
             ready(store.issue_app(
                 &owner,
@@ -1780,7 +1780,10 @@ mod tests {
             )),
             Err(LocalStoreError::Io(_))
         ));
-        assert_eq!(std::fs::read(store.root.join(&store.path)).unwrap(), before);
+        assert_eq!(
+            std::fs::read(store.file.root.join(&store.file.path)).unwrap(),
+            before
+        );
         assert!(matches!(
             store.app_binding(&CredentialId::new("app-new").unwrap(), 110),
             Err(AccessError::InvalidCredential)

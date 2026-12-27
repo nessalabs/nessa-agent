@@ -102,7 +102,7 @@ impl OwnerPhoneStore for LocalCredentialStore {
             {
                 return Err(PairingStoreError::Domain(PairingError::Invalid));
             }
-            self.config
+            self.file.config
                 .validate_pairing_count(
                     current
                         .pairings

@@ -740,7 +740,7 @@ impl LocalCredentialStore {
         };
         let kind = principal_kind(&principal).map_err(access)?;
         validate_recipient(
-            self.grants.as_ref(),
+            self.file.grants.as_ref(),
             kind,
             &membership,
             &next.gateway_id,
@@ -748,7 +748,7 @@ impl LocalCredentialStore {
         )
         .map_err(access)?;
         validate_grants(
-            self.grants.as_ref(),
+            self.file.grants.as_ref(),
             &metadata,
             kind,
             &next.gateway_id,

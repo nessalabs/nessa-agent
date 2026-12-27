@@ -162,7 +162,7 @@ impl LocalCredentialStore {
         let grants = window_grants(
             current,
             &membership,
-            &KnownWords::new(self.grants.as_ref()),
+            &KnownWords::new(self.file.grants.as_ref()),
             read_at,
         )?;
         let issuer_principal_id = current

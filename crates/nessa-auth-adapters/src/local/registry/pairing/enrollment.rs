@@ -213,7 +213,7 @@ impl PairingStore for LocalCredentialStore {
                 return Err(PairingStoreError::Domain(PairingError::Invalid));
             }
             super::owner_principal(current, record.intent()).map_err(PairingStoreError::Domain)?;
-            self.config
+            self.file.config
                 .validate_pairing_count(
                     current
                         .pairings
@@ -427,7 +427,7 @@ impl PairingStore for LocalCredentialStore {
                             PairingStoreError::Unavailable
                         }
                     })?;
-                if next.credentials.len() >= self.config.max_credentials {
+                if next.credentials.len() >= self.file.config.max_credentials {
                     return Err(PairingStoreError::Domain(PairingError::Capacity));
                 }
                 let record = transition.after();

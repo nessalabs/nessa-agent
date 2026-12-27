@@ -301,11 +301,11 @@ enum IssueAdmission<'a> {
     Window(WindowCommit<'a>),
 }
 
-pub struct LocalCredentialStore {
-    config: LocalStoreConfig,
+pub struct RegistryFile {
+    pub(super) config: LocalStoreConfig,
     /// Which grants a credential may carry (`GrantPolicyEvaluator`), asked on
     /// every issue and every read or write of the registry.
-    grants: Arc<dyn GrantPolicyEvaluator>,
+    pub(super) grants: Arc<dyn GrantPolicyEvaluator>,
     root: PathBuf,
     path: PathBuf,
     _lock: Arc<RegistryLock>,
@@ -315,15 +315,19 @@ pub struct LocalCredentialStore {
     published: RwLock<Option<Registry>>,
     subscribers: Mutex<Vec<mpsc::Sender<u64>>>,
     healthy: AtomicBool,
-    stage_gates: Mutex<HashMap<InvitationId, Arc<StageGate>>>,
     person_links: RwLock<Option<Arc<dyn nessa_auth::application::pairing::PairingPersonLinks>>>,
     person_standings: RwLock<Option<Arc<dyn nessa_auth::application::ports::PersonStandings>>>,
     #[cfg(test)]
-    fail_directory_sync: AtomicBool,
+    pub(super) fail_directory_sync: AtomicBool,
     #[cfg(test)]
-    fail_next_directory_sync: AtomicBool,
+    pub(super) fail_next_directory_sync: AtomicBool,
     #[cfg(test)]
-    fail_before_replace: AtomicBool,
+    pub(super) fail_before_replace: AtomicBool,
+}
+
+pub struct LocalCredentialStore {
+    pub(super) file: Arc<RegistryFile>,
+    stage_gates: Mutex<HashMap<InvitationId, Arc<StageGate>>>,
 }
 
 const WRITE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -349,12 +353,20 @@ impl DerefMut for RegistrySlot<'_> {
     }
 }
 
+struct PublishedAccessReader<'a>(&'a RegistryFile);
+
+impl AccessReader for PublishedAccessReader<'_> {
+    fn read<'a>(&'a self, id: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
+        Box::pin(async move { self.0.read_access_snapshot(id) })
+    }
+}
+
 impl AccessAdmission for LocalCredentialStore {
     fn hold<'a>(&'a self, credential: &'a CredentialId) -> PortFuture<'a, AccessHold> {
         Box::pin(async move {
-            let fence = Arc::clone(&self.admission).read_owned().await;
+            let fence = self.file.read_fence().await;
             let snapshot = self.read(credential).await?;
-            Ok(AccessHold::held(snapshot, (fence, Arc::clone(&self._lock))))
+            Ok(AccessHold::held(snapshot, fence))
         })
     }
 }
@@ -362,13 +374,13 @@ impl AccessAdmission for LocalCredentialStore {
 impl nessa_auth::application::ports::RegistryFence for LocalCredentialStore {
     fn steady(&self) -> PortFuture<'_, Box<dyn Send>> {
         Box::pin(async move {
-            let fence = Arc::clone(&self.admission).read_owned().await;
-            Ok(Box::new((fence, Arc::clone(&self._lock))) as Box<dyn Send>)
+            let fence = self.file.read_fence().await;
+            Ok(Box::new(fence) as Box<dyn Send>)
         })
     }
 }
 
-impl LocalCredentialStore {
+impl RegistryFile {
     /// Open `path` beneath the already-private trusted `root` and acquire its
     /// sibling lifetime lock. A missing registry is represented as uninitialized.
     /// `grants` decides which grants a credential may carry; composition
@@ -520,7 +532,7 @@ impl LocalCredentialStore {
         let (registry, converted) = registry.map_or((None, false), |(registry, converted)| {
             (Some(registry), converted)
         });
-        let store = Self {
+        let file = Self {
             config,
             grants,
             root,
@@ -532,7 +544,6 @@ impl LocalCredentialStore {
             published: RwLock::new(registry),
             subscribers: Mutex::new(Vec::new()),
             healthy: AtomicBool::new(true),
-            stage_gates: Mutex::new(HashMap::new()),
             person_links: RwLock::new(None),
             person_standings: RwLock::new(None),
             #[cfg(test)]
@@ -543,20 +554,112 @@ impl LocalCredentialStore {
             fail_before_replace: AtomicBool::new(false),
         };
         if converted {
-            if let Some(registry) = store
+            if let Some(registry) = file
                 .registry
                 .lock()
                 .map_err(|_| LocalStoreError::Corrupt)?
                 .as_ref()
             {
-                store.persist(registry)?;
+                file.persist(registry)?;
             }
         }
-        Ok(store)
+        Ok(file)
     }
 
     pub fn is_initialized(&self) -> bool {
         self.registry.lock().map(|r| r.is_some()).unwrap_or(false)
+    }
+
+    pub fn set_person_standings(
+        &self,
+        standings: Arc<dyn nessa_auth::application::ports::PersonStandings>,
+    ) {
+        if let Ok(mut guard) = self.person_standings.write() {
+            *guard = Some(standings);
+        }
+    }
+
+    pub(crate) fn current_standings(
+        &self,
+    ) -> Option<Arc<dyn nessa_auth::application::ports::PersonStandings>> {
+        self.person_standings
+            .read()
+            .ok()
+            .and_then(|guard| guard.clone())
+    }
+
+    async fn read_fence(&self) -> (tokio::sync::OwnedRwLockReadGuard<()>, Arc<RegistryLock>) {
+        let fence = Arc::clone(&self.admission).read_owned().await;
+        (fence, Arc::clone(&self._lock))
+    }
+
+    fn access_reader(&self) -> PublishedAccessReader<'_> {
+        PublishedAccessReader(self)
+    }
+
+    fn read_access_snapshot(&self, id: &CredentialId) -> Result<AccessSnapshot, AccessError> {
+        let standings = self.current_standings();
+        self.with_published_registry(|registry| {
+            let stored = registry
+                .credentials
+                .iter()
+                .find(|entry| entry.metadata.id == id.as_str())
+                .ok_or(AccessError::InvalidCredential)?;
+            access_snapshot(registry, stored, standings.as_deref())
+        })
+    }
+
+    fn subscribe_revisions(&self) -> Result<mpsc::Receiver<u64>, AccessError> {
+        let (sender, receiver) = mpsc::channel();
+        self.subscribers
+            .lock()
+            .map_err(|_| AccessError::Unavailable)?
+            .push(sender);
+        Ok(receiver)
+    }
+}
+
+impl LocalCredentialStore {
+    pub fn open(
+        root: impl AsRef<Path>,
+        path: impl AsRef<Path>,
+        grants: Arc<dyn GrantPolicyEvaluator>,
+    ) -> Result<Self, LocalStoreError> {
+        Self::from_file(Arc::new(RegistryFile::open(root, path, grants)?))
+    }
+
+    pub fn open_with_config(
+        root: impl AsRef<Path>,
+        path: impl AsRef<Path>,
+        config: LocalStoreConfig,
+        grants: Arc<dyn GrantPolicyEvaluator>,
+    ) -> Result<Self, LocalStoreError> {
+        Self::from_file(Arc::new(RegistryFile::open_with_config(
+            root, path, config, grants,
+        )?))
+    }
+
+    pub fn open_shared(
+        root: impl AsRef<Path>,
+        store: Arc<dyn RegistryStore>,
+        epoch: Epoch,
+        config: LocalStoreConfig,
+        grants: Arc<dyn GrantPolicyEvaluator>,
+    ) -> Result<Self, LocalStoreError> {
+        Self::from_file(Arc::new(RegistryFile::open_shared(
+            root, store, epoch, config, grants,
+        )?))
+    }
+
+    fn from_file(file: Arc<RegistryFile>) -> Result<Self, LocalStoreError> {
+        Ok(Self {
+            file,
+            stage_gates: Mutex::new(HashMap::new()),
+        })
+    }
+
+    pub fn is_initialized(&self) -> bool {
+        self.file.is_initialized()
     }
 
     pub fn gateway_id(&self) -> Result<String, LocalStoreError> {
@@ -722,14 +825,14 @@ impl LocalCredentialStore {
         let kind = principal_kind(&request.principal)?;
         people::check_new(&request.principal)?;
         validate_recipient(
-            self.grants.as_ref(),
+            self.file.grants.as_ref(),
             kind,
             &request.membership,
             &request.gateway_id,
             IssuePath::Bootstrap,
         )?;
         validate_grants(
-            self.grants.as_ref(),
+            self.file.grants.as_ref(),
             &metadata,
             kind,
             &request.gateway_id,
@@ -810,6 +913,18 @@ impl LocalCredentialStore {
         self.commit_issue(request, path, IssueAdmission::Plain, self.slot()?)
     }
 
+    fn commit_issue(
+        &self,
+        request: IssueCredentialRequest,
+        path: IssuePath,
+        admission: IssueAdmission<'_>,
+        slot: RegistrySlot<'_>,
+    ) -> Result<IssueCredentialOutcome, LocalStoreError> {
+        self.file.commit_issue(request, path, admission, slot)
+    }
+}
+
+impl RegistryFile {
     /// Provisioning rotates; the other issuing paths only add. Cedar is the
     /// grant-policy owner for each path.
     fn commit_issue(
@@ -1042,7 +1157,9 @@ impl LocalCredentialStore {
             transitions,
         })
     }
+}
 
+impl LocalCredentialStore {
     /// Trusted offline provisioning only. The OS owner selects a distinct surface
     /// credential's exact grants; this operation is not exposed through gateway RPCs.
     pub fn provision_surface(
@@ -1142,7 +1259,7 @@ impl LocalCredentialStore {
         }
         let mut slot = self.slot()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-        if current.credentials.len() >= self.config.max_credentials {
+        if current.credentials.len() >= self.file.config.max_credentials {
             return Err(LocalStoreError::Capacity);
         }
         let owner_membership_id = current
@@ -1195,14 +1312,14 @@ impl LocalCredentialStore {
             .ok_or(LocalStoreError::Corrupt)?;
         let kind = principal_kind(owner)?;
         validate_recipient(
-            self.grants.as_ref(),
+            self.file.grants.as_ref(),
             kind,
             membership,
             &current.gateway_id,
             IssuePath::OwnerRecovery,
         )?;
         validate_grants(
-            self.grants.as_ref(),
+            self.file.grants.as_ref(),
             &metadata,
             kind,
             &current.gateway_id,
@@ -1276,7 +1393,7 @@ impl LocalCredentialStore {
     ) -> Result<CredentialListing, LocalStoreError> {
         let registry = self.registry()?;
         let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-        let known = KnownWords::new(self.grants.as_ref());
+        let known = KnownWords::new(self.file.grants.as_ref());
         let mut listing = CredentialListing::default();
         for entry in &registry.credentials {
             if entry.metadata.organization_id != request.organization_id {
@@ -1322,26 +1439,7 @@ impl LocalCredentialStore {
     }
 
     async fn waited_slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        let fence = match Arc::clone(&self.admission).try_write_owned() {
-            Ok(fence) => fence,
-            Err(_) => {
-                nessa_timer::clock::timeout(WRITE_WAIT, Arc::clone(&self.admission).write_owned())
-                    .await
-                    .map_err(|_| LocalStoreError::Locked)?
-            }
-        };
-        self.fenced_slot(fence)
-    }
-
-    /// The registry for a writer that already holds the admission write fence.
-    fn fenced_slot(
-        &self,
-        fence: OwnedRwLockWriteGuard<()>,
-    ) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        Ok(RegistrySlot {
-            _fence: fence,
-            guard: self.unfenced_slot()?,
-        })
+        self.file.waited_slot().await
     }
 
     fn revoke_in_slot(
@@ -1380,7 +1478,7 @@ impl LocalCredentialStore {
         {
             return Err(LocalStoreError::NotFound);
         }
-        if current.revoke_receipts.len() >= self.config.max_receipts {
+        if current.revoke_receipts.len() >= self.file.config.max_receipts {
             return Err(LocalStoreError::Capacity);
         }
         let initiator = Initiator::Principal(
@@ -1423,6 +1521,70 @@ impl LocalCredentialStore {
         Ok(RevokeCredentialOutcome {
             revision,
             revocation,
+        })
+    }
+
+    fn slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        self.file.slot()
+    }
+
+    fn unfenced_slot(&self) -> Result<MutexGuard<'_, Option<Registry>>, LocalStoreError> {
+        self.file.unfenced_slot()
+    }
+
+    fn mutation_registry(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        self.file.mutation_registry()
+    }
+
+    async fn waited_mutation_registry(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        self.file.waited_mutation_registry().await
+    }
+
+    fn registry(&self) -> Result<MutexGuard<'_, Option<Registry>>, LocalStoreError> {
+        self.file.registry()
+    }
+
+    fn with_published_registry<T>(
+        &self,
+        read: impl FnOnce(&Registry) -> Result<T, AccessError>,
+    ) -> Result<T, AccessError> {
+        self.file.with_published_registry(read)
+    }
+
+    fn persist(&self, registry: &Registry) -> Result<(), LocalStoreError> {
+        self.file.persist(registry)
+    }
+
+    fn publish_revision(&self, revision: u64) {
+        self.file.publish_revision(revision)
+    }
+
+    fn publish_snapshot(&self, registry: Registry) -> Result<(), LocalStoreError> {
+        self.file.publish_snapshot(registry)
+    }
+}
+
+impl RegistryFile {
+    async fn waited_slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        let fence = match Arc::clone(&self.admission).try_write_owned() {
+            Ok(fence) => fence,
+            Err(_) => {
+                nessa_timer::clock::timeout(WRITE_WAIT, Arc::clone(&self.admission).write_owned())
+                    .await
+                    .map_err(|_| LocalStoreError::Locked)?
+            }
+        };
+        self.fenced_slot(fence)
+    }
+
+    /// The registry for a writer that already holds the admission write fence.
+    fn fenced_slot(
+        &self,
+        fence: OwnedRwLockWriteGuard<()>,
+    ) -> Result<RegistrySlot<'_>, LocalStoreError> {
+        Ok(RegistrySlot {
+            _fence: fence,
+            guard: self.unfenced_slot()?,
         })
     }
 
@@ -1641,34 +1803,19 @@ impl LocalCredentialStore {
         &self,
         standings: Arc<dyn nessa_auth::application::ports::PersonStandings>,
     ) {
-        if let Ok(mut guard) = self.person_standings.write() {
-            *guard = Some(standings);
-        }
+        self.file.set_person_standings(standings);
     }
 
     pub(crate) fn current_standings(
         &self,
     ) -> Option<Arc<dyn nessa_auth::application::ports::PersonStandings>> {
-        self.person_standings
-            .read()
-            .ok()
-            .and_then(|guard| guard.clone())
+        self.file.current_standings()
     }
 }
 
 impl AccessReader for LocalCredentialStore {
     fn read<'a>(&'a self, id: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
-        Box::pin(async move {
-            let standings = self.current_standings();
-            self.with_published_registry(|registry| {
-                let stored = registry
-                    .credentials
-                    .iter()
-                    .find(|entry| entry.metadata.id == id.as_str())
-                    .ok_or(AccessError::InvalidCredential)?;
-                access_snapshot(registry, stored, standings.as_deref())
-            })
-        })
+        Box::pin(async move { self.file.access_reader().read(id).await })
     }
 }
 
@@ -1833,12 +1980,7 @@ impl AuthRevisionSource for LocalCredentialStore {
     }
 
     fn subscribe(&self) -> Result<mpsc::Receiver<u64>, AccessError> {
-        let (sender, receiver) = mpsc::channel();
-        self.subscribers
-            .lock()
-            .map_err(|_| AccessError::Unavailable)?
-            .push(sender);
-        Ok(receiver)
+        self.file.subscribe_revisions()
     }
 }
 
@@ -3843,7 +3985,7 @@ mod tests {
         let path = root.path().join("auth/credentials.v1.json");
         let store = open_store(&path).unwrap();
         let outcome = store.bootstrap(bootstrap()).unwrap();
-        let mutation = store.registry.lock().unwrap();
+        let mutation = store.file.registry.lock().unwrap();
 
         assert!(
             ready(store.verify(&outcome.evidence, &AudienceId::new("gateway-1").unwrap())).is_ok()
@@ -4466,13 +4608,13 @@ mod tests {
             credential_id: "owner-credential".into(),
             revoked_at: 150,
         };
-        store.fail_before_replace.store(true, Ordering::Release);
+        store.file.fail_before_replace.store(true, Ordering::Release);
         assert!(store.revoke_sync(request.clone()).is_err());
         assert_eq!(fs::read(&path).unwrap(), before);
         assert!(
             ready(store.verify(&owner.evidence, &AudienceId::new("gateway-1").unwrap())).is_ok()
         );
-        store.fail_before_replace.store(false, Ordering::Release);
+        store.file.fail_before_replace.store(false, Ordering::Release);
         assert_eq!(store.revoke_sync(request.clone()).unwrap().revision, 2);
         assert_eq!(store.revoke_sync(request).unwrap().revision, 2);
     }
@@ -4491,6 +4633,7 @@ mod tests {
             revoked_at: 150,
         };
         store
+            .file
             .fail_next_directory_sync
             .store(true, Ordering::Release);
         assert_eq!(store.revoke_sync(request.clone()).unwrap().revision, 2);
@@ -4513,7 +4656,7 @@ mod tests {
         let store = open_store(&path).unwrap();
         store.bootstrap(bootstrap()).unwrap();
         assert!(matches!(
-            store.reconcile_commit(b"{}", path.parent().unwrap()),
+            store.file.reconcile_commit(b"{}", path.parent().unwrap()),
             Err(LocalStoreError::Corrupt)
         ));
     }
@@ -4524,7 +4667,7 @@ mod tests {
         let path = root.path().join("auth/credentials.v1.json");
         let store = open_store(&path).unwrap();
         let original = store.bootstrap(bootstrap()).unwrap();
-        store.fail_directory_sync.store(true, Ordering::Release);
+        store.file.fail_directory_sync.store(true, Ordering::Release);
         assert!(store
             .revoke_sync(RevokeCredentialRequest {
                 request_id: "revoke-uncertain".into(),
@@ -5006,15 +5149,15 @@ mod tests {
         store.bootstrap(bootstrap()).unwrap();
         let request = revoke("revoke-owner", "owner-credential", 150);
 
-        store.fail_before_replace.store(true, Ordering::Release);
+        store.file.fail_before_replace.store(true, Ordering::Release);
         assert!(store.revoke_sync(request.clone()).is_err());
-        store.fail_before_replace.store(false, Ordering::Release);
+        store.file.fail_before_replace.store(false, Ordering::Release);
         assert_eq!(transitions(&store).len(), 1);
         drop(store);
         let store = open_store(&path).unwrap();
         assert_eq!(transitions(&store).len(), 1);
 
-        store.fail_directory_sync.store(true, Ordering::Release);
+        store.file.fail_directory_sync.store(true, Ordering::Release);
         assert!(store.revoke_sync(request.clone()).is_err());
         drop(store);
         let store = open_store(&path).unwrap();
