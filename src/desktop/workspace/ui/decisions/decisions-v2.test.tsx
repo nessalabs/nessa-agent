@@ -34,6 +34,9 @@ import {
   type ShownAnyway,
 } from "../../model/decision-insights"
 import type { OwnerAsk } from "../../model/workspace-index"
+import type { MachineFoldersSource } from "../../../folder-picker/application/ports"
+import { sampleMachineFolders } from "../../../folder-picker/testing"
+import { MachineFoldersContext } from "../../../folder-picker/ui/machine-folders-context"
 import { DecisionsProvider, useDecisions } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
 import { DecisionPortsProvider, useInsights, useProjectRulesRead } from "./decision-ports"
@@ -171,6 +174,7 @@ async function open({
   extra = [],
   customSessions,
   catalog,
+  folders,
 }: {
   undo?: "easy" | "costly"
   call?: DecisionsCallSource
@@ -180,6 +184,7 @@ async function open({
   extra?: readonly { readonly sessionId: string; readonly askId: string }[]
   customSessions?: readonly ReturnType<typeof summary>[]
   catalog?: ModelCatalog
+  folders?: MachineFoldersSource
 } = {}) {
   const index = testIndex()
   const sessions = customSessions ?? [
@@ -232,21 +237,23 @@ async function open({
     await act(async () =>
       root.render(
         <Provider store={store}>
-          <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
-            <DecisionsProvider source={records}>
-              <ChatBehind />
-              <DecisionPortsProvider insights={insights} call={call}>
-                <DecisionAnswersProvider holdMs={holdMs}>
-                  <DecisionsHost
-                    open={shown}
-                    on={{ sessionId: "a" }}
-                    onClose={() => {}}
-                    title="Decisions"
-                  />
-                </DecisionAnswersProvider>
-              </DecisionPortsProvider>
-            </DecisionsProvider>
-          </ClockProvider>
+          <MachineFoldersContext.Provider value={folders}>
+            <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+              <DecisionsProvider source={records}>
+                <ChatBehind />
+                <DecisionPortsProvider insights={insights} call={call}>
+                  <DecisionAnswersProvider holdMs={holdMs}>
+                    <DecisionsHost
+                      open={shown}
+                      on={{ sessionId: "a" }}
+                      onClose={() => {}}
+                      title="Decisions"
+                    />
+                  </DecisionAnswersProvider>
+                </DecisionPortsProvider>
+              </DecisionsProvider>
+            </ClockProvider>
+          </MachineFoldersContext.Provider>
         </Provider>,
       ),
     )
@@ -2301,4 +2308,124 @@ it("[DHLP-009|test|helper-model-named] names the helper's model as its picker do
   expect(words()).toContain("Uses old-model.")
   await click('[data-decisions-project-row="payments"] button')
   expect(inherited()).toContain("Modelold-model")
+})
+
+const asksForFolder: OwnerAsk = {
+  ...ask("one", "easy"),
+  choices: [
+    {
+      label: "Choose a folder",
+      consequence: "I start from it.",
+      undo: "easy",
+      picks: "folder",
+    },
+    { label: "Start from nothing", consequence: "I write it here.", undo: "easy" },
+  ],
+}
+const openAsking = (more: Parameters<typeof open>[0] = {}) =>
+  open({
+    ...more,
+    customSessions: testIndex().sessions.map((session) =>
+      session.id === "a"
+        ? summary("a", "desktop", 100, "needs-you", { ask: asksForFolder })
+        : session.id === "b"
+          ? summary("b", "desktop", 200, "needs-you", { ask: ask("two", "easy") })
+          : session.id === "c"
+            ? summary("c", "desktop", 300, "needs-you", { ask: ask("three", "easy") })
+            : session,
+    ),
+  })
+const folderWindow = () => document.querySelector<HTMLElement>("[data-folder-window]")
+const inWindow = async (selector: string, text: string) => {
+  const found = [...(folderWindow()?.querySelectorAll<HTMLElement>(selector) ?? [])].find(
+    (each) => each.textContent === text,
+  )
+  if (!found) throw new Error(`the folder window has no ${text}`)
+  await act(async () => {
+    found.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }))
+    found.click()
+  })
+  await act(async () => settle(10))
+}
+const sentText = (source: ReturnType<typeof fakeSource>) =>
+  sends(source).map(([, message]) => (message as { text: string }).text)
+
+it("[REVIEW-010|test|folder-goes-with-the-answer] picking the choice opens the folder window, and the folder goes with the answer once the person sends it", async () => {
+  const source = await openAsking({ folders: sampleMachineFolders() })
+  await click('[data-decisions-choice="Choose a folder"]')
+  await vi.waitFor(() => expect(folderWindow()?.textContent).toContain("Question one?"))
+  await act(async () => settle(10))
+  await inWindow('[role="option"]', "code")
+  await inWindow("button", "Choose")
+  expect(folderWindow()).toBeNull()
+  expect(find<HTMLInputElement>('[data-decisions-own="note"]').value).toMatch(
+    /^\/Users\/saurav\/code on my computer$/,
+  )
+  expect(sends(source)).toEqual([])
+  await click("[data-decisions-send]")
+  expect(sentText(source)[0]).toBe("Choose a folder. /Users/saurav/code on my computer")
+})
+
+it("[REVIEW-010|test|folder-goes-with-the-answer] leaving the folder window picks nothing and keeps Decisions open", async () => {
+  const source = await openAsking({ folders: sampleMachineFolders() })
+  await click('[data-decisions-choice="Choose a folder"]')
+  await vi.waitFor(() => expect(folderWindow()).not.toBeNull())
+  await act(async () => settle(10))
+  await inWindow("button", "Cancel")
+  expect(folderWindow()).toBeNull()
+  expect(document.querySelector("[data-decisions-view]")).not.toBeNull()
+  expect(document.querySelector('[data-decisions-own="note"]')).toBeNull()
+  expect(sends(source)).toEqual([])
+})
+
+it("[REVIEW-010|test|path-typed-without-a-window] takes the path as words where no folder window can open, and sends nothing without one", async () => {
+  const source = await openAsking()
+  await click('[data-decisions-choice="Choose a folder"]')
+  expect(folderWindow()).toBeNull()
+  expect(find<HTMLInputElement>('[data-decisions-own="note"]').placeholder).toBe(
+    "The folder's path",
+  )
+  expect(find<HTMLButtonElement>("[data-decisions-send]").disabled).toBe(true)
+  await type('[data-decisions-own="note"]', "~/code/train")
+  await click("[data-decisions-send]")
+  expect(sentText(source)).toEqual(["Choose a folder. ~/code/train"])
+})
+
+it("[REVIEW-010|test|only-the-person-sends-it] Accept all leaves out a question whose suggestion picks a folder", async () => {
+  await openAsking({ folders: sampleMachineFolders() })
+  await click("[data-decisions-accept-all]")
+  const rows = [...document.querySelectorAll("[data-decisions-accept-row]")].map((row) =>
+    row.getAttribute("data-decisions-accept-row"),
+  )
+  expect(rows).toEqual(["b", "c"])
+})
+
+it("[REVIEW-010|test|folder-goes-with-the-answer] leaves the person in the path's field when the folder window was opened with a key", async () => {
+  await openAsking({ folders: sampleMachineFolders() })
+  await act(async () => find("[data-decisions-view]").focus())
+  await press("a")
+  await vi.waitFor(() => expect(folderWindow()).not.toBeNull())
+  await act(async () => settle(10))
+  await inWindow('[role="option"]', "code")
+  await inWindow("button", "Choose")
+  await act(() => new Promise((rest) => setTimeout(rest, 20)))
+  expect(document.activeElement).toBe(find('[data-decisions-own="note"]'))
+})
+
+it("[REVIEW-010|test|folder-goes-with-the-answer] closes the folder window when its question is no longer asked", async () => {
+  const source = await openAsking({ folders: sampleMachineFolders() })
+  await click('[data-decisions-choice="Choose a folder"]')
+  await vi.waitFor(() => expect(folderWindow()).not.toBeNull())
+  await act(async () => {
+    source.emit({
+      kind: "session",
+      session: {
+        ...summary("a", "desktop", 400, "needs-you", { ask: ask("later", "easy") }),
+        revision: 9,
+      },
+    })
+    await settle(10)
+  })
+  expect(folderWindow()).toBeNull()
+  expect(sends(source)).toEqual([])
 })

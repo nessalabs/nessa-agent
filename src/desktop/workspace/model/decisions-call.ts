@@ -1,5 +1,5 @@
 import { transcriptLinesKept } from "../../voice/model/phase"
-import { easyToUndo, suggested, type WaitingDecision } from "./waiting-decisions"
+import { maySendForPerson, suggested, type WaitingDecision } from "./waiting-decisions"
 
 export type CallPhase = "idle" | "connecting" | "listening" | "speaking" | "dropped"
 
@@ -126,6 +126,7 @@ export function voiceDecisionBrief(
     const tags: string[] = []
     if (index === ask.recommended) tags.push("recommended")
     if (choice.undo) tags.push(`undo: ${choice.undo}`)
+    if (choice.picks) tags.push(`the person picks the ${choice.picks} on screen`)
     const suffix = tags.length > 0 ? ` [${tags.join(", ")}]` : ""
     lines.push(
       `  ${number}. ${choice.label}${suffix}${choice.consequence ? ` — ${choice.consequence}` : ""}`,
@@ -149,7 +150,7 @@ export function voiceMaySend(
   decision: Pick<WaitingDecision, "page" | "ask">,
   choice: number,
 ): boolean {
-  return byVoice(decision) && easyToUndo(decision.ask.choices[choice])
+  return byVoice(decision) && maySendForPerson(decision.ask.choices[choice])
 }
 
 export function voiceFillable(

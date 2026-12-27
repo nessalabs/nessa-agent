@@ -410,9 +410,9 @@ export function bridgeStep(
       if (!tab) return [state, refuse(call, "invalid_request")]
       if (!state.pressed) return [state, refuse(call, "app_tab_needs_press")]
       const used = { ...state, pressed: false }
-      return state.tabsDrawn
-        ? taken(used, { ...call, tab })
-        : [used, refuse({ ...call, tab }, "app_tabs_not_drawn")]
+      if (state.tabsDrawn) return taken(used, { ...call, tab })
+      const told = tab.kind === "view" ? call : { ...call, tab }
+      return [used, refuse(told, "app_tabs_not_drawn")]
     }
     case "callForgotten": {
       const { document, id } = event

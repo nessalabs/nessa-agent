@@ -1406,6 +1406,7 @@ function ownerAsk(value: unknown): OwnerAsk {
   const choices = items(ask, "choices", 4).map((choice) => {
     const undo = word(choice, "undo", ["easy", "costly", "no"] as const)
     const effort = word(choice, "effort", ["small", "medium", "large"] as const)
+    const picks = word(choice, "picks", ["folder"] as const)
     const pros = lines(choice, "pros")
     const cons = lines(choice, "cons")
     return {
@@ -1418,6 +1419,7 @@ function ownerAsk(value: unknown): OwnerAsk {
       ...(Object.hasOwn(choice, "detail")
         ? { detail: multiline(choice, "detail", shapeBytes("OwnerAskChoice", "detail")) }
         : {}),
+      ...(picks === undefined ? {} : { picks }),
     }
   })
   if (

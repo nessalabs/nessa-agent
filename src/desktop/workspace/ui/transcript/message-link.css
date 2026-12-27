@@ -1,0 +1,39 @@
+.workspace-message[data-role="agent"],
+.workspace-bubble {
+  position: relative;
+}
+
+.workspace-message-link {
+  position: absolute;
+  opacity: 0;
+  -webkit-user-select: none;
+  user-select: none;
+  white-space: normal;
+  transition: opacity var(--desktop-fast) ease;
+}
+
+.workspace-message-link .desktop-icon-button {
+  --icon-button-size: 22px;
+  --icon-button-glyph: 16px;
+}
+
+.workspace-message[data-role="agent"] > .workspace-message-link {
+  top: 100%;
+  left: -4px;
+}
+
+.workspace-bubble > .workspace-message-link {
+  top: 8px;
+  right: calc(100% + 4px);
+}
+
+.workspace-message:is(:hover, :focus-within) .workspace-message-link,
+.workspace-message-link[data-said] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .workspace-message-link {
+    opacity: 1;
+  }
+}

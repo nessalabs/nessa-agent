@@ -335,7 +335,10 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   one are drawn by `ChatLink` in
   `src/desktop/workspace/ui/transcript/chat-pill.tsx`. Opening one message
   leaves `turnAsked` in the workspace's state; `ui/transcript/turn-visit.ts`
-  finds it, by `model/message-turn.ts`, and shows it once.
+  finds it, by `model/message-turn.ts`, and shows it once. The same
+  model names a message's turn for the copy icon beside it
+  (`ui/transcript/message-link.tsx`). Copying and saying that it did is
+  `src/desktop/ui/use-copy.ts`, shared with the approval card.
 - The desktop window's workspace is its own vertical, nested in the window:
   `src/desktop/workspace/` with `model/` (index, conversations,
   revisions, the history extent a bounded view left out — classified once in

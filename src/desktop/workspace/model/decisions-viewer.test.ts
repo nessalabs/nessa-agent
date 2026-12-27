@@ -362,6 +362,9 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
       ),
     ).toBe(true)
     expect(
+      fitsInline(ask("a", [{ ...smallChoices[0]!, picks: "folder" }, smallChoices[1]!])),
+    ).toBe(false)
+    expect(
       fitsInline(
         ask("a", [{ label: "Ship", consequence: "é".repeat(61) }, smallChoices[1]!]),
       ),

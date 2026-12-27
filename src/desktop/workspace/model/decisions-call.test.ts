@@ -143,6 +143,20 @@ it("[DSCR-003|test|voice-sends-easy-only] the voice may send only an easy-to-und
   expect(voiceFillable(access, 0)).toBe("not-by-voice")
 })
 
+it("[REVIEW-010|unit|only-the-person-sends-it] the voice may not send a choice that picks a folder", () => {
+  const plain = ask(["easy", "easy"])
+  const decision = {
+    page: undefined,
+    ask: {
+      ...plain,
+      choices: plain.choices.map((choice, at) =>
+        at === 0 ? { ...choice, picks: "folder" as const } : choice,
+      ),
+    },
+  }
+  expect([0, 1].map((at) => voiceMaySend(decision, at))).toEqual([false, true])
+})
+
 it("shows the call's length in minutes and seconds", () => {
   expect(callClock(undefined, 5_000)).toBe("0:00")
   expect(callClock(1_000, 66_000)).toBe("1:05")

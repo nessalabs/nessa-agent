@@ -1196,6 +1196,24 @@ export const screens = [
     sources: ["src/desktop/workspace/ui/transcript/chat-pill."],
   },
   {
+    name: "chat-message-link",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      const link = page
+        .locator('.workspace-message[data-role="agent"] [data-copy-message-link]')
+        .last()
+      await link.hover()
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/workspace/ui/transcript/message-link.",
+      "src/desktop/ui/use-copy.ts",
+    ],
+  },
+  {
     name: "artifact-title-selection",
     page: "/desktop.html",
     ready: css.workspace,
@@ -1691,6 +1709,10 @@ export const screens = [
     "overview-gateway",
     "overview-own",
     "helper-change",
+    "folder",
+    "folder-chosen",
+    "folder-typed",
+    "folder-sending",
   ].map((state) => ({
     name: `decisions-preview-${state}`,
     page: `/decisions-preview.html?state=${state}`,
@@ -1708,6 +1730,7 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/decisions-helper.tsx",
       "src/desktop/workspace/ui/decisions/decision-pill.tsx",
       "src/desktop/workspace/ui/decisions/decision-doc.tsx",
+      "src/desktop/workspace/ui/decisions/folder-answer.tsx",
       "src/desktop/workspace/ui/decisions/decision-ports.tsx",
       "src/desktop/workspace/ui/decisions/show-anyway.tsx",
     ],

@@ -1106,6 +1106,22 @@ when {
     !resource.deleted
 };
 
+@id("app.agent_publishes")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.publish_file",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    context has appHolds &&
+    context has appNeedsOneOf &&
+    context.appHolds.containsAny(context.appNeedsOneOf)
+};
+
 @id("agent.app_records_read")
 permit (
     principal is NessaConversation::AgentTurn,

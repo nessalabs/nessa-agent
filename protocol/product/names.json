@@ -3389,7 +3389,8 @@
       "area": "desk",
       "client": "window.openTab",
       "permission": "window.change",
-      "right": "window.change"
+      "right": "window.change",
+      "calledBy": ["experiments"]
     },
     "window.publish": {
       "area": "desk",

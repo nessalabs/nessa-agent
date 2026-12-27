@@ -159,6 +159,9 @@ fn app_needs(tool: &str) -> Option<PluginRight> {
             Some(PluginRight::SessionsChange)
         }
         "subscribe" => Some(PluginRight::SessionsRead),
+        PUBLISH_FILE_TOOL | EDIT_ARTIFACT_TOOL | REPLY_TO_ARTIFACT_COMMENT_TOOL => {
+            Some(PluginRight::ArtifactsChange)
+        }
         _ => None,
     }
 }
@@ -216,11 +219,13 @@ impl ConversationService {
     async fn app_holds(
         &self,
         source: &ConversationId,
+        acting: Option<&PrincipalId>,
     ) -> Result<Vec<PluginRight>, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), source)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        let Some(app) = record.made_for() else {
+        let made_for = record.made_for();
+        let Some(app) = made_for.filter(|app| acting.is_none_or(|acting| acting == *app)) else {
             return Ok(Vec::new());
         };
         self.rights_of_app(app).await
@@ -750,8 +755,10 @@ impl ConversationService {
             None => true,
         };
         let app_needs = app_needs(&tool);
-        let app_holds = if app_needs.is_some() || is_app_tool(&tool) {
-            Some(self.app_holds(&source).await?)
+        let app_holds = if app_needs.is_some() {
+            Some(self.app_holds(&source, Some(&principal)).await?)
+        } else if is_app_tool(&tool) {
+            Some(self.app_holds(&source, None).await?)
         } else {
             None
         };

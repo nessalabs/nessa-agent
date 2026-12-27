@@ -1,6 +1,6 @@
 use nessa_session_view::view::{
-    AskAssumption, AskEffort, AskUndo, AssumptionBasis, AutoPick, OwnerAsk, OwnerAskChoice,
-    OwnerAskKind, MAX_ASK_ASSUMPTIONS, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICES,
+    AskAssumption, AskEffort, AskPick, AskUndo, AssumptionBasis, AutoPick, OwnerAsk,
+    OwnerAskChoice, OwnerAskKind, MAX_ASK_ASSUMPTIONS, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICES,
     MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES,
     MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES, MIN_ASK_CHOICES,
 };
@@ -84,6 +84,8 @@ struct AskChoice {
     cons: Option<Vec<String>>,
     #[serde(default, deserialize_with = "supplied")]
     detail: Option<String>,
+    #[serde(default, deserialize_with = "supplied_word")]
+    picks: Option<AskPick>,
 }
 impl Ask {
     pub(crate) fn kept(self) -> Result<OwnerAsk, String> {
@@ -101,6 +103,7 @@ impl Ask {
                     pros: trimmed(choice.pros),
                     cons: trimmed(choice.cons),
                     detail: choice.detail.map(|detail| detail.trim().to_owned()),
+                    picks: choice.picks,
                 })
                 .collect(),
             recommended: self.recommended,
@@ -176,6 +179,7 @@ pub fn owner_ask_input_schema() -> Value {
                         "pros": {"type": "array", "maxItems": MAX_ASK_DETAILS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_DETAIL_BYTES}, "description": "One line each for it."},
                         "cons": {"type": "array", "maxItems": MAX_ASK_DETAILS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_DETAIL_BYTES}, "description": "One line each against it."},
                         "detail": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_CHOICE_DETAIL_BYTES, "description": "Optional. This option written out in Markdown for a decision that needs it: what it changes and how, a ```mermaid sequence diagram or chart when the flow matters, and why or why not. The person reads it as a section of a short design document; leave it out for a quick choice."},
+                        "picks": {"type": "string", "enum": ["folder"], "description": "Optional. folder makes this choice open a folder window for the person, laid out like Finder, instead of making them type a path: use it when you need to know where something is or should go. Their answer is the label, then the folder's path and the computer it is on, which may not be the one you run on, or the path in their own words. It gives you no access to that folder. Anything else that could answer, such as a link, is a choice of its own or their own words."},
                     },
                     "required": ["label", "consequence"],
                     "additionalProperties": false,
@@ -210,7 +214,7 @@ pub fn owner_ask_input_schema() -> Value {
                 },
                 "description": "Optional. What the question rests on that the person may know better. Each is shown with Not true, which sends the question back to you with their correction instead of an answer."
             },
-            "autoPick": {"type": "string", "enum": ["allowed", "never"], "description": "allowed lets the person's settings pick your recommended choice when they do not answer in time; only when that choice's undo is easy. Leave it out, or never, for anything destructive, paid, or that leaves the machine."},
+            "autoPick": {"type": "string", "enum": ["allowed", "never"], "description": "allowed lets the person's settings pick your recommended choice when they do not answer in time; only when that choice's undo is easy and it picks nothing. Leave it out, or never, for anything destructive, paid, or that leaves the machine."},
         },
         "required": ["question", "choices", "recommended", "reason"],
         "additionalProperties": false,
