@@ -111,7 +111,7 @@ export const TENANT_GLOBALS = {
       "a tracing callsite: the log line's fixed name and level",
     ),
   },
-  "crates/nessa-conversation/src/mcp_servers/conversation_tools.rs": {
+  "crates/nessa-agent-tools/src/conversation_tools.rs": {
     SKILLS: fixed(
       "OnceLock<nessa_agent_domain::mcp_skills::SkillCatalog>",
       "the tool server's skill text, compiled in",

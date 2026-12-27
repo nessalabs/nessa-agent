@@ -30,7 +30,7 @@ use tokio::sync::Notify;
 pub(super) struct SendingState {
     turn_origin_audit: Arc<dyn ConversationTurnOriginAudit>,
     /// Agent sends waiting to report their thread's finished turn.
-    thread_reports: thread_reports::ThreadReports,
+    pub(super) thread_reports: thread_reports::ThreadReports,
     background_tasks: OnceLock<Arc<background_tasks::BackgroundTasks>>,
     /// One-shot continuations after a provider usage limit.
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,

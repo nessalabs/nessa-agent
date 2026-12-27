@@ -1,6 +1,6 @@
 use super::{offered, BuiltInServer};
 use crate::composition::background_tools::BackgroundTools;
-use nessa_conversation::mcp_servers::conversation_tools::ConversationTools;
+use nessa_agent_tools::conversation_tools::ConversationTools;
 use nessa_sdk::sessions::SessionId;
 use nessa_types::agents::AgentRegistry;
 use serde_json::json;

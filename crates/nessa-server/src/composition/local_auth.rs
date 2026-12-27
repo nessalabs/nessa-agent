@@ -2383,7 +2383,7 @@ async fn conversations(
         .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?;
     let mut agents = agents.clone();
     let conversation_tools =
-        crate::mcp_servers::conversation_tools::ConversationTools::new(std::sync::Arc::new(
+        nessa_agent_tools::conversation_tools::ConversationTools::new(std::sync::Arc::new(
             nessa_catalog::application::CatalogAgents(gateway_catalog.reader().clone()),
         ));
     let background_tools = super::background_tools::BackgroundTools::new();

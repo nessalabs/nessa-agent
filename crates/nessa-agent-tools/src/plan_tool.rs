@@ -1,7 +1,7 @@
 //! ```text
 //! update_plan ──admit──▶ checked ──agent_record_plan──▶ SessionSnapshot::plan ──▶ view.plan
 //! ```
-use crate::application::{AgentToolRequest, ConversationService};
+use nessa_conversation::application::{AgentToolRequest, ConversationService};
 use nessa_agent_ports::agent_execution::sessions::PlanSteps;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::plan::{

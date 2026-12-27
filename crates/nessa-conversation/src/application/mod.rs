@@ -133,6 +133,8 @@
 //! the adapter.
 pub mod agent_profiles;
 mod app_reviews;
+#[cfg(any(test, feature = "test-support"))]
+pub use app_reviews::{AppReviews, ReviewAnswer, ALLOW, DENY};
 pub mod model_accounts;
 mod team_models;
 mod team_turn;
@@ -169,13 +171,13 @@ pub use app_tools::{
 mod browser_policy;
 mod browser_reads;
 pub(crate) use browser_reads::{
-    answer_word, audit_record, audited_answerer, remember_browser_site, with_asked, RuleScope,
+    answer_word, audit_record, audited_answerer, remember_browser_site, RuleScope,
 };
 pub use browser_reads::{
-    perform_browser_tool, AuditedAnswerer, AuditedBasis, BrowserAnswer, BrowserAnswered,
-    BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer, BrowserFailed,
-    BrowserPorts, BrowserReadBridge, BrowserReadReview, BrowserTurn, CardAnswerer, ChatAccessNow,
-    ReadReviewShown, ReviewChoice,
+    perform_browser_tool, with_asked, AuditedAnswerer, AuditedBasis, BrowserAnswer,
+    BrowserAnswered, BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer,
+    BrowserFailed, BrowserPorts, BrowserReadBridge, BrowserReadReview, BrowserTurn, CardAnswerer,
+    ChatAccessNow, ReadReviewShown, ReviewChoice,
 };
 mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
@@ -238,8 +240,10 @@ pub use review_notice_audit::{
 mod review_notice_selection;
 pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};
 mod service;
+#[cfg(any(test, feature = "test-support"))]
+pub use service::{report_outcomes_for_test, report_text_for_test, TestWriter};
 #[cfg(unix)]
-pub(crate) use service::reading::transcript;
+pub use service::reading::transcript;
 mod settings_audit;
 mod signed_in;
 pub use settings_audit::{
@@ -322,7 +326,7 @@ pub use browser_policy::{
 pub use other_machines::{AskForPlace, OtherMachines, PlaceRefused, PlacedThread};
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 #[cfg(unix)]
-pub(crate) use service::tools::browser_act::{site_host, BrowserRequest};
+pub use service::tools::browser_act::{site_host, BrowserRequest};
 pub use service::tools::browser_act::{
     BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault,
 };

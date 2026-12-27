@@ -1,5 +1,5 @@
 //! Source-bound agent conversation tools over the gateway's existing MCP relay.
-use crate::application::{
+use nessa_conversation::application::{
     derived_id, error_code, event_error_code, project_events, validate_event_cursor,
     AgentToolRequest, AgentToolSource, ConversationCaller, ConversationError,
     ConversationEventError, ConversationService, EventProgress, PaneConversation, PlaceRefused,
@@ -8,7 +8,7 @@ use crate::application::{
     ThreadReport, ThreadStart, ThreadTurn, WindowControlError, WindowControlVia, WindowReading,
     WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
 };
-use crate::application::{
+use nessa_conversation::application::{
     format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DecisionScreenInput,
     DecisionScreenOutcome, DirectoryToolAnswer, DirectoryToolRequest, HelperNotesEditInput,
     HelperProposeRuleInput, PublishOver, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER,
@@ -18,12 +18,12 @@ use crate::application::{
     MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PROJECT_RULES_TOOL,
     PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
-use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
-use crate::mcp_servers::decision_helper_tools;
-use crate::mcp_servers::helper_answers;
-pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
-use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
-use crate::timer::clock;
+use nessa_conversation::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
+use crate::decision_helper_tools;
+use crate::helper_answers;
+pub use crate::owner_ask::{owner_ask, owner_ask_input_schema};
+use crate::owner_ask::{parse, supplied, Ask};
+use nessa_conversation::timer::clock;
 use nessa_agent_domain::agent_execution::{
     executions::Initiator, prompts::UserMessage, sessions::SessionId,
 };
@@ -2298,7 +2298,7 @@ pub(super) fn most_that_fits(
 
 /// The entries named after `after`, as many as one answer holds once
 /// encoded; `after` names the last when more are left.
-fn listed_page(entries: &[crate::application::DirectoryEntry], after: Option<&str>) -> Value {
+fn listed_page(entries: &[nessa_conversation::application::DirectoryEntry], after: Option<&str>) -> Value {
     let start = after.map_or(0, |after| {
         entries.partition_point(|entry| entry.name.as_str() <= after)
     });
@@ -2960,7 +2960,7 @@ mod tests {
         }
     }
 
-    use crate::application::Device;
+    use nessa_conversation::application::Device;
     use nessa_session_view::view::{
         AskEffort, AskUndo, OwnerAsk, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICE_DETAIL_BYTES,
         MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES,
@@ -2993,8 +2993,8 @@ mod tests {
         assert_eq!(read_page("é", 1).unwrap_err(), "bad_offset");
         assert_eq!(read_page("é", 3).unwrap_err(), "bad_offset");
 
-        let entries: Vec<crate::application::DirectoryEntry> = (0..1000)
-            .map(|index| crate::application::DirectoryEntry {
+        let entries: Vec<nessa_conversation::application::DirectoryEntry> = (0..1000)
+            .map(|index| nessa_conversation::application::DirectoryEntry {
                 name: format!("{index:04}-{}", "\"".repeat(60)),
                 directory: false,
                 file: true,
@@ -3084,7 +3084,7 @@ mod tests {
             MAX_DIRECTORY_WRITE_BYTES
         );
         assert!(
-            line.len() < crate::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES,
+            line.len() < nessa_conversation::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES,
             "a write its schema admits ends the connection"
         );
     }
@@ -4173,5 +4173,5 @@ mod tests {
 }
 
 #[cfg(test)]
-#[path = "../../tests/mcp_servers/conversation_tools_subscription.rs"]
+#[path = "../tests/mcp_servers/conversation_tools_subscription.rs"]
 mod subscription_tests;

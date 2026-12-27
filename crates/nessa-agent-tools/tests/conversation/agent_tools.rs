@@ -1,18 +1,13 @@
 //! Source-bound admission shares the real mutation-command fixture and provider.
-use super::super::super::super::{
-    sending::thread_report_admission::source_chain_is_unstopped, AgentEnd, LeaseEndCause,
-    McpAppInitiator, StopBy,
-};
 use super::*;
-use crate::application::{
+use nessa_conversation::application::{
     AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, ConversationFuture, ReportRegistration,
-    ThreadReport, ThreadReportStore, ThreadTurn,
+    ThreadReport,
 };
-use crate::infrastructure::LocalThreadReports;
 #[cfg(unix)]
-use crate::mcp_servers::conversation_tools::ConversationTools;
+use nessa_agent_tools::conversation_tools::ConversationTools;
 #[cfg(unix)]
-use crate::mcp_servers::{
+use nessa_conversation::mcp_servers::{
     domain::ConfigurationKey,
     infrastructure::{
         built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello, OsTokens, Relay,
@@ -20,7 +15,7 @@ use crate::mcp_servers::{
 };
 #[cfg(unix)]
 use nessa_acp::sessions::StandInGrants;
-use nessa_agent_domain::agent_execution::executions::{ExecutionId, ExecutionOutcome, Initiation};
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation};
 #[cfg(unix)]
 use nessa_agent_domain::agent_execution::{
     executions::{Initiator, MessageChunk},
@@ -28,16 +23,9 @@ use nessa_agent_domain::agent_execution::{
     sessions::SessionId,
     tools::{McpTool, ToolCallId, ToolCallUpdate, ToolStatus},
 };
-use nessa_agent_engine::handles::Resume;
 use nessa_agent_ports::agent_execution::{
-    agents::resumed_turn_id,
-    commands::{
-        CreationFuture, CreationReceipt, CreationStorage, CreationStorageError,
-        CreationStorageLease, MutationReceipt,
-    },
     executions::ExecutionUpdate,
     providers,
-    sessions::StorageError,
 };
 #[cfg(unix)]
 use nessa_agent_ports::{
@@ -50,7 +38,7 @@ use nessa_types::app_rights::PluginRight;
 #[cfg(unix)]
 use serde_json::{json, Value};
 use std::sync::{
-    atomic::{AtomicBool, AtomicUsize},
+    atomic::AtomicBool,
     Mutex,
 };
 #[cfg(unix)]
@@ -123,7 +111,7 @@ async fn source_admission_preserves_the_running_owner_actor_and_target() {
 }
 
 struct Holds(Mutex<Vec<PluginRight>>);
-impl crate::application::AppHoldings for Holds {
+impl nessa_conversation::application::AppHoldings for Holds {
     fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<PluginRight>> {
         assert_eq!(app.as_str(), "app:lab");
         let held = self.0.lock().unwrap().clone();
@@ -134,7 +122,7 @@ impl crate::application::AppHoldings for Holds {
 #[tokio::test]
 async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
     let (service, provider, metadata, _storage) =
-        crate::conversation_test_support::fixture(ConversationLimits::default());
+        nessa_conversation_stores::conversation_test_support::fixture(ConversationLimits::default());
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -147,7 +135,7 @@ async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
         service.admit_agent_tool(
             source.clone(),
             call.into(),
-            crate::application::WRITE_RECORD_TOOL.into(),
+            nessa_conversation::application::WRITE_RECORD_TOOL.into(),
             None,
             AgentToolRequest {
                 logical: call.into(),
@@ -220,13 +208,13 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
         SourceChange::MetadataFailure,
     ] {
         let (service, provider, metadata, _storage) =
-            crate::conversation_test_support::fixture(ConversationLimits::default());
+            nessa_conversation_stores::conversation_test_support::fixture(ConversationLimits::default());
         let source = id();
         let target = id();
         opened(&service, &provider, &source).await;
         let release_turn = hold_turn(&service, &provider, &source, "source-turn").await;
-        let live = service.resolve(&source, &caller("capture")).await.unwrap();
-        let snapshot = live.agent.session().snapshot().await.unwrap();
+        let live = service.test_resolve_agent(&source, &caller("capture")).await.unwrap();
+        let snapshot = live.session().snapshot().await.unwrap();
         let lease = snapshot
             .lease
             .as_ref()
@@ -269,12 +257,12 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
         initial_read.await.unwrap();
         // The captured initial reply cannot become source authority merely
         // because live() was delayed behind an unrelated map holder.
-        let map = service.inner.conversations.lock().await;
+        let map = service.test_lock_conversations().await;
         release.send(()).unwrap();
         let fence = match change {
             SourceChange::Fenced => {
                 let fence = service
-                    .fence(
+                    .test_fence(
                         &source,
                         &caller("delete-source"),
                         nessa_artifacts::application::ChatArtifacts::Keep,
@@ -290,7 +278,7 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
                     .deletion()
                     .is_some());
                 assert_eq!(
-                    live.agent.state().running().cloned().unwrap().as_str(),
+                    live.state().running().cloned().unwrap().as_str(),
                     "source-turn"
                 );
                 Some(fence)
@@ -532,13 +520,13 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
         let service = service.clone();
         async move {
             let live = service
-                .resolve(
+                .test_resolve_agent(
                     &ConversationId::new(&worker).unwrap(),
                     &caller("first-turns"),
                 )
                 .await
                 .unwrap();
-            let snapshot = live.agent.session().snapshot().await.unwrap();
+            let snapshot = live.session().snapshot().await.unwrap();
             snapshot
                 .invocations
                 .iter()
@@ -621,8 +609,8 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
         "the refused call made nothing and the first message is the thread's one turn"
     );
     assert_eq!(
-        super::super::load_conversation(
-            service.inner.metadata.as_ref(),
+        nessa_conversation::application::load_conversation(
+            service.test_metadata(),
             &ConversationId::new(&worker).unwrap()
         )
         .await
@@ -688,15 +676,15 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
 
     drop(release);
     assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
-    let live_source = service.resolve(&source, &caller("idle")).await.unwrap();
+    let live_source = service.test_resolve_agent(&source, &caller("idle")).await.unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, async {
         loop {
-            let snapshot = live_source.agent.session().snapshot().await.unwrap();
+            let snapshot = live_source.session().snapshot().await.unwrap();
             if snapshot
                 .invocations
                 .iter()
                 .all(|record| record.result.is_some())
-                && live_source.agent.state().running().is_none()
+                && live_source.state().running().is_none()
             {
                 break;
             }
@@ -708,7 +696,6 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     let release = hold_turn(&service, &provider, &source, "source-next-turn").await;
     tokio::time::timeout(TURN_HOLD_HANG, async {
         while live_source
-            .agent
             .state()
             .running()
             .cloned()
@@ -852,10 +839,10 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         .to_owned();
     let worker_id = ConversationId::new(&worker).unwrap();
     let worker_live = service
-        .resolve(&worker_id, &caller("author-check"))
+        .test_resolve_agent(&worker_id, &caller("author-check"))
         .await
         .unwrap();
-    let worker_snapshot = worker_live.agent.session().snapshot().await.unwrap();
+    let worker_snapshot = worker_live.session().snapshot().await.unwrap();
     let note = worker_snapshot
         .notes
         .iter()
@@ -881,7 +868,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     })
     .await
     .unwrap();
-    let worker_snapshot = worker_live.agent.session().snapshot().await.unwrap();
+    let worker_snapshot = worker_live.session().snapshot().await.unwrap();
     let sent_record = worker_snapshot
         .invocations
         .iter()
@@ -1085,10 +1072,10 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         .unwrap()
         .to_owned();
     let live = service
-        .resolve(&worker_id, &caller("verify-steer"))
+        .test_resolve_agent(&worker_id, &caller("verify-steer"))
         .await
         .unwrap();
-    let snapshot = live.agent.session().snapshot().await.unwrap();
+    let snapshot = live.session().snapshot().await.unwrap();
     let recorded_steer = snapshot
         .invocations
         .iter()
@@ -1099,7 +1086,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         InvocationSubmissionMode::BoundarySteering
     );
     assert!(
-        live.agent
+        live
             .queue()
             .list()
             .await
@@ -1152,14 +1139,14 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     // The fallback steer is ordinary queued work. Let it settle before reusing
     // this fixture's shared provider gate for a different source conversation.
     let steering_turn = ExecutionId::new(steering_execution).unwrap();
-    let steered = live.agent.turn(steering_turn.as_str()).await.unwrap();
-    tokio::time::timeout(TURN_HOLD_HANG, super::super::is_over(&steered))
+    let steered = live.turn(steering_turn.as_str()).await.unwrap();
+    tokio::time::timeout(TURN_HOLD_HANG, is_over(&steered))
         .await
         .expect("queued steering settles before another source uses the provider gate");
     // The sends above report back into the source. Let those land, so the
     // refusal below meets no other command of the same person.
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while service.inner.sending.thread_reports.waiting() > 0 {
+        while service.test_waiting_thread_reports() > 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
@@ -1244,11 +1231,11 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     opened(&service, &provider, &other_source).await;
     let release_other = hold_turn(&service, &provider, &other_source, "other-source-turn").await;
     let other_live = service
-        .resolve(&other_source, &caller("other-read"))
+        .test_resolve_agent(&other_source, &caller("other-read"))
         .await
         .unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, async {
-        while other_live.agent.state().running().map(ExecutionId::as_str)
+        while other_live.state().running().map(ExecutionId::as_str)
             != Some("other-source-turn")
         {
             tokio::task::yield_now().await;
@@ -1395,15 +1382,15 @@ async fn reports_until(
 ) -> Vec<String> {
     tokio::time::timeout(TURN_HOLD_HANG, async {
         loop {
-            let live = service.resolve(source, &caller("reports")).await.unwrap();
-            let snapshot = live.agent.session().snapshot().await.unwrap();
+            let live = service.test_resolve_agent(source, &caller("reports")).await.unwrap();
+            let snapshot = live.session().snapshot().await.unwrap();
             let reports: Vec<_> = snapshot
                 .invocations
                 .iter()
                 .map(|record| record.request.user_message.text_str().to_owned())
                 .filter(|text| text.starts_with("[Thread report]"))
                 .collect();
-            if reports.len() >= count && service.inner.sending.thread_reports.waiting() == 0 {
+            if reports.len() >= count && service.test_waiting_thread_reports() == 0 {
                 return reports;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1484,10 +1471,10 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     let reports = reports_after(&service, &source, 1, 1).await;
     assert_eq!(reports.len(), 1, "{reports:?}");
     let parent = service
-        .resolve(&source, &caller("report-author"))
+        .test_resolve_agent(&source, &caller("report-author"))
         .await
         .unwrap();
-    let parent_snapshot = parent.agent.session().snapshot().await.unwrap();
+    let parent_snapshot = parent.session().snapshot().await.unwrap();
     let report_turn = parent_snapshot
         .invocations
         .iter()
@@ -1551,7 +1538,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert_eq!(service.inner.sending.thread_reports.waiting(), 1);
+    assert_eq!(service.test_waiting_thread_reports(), 1);
     drop(release_worker);
     let reports = reports_after(&service, &source, 1, 2).await;
     assert_eq!(reports.len(), 2, "{reports:?}");
@@ -1563,10 +1550,9 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         reports[1]
     );
     let worker_turns = service
-        .resolve(&worker_id, &caller("reports"))
+        .test_resolve_agent(&worker_id, &caller("reports"))
         .await
         .unwrap()
-        .agent
         .session()
         .snapshot()
         .await
@@ -1628,12 +1614,11 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .to_owned();
     drop(release_failing);
     let live_worker = service
-        .resolve(&worker_id, &caller("inspect-owed"))
+        .test_resolve_agent(&worker_id, &caller("inspect-owed"))
         .await
         .unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
         while !live_worker
-            .agent
             .recovery()
             .list()
             .await
@@ -1646,10 +1631,10 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     .await
     .expect("the runner-dropped request remains owed");
     let report_source = service
-        .resolve(&source, &caller("inspect-pending-report"))
+        .test_resolve_agent(&source, &caller("inspect-pending-report"))
         .await
         .unwrap();
-    let pending_history = report_source.agent.session().snapshot().await.unwrap();
+    let pending_history = report_source.session().snapshot().await.unwrap();
     assert_eq!(
         pending_history
             .invocations
@@ -1663,7 +1648,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         3
     );
     assert_eq!(
-        service.inner.sending.thread_reports.waiting(),
+        service.test_waiting_thread_reports(),
         1,
         "the owed request has not been reported as cancelled"
     );
@@ -1678,7 +1663,6 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     assert_eq!(declined["isError"], false, "{declined}");
     assert!(
         !live_worker
-            .agent
             .recovery()
             .list()
             .await
@@ -1852,7 +1836,7 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
             tokio::time::sleep(Duration::from_millis(300)).await;
             let left = service.leave(&source, async { Ok(()) }).await;
             assert!(
-                matches!(left, Err(crate::application::NotLeft::ThreadsAtWork)),
+                matches!(left, Err(nessa_conversation::application::NotLeft::ThreadsAtWork)),
                 "{left:?}"
             );
             let _ = finish.send(());
@@ -2036,9 +2020,8 @@ async fn settled_send(
         nessa_agent_domain::agent_execution::executions::ExecutionId::new(execution).unwrap();
     tokio::time::timeout(Duration::from_secs(30), async {
         loop {
-            let live = service.resolve(target, &caller("create")).await.unwrap();
+            let live = service.test_resolve_agent(target, &caller("create")).await.unwrap();
             let settled = live
-                .agent
                 .session()
                 .snapshot()
                 .await
@@ -2235,7 +2218,7 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
 #[cfg(unix)]
 #[tokio::test]
 async fn an_ask_waits_on_the_list_until_the_person_writes() {
-    use crate::application::EVENT_SURFACE_PREFIX;
+    use nessa_conversation::application::EVENT_SURFACE_PREFIX;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
@@ -2341,22 +2324,22 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
 
     // A device the chat is shared with lists the chat, not the question:
     // an agent asks its owner.
-    crate::conversation_test_support::grant_as(
+    nessa_conversation_stores::conversation_test_support::grant_as(
         metadata.as_ref(),
         &source,
         "receiver",
-        crate::domain::ShareAccess::new(crate::domain::Capabilities::read(), None).unwrap(),
+        nessa_conversation::domain::ShareAccess::new(nessa_conversation::domain::Capabilities::read(), None).unwrap(),
     )
     .await;
     let (shared, _) = service
         .list_for(
             caller("shared-list"),
             false,
-            &crate::application::Reader::PairedDevice {
+            &nessa_conversation::application::Reader::PairedDevice {
                 receiver_id: "receiver".into(),
             },
             &caller("shared-list").principal_id,
-            Some(crate::conversation_test_support::access_policy_ref()),
+            Some(nessa_conversation_stores::conversation_test_support::access_policy_ref()),
         )
         .await
         .unwrap();
@@ -2439,14 +2422,14 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
 /// other summary write takes: a reply from an earlier turn settling late
 /// then writes after it, keeping the ask, rather than over it.
 #[cfg(unix)]
-async fn record_ask<S: crate::application::ConversationSummaries + ?Sized>(
+async fn record_ask<S: nessa_conversation::application::ConversationSummaries + ?Sized>(
     service: &ConversationService,
     metadata: &S,
     source: &ConversationId,
     ask: &nessa_session_view::view::OwnerAsk,
 ) {
-    use crate::application::ConversationSummaries;
-    let _writes = service.inner.records.summary_writes().lock(source).await;
+    use nessa_conversation::application::ConversationSummaries;
+    let _writes = service.test_lock_summary_writes(source).await;
     let kept = ConversationSummaries::load(metadata, source).await.unwrap();
     ConversationSummaries::record(
         metadata,
@@ -2480,7 +2463,7 @@ async fn ran(provider: &ProviderFactory, execution: &str) {
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() {
-    use crate::application::SentFrom;
+    use nessa_conversation::application::SentFrom;
     use nessa_session_view::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
@@ -2554,7 +2537,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         other => panic!("an answer decides, got {other:?}"),
     };
     struct LiveVoiceGrant;
-    impl crate::application::VoiceLeaseAuthority for LiveVoiceGrant {
+    impl nessa_conversation::application::VoiceLeaseAuthority for LiveVoiceGrant {
         fn grant_live(
             &self,
             _organization_id: &nessa_auth::domain::OrganizationId,
@@ -2617,17 +2600,16 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
     assert_eq!(by(settled("c").await), (DecisionActor::Voice, Some(1)));
 
     record_ask(&service, metadata.as_ref(), &source, &ask("d")).await;
-    let live = service.resolve(&source, &caller("create")).await.unwrap();
-    let actor = live.agent.session().snapshot().await.unwrap().invocations[0]
+    let live = service.test_resolve_agent(&source, &caller("create")).await.unwrap();
+    let actor = live.session().snapshot().await.unwrap().invocations[0]
         .actor
         .clone();
     service
-        .inner
-        .summaries
+        .test_summaries()
         .bind_answer(
             &source,
             &"d".repeat(32),
-            crate::application::AnswerAttempt {
+            nessa_conversation::application::AnswerAttempt {
                 execution: nessa_agent_domain::agent_execution::executions::ExecutionId::new(
                     "never-taken",
                 )
@@ -2655,7 +2637,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
-    use crate::application::SentFrom;
+    use nessa_conversation::application::SentFrom;
     use nessa_session_view::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
@@ -2763,7 +2745,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
 #[cfg(unix)]
 #[tokio::test]
 async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
-    use crate::application::{VoiceLeaseAuthority, VoiceReadFailure};
+    use nessa_conversation::application::{VoiceLeaseAuthority, VoiceReadFailure};
     use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     use std::sync::atomic::{AtomicBool, Ordering};
     let directory = tempfile::tempdir().unwrap();
@@ -2846,7 +2828,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         .remove(0);
     assert!(held.auto_pick_paused);
     assert_eq!(held.auto_pick_due_at_ms, None);
-    service.pick_due().await;
+    service.test_pick_due().await;
     assert_eq!(
         service
             .decisions(source.clone(), caller("decisions"))
@@ -2876,7 +2858,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
     assert!(!restarted.auto_pick_paused);
     assert_eq!(restarted.ask.call_pause_ended_at_ms, Some(now_ms));
     assert_eq!(restarted.auto_pick_due_at_ms, Some(now_ms + 5 * 60 * 1_000));
-    service.pick_due().await;
+    service.test_pick_due().await;
     assert_eq!(
         service
             .decisions(source.clone(), caller("decisions"))
@@ -2899,7 +2881,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         .record_call_pause_ended(&owner.organization_id, &owner.principal_id, 2_000)
         .await
         .unwrap();
-    service.pick_due().await;
+    service.test_pick_due().await;
     assert!(service
         .decisions(source_elapsed.clone(), caller("decisions"))
         .await
@@ -2933,7 +2915,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
-    use crate::application::ConversationSummaries;
+    use nessa_conversation::application::ConversationSummaries;
     use nessa_session_view::view::{
         AskUndo, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
@@ -3013,14 +2995,14 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
     assert!(paused.auto_pick_paused);
     assert!(waiting().await);
     assert_eq!(paused.auto_pick_due_at_ms, None);
-    service.pick_due().await;
+    service.test_pick_due().await;
     assert_eq!(decision(service.clone()).await.outcome, None);
     assert!(service
         .pause_auto_pick(source.clone(), caller("resume"), &ask.ask_id, false)
         .await
         .unwrap());
 
-    service.pick_due().await;
+    service.test_pick_due().await;
     let picked = decision(service.clone()).await;
     assert_eq!(picked.ask.ask_id, ask.ask_id);
     assert!(
@@ -3097,7 +3079,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
     .await
     .expect("settled turn summary preview lands before next ask");
     let sent = provider.executions.lock().unwrap().len();
-    service.auto_pick(&stale).await.unwrap();
+    service.test_auto_pick(&stale).await.unwrap();
     assert_eq!(provider.executions.lock().unwrap().len(), sent);
     let answered = decision(service.clone()).await;
     assert_eq!(answered.ask.ask_id, later.ask_id);
@@ -3119,7 +3101,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         ..ask.clone()
     };
     record_ask(&service, metadata.as_ref(), &source, &fifth).await;
-    service.pick_due().await;
+    service.test_pick_due().await;
     ran(&provider, "auto-pick-abababababababababababababababab").await;
     settled_send(&service, &source, "after-the-pick", "Keep").await;
     let after = decision(service.clone()).await;
@@ -3164,7 +3146,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         .await
         .unwrap());
     let sent = provider.executions.lock().unwrap().len();
-    service.auto_pick(&looked).await.unwrap();
+    service.test_auto_pick(&looked).await.unwrap();
     assert_eq!(provider.executions.lock().unwrap().len(), sent);
     let held = decision(service.clone()).await;
     assert_eq!(held.ask.ask_id, sixth.ask_id);
@@ -3230,11 +3212,11 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
 
     record_ask(&service, metadata.as_ref(), &source, &ask("a")).await;
     service
-        .withdraw_asks_of(&source, "someone-else")
+        .test_withdraw_asks_of(&source, "someone-else")
         .await
         .unwrap();
     assert_eq!(newest(service.clone()).await.outcome, None);
-    service.withdraw_asks_of(&source, "person").await.unwrap();
+    service.test_withdraw_asks_of(&source, "person").await.unwrap();
     assert!(matches!(
         newest(service.clone()).await.outcome,
         Some(OwnerDecisionOutcome::Withdrawn { .. })
@@ -3242,7 +3224,7 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
 
     record_ask(&service, metadata.as_ref(), &source, &ask("b")).await;
     settled_send(&service, &source, "answer-b", "Keep").await;
-    service.withdraw_asks_of(&source, "person").await.unwrap();
+    service.test_withdraw_asks_of(&source, "person").await.unwrap();
     let kept = newest(service.clone()).await;
     assert_eq!(kept.ask.ask_id, "b".repeat(32));
     assert!(
@@ -3398,7 +3380,7 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
             )
             .await
             .unwrap(),
-        crate::application::AccessRequestOutcome::Asked
+        nessa_conversation::application::AccessRequestOutcome::Asked
     );
     retire(service, storage, metadata).await;
 }
@@ -3410,8 +3392,8 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
 #[cfg(unix)]
 #[tokio::test]
 async fn saved_thread_reports_are_delivered_after_a_restart() {
-    use crate::application::ThreadReportStore;
-    use crate::infrastructure::LocalThreadReports;
+    use nessa_conversation::application::ThreadReportStore;
+    use nessa_conversation_stores::infrastructure::LocalThreadReports;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let private = directory.path().join("reports");
@@ -3503,7 +3485,7 @@ async fn saved_thread_reports_are_delivered_after_a_restart() {
 #[test]
 fn a_long_reply_is_cut_so_the_whole_report_fits_the_input_limit() {
     let limit = ConversationLimits::default().max_input_bytes;
-    let text = crate::application::service::report_text_for_test(
+    let text = nessa_conversation::application::report_text_for_test(
         &id(),
         "turn",
         "completed",
@@ -3514,7 +3496,7 @@ fn a_long_reply_is_cut_so_the_whole_report_fits_the_input_limit() {
     assert!(text.ends_with("\n[cut to fit]"));
     // A limit smaller than the report's own heading still holds.
     for limit in [0, 5, 40] {
-        let text = crate::application::service::report_text_for_test(
+        let text = nessa_conversation::application::report_text_for_test(
             &id(),
             "turn",
             "completed",
@@ -3531,12 +3513,14 @@ fn a_long_reply_is_cut_so_the_whole_report_fits_the_input_limit() {
 #[test]
 fn a_report_heading_is_the_one_the_desktop_reads() {
     let cases: serde_json::Value =
-        serde_json::from_str(include_str!("../fixtures/thread-report.json"))
+        serde_json::from_str(include_str!(
+            "../../../nessa-conversation/tests/fixtures/thread-report.json"
+        ))
             .expect("the shared cases parse");
     for case in cases["cases"].as_array().expect("cases") {
         let child = ConversationId::new(case["child"].as_str().unwrap()).unwrap();
         let reply = case["reply"].as_str().map(str::to_owned);
-        let text = crate::application::service::report_text_for_test(
+        let text = nessa_conversation::application::report_text_for_test(
             &child,
             case["execution"].as_str().unwrap(),
             case["outcome"].as_str().unwrap(),
@@ -3552,7 +3536,7 @@ fn a_report_heading_is_the_one_the_desktop_reads() {
         .iter()
         .map(|case| case["outcome"].as_str().unwrap())
         .collect();
-    for outcome in crate::application::service::report_outcomes_for_test() {
+    for outcome in nessa_conversation::application::report_outcomes_for_test() {
         assert!(named.contains(&outcome), "no shared case for {outcome}");
     }
 }
@@ -3561,16 +3545,16 @@ fn a_report_heading_is_the_one_the_desktop_reads() {
 /// and its registration. A save that found the row already there is not held.
 #[cfg(unix)]
 struct HeldSave {
-    store: Arc<crate::infrastructure::LocalThreadReports>,
+    store: Arc<nessa_conversation_stores::infrastructure::LocalThreadReports>,
     saved: tokio::sync::Notify,
     release: tokio::sync::Semaphore,
 }
 #[cfg(unix)]
-impl crate::application::ThreadReportStore for HeldSave {
+impl nessa_conversation::application::ThreadReportStore for HeldSave {
     fn save(
         &self,
-        report: &crate::application::PendingReport,
-    ) -> crate::application::ConversationFuture<'_, bool> {
+        report: &nessa_conversation::application::PendingReport,
+    ) -> nessa_conversation::application::ConversationFuture<'_, bool> {
         let report = report.clone();
         Box::pin(async move {
             let wrote = self.store.save(&report).await?;
@@ -3585,18 +3569,18 @@ impl crate::application::ThreadReportStore for HeldSave {
         &self,
         child: &ConversationId,
         report: &str,
-    ) -> crate::application::ConversationFuture<'_, ()> {
+    ) -> nessa_conversation::application::ConversationFuture<'_, ()> {
         self.store.settle(child, report)
     }
     fn forget_conversation(
         &self,
         id: &ConversationId,
-    ) -> crate::application::ConversationFuture<'_, ()> {
+    ) -> nessa_conversation::application::ConversationFuture<'_, ()> {
         self.store.forget_conversation(id)
     }
     fn pending(
         &self,
-    ) -> crate::application::ConversationFuture<'_, Vec<crate::application::PendingReport>> {
+    ) -> nessa_conversation::application::ConversationFuture<'_, Vec<nessa_conversation::application::PendingReport>> {
         self.store.pending()
     }
 }
@@ -3606,8 +3590,8 @@ impl crate::application::ThreadReportStore for HeldSave {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_start_reading_a_report_this_run_saved_leaves_it_to_its_send() {
-    use crate::application::ThreadReportStore;
-    use crate::infrastructure::LocalThreadReports;
+    use nessa_conversation::application::ThreadReportStore;
+    use nessa_conversation_stores::infrastructure::LocalThreadReports;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let private = directory.path().join("reports");
@@ -3648,7 +3632,7 @@ async fn a_start_reading_a_report_this_run_saved_leaves_it_to_its_send() {
     store.release.add_permits(1);
     assert_eq!(registering.await.unwrap(), ReportRegistration::Registered);
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(service.inner.sending.thread_reports.waiting(), 1);
+    assert_eq!(service.test_waiting_thread_reports(), 1);
     assert_eq!(
         store.pending().await.unwrap().len(),
         1,
@@ -3662,7 +3646,7 @@ async fn a_start_reading_a_report_this_run_saved_leaves_it_to_its_send() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_second_registration_of_a_report_at_once_does_not_mark_it_restored() {
-    use crate::infrastructure::LocalThreadReports;
+    use nessa_conversation_stores::infrastructure::LocalThreadReports;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let private = directory.path().join("reports");
@@ -3708,7 +3692,7 @@ async fn a_second_registration_of_a_report_at_once_does_not_mark_it_restored() {
     service.turns_ended(&worker);
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(
-        service.inner.sending.thread_reports.waiting(),
+        service.test_waiting_thread_reports(),
         1,
         "a turn not yet sent is not reported interrupted"
     );
@@ -3722,454 +3706,6 @@ mod publish_file_tests;
 #[path = "thread_report_settlement.rs"]
 mod thread_report_settlement_tests;
 
-/// An admitted tool may return after the person stopped its source. A whole
-/// reply callback for that exact stopped execution must leave the child's
-/// durable report for later person input; it cannot acknowledge a new turn.
-/// This exercises the trusted application callback, not a physical MCP write.
-#[tokio::test]
-async fn a_stopped_source_reply_claim_retains_the_durable_child_report() {
-    stopped_source_reply_claim(false).await;
-}
-
-#[tokio::test]
-async fn a_stopped_canonical_successor_retains_the_original_sources_delayed_reply() {
-    stopped_source_reply_claim(true).await;
-}
-
-async fn stopped_source_reply_claim(resume_source: bool) {
-    struct Receipts {
-        storage: Arc<dyn CreationStorage>,
-        fail: AtomicBool,
-        failures: AtomicUsize,
-    }
-    impl CreationStorage for Receipts {
-        fn open_creation(
-            &self,
-            principal: String,
-            request: String,
-            create: bool,
-        ) -> CreationFuture<'_, Option<Arc<dyn CreationStorageLease>>> {
-            self.storage.open_creation(principal, request, create)
-        }
-        fn creations(&self, principal: String) -> CreationFuture<'_, Vec<CreationReceipt>> {
-            self.storage.creations(principal)
-        }
-        fn mutations(&self, principal: String) -> CreationFuture<'_, Vec<MutationReceipt>> {
-            Box::pin(async move {
-                if self.fail.load(Ordering::SeqCst) {
-                    self.failures.fetch_add(1, Ordering::SeqCst);
-                    return Err(CreationStorageError::Storage(StorageError::Busy));
-                }
-                self.storage.mutations(principal).await
-            })
-        }
-    }
-    let directory = tempfile::tempdir().unwrap();
-    let root = directory.path().join("data");
-    let provider = Arc::new(ProviderFactory::default());
-    provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let receipts = Arc::new(Receipts {
-        storage: storage.clone(),
-        fail: AtomicBool::new(false),
-        failures: AtomicUsize::new(0),
-    });
-    service.bind_commands(receipts.clone());
-    super::parent_stop::bind(&service, &storage, &root, true).await;
-    service.bind_agent_tool_audit(Arc::new(Audit::default()));
-    let reports = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    service.bind_thread_reports(reports.clone());
-    let parent = id();
-    opened(&service, &provider, &parent).await;
-    let release_parent = hold_turn(&service, &provider, &parent, "source-turn").await;
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while provider.execution_gate.lock().unwrap().is_some() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
-    let (caller_connected, stop) = tokio::sync::watch::channel(false);
-    let child = id();
-    let create = service
-        .admit_agent_tool(
-            parent.clone(),
-            "create-call".into(),
-            "create_thread".into(),
-            Some(child.clone()),
-            AgentToolRequest {
-                logical: "create-child".into(),
-                command: "create-child".into(),
-            },
-            stop.clone(),
-        )
-        .await
-        .unwrap();
-    service
-        .create_owned_thread(create, child.clone(), RequestedConversation::default())
-        .await
-        .unwrap();
-    let release_child = hold_turn(&service, &provider, &child, "child-turn").await;
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while provider.execution_gate.lock().unwrap().is_some() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
-    let source = service
-        .admit_agent_tool(
-            parent.clone(),
-            "subscribe-call".into(),
-            "subscribe".into(),
-            Some(child.clone()),
-            AgentToolRequest {
-                logical: "subscribe-child".into(),
-                command: "subscribe-child".into(),
-            },
-            stop,
-        )
-        .await
-        .unwrap();
-    assert_eq!(source.execution(), "source-turn");
-    assert_eq!(
-        service
-            .report_thread_turn(
-                child.clone(),
-                "child-turn".into(),
-                ThreadReport {
-                    parent: parent.clone(),
-                    caller: source.caller(),
-                    execution: "claim-report".into(),
-                },
-            )
-            .await,
-        ReportRegistration::Registered
-    );
-    let held = service.await_thread_turn(&child, "child-turn", source.conversation());
-    let release_child = if resume_source {
-        // A whole reply is already available when its delivered callback detaches.
-        // Keep the independent await guard while comparing old and later sources.
-        drop(release_child);
-        tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                if matches!(
-                    service
-                        .thread_turn_end(&child, &caller("whole-child-reply"), "child-turn")
-                        .await,
-                    ThreadTurn::Ended("completed", _)
-                ) {
-                    break;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap();
-        None
-    } else {
-        Some(release_child)
-    };
-    let source = Arc::new(source);
-    // The delivered callback already exists independently of its caller. Hold
-    // it before the receipt observation, just as a delayed detached task can be.
-    let (release_callback, callback_gate) = oneshot::channel();
-    let (callback_started, started_callback) = oneshot::channel();
-    let callback = tokio::spawn({
-        let (service, child, source) = (service.clone(), child.clone(), source.clone());
-        let awaited = service.await_thread_turn(&child, "child-turn", source.conversation());
-        async move {
-            callback_started.send(()).unwrap();
-            callback_gate.await.unwrap();
-            service
-                .claim_thread_report(&child, "child-turn", &source)
-                .await;
-            drop(awaited);
-        }
-    });
-    tokio::time::timeout(Duration::from_secs(10), started_callback)
-        .await
-        .unwrap()
-        .unwrap();
-    let (release_parent, stopped_execution, before_resume) = if resume_source {
-        // Same service and process: suspension owes A, and the SDK admits B.
-        // A made-up resumed-looking identifier cannot establish this relation.
-        let admission = service.thread_admission(&parent).await;
-        super::parent_stop::suspend_child_turn(&service, &provider, &parent, release_parent).await;
-        // The existing host owner releases the suspended runner's slot without
-        // declining its owed work. Keep this service and detached callback.
-        let slot = service
-            .inner
-            .conversations
-            .lock()
-            .await
-            .get(&parent)
-            .cloned()
-            .unwrap();
-        let actor = caller("reopen-suspended-source").actor().unwrap();
-        service
-            .stop_slot(
-                &parent,
-                slot,
-                StopBy {
-                    actor: &actor,
-                    ended_by: &McpAppInitiator::System,
-                    cause: LeaseEndCause::Stopped,
-                    end: AgentEnd::Suspend,
-                },
-                crate::application::service::ConfirmedClose::ReleaseSlot,
-            )
-            .await
-            .unwrap();
-        let live = service
-            .resolve(&parent, &caller("resume-source"))
-            .await
-            .unwrap();
-        let original = ExecutionId::new(source.execution()).unwrap();
-        let owed = live
-            .agent
-            .recovery()
-            .list()
-            .await
-            .into_iter()
-            .find(|turn| turn.run() == original.as_str())
-            .unwrap();
-        let (release, gate) = oneshot::channel();
-        let before_resume = live.agent.session().snapshot().await.unwrap().invocations;
-        *provider.execution_gate.lock().unwrap() = Some(gate);
-        let started = provider.execution_started.notified();
-        let resumed = live
-            .agent
-            .acting_as(caller("canonical-resume").actor().unwrap().into())
-            .recovery()
-            .resume(Resume::new(owed.id()))
-            .await
-            .unwrap();
-        tokio::time::timeout(Duration::from_secs(10), started)
-            .await
-            .unwrap();
-        let history = live.agent.session().snapshot().await.unwrap();
-        assert_eq!(
-            resumed_turn_id(&history.invocations, &original),
-            Some(ExecutionId::new(resumed.run()).unwrap())
-        );
-        assert_ne!(resumed.run(), original.as_str());
-        let successor = resumed.run().to_owned();
-        drop((admission, resumed, live));
-        (release, successor, Some(before_resume))
-    } else {
-        (release_parent, source.execution().to_owned(), None)
-    };
-    service
-        .stop_command(
-            storage.clone(),
-            parent.clone(),
-            caller("human-stop"),
-            stopped_execution.clone(),
-        )
-        .await
-        .unwrap();
-    let finish_cancelled = || {
-        provider
-            .execution_updates
-            .lock()
-            .unwrap()
-            .push(ExecutionUpdate::Finished(ExecutionOutcome::Cancelled));
-        *provider.execution_reply.lock().unwrap() = Some(
-            providers::ProviderExecutionReply::Finished(providers::ExecutionReport::new(
-                Some(Ok(ExecutionOutcome::Cancelled)),
-                None,
-                providers::ProviderSessionState::Usable,
-            )),
-        );
-    };
-    if let Some(release_child) = release_child {
-        finish_cancelled();
-        release_child.send(()).unwrap();
-        tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                if matches!(
-                    service
-                        .thread_turn_end(&child, &caller("view-child"), "child-turn")
-                        .await,
-                    ThreadTurn::Ended("cancelled", _)
-                ) {
-                    break;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap();
-    }
-    finish_cancelled();
-    release_parent.send(()).unwrap();
-    tokio::time::timeout(Duration::from_secs(10), async {
-        loop {
-            if matches!(
-                service
-                    .thread_turn_end(&parent, &caller("view-parent"), &stopped_execution)
-                    .await,
-                ThreadTurn::Ended("cancelled", _)
-            ) {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
-    let stopped = service
-        .stopped_report_executions(&parent, &source.caller())
-        .await
-        .unwrap();
-    assert!(stopped.contains(&stopped_execution));
-    assert_eq!(stopped.contains(source.execution()), !resume_source);
-    let missing_history_denied = !source_chain_is_unstopped(source.execution(), None, &stopped);
-    let stale_history_denied = if let Some(history) = &before_resume {
-        assert!(history
-            .iter()
-            .all(|record| record.request.execution_id.as_str() != stopped_execution));
-        !source_chain_is_unstopped(source.execution(), Some(history), &stopped)
-    } else {
-        true
-    };
-    assert_eq!(reports.pending().await.unwrap().len(), 1);
-
-    // The caller connection still exists. This is the late whole-reply
-    // callback's current application call, after real durable Stop evidence.
-    receipts.fail.store(true, Ordering::SeqCst);
-    service
-        .claim_thread_report(&child, "child-turn", &source)
-        .await;
-    assert!(receipts.failures.load(Ordering::SeqCst) > 0);
-    assert_eq!(reports.pending().await.unwrap().len(), 1);
-    receipts.fail.store(false, Ordering::SeqCst);
-    release_callback.send(()).unwrap();
-    callback.await.unwrap();
-    let after_callback = reports.pending().await.unwrap().len();
-    let reopened = LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap();
-    let after_reopen = reopened.pending().await.unwrap().len();
-    drop(reopened);
-    let parent_live = service
-        .resolve(&parent, &caller("view-parent"))
-        .await
-        .unwrap();
-    assert!(parent_live.agent.recovery().list().await.is_empty());
-    let before_later_source = parent_live
-        .agent
-        .session()
-        .snapshot()
-        .await
-        .unwrap()
-        .invocations;
-    assert!(
-        provider
-            .executions
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|id| !id.starts_with("thread-report-")),
-        "Stop and the child report did not restart the parent"
-    );
-
-    // A genuine later person input starts a new turn. Keeping the old
-    // await guard excludes report dispatch while comparing both callbacks.
-    let (release_next, gate) = oneshot::channel();
-    *provider.execution_gate.lock().unwrap() = Some(gate);
-    let started = provider.execution_started.notified();
-    service
-        .submit_command(
-            storage.clone(),
-            parent.clone(),
-            caller("later-person"),
-            Initiation::owner(),
-            false,
-            "later-source-turn".into(),
-            SubmittedMessage {
-                text: "continue".into(),
-                ..Default::default()
-            },
-            SubmissionMode::Queue,
-        )
-        .await
-        .unwrap();
-    tokio::time::timeout(Duration::from_secs(10), async {
-        started.await;
-        while provider.execution_gate.lock().unwrap().is_some() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
-    service
-        .claim_thread_report(&child, "child-turn", &source)
-        .await;
-    let after_old_source = reports.pending().await.unwrap().len();
-    let fresh = service
-        .admit_agent_tool(
-            parent.clone(),
-            "later-subscribe-call".into(),
-            "subscribe".into(),
-            Some(child.clone()),
-            AgentToolRequest {
-                logical: "later-subscribe".into(),
-                command: "later-subscribe".into(),
-            },
-            caller_connected.subscribe(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(fresh.execution(), "later-source-turn");
-    let history = parent_live.agent.session().snapshot().await.unwrap();
-    let missing_source_denied =
-        !source_chain_is_unstopped(fresh.execution(), Some(&before_later_source), &stopped);
-    let fresh_source_allowed =
-        source_chain_is_unstopped(fresh.execution(), Some(&history.invocations), &stopped);
-    let old_source_denied =
-        !source_chain_is_unstopped(source.execution(), Some(&history.invocations), &stopped);
-    service
-        .claim_thread_report(&child, "child-turn", &fresh)
-        .await;
-    assert!(reports.pending().await.unwrap().is_empty());
-    drop(held);
-    drop(release_next);
-    retire(service, storage, metadata).await;
-    assert_eq!(
-        after_callback, 1,
-        "the stopped source chain cannot pay its report"
-    );
-    assert_eq!(
-        after_reopen, 1,
-        "the retained report survives SQLite reopen"
-    );
-    assert_eq!(
-        after_old_source, 1,
-        "later input cannot revive the old callback"
-    );
-    assert!(
-        missing_history_denied,
-        "unavailable source history retains the report"
-    );
-    assert!(
-        stale_history_denied,
-        "a real pre-resume snapshot cannot negate a newer Stop receipt"
-    );
-    assert!(
-        missing_source_denied,
-        "missing source admission retains the report"
-    );
-    assert!(
-        fresh_source_allowed,
-        "the new genuine source is outside the stopped continuation chain"
-    );
-    assert!(
-        old_source_denied,
-        "later input does not erase the original source relationship"
-    );
-    let reopened = LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap();
-    assert!(reopened.pending().await.unwrap().is_empty());
-}
 
 /// A governed principal's chat whose turn has settled, with an ask waiting
 /// that auto-pick will answer, is still at work: the answer arrives from
@@ -4180,14 +3716,14 @@ async fn stopped_source_reply_claim(resume_source: bool) {
 async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_stop() {
     use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     struct GovernAll;
-    impl crate::application::PrincipalAdmission for GovernAll {
+    impl nessa_conversation::application::PrincipalAdmission for GovernAll {
         fn governs(&self, _: &nessa_auth::domain::PrincipalId) -> bool {
             true
         }
         fn admit<'a>(
             &'a self,
             _: &'a ConversationCaller,
-            _: crate::application::PrincipalUsage,
+            _: nessa_conversation::application::PrincipalUsage,
         ) -> nessa_auth::application::ports::PortFuture<'a, bool, ()> {
             Box::pin(async { Ok(true) })
         }
@@ -4289,7 +3825,7 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
         .unwrap()
         .to_owned();
 
-    let held = service.thread_admission(&source).await;
+    let held = service.test_thread_admission(&source).await;
     let started = std::time::Instant::now();
     let waiting = client
         .call(
@@ -4321,7 +3857,7 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_dset_010_explain_cedar_and_service_rules() {
-    use crate::application::{ConversationSummaries, DecisionRecentActor, EXPLAIN_WINDOW_MS};
+    use nessa_conversation::application::{ConversationSummaries, DecisionRecentActor, EXPLAIN_WINDOW_MS};
     use nessa_session_view::view::{AskUndo, OwnerAsk, OwnerAskChoice};
 
     let directory = tempfile::tempdir().unwrap();
@@ -4531,7 +4067,7 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite() {
-    use crate::application::{ConversationSummaries, DecisionRecentActor, MAX_OVERVIEW_RECENT};
+    use nessa_conversation::application::{ConversationSummaries, DecisionRecentActor, MAX_OVERVIEW_RECENT};
     use nessa_session_view::domain::ConversationSummary;
     use nessa_session_view::view::{AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement};
 
@@ -4546,7 +4082,7 @@ async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite()
     opened(&service, &provider, &other_chat).await;
     settled_send(&service, &other_chat, "other-turn", "start").await;
 
-    let now_ms = service.inner.clock.unix_milliseconds();
+    let now_ms = service.test_clock_unix_milliseconds();
     let base_ms = now_ms.saturating_sub(200_000);
     let make_ask = |ask_id: String, question: String, asked_at_ms: u64| OwnerAsk {
         assumptions: Vec::new(),
@@ -4664,17 +4200,17 @@ async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite()
 
 #[cfg(unix)]
 struct FailingChannelLookupStore {
-    inner: Arc<crate::infrastructure::LocalChannelStore>,
+    inner: Arc<nessa_conversation_stores::infrastructure::LocalChannelStore>,
     fail_channel_of: Arc<AtomicBool>,
     fail_list: Arc<AtomicBool>,
 }
 
 #[cfg(unix)]
-impl crate::application::ChannelStore for FailingChannelLookupStore {
+impl nessa_conversation::application::ChannelStore for FailingChannelLookupStore {
     fn create(
         &self,
-        channel: crate::domain::Channel,
-    ) -> ConversationFuture<'_, crate::domain::Channel> {
+        channel: nessa_conversation::domain::Channel,
+    ) -> ConversationFuture<'_, nessa_conversation::domain::Channel> {
         self.inner.create(channel)
     }
 
@@ -4682,14 +4218,14 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
         &self,
         owner: &nessa_auth::domain::Owner,
         request_id: &str,
-    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+    ) -> ConversationFuture<'_, Option<nessa_conversation::domain::Channel>> {
         self.inner.by_request(owner, request_id)
     }
 
     fn list(
         &self,
         owner: &nessa_auth::domain::Owner,
-    ) -> ConversationFuture<'_, Vec<crate::domain::Channel>> {
+    ) -> ConversationFuture<'_, Vec<nessa_conversation::domain::Channel>> {
         if self.fail_list.load(Ordering::SeqCst) {
             return Box::pin(async { Err(ConversationError::Metadata) });
         }
@@ -4698,15 +4234,15 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
 
     fn get(
         &self,
-        id: &crate::domain::ChannelId,
-    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+        id: &nessa_conversation::domain::ChannelId,
+    ) -> ConversationFuture<'_, Option<nessa_conversation::domain::Channel>> {
         self.inner.get(id)
     }
 
     fn place(
         &self,
         conversation: &ConversationId,
-        channel: &crate::domain::ChannelId,
+        channel: &nessa_conversation::domain::ChannelId,
     ) -> ConversationFuture<'_, ()> {
         self.inner.place(conversation, channel)
     }
@@ -4714,7 +4250,7 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
     fn channel_of(
         &self,
         conversation: &ConversationId,
-    ) -> ConversationFuture<'_, Option<crate::domain::ChannelId>> {
+    ) -> ConversationFuture<'_, Option<nessa_conversation::domain::ChannelId>> {
         if self.fail_channel_of.load(Ordering::SeqCst) {
             return Box::pin(async { Err(ConversationError::Metadata) });
         }
@@ -4724,7 +4260,7 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
     fn channels_of(
         &self,
         conversations: Vec<ConversationId>,
-    ) -> ConversationFuture<'_, std::collections::HashMap<ConversationId, crate::domain::ChannelId>>
+    ) -> ConversationFuture<'_, std::collections::HashMap<ConversationId, nessa_conversation::domain::ChannelId>>
     {
         self.inner.channels_of(conversations)
     }
@@ -4733,32 +4269,32 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
         self.inner.forget(conversation)
     }
 
-    fn remove(&self, channel: &crate::domain::ChannelId) -> ConversationFuture<'_, bool> {
+    fn remove(&self, channel: &nessa_conversation::domain::ChannelId) -> ConversationFuture<'_, bool> {
         self.inner.remove(channel)
     }
 
     fn set_defaults(
         &self,
-        channel: &crate::domain::ChannelId,
+        channel: &nessa_conversation::domain::ChannelId,
         agent: nessa_types::agents::AgentId,
         model: nessa_session_view::domain::ConversationModelId,
-    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+    ) -> ConversationFuture<'_, Option<nessa_conversation::domain::Channel>> {
         self.inner.set_defaults(channel, agent, model)
     }
 
     fn set_coordinator_on(
         &self,
-        channel: &crate::domain::ChannelId,
+        channel: &nessa_conversation::domain::ChannelId,
         on: bool,
-    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+    ) -> ConversationFuture<'_, Option<nessa_conversation::domain::Channel>> {
         self.inner.set_coordinator_on(channel, on)
     }
 
     fn channel_place(
         &self,
         owner: &nessa_auth::domain::Owner,
-        channel: &crate::domain::ChannelId,
-    ) -> ConversationFuture<'_, crate::domain::ChannelPlace> {
+        channel: &nessa_conversation::domain::ChannelId,
+    ) -> ConversationFuture<'_, nessa_conversation::domain::ChannelPlace> {
         self.inner.channel_place(owner, channel)
     }
 
@@ -4767,7 +4303,7 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
         owner: &nessa_auth::domain::Owner,
     ) -> ConversationFuture<
         '_,
-        std::collections::HashMap<crate::domain::ChannelId, crate::domain::ChannelPlace>,
+        std::collections::HashMap<nessa_conversation::domain::ChannelId, nessa_conversation::domain::ChannelPlace>,
     > {
         if self.fail_list.load(Ordering::SeqCst) {
             return Box::pin(async { Err(ConversationError::Metadata) });
@@ -4778,22 +4314,22 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
     fn set_channel_place(
         &self,
         owner: &nessa_auth::domain::Owner,
-        channel: &crate::domain::ChannelId,
+        channel: &nessa_conversation::domain::ChannelId,
         expected_version: u64,
-        home: Option<crate::domain::ChannelTwin>,
-    ) -> ConversationFuture<'_, crate::application::PlaceWrite> {
+        home: Option<nessa_conversation::domain::ChannelTwin>,
+    ) -> ConversationFuture<'_, nessa_conversation::application::PlaceWrite> {
         self.inner
             .set_channel_place(owner, channel, expected_version, home)
     }
 
-    fn is_home_box(&self, box_id: &crate::domain::PlaceBox) -> ConversationFuture<'_, bool> {
+    fn is_home_box(&self, box_id: &nessa_conversation::domain::PlaceBox) -> ConversationFuture<'_, bool> {
         self.inner.is_home_box(box_id)
     }
 
     fn transfer(
         &self,
-        channel: &crate::domain::ChannelId,
-        transfer: &crate::application::OwnerTransfer,
+        channel: &nessa_conversation::domain::ChannelId,
+        transfer: &nessa_conversation::application::OwnerTransfer,
         moving: &nessa_auth::application::owner_moves::OwnerMoving,
     ) -> ConversationFuture<'_, bool> {
         self.inner.transfer(channel, transfer, moving)
@@ -4801,7 +4337,7 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
 
     fn conversations_in(
         &self,
-        channel: &crate::domain::ChannelId,
+        channel: &nessa_conversation::domain::ChannelId,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.inner.conversations_in(channel)
     }
@@ -4813,17 +4349,17 @@ async fn channel_lookup_harness() -> (
     Arc<ProviderFactory>,
     ConversationService,
     Arc<LocalConversationStore>,
-    crate::domain::Channel,
+    nessa_conversation::domain::Channel,
     Arc<AtomicBool>,
     ConversationId,
     ConversationId,
 ) {
-    use crate::application::ChannelStore;
-    use crate::domain::{
+    use nessa_conversation::application::ChannelStore;
+    use nessa_conversation::domain::{
         Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
         ChannelParts, ChannelPath, ChannelResources,
     };
-    use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
+    use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
     use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
     use nessa_types::agents::AgentId;
 
@@ -4937,8 +4473,8 @@ fn sample_channel_lookup_ask(ask_id: &str) -> nessa_session_view::view::OwnerAsk
 #[cfg(unix)]
 #[tokio::test]
 async fn decision_ask_owner_propagates_channel_lookup_failure_without_default_fallback() {
-    use crate::application::ConversationSummaries;
-    use crate::domain::ChannelId;
+    use nessa_conversation::application::ConversationSummaries;
+    use nessa_conversation::domain::ChannelId;
 
     let (_dir, _provider, service, metadata, channel, fail_channel_of, channel_chat, _default_chat) =
         channel_lookup_harness().await;
@@ -5010,8 +4546,8 @@ async fn decision_ask_owner_propagates_channel_lookup_failure_without_default_fa
 #[cfg(unix)]
 #[tokio::test]
 async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure() {
-    use crate::application::ConversationSummaries;
-    use crate::domain::ChannelId;
+    use nessa_conversation::application::ConversationSummaries;
+    use nessa_conversation::domain::ChannelId;
     use nessa_session_view::domain::ConversationSummary;
     use nessa_session_view::view::{DecisionActor, OwnerDecisionOutcome, Settlement};
 
@@ -5029,7 +4565,7 @@ async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure()
 
     fail_channel_of.store(true, Ordering::SeqCst);
     let record_err = service
-        .record_summary(&channel_chat, settled_summary.clone(), Some("person"))
+        .test_record_summary(&channel_chat, settled_summary.clone(), Some("person"))
         .await;
     assert!(
         matches!(record_err, Err(ConversationError::Metadata)),
@@ -5053,7 +4589,7 @@ async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure()
 
     fail_channel_of.store(false, Ordering::SeqCst);
     service
-        .record_summary(&channel_chat, settled_summary, Some("person"))
+        .test_record_summary(&channel_chat, settled_summary, Some("person"))
         .await
         .unwrap();
     let settled_row = ConversationSummaries::decision_by_ask(
@@ -5077,7 +4613,7 @@ async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure()
         .unwrap();
 
     fail_channel_of.store(true, Ordering::SeqCst);
-    let withdraw_err = service.withdraw_asks_of(&channel_chat, "person").await;
+    let withdraw_err = service.test_withdraw_asks_of(&channel_chat, "person").await;
     assert!(
         matches!(withdraw_err, Err(ConversationError::Metadata)),
         "expected Metadata error from withdraw_asks_of when channel_of fails, got {withdraw_err:?}"
@@ -5102,7 +4638,7 @@ async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure()
 
     fail_channel_of.store(false, Ordering::SeqCst);
     service
-        .withdraw_asks_of(&channel_chat, "person")
+        .test_withdraw_asks_of(&channel_chat, "person")
         .await
         .unwrap();
     let withdrawn_row = ConversationSummaries::decision_by_ask(
@@ -5132,7 +4668,7 @@ async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure()
 #[cfg(unix)]
 #[tokio::test]
 async fn decision_archive_and_rename_propagate_channel_lookup_failure() {
-    use crate::application::ConversationSummaries;
+    use nessa_conversation::application::ConversationSummaries;
     use nessa_session_view::domain::ConversationTitle;
 
     let (
@@ -5190,8 +4726,8 @@ async fn decision_archive_and_rename_propagate_channel_lookup_failure() {
 #[cfg(unix)]
 #[tokio::test]
 async fn decision_default_channel_ok_none_records_default_project_id() {
-    use crate::application::ConversationSummaries;
-    use crate::domain::ChannelId;
+    use nessa_conversation::application::ConversationSummaries;
+    use nessa_conversation::domain::ChannelId;
 
     let (
         _dir,
@@ -5231,12 +4767,12 @@ async fn decision_default_channel_ok_none_records_default_project_id() {
 #[cfg(unix)]
 #[tokio::test]
 async fn decision_overview_propagates_channel_store_failure_without_dropping_project_filter() {
-    use crate::application::ChannelStore;
-    use crate::domain::{
+    use nessa_conversation::application::ChannelStore;
+    use nessa_conversation::domain::{
         Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
         ChannelParts, ChannelPath, ChannelResources,
     };
-    use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
+    use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
     use nessa_session_view::domain::{
         ConversationApprovalMode, ConversationModelId, ConversationSummary,
     };
@@ -5321,10 +4857,10 @@ async fn decision_overview_propagates_channel_store_failure_without_dropping_pro
         Some(&billing_ask.ask_id),
         "Ship",
         Settlement::decided(DecisionActor::Pill),
-        service.inner.clock.unix_milliseconds(),
+        service.test_clock_unix_milliseconds(),
     );
     service
-        .record_summary(&billing_chat, settled_summary, Some("person"))
+        .test_record_summary(&billing_chat, settled_summary, Some("person"))
         .await
         .unwrap();
 

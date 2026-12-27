@@ -26,6 +26,10 @@ pub struct AgentToolSource {
     pub(super) owner_initiated: bool,
 }
 impl AgentToolSource {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn test_set_lease(&mut self, lease: LeaseId) {
+        self.lease = lease;
+    }
     pub fn conversation(&self) -> &ConversationId {
         &self.source
     }

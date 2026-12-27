@@ -1,16 +1,16 @@
 //! Block each actual observation phase, then prove source cancellation/deadline
 //! releases the caller and its reader slot without waiting for the blocked port.
 use super::*;
-use crate::application::{
+use nessa_conversation::application::{
     ConversationDependencies, ConversationLimits, ProviderSessionErasers, MAX_AGENT_TOOL_ADMISSIONS,
 };
-use crate::conversation_test_support::{
+use nessa_conversation_stores::conversation_test_support::{
     self as support, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit,
     MemoryRepository, MemorySummaries, Provider, ProviderFactory, RecordingFileLinkAudit,
     RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
 };
-use crate::domain::Conversation;
-use crate::domain::Creation;
+use nessa_conversation::domain::Conversation;
+use nessa_conversation::domain::Creation;
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, ExecutionOutcome};
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_ports::agent_execution::sessions::StreamIncarnation;
@@ -199,7 +199,7 @@ fn observing_service(
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
-            environment: crate::infrastructure::in_process_environment().into(),
+            environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
         },
         ConversationLimits::default(),
         None,
@@ -487,7 +487,7 @@ impl CommittedEventReader for DeliveryReader {
     }
 }
 fn delete_target(metadata: &MemoryRepository) {
-    use crate::domain::ConversationDeletion;
+    use nessa_conversation::domain::ConversationDeletion;
     let mut records = metadata.records.lock().unwrap();
     let deleted = records
         .get(&id())

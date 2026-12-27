@@ -4217,6 +4217,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-agent-tools"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "nessa-acp",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
+ "nessa-agent-ports",
+ "nessa-artifacts",
+ "nessa-attachments",
+ "nessa-auth",
+ "nessa-browser-contracts",
+ "nessa-changes",
+ "nessa-contract-sessions",
+ "nessa-conversation",
+ "nessa-conversation-core",
+ "nessa-conversation-stores",
+ "nessa-docs-core",
+ "nessa-local-storage",
+ "nessa-mcp-client",
+ "nessa-projection",
+ "nessa-projection-core",
+ "nessa-publish-core",
+ "nessa-session-records",
+ "nessa-session-store",
+ "nessa-session-view",
+ "nessa-timer",
+ "nessa-types",
+ "nessa-workspace-windows",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "nessa-app"
 version = "0.2.3"
 dependencies = [
@@ -4899,7 +4938,6 @@ dependencies = [
  "nessa-projection",
  "nessa-projection-core",
  "nessa-protocol",
- "nessa-publish-core",
  "nessa-session-records",
  "nessa-session-store",
  "nessa-session-view",
@@ -6366,6 +6404,7 @@ dependencies = [
  "nessa-account-key",
  "nessa-agent-credentials",
  "nessa-agent-launch",
+ "nessa-agent-tools",
  "nessa-app-package",
  "nessa-apps-core",
  "nessa-artifacts",

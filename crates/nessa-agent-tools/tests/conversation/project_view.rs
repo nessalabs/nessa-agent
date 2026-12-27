@@ -1,6 +1,8 @@
 use super::*;
-use crate::application::{service::Writer, AgentToolAuditRecord, ConversationSummaries};
-use crate::mcp_servers::{application::BuiltInServer, conversation_tools::ConversationTools};
+use nessa_conversation::application::TestWriter as Writer;
+use nessa_conversation::application::{AgentToolAuditRecord, ConversationSummaries};
+use nessa_agent_tools::conversation_tools::ConversationTools;
+use nessa_conversation::mcp_servers::application::BuiltInServer;
 use nessa_agent_domain::agent_execution::{
     executions::{AgentSource, ExecutionId, Initiation},
     sessions::SessionId,
@@ -14,11 +16,11 @@ use serde_json::{json, Value};
 #[derive(Default)]
 struct RecordedTools(Mutex<Vec<AgentToolAuditRecord>>);
 
-impl crate::application::AgentToolAudit for RecordedTools {
+impl nessa_conversation::application::AgentToolAudit for RecordedTools {
     fn record(
         &self,
         record: AgentToolAuditRecord,
-    ) -> crate::application::ConversationFuture<'_, ()> {
+    ) -> nessa_conversation::application::ConversationFuture<'_, ()> {
         self.0.lock().unwrap().push(record);
         Box::pin(async { Ok(()) })
     }
@@ -91,7 +93,7 @@ impl Project {
     ) {
         self.fixture
             .service
-            .submit_as(
+            .test_submit_as(
                 id.clone(),
                 caller("person", turn),
                 turn.to_owned(),
@@ -103,7 +105,7 @@ impl Project {
                 writer,
             )
             .await
-            .unwrap_or_else(|failure| panic!("{:?}", failure.into_error()));
+            .unwrap_or_else(|failure| panic!("{:?}", failure));
     }
 
     pub(super) async fn works(&mut self, id: &ConversationId, text: &str) {
@@ -465,7 +467,7 @@ async fn spec_pview_003_a_lead_switched_off_during_its_call_reads_nothing_more()
             "held".into(),
             "list_threads".into(),
             None,
-            crate::application::AgentToolRequest {
+            nessa_conversation::application::AgentToolRequest {
                 logical: "held".into(),
                 command: "held".into(),
             },
@@ -474,12 +476,12 @@ async fn spec_pview_003_a_lead_switched_off_during_its_call_reads_nothing_more()
         .await
         .unwrap();
     service.check_project_read(&source, &quiet).await.unwrap();
-    let asked = crate::application::ProjectThreadsAsked {
+    let asked = nessa_conversation::application::ProjectThreadsAsked {
         state: None,
         archived: false,
         limit: 1,
     };
-    let gathering = service.inner.conversations.lock().await;
+    let gathering = service.test_lock_conversations().await;
     let mut under_way = std::pin::pin!(service.project_threads(&source, asked));
     let moment = std::time::Duration::from_millis(300);
     assert!(tokio::time::timeout(moment, &mut under_way).await.is_err());
@@ -513,7 +515,7 @@ async fn spec_pview_003_a_chat_deleted_during_a_listing_is_left_out_of_it() {
             "held".into(),
             "list_threads".into(),
             None,
-            crate::application::AgentToolRequest {
+            nessa_conversation::application::AgentToolRequest {
                 logical: "held".into(),
                 command: "held".into(),
             },
@@ -521,12 +523,12 @@ async fn spec_pview_003_a_chat_deleted_during_a_listing_is_left_out_of_it() {
         )
         .await
         .unwrap();
-    let asked = crate::application::ProjectThreadsAsked {
+    let asked = nessa_conversation::application::ProjectThreadsAsked {
         state: None,
         archived: true,
         limit: 50,
     };
-    let gathering = service.inner.conversations.lock().await;
+    let gathering = service.test_lock_conversations().await;
     let mut under_way = std::pin::pin!(service.project_threads(&source, asked));
     let moment = std::time::Duration::from_millis(300);
     assert!(tokio::time::timeout(moment, &mut under_way).await.is_err());
@@ -534,7 +536,7 @@ async fn spec_pview_003_a_chat_deleted_during_a_listing_is_left_out_of_it() {
     let deleting = async {
         loop {
             let record =
-                crate::application::load_conversation(service.inner.metadata.as_ref(), &gone)
+                nessa_conversation::application::load_conversation(service.test_metadata(), &gone)
                     .await
                     .unwrap();
             if record.is_none_or(|record| record.deletion().is_some()) {
@@ -563,13 +565,23 @@ async fn spec_pview_001_a_chat_whose_agent_waits_for_a_review_waits_on_the_perso
     let quiet = project
         .chat(Some(&project.channel), "publish the plan")
         .await;
-    let live = project.fixture.service.live(&quiet).await.unwrap();
-    let _review = live
-        .app_reviews
+    let reviews = project
+        .fixture
+        .service
+        .test_live_app_reviews(&quiet)
+        .await
+        .unwrap();
+    let epoch = project
+        .fixture
+        .service
+        .test_live_app_epoch(&quiet)
+        .await
+        .unwrap();
+    let _review = reviews
         .open_publish(
-            live.app_epoch,
+            epoch,
             "review".into(),
-            &crate::application::McpAppRef {
+            &nessa_conversation::application::McpAppRef {
                 execution_id: "publish the plan".into(),
                 tool_id: "call".into(),
                 instance_id: "nessa".into(),

@@ -1,9 +1,9 @@
-use crate::application::{
+use nessa_conversation::application::{
     AgentToolRequest, AgentToolSource, ArtifactReach, ArtifactsPage, CommentReader,
     ConversationService, ShownThread, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL,
     LIST_ARTIFACT_COMMENTS_TOOL, READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
 };
-use crate::mcp_servers::owner_ask::{parse, supplied};
+use crate::owner_ask::{parse, supplied};
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::domain::{
     ArtifactCommentLimits, CommentAuthor, CommentAuthorKind, CommentId, CommentReply, CommentText,
@@ -519,5 +519,5 @@ async fn list_comments(
 }
 
 #[cfg(test)]
-#[path = "../../tests/mcp_servers/artifact_tools.rs"]
+#[path = "../tests/mcp_servers/artifact_tools.rs"]
 mod tests;

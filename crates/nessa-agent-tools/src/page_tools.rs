@@ -1,7 +1,7 @@
-use crate::application::{
+use nessa_conversation::application::{
     AgentPublish, AgentToolRequest, ConversationService, PageAccessAsk, PUBLISH_PAGE_TOOL,
 };
-use crate::mcp_servers::owner_ask::{parse, supplied, supplied_word};
+use crate::owner_ask::{parse, supplied, supplied_word};
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_conversation_core::ConversationId;
 use nessa_publish_core::bounds::{MOST_NAME_BYTES, MOST_NOTE_BYTES};

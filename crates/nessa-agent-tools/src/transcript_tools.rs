@@ -2,7 +2,7 @@ use super::{
     conversation_tools::{code, identity},
     owner_ask::parse,
 };
-use crate::application::{
+use nessa_conversation::application::{
     transcript::{ATTACHMENT, READ, SEARCH, WHOAMI},
     AgentToolRequest, ConversationError, ConversationService,
 };
@@ -18,7 +18,7 @@ pub(super) fn handles(tool: &str) -> bool {
 }
 
 pub(super) fn definitions() -> Vec<Value> {
-    let schema: Value = serde_json::from_str(include_str!("../../../../protocol/product/v1.json"))
+    let schema: Value = serde_json::from_str(include_str!("../../../protocol/product/v1.json"))
         .expect("valid product schema");
     let tools = [
             (WHOAMI, "SessionsGetIdentityParams", "Show this session’s title, selected model and access, fork ancestry, visible child agents, delegating chat and suggested tools. project names the project this chat is in, if any, leadThreadId the chat that leads it, and leads whether that is this one. ownerStartedTurn is false in a turn a report or another person started: create_thread, send_message, subscribe, stop_thread and close_thread are refused in it."),
@@ -169,7 +169,7 @@ pub(super) async fn run(
         ),
         TranscriptArgs::Attachment(p) => {
             let image_budget = if p.offset.is_none() {
-                (super::infrastructure::MAX_BUILT_IN_LINE_BYTES - 4096) / 4 * 3
+                (nessa_conversation::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES - 4096) / 4 * 3
             } else {
                 0
             };
