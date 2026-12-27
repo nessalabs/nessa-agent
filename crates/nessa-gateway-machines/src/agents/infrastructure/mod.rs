@@ -1,27 +1,3 @@
-//! Asking this machine about the agents installed on it. Filesystem and
-//! keychain effects live here; what the answers mean does not.
-//!
-//! ```text
-//!   local.rs  ──asks──▶  vendors/claude/probe ─┐
-//!      │  (order of sources,  vendors/codex ─┤
-//!      │                      vendors/kiro ──┴─▶ credentials.rs
-//!      │   what an unanswered  (each vendor's      (what a credential
-//!      │   source means)        own conventions)    variable and file are)
-//!      └──────────────reads a named file through────────▶
-//!   launched_provider.rs ──reads──▶ agent_credentials.rs ──▶ keychain
-//!   native_hooks.rs ──writes──▶ native-hooks.json and audit/native-hooks
-//! ```
-//!
-//! The arrows point one way: an agent's module knows nothing about how its
-//! answers are combined, and `local.rs` knows nothing about where any agent
-//! keeps a sign-in — it is handed the path each vendor module resolved, and
-//! reads it through the same shared rule they all answer by, which is the
-//! second edge above. A third agent gets its own sibling module rather than a
-//! branch inside an existing one.
-//! The lower edge is separate from vendor sign-in discovery: it defines a
-//! Nessa-owned source and the one launched provider composition builds.
-//! Its macOS reader refuses any read that would require keychain UI.
-/// The agent accounts store.
 pub mod accounts;
 mod agent_credentials;
 #[cfg(target_os = "macos")]

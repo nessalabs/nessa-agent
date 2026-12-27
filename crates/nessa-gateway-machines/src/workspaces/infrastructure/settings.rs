@@ -1,8 +1,3 @@
-//! Boat connection in the existing encrypted vault. Unlock generation
-//! fences validation/write and reads; no second keychain or plaintext token
-//! file. The Claude sign-in is the saved Claude login (`login.claude`,
-//! issue #1260), handed to a VM only on the lease, after that handoff is
-//! recorded.
 use crate::workspaces::{
     application::Settings,
     domain::{BoatConnection, BoatGrant, CloudConnection, Failure},
@@ -20,7 +15,6 @@ struct Stored {
     token: String,
     environment: String,
     image: String,
-    /// Only for Sign in with Boat; a pasted token has none.
     #[serde(default)]
     grant: Option<StoredGrant>,
 }

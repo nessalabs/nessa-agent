@@ -19,7 +19,6 @@ mod attachment_gateway {
             "size": bytes.len(),
         })
     }
-    /// The chat fixture's owner owns the conversation uploads go into.
     fn attachment_state(fixture: &Fixture) -> ProductRouteState {
         fixture
             .ownership
@@ -34,10 +33,6 @@ mod attachment_gateway {
         for (credential, expected) in [
             ("reader", "not_allowed"),
             ("foreign", "not_allowed"),
-            // Not `agent_not_configured`. The attachment store is composed only
-            // alongside conversations, so its absence says this gateway runs
-            // none — never that one agent is missing from `agents.runtimes`,
-            // which is what that other code now means.
             ("owner-phone", "not_supported"),
         ] {
             let session = chat_session(&state, credential).await;
@@ -52,8 +47,6 @@ mod attachment_gateway {
             assert!(reply.payload.is_none());
             assert_eq!(reply.error.unwrap().code, expected, "{credential}");
         }
-        // The grant is checked before the method is, so nothing under this
-        // prefix is reachable without it.
         let session = chat_session(&state, "owner-phone").await;
         let reply = chat_request(&state, &session, "attachment.unknown", json!({})).await;
         assert_eq!(reply.error.unwrap().code, "not_supported");
@@ -80,7 +73,6 @@ mod attachment_gateway {
         assert_eq!(reply["id"], "first");
         assert_eq!(reply["ok"], true, "{reply}");
         let payload = reply["payload"].as_object().unwrap();
-        // One shape for both answers: every field present, the unused ones null.
         let mut fields: Vec<_> = payload.keys().map(String::as_str).collect();
         fields.sort_unstable();
         assert_eq!(
@@ -135,7 +127,6 @@ mod attachment_gateway {
         assert_eq!(payload["state"], "stored");
         assert!(payload["ticket"].is_null());
         assert!(payload["expiresAtMs"].is_null());
-        // What to refer to is the normalized image, not the one described.
         assert_eq!(payload["digest"], digest_of(b"small jpeg").to_string());
         assert_eq!(payload["mediaType"], "image/jpeg");
         assert_eq!(payload["size"], 10);
@@ -172,7 +163,6 @@ mod attachment_gateway {
             let reply = chat_request(&state, &owner, "attachments.beginUpload", params).await;
             assert_eq!(reply.error.unwrap().code, "invalid_request");
         }
-        // Same organization, another principal: the conversation is not theirs.
         let other = chat_session(&state, "other").await;
         let reply = chat_request(
             &state,
@@ -212,7 +202,6 @@ mod attachment_gateway {
         let [AttachmentAuditRecord::HoldCreated { hold, .. }] = records.as_slice() else {
             panic!("one hold expected, got {records:?}")
         };
-        // Session identity, not anything the request said about itself.
         assert_eq!(hold.organization_id().as_str(), "organization");
         assert_eq!(hold.uploaded_by().principal_id().as_str(), "owner");
         assert_eq!(hold.uploaded_by().surface_id(), "owner-phone");
@@ -268,9 +257,6 @@ mod attachment_gateway {
         let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
         let close = || json!({"sessionId": CONVERSATION, "requestId": "close-1"});
 
-        // Every begin slot taken, as a stalled audit sink would leave them: a
-        // begin is turned away, and a close is still admitted and answered by
-        // its own service rather than by capacity.
         let begins = state
             .admission
             .upload_begins()
@@ -286,15 +272,9 @@ mod attachment_gateway {
         assert_eq!(response(&mut peer).await["error"]["code"], "busy");
         assert_eq!(state.admission.controls().available_permits(), 32);
         send_command(&peer, "close", "sessions.close", close());
-        // This fixture runs no conversations at all, which is its own answer
-        // rather than "no runtime is configured for that agent": what matters
-        // here is only that the close was answered by the conversation side and
-        // not turned away by the begin route's capacity.
         assert_eq!(response(&mut peer).await["error"]["code"], "not_supported");
         drop(begins);
 
-        // And the other way about: with every control slot taken, a begin is
-        // still admitted.
         let controls = state
             .admission
             .controls()
@@ -318,7 +298,6 @@ mod attachment_gateway {
         task.await.unwrap();
     }
 
-    /// One HTTP/1.1 exchange over a real connection to the real router.
     async fn exchange(address: std::net::SocketAddr, head: String, body: &[u8]) -> String {
         let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
         stream.write_all(head.as_bytes()).await.unwrap();
@@ -365,7 +344,6 @@ mod attachment_gateway {
         assert!(preflight.starts_with("HTTP/1.1 204"), "{preflight}");
         assert!(preflight.contains("access-control-allow-origin: tauri://localhost"));
 
-        // 256 KiB into a router whose other routes stop at 20 KiB.
         let uploaded = exchange(
             address,
             format!(
@@ -381,7 +359,6 @@ mod attachment_gateway {
         assert!(uploaded.contains(&digest_of(&large).to_string()));
         assert_eq!(fixture.store.blob(digest_of(&large)).unwrap(), large);
 
-        // Small enough to be sent whole before the refusal closes the connection.
         let over_the_limit = &large[..24 * 1024];
         let limited = exchange(
             address,
@@ -408,7 +385,6 @@ mod attachment_gateway {
         })
     }
 
-    /// The chat fixture's owner owns the conversation, which holds `bytes`.
     fn holding(fixture: &Fixture, bytes: &[u8], media_type: &str) -> ProductRouteState {
         fixture
             .held
@@ -473,7 +449,6 @@ mod attachment_gateway {
     async fn reading_back_needs_the_read_grant_and_the_conversation_and_names_each_refusal() {
         let fixture = Fixture::new(AttachmentLimits::default());
         let state = holding(&fixture, BYTES, "text/plain");
-        // A credential without the read grant is refused by what it holds.
         for credential in ["owner-phone", "reader", "foreign"] {
             let session = chat_session(&state, credential).await;
             let reply = chat_request(
@@ -494,7 +469,6 @@ mod attachment_gateway {
         )
         .await;
         assert!(reply.ok, "{:?}", reply.error);
-        // Not this principal's conversation: as if it were not there.
         let other = chat_session(&state, "other-device").await;
         let reply = chat_request(
             &state,
@@ -517,7 +491,6 @@ mod attachment_gateway {
                 "invalid_request",
             ),
             (read(BYTES, "text/plain", BYTES.len(), 1), "invalid_request"),
-            // The same bytes held as another type are another file.
             (read(BYTES, "image/png", 0, 4), "attachment_not_found"),
             (
                 read(b"never held", "text/plain", 0, 4),
@@ -656,12 +629,10 @@ mod attachment_gateway {
         assert!(reply.ok, "{:?}", reply.error.map(|e| e.code));
         let payload = reply.payload.unwrap();
         assert_eq!(payload["received"], BYTES.len());
-        // What to refer to is the normalized image, as on the HTTP route.
         assert_eq!(payload["digest"], digest_of(b"small jpeg").to_string());
         assert_eq!(payload["mediaType"], "image/jpeg");
         assert_eq!(payload["size"], 10);
 
-        // The ticket was spent by its upload.
         let reply = chat_request(
             &state,
             &session,
@@ -670,7 +641,6 @@ mod attachment_gateway {
         )
         .await;
         assert_eq!(refused(reply), "upload_ticket_invalid");
-        // And the conversation holds the file, so beginning again needs no upload.
         let reply = chat_request(
             &state,
             &session,
@@ -698,7 +668,6 @@ mod attachment_gateway {
         )
         .await;
         assert!(reply.ok);
-        // A gap: the upload ends here.
         let reply = chat_request(
             &state,
             &session,
@@ -707,7 +676,6 @@ mod attachment_gateway {
         )
         .await;
         assert_eq!(refused(reply), "upload_failed");
-        // The piece that would have been right is now one of no upload.
         let reply = chat_request(
             &state,
             &session,
@@ -716,7 +684,6 @@ mod attachment_gateway {
         )
         .await;
         assert_eq!(refused(reply), "upload_failed");
-        // A later piece with no upload under its ticket starts nothing.
         let other = ticket_for(&state, &session).await;
         let reply = chat_request(
             &state,
@@ -745,7 +712,6 @@ mod attachment_gateway {
         )
         .await;
         assert!(reply.ok);
-        // A repeat ends the upload interrupted, not complete.
         let reply = chat_request(
             &state,
             &session,
@@ -777,7 +743,6 @@ mod attachment_gateway {
         for (params, expected) in [
             (not_base64, "invalid_request"),
             (extra, "invalid_request"),
-            // Only a last piece may be empty.
             (piece(&unknown, 0, b"", false), "invalid_request"),
             (
                 piece(&unknown, 0, &vec![0; 32 * 1024 + 1], false),
@@ -789,7 +754,6 @@ mod attachment_gateway {
             let reply = chat_request(&state, &session, "attachments.writeUpload", params).await;
             assert_eq!(refused(reply), expected);
         }
-        // Without the chat grant the method is not reachable at all.
         let reader = chat_session(&state, "reader").await;
         let reply = chat_request(
             &state,

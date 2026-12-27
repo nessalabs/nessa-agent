@@ -1,16 +1,3 @@
-//! The process-global tracing subscriber, and the one thing it decides:
-//! whether its output is for a screen or for a file.
-//!
-//! The packaged gateway is started by launchd, which redirects this process's
-//! stderr straight into `~/.nessa/logs/gateway.log`. Colour written there is
-//! not colour, it is `\u{1b}[2m` and `\u{1b}[31m` wrapped around every field of
-//! the one artefact a person can send us — harder to read, and harder to grep
-//! for the line that matters. Colour is for a terminal, so it is asked for only
-//! when stderr is one.
-//!
-//! Telemetry (turn and decision spans) is not logging: it is told as
-//! `nessa_telemetry` events, sent only where the runtime configuration's
-//! `telemetry` section turns a sink on.
 use nessa_telemetry::{Failure, Run};
 use std::io::IsTerminal;
 use tracing::Level;
@@ -75,7 +62,6 @@ const DEFAULT_FILTER: &str = concat!(
     "nessa_vault=off",
 );
 
-/// Install the process-global tracing subscriber. Call once at startup, before any log line.
 pub fn init() {
     subscriber(std::io::stderr, std::io::stderr().is_terminal(), filter())
         .with(fails_its_run())
@@ -109,12 +95,6 @@ impl<S: tracing::Subscriber> Layer<S> for FailsItsRun {
     }
 }
 
-/// What is logged when the environment names nothing.
-///
-/// The gateway's own crates log at info. The SDK is where an agent actually runs, and the endpoint crate owns the
-/// publication steps required before the gateway can announce that it is
-/// listening. Their warnings and errors are the operator's to see. Info and
-/// debug lines stay off, except the bounded startup and first-response timings.
 fn filter() -> EnvFilter {
     EnvFilter::try_from_default_env().unwrap_or_else(|_| default_filter())
 }
@@ -123,8 +103,6 @@ fn default_filter() -> EnvFilter {
     EnvFilter::new(DEFAULT_FILTER)
 }
 
-/// The subscriber `init` installs, over any writer, so what it writes can be
-/// read back in a test instead of guessed at.
 fn subscriber<W>(
     writer: W,
     colour: bool,
@@ -152,7 +130,6 @@ mod tests {
     use std::io::Write;
     use std::sync::{Arc, Mutex};
 
-    /// A writer the test can read back, shared with the subscriber.
     #[derive(Clone, Default)]
     struct Captured(Arc<Mutex<Vec<u8>>>);
     impl Captured {
@@ -184,16 +161,12 @@ mod tests {
         captured.text()
     }
 
-    /// The gateway's log is a file launchd opened, and a file is what this
-    /// process's stderr is whenever it is not a terminal.
     #[test]
     fn a_log_that_is_not_a_terminal_has_no_escape_sequences_in_it() {
         let file = written(false);
         assert!(file.contains("nessa failed"), "{file}");
         assert!(file.contains("registry is invalid"), "{file}");
         assert!(!file.contains('\u{1b}'), "{file:?}");
-        // A terminal still gets its colour: this is one decision, not the
-        // removal of a feature.
         assert!(written(true).contains('\u{1b}'));
     }
 
@@ -217,8 +190,6 @@ mod tests {
         assert!(!log.contains("another crate failed"), "{log}");
     }
 
-    /// A crate split out of the gateway keeps the gateway's logs: an error the
-    /// conversation crate logs is written.
     #[test]
     fn the_default_filter_writes_a_split_crates_errors() {
         let captured = Captured::default();

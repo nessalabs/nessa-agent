@@ -1,12 +1,6 @@
-//! Agent37 connection values and what an Agent37 VM is admitted under.
-//! Validated here; no IO.
 use super::Failure;
 use nessa_vault::domain::Secret;
 
-/// Who Nessa is on Agent37: the workspace's API key, and the SSH key this
-/// install signs in to its VMs with. Agent37 registers SSH keys for the
-/// whole workspace, so one key serves every VM. Both are secrets: redacted
-/// and zeroizing.
 #[derive(Clone)]
 pub struct Agent37Account {
     pub key: Secret,
@@ -21,8 +15,6 @@ impl std::fmt::Debug for Agent37Account {
     }
 }
 
-/// The saved Agent37 connection: the account, and the pinned template
-/// release new VMs are made from.
 #[derive(Clone, Debug)]
 pub struct Agent37Connection {
     pub account: Agent37Account,

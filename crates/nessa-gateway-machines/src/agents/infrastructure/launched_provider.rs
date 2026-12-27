@@ -1,17 +1,3 @@
-//! The one provider every agent launch runs through: its binding, the
-//! opening gate before each process starts, and, for an agent whose
-//! credential Nessa keeps, that credential read again at each start.
-//!
-//! The binding asks the gate before every local process it starts, and the
-//! process holds the lease it was given until it ends.
-//!
-//! An agent whose descriptor names no kept credential variable starts the
-//! binding built once. One that names some has every start read the
-//! credential source off the async executor, within a deadline, and bound
-//! afresh with it; an unavailable or malformed store fails the open before a
-//! process starts. Deleting an agent's own record of a session launches it
-//! the same way, and every binding launched for that is kept until it settles.
-
 use std::{
     ffi::{OsStr, OsString},
     future::Future,
@@ -47,7 +33,6 @@ use nessa_types::agents::AgentId;
 
 const CREDENTIAL_READ_DEADLINE: Duration = Duration::from_secs(3);
 
-/// One agent launch's provider: the only way composition runs an agent.
 #[derive(Clone)]
 pub struct LaunchedProvider {
     identity: LaunchIdentity,
@@ -60,12 +45,8 @@ pub struct LaunchedProvider {
     deleting: Arc<LaunchedDeletions<Launched>>,
 }
 
-/// What [`LaunchedProvider::launch`] built: the provider and the binding's own
-/// account of how it deletes and sandboxes.
 pub struct Launch {
-    /// Runs the agent.
     pub provider: Arc<LaunchedProvider>,
-    /// The sandbox profiles the binding declares.
     pub sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles,
 }
 
@@ -134,8 +115,6 @@ impl LaunchedProvider {
         }
     }
 
-    /// A binding launched with the credential current now, configured as
-    /// this provider is, and the kind of credential it carries.
     async fn current(
         &self,
         credentials: &Arc<dyn AgentCredentialSource>,
@@ -258,12 +237,6 @@ impl AgentProvider for LaunchedProvider {
     fn traces(&self) -> Option<Arc<LocalTraceStore>> {
         self.built.traces()
     }
-    /// Starts the binding, which admits each process it spawns. A kept credential is read
-    /// for this start: what the process starts with is the one fact a share's
-    /// use is asked about while it runs, and a later change of the stored
-    /// credential applies from the next start. The launch record's lease
-    /// rides on the session's event stream, which lives as long as the
-    /// process: when it ends, the record is retired.
     fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         Box::pin(async move {
             let (provider, lease) = self.opening(request.session_key()).await?;
@@ -278,16 +251,11 @@ impl AgentProvider for LaunchedProvider {
         })
     }
 
-    /// The agent on another machine runs with that machine's own sign-in:
-    /// the credential this gateway reads is never sent, so the binding there
-    /// is the plain one its host starts.
     fn on_host(&self, host: Arc<dyn HarnessHost>) -> Result<Arc<dyn AgentProvider>, AgentError> {
         self.built.on_host(host)
     }
 }
 
-/// The gate, asked for one launch identity: what a binding calls before
-/// each process it starts.
 struct GateAdmission {
     gate: Arc<dyn OpeningGate>,
     identity: LaunchIdentity,
@@ -299,7 +267,6 @@ impl ProcessAdmission for GateAdmission {
     }
 }
 
-/// A binding one deletion launched, kept until it settles.
 struct Launched(Arc<dyn ProviderSessionDeleter>);
 
 impl ProviderSessionDeleter for Launched {
@@ -346,9 +313,6 @@ async fn read_credential_environment(
     .map_err(failure)
 }
 
-/// `environment` with every kept credential variable of `agent` replaced by
-/// the credential `source` holds for it, in the variable its kind is handed
-/// in.
 pub(crate) fn credential_environment(
     agent: AgentId,
     mut environment: CredentialEnvironment,
@@ -368,9 +332,6 @@ pub(crate) fn credential_environment(
     Ok(environment)
 }
 
-/// For a keyed agent, the sign-in a binding built with `environment` runs
-/// on: its key when the environment carries one, else its own login. `None`
-/// for an agent that is not keyed.
 fn keyed_kind(
     agent: AgentId,
     environment: &CredentialEnvironment,
@@ -388,8 +349,6 @@ fn keyed_kind(
     )
 }
 
-/// The kind of credential a launch environment carries, as
-/// [`credential_environment`] wrote it.
 fn launched_kind(
     agent: AgentId,
     environment: &CredentialEnvironment,
@@ -412,7 +371,6 @@ fn credential_open_failure(agent: AgentId, failure: AgentCredentialFailure) -> P
     ProviderOpenError::no_resources(AgentError::Configuration(detail))
 }
 
-/// A session's event stream that holds its launch record's lease.
 struct LeasedEvents {
     events: Box<dyn ExecutionEventStream>,
     _lease: LaunchLease,

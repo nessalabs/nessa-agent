@@ -1,5 +1,3 @@
-//! Process-boundary regressions for issue #113.
-
 use serde_json::Value;
 #[cfg(unix)]
 use std::os::unix::fs::{symlink, PermissionsExt};
@@ -69,9 +67,6 @@ fn stderr(run: &Run) -> String {
     String::from_utf8_lossy(&run.output.stderr).into_owned()
 }
 
-/// Display may use an equivalent OS spelling, so compare the complete resolved
-/// identity. The structured audit assertion below separately requires the
-/// original lossless target spelling.
 fn assert_human_target(message: &str, target: &Path) {
     let displayed = message
         .split_once("credential registry at ")

@@ -112,8 +112,6 @@ impl NativeLinking for Linking {
     }
 }
 
-/// Serve the real product route for `fixture`'s gateway, with or without its
-/// owner pairing commands.
 pub(super) async fn serve(fixture: &Fixture, pairing: bool) -> SocketAddr {
     serve_with(fixture, pairing, None).await
 }
@@ -171,7 +169,6 @@ async fn serve_relaying(
     address
 }
 
-/// Run blocking client work without stalling the runtime serving it.
 pub(super) fn blocking<T>(work: impl FnOnce() -> T) -> T {
     tokio::task::block_in_place(work)
 }
@@ -180,7 +177,6 @@ fn invitation(status: &Value) -> Value {
     status["invitationId"].clone()
 }
 
-/// Row O1: the code is answered only from the committed record.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_create_orders_code_after_commit() {
     let fixture = Fixture::new().await;
@@ -211,10 +207,6 @@ async fn owner_route_create_orders_code_after_commit() {
     );
 }
 
-/// Row H1 (`docs/design/auth/peer-gateways.md`): the owner chooses who an
-/// invitation enrolls. `enrollee: "gateway"` creates a peer gateway's
-/// invitation on the same method and listener; its status names the peer class
-/// and the same read grant. Absent or `"device"` is a device's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_creates_a_peer_gateway_invitation() {
     let fixture = Fixture::new().await;
@@ -248,9 +240,6 @@ async fn owner_route_creates_a_peer_gateway_invitation() {
     );
 }
 
-/// Every gateway runs only its own agents (ADR 1417): no gateway is paired
-/// to serve as another's environment, so that invitation is refused as
-/// malformed and nothing is created.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_refuses_an_environment_invitation() {
     let fixture = Fixture::new().await;
@@ -266,8 +255,6 @@ async fn owner_route_refuses_an_environment_invitation() {
     assert!(fixture.devices.pending_pairings().unwrap().is_empty());
 }
 
-/// Row O2: a lost create answer keeps its slot; pending finds it without its
-/// code, cancel ends it as the owner's, and a new create then succeeds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_lost_create_answer_keeps_slot() {
     let fixture = Fixture::new().await;
@@ -302,7 +289,6 @@ async fn owner_route_lost_create_answer_keeps_slot() {
         );
         let second = owner.ok("pairings.create", json!({}));
         assert_ne!(invitation(&second["status"]), invitation(&first["status"]));
-        // An ended invitation is not pending; the new one is.
         let pending = owner.ok("pairings.list", json!({}));
         assert_eq!(
             pending["items"]
@@ -313,7 +299,6 @@ async fn owner_route_lost_create_answer_keeps_slot() {
                 .collect::<Vec<_>>(),
             vec![invitation(&second["status"])]
         );
-        // Status of the cancelled one still reads its first cause.
         let status = owner.ok(
             "pairings.get",
             json!({"invitationId": invitation(&first["status"])}),
@@ -322,8 +307,6 @@ async fn owner_route_lost_create_answer_keeps_slot() {
     });
 }
 
-/// Row O3: a member session is refused at socket admission, before any
-/// registry read, and creates nothing; an unknown invitation is not found.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_refuses_a_member_before_disclosure() {
     let fixture = Fixture::new().await;
@@ -400,9 +383,6 @@ async fn owner_route_refuses_a_member_before_disclosure() {
     assert_eq!(missing, "pairing_not_found");
 }
 
-/// Row O4: approval names the exact claimed key; another key is a conflict
-/// that changes nothing, and the claimed key is carried through to Active
-/// (slice 2b). Deny of a claimed enrollment ends it as the owner's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_approve_exact_claim_before_effect() {
     let fixture = Fixture::new().await;
@@ -466,8 +446,6 @@ async fn owner_route_approve_exact_claim_before_effect() {
             );
             assert!(approved.get("activationStopped").is_none(), "{approved}");
             let approved = approved["status"].clone();
-            // Approval carries the exact key through to an issued credential
-            // and its paired receiver (slice 2b, rows A1, A2).
             assert_eq!(approved["phase"], "active");
             assert_eq!(approved["claimedDeviceKey"], json!(key));
             assert!(approved["credentialId"].is_string());
@@ -481,12 +459,9 @@ async fn owner_route_approve_exact_claim_before_effect() {
     listener.await.unwrap().unwrap();
 }
 
-/// Row O3: another administrator of the same organization cannot tell another
-/// owner's invitation from an unknown one, and cannot change it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_hides_another_owners_invitation() {
     let fixture = Fixture::new().await;
-    // A second admin principal in the same organization, with the same grants.
     let IssueCredentialOutcome::Issued { evidence, .. } = fixture
         .registry
         .provision_surface(
@@ -537,7 +512,6 @@ async fn owner_route_hides_another_owners_invitation() {
             other.refused("pairings.get", json!({"invitationId": id})),
             "pairing_not_found"
         );
-        // Listing shows only the caller's own enrollments.
         assert_eq!(other.ok("pairings.list", json!({}))["items"], json!([]));
     });
     assert_eq!(fixture.devices.pending_pairings().unwrap(), before);
@@ -553,14 +527,11 @@ async fn owner_route_without_the_consent_grant_is_forbidden() {
         for params in [json!({}), json!({"enrollee": "gateway"})] {
             assert_eq!(owner.refused("pairings.create", params), "not_allowed");
         }
-        // Listing asks the same check per record; with none, nothing is shown.
         assert_eq!(owner.ok("pairings.list", json!({}))["items"], json!([]));
     });
     assert!(fixture.devices.pending_pairings().unwrap().is_empty());
 }
 
-/// Row W1: malformed params are refused by the generated DTO before the
-/// runtime is asked, and nothing is created.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_refuses_malformed_params_before_the_store() {
     let fixture = Fixture::new().await;
@@ -660,9 +631,6 @@ async fn set_linking_is_answered_while_pairing_is_off() {
     assert_eq!(refused, "unavailable");
 }
 
-/// Row A11: approval's typed stop reaches the wire, `retryable` for a
-/// receiver whose answer was lost (approving again then reaches active) and
-/// `permanent` for a receiver no longer holding the pairing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_reports_activation_stops_on_the_wire() {
     for retryable in [true, false] {
@@ -713,10 +681,6 @@ async fn owner_route_reports_activation_stops_on_the_wire() {
     }
 }
 
-/// A pairing cancellation commits a credential revocation inside Auth, which
-/// does not call the credential admin. The inventory is asked after that
-/// commit. A capture that fails leaves the cancellation. A denial does not
-/// ask.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn pairing_cancel_records_the_inventory_and_a_failure_still_cancels() {
     let fixture = Fixture::new().await;
@@ -916,8 +880,6 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
     blocking(|| {
         use std::io::Write as _;
 
-        // The ordinary bootstrap CLI credential names the Human owner. Caller
-        // metadata (nessa-cli) does not turn that principal into an Integration.
         let credential = fixture.directory.path().join("owner-cli.token");
         nessa_local_storage::open(&credential, nessa_local_storage::OpenMode::CreateNew)
             .unwrap()

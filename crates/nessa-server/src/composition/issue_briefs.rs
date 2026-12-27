@@ -146,8 +146,6 @@ impl IssueBriefs {
             return;
         };
         let key = send_key(row);
-        // Sent as the person who made the lead thread: the owner for a
-        // person's issue, whoever started the lead for a group's.
         let caller = match service.maker_of(&id, ISSUES_SURFACE, &key.request).await {
             Ok(Some(caller)) => caller,
             Ok(None) => {

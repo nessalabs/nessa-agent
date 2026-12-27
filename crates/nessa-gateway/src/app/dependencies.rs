@@ -2,7 +2,6 @@ use crate::timer::clock;
 use nessa_protocol::clock::Clock;
 use std::{sync::Arc, time::Instant};
 
-/// Typed constructor inputs. Clone shares one application's dependencies.
 #[derive(Clone)]
 pub struct RuntimeDependencies {
     pub clock: Arc<dyn Clock>,

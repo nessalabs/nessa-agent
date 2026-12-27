@@ -1,5 +1,3 @@
-// Real product sockets connect a gateway process to separately owned receiver
-// processes. Receivers receive only port, credential, and their cache path.
 use super::*;
 use crate::catalogue_receiver_store::SqliteReceiver;
 use crate::conversation::application::{
@@ -97,8 +95,6 @@ struct Owners {
     bindings: Mutex<HashMap<CredentialId, ReceiverBinding>>,
 }
 impl Owners {
-    /// Each owner's phone, paired as `{owner}-receiver`, and desktop, the
-    /// owner's own surface with no receiver binding.
     fn new() -> Self {
         let mut snapshots = HashMap::new();
         let mut bindings = HashMap::new();
@@ -374,9 +370,6 @@ async fn gateway_child() {
         }
     });
     let mutate = store.clone();
-    // Confirmed provider cleanup must unblock execute (providers/ports.rs).
-    // Keep this invocation live until close really runs; passive worker gates
-    // are independent and remain retained throughout the control effect.
     let execution_released = Arc::new(AtomicUsize::new(0));
     let released = execution_released.clone();
     let closing_provider = provider.clone();
@@ -557,7 +550,6 @@ struct ProductSource {
     fault: Option<WireFault>,
 }
 impl ProductSource {
-    /// A socket signed in as `credential`.
     fn authenticate(port: u16, credential: &str) -> WebSocket<MaybeTlsStream<TcpStream>> {
         let (mut socket, _) =
             tungstenite::connect(format!("ws://127.0.0.1:{port}/connection")).unwrap();
@@ -568,7 +560,6 @@ impl ProductSource {
         assert_eq!(ready["ok"], true, "{ready}");
         socket
     }
-    /// A source on `socket`, before it has asked for its catalogue head.
     fn signed_in(
         socket: WebSocket<MaybeTlsStream<TcpStream>>,
         owner: &str,
@@ -597,8 +588,6 @@ impl ProductSource {
             fault: None,
         }
     }
-    /// The owner's own surface, `{owner}-desktop`: it pairs nothing, so it
-    /// sends and closes the owner's conversations and reads no catalogue.
     fn connect_owner(port: u16, owner: &str, cache_path: PathBuf) -> Self {
         Self::signed_in(
             Self::authenticate(port, &format!("{owner}-desktop")),
@@ -686,8 +675,6 @@ impl ProductSource {
         }
         let response: SessionsGetCatalogEntryResult =
             serde_json::from_value(reply["payload"].clone()).unwrap();
-        // The core return type omits wire-only echoes. This adapter owns their
-        // correlation before discarding them; core validate_resolved owns values.
         assert_eq!(catalogue_read::decode_pass(&response.pass).unwrap(), *pass);
         assert_eq!(
             catalogue_read::decode_descriptor(&response.descriptor).unwrap(),
@@ -839,8 +826,6 @@ fn receiver_child() {
     }
     let boundary = pass.boundary;
     if mode == "lost" {
-        // Send the real request, wait through the gateway's source completion,
-        // then drop the socket without reading or decoding its response.
         source.socket.send(Message::Text(json!({"type":"req","id":"lost","method":"sessions.listCatalog","params":{"request":{"pass":catalogue_read::wire_pass(&pass),"maxEntries":37},"accessEpoch":epoch}}).to_string().into())).unwrap();
         source.event("wait-page", None);
         return;
@@ -1242,8 +1227,6 @@ fn socket_close_stops_active_provider_while_catalogue_workers_are_full_and_a_cal
             )
         })
         .collect::<Vec<_>>();
-    // The owner's own surface sends and closes: a paired phone may not close
-    // a conversation (issue 707, row J12).
     let mut owner =
         ProductSource::connect_owner(gateway.port, "alice", directory.path().join("unused-owner"));
     let reply=owner.call("sessions.send",json!({"sessionId":cid("alice",1).to_string(),"requestId":Uuid::new_v4().to_string(),"turnId":Uuid::new_v4().to_string(),"text":"held provider work","attachments":[],"files":[]}));

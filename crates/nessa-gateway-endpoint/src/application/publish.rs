@@ -2,7 +2,6 @@ use super::{EndpointDiscovery, EndpointPublication};
 use crate::domain::{GatewayEndpoint, GatewayEndpointAdvertisement};
 use std::io;
 
-/// Resolve a trustworthy publication before a caller loads credentials.
 pub struct DiscoverGatewayEndpoint<'a> {
     discovery: &'a dyn EndpointDiscovery,
 }
@@ -17,7 +16,6 @@ impl<'a> DiscoverGatewayEndpoint<'a> {
     }
 }
 
-/// Publish one already-bound endpoint.
 pub struct PublishGatewayEndpoint<'a> {
     publication: &'a dyn EndpointPublication,
 }

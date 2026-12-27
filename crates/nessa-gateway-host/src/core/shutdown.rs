@@ -1,11 +1,3 @@
-//! Typed cleanup evidence preserved by process composition.
-//!
-//! One [`ShutdownReport`] holds one [`Outcome`] per cleanup owner. The stage
-//! reached is derived from the first `Unknown` outcome in the fixed cleanup
-//! order (drains, conversations, MCP servers, native), so the order is written
-//! once, in [`ShutdownReport::stage`]. The rows this module answers to are the
-//! shutdown report and review-audit tables (SR1–SR12, RA1–RA9) in
-//! `docs/design/authorized-record-reads.md`.
 use nessa_attachments::application::ArtifactReadError;
 use nessa_auth::application::{
     credential_admin::CredentialAdminError, pairing::PairingWorkerFault,
@@ -18,37 +10,26 @@ use nessa_gateway::mcp_servers::application::Unfinished;
 use std::error::Error;
 use std::fmt::{Debug, Display, Formatter, Result as FmtResult};
 
-/// What one cleanup owner's drain established. `Unknown` is not success.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Outcome<E> {
-    /// Not returned when the report was read: the owner has not reached it,
-    /// or ended before it returned. Which of the two is
-    /// [`ShutdownReport::stage`].
     #[default]
     Unknown,
-    /// The owner returned and reported success.
     Ok,
-    /// The owner returned this typed failure.
     Failed(E),
 }
 impl<E> Outcome<E> {
-    /// Whether the owner has returned, with success or a failure.
     pub fn is_known(&self) -> bool {
         !matches!(self, Self::Unknown)
     }
-    /// Whether the owner returned success. `Unknown` is not.
     pub fn is_ok(&self) -> bool {
         matches!(self, Self::Ok)
     }
-    /// The typed failure the owner returned, if it returned one.
     pub fn failed(&self) -> Option<&E> {
         match self {
             Self::Failed(error) => Some(error),
             Self::Unknown | Self::Ok => None,
         }
     }
-    /// Records the owner's result. A result is observed once; a second
-    /// observation is a composition defect, not new evidence.
     fn observe(&mut self, result: Result<(), E>) {
         assert!(!self.is_known(), "a cleanup outcome is observed once");
         *self = match result {
@@ -58,8 +39,6 @@ impl<E> Outcome<E> {
     }
 }
 
-/// The two passive readers' physical drains, and whether the shared drain
-/// deadline passed while either was still unknown.
 #[derive(Debug, Default)]
 pub struct ReaderDrain {
     record: Outcome<RecordReadError>,
@@ -67,61 +46,37 @@ pub struct ReaderDrain {
     deadline_exceeded: bool,
 }
 impl ReaderDrain {
-    /// Record worker outcome; `Unknown` while its physical drain is pending.
     pub fn record(&self) -> &Outcome<RecordReadError> {
         &self.record
     }
-    /// Catalogue worker outcome, preserving source and unexpected worker causes.
     pub fn catalogue(&self) -> &Outcome<CatalogueReadError> {
         &self.catalogue
     }
-    /// Whether the shutdown deadline passed while either reader was unknown.
     pub fn deadline_exceeded(&self) -> bool {
         self.deadline_exceeded
     }
-    /// Whether both readers have returned.
     pub fn complete(&self) -> bool {
         self.record.is_known() && self.catalogue.is_known()
     }
-    /// Both readers returned success within the deadline.
     pub fn confirmed(&self) -> bool {
         self.record.is_ok() && self.catalogue.is_ok() && !self.deadline_exceeded
     }
 }
 
-/// MCP stop (`composition::mcp_servers::stop`): the servers stop whatever
-/// happens, so `Failed` says the drain before it ran out of time — admitted
-/// changes or inspections still running, their outcomes perhaps unrecorded —
-/// and the report is not confirmed.
 pub type ServersOutcome = Outcome<Unfinished>;
 
-/// Native pairing's stop did not confirm. The listener stops admission, wakes
-/// and collects its peers and drains its connection owner on its own task; a
-/// fault of that task leaves the drain unknown. After the drains, ended
-/// enrollments' receivers are settled, and that can fail on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NativeShutdownFailure {
-    /// The listener task ended unexpectedly before its drain was observed.
     ListenerFault(PairingWorkerFault),
-    /// Every drain returned, but an ended enrollment's receiver cleanup did
-    /// not complete; the registry keeps it pending (design row D6).
     Cleanup(PairingRuntimeError),
 }
 
-/// The first owner, in cleanup order, whose outcome is still unknown when the
-/// report is read. It does not say whether that owner has not started, is
-/// still pending, or ended without reporting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShutdownStage {
-    /// A webhook, reader or review-audit drain outcome is still unknown.
     Drains,
-    /// Every drain outcome is known; conversation cleanup's is still unknown.
     Conversations,
-    /// Conversation cleanup's outcome is known; MCP stop's is still unknown.
     Servers,
-    /// MCP stop's outcome is known; native pairing's drain's is still unknown.
     Native,
-    /// Every cleanup owner's outcome is known.
     Complete,
 }
 impl Display for ShutdownStage {
@@ -136,56 +91,42 @@ impl Display for ShutdownStage {
     }
 }
 
-/// Everything shutdown established, one outcome per cleanup owner.
 #[derive(Debug, Default)]
 pub struct ShutdownReport {
     readers: ReaderDrain,
     webhooks: Outcome<CredentialAdminError>,
     webhook_deadline_exceeded: bool,
     review_audit: Outcome<ReviewNoticeAuditFailure>,
-    /// Absent conversations are recorded as `Ok`: successful no-work evidence.
     conversations: Outcome<ConversationError>,
-    /// Held-file reads end with the conversations (their drain is part of
-    /// that stage), so only a failed drain is kept: without one, the stage's
-    /// outcome is the conversations' alone.
     held_reads: Option<ArtifactReadError>,
     servers: ServersOutcome,
     native: Outcome<NativeShutdownFailure>,
 }
 impl ShutdownReport {
-    /// The retained webhook runtime owner.
     pub fn webhooks(&self) -> &Outcome<CredentialAdminError> {
         &self.webhooks
     }
-    /// Whether the shared drain deadline passed before this owner returned.
     pub fn webhook_deadline_exceeded(&self) -> bool {
         self.webhook_deadline_exceeded
     }
-    /// The two passive readers' drains.
     pub fn readers(&self) -> &ReaderDrain {
         &self.readers
     }
-    /// Review-notice selections: acknowledged, failed, or not yet observed.
     pub fn review_audit(&self) -> &Outcome<ReviewNoticeAuditFailure> {
         &self.review_audit
     }
-    /// Conversation cleanup.
     pub fn conversations(&self) -> &Outcome<ConversationError> {
         &self.conversations
     }
-    /// The held-file reads' drain failure, when it failed.
     pub fn held_reads(&self) -> Option<&ArtifactReadError> {
         self.held_reads.as_ref()
     }
-    /// MCP stop: returned or not.
     pub fn servers(&self) -> ServersOutcome {
         self.servers
     }
-    /// Native pairing's drain.
     pub fn native(&self) -> &Outcome<NativeShutdownFailure> {
         &self.native
     }
-    /// The first owner, in cleanup order, whose outcome is still unknown.
     pub fn stage(&self) -> ShutdownStage {
         if !self.readers.complete() || !self.review_audit.is_known() || !self.webhooks.is_known() {
             ShutdownStage::Drains
@@ -199,8 +140,6 @@ impl ShutdownReport {
             ShutdownStage::Complete
         }
     }
-    /// Every outcome `Ok` and no deadline evidence. An unknown outcome is
-    /// never confirmed, so only a `Complete` report can be.
     pub fn confirmed(&self) -> bool {
         self.readers.confirmed()
             && self.webhooks.is_ok()
@@ -237,9 +176,6 @@ impl ShutdownReport {
     pub fn observe_native(&mut self, result: Result<(), NativeShutdownFailure>) {
         self.native.observe(result);
     }
-    /// The shared drain deadline passed: deadline evidence goes only on the
-    /// drains still unknown now, so a drain that already returned is not
-    /// relabelled as a timeout.
     pub fn observe_drain_deadline(&mut self) {
         if !self.webhooks.is_known() {
             self.webhook_deadline_exceeded = true;
@@ -249,7 +185,6 @@ impl ShutdownReport {
             tracing::error!("passive reader shutdown exceeded deadline; retaining runtime until physical work ends");
         }
     }
-    /// `Ok` only for a confirmed report; otherwise the report is the failure.
     pub fn into_result(self) -> Result<(), ShutdownFailure> {
         if self.confirmed() {
             Ok(())
@@ -259,10 +194,6 @@ impl ShutdownReport {
     }
 }
 
-/// One line naming every cleanup owner in cleanup order. An unknown outcome
-/// reads `pending` at the stage and `not started` after it; the labels follow
-/// position in that order only. Deadline evidence appears only where it was
-/// recorded.
 impl Display for ShutdownReport {
     fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
         let stage = self.stage();
@@ -311,14 +242,9 @@ fn write_outcome<E: Debug>(
     }
 }
 
-/// A report that did not confirm: at least one outcome unknown, failed, or
-/// past its deadline. Only [`ShutdownReport::into_result`] constructs it, so
-/// an all-confirmed failure cannot exist. Boxed: the report is one outcome
-/// per cleanup owner, too large to carry inline in every `Result`.
 #[derive(Debug)]
 pub struct ShutdownFailure(Box<ShutdownReport>);
 impl ShutdownFailure {
-    /// Everything shutdown established before the report was read.
     pub fn report(&self) -> &ShutdownReport {
         &self.0
     }
@@ -362,8 +288,6 @@ mod tests {
         report
     }
 
-    /// Row SR10: one line names every owner; `pending` only at the stage
-    /// reached, `not started` after it, deadline only where recorded.
     #[test]
     fn display_names_every_subsystem_and_the_stage_reached() {
         let cases = [
@@ -396,8 +320,6 @@ mod tests {
         }
     }
 
-    /// Rows SR1 and SR6: unknown is not success, and only every outcome `Ok`
-    /// with no deadline evidence confirms.
     #[test]
     fn only_a_complete_report_with_every_outcome_ok_confirms() {
         let mut report = ShutdownReport::default();
@@ -420,8 +342,6 @@ mod tests {
         assert!(report.into_result().is_ok());
     }
 
-    /// A held-file read drain that failed keeps an otherwise clean shutdown
-    /// from confirming, and is named beside the conversations it ends with.
     #[test]
     fn a_failed_held_read_drain_is_not_a_confirmed_shutdown() {
         let mut report = ShutdownReport::default();
@@ -454,7 +374,6 @@ mod tests {
         );
     }
 
-    /// Row SR2: a second observation of the same owner is a composition defect.
     #[test]
     #[should_panic(expected = "observed once")]
     fn an_outcome_is_observed_once() {

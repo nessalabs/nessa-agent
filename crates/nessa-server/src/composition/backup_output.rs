@@ -1,5 +1,3 @@
-//! One JSON process edge for the offline backup commands.
-
 use std::io::Write;
 
 use serde::Serialize;

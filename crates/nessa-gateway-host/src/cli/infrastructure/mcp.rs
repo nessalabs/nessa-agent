@@ -1,8 +1,3 @@
-//! Stdio MCP server whose tools are the surface catalog.
-//!
-//! Each `tools/call` is [`crate::cli::application::invoke`] on the gateway this
-//! process authenticated. One call at a time: the product socket is one
-//! exchange, and a second line waits until it finishes.
 use crate::cli::application::{invoke, refusal_body, skills, tools, Gateway};
 use nessa_mcp_protocol::{
     answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
@@ -32,8 +27,6 @@ struct Request {
     params: Option<Value>,
 }
 
-/// Read newline-delimited JSON-RPC from `input` and write replies to `output`.
-/// A clean EOF is success. A frame past one mebibyte stops the server.
 pub fn serve(
     gateway: &mut dyn Gateway,
     mut input: impl BufRead,
@@ -107,11 +100,6 @@ pub fn serve(
     }
 }
 
-/// One frame, without its newline. `None` is a clean end of input.
-///
-/// Only the first [`MAX_LINE`] bytes, plus one more to see the newline, are
-/// looked at. A frame that is still going at that point stops the server.
-/// The bytes after it are not copied and not read.
 fn read_frame(input: &mut impl BufRead) -> Result<Option<String>, McpStop> {
     let mut buf = Vec::new();
     loop {
@@ -238,8 +226,6 @@ mod tests {
         }
     }
 
-    /// The whole unread input is visible at once, as a cursor would show it.
-    /// `pos` is how far the server consumed.
     struct Stream {
         data: Vec<u8>,
         pos: usize,

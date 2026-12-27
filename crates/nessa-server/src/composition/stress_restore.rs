@@ -1,9 +1,3 @@
-//! One accepted restore for the conversation stress check.
-//!
-//! Each count is two deferred conversations in one oversized session file.
-//! The check opens the loaded one while that file is still there, then moves
-//! the file aside and sends in the other. The draft of that send stays.
-
 use std::error::Error;
 use std::fs;
 use std::io::Write;
@@ -36,8 +30,6 @@ use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
 use nessa_backup::infrastructure::{DirectoryPublisher, FileDeletionLog};
 
 const HISTORY: &str = "restored-history";
-/// Shown in the transcript. The list preview is [`HISTORY`], so the window
-/// check can tell the loaded turn from the row.
 const TURN: &str = "restored turn text";
 
 pub struct StressConversation {
@@ -76,9 +68,6 @@ impl ExportClock for Clock {
     }
 }
 
-/// Build the source cut, publish its bundle, and return the mac key path.
-///
-/// `destination` keeps the source file. The caller stages and accepts it.
 pub fn build_stress_restore(
     destination: &Path,
     count: u32,
@@ -111,7 +100,6 @@ pub fn build_stress_restore(
         &loaded,
         &missing,
     )?;
-    // The exporter reads this path. Keep a second copy the check can move.
     fs::copy(
         metadata_dir.join("sessions").join("records.sqlite3"),
         &source,
@@ -173,10 +161,6 @@ fn write_metadata(
             "INSERT INTO catalogue_owners(organization_id, owner_kind, owner_id, head) VALUES ('restored', 'person', 'restored', 1)",
             [],
         )?;
-    // Both start archived. A live list names every unarchived row, and
-    // following a row fetches its deferred history. Listed from the start,
-    // that fetch would import them before the window opens the one it loads
-    // and moves the source the other one needs.
     for conversation in loaded.iter().chain(missing) {
         connection
             .execute(
@@ -217,9 +201,6 @@ fn write_sessions(
         storage.shutdown().await?;
         Ok::<(), Box<dyn Error>>(())
     })?;
-    // A table the session reader never copies. Its pages make the file
-    // larger than an export will inline, so both conversations are deferred,
-    // and a fetch copies only the small records above.
     let database = Connection::open(path)?;
     let padding = i64::try_from(SESSION_EXPORT_LIMIT)? + 4096;
     database.execute_batch("CREATE TABLE padding (blob BLOB);")?;
@@ -343,7 +324,6 @@ fn restored_agent() -> &'static nessa_types::agents::AgentDescriptor {
         .expect("a build compiles at least one agent")
 }
 
-/// The model they ran, the restored agent's bundled default.
 fn restored_model() -> &'static str {
     restored_agent()
         .launch

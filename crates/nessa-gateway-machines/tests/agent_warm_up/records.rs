@@ -1,4 +1,3 @@
-//! The record is what stops the next process paying for a scan already done.
 use super::{FileWarmUpRecords, RuntimeFingerprint, WarmUpRecords};
 use std::io::Write;
 
@@ -18,8 +17,6 @@ async fn a_completed_warm_up_is_remembered_for_that_runtime_only() {
         .await
         .unwrap();
     assert!(records.completed(&installed).await.unwrap());
-    // An update is a different runtime and is scanned again, so its warm-up has
-    // not been done however many times the previous one was.
     assert!(!records.completed(&updated).await.unwrap());
 }
 
@@ -61,8 +58,6 @@ async fn a_damaged_record_warms_again_instead_of_refusing_to() {
     let mut file = std::fs::File::create(&path).unwrap();
     file.write_all(b"{ truncated").unwrap();
     drop(file);
-    // Warming again costs a launch. Refusing to warm because a marker is
-    // unreadable would cost the user their first message instead.
     assert!(!records.completed(&installed).await.unwrap());
 }
 
@@ -83,10 +78,7 @@ async fn an_unreadable_record_reads_as_cold_rather_than_disabling_warm_up() {
         .unwrap()
         .path();
     std::fs::write(&path, vec![b'x'; 16_385]).unwrap();
-    // Refusing to answer would stop the warm-up before it starts and cost the
-    // user their first message on every boot, permanently.
     assert!(!records.completed(&installed).await.unwrap());
-    // And it recovers: the next completed warm-up replaces the junk.
     records
         .record_completed(installed.clone(), 2_000)
         .await

@@ -1,7 +1,3 @@
-//! The deletion inventory written after a fence commits, and when an
-//! operator asks. Neither path takes conversation admission or publishes
-//! a bundle.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -20,8 +16,6 @@ use nessa_backup::infrastructure::FileInventoryDecisions;
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
 use nessa_telemetry::{Fact, Run};
 
-/// The gateway's deletion inventory: the log beside `namespace/backup` and
-/// the Cedar policy that decides who may write it.
 pub struct CommittedInventory {
     namespace: PathBuf,
     log: FileDeletionLog,
@@ -30,13 +24,6 @@ pub struct CommittedInventory {
 }
 
 impl CommittedInventory {
-    /// Open or create `namespace/backup`. The mac key is created when absent.
-    /// `clock` is the observation time of each policy decision.
-    ///
-    /// # Errors
-    /// The directory, mac key, or decision log could not be opened, or the
-    /// inventory policy does not validate. A decision log that is not a
-    /// sequence of `inventory-decision-N` lines is refused.
     pub fn open(namespace: impl AsRef<Path>, clock: Arc<dyn Clock>) -> Result<Self, String> {
         let namespace = namespace.as_ref().to_path_buf();
         let backup = namespace.join("backup");
@@ -53,9 +40,6 @@ impl CommittedInventory {
         })
     }
 
-    /// Capture because `kind` asked. A person or the gateway's own surface
-    /// may. A device, peer, environment peer, or worker is refused before
-    /// the log is read.
     pub async fn capture_as(&self, kind: &str) -> Result<DeletionLog, CaptureError> {
         self.write(&InventoryFacts {
             kind,

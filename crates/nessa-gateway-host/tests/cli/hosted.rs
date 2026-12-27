@@ -24,7 +24,6 @@ fn jwt(exp: u64, iat: u64) -> String {
 
 #[derive(Default)]
 struct Provider {
-    /// What the token endpoint answers, in order.
     answers: Mutex<Vec<Answer>>,
     posted: Mutex<Vec<Vec<(String, String)>>>,
     hosted: bool,
@@ -132,7 +131,6 @@ impl HeldTokens for HeldInMemory<'_> {
     }
 }
 
-/// Answers with what the provider's page would redirect to for the address shown.
 struct Browser<'a, F: FnMut(&str) -> String> {
     answer: F,
     shown: &'a RefCell<Option<String>>,
@@ -461,7 +459,6 @@ fn near_its_end() -> HostedTokens {
     }
 }
 
-/// A provider that accepts each refresh token once, as a rotating provider does.
 struct Rotating {
     discovery: Provider,
     current: Mutex<u32>,

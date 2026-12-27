@@ -1,5 +1,3 @@
-//! Bounded product wire conversion for authorized physical record reads.
-
 use super::super::passive_read::PUBLISHED_PASSIVE_READ_GRANTS;
 use super::super::state::ProductRouteState;
 use crate::conversation::application::{
@@ -16,8 +14,6 @@ use nessa_contract_sessions::shapes::RecordReadErrorCode;
 use nessa_contract_sessions::shapes::{SessionsGetRecordsHeadParams, SessionsListRecordsParams};
 use nessa_protocol::protocol::RequestFrame;
 
-/// Fresh admission, exact identity, one bounded source operation, then capped
-/// wire encoding. On timeout the source thread retains its global permit.
 pub async fn dispatch(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -94,8 +90,6 @@ pub async fn dispatch(
     Ok((text, response.lease))
 }
 
-// The transport does only wire conversion. Other explicit read transports
-// must ask this same application owner for the current admission and source.
 pub(super) fn use_case(state: &ProductRouteState) -> Result<ReadRecords<'_>, RecordReadErrorCode> {
     let (receivers, repository, share_grants) = state
         .reads
@@ -136,9 +130,6 @@ pub(super) fn use_case(state: &ProductRouteState) -> Result<ReadRecords<'_>, Rec
 fn error_code(error: RecordReadError) -> RecordReadErrorCode {
     match error {
         RecordReadError::Admission(refusal) => refusal_code(refusal),
-        // Product v1 has no capability negotiation. Preserve the typed
-        // reason in the source boundary, but do not pretend this read is
-        // retryable or that the stream identity changed.
         RecordReadError::Incompatible(_) => RecordReadErrorCode::Unverifiable,
         RecordReadError::InvalidRequest => RecordReadErrorCode::InvalidRequest,
         RecordReadError::IdentityChanged => RecordReadErrorCode::IdentityChanged,
@@ -167,8 +158,6 @@ fn wire_error_code(error: ReadWireError) -> RecordReadErrorCode {
     }
 }
 
-/// The wire code a refused record read answers with. Record dispatch and
-/// socket admission both answer through it.
 pub(in crate::product) fn refusal_code(refusal: ReadRefusal) -> RecordReadErrorCode {
     match refusal {
         ReadRefusal::InvalidRequest => RecordReadErrorCode::InvalidRequest,

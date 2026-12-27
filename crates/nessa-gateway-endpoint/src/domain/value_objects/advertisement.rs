@@ -1,6 +1,5 @@
 use super::{EndpointIdentity, GatewayEndpoint};
 
-/// Identity fields supplied only by a desktop-managed gateway runtime.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManagedRuntimeIdentity {
     fingerprint: String,
@@ -44,7 +43,6 @@ impl ManagedRuntimeIdentity {
     }
 }
 
-/// One internally consistent endpoint publication, with optional managed identity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayEndpointAdvertisement {
     endpoint: GatewayEndpoint,

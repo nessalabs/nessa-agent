@@ -1,4 +1,3 @@
-//! Real disposable mounted refusal effects; private bytes are never assertion output.
 use super::*;
 use nessa_auth::{
     application::credential_admin::RevokeCredentialRequest,

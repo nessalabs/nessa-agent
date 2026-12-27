@@ -1,5 +1,3 @@
-//! Agent37's adapter uses the real vault's encryption and unlock fence, and
-//! keeps the API key and the SSH private key only inside it.
 use super::*;
 use crate::workspaces::domain::BoatConnection;
 use nessa_vault::{

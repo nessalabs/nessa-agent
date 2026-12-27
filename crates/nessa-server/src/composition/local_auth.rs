@@ -1,4 +1,3 @@
-//! Local product dependency factory. Provider choices stay outside route handlers.
 use super::agent::AgentsConfig;
 use crate::timer::clock;
 #[cfg(unix)]
@@ -153,7 +152,6 @@ use std::{
 use tokio::runtime::Handle;
 use uuid::Uuid;
 
-/// Wall time for authentication. Health's monotonic uptime remains a separate port.
 pub(super) struct SystemClock;
 impl Clock for SystemClock {
     fn unix_milliseconds(&self) -> u64 {
@@ -165,9 +163,6 @@ impl Clock for SystemClock {
     }
 }
 
-/// Everything composition built that the server lifecycle, rather than a route,
-/// has to own. The warm-up is started once the gateway is listening, so it
-/// cannot be started here.
 pub(super) struct LocalProduct {
     pub(super) compute: Arc<nessa_gateway_machines::compute::application::ComputeDesk>,
     pub(super) devices: Arc<nessa_gateway_machines::devices::application::Devices>,
@@ -176,19 +171,11 @@ pub(super) struct LocalProduct {
     pub(super) vault: Arc<nessa_vault::application::Vault>,
     pub(super) desk: super::desk_area::DeskAtWork,
     pub(super) webhooks: Option<Arc<WebhookRuntime>>,
-    /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
     pub(super) record_reader: Option<Arc<NessaRecordReadSource>>,
     pub(super) catalogue_reader: Option<Arc<NessaCatalogueReadSource>>,
-    /// Startup preparations for fixed providers plus the current OpenCode
-    /// resolver when configured. Empty when no agent is configured.
     pub(super) warm_ups: Vec<StartupWarmUp>,
-    /// The gateway's connection to each configured MCP server, and its relay:
-    /// started once the gateway is listening, stopped after conversations.
     pub(super) mcp: McpParts,
-    /// Native pairing with its key restored and enrollments settled, bound by
-    /// the root after the browser listener; `None` unless `config.json` names
-    /// a native listen address (design row S1).
     pub(super) native: Option<super::native_pairing::PreparedNative>,
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
@@ -201,7 +188,6 @@ pub(super) struct LocalProduct {
 
 #[cfg(unix)]
 pub(super) type McpParts = Option<super::mcp_servers::McpComposition>;
-/// No MCP servers where no agent can run.
 #[cfg(not(unix))]
 pub(super) type McpParts = Option<std::convert::Infallible>;
 
@@ -224,7 +210,6 @@ impl StartupWarmUp {
     #[cfg(not(unix))]
     pub(super) fn start(&self) {}
 
-    /// Whether this warm-up may still hold a provider process or its use.
     #[cfg(unix)]
     pub(super) fn may_hold_resources(&self) -> bool {
         match self {
@@ -234,7 +219,6 @@ impl StartupWarmUp {
     }
 }
 
-/// Construct the guarded product route from a previously initialized local registry.
 pub(super) async fn product_state(
     config: &Environment,
     uptime: Arc<dyn ServerClock>,
@@ -338,7 +322,6 @@ pub(super) async fn product_state(
     let namespace = directory
         .parent()
         .ok_or_else(|| setup_error("invalid data root"))?;
-    // The leader already started older conversation stores again.
     if let Some(live) = accepted_restore_live(namespace) {
         bind_restored_catalogue_owner(
             &store,
@@ -359,8 +342,6 @@ pub(super) async fn product_state(
         let boat_oauth: Option<Arc<dyn BoatAuthorization>> = BoatOAuthHttps::new(boat_app.clone())
             .map(|oauth| Arc::new(oauth) as Arc<dyn BoatAuthorization>);
         let vault_settings: Arc<dyn Settings> = Arc::new(VaultSettings(vault.vault.clone()));
-        // Every reader of the Boat connection goes through the renewal, so a
-        // Sign in with Boat grant is spent in one place only.
         let boat_settings: Arc<dyn Settings> = match &boat_oauth {
             Some(oauth) => Arc::new(RenewedBoatSettings::new(vault_settings, oauth.clone())),
             None => vault_settings,
@@ -495,8 +476,6 @@ pub(super) async fn product_state(
     };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
-    // One receiver authority, shared by conversations' passive reads and by
-    // native pairing, which pairs and fences receivers (design row S7).
     let receivers = if settings.agents.is_some() || settings.native.is_some() {
         Some(receiver_access(
             namespace,
@@ -509,8 +488,6 @@ pub(super) async fn product_state(
     } else {
         None
     };
-    // Listener configuration cannot suspend credential cleanup. The access
-    // dataset stays open even with no agents and native linking switched off.
     if settings.agents.is_none() {
         let path = prepare_access_grants_path(namespace)?;
         let links = nessa_conversation_stores::infrastructure::LocalPersonLinks::open(
@@ -523,9 +500,6 @@ pub(super) async fn product_state(
             RunError::Authentication(format!("person attribution reconciliation: {error:?}"))
         })?;
     }
-    // Before any socket is bound: the key is restored or first published,
-    // this gateway's unfinished enrollments are settled, and ended ones have
-    // their receivers settled (design rows S3–S8).
     let org_relay = nessa_conversation_stores::infrastructure::OrgRelayWatch::new();
     let native = match (&settings.native, &receivers) {
         (Some(native), Some(receivers)) => {
@@ -596,8 +570,6 @@ pub(super) async fn product_state(
             link_uses.clone(),
         ))
     });
-    // The web tunnel rides the native listener. With none to run, a
-    // provider program an earlier run left running is ended.
     #[cfg(unix)]
     let tunnel = match (&settings.native, &native) {
         (Some(config), Some(_)) => config
@@ -624,21 +596,11 @@ pub(super) async fn product_state(
             LocalAgentCredentials::from_environment(credential_namespace.clone()),
         )),
     );
-    // Every launch reads its credential through this one source, which keeps
-    // what each running agent started with: a share's use is asked about that.
     let launched_credentials =
         Arc::new(crate::agents::infrastructure::LaunchedAgentCredentials::new(lent_keys.clone()));
     let agent_credentials: Arc<dyn AgentCredentialSource> = launched_credentials.clone();
-    // Built here, before the launch files below, because building it is how
-    // this server finds out which configured agents cannot be started at all,
-    // and that answer belongs in what setup is told. Nothing else between here
-    // and its use depends on the order.
     let packaged_agents = bundle.is_some();
     let limits = settings.limits()?;
-    // Who may locate, act on, read and share a conversation, decided once
-    // for every command, passive read and share change (ADR 803 step 3).
-    // Work a group owns is reached through the registry's closure, read for
-    // every question about it.
     let share_rows = Arc::new(nessa_conversation_stores::infrastructure::LateShareRows::default());
     let deployment_secrets =
         super::stores::secrets::DeploymentSecrets::compose(config, leader).await?;
@@ -680,7 +642,6 @@ pub(super) async fn product_state(
                 team_egress,
             })),
     );
-    // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
     let simulators = super::simulators::compose(namespace, host_environment.clone());
     let compute = super::compute::compose(
@@ -709,13 +670,9 @@ pub(super) async fn product_state(
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
-    // A leftover plaintext sign-in is removed before agents start, whether or
-    // not the vault is unlocked. A failed delete stops startup; the file is
-    // not left in place and treated as signed out.
     nessa_gateway_work::github::remove_plaintext_sign_in(namespace.join("github"))
         .await
         .map_err(|_| RunError::Agent("the plaintext GitHub sign-in could not be removed".into()))?;
-    // The GitHub sign-in, composed where agents are: they are what it is for.
     #[cfg(unix)]
     let github = match &settings.agents {
         Some(_) => super::github::compose(namespace, config, vault.vault.clone()).await,
@@ -757,9 +714,6 @@ pub(super) async fn product_state(
                 composed_issues.store.clone(),
             )));
     }
-    // Every store that can hold work a group owns, asked before a group is
-    // deleted. A store that did not come up may still hold a group's work on
-    // disk, so it answers "cannot tell" and the deletion is refused.
     let issue_work = match &issues {
         Some(issues) => WorkStore::Open(issues.store.clone()),
         None => WorkStore::NotOpened,
@@ -925,8 +879,6 @@ pub(super) async fn product_state(
                             issues.service.clone(),
                         )));
                 }
-                // How much an installed app keeps and runs is decided where its
-                // work takes effect, by its own credential's policy.
                 built.service.bind_principal_admission(Arc::new(
                     super::app_credentials::AppUsageAdmission {
                         apps: app_store.clone(),
@@ -980,9 +932,6 @@ pub(super) async fn product_state(
         profiles: profiles.work.clone(),
         artifacts: super::artifacts::owned_work(leader),
     };
-    // Offline recovery and surface rotation commit without a running gateway.
-    // Reconcile after receiver adoption and metadata migrations, before routes
-    // are returned for serving (export-cut integrity ordering, #901).
     inventory.capture().await.map_err(|error| {
         setup_error(format!(
             "the deletion inventory could not be reconciled at startup: {error:?}"
@@ -992,8 +941,6 @@ pub(super) async fn product_state(
         store: store.clone(),
         inventory: Some(inventory.clone()),
     });
-    // Installed apps issue and revoke their own credentials in this same
-    // registry, and an app signs in against it.
     let apps = apps.map(|apps| {
         Arc::new(
             apps.with_credentials(Arc::new(super::app_credentials::LocalAppCredentials {
@@ -1295,8 +1242,6 @@ pub(super) async fn product_state(
         }
         Some(Arc::new(linking) as Arc<dyn nessa_device_pairing::application::NativeLinking>)
     };
-    // The hub's devices: this machine. Every other computer runs a gateway
-    // of its own (ADR 1417).
     let devices = Arc::new(crate::devices::application::Devices::new(Arc::new(
         crate::devices::infrastructure::SystemMachine::new(namespace.to_path_buf()),
     )));
@@ -1719,7 +1664,6 @@ pub(super) async fn product_state(
                 ),
             ),
         ));
-        // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
         }
@@ -1941,26 +1885,6 @@ fn issue_provider(
     }
 }
 
-/// What the readiness probe is given to ask about, for every agent it should
-/// answer for.
-///
-/// What onboarding is told about an agent is the same fact the launcher acts
-/// on: the configuration as resolved, and whether the files it would actually
-/// execute are there. A bundled desktop run and a plain server run answer this
-/// the same way, because they answer it from the same place. Composition
-/// settles *which* paths those are and hands them over; it does not settle
-/// whether they exist, because a person can install the agent long after this
-/// runs and setup has a button that says so.
-///
-/// Every agent the configuration describes, not only the one a new conversation
-/// would start on: setup lists them all and a person deciding between them is
-/// entitled to the truth about each.
-///
-/// Except the ones in `unavailable`, which this run already proved it cannot
-/// start with the agent sitting there installed. Those are left out entirely,
-/// so the probe has nothing to stat and readiness reports the agent as not set
-/// up on this installation rather than offering a conversation that would be
-/// refused. See [`super::agent::ConfiguredAgents::unavailable`].
 #[cfg(unix)]
 fn launch_files(
     agents: Option<&AgentsConfig>,
@@ -1988,11 +1912,9 @@ fn launch_files(
         .unwrap_or_default()
 }
 
-/// Everything building the conversation stack settled.
 struct BuiltConversations {
     service: ConversationService,
     artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
-    /// The channel store, which can own work: asked before a group is deleted.
     channels: Arc<nessa_conversation_stores::infrastructure::LocalChannelStore>,
     record_reader: Arc<NessaRecordReadSource>,
     catalogue_reader: Arc<NessaCatalogueReadSource>,
@@ -2006,32 +1928,16 @@ struct BuiltConversations {
     agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing>,
     native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
-    /// Which configured agents this run cannot start even though they are
-    /// installed. Known only once every provider has been built, and needed
-    /// before the readiness probe is, which is why this is a function rather
-    /// than the tail of [`product_state`]. See
-    /// [`super::agent::ConfiguredAgents`].
     agent_probe: Arc<dyn AgentProbe>,
     standard_sign_ins: Option<Arc<nessa_gateway_machines::agents::application::StandardSignIns>>,
-    /// Fixed-provider preparations plus the current OpenCode resolver. Started
-    /// by the server lifecycle once the gateway is listening, not here.
     warm_ups: Vec<StartupWarmUp>,
-    /// The MCP servers this run holds, when any are configured.
     mcp: McpParts,
-    /// What manages the stored servers and replaces the live set, where this
-    /// run holds one.
     mcp_server_settings: Option<Arc<crate::mcp_servers::application::McpServerSettings>>,
     mcp_authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
-    /// What `GET /mcp-resources` redeems on, and records each redemption
-    /// in: the store the conversation service issues on, and the audit it
-    /// records an app's calls in. `None` without MCP servers.
     resource_route: Option<(Arc<ResourceTicketStore>, Arc<dyn McpAppAudit>)>,
-    /// The rules Claude and Codex remember, and the notices a waiting review raises.
     permission_memory: Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
 }
 
-/// What `config.json` says about conversations besides their agents.
-// Read only where conversations run: Unix process supervision.
 #[cfg_attr(not(unix), allow(dead_code))]
 struct ConversationSettings {
     catalog_service: Arc<nessa_catalog::application::CatalogService>,
@@ -2045,28 +1951,17 @@ struct ConversationSettings {
     other_machines: Option<Arc<dyn crate::conversation::application::OtherMachines>>,
     #[cfg(unix)]
     moved_chats: Option<Arc<dyn nessa_conversation::application::ConversationPlaces>>,
-    /// How much work one passive read may do.
     read_work_budget: std::time::Duration,
-    /// The most conversations open, each with its agent, at once.
     live_conversations: usize,
-    /// How long an idle agent nobody watches runs before it is parked.
     agent_idle: Option<std::time::Duration>,
-    /// Who may locate, act on, read and share a conversation.
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     share_rows: Arc<nessa_conversation_stores::infrastructure::LateShareRows>,
-    /// The registry a shared turn's checks hold still, and whose changes
-    /// wake the turns a member change can end.
     registry: Arc<SignInStore>,
-    /// What a shared turn's checks hold still: the guest roster, then the registry.
     fence: Arc<dyn nessa_auth::application::ports::RegistryFence>,
-    /// Where the stored organization link's relay is published for native serving.
     org_relay: Arc<nessa_conversation_stores::infrastructure::OrgRelayWatch>,
-    /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
     github: Option<Arc<nessa_github_access::GithubConnections>>,
-    /// Where turns and decisions are told, as config.json turns it on.
     telemetry: nessa_telemetry::Telemetry,
-    /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
     record_tools: Arc<super::record_tools::RecordTools>,
     lent_tools: Arc<super::lent_tools::LentToolsServer>,
@@ -2075,12 +1970,9 @@ struct ConversationSettings {
     thread_machine: bool,
     workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
-    /// Team chats here run their agents through the in-process egress.
     #[cfg(unix)]
     local_team: Option<Arc<super::local_team::LocalTeamTurns>>,
-    /// The origin this gateway's records carry when another reads them.
     record_origin: RecordId,
-    /// The account registry: the gate every agent process is admitted by.
     agent_accounts: Arc<nessa_gateway_machines::agents::application::AgentAccounts>,
 }
 
@@ -2099,11 +1991,6 @@ async fn conversations(
     ))
 }
 
-/// What an app's calls take, as this gateway wires them: the conversation's
-/// own sessions of its MCP servers, `audit` for every step, the ticket
-/// store, and the drop recorder's sink — started here with the ticket
-/// recorder, both writing to `audit` — for every held context's drop
-/// (`a_composed_gateways_dropped_context_is_written_by_its_recorder`).
 #[cfg(unix)]
 pub(super) fn mcp_app_ports(
     mcp: &mut super::mcp_servers::McpComposition,
@@ -2125,18 +2012,6 @@ pub(super) fn mcp_app_ports(
     }
 }
 
-/// Open the namespace's receiver journal.
-///
-/// The file is `receiver-access/receiver-access.sqlite3`, not a file under
-/// [`conversation_root`]: that directory's absence is how retirement reports
-/// conversation data gone (ADR 221), and a gateway with only native pairing
-/// has none. When an enrollment still owes receiver cleanup, the existing
-/// file is opened and a missing one is not created, including when the file
-/// disappears after it was last seen. An empty journal would make the owed
-/// fence a missing receiver, which startup then refuses for good
-/// (`a_missing_journal_is_not_recreated_while_cleanup_is_owed`). A failed
-/// pending-pairings read is authentication setup, and creates nothing
-/// (`a_failed_pending_pairings_read_is_authentication_and_creates_no_journal`).
 fn receiver_access(
     namespace: &Path,
     store: &DeviceStore,
@@ -2157,8 +2032,6 @@ fn open_receiver_journal(
     files: &dyn JournalFiles,
 ) -> Result<Arc<LocalReceiverAuthority>, RunError> {
     let path = receiver_journal(namespace);
-    // Also when the database is already at `path`: a previous start may have
-    // moved it and left the rollback file under `conversations/`.
     adopt_legacy_journal(namespace, &path, files)?;
     if cleanup_owed {
         return open_owed_journal(&path, policy_revision);
@@ -2176,9 +2049,6 @@ fn open_receiver_journal(
         .map_err(|cause| RunError::opening(crate::core::Dataset::ReceiverAccess, &path, cause))
 }
 
-/// What startup needs from the journal's directories. Composition passes
-/// [`OsJournalFiles`]; a test passes a substitute that never touches a disk
-/// (`a_legacy_move_syncs_its_directories_before_it_finishes`).
 trait JournalFiles {
     fn metadata(&self, path: &Path) -> io::Result<JournalEntry>;
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
@@ -2221,9 +2091,6 @@ impl JournalFiles for OsJournalFiles {
     }
 }
 
-/// Open the journal that cleanup still has to read. The file is opened as it
-/// is: a path that is not there stays absent, rather than a check followed by
-/// a create that can fill the gap with an empty database.
 fn open_owed_journal(
     path: &Path,
     policy_revision: &str,
@@ -2245,20 +2112,8 @@ fn open_owed_journal(
     }
 }
 
-/// Suffixes SQLite writes beside the database file: the rollback journal, and
-/// the write-ahead log and its shared memory when a file was left in that mode.
 const JOURNAL_SIDECARS: &[&str] = &["-journal", "-wal", "-shm"];
 
-/// Move a journal that still sits under `conversations/` to `path`.
-///
-/// This is the current location, not a second reader: after the move, only
-/// `path` is opened. The rollback journal and write-ahead files move with the
-/// database; they are that journal, not conversation records. A crash between
-/// the two moves is finished on the next start. An empty conversation
-/// directory is then removed, because retirement would otherwise report it as
-/// conversation data. A directory that still holds anything else is left.
-/// When the current file is already present, the old database is left where
-/// it is, sidecars included.
 fn adopt_legacy_journal(
     namespace: &Path,
     path: &Path,
@@ -2272,8 +2127,6 @@ fn adopt_legacy_journal(
         Err(error) if error.kind() == io::ErrorKind::NotFound => false,
         Err(error) => return Err(journal_io(&legacy, error)),
     };
-    // Both files present: the current journal is the one to open. Do not
-    // lay the old file's rollback over it.
     if legacy_is_file && !journal_absent(path, files)? {
         return Ok(());
     }
@@ -2304,20 +2157,11 @@ fn adopt_legacy_journal(
             &root.join(format!("{file_name}{suffix}")),
         )?;
     }
-    // The new directory is an entry in the namespace. That parent is synced
-    // before the old directory, so a power loss cannot drop the new directory
-    // after the old name is already durable
-    // (`a_legacy_move_syncs_its_directories_before_it_finishes`,
-    // `a_legacy_move_syncs_the_namespace_when_the_old_directory_stays`).
-    // A start that moved nothing has no directory entry to make durable.
     if moved {
         sync_journal_directory(files, root)?;
         sync_journal_directory(files, namespace)?;
         sync_journal_directory(files, &legacy_dir)?;
     }
-    // Empty only. A directory that still holds conversation records stays,
-    // and that is not a failure to move the journal. Removing it is its own
-    // directory entry, so the namespace is synced again after it is gone.
     match files.remove_dir(&legacy_dir) {
         Ok(()) => sync_journal_directory(files, namespace)?,
         Err(error)
@@ -2343,8 +2187,6 @@ fn journal_io(path: &Path, error: io::Error) -> RunError {
     RunError::Agent(format!("receiver access at {}: {error}", path.display()))
 }
 
-/// Rename a regular file. Anything else, including a missing path, is left.
-/// `true` when a file was renamed.
 fn move_regular_file(files: &dyn JournalFiles, from: &Path, to: &Path) -> Result<bool, RunError> {
     match files.metadata(from) {
         Ok(JournalEntry::RegularFile) => {}
@@ -2358,7 +2200,6 @@ fn move_regular_file(files: &dyn JournalFiles, from: &Path, to: &Path) -> Result
     Ok(true)
 }
 
-/// Whether any enrollment still has to fence a receiver through the journal.
 fn receiver_cleanup_owed(store: &DeviceStore) -> Result<bool, RunError> {
     let pending = store.pending_pairings().map_err(|error| {
         RunError::Authentication(format!(
@@ -2368,8 +2209,6 @@ fn receiver_cleanup_owed(store: &DeviceStore) -> Result<bool, RunError> {
     Ok(pending.iter().any(|record| record.cleanup_pending()))
 }
 
-/// The journal file is not there. A stat that fails any other way is that
-/// failure, not an absent journal. A path that exists is opened as it is.
 fn journal_absent(path: &Path, files: &dyn JournalFiles) -> Result<bool, RunError> {
     match files.metadata(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
@@ -2378,14 +2217,12 @@ fn journal_absent(path: &Path, files: &dyn JournalFiles) -> Result<bool, RunErro
     }
 }
 
-/// Where a namespace keeps its receiver journal. Not under `conversations/`.
 pub(super) fn receiver_journal(namespace: &Path) -> std::path::PathBuf {
     namespace
         .join("receiver-access")
         .join("receiver-access.sqlite3")
 }
 
-/// Prepare the access dataset independently of conversation and listener state.
 fn prepare_access_grants_path(namespace: &Path) -> Result<std::path::PathBuf, RunError> {
     let path = nessa_conversation_stores::infrastructure::access_grants_path(namespace);
     let parent = path
@@ -2395,9 +2232,6 @@ fn prepare_access_grants_path(namespace: &Path) -> Result<std::path::PathBuf, Ru
     Ok(path)
 }
 
-/// Where a namespace keeps its conversations. Read by composition and by the
-/// retirement that reports whether they are still there. The receiver journal
-/// is not in this directory.
 pub(crate) fn conversation_root(namespace: &Path) -> std::path::PathBuf {
     namespace.join("conversations")
 }
@@ -2459,8 +2293,6 @@ async fn conversations(
         nessa_gateway_machines::agents::application::AccountGate(agent_accounts),
     );
     let mut warm_ups = Vec::new();
-    // The gateway holds the one connection to each MCP server (ADR 344), so
-    // every agent below is built with stand-ins in their place.
     let namespace = directory
         .parent()
         .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?;
@@ -2564,12 +2396,10 @@ async fn conversations(
     nessa_local_storage::create_directory(&root)
         .map_err(|error| RunError::Agent(error.to_string()))?;
     let channels_path = root.join("channels.sqlite3");
-    // One file keeps channels and how agents talk (issue #1382).
     let channel_file = Arc::new(LocalChannelStore::open(&channels_path).map_err(|cause| {
         RunError::opening(crate::core::Dataset::Channels, &channels_path, cause)
     })?);
     let channel_store: Arc<dyn ChannelStore> = channel_file.clone();
-    // How far a conversation's environment got toward running its agent, for its view.
     let setup_steps = crate::conversation::application::SetupSteps::new(Arc::new(SystemClock));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let start_catalog = gateway_catalog.current();
@@ -2579,13 +2409,6 @@ async fn conversations(
             tracing::error!(agent = agent.name(), %reason, "configured keyed agent policy is invalid");
         }
     }
-    // Ownership records come first. A binding needs somewhere to read image
-    // bytes, reading them needs the attachment store, and beginning an
-    // upload needs to ask who owns a conversation: so the repository is
-    // built, then attachments over it, and only then the providers.
-    //
-    // Ownership, tombstones and summaries are one database
-    // (docs/adr/done/196-conversation-metadata-database.md).
     let metadata_path = root.join("metadata.sqlite3");
     let grants_path = prepare_access_grants_path(namespace)?;
     let metadata = Arc::new(
@@ -2644,8 +2467,6 @@ async fn conversations(
         .collect();
     let mut deferred = configured_keyed.clone();
     deferred.extend(host_adapters.iter().copied());
-    // One clock for every agent binding this server composes, including the
-    // ones a later model change switches to (`ProviderDependencies`).
     let agent_clock: Arc<dyn nessa_sdk::clock::Clock> =
         Arc::new(nessa_sdk::clock::RuntimeClock::new());
     let mut built = super::agent::providers(
@@ -2667,16 +2488,6 @@ async fn conversations(
     #[cfg(unix)]
     host_launch.read_pins_from(built.launch_sources.clone());
     let permission_memory = built.permission_memory.clone();
-    // One warm-up per configured agent, because each runs its own runtime
-    // and the operating system scans each of them separately on its first
-    // execution. One for the server would leave whichever agent it did not
-    // cover paying that scan inside somebody's first message, which is the
-    // failure this exists to prevent.
-    //
-    // They share one records directory and one audit directory: a record is
-    // stored under a digest of the runtime it describes, so two runtimes
-    // never collide, and a third configured later finds no record of its
-    // own and warms itself.
     let records = Arc::new(
         FileWarmUpRecords::new(root.join("warm-up"))
             .map_err(|error| RunError::Agent(error.to_string()))?,
@@ -2686,17 +2497,11 @@ async fn conversations(
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
     for agent in built.providers.values_mut() {
-        // The provider's own credential-free identity plus its launch
-        // fingerprint, rather than a hand-picked list of fields. What that
-        // makes a warm-up cover is stated on `RuntimeFingerprint`.
         let runtime = super::warm_up::runtime_fingerprint_for(agent.provider.as_ref())
             .map_err(|error| RunError::Agent(error.to_string()))?;
         let prepared = AgentWarmUp::new(
             agent.provider.clone(),
             agent.execution_audit.clone(),
-            // A throwaway context: the warm-up must not leave a snapshot on
-            // disk and must not take an exclusive lease on a conversation a
-            // user owns.
             WarmUpSessionPorts {
                 storage: Arc::new(InMemoryStorage::new()),
                 message_commit_clock: Arc::new(
@@ -2740,8 +2545,6 @@ async fn conversations(
         DurableConversationModeAudit::new(root.join("audit").join("approval-mode"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
-    // Every step of an MCP App's call (#348), for the conversation service's
-    // app calls.
     let mcp_app_audit: Arc<dyn McpAppAudit> = Arc::new(
         DurableMcpAppAudit::new(root.join("audit").join("mcp-apps"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
@@ -2750,7 +2553,6 @@ async fn conversations(
         DurableConversationFileLinkAudit::new(root.join("audit").join("file-links"))
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
-    // Where each attempt at a send came from, written before it is admitted.
     let turn_origin_audit = Arc::new(
         DurableConversationTurnOriginAudit::new(root.join("audit").join("turn-origins"))
             .map_err(|error| RunError::Agent(error.to_string()))?,
@@ -2851,13 +2653,8 @@ async fn conversations(
         .map_err(RunError::Agent)?;
     let agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing> =
         Arc::new(agents_catalog);
-    // The one registry of how each agent deletes its own record of a session:
-    // the fixed agents' bindings, built above, and OpenCode's, whose binding
-    // is built from the current generation each time it is asked, as a cold
-    // conversation's provider is.
     let mut erasers = built.erasers;
     resolver.register_session_eraser(&mut erasers);
-    // The view finds each MCP call's UI in its server's open sessions' lists.
     let tool_uis: Arc<dyn McpToolUis> = match &mcp {
         Some(mcp) => Arc::new(
             nessa_conversation_local::mcp_servers::infrastructure::ListedToolUis(Arc::new(
@@ -2909,12 +2706,6 @@ async fn conversations(
         access_policy: access_policy.clone(),
     };
     let workspace = Some(agents.workspace.to_string_lossy().into_owned());
-    // With MCP servers, an app's calls go through the conversation's own
-    // sessions of them, every step on record in `mcp_app_audit`: the issue
-    // by the service, the redemption by the route, every other end of a
-    // ticket by `audit_ticket_ends`, which takes the store's events, and
-    // every held context's drop by `audit_context_drops`, which takes what
-    // the conversations' apps report.
     let limits = ConversationLimits {
         max_conversations: live_conversations,
         park_after: agent_idle,
@@ -2969,8 +2760,6 @@ async fn conversations(
         DurableChangesAudit::new(root.join("audit").join("changes"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
-    // Every change an agent or a CLI asks a desktop window to make is
-    // recorded before the window is asked, and what came of it after.
     service.bind_window_control_audit(Arc::new(
         nessa_conversation_stores::infrastructure::DurableWindowControlAudit::new(
             root.join("audit").join("window-control"),
@@ -2994,8 +2783,6 @@ async fn conversations(
         ),
         true,
     );
-    // Changes made from Settings (an app no longer always allowed, a
-    // channel moved) are recorded before they are reported.
     service.bind_settings_audit(Arc::new(
         nessa_conversation_stores::infrastructure::DurableSettingsAudit::new(
             root.join("audit").join("settings"),
@@ -3003,7 +2790,6 @@ async fn conversations(
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
-    // Reports an agent's sent turn owes back are kept across a restart.
     let thread_reports_path = root.join("thread-reports.sqlite3");
     service.bind_thread_reports(Arc::new(
         nessa_conversation_stores::infrastructure::LocalThreadReports::open(&thread_reports_path)
@@ -3033,8 +2819,6 @@ async fn conversations(
     )));
     service.bind_reply_styles(channel_file.clone());
     service.bind_step_agents(channel_file.clone());
-    // Channels and which conversation is in which; a channel with no chosen
-    // folder works in `<data>/channels/<id>`.
     service.bind_channels(
         channel_store,
         Arc::new(
@@ -3175,19 +2959,11 @@ async fn conversations(
     if let Some(tools) = github_tools {
         tools.attach(service.clone());
     }
-    // A note's author is checked against the same grant table the socket
-    // admits it by (row J23).
     service.bind_note_authors(metadata.clone());
     service.bind_unfinished_turns(
         metadata.clone(),
         crate::conversation::application::FailureBackoff::default(),
     );
-    // A Drive grant's turn runs only where its tools are checked: against
-    // the grant journal's policy, by the Cedar evaluator (slice J4 of #707).
-    // The same table's revision hold is that one grant. It refuses the turn
-    // when that grant is revoked or changed before the turn is saved, and a
-    // native steer compares the revision again after the save, before the
-    // provider is asked (row J31).
     let evaluator = CedarToolPolicyEvaluator::new()
         .map_err(|_| RunError::Agent("the tool policy bundle does not validate".into()))?;
     let drive_audit =
@@ -3217,8 +2993,6 @@ async fn conversations(
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
-    // This computer's folder grants: one store, decided by Cedar
-    // (docs/state/services/gateway/directory-grants.md).
     let directory_path =
         nessa_conversation_stores::infrastructure::directory_grants_path(namespace);
     let directory_grants = nessa_conversation_stores::infrastructure::SqliteDirectoryGrants::open(
@@ -3285,9 +3059,6 @@ fn setup_error(error: impl std::fmt::Display) -> RunError {
     RunError::Authentication(error.to_string())
 }
 
-/// Where conversations run: here, with the place records earlier builds
-/// kept, so a conversation one placed on another machine is refused rather
-/// than run here (ADR 1417).
 #[cfg(unix)]
 fn environments(root: &Path) -> Environments {
     Environments::new(
@@ -3493,8 +3264,6 @@ fn wire_mode_choice(choice: ApprovalModeChoice) -> WireApprovalModeChoice {
     }
 }
 
-/// Move durable lifecycle writes off Tokio's socket workers. The store serializes
-/// mutations; cancellation never rolls back a committed write.
 struct LocalAdmin {
     store: Arc<SignInStore>,
     inventory: Option<Arc<dyn FenceCapture>>,
@@ -3553,9 +3322,6 @@ impl CredentialAdmin for LocalAdmin {
         let inventory = self.inventory.clone();
         Box::pin(async move {
             let runtime = tokio::runtime::Handle::current();
-            // The detached physical owner waits for current effects and then
-            // commits. A socket disappearing must not cancel a revocation
-            // already handed to this owner, or occupy a socket runtime thread.
             let outcome =
                 nessa_telemetry::blocking(move || runtime.block_on(store.revoke(request)))
                     .await
@@ -3582,9 +3348,6 @@ fn child_program() -> io::Result<PathBuf> {
     std::env::current_exe()
 }
 
-/// The stand-in cloud a debug build makes Cloud Boxes in when
-/// `NESSA_CLOUD_BOX_HOST` names its directory: how the stress check's
-/// `cloudbox` step runs a box on this machine. A release build never reads it.
 #[cfg(unix)]
 fn cloud_box_host() -> Option<LocalBoxHost> {
     if !cfg!(debug_assertions) {
@@ -3600,10 +3363,6 @@ fn test_boxes() -> Result<Option<TestBoxes>, RunError> {
         .map_err(|error| setup_error(format!("NESSA_TEST_BOXES can't be read: {error}")))
 }
 
-/// The Boat OAuth app this run signs in through: the released one, or the
-/// one `NESSA_BOAT_APP` names (a check's fake Boat on this machine). A file
-/// that cannot be read or does not describe an app is logged and the
-/// released app is used.
 #[cfg(unix)]
 fn boat_app() -> BoatApp {
     let Some(path) = std::env::var_os("NESSA_BOAT_APP") else {
@@ -3685,8 +3444,6 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
     }
 }
 
-/// The account registry for the agents beside `directory`, its start-up
-/// sweep done before the gateway serves.
 fn agent_accounts(
     directory: &std::path::Path,
     credentials: CredentialNamespace,

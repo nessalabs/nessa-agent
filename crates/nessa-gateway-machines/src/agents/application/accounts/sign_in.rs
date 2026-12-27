@@ -5,20 +5,11 @@ use crate::agents::application::account_policy::{AccountCaller, AccountManagemen
 use nessa_types::agents::accounts::{AccountPresence, AgentAccountId};
 use nessa_types::agents::{AccountKind, AgentId};
 
-/// The most words after the program a sign-in answers, as the wire bounds
-/// them; every agent's `terminal_sign_in` fits (checked by a test).
 pub const MAX_SIGN_IN_ARGS: usize = 16;
 
-/// The variables a sign-in answers: the agent's home variable only.
 pub const SIGN_IN_VARIABLES: usize = 1;
 
-/// The program an agent's sign-in runs, as this gateway would run the agent.
 pub trait AgentPrograms: Send + Sync {
-    /// The absolute path of `agent`'s own program; `Ok(None)` when this
-    /// gateway has none installed.
-    ///
-    /// # Errors
-    /// `ProgramUnknown` when the install record cannot be read.
     fn program(&self, agent: AgentId) -> Result<Option<PathBuf>, ProgramUnknown>;
 
     fn account_sign_in(&self, account: &AccountLaunch) -> AccountSignIn {
@@ -42,11 +33,9 @@ pub struct AccountSignIn {
     pub home: Option<PathBuf>,
 }
 
-/// The install record could not be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProgramUnknown;
 
-/// No programs: every sign-in is refused as not installed.
 pub struct NoAgentPrograms;
 
 impl AgentPrograms for NoAgentPrograms {
@@ -55,12 +44,10 @@ impl AgentPrograms for NoAgentPrograms {
     }
 }
 
-/// The command a person runs to sign a folder account in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignInCommand {
     pub program: PathBuf,
     pub args: Vec<String>,
-    /// Each variable and its value, in order.
     pub environment: Vec<(String, PathBuf)>,
 }
 

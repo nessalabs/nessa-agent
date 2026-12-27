@@ -1,14 +1,3 @@
-//! Issue #266, slice R2c: a retained read through the gateway's relay, end
-//! to end, against a real gateway process registered at a real relay
-//! (`docs/design/auth/relay.md`, rows RL9 to RL11b).
-//!
-//! ```text
-//! reader ── direct dial refused ──▶ (nothing)
-//!        ── Connect{K} ──▶ relay ── Incoming ──▶ gateway ── Accept ──▶ relay
-//!        ◀───────────── Joined, then the gateway's own TLS ─────────────▶
-//! ```
-//! `completion` owns the finite multi-pass fixture allowance; the cache owns
-//! every catalogue/record continuation checkpoint. Tampered reads stay single-shot.
 #[path = "relay_reading/completion.rs"]
 mod completion;
 #[path = "relay_reading/record_head.rs"]
@@ -63,11 +52,8 @@ impl WallClock for Wall {
     }
 }
 
-/// Port 0 is never a listener's: a direct dial to it is refused at once.
 const REFUSED: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 0);
 
-/// The fixture's paired device, as the gateway's first start left it: what
-/// a retained read needs, and where the gateway and its relay listen.
 struct Device {
     root: PathBuf,
     caches: PathBuf,
@@ -80,12 +66,9 @@ struct Device {
     public: PublicIntent,
 }
 impl Device {
-    /// Start the fixture's gateway in `mode`, relayed, under `directory`,
-    /// and read its paired device's binding with a pinned status.
     fn start(directory: &Path, mode: &str) -> (Gateway, Self) {
         Self::start_with(directory, |root| Gateway::start_relayed(root, mode))
     }
-    /// The same, with the gateway `start` starts under its root.
     fn start_with(directory: &Path, start: impl FnOnce(&Path) -> Gateway) -> (Gateway, Self) {
         let root = directory.join("gateway");
         let gateway = start(&root);
@@ -152,7 +135,6 @@ impl Device {
         };
         (gateway, device)
     }
-    /// The relay the gateway's current process serves and is registered at.
     fn relay(&self) -> RelayAddress {
         RelayAddress::try_from(std::fs::read_to_string(self.root.join("relay-address")).unwrap())
             .unwrap()
@@ -199,10 +181,6 @@ impl Device {
             &mut Vec::new(),
         )
     }
-    /// A read whose direct dial is refused, retried while the gateway has
-    /// not yet registered at `relay`: until it does, the relay answers
-    /// `Offline`, which the read reports as `Away`, or the relay is not yet
-    /// listening, which it reports as `Unreachable`.
     fn read_once_registered(
         &self,
         cache: &mut RetainedCache,
@@ -220,8 +198,6 @@ impl Device {
             }
         }
     }
-    /// Wait until the gateway is registered at its relay: a raw `Connect`
-    /// for its key is joined rather than answered `Offline`.
     fn wait_registered(&self) {
         let relay = self.relay();
         let key = relay_key(&self.pin).unwrap();
@@ -236,8 +212,6 @@ impl Device {
     }
 }
 
-/// Send `Connect{key}` to `relay` and read its one-frame answer; the
-/// stream is returned open, so a joined one keeps its gateway connection.
 fn ask(relay: &RelayAddress, key: [u8; 32]) -> (TcpStream, RelayFrame) {
     let mut stream = TcpStream::connect(relay.as_str()).unwrap();
     stream
@@ -256,10 +230,6 @@ fn ask(relay: &RelayAddress, key: [u8; 32]) -> (TcpStream, RelayFrame) {
     (stream, frame)
 }
 
-/// RL9: a reader whose direct dial fails and whose relay joins it holds the
-/// same protected session a direct reader does: it is admitted the same,
-/// reads the same conversations, and leaves the same checkpoint, so a read
-/// by the other path from that cache has nothing new to save.
 #[test]
 fn a_relayed_read_is_the_same_session_as_a_direct_one() {
     let directory = tempfile::tempdir().unwrap();
@@ -268,8 +238,6 @@ fn a_relayed_read_is_the_same_session_as_a_direct_one() {
     device.wait_registered();
 
     let mut relayed = device.cache("relayed.sqlite3");
-    // Force one committed-catalogue partial inside the same total allowance.
-    // Later calls use the cache's saved checkpoints, never a new cache/cursor.
     let mut catalogue = None;
     let started = Instant::now();
     let report = completion::finish(|budget| {
@@ -313,8 +281,6 @@ fn a_relayed_read_is_the_same_session_as_a_direct_one() {
         relayed.conversation_ids(&device.receiver).unwrap(),
         direct.conversation_ids(&device.receiver).unwrap()
     );
-    // The same bytes, not only the same list: each conversation's saved
-    // positions and its projected view agree.
     let saved = transcripts(&mut relayed, &device.receiver);
     assert!(saved.len() >= 2 && saved.iter().any(|(_, (downloaded, ..), _)| *downloaded > 0));
     assert_eq!(saved, transcripts(&mut direct, &device.receiver));
@@ -331,8 +297,6 @@ fn a_relayed_read_is_the_same_session_as_a_direct_one() {
     );
 }
 
-/// Each conversation `cache` holds for `receiver`: its id, its saved
-/// positions (downloaded, applied, facts) and its projected view.
 fn transcripts(cache: &mut RetainedCache, receiver: &str) -> Vec<(String, (u64, u64, u64), Value)> {
     let scope = cache.saved_catalogue_scope(receiver).unwrap().unwrap();
     cache
@@ -361,35 +325,22 @@ fn transcripts(cache: &mut RetainedCache, receiver: &str) -> Vec<(String, (u64, 
         .collect()
 }
 
-/// What a man-in-the-middle relay does to the session once it has joined
-/// the reader.
 #[derive(Clone, Copy, Debug)]
 enum Tamper {
-    /// Pass everything through as it came: the control.
     Nothing,
-    /// Flip one bit of the gateway's first TLS record.
     Alter,
-    /// Leave out the gateway's first TLS record.
     Drop,
-    /// Send the gateway's first TLS record twice.
     Replay,
-    /// Send 16 bytes from after the gateway's first TLS record before it.
     Reorder,
-    /// Pass the handshake through, then flip one bit of the first protected
-    /// bytes the gateway sends after the reader's second flight.
     AlterAfterHandshake,
 }
 
-/// Copy `from` into `to` until either ends, counting each chunk into
-/// `chunks`, then close `to` for writing.
 fn forward(mut from: transport::Stream, mut to: transport::Stream, chunks: Arc<AtomicUsize>) {
     let mut buffer = [0; 16 * 1024];
     while let Ok(read) = from.read(&mut buffer) {
         if read == 0 {
             break;
         }
-        // Counted before it is passed on, so nothing the other side sends
-        // in answer is read before the count moves.
         chunks.fetch_add(1, Ordering::SeqCst);
         if to.write_all(&buffer[..read]).is_err() {
             break;
@@ -398,10 +349,6 @@ fn forward(mut from: transport::Stream, mut to: transport::Stream, chunks: Arc<A
     let _ = to.shutdown(Shutdown::Write);
 }
 
-/// A relay in front of `upstream` that passes the preamble through and then
-/// does `tamper` to what the gateway sends; it takes one reader. It answers
-/// whether it saw `Joined` and did what `tamper` says, so a read that fails
-/// for any other reason fails the test.
 fn tampering_relay(upstream: RelayAddress, tamper: Tamper) -> (RelayAddress, JoinHandle<bool>) {
     tampering_relay_for(upstream, tamper, Duration::from_secs(5))
 }
@@ -430,7 +377,6 @@ fn tampering_relay_for(
                 return None;
             }
             reader.write_all(&joined).ok()?;
-            // The reader's bytes go through untouched, counted by chunk.
             let sent = Arc::new(AtomicUsize::new(0));
             let copying = {
                 let (from, to) = (reader.try_clone().ok()?, gateway.try_clone().ok()?);
@@ -439,8 +385,6 @@ fn tampering_relay_for(
             };
             let done = (|| {
                 if let Tamper::AlterAfterHandshake = tamper {
-                    // The reader's second flight ends its handshake; what the
-                    // gateway sends after it is protected application data.
                     let mut buffer = [0; 16 * 1024];
                     loop {
                         let read = gateway.read(&mut buffer).ok()?;
@@ -457,9 +401,6 @@ fn tampering_relay_for(
                         }
                     }
                 } else {
-                    // The gateway's first TLS record whole (a 5-byte header
-                    // naming its length), so a replay repeats a complete
-                    // record rather than a fragment; then 16 bytes more.
                     let mut first = vec![0; 5];
                     gateway.read_exact(&mut first).ok()?;
                     let length = usize::from(u16::from_be_bytes([first[3], first[4]]));
@@ -508,9 +449,6 @@ fn a_proxy_whose_reader_never_connects_expires_before_joining() {
     }
 }
 
-/// A relay that joins its one reader to `impostor` itself, a gateway with
-/// its own key, rather than to the gateway the reader asked for. It answers
-/// whether it joined the reader and passed on the impostor's bytes.
 fn impostor_relay(impostor: SocketAddr) -> (RelayAddress, JoinHandle<bool>) {
     impostor_relay_for(impostor, Duration::from_secs(5))
 }
@@ -549,10 +487,6 @@ fn impostor_relay_for(impostor: SocketAddr, budget: Duration) -> (RelayAddress, 
     (address, relaying)
 }
 
-/// RL10: a relay that alters, drops, reorders or replays the gateway's
-/// bytes after the join, during the handshake or after it, or that answers
-/// as a gateway itself, ends the read's TLS session: the read is
-/// `Unreachable` and nothing reaches the cache.
 #[test]
 fn a_relay_that_tampers_with_the_session_is_unreachable_and_saves_nothing() {
     let directory = tempfile::tempdir().unwrap();
@@ -562,8 +496,6 @@ fn a_relay_that_tampers_with_the_session_is_unreachable_and_saves_nothing() {
     let untouched = |cache: &mut RetainedCache| {
         assert!(cache.conversation_ids(&device.receiver).unwrap().is_empty());
     };
-    // The same relay in front, passing everything through, serves the read:
-    // what fails below fails for what it does to the bytes.
     let mut control = device.cache("control.sqlite3");
     assert!(
         completion::finish(|budget| {
@@ -593,7 +525,6 @@ fn a_relay_that_tampers_with_the_session_is_unreachable_and_saves_nothing() {
         untouched(&mut cache);
     }
 
-    // Another real gateway, with a key of its own, answering in its place.
     let other = tempfile::tempdir().unwrap();
     let (_impostor, impostor) = Device::start(other.path(), "");
     let mut cache = device.cache("impostor.sqlite3");
@@ -605,7 +536,6 @@ fn a_relay_that_tampers_with_the_session_is_unreachable_and_saves_nothing() {
     assert!(relaying.join().unwrap(), "the impostor answered");
     untouched(&mut cache);
 
-    // The real relay still serves the reader.
     let mut cache = device.cache("after.sqlite3");
     assert!(
         completion::finish(|budget| {
@@ -616,8 +546,6 @@ fn a_relay_that_tampers_with_the_session_is_unreachable_and_saves_nothing() {
     );
 }
 
-/// RL11: a reader whose credential the owner revoked is refused through
-/// the relay exactly as it is on a direct connection.
 #[test]
 fn a_revoked_reader_is_refused_through_the_relay_as_directly() {
     let directory = tempfile::tempdir().unwrap();
@@ -638,10 +566,6 @@ fn a_revoked_reader_is_refused_through_the_relay_as_directly() {
         .is_empty());
 }
 
-/// RL11b: readers asking the relay for the gateway faster than it takes
-/// them are joined only up to its relay pool, and the rest are answered
-/// `NoAnswer`; a reader dialing directly is admitted while the joined ones
-/// hold the pool.
 #[test]
 fn readers_past_the_gateways_relay_pool_get_no_answer_while_direct_reads_go_on() {
     const ASKED: usize = 12;
@@ -661,10 +585,6 @@ fn readers_past_the_gateways_relay_pool_get_no_answer_while_direct_reads_go_on()
         })
         .collect();
     drop(answered);
-    // Joined readers are answered at once, the rest at the relay's join
-    // deadline. The probe that saw the registration closed its stream, but
-    // the gateway may not yet have seen it close and freed that permit, so
-    // the pool can be one short.
     let mut held = Vec::new();
     let mut refused = 0;
     while held.len() < POOL - 1 {
@@ -676,8 +596,6 @@ fn readers_past_the_gateways_relay_pool_get_no_answer_while_direct_reads_go_on()
         }
     }
 
-    // The joined readers hold the gateway's relay permits, unread, until
-    // its handshake deadline; a direct reader is admitted all the same.
     let mut direct = device.cache("direct.sqlite3");
     assert!(
         device
@@ -704,8 +622,6 @@ fn readers_past_the_gateways_relay_pool_get_no_answer_while_direct_reads_go_on()
     );
 }
 
-/// A relay this test process serves, which outlives the gateways it
-/// starts; dropping it stops it and waits until it has.
 struct TestRelay {
     address: RelayAddress,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
@@ -755,10 +671,6 @@ impl Drop for TestRelay {
     }
 }
 
-/// RL12 (R3): a gateway that stops serving is `Away` to a reader whose
-/// direct dial fails, once its relay has dropped the registration; what
-/// the reader cached is unchanged and still readable; and the reader reads
-/// fresh again once the gateway is back.
 #[test]
 fn a_gateway_that_stops_is_away_with_the_cache_kept_and_reads_again_once_back() {
     let relay = TestRelay::start();
@@ -776,8 +688,6 @@ fn a_gateway_that_stops_is_away_with_the_cache_kept_and_reads_again_once_back() 
     let held = cache.conversation_ids(&device.receiver).unwrap();
     assert!(held.len() >= 2);
 
-    // The gateway's serve connection closes with its process, and the relay
-    // drops its registration when it sees that.
     drop(gateway);
     let dropped = Instant::now() + Duration::from_secs(20);
     let away = loop {
@@ -799,14 +709,11 @@ fn a_gateway_that_stops_is_away_with_the_cache_kept_and_reads_again_once_back() 
     assert_eq!(cache.conversation_ids(&device.receiver).unwrap(), held);
 }
 
-/// One connection through a [`Tap`]: the relay frame it opened with, and
-/// the bytes each way, final once `closed` is.
 struct Tapped {
     kind: u8,
     up: Arc<AtomicUsize>,
     down: Arc<AtomicUsize>,
     closed: Arc<AtomicUsize>,
-    /// Both sockets, shut when the tap is dropped, and the two copies.
     sockets: Vec<TcpStream>,
     copies: Vec<JoinHandle<()>>,
 }
@@ -822,10 +729,6 @@ impl Tapped {
     }
 }
 
-/// Passes every connection it takes on to `upstream` untouched, counting
-/// the bytes each way, as a network observer between the two would see
-/// them. Dropping it stops taking connections, shuts those it took, and
-/// waits for their copies to end.
 struct Tap {
     address: SocketAddr,
     connections: Arc<std::sync::Mutex<Vec<Tapped>>>,
@@ -849,8 +752,6 @@ impl Tap {
                     let Ok(far) = TcpStream::connect(&upstream) else {
                         continue;
                     };
-                    // The first frame's type byte names the connection;
-                    // peeking leaves it to be forwarded with the rest.
                     let mut head = [0; 2];
                     let kind = match near.peek(&mut head) {
                         Ok(2) => head[1],
@@ -894,8 +795,6 @@ impl Tap {
     fn relay(&self) -> RelayAddress {
         RelayAddress::try_from(self.address.to_string()).unwrap()
     }
-    /// Wait until every connection it took that opened with `kind` (any,
-    /// for `None`) has ended, then their bytes, in the order they came.
     fn ended(&self, kind: Option<u8>) -> Vec<(usize, usize)> {
         let until = Instant::now() + Duration::from_secs(20);
         loop {
@@ -912,7 +811,6 @@ impl Tap {
             thread::sleep(Duration::from_millis(20));
         }
     }
-    /// The bytes so far of every connection it took that opened with `kind`.
     fn so_far(&self, kind: u8) -> Vec<(usize, usize)> {
         let connections = self.connections.lock().unwrap();
         connections
@@ -925,12 +823,10 @@ impl Tap {
 impl Drop for Tap {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::SeqCst);
-        // Wakes the accept, which then sees the stop.
         let _ = TcpStream::connect(self.address);
         if let Some(accepting) = self.accepting.take() {
             let _ = accepting.join();
         }
-        // Every copy it started ends once its sockets are shut.
         let connections = std::mem::take(&mut *self.connections.lock().unwrap());
         for mut tapped in connections {
             for socket in &tapped.sockets {
@@ -943,8 +839,6 @@ impl Drop for Tap {
     }
 }
 
-/// Copy `from` into `to` until either ends, adding each chunk's length to
-/// `count`, then close both for the direction copied.
 fn count_through(mut from: TcpStream, mut to: TcpStream, count: &AtomicUsize) {
     let mut buffer = [0; 16 * 1024];
     while let Ok(read) = from.read(&mut buffer) {
@@ -960,14 +854,6 @@ fn count_through(mut from: TcpStream, mut to: TcpStream, count: &AtomicUsize) {
     let _ = from.shutdown(Shutdown::Read);
 }
 
-/// R5 (`docs/design/auth/relay.md`, "What the relay sees"): what a joined
-/// pair costs over a direct read, counted by taps in front of the relay
-/// and of the gateway. The relay adds exactly its preamble frames, and
-/// copies every other byte each way unchanged: the reader's leg carries
-/// what the gateway's accept leg carries, but for `Connect` where the
-/// gateway sends `Accept` (each is then told `Joined`), and
-/// the gateway's serve connection carries its registration, one
-/// `Incoming` per join, and a `Ping` and `Pong` per interval.
 #[test]
 fn a_joined_pair_costs_its_preamble_frames_over_a_direct_read() {
     let key = [0; 32];
@@ -1011,8 +897,6 @@ fn a_joined_pair_costs_its_preamble_frames_over_a_direct_read() {
             .complete
     );
 
-    // Reads asked before the gateway registered were answered `Offline`;
-    // the last reader leg is the one joined.
     let readers = tap.ended(Some(kind(RelayFrame::Connect { key })));
     let accepts = tap.ended(Some(kind(RelayFrame::Accept { key, token })));
     let [.., (reader_up, reader_down)] = readers[..] else {
@@ -1021,7 +905,6 @@ fn a_joined_pair_costs_its_preamble_frames_over_a_direct_read() {
     let [(accept_up, accept_down)] = accepts[..] else {
         panic!("one join, one accept: {accepts:?}")
     };
-    // Each side is told `Joined`, then is given the other's bytes.
     assert_eq!(
         reader_up - connect,
         accept_down - joined,
@@ -1037,7 +920,6 @@ fn a_joined_pair_costs_its_preamble_frames_over_a_direct_read() {
     };
     let pongs = (serve_up - registration_up) / ping;
     assert_eq!(serve_up, registration_up + pongs * ping);
-    // The relay may have pinged once more than the gateway has answered.
     let pings = (serve_down - registration_down - incoming) / ping;
     assert_eq!(serve_down, registration_down + incoming + pings * ping);
     assert!(pings == pongs || pings == pongs + 1);

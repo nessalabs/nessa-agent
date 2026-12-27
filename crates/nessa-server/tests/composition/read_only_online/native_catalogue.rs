@@ -167,11 +167,6 @@ fn native_paired_catalogue_stress() {
     native.close().unwrap();
 }
 
-/// A phone away from its gateway's network: the address it paired on refuses
-/// every dial, and its product connection goes through the gateway's real
-/// tunnel ingress instead, with a stand-in for cloudflared in front of it,
-/// under the same pinned TLS. A status stays on the local network: the
-/// ingress answers only a product or environment opening.
 #[cfg(unix)]
 #[test]
 fn a_phone_away_from_its_network_reaches_the_gateway_through_its_tunnel() {
@@ -186,7 +181,6 @@ fn a_phone_away_from_its_network_reaches_the_gateway_through_its_tunnel() {
         serde_json::from_slice(&std::fs::read(root.join("setup.json")).unwrap()).unwrap();
     let profile: Value =
         serde_json::from_slice(&std::fs::read(root.join("profile.json")).unwrap()).unwrap();
-    // Nothing listens here: every direct dial is refused at once.
     let away = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -209,7 +203,6 @@ fn a_phone_away_from_its_network_reaches_the_gateway_through_its_tunnel() {
         &product,
         &BTreeSet::from([setup.conversation.clone(), setup.empty.clone()]),
     );
-    // Whatever a status reports from here, it never tried the tunnel.
     let _ = native.status();
     assert_eq!(Edge::connections(&root), 1, "a status dials directly");
     product.close().unwrap();

@@ -1,5 +1,3 @@
-//! First-use ordering of the export reader and the outbox writer.
-
 use std::fs::TryLockError;
 
 use super::*;

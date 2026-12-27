@@ -1,5 +1,3 @@
-// Separate gateway and receiver processes exercise the authenticated product
-// route. Receiver files are test data, never a second gateway journal.
 use super::*;
 use crate::conversation::application::{
     ConversationRepository, ReceiverAuthority, ReceiverBinding,
@@ -68,9 +66,6 @@ impl ReceiverAuthority for Binding {
     }
 }
 
-/// The child starts the same HTTP router used by gateway composition. Its
-/// credential/access ports are explicit fixture authorities; source and wire
-/// transport are real. The writer lease remains live beside passive reads.
 #[tokio::test]
 async fn gateway_child() {
     let Ok(root) = std::env::var("NESSA_296_GATEWAY_ROOT") else {
@@ -119,8 +114,6 @@ async fn gateway_child() {
     {
         panic!("opening the writer must establish stream identity");
     }
-    // A seed marker belongs only to fixture setup. Reopening the child must
-    // retain the canonical stream rather than seed it again.
     if !root.join("seeded").exists() {
         let provider = ProviderIdentity::new("fixture", "model", "workspace").unwrap();
         writer
@@ -436,8 +429,6 @@ fn receiver_child() {
         }
     };
     if mode == "lost-page" || mode == "resume" {
-        // Steps per admitted read (S1): this cold multi-frame history fits in
-        // one read's steps, after the first gateway start and after restart.
         assert_eq!(
             preparing, 0,
             "a cold history within one read's steps answers on the first request"
@@ -510,8 +501,6 @@ fn receiver_child() {
         tx.commit().unwrap();
         downloaded = next.position();
         if mode == "partial" {
-            // A prior success on this socket does not grant the same page under
-            // stale authority. Check the raw reply, not the client error mapping.
             let refused = source.page_reply(&request, "2");
             assert_eq!(refused["ok"], false, "{refused}");
             assert_eq!(

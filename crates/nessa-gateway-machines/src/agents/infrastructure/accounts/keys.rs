@@ -1,9 +1,3 @@
-//! `apiKey` accounts' keys in the Nessa keychain: one item per account, the
-//! agent's own key item name with the account id after it, in the same
-//! service and stage as Nessa's stored key. Only the account registry writes
-//! or deletes one. The gateway writes the item itself, so it reads it back
-//! without asking. A gateway with no keychain takes no key.
-
 use super::super::agent_credentials::account_key_item;
 use crate::agents::application::{AccountKeys, KeyFailed};
 use nessa_agent_credentials::CredentialNamespace;
@@ -11,7 +5,6 @@ use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::AgentId;
 use zeroize::Zeroizing;
 
-/// The person's login keychain, under the gateway's credential namespace.
 pub struct KeychainAccountKeys {
     namespace: CredentialNamespace,
 }
@@ -107,8 +100,6 @@ mod tests {
         );
     }
 
-    /// Writes, reads and deletes one disposable item in the real login
-    /// keychain, under a unique instance.
     #[cfg(target_os = "macos")]
     #[test]
     #[ignore = "writes a disposable item to the current macOS login keychain"]

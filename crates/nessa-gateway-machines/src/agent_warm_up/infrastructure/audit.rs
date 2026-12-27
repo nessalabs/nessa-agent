@@ -1,4 +1,3 @@
-//! Durable warm-up evidence, committed before a completion record is written.
 use crate::agent_warm_up::application::{
     ProviderFailure, WarmUpAudit, WarmUpAuditRecord, WarmUpError, WarmUpFault, WarmUpFuture,
 };
@@ -11,16 +10,11 @@ use serde_json::Value;
 use std::{fmt::Display, io::Write, path::PathBuf};
 use uuid::Uuid;
 
-/// Writes one immutable record per warm-up attempt.
 pub struct DurableWarmUpAudit {
     directory: PathBuf,
 }
 
 impl DurableWarmUpAudit {
-    /// Open, creating the directory when it does not exist.
-    ///
-    /// # Errors
-    /// Fails when the directory cannot be created.
     pub fn new(directory: PathBuf) -> Result<Self, WarmUpError> {
         create_directory(&directory).map_err(|error| WarmUpError::Audit(error.to_string()))?;
         Ok(Self { directory })
@@ -35,10 +29,6 @@ fn actor(actor: &ActionContext) -> Value {
     })
 }
 
-/// Discriminated, like every other audit record in this repository: a reader
-/// branches on `kind` rather than parsing a rendering of a Rust enum. The
-/// startup step is the part a failed warm-up is usually read for, so it is a
-/// field rather than prose.
 fn failure(failure: &ProviderFailure) -> Value {
     json!({
         "error": cause(&failure.cause),
@@ -159,9 +149,6 @@ impl WarmUpAudit for DurableWarmUpAudit {
                 "before": record.before.as_str(),
                 "after": record.after.as_str(),
             },
-            // Both supplied by the application. Nobody asked for this, and the
-            // initiator is the same context the provider session was closed
-            // with, so the SDK's closure evidence cannot name someone else.
             "cause": record.cause.as_str(),
             "initiator": actor(&record.initiator),
             "failure": record.failure.as_ref().map(failure),

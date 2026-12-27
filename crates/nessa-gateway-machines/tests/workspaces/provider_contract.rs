@@ -1,5 +1,3 @@
-//! Sanitized provider responses and the published release worker retain the
-//! workspace allocation, protocol and pinned host identities we consume.
 use workspace_sdk::boat_client::{SandboxInfoResponse, SandboxState, SshKeyResponse};
 
 #[test]

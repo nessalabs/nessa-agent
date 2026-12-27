@@ -1,5 +1,3 @@
-//! Authenticated owner catalogue transport with bounded source-through-send ownership.
-
 use super::super::passive_read::PUBLISHED_PASSIVE_READ_GRANTS;
 use super::super::state::ProductRouteState;
 use crate::conversation::application::{
@@ -158,8 +156,6 @@ fn error_code(error: CatalogueReadError) -> CatalogueReadErrorCode {
             ReadRefusal::StaleEpoch => CatalogueReadErrorCode::StaleEpoch,
             ReadRefusal::Unverifiable => CatalogueReadErrorCode::Unverifiable,
         },
-        // Product v1 does not carry newer capabilities or deletion coverage.
-        // Report an unverifiable read, not a reset, absence, or retry hint.
         CatalogueReadError::Incompatible(_)
         | CatalogueReadError::HorizonRequired
         | CatalogueReadError::HorizonVersion(_)

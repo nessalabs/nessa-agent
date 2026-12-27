@@ -1,15 +1,3 @@
-//! Read one namespace into the writer inventory.
-//!
-//! Admission is held only while each store is pinned: a SQLite read snapshot
-//! for a database, including `conversations/channels.sqlite3` and
-//! `conversations/issues.sqlite3`, a copy of a
-//! small file, or an open descriptor and its length for a directory, JSONL,
-//! or relay file. Bodies of those descriptors
-//! are read after admission is released, and only up to the length recorded
-//! at the pin. The device outbox and the environment outbox are read during
-//! that pin. Secret paths are fingerprinted.
-//! The credential registry contributes public facts only.
-
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read};
@@ -46,10 +34,6 @@ use nessa_conversation_stores::infrastructure::{
     ReceiverSnapshotError,
 };
 
-/// Hold admission, read `namespace`, and publish the cut.
-///
-/// `authenticator` is the deletion inventory's mac key when the caller wants
-/// one key for both. The key is not written into the bundle.
 pub async fn capture_namespace(
     namespace: &Path,
     admission: &dyn MutationAdmission,
@@ -260,10 +244,6 @@ pub async fn capture_namespace(
             wanted: None,
         }),
         Box::new(Receivers::new(credentials.clone())),
-        // Both pins take `outbox.lock` shared for the whole read. The
-        // environment writer holds that file exclusively across stage,
-        // discard, close, and the sweep when serving starts. Each
-        // directory stops at the files and bytes one lease may keep.
         Box::new(super::outbox::OutboxDirectory::new(
             StoreKind::DeviceOutbox,
             namespace.join("device").join("outbox"),
@@ -312,7 +292,6 @@ impl FactsCache {
         }
     }
 
-    /// Open a read snapshot and record `head:journal`. Idempotent.
     async fn pin(&self) -> Result<(), ()> {
         {
             let guard = self.state.lock().map_err(|_| ())?;
@@ -351,7 +330,6 @@ impl FactsCache {
         }
     }
 
-    /// Tombstones and revocations from the snapshot [`Self::pin`] opened.
     async fn fence_facts(&self) -> Result<Option<ExportFences>, ()> {
         let snapshot = {
             let mut guard = self.state.lock().map_err(|_| ())?;
@@ -381,8 +359,6 @@ impl FactsCache {
         })
         .await
         .map_err(|_| ())?;
-        // A row the fence read skipped fails this source. The snapshot stays
-        // open so the metadata and grant cuts can still name that row.
         *self.state.lock().map_err(|_| ())? = FactsState::Open(snapshot);
         match fences {
             Ok(fences) => Ok(Some(fences)),
@@ -390,7 +366,6 @@ impl FactsCache {
         }
     }
 
-    /// Every metadata and grant row from the snapshot [`Self::pin`] opened.
     async fn load(
         &self,
     ) -> Result<Option<nessa_conversation_stores::infrastructure::ExportFacts>, ()> {
@@ -424,9 +399,6 @@ impl FactsCache {
 struct SessionFiles {
     path: PathBuf,
     state: Mutex<SessionState>,
-    /// Deferred conversations an accepted restore still has to fetch.
-    /// A later cut of this namespace names them, so they are not dropped
-    /// because they are not in the serving database yet.
     carried: Vec<DeferredEntry>,
 }
 
@@ -455,9 +427,6 @@ impl SessionFiles {
         }
     }
 
-    /// Open a read snapshot when the file is a database. A missing file is
-    /// absent. A file that is not a database is copied here, while admission
-    /// is held, which is the same cut a raw read used to take.
     async fn pin(&self) -> Result<(), ()> {
         {
             let guard = self.state.lock().map_err(|_| ())?;
@@ -488,7 +457,6 @@ impl SessionFiles {
         Ok(())
     }
 
-    /// Bytes of the snapshot. The live file is not read again.
     async fn view(&self) -> Result<SessionView, ()> {
         let snapshot = {
             let mut guard = self.state.lock().map_err(|_| ())?;
@@ -565,9 +533,6 @@ impl CredentialCache {
         }
     }
 
-    /// Read the registry and open the receiver snapshot while
-    /// `publication.lock` is held. Its parent is created if absent so the
-    /// first pairing writer uses the same lock. A later call returns the same pair.
     fn load(&self) -> CredState {
         if let Some(cached) = self.slot.lock().ok().and_then(|slot| slot.clone()) {
             return cached;
@@ -596,8 +561,6 @@ fn snapshot_paired(
     credentials: &Path,
     receivers: &Path,
 ) -> (CredState, ReceiverState) {
-    // Establish the lock before either store is inspected, including first use.
-    // A lock error makes both stores unreadable.
     let lock = match publication_lock(lock_path) {
         Ok(file) => file,
         Err(()) => return (CredState::Unreadable, ReceiverState::Failed),
@@ -696,10 +659,6 @@ impl PinnedStore for CanonicalPin {
                 )
             }
             SessionView::Bytes(bytes, present) => {
-                // The file is one record. A private-key header or a secret
-                // JSON key inside it cannot be stripped per event, so the
-                // whole file is fingerprinted, named as a skip, and the
-                // bytes are not published.
                 if content_is_secret(bytes.as_slice()) {
                     let mut records = Vec::new();
                     let mut skipped = Vec::new();
@@ -745,8 +704,6 @@ impl ExportSource for DatabaseFile {
     }
 
     async fn pin(&self) -> Result<Box<dyn PinnedStore>, ()> {
-        // A read snapshot, same as the other SQLite stores. The image is
-        // copied after admission is released.
         Ok(Box::new(
             DatabasePin::open(self.kind, self.name, &self.path).await?,
         ))
@@ -856,9 +813,6 @@ struct NotesPin {
 #[async_trait]
 impl PinnedStore for NotesPin {
     async fn read(&mut self) -> Result<SourceCut, ()> {
-        // Notes live in the canonical session file. Naming each one waits on
-        // an event-stream export. The watermark is that snapshot's fingerprint,
-        // so the cut shows they were taken together.
         match self.files.view().await? {
             SessionView::Absent => absent(StoreKind::Notes),
             SessionView::Unreadable => skipped_file(StoreKind::Notes, "records.sqlite3"),
@@ -958,7 +912,6 @@ impl PinnedStore for GrantPin {
 #[derive(Clone)]
 struct LabeledRoot {
     path: PathBuf,
-    /// Prefixed onto each identity so two roots cannot share one name.
     label: &'static str,
 }
 
@@ -974,8 +927,6 @@ struct DirectoryStore {
     kind: StoreKind,
     roots: Vec<LabeledRoot>,
     extra_files: Vec<PathBuf>,
-    /// Set for the environment audit, which also keeps `grants-audit.jsonl`.
-    /// That journal is snapshotted with `grants.json` under `grants.lock`.
     grants: Option<Arc<GrantFiles>>,
 }
 
@@ -986,8 +937,6 @@ impl ExportSource for DirectoryStore {
     }
 
     async fn pin(&self) -> Result<Box<dyn PinnedStore>, ()> {
-        // `grants-audit.jsonl` is a small file copied under its writer lock.
-        // The other files are opened here and read after the hold.
         if let Some(grants) = &self.grants {
             grants.pin().await?;
         }
@@ -1055,7 +1004,6 @@ fn assemble_directory(
     )
 }
 
-/// `grants.json` and `grants-audit.jsonl`, copied together under `grants.lock`.
 struct GrantFiles {
     directory: PathBuf,
     state: Mutex<Option<GrantSnapshot>>,
@@ -1075,9 +1023,6 @@ impl GrantFiles {
         }
     }
 
-    /// Copy both files while holding the environment grant lock. A second pin
-    /// returns the same copy, so the audit store and the grant store publish
-    /// one cut.
     async fn pin(&self) -> Result<(), ()> {
         if self.state.lock().map_err(|_| ())?.is_some() {
             return Ok(());
@@ -1164,9 +1109,6 @@ impl PinnedStore for EnvironmentGrantPin {
     }
 }
 
-/// A store the manifest still names so every build reads every cut, whose
-/// writer is gone: a remote worker's lease ledger (ADR 1417). It is cut
-/// empty, and whatever an older gateway left on disk is not read.
 struct RetiredStore(StoreKind);
 
 struct RetiredPin(StoreKind);
@@ -1368,7 +1310,6 @@ fn read_relay(pinned: PinnedRelay) -> Result<SourceCut, ()> {
 struct CredentialStore {
     kind: StoreKind,
     credentials: Arc<CredentialCache>,
-    /// `None` is the worker store. The registry has no separate worker class.
     wanted: Option<CredentialKind>,
 }
 
@@ -1379,8 +1320,6 @@ impl ExportSource for CredentialStore {
     }
 
     async fn pin(&self) -> Result<Box<dyn PinnedStore>, ()> {
-        // The registry and the receiver snapshot are taken together under
-        // publication.lock. That wait stays off the async worker.
         let kind = self.kind;
         let credentials = self.credentials.clone();
         let wanted = self.wanted;
@@ -1400,9 +1339,6 @@ impl ExportSource for CredentialStore {
 
 impl CredentialStore {
     fn cut(&self) -> Result<SourceCut, ()> {
-        // The registry does not store a worker apart from an environment
-        // peer. This store stays empty unless that changes; an unreadable
-        // registry is still reported.
         let Some(wanted) = self.wanted else {
             return match self.credentials.load() {
                 CredState::Unreadable => Err(()),
@@ -1534,8 +1470,6 @@ impl ExportSource for InventoryCut<'_> {
     }
 
     async fn pin(&self) -> Result<Box<dyn PinnedStore>, ()> {
-        // The log is small, and this pin runs after the fence append, still
-        // inside the admission hold. The bytes below are that log.
         copied(self.cut().await)
     }
 }
@@ -1560,8 +1494,6 @@ struct NamespaceFences {
     credentials: Arc<CredentialCache>,
 }
 
-/// Tombstones, revoked grants, and revoked credentials committed in
-/// `namespace`. Pins the metadata snapshot this read uses.
 pub async fn read_committed_fences(namespace: &Path) -> Result<Vec<DeletionFence>, ()> {
     let facts = FactsCache::new(
         namespace.join("conversations").join("metadata.sqlite3"),
@@ -1605,8 +1537,6 @@ impl FenceSource for NamespaceFences {
         }
         match self.credentials.load() {
             CredState::Read(read) => {
-                // A skipped row may be a revoked credential. Leaving it out
-                // would authenticate an inventory that restore could undo.
                 if !read.skipped.is_empty() {
                     failed = true;
                 }
@@ -1633,9 +1563,6 @@ impl FenceSource for NamespaceFences {
     }
 }
 
-/// Credential ids named by a worker enrollment. An absent directory is
-/// empty. A path that is not a directory, a symlink, or a `*.json` record
-/// without a usable `credentialId` fails the fence source.
 fn worker_credential_ids(namespace: &Path) -> Result<HashSet<String>, ()> {
     let mut ids = HashSet::new();
     read_worker_tree(&namespace.join("workers"), &mut ids)?;
@@ -1688,9 +1615,6 @@ fn walk_worker_dir(directory: &Path, ids: &mut HashSet<String>) -> Result<(), ()
     Ok(())
 }
 
-/// A hosted worker and an environment peer share one registry class.
-/// The enrollment file is what says this credential is a worker. A device
-/// or peer id named there stays what the registry said.
 fn enrolled_kind(kind: CredentialKind, id: &str, workers: &HashSet<String>) -> CredentialKind {
     if kind == CredentialKind::EnvironmentPeer && workers.contains(id) {
         CredentialKind::Worker
@@ -1753,15 +1677,12 @@ fn named<'a>(
     finish(kind, watermark, captured, skips)
 }
 
-/// A file opened at the pin. Its body is not read until admission is released,
-/// and then only through [`read_frozen`], which stops at `len`.
 struct FrozenFile {
     identity: String,
     body: FrozenBody,
 }
 
 enum FrozenBody {
-    /// `len` is the size at the pin. A later append is past it.
     Ready {
         file: File,
         len: u64,
@@ -1853,7 +1774,6 @@ fn freeze_tree(root: &Path, directory: &Path, label: &str, files: &mut Vec<Froze
     }
 }
 
-/// Open `path` and record its length. The descriptor stays at offset 0.
 fn freeze_one(identity: String, path: &Path, allow_jsonl: bool) -> FrozenFile {
     let secret_path = path_sensitivity(path) == Sensitivity::Secret;
     let jsonl = allow_jsonl
@@ -1895,8 +1815,6 @@ fn read_frozen(frozen: &FrozenFile) -> Result<FrozenRead, ()> {
         FrozenBody::Unreadable => Ok(FrozenRead::Unreadable),
         FrozenBody::Ready { file, len, .. } => {
             let mut bytes = Vec::new();
-            // `try_clone` keeps the pin's descriptor. `take` stops at the
-            // length recorded while admission was held.
             file.try_clone()
                 .map_err(|_| ())?
                 .take(*len)
@@ -1947,8 +1865,6 @@ fn materialize(
     }
 }
 
-/// Open a regular file for a cut without reading it. Tests use this to show
-/// the pin's descriptor is still at offset 0.
 #[cfg(test)]
 pub fn open_at_cut(path: &Path) -> std::io::Result<File> {
     let frozen = freeze_one("file".to_owned(), path, false);
@@ -2121,14 +2037,10 @@ fn push_bytes(
     }
 }
 
-/// JSON keys whose values are key material. A quoted `"token"` or
-/// `"secret"` in ordinary conversation text is not one of these.
 const SECRET_JSON_KEYS: &[&str] = &["verifier", "privateKey", "private_key"];
 
 const PEM_BEGIN: &[u8] = b"-----BEGIN";
 const PRIVATE_KEY_LABEL: &[u8] = b"PRIVATE KEY";
-/// PEM labels are short. The bound keeps a `-----BEGIN` inside a binary
-/// page from being treated as a line that runs to the end of the file.
 const PEM_HEADER_LIMIT: usize = 256;
 
 pub fn content_is_secret(bytes: &[u8]) -> bool {
@@ -2142,9 +2054,6 @@ fn json_has_secret(bytes: &[u8]) -> bool {
     secret_key(&value)
 }
 
-/// A raw store file, including a session database, that holds key material.
-/// The markers are the same keys and private-key headers [`json_has_secret`]
-/// refuses in a JSON value.
 fn bytes_hold_secret(bytes: &[u8]) -> bool {
     holds_private_key_header(bytes)
         || SECRET_JSON_KEYS.iter().any(|key| {
@@ -2153,9 +2062,6 @@ fn bytes_hold_secret(bytes: &[u8]) -> bool {
         })
 }
 
-/// A PEM header: `-----BEGIN` through the end of that line, when the line
-/// contains `PRIVATE KEY`. RSA, EC, encrypted, OpenSSH, and PKCS#8 headers
-/// match. A public key or a certificate does not.
 fn holds_private_key_header(bytes: &[u8]) -> bool {
     let mut rest = bytes;
     while let Some(at) = find_bytes(rest, PEM_BEGIN) {
@@ -2247,7 +2153,6 @@ fn skipped_file(kind: StoreKind, identity: &str) -> Result<SourceCut, ()> {
     finish(kind, "unavailable", vec![], vec![skip(kind, identity)?])
 }
 
-/// Name deferred conversations the serving snapshot does not already hold.
 fn attach_carried(
     cut: SourceCut,
     carried: &[DeferredEntry],
@@ -2277,15 +2182,6 @@ fn attach_carried(
     .map_err(|_| ())
 }
 
-/// Deferred canonical conversations an accepted restore has not fetched.
-///
-/// A namespace that is not a restored gateway has none. Once the accepted
-/// pointer is present, a deferred list that is missing, unreadable, not the
-/// bytes the accepted journal sealed, or sealed by a journal the acceptance
-/// audit does not trust, is not treated as "nothing left": the cut would
-/// otherwise name those conversations' metadata and drop the size and digest
-/// a later restore needs. A missing pointer is that same refusal when
-/// installation already wrote `conversations/restore-install.txt`.
 fn outstanding_deferred(namespace: &Path) -> Result<Vec<DeferredEntry>, ExportFailure> {
     let pointer = namespace.join("backup").join("accepted-restore.txt");
     let text = match fs::read_to_string(&pointer) {
@@ -2301,9 +2197,6 @@ fn outstanding_deferred(namespace: &Path) -> Result<Vec<DeferredEntry>, ExportFa
     };
     let binding = nessa_backup::application::binding_from_pointer(&text)
         .map_err(|_| ExportFailure::Inventory)?;
-    // Startup's accepted-authority check, then the file seal. A journal
-    // rewritten to match a new `deferred.txt` still fails the audit. A
-    // missing file is the same refusal. Opening the audit does not create it.
     if !binding.audit.join("restore.jsonl").is_file() {
         return Err(ExportFailure::Inventory);
     }
@@ -2348,10 +2241,6 @@ fn outstanding_deferred(namespace: &Path) -> Result<Vec<DeferredEntry>, ExportFa
     Ok(entries)
 }
 
-/// Installation left this namespace as a restored gateway.
-///
-/// The marker outlives the accepted pointer. A missing pointer is then a
-/// lost binding, not an ordinary namespace with nothing deferred.
 pub fn installed_restore(namespace: &Path) -> bool {
     match fs::metadata(namespace.join("conversations").join("restore-install.txt")) {
         Ok(_) => true,
@@ -2360,7 +2249,6 @@ pub fn installed_restore(namespace: &Path) -> bool {
     }
 }
 
-/// The audit is only read. Its clock is not asked.
 struct AuditReadClock;
 
 impl ExportClock for AuditReadClock {

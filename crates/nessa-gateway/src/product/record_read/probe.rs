@@ -1,4 +1,3 @@
-//! Explicit native record carrier using the existing Product read owner.
 use super::dispatch::use_case;
 use crate::conversation::application::{
     PassiveRead, RecordReadError, RecordReadLease, RecordReadOperation, RecordReadValue,
@@ -142,9 +141,6 @@ pub(in crate::product) fn serve(
         ..probe
     };
     let mut operations = probe;
-    // The bounded Bind already checks Head policy before the physical read
-    // and before release. Its source matches the selector to the physical
-    // identity; the selector is not itself an origin assertion.
     let mut scope_policy = probe;
     let limits = SessionLimits {
         control_bytes: 2048,
@@ -215,8 +211,6 @@ struct Probe<'a> {
     live_deadline: Option<&'a LiveRecordDeadline>,
 }
 
-// The binary codec keeps this view through bounded encoding, then drops it
-// before beginning a response write (the existing Product R64 handoff).
 struct View<'a> {
     probe: Probe<'a>,
     permit: Option<Arc<OwnedSemaphorePermit>>,
@@ -275,8 +269,6 @@ impl View<'_> {
             Ok(Ok(result)) => Ok(result.value),
             Ok(Err(error)) => Err(read_error(error)),
             Err(_) => {
-                // The worker can still own its lease. Do not admit a new read
-                // on this connection even if global capacity remains.
                 probe.uncertain.set(true);
                 Err(SourceError::Unavailable)
             }
@@ -316,7 +308,6 @@ impl RecordOperationAuthorizer for Probe<'_> {
             return Access::Unverifiable;
         }
         let (method, read) = match operation {
-            // #121 asks Head independently for binding as well as HEAD_CAP.
             RecordOperation::Bind => return Access::Allowed(scope.clone()),
             RecordOperation::Head => (SESSIONS_GET_RECORDS_HEAD, PassiveRead::RecordHead),
             RecordOperation::Authorize | RecordOperation::Page
@@ -378,8 +369,6 @@ impl RecordSource for View<'_> {
         if self.probe.mode == RecordCarrierMode::Head {
             return Err(SourceError::Denied);
         }
-        // The existing one-Page fixture spends its attempt even if the
-        // host rejects its limits. The pair reserves validated Pages only.
         if !self.probe.pair && self.probe.mode == RecordCarrierMode::Page {
             self.probe.reserve()?;
         }
@@ -407,8 +396,6 @@ impl RecordReadView for View<'_> {
         if self.probe.mode == RecordCarrierMode::Head {
             self.probe.reserve()?;
         }
-        // A Page view reads Head first. Reject an exhausted pair here, before
-        // reaching either physical source. The reservation is still Page's.
         if self.probe.pair && self.probe.remaining.get() == 0 {
             return Err(SourceError::Denied);
         }

@@ -1,4 +1,3 @@
-//! Actual native binding and authenticated socket discovery, without enrollment.
 use super::*;
 use serde_json::json;
 use std::net::IpAddr;

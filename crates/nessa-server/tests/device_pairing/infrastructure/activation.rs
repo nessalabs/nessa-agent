@@ -1,8 +1,3 @@
-//! Approval through to an issued device credential, cleanup of ended stages,
-//! and delivery to the device: slice 2b rows A1–A8, A10, S7, S8, D5 and D6 in
-//! `docs/design/auth/device-pairing.md` ("Activation and credential delivery").
-//! Real registry, Cedar, receiver authority, TLS and private storage; the
-//! receiver port is substituted only to lose an answer, block, or fail.
 use super::support::{pending, private_root, sockets, Fixture, Time, WAIT};
 use nessa_auth::domain::pairing::ConsentClass;
 use nessa_auth::{
@@ -57,9 +52,6 @@ use std::{
 };
 use tokio::sync::oneshot;
 
-/// The real receiver authority behind the port, with switches that lose a
-/// pair's answer after it committed, answer for another credential, revoke the
-/// receiver right after pairing, refuse lookups, or park a pair until released.
 pub(crate) struct Receivers {
     authority: Arc<LocalReceiverAuthority>,
     real: ConversationReceivers,
@@ -87,8 +79,6 @@ impl Receivers {
             pairs: AtomicUsize::new(0),
         })
     }
-    /// The next pair parks after it commits: the receiver fires when it has
-    /// parked, and it stays parked until the sender fires.
     fn park_next_pair(&self) -> (oneshot::Receiver<()>, SyncSender<()>) {
         let (entered, has_entered) = oneshot::channel();
         let (release, released) = sync_channel(1);
@@ -165,8 +155,6 @@ impl PairingReceivers for Receivers {
     }
 }
 
-/// A fixture whose gateway reaches the real receiver authority through the
-/// switchable `Receivers`.
 pub(crate) async fn fixture() -> (Fixture, Arc<Receivers>) {
     let switches = Arc::new(Mutex::new(None));
     let captured = switches.clone();
@@ -180,7 +168,6 @@ pub(crate) async fn fixture() -> (Fixture, Arc<Receivers>) {
     (fixture, receivers)
 }
 
-/// One device enrolled to Claimed through the real listener.
 struct Claimed {
     client: NativeEnrollmentClient,
     store: Arc<FilePairingState>,
@@ -264,9 +251,6 @@ async fn approve(fixture: &Fixture, claimed: &Claimed) -> PairingRecord {
     approval(fixture, claimed).await.record
 }
 
-/// Authenticate a fresh TLS connection made with the device's saved key as
-/// the credential it was issued, through the gateway registry's device
-/// verifier: the way the gateway will accept the device.
 async fn authenticate(
     fixture: &Fixture,
     device: DeviceCredential,
@@ -331,7 +315,6 @@ async fn approval_stages_pairs_and_publishes_a_device_credential() {
     assert!(binding.active);
     assert_eq!(binding.receiver_id, receiver.as_str());
     assert_eq!(binding.owner_id, PrincipalId::new("owner").unwrap());
-    // A repeated approval is the historical receipt: no second stage or pair.
     assert_eq!(approve(&fixture, &claimed).await, active);
     assert_eq!(receivers.pairs.load(Ordering::SeqCst), 1);
 
@@ -348,16 +331,12 @@ async fn approval_stages_pairs_and_publishes_a_device_credential() {
     assert_eq!(delivered, &credential);
     assert_eq!(delivered_receiver, receiver);
     assert_eq!(*access_epoch, 1);
-    // Saved before the status returned, replacing the pending record.
     assert!(claimed.store.load_pending().unwrap().is_none());
     let saved = claimed.store.load_credential().unwrap().unwrap();
     assert_eq!(saved.credential(), &credential);
     assert_eq!(saved.receiver(), receiver);
-    // The reply is delivered again, identically; nothing new is issued.
     assert_eq!(claimed.status().await.unwrap(), status);
     assert_eq!(fixture.devices.read_pairing(claimed.id).unwrap(), active);
-    // The epoch delivered is the receiver's current one, not the pair
-    // receipt's: a policy change advances it, and the record keeps epoch 1.
     drop(
         LocalReceiverAuthority::open(
             &private_root(fixture.directory.path(), "receiver-access")
@@ -373,7 +352,6 @@ async fn approval_stages_pairs_and_publishes_a_device_credential() {
         "{advanced:?}"
     );
     assert_eq!(fixture.devices.read_pairing(claimed.id).unwrap(), active);
-    // A device holding a credential does not enroll again.
     let code = ManualCode::parse(b"ABCD-EFGH").unwrap();
     assert_eq!(
         claimed
@@ -400,8 +378,6 @@ async fn approval_stages_pairs_and_publishes_a_device_credential() {
     claimed.finish(&fixture).await;
 }
 
-/// Row A3: a receiver answer for another credential is refused by Auth before
-/// it is remembered; the record stays Staging without a credential.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn receiver_result_must_match_the_stage() {
     let (fixture, receivers) = fixture().await;
@@ -415,7 +391,6 @@ async fn receiver_result_must_match_the_stage() {
         NativePairingStatus::Staging(_)
     ));
     assert!(claimed.store.load_pending().unwrap().is_some());
-    // The correct answer, under the same stage, then activates.
     receivers.wrong_credential.store(false, Ordering::SeqCst);
     let active = approve(&fixture, &claimed).await;
     assert_eq!(active.phase(), PairingPhase::Active);
@@ -423,9 +398,6 @@ async fn receiver_result_must_match_the_stage() {
     claimed.finish(&fixture).await;
 }
 
-/// Row A4: a pair that committed but whose answer was lost is found again by
-/// the same stage on the next approval, also after a gateway restart: one
-/// receiver, epoch 1, one credential.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn approval_retry_rejoins_the_original_receiver() {
     let (fixture, receivers) = fixture().await;
@@ -441,7 +413,6 @@ async fn approval_retry_rejoins_the_original_receiver() {
     claimed.stop.send(()).unwrap();
     claimed.listener.await.unwrap().unwrap();
     fixture.gateway.shutdown().await;
-    // Restart: the same records, a fresh runtime over the real receivers.
     let fixture = fixture.reopen().await;
     let active = fixture
         .gateway
@@ -458,8 +429,6 @@ async fn approval_retry_rejoins_the_original_receiver() {
     fixture.gateway.shutdown().await;
 }
 
-/// Row A5: the paired receiver is revoked before the publication read, so
-/// nothing is published; the record stays Staging.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn revoked_receiver_before_publication_stays_staging() {
     let (fixture, receivers) = fixture().await;
@@ -470,7 +439,6 @@ async fn revoked_receiver_before_publication_stays_staging() {
     assert!(staging.receiver_binding().is_some());
     let (credential, _) = staging.stage_binding().unwrap();
     assert!(!transitions(&fixture, credential).unwrap().active);
-    // Approving again cannot publish over the revoked receiver either.
     assert_eq!(approve(&fixture, &claimed).await, staging);
     assert!(matches!(
         claimed.status().await.unwrap(),
@@ -479,20 +447,14 @@ async fn revoked_receiver_before_publication_stays_staging() {
     claimed.finish(&fixture).await;
 }
 
-/// Row A7: cancelling a Staging enrollment settles its receiver at once, as
-/// the system, and keeps the owner's first cause; with no receiver yet, the
-/// lookup finds no receipt and cleanup completes without one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cancel_during_staging_settles_the_exact_receiver() {
     for remembered in [true, false] {
         let (fixture, receivers) = fixture().await;
         let claimed = Claimed::new(&fixture, "device").await;
         if remembered {
-            // Stays Staging with its receiver remembered: the current read
-            // finds it revoked.
             receivers.revoke_after_pair.store(true, Ordering::SeqCst);
         } else {
-            // Stays Staging without a receiver: Auth refuses the answer.
             receivers.wrong_credential.store(true, Ordering::SeqCst);
         }
         let staging = approve(&fixture, &claimed).await;
@@ -513,8 +475,6 @@ async fn cancel_during_staging_settles_the_exact_receiver() {
             &PairingInitiator::Principal(PrincipalId::new("owner").unwrap())
         );
         let (credential, _) = cancelled.stage_binding().unwrap();
-        // The receiver Auth refused was paired all the same; cleanup found its
-        // receipt and fenced it rather than pairing again.
         let fenced = transitions(&fixture, credential).unwrap();
         assert!(!fenced.active);
         assert_eq!(receivers.pairs.load(Ordering::SeqCst), 1);
@@ -522,9 +482,6 @@ async fn cancel_during_staging_settles_the_exact_receiver() {
     }
 }
 
-/// Row A8: a cancel while the activation holds the stage leaves cleanup
-/// pending; the activation, still holding it, remembers the late receiver and
-/// fences it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn cancel_during_activation_is_settled_by_the_activation() {
     let (fixture, receivers) = fixture().await;
@@ -561,10 +518,6 @@ async fn cancel_during_activation_is_settled_by_the_activation() {
     claimed.finish(&fixture).await;
 }
 
-/// Rows S7, S8: an ended enrollment whose cleanup could not run is settled by
-/// reconciliation, lookup only, as composition runs it before the native bind;
-/// while the receiver authority is unavailable, reconciliation fails and the
-/// record keeps its obligation and first cause.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn startup_settles_ended_enrollments_before_serving() {
     let (fixture, receivers) = fixture().await;
@@ -578,7 +531,6 @@ async fn startup_settles_ended_enrollments_before_serving() {
         .await
         .unwrap();
     assert!(pending.cleanup_pending());
-    // S8: still unavailable.
     assert_eq!(
         fixture.gateway.reconcile_cleanup().await,
         Err(PairingRuntimeError::Cleanup(CleanupError::Receiver(
@@ -590,7 +542,6 @@ async fn startup_settles_ended_enrollments_before_serving() {
     claimed.stop.send(()).unwrap();
     claimed.listener.await.unwrap().unwrap();
     fixture.gateway.shutdown().await;
-    // S7: after a restart the lookup finds the original pair and fences it.
     let fixture = fixture.reopen().await;
     fixture.gateway.reconcile_cleanup().await.unwrap();
     let settled = fixture.devices.read_pairing(claimed.id).unwrap();
@@ -601,14 +552,9 @@ async fn startup_settles_ended_enrollments_before_serving() {
     fixture.gateway.shutdown().await;
 }
 
-/// Rows D5, D6: shutdown waits for an admitted approval's receiver work
-/// before it returns; reconciliation afterwards, as composition runs it after
-/// the drains, reports and keeps an obligation it cannot settle, and settles
-/// it once the receiver authority answers.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn shutdown_settles_ended_enrollments_after_the_drains() {
     let (fixture, receivers) = fixture().await;
-    // One ended enrollment whose cleanup could not run.
     let first = Claimed::new(&fixture, "first").await;
     receivers.lose_pair_answer.store(true, Ordering::SeqCst);
     approve(&fixture, &first).await;
@@ -619,7 +565,6 @@ async fn shutdown_settles_ended_enrollments_after_the_drains() {
         .await
         .unwrap();
     assert!(pending.cleanup_pending());
-    // A second device's approval is in its worker when shutdown begins.
     let second = Claimed::new(&fixture, "second").await;
     let (parked, release) = receivers.park_next_pair();
     let gateway = fixture.gateway.clone();
@@ -652,7 +597,6 @@ async fn shutdown_settles_ended_enrollments_after_the_drains() {
         .record;
     assert_eq!(active.phase(), PairingPhase::Active);
     tokio::time::timeout(WAIT, shutdown).await.unwrap().unwrap();
-    // D6: the receiver authority still refuses; the obligation stays.
     assert_eq!(
         fixture.gateway.reconcile_cleanup().await,
         Err(PairingRuntimeError::Cleanup(CleanupError::Receiver(
@@ -660,7 +604,6 @@ async fn shutdown_settles_ended_enrollments_after_the_drains() {
         )))
     );
     assert_eq!(fixture.devices.read_pairing(first.id).unwrap(), pending);
-    // D5: once it answers, reconciliation settles it and leaves Active alone.
     receivers.refuse_lookups.store(false, Ordering::SeqCst);
     fixture.gateway.reconcile_cleanup().await.unwrap();
     let settled = fixture.devices.read_pairing(first.id).unwrap();
@@ -674,7 +617,6 @@ async fn shutdown_settles_ended_enrollments_after_the_drains() {
     }
 }
 
-/// The real client store, whose first credential save is refused.
 struct RefusedCredentialSave {
     state: Arc<FilePairingState>,
     refuse: AtomicBool,
@@ -711,9 +653,6 @@ impl ClientPendingStore for RefusedCredentialSave {
     }
 }
 
-/// Row A10: when saving the delivered credential fails, the client reports the
-/// storage failure, keeps its pending record, and the next status delivers the
-/// same credential again, which is then saved in its place.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn device_keeps_the_issued_credential_and_clears_pending() {
     let fixture = Fixture::new().await;
@@ -780,7 +719,6 @@ async fn device_keeps_the_issued_credential_and_clears_pending() {
         state.load_credential().unwrap().unwrap().credential(),
         active.credential().unwrap()
     );
-    // Asking again reads from the saved credential and changes nothing.
     assert_eq!(status().await.unwrap(), delivered);
     client.shutdown().await;
     stop.send(()).unwrap();
@@ -788,8 +726,6 @@ async fn device_keeps_the_issued_credential_and_clears_pending() {
     fixture.gateway.shutdown().await;
 }
 
-/// Row A6: another device key asking for an Active enrollment's status is
-/// refused before disclosure, and its reply carries no credential.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn another_key_cannot_read_an_active_enrollment() {
     let (fixture, _) = fixture().await;
@@ -843,8 +779,6 @@ async fn another_key_cannot_read_an_active_enrollment() {
     claimed.finish(&fixture).await;
 }
 
-/// Row A11: a stop approving again can finish is `retryable` (and does
-/// finish); one it cannot is permanent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn approval_reports_whether_a_stop_is_retryable() {
     let (fixture, receivers) = fixture().await;
@@ -872,8 +806,6 @@ async fn approval_reports_whether_a_stop_is_retryable() {
     claimed.finish(&fixture).await;
 }
 
-/// Row A12: an Active enrollment whose receiver no longer holds the pairing
-/// gets no status, so no epoch; the device keeps what it saved.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn active_status_refuses_a_receiver_that_no_longer_holds_the_pairing() {
     let (fixture, receivers) = fixture().await;
@@ -891,14 +823,11 @@ async fn active_status_refuses_a_receiver_that_no_longer_holds_the_pairing() {
     claimed.finish(&fixture).await;
 }
 
-/// Row A13: a Staging enrollment that reaches its expiry is settled by the
-/// owner read or device status that expires it, not left for a restart.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn expired_staging_is_settled_by_the_path_that_expires_it() {
     for owner_path in [true, false] {
         let (fixture, receivers) = fixture().await;
         let claimed = Claimed::new(&fixture, "device").await;
-        // Staging without a remembered receiver; the pair itself committed.
         receivers.wrong_credential.store(true, Ordering::SeqCst);
         let staging = approve(&fixture, &claimed).await;
         receivers.wrong_credential.store(false, Ordering::SeqCst);
@@ -935,8 +864,6 @@ async fn expired_staging_is_settled_by_the_path_that_expires_it() {
     }
 }
 
-/// Row A5 (P46): a revocation of the credential on the paired receiver before
-/// publication refuses it, even after the credential was regranted back.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn intervening_fence_refuses_publication_even_when_regranted_back() {
     let (fixture, receivers) = fixture().await;
@@ -976,8 +903,6 @@ async fn intervening_fence_refuses_publication_even_when_regranted_back() {
     claimed.finish(&fixture).await;
 }
 
-/// Row A14: the device's authenticated Terminal status removes its credential
-/// and lets it enroll again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn terminal_status_ends_the_device_record_and_allows_a_new_enrollment() {
     let (fixture, _) = fixture().await;
@@ -1000,7 +925,6 @@ async fn terminal_status_ends_the_device_record_and_allows_a_new_enrollment() {
     ));
     assert!(claimed.store.load_credential().unwrap().is_none());
     assert!(claimed.store.load_pending().unwrap().is_none());
-    // Nothing is left to ask about, and a new code enrolls the same device.
     assert_eq!(
         claimed.status().await.unwrap_err(),
         NativeClientError::NoPending
@@ -1031,8 +955,6 @@ async fn terminal_status_ends_the_device_record_and_allows_a_new_enrollment() {
     claimed.finish(&fixture).await;
 }
 
-/// Rows A9, A13: an Active credential revoked by its owner is fenced by the
-/// next owner read, lookup only, with the revocation's cause kept.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn revoked_active_receiver_is_fenced_by_the_next_read() {
     let (fixture, receivers) = fixture().await;
@@ -1066,9 +988,6 @@ async fn revoked_active_receiver_is_fenced_by_the_next_read() {
     claimed.finish(&fixture).await;
 }
 
-/// Rows A13, A15: an expiry whose cleanup remembers the receiver and then
-/// cannot fence it still answers, with the record as cleanup left it; the
-/// next read, once the receiver authority answers, finishes it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_read_answers_with_the_record_as_cleanup_left_it() {
     let (fixture, receivers) = fixture().await;

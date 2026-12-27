@@ -1,6 +1,3 @@
-// The product route state the socket tests and composition's host-cleanup
-// tests build on: a fixed credential authority, its access snapshots, and
-// the passive-read substitutes.
 use super::*;
 use crate::conversation::application::{
     ConversationRepository, ReceiverAuthority, ReceiverBinding, RecordReadError, RecordReadFuture,
@@ -84,8 +81,6 @@ pub struct Authority {
     pub snapshot: Mutex<AccessSnapshot>,
     pub now: AtomicU64,
     pub proof_expires_at: Mutex<Option<u64>>,
-    /// A share target's principal, by credential id, when it is not the
-    /// session's. Absent, every read is the session's actor.
     pub target_principal: Mutex<std::collections::HashMap<String, PrincipalId>>,
 }
 
@@ -108,8 +103,6 @@ impl CredentialVerifier for Authority {
 }
 
 impl AccessReader for Authority {
-    /// The one configured snapshot, answered about the credential asked
-    /// for: a share target reads as the session's own actor.
     fn read<'a>(&'a self, credential: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
         Box::pin(async move {
             let mut snapshot = self
@@ -162,7 +155,6 @@ impl UptimeClock for Authority {
     }
 }
 
-/// Original issuance of a newly constructed synthetic product credential.
 pub fn test_product_origin(
     credential: &Credential,
 ) -> nessa_auth::application::origin::CredentialOrigin {
@@ -250,7 +242,6 @@ impl nessa_auth::application::pairing::OwnerPhonePurposeSource for Authority {
         'a,
         Option<nessa_auth::application::pairing::OwnerPhonePurpose>,
     > {
-        // This substitute models ordinary credentials without a pairing ledger.
         Box::pin(async { Ok(None) })
     }
 }

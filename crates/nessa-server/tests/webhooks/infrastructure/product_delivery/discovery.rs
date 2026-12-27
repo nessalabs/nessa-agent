@@ -1,4 +1,3 @@
-//! Bounded discovery, shared command availability and corruption refusal.
 use super::*;
 use crate::conversation::domain::Creation;
 
@@ -14,8 +13,6 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     let f = Harness::with_configured(None, None, configured.to_vec()).await;
     let (mut client, _) = Client::open(f.address, &f.owner).await;
     let first = issue_share(&f, &mut client).await;
-    // Actual conversation metadata and public, authorized shares: no synthetic
-    // duplicate SQL rows and no altered runtime discovery cap.
     let mut extra = Vec::new();
     for n in 0..nessa_webhooks::application::MAX_CURSORS {
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
@@ -135,8 +132,6 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
             .await,
         Err(ConversationError::Capacity)
     ));
-    // Removing one legitimate excess grant restores exactly the original cap.
-    // The same live runtime must freshly discover and deliver the original chat.
     let removed = client
         .call(
             "grants.revoke",
@@ -171,7 +166,6 @@ async fn discovery_overflow_keeps_shared_commands_and_healthy_sibling_available(
     assert_eq!(revoked["ok"], true, "{revoked}");
     f.clock.0.store(4000, Ordering::SeqCst);
     two_fresh_cycles(&f).await;
-    // Only the healthy sibling's retry can cross this fresh due boundary.
     checked_request(&recipient.next().await, &f.b);
     drop(client);
     let closed = f.close().await;

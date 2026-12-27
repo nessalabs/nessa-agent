@@ -1,10 +1,3 @@
-//! Device enrollment's receiver port, answered by the conversation context's
-//! receiver authority (`LocalReceiverAuthority`).
-//!
-//! The authority keeps receiver identity, epochs and their journal. This
-//! adapter translates an enrollment stage into its calls: the owner who paired
-//! is the principal, and the request text is derived from the stage's durable
-//! correlation, so every retry of one stage names the same receipt.
 use nessa_auth::{application::pairing::ReceiverOutcome, domain::ResourceId};
 use nessa_conversation::domain::{PairedReceiver, ReceiverBinding};
 use nessa_conversation_stores::infrastructure::{LocalReceiverAuthority, ReceiverChangeError};
@@ -14,25 +7,20 @@ use nessa_device_pairing::application::{
 use nessa_device_pairing::infrastructure::hex;
 use std::sync::Arc;
 
-/// The receiver authority, as device enrollment asks for it.
 pub struct ConversationReceivers(Arc<LocalReceiverAuthority>);
 impl ConversationReceivers {
-    /// Answer enrollment's receiver calls from `authority`.
     pub fn new(authority: Arc<LocalReceiverAuthority>) -> Self {
         Self(authority)
     }
 }
 
-/// The pair receipt's request text: one per stage, so a retry finds it.
 fn stage_request(request: &ReceiverRequest) -> String {
     format!("pairing-stage-{}", hex(request.request().bytes()))
 }
-/// The fence's request text, derived from the same stage.
 fn fence_request(request: &ReceiverRequest) -> String {
     format!("pairing-fence-{}", hex(request.request().bytes()))
 }
 
-/// The pairing a stage recorded, as the conversation domain names it.
 fn paired(request: &ReceiverRequest, receiver: &ResourceId, paired_epoch: u64) -> PairedReceiver {
     PairedReceiver {
         receiver_id: receiver.as_str().to_owned(),
@@ -52,9 +40,6 @@ fn receiver_error(error: ReceiverChangeError) -> ReceiverError {
     }
 }
 
-/// The authority's binding as Auth's receiver outcome for this stage. Auth's
-/// constructor refuses a zero epoch or generation; the registry then checks
-/// the outcome against the stage it was asked for.
 fn outcome(
     request: &ReceiverRequest,
     binding: ReceiverBinding,

@@ -12,15 +12,11 @@ use crate::agents::domain::accounts::{AccountState, AgentAccount};
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::{AccountKind, AgentId};
 
-/// The longest key, in bytes, as the wire bounds it.
 pub const MAX_KEY_BYTES: usize = 4096;
 
-/// The key store could not answer or could not write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyFailed;
 
-/// Where `apiKey` accounts' keys are kept: one entry per account, named by
-/// the account. Only the registry writes or deletes one.
 pub trait AccountKeys: Send + Sync {
     fn read(
         &self,
@@ -28,11 +24,9 @@ pub trait AccountKeys: Send + Sync {
         id: &AgentAccountId,
     ) -> Result<Option<Zeroizing<Vec<u8>>>, KeyFailed>;
     fn write(&self, agent: AgentId, id: &AgentAccountId, key: &[u8]) -> Result<(), KeyFailed>;
-    /// Delete the entry; one already gone is done.
     fn delete(&self, agent: AgentId, id: &AgentAccountId) -> Result<(), KeyFailed>;
 }
 
-/// No key store: no key can be set, and none is read.
 pub struct NoAccountKeys;
 
 impl AccountKeys for NoAccountKeys {
@@ -51,25 +45,19 @@ impl AccountKeys for NoAccountKeys {
     }
 }
 
-/// One `apiKey` account's key as a launch reads it: from the key store, at
-/// each start, so a key set later is the next start's key.
 #[derive(Clone)]
 pub struct AccountKey {
     keys: Arc<dyn AccountKeys>,
-    /// The registry's change lock: a read waits for a key change in flight
-    /// to commit or put the key back (`ReadLocked`).
     changing: Arc<Mutex<()>>,
     agent: AgentId,
     id: AgentAccountId,
 }
 
 impl AccountKey {
-    /// `agent`'s account `id`'s key, read from `keys`.
     pub fn new(keys: Arc<dyn AccountKeys>, agent: AgentId, id: AgentAccountId) -> Self {
         Self::under(keys, Arc::default(), agent, id)
     }
 
-    /// As [`Self::new`], each read taken under `changing`.
     fn under(
         keys: Arc<dyn AccountKeys>,
         changing: Arc<Mutex<()>>,
@@ -126,7 +114,6 @@ fn fits(key: &str) -> bool {
     !key.is_empty() && key.len() <= MAX_KEY_BYTES && key.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
-/// Names a key in a change record without holding it.
 fn fingerprint(agent: AgentId, id: &AgentAccountId, key: &str) -> String {
     let digest = Sha256::new()
         .chain_update(b"nessa-agent-account-key\0")
@@ -139,7 +126,6 @@ fn fingerprint(agent: AgentId, id: &AgentAccountId, key: &str) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// One key change as the person asked it.
 pub struct SetKey<'a> {
     pub caller: &'a AccountCaller,
     pub agent: AgentId,
@@ -150,22 +136,10 @@ pub struct SetKey<'a> {
 }
 
 impl AgentAccounts {
-    /// The key a launch on `agent`'s account `id` reads at each start.
     pub(super) fn key_of(&self, agent: AgentId, id: &AgentAccountId) -> AccountKey {
         AccountKey::under(self.keys.clone(), self.changing.clone(), agent, id.clone())
     }
 
-    /// Set an `apiKey` account's key at the revision the person saw. A retry
-    /// with the same request id answers the account the first attempt
-    /// changed, checked against the key it asked for.
-    ///
-    /// # Errors
-    /// `InvalidKey` for a key that is empty, too long or not printable ASCII;
-    /// `NotFound` and `Forbidden` as the policy and the rows answer;
-    /// `KindNotOffered` for an account that keeps no key; `NotActive` once it
-    /// is being removed; `RevisionMoved`; `RequestReused` for a retry with
-    /// another account or key; `Unavailable` when the key or the record
-    /// could not be written.
     pub fn set_key(&self, asked: SetKey<'_>) -> Result<AgentAccount, AccountCommandError> {
         let SetKey {
             caller,

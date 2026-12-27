@@ -17,7 +17,6 @@ struct World {
     processes: std::collections::BTreeMap<i64, Recorded>,
     next_sequence: i64,
     keys: std::collections::BTreeMap<(AgentId, AgentAccountId), Vec<u8>>,
-    /// Every key written or deleted, in order: `None` is a delete.
     key_writes: Vec<Option<Vec<u8>>>,
     fail_key_write: bool,
     renamed_during_a_key_write: bool,
@@ -499,8 +498,6 @@ impl AccountProcessRecords for Shared {
     }
 }
 
-/// Process groups by id: the start time of each leader still running, and
-/// groups whose leader exited but whose members still run.
 #[derive(Clone, Default)]
 struct Groups(Arc<Mutex<GroupWorld>>);
 
@@ -509,9 +506,7 @@ struct GroupWorld {
     leaders: std::collections::BTreeMap<u32, u64>,
     orphaned: BTreeSet<u32>,
     ended: Vec<u32>,
-    /// Groups that ignore the signal, as a process in uninterruptible I/O.
     stuck: BTreeSet<u32>,
-    /// Runs while a group is being ended, before the end is answered.
     while_ending: Option<Box<dyn FnMut() + Send>>,
 }
 
@@ -618,9 +613,6 @@ impl AccountKeys for Shared {
     }
 }
 
-/// The owner manages their own accounts; anyone sees and chooses default;
-/// only an admin renames it; nobody signs it in; a refused owner
-/// (`blocked`) manages nothing.
 struct Owners;
 
 impl AgentAccountManagementPolicyEvaluator for Owners {
@@ -1087,8 +1079,6 @@ fn mark_removing(shared: &Shared, made: &AgentAccount) {
     .expect("row");
 }
 
-/// `AtomicLease`: an admitted process has its record and lease from the one
-/// step, and gives both back when it ends.
 #[test]
 fn an_admitted_process_holds_a_record_and_a_lease_until_it_ends() {
     let shared = Shared::default();
@@ -1132,9 +1122,6 @@ fn an_admitted_process_holds_a_record_and_a_lease_until_it_ends() {
     assert!(shared.world().processes.is_empty());
 }
 
-/// `OneAdmission`: every purpose asks the same rule. A removing account
-/// admits only its removal's logout, once no other lease holds it; a gone
-/// one admits nothing.
 #[test]
 fn a_removing_account_admits_only_its_logout_and_a_gone_one_nothing() {
     let shared = Shared::default();
@@ -1185,9 +1172,6 @@ fn a_removing_account_admits_only_its_logout_and_a_gone_one_nothing() {
     assert!(shared.world().processes.is_empty());
 }
 
-/// `StartProcessSweep`: the start ends each group an older run recorded that
-/// still runs (its leader, or members whose leader exited), leaves a reused
-/// id alone, and deletes every older record; this run's records stay.
 #[test]
 fn the_start_ends_older_runs_groups_that_still_run_and_deletes_their_records() {
     let shared = Shared::default();
@@ -1236,7 +1220,6 @@ fn the_start_ends_older_runs_groups_that_still_run_and_deletes_their_records() {
     drop(mine);
 }
 
-/// The gate maps a launch's account to the registry's row.
 #[test]
 fn the_gate_admits_a_launch_on_its_account() {
     use nessa_types::agents::launch::{AccountRef, LaunchIdentity, OpeningGate};
@@ -1266,9 +1249,6 @@ fn the_gate_admits_a_launch_on_its_account() {
         .is_ok());
 }
 
-/// A record from an earlier boot, or a run whose boot was unknown, names no
-/// process that can still run: the start deletes it and ends nothing, even
-/// when a group of that id runs now.
 #[test]
 fn the_start_ends_nothing_an_earlier_boot_recorded() {
     let shared = Shared::default();
@@ -1631,8 +1611,6 @@ fn key_in(shared: &Shared, made: &AgentAccount) -> Option<Vec<u8>> {
         .cloned()
 }
 
-/// `SecretFirst` and `KeyIsLastAnswer`: an answered key change is the key a
-/// launch on the account reads, and the row says a key is set.
 #[test]
 fn a_set_key_is_the_key_every_later_start_on_the_account_reads() {
     let shared = Shared::default();
@@ -1897,7 +1875,6 @@ fn a_key_that_moved_on_is_put_back_and_unknown_when_it_cannot_be() {
     }
 }
 
-/// `ActiveOnly`: once a removal marked the account, no key is written for it.
 #[test]
 fn an_account_being_removed_takes_no_key() {
     let shared = Shared::default();
@@ -1926,8 +1903,6 @@ fn an_account_being_removed_takes_no_key() {
     assert!(shared.world().key_writes.is_empty());
 }
 
-/// `Restore`: a change whose record is not written puts back the key it
-/// found, so the vault holds the last answered key.
 #[test]
 fn a_key_change_whose_record_is_not_written_puts_back_the_key_it_found() {
     let shared = Shared::default();
@@ -2247,8 +2222,6 @@ fn spec_hostrt_010_an_account_on_a_third_party_provider_is_not_offered_a_sign_in
     );
 }
 
-/// `ReadLocked`: a launch's read of the key waits for a key change in
-/// flight, so it never runs on a key the change then puts back.
 #[test]
 fn a_launch_reads_the_key_only_between_key_changes() {
     let shared = Shared::default();
@@ -2294,7 +2267,6 @@ struct SignOuts(Arc<Mutex<SignOutWorld>>);
 struct SignOutWorld {
     ran: Vec<SignOutCommand>,
     fail: bool,
-    /// The process group the sign-out names on its lease, if any.
     group: Option<u32>,
 }
 
@@ -2349,8 +2321,6 @@ fn removed_with(shared: &Shared, id: &AgentAccountId) -> Option<LogoutOutcome> {
         })
 }
 
-/// `MarkRemoving`, `ProtectDefault`: a removal is the owner's, at the
-/// revision they read; from the mark on, nothing but its logout opens it.
 #[test]
 fn a_removal_marks_the_owners_account_at_the_revision_read_and_closes_it_to_openings() {
     let shared = Shared::default();
@@ -2404,8 +2374,6 @@ fn a_removal_marks_the_owners_account_at_the_revision_read_and_closes_it_to_open
     );
 }
 
-/// `Logout`, `Delete`, `SweepAfter`: a folder account's sign-out runs on its
-/// own folder, then its folder and row go, with how the sign-out ended.
 #[test]
 fn a_finished_removal_signs_the_folder_out_then_deletes_folder_and_row() {
     let shared = Shared::default();
@@ -2454,8 +2422,6 @@ fn a_finished_removal_signs_the_folder_out_then_deletes_folder_and_row() {
     assert_eq!(accounts.removals_left(), Ok(Vec::new()));
 }
 
-/// `Delete` after `Logout`: a sign-out whose group may still run keeps its
-/// record, and the folder and row stay until that group is gone.
 #[test]
 fn a_removal_keeps_the_folder_while_the_sign_outs_group_may_run() {
     let shared = Shared::default();
@@ -2511,7 +2477,6 @@ fn a_removal_keeps_the_folder_while_the_sign_outs_group_may_run() {
     assert!(world.rows.iter().all(|(row, _)| row.id() != made.id()));
 }
 
-/// `WaitLeases`: the logout waits for a running turn's lease.
 #[test]
 fn a_removal_waits_for_the_running_opening_on_its_account() {
     let shared = Shared::default();
@@ -2557,8 +2522,6 @@ fn a_removal_waits_for_the_running_opening_on_its_account() {
     assert_eq!(sign_outs.0.lock().expect("ran").ran.len(), 1);
 }
 
-/// An API key account has nothing to sign out: its key goes with it. A
-/// failed sign-out still removes the account and records that it failed.
 #[test]
 fn a_key_account_loses_its_key_and_a_failed_sign_out_is_recorded() {
     let shared = Shared::default();
@@ -2604,8 +2567,6 @@ fn a_key_account_loses_its_key_and_a_failed_sign_out_is_recorded() {
     assert_eq!(accounts.removals_left(), Ok(Vec::new()));
 }
 
-/// A removal the gateway stopped in the middle is still owed at the next
-/// start, and carries on from its logout.
 #[test]
 fn a_removal_marked_before_a_restart_is_carried_on_after_it() {
     let shared = Shared::default();

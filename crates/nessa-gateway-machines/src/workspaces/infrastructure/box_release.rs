@@ -1,7 +1,3 @@
-//! What a new Cloud Box installs: this build's own release, read from its
-//! signed host manifest (docs/state/services/gateway/cloud-box-install.md).
-//! The VM is handed only a URL and a sha256 that came from a manifest whose
-//! signature and version were checked here.
 use crate::workspaces::application::BoxFuture;
 use crate::workspaces::domain::CloudBoxError;
 use nessa_host_release::{
@@ -12,18 +8,13 @@ use serde::Deserialize;
 use std::{ffi::OsStr, num::NonZeroU32, path::Path, time::Duration};
 use workspace_sdk::domain::machines::Lifetime;
 
-/// The pinned `cloudflared` the box's app tunnel runs.
 const TUNNEL_PINS: &str =
     include_str!("../../../../nessa-device-pairing/data/tunnel-releases.json");
-/// The bundle a Cloud Box runs.
 const BOX_TARGET: &str = "linux-x86_64";
-/// The most of a manifest or signature that is read.
 const MAX_ASSET_BYTES: usize = 64 * 1024;
 const HOST_MANIFEST: &str = "host-manifest.json";
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// One release's bundle and the pinned tunnel, as the VM's installer takes
-/// them.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BoxRelease {
@@ -35,8 +26,6 @@ pub struct BoxRelease {
 }
 
 impl BoxRelease {
-    /// The installer's command line: every argument is checked to hold only
-    /// characters that need no quoting.
     pub(crate) fn install_command(&self, installer: &str) -> Result<String, CloudBoxError> {
         let plain = |value: &str| {
             !value.is_empty()
@@ -65,7 +54,6 @@ impl BoxRelease {
     }
 }
 
-/// Where a new box's release comes from.
 pub trait BoxReleases: Send + Sync {
     fn release(&self) -> BoxFuture<'_, Result<BoxRelease, CloudBoxError>>;
 
@@ -159,7 +147,6 @@ impl BoxReleases for TestBoxes {
     }
 }
 
-/// This build's release on GitHub.
 pub struct GitHubBoxReleases {
     version: String,
     public_key: String,
@@ -185,9 +172,6 @@ fn client() -> Result<reqwest::Client, CloudBoxError> {
 }
 
 impl GitHubBoxReleases {
-    /// `None` when the release does not exist (404): this build was never
-    /// published. Any other failure is an error, never a reason to look
-    /// elsewhere.
     async fn asset(
         &self,
         client: &reqwest::Client,
@@ -213,8 +197,6 @@ impl GitHubBoxReleases {
         Ok(Some(body))
     }
 
-    /// The manifest and signature of `version`'s release, `None` when it was
-    /// never published.
     async fn signed(
         &self,
         client: &reqwest::Client,
@@ -237,8 +219,6 @@ impl BoxReleases for GitHubBoxReleases {
     fn release(&self) -> BoxFuture<'_, Result<BoxRelease, CloudBoxError>> {
         Box::pin(async move {
             let client = client()?;
-            // This build's own release when it was published; otherwise (a
-            // local or unreleased build) the latest published one.
             let own = Some(self.version.as_str());
             if let Some((manifest, signature)) = self.signed(&client, own, HOST_MANIFEST).await? {
                 return checked_release(own, &self.public_key, &manifest, &signature);

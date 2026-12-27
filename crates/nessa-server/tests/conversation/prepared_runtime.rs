@@ -1,9 +1,3 @@
-//! The two contexts joined by the adapter that actually joins them.
-//!
-//! Each half is tested on its own with a double standing in for the other,
-//! which leaves the seam itself — `PreparedRuntime` — asserted nowhere. This
-//! wires a real `AgentWarmUp` to a real `ConversationService` and checks the
-//! claim the pair exists to make: one cold launch, joined rather than repeated.
 use super::PreparedRuntime;
 use crate::agent_warm_up::application::{
     AgentWarmUp, WarmUpAudit, WarmUpAuditRecord, WarmUpFuture, WarmUpRecords, WarmUpSessionPorts,
@@ -81,8 +75,6 @@ fn conversation_id() -> ConversationId {
     ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap()
 }
 
-/// A first message arriving mid-warm-up joins that launch rather than starting
-/// a second one — through the real port, the real adapter and the real service.
 #[tokio::test]
 async fn a_failed_warm_up_releases_readiness_without_becoming_conversation_failure() {
     let (_, provider, repository, storage) = fixture(ConversationLimits::default());
@@ -145,8 +137,6 @@ async fn a_failed_warm_up_releases_readiness_without_becoming_conversation_failu
     )
     .unwrap();
 
-    // Hold the warm-up inside the provider's open, so the message genuinely
-    // arrives while the launch it must join is still in flight.
     let (release, gate) = oneshot::channel();
     *provider.open_gate.lock().unwrap() = Some(gate);
     warm_up.start();
@@ -161,7 +151,6 @@ async fn a_failed_warm_up_releases_readiness_without_becoming_conversation_failu
         .await
         .expect("preparation returns before runtime readiness");
     wait_for_waiting_conversation(&provider).await;
-    // One launch so far, and it is the warm-up's.
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
 
     audit.fail.store(true, Ordering::SeqCst);
@@ -190,9 +179,6 @@ async fn a_failed_warm_up_releases_readiness_without_becoming_conversation_failu
     service.shutdown().await.unwrap();
 }
 
-/// The conversation is parked in `PreparedRuntime::wait`, which nothing else
-/// observes, so this waits for the absence of a second launch rather than for
-/// a signal: a handful of scheduler turns with the warm-up still gated.
 async fn wait_for_waiting_conversation(provider: &Arc<ProviderFactory>) {
     for _ in 0..64 {
         tokio::task::yield_now().await;

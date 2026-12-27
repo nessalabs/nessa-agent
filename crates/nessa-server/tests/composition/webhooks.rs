@@ -1,4 +1,3 @@
-//! Private startup seeds: real preparation, no issuance or network effects.
 use super::*;
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use serde_json::{json, Value};

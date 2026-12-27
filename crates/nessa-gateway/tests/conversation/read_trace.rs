@@ -36,7 +36,6 @@ fn a_refused_conversation_read_is_traced_with_the_conversation_and_why() {
     assert!(text.contains("causes=storage-busy"), "{text}");
     assert!(text.contains("causes=provider-lost"), "{text}");
     assert!(!text.contains("pipe closed"), "{text}");
-    // The index is the list, not a conversation.
     assert!(text.contains("conversation index asked"), "{text}");
     assert!(text.contains("conversation index refused"), "{text}");
     assert!(text.contains("method=\"sessions.list\""), "{text}");

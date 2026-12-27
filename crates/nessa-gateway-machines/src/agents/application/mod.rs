@@ -1,12 +1,3 @@
-//! Reading an agent's readiness through a port the infrastructure fills in.
-//! Use case -> `AgentProbe` (host questions); answers -> domain `Readiness`.
-//! The port answers with a typed failure so "no" and "could not tell" stay apart.
-//!
-//! ```text
-//! agents.list -> the live choice, filled on the typed catalog
-//! ```
-//!
-//! Arrows are pure reads. The file and the audit adapter are infrastructure.
 mod account_policy;
 mod accounts;
 pub use account_policy::{

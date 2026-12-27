@@ -1,5 +1,3 @@
-//! The composition-owned lane around dynamic OpenCode preparation.
-
 use super::{CurrentKeyedWarmUp, CurrentWarmUpAdmission};
 use crate::{
     agent_warm_up::{

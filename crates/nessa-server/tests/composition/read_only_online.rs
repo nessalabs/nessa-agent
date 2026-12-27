@@ -1,4 +1,3 @@
-//! Real separate client/gateway proofs consume canonical stores and actual paired credentials.
 #[path = "read_only_online/fixtures.rs"]
 mod fixtures;
 #[path = "read_only_online/native_catalogue.rs"]
@@ -347,9 +346,6 @@ fn online_revocation_after_admission_preserves_confirmed_page() {
     assert_eq!(report["durable"]["progress"]["applied"], "0");
     assert_eq!(report["durable"]["status"], "unknown");
     assert!(report["capturedCheck"].is_object());
-    // Row PC5: the refusal asked the pinned status again. The receiver no
-    // longer holds the pairing, so the gateway refuses the status: that is
-    // not an authenticated Terminal, and nothing is purged.
     assert_eq!(
         report["recheck"]["enrollmentFailure"]["code"], "refused",
         "{report}"
@@ -425,8 +421,6 @@ fn online_product_aggregate_boundary_and_read_privilege_are_actual() {
     assert_eq!(denied["error"]["code"], "not_allowed");
 }
 
-/// Rows PC1, PC4: a device with no issued credential, or whose pinned status
-/// cannot be read, reads nothing and opens no cache.
 #[test]
 fn online_unusable_enrollment_does_not_open_cache() {
     let directory = tempfile::tempdir().unwrap();
@@ -465,7 +459,6 @@ fn online_unusable_enrollment_does_not_open_cache() {
         let path = root.join(format!("wrong-{index}.json"));
         private_write(&path, &serde_json::to_vec(&profile).unwrap());
         let path = path.to_string_lossy().into_owned();
-        // Row W1: `follow` is refused at the same point, the same way.
         for args in [
             vec![
                 "check-records".into(),
@@ -495,10 +488,6 @@ fn online_unusable_enrollment_does_not_open_cache() {
     }
 }
 
-/// Rows PC3, A9 (client side): after the owner revokes the device, its next
-/// command reads the authenticated Terminal status and purges the receiver's
-/// cached rows with one receipt before its enrollment record goes; the
-/// receiver stays fenced.
 #[test]
 fn online_terminal_status_purges_with_one_receipt() {
     let directory = tempfile::tempdir().unwrap();
@@ -548,8 +537,6 @@ fn online_terminal_status_purges_with_one_receipt() {
             .unwrap();
         assert_eq!(count, 0, "{table}");
     }
-    // The ended enrollment's record went after the purge: the device is no
-    // longer paired, and the purged receiver stays fenced in the cache.
     let (ok, again) = command(catalogue, false);
     assert!(!ok);
     assert_eq!(again.unwrap()["configurationFailure"], "notPaired");
@@ -673,28 +660,20 @@ fn default_budget_preserves_real_server_read_timeout() {
 fn default_budget_consumes_cumulative_valid_rpcs() {
     let (ok, value, elapsed) = default_passive_budget("cumulative-head");
     assert!(ok, "{value:?}");
-    // The discovery is immediate. Authorize/head/authorize are each 3s, followed by a 7s page, in
-    // the same actual driver callback, whose absolute deadline is not reset.
     assert!(elapsed >= Duration::from_secs(16));
     assert!(value["transportFailure"].is_null());
     assert_eq!(value["work"]["pages"], 1);
     assert_eq!(value["durable"]["progress"]["downloaded"], "1");
 }
 
-/// The next line of a follow, which must be of `kind`, and when it arrived.
 fn follow_line(child: &mut FollowChild, kind: &str) -> (Value, Instant) {
     let (line, at) = child.next_line();
     assert_eq!(line["kind"], kind, "{line}");
     (line, at)
 }
-/// A successful complete pass with this trigger, holding `facts` facts, and
-/// when it arrived.
 fn follow_pass(child: &mut FollowChild, trigger: &str, facts: u64) -> Instant {
     follow_pass_report(child, trigger, facts).1
 }
-/// As `follow_pass`, with the pass's report. Attempts the gateway answered
-/// `source_preparing` before it (row W17: a slow cold read) are skipped; the
-/// pass that follows them carries `trigger: preparing`.
 fn follow_pass_report(child: &mut FollowChild, trigger: &str, facts: u64) -> (Value, Instant) {
     let (mut line, mut at) = follow_line(child, "pass");
     let mut trigger = trigger;
@@ -731,7 +710,6 @@ fn follow_end(mut child: FollowChild, reason: &str) -> bool {
     assert!(line["recheck"].is_null(), "{line}");
     child.succeeded()
 }
-/// Nearest-rank percentile of sorted samples.
 fn percentile(sorted: &[f64], percent: usize) -> f64 {
     let rank = (sorted.len() * percent).div_ceil(100).max(1);
     sorted[rank - 1]
@@ -761,14 +739,12 @@ fn online_follow_precondition_refusals_use_the_records_output() {
         assert_eq!(lines.len(), 1, "{lines:?}");
         lines.into_iter().next().unwrap()
     };
-    // Discovery: a conversation this receiver cannot read. Nothing is cached.
     let unknown = uuid();
     let refused = run("follow", &unknown);
     assert_eq!(refused["discoveryFailure"], true, "{refused}");
     assert!(refused.get("kind").is_none(), "{refused}");
     assert!(!cache.exists());
     assert_eq!(refused, run("sync-records", &unknown));
-    // The cache cannot be opened.
     private_write(&cache, b"not a database");
     let refused = run("follow", &setup.conversation);
     assert!(refused["cacheRefusal"]["code"].is_string(), "{refused}");
@@ -796,12 +772,8 @@ fn online_follow_opens_after_a_preparing_discovery() {
     assert!(follow_end(child, "passesExhausted"));
 }
 
-/// Read-only sync example rows W2–W13, with the example client's own
-/// `follow` command on two paired devices in separate processes
-/// against one gateway that is never restarted.
 #[test]
 fn online_two_devices_follow_live_views_and_converge() {
-    // Step 1.
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
     let mut gateway = Gateway::start_live(&root);
@@ -835,7 +807,6 @@ fn online_two_devices_follow_live_views_and_converge() {
         );
         assert!(ok, "{view:?}");
         let mut view = view.unwrap();
-        // Each `show` names its own rendering with a fresh revision.
         assert!(view["view"]["revision"].take().is_string(), "{view}");
         view
     };
@@ -857,8 +828,6 @@ fn online_two_devices_follow_live_views_and_converge() {
     follow_pass(&mut a, "recheck", 2);
     follow_pass(&mut b, "recheck", 2);
 
-    // Step 5 (W5): each commit is one moved view and one pass per device,
-    // timed from the commit's durable acknowledgement.
     let mut samples = vec![];
     for commit in 1..=10 {
         gateway.act("commit");
@@ -874,12 +843,9 @@ fn online_two_devices_follow_live_views_and_converge() {
             );
         }
     }
-    // Eleven passes: the recheck and exactly one per commit.
     assert!(follow_end(a, "passesExhausted"));
     assert!(follow_end(b, "passesExhausted"));
 
-    // Step 6 (W4): a commit while nobody is connected wakes nothing; the
-    // next follow's recheck from the checkpoint recovers it.
     gateway.act("commit");
     let mut a = follow(&profile_a, "2");
     follow_opened(&mut a);
@@ -889,8 +855,6 @@ fn online_two_devices_follow_live_views_and_converge() {
     follow_pass(&mut a, "view", 14);
     assert!(follow_end(a, "passesExhausted"));
 
-    // Step 7: both devices and a fresh replay hold the same folded
-    // view and progress, so neither cache has a duplicate or missing record.
     let mut b = follow(&profile_b, "1");
     follow_opened(&mut b);
     let pass_report = follow_pass_report(&mut b, "recheck", 14).0;
@@ -898,8 +862,6 @@ fn online_two_devices_follow_live_views_and_converge() {
     let fresh = setup_cache(&directory.path().join("fresh"));
     let (ok, replay) = command(record_command(&root, &fresh, &setup, "100"), false);
     assert!(ok, "{replay:?}");
-    // The pass report is the `sync-records` object: the same fields, the
-    // device's `enrollment` and `recheck` among them.
     let replay = replay.unwrap();
     let fields = |value: &Value| {
         let mut keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
@@ -959,10 +921,6 @@ fn online_two_devices_follow_live_views_and_converge() {
     assert_eq!(denied["enrollmentFailure"]["code"], "refused", "{denied}");
     assert_eq!(show(&cache_b, &receiver_b), view_b);
 
-    // Step 9 (W1, W11): the gateway goes away while A waits for a view,
-    // with nothing run between its recheck and the close. A's follow ends on
-    // the close; the next commands fail explicitly before connecting; A's
-    // saved view stays readable.
     let view_a = show(&cache_a, &setup.receiver);
     assert_eq!(view_a["facts"], "15", "{view_a}");
     let mut a = follow(&profile_a, "5");
@@ -993,7 +951,6 @@ fn online_two_devices_follow_live_views_and_converge() {
     }
     assert_eq!(show(&cache_a, &setup.receiver), view_a);
 
-    // Step 10: the loopback measurement, one machine-readable line.
     samples.sort_by(f64::total_cmp);
     let round = |value: f64| (value * 10.0).round() / 10.0;
     println!(
@@ -1007,12 +964,6 @@ fn online_two_devices_follow_live_views_and_converge() {
     );
 }
 
-/// Rows L11 and PC3/PC6: two paired devices keep catalogues and transcripts.
-/// After the gateway process restarts, a commit made before either device
-/// reconnects wakes nothing; both `follow` rechecks recover it from
-/// the durable checkpoint and agree with each other. Revoking B's credential
-/// leaves B's cache intact until B's next command, which reads Terminal and
-/// purges only B. A's saved view and next read stay admitted.
 #[test]
 fn online_two_devices_catch_up_after_restart_and_revocation_purges_only_the_victim() {
     let directory = tempfile::tempdir().unwrap();
@@ -1154,8 +1105,6 @@ fn online_two_devices_catch_up_after_restart_and_revocation_purges_only_the_vict
     assert_eq!(caught_up, show(&cache_b, &receiver_b));
     assert_ne!(caught_up, view);
 
-    // Revocation is not a wipe by itself. B's cache still holds the caught-up
-    // view until B's own next command reads the Terminal status.
     gateway.act("revoke-credential b");
     assert_eq!(show(&cache_b, &receiver_b), caught_up);
     assert!(rows(&cache_b, &receiver_b, "transcript_records") > 0);

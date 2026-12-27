@@ -1,5 +1,3 @@
-//! Stage, accept, list, and open a quarantined restore without starting a gateway.
-
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -108,8 +106,6 @@ fn roots(destination: &Path) -> Roots {
     }
 }
 
-/// Run one restore command. JSON goes to `output`. Exit 0 is a completed
-/// stage, accept, list, or open. Exit 1 is a refusal. Exit 2 is usage.
 pub fn run_backup_restore(arguments: &[std::ffi::OsString], output: &mut dyn Write) -> u8 {
     let command = match parse_restore(arguments) {
         Ok(command) => command,
@@ -355,9 +351,6 @@ fn accept(
     );
     match report {
         Ok(()) => {}
-        // The quarantine is spent once the rename has happened. A later
-        // accept, including one whose pointer write failed, still records
-        // the pointer when the live tree is already the authority.
         Err(error @ (RestoreFault::LiveOccupied | RestoreFault::Tamper)) => {
             if already_accepted(&roots.live, &audit).is_err() {
                 return refused(output, error);
@@ -518,14 +511,6 @@ fn refused(output: &mut dyn Write, error: RestoreFault) -> u8 {
     )
 }
 
-/// What startup found in `namespace/backup/accepted-restore.txt`.
-///
-/// Absent is an ordinary gateway. A pointer that is not an accepted live
-/// restore, or one whose identity is not a fresh re-pair, refuses startup
-/// before the gateway listens. An installed restore that has lost its pointer
-/// is not an ordinary gateway: conversation operations would open a fresh
-/// stream and never fetch the saved history. Historical outbox names are not
-/// executed.
 pub(crate) fn startup_authority(namespace: &Path) -> Result<Option<AcceptedBinding>, RunError> {
     if namespace_is_restore_root(namespace) {
         return Err(RunError::Restore(
@@ -596,8 +581,6 @@ pub(crate) fn startup_authority(namespace: &Path) -> Result<Option<AcceptedBindi
             "restored conversations were not installed: {error}"
         ))
     })?;
-    // Install returns once its marker matches, including after a fetch that
-    // committed and then stopped. Exclusion runs on every start, before listen.
     exclude_deleted_streams(namespace).map_err(|error| {
         RunError::Restore(format!(
             "a deleted conversation's history was not excluded: {error}"
@@ -644,18 +627,14 @@ impl OpenPreparation for DeferredPreparation {
     }
 }
 
-/// The opener startup installs, also fetched before any serving session opens.
 pub(crate) fn preparation_for(opener: Arc<GatewayDeferredOpen>) -> Arc<dyn OpenPreparation> {
     Arc::new(DeferredPreparation(opener))
 }
 
-/// Opens a deferred conversation on the accepted restore before the
-/// conversation service starts an agent.
 pub(crate) struct GatewayDeferredOpen {
     namespace: PathBuf,
     binding: AcceptedBinding,
     policy: CedarInventoryPolicy,
-    /// Deferred conversation ids named by the sealed restore at startup.
     deferred: HashSet<String>,
 }
 
@@ -697,8 +676,6 @@ impl GatewayDeferredOpen {
         if !self.deferred.contains(conversation_id) {
             return DeferredStep::Nothing;
         }
-        // A delete that already fenced this id must not be followed by the
-        // backup's history. A stream committed before that exclusion finished
         match deletion_fenced(&self.namespace, conversation_id) {
             Ok(true) => DeferredStep::RemoveImported,
             Ok(false) if serving_has_stream(&self.namespace, conversation_id) => {

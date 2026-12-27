@@ -10,7 +10,6 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-/// OS stores are constructed lazily, only when a pre-vault namespace needs import.
 pub struct LegacyGithubMigration {
     root: PathBuf,
     signin: Result<Arc<dyn SecretStore>, SecretUnavailable>,
@@ -84,7 +83,6 @@ impl Migration for LegacyGithubMigration {
             _locks: vec![],
             done: false,
         };
-        // This ordering matches the old adapters; neither old path holds both locks.
         for (needed, purpose, lock, source) in [
             (
                 signin,

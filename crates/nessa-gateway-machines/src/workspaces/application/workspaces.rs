@@ -30,12 +30,9 @@ pub trait BoxCloud: Send + Sync {
     ) -> Result<Option<PublicOrigin>, MachineError>;
 }
 
-/// Why the cloud for new boxes changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChoiceCause {
-    /// Someone chose it.
     Chosen,
-    /// The cloud new boxes were going to was disconnected.
     Disconnected,
 }
 impl ChoiceCause {
@@ -64,7 +61,6 @@ pub trait CloudChoice: Send + Sync {
     async fn read(&self) -> Result<Option<Cloud>, Failure>;
     async fn save(&self, cloud: Option<Cloud>) -> Result<(), Failure>;
 }
-/// The one cloud a gateway that offers no choice makes VMs on.
 struct OnlyCloud(Cloud);
 #[async_trait]
 impl CloudChoice for OnlyCloud {
@@ -80,10 +76,6 @@ impl CloudChoice for OnlyCloud {
     }
 }
 
-/// Makes the connection that enrolls this install in an Agent37 workspace
-/// opened by `key`: an SSH key made for it, and the template release this
-/// build makes VMs from. Saving it registers the SSH key with the workspace;
-/// a key saved before stays registered there until removed in Agent37.
 #[async_trait]
 pub trait Agent37Enrollment: Send + Sync {
     async fn connection(
@@ -92,7 +84,6 @@ pub trait Agent37Enrollment: Send + Sync {
     ) -> Result<crate::workspaces::domain::Agent37Connection, Failure>;
 }
 
-/// One cloud's parts: its saved connection and its VMs.
 #[derive(Clone)]
 struct CloudParts {
     cloud: Cloud,
@@ -100,7 +91,6 @@ struct CloudParts {
     provider: Arc<dyn BoxCloud>,
 }
 
-/// `parts`' saved connection, which must be to that cloud.
 async fn read_connection(parts: &CloudParts) -> Result<CloudConnection, Failure> {
     let connection = parts.settings.read().await?;
     if connection.cloud() != parts.cloud {
@@ -113,12 +103,10 @@ async fn read_connection(parts: &CloudParts) -> Result<CloudConnection, Failure>
 pub struct Workspaces {
     clouds: Arc<Vec<CloudParts>>,
     choice: Arc<dyn CloudChoice>,
-    /// Orders choosing a cloud against disconnecting one.
     choosing: Arc<tokio::sync::Mutex<()>>,
     agent37: Option<Arc<dyn Agent37Enrollment>>,
     recovery: Arc<dyn RecoveryAudit>,
     image: Option<String>,
-    /// Sign in with Boat, when composition offers it.
     boat_sign_in: Option<Arc<super::BoatSignIn>>,
 }
 impl Workspaces {
@@ -141,8 +129,6 @@ impl Workspaces {
             boat_sign_in: None,
         }
     }
-    /// The same workspaces, also on `cloud`, with new boxes made on whichever
-    /// cloud `choice` names.
     pub fn with_cloud(
         mut self,
         cloud: Cloud,
@@ -167,11 +153,9 @@ impl Workspaces {
             .find(|parts| parts.cloud == cloud)
             .ok_or(Failure::NotConfigured)
     }
-    /// `cloud`'s saved connection, if this gateway offers that cloud.
     pub fn settings(&self, cloud: Cloud) -> Option<Arc<dyn Settings>> {
         self.parts(cloud).ok().map(|parts| parts.settings.clone())
     }
-    /// The cloud new boxes are made on.
     pub async fn cloud(&self) -> Result<Cloud, Failure> {
         let chosen = self.choice.read().await?;
         self.destination(chosen, None).await
@@ -197,10 +181,6 @@ impl Workspaces {
             _ => Ok(Cloud::Boat),
         }
     }
-    /// Make new boxes on `cloud`, which must be connected.
-    ///
-    /// The choice is recorded, with who made it, before it is saved: a
-    /// choice that could not be recorded is not made.
     pub async fn choose(&self, cloud: Cloud, by: &str) -> Result<(), Failure> {
         let _choosing = self.choosing.lock().await;
         read_connection(self.parts(cloud)?).await?;
@@ -217,7 +197,6 @@ impl Workspaces {
         })?;
         self.choice.save(Some(cloud)).await
     }
-    /// Whether the cloud new boxes are made on is connected.
     pub async fn connected(&self) -> bool {
         match self
             .cloud()
@@ -232,7 +211,6 @@ impl Workspaces {
         catch_unwind(AssertUnwindSafe(|| self.recovery.record(event)))
             .unwrap_or(Err(Failure::Storage))
     }
-    /// The worker image this build makes Boat VMs from, if it pins one.
     pub(crate) fn image(&self) -> Option<String> {
         self.image.clone()
     }
@@ -240,15 +218,11 @@ impl Workspaces {
         self.image = image.map(str::to_owned);
         self
     }
-    /// Enroll in the Agent37 workspace `key` opens and save the connection,
-    /// once its SSH key is registered and its template found there.
     pub async fn save_agent37_key(&self, key: zeroize::Zeroizing<String>) -> Result<(), Failure> {
         let enrollment = self.agent37.clone().ok_or(Failure::NotConfigured)?;
         let connection = enrollment.connection(key).await?;
         self.save(CloudConnection::Agent37(connection)).await
     }
-    /// The same workspaces, signing in to Boat through `sign_in`, which was
-    /// made from a copy of these.
     pub fn with_boat_sign_in(mut self, sign_in: Arc<super::BoatSignIn>) -> Self {
         self.boat_sign_in = Some(sign_in);
         self

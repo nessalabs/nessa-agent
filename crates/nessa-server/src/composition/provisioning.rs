@@ -1,25 +1,6 @@
-//! Create the local credentials a single-user namespace needs, once.
-//!
-//! ```text
-//! auth/credentials.v1.json absent ──► auth init          ──► auth/surfaces/nessa-cli.token
-//! auth/surfaces/nessa-panel.token absent ──► provision-surface ──► panel token
-//! auth/surfaces/nessa-mcp.token absent ──► provision-surface ──► mcp token
-//! ```
-//! Arrows mean "is created by". Each check is a guard, not a refresh: a file that
-//! is already there is left exactly as it is, so restarting a server never
-//! invalidates the token a running surface holds. Callers ask for this
-//! explicitly ([`crate::cli::entrypoint::LocalProvisioning`]); minting an owner
-//! credential is never a silent side effect of serving.
 use super::credential_registry::RegistrySource;
 use crate::{core::RunError, env::Environment};
 
-/// Running one `nessa auth …` command.
-///
-/// A port, because it is a subprocess-shaped thing reaching a keyring and a
-/// disk: behind it, the two branches below — mint an owner credential, mint a
-/// surface credential — can be made to happen and to fail without either. They
-/// are on the startup path of both the packaged app and `just start`, and until
-/// this existed neither branch was reachable from a test at all.
 pub(super) trait AuthCommand {
     fn execute(&self, args: &[String]) -> Result<(), RunError>;
 
@@ -96,7 +77,6 @@ fn provision_with(auth_command: &dyn AuthCommand, config: &Environment) -> Resul
                 context("could not initialize the local credential registry", error)
             })?;
     }
-    // Never rotate an existing surface credential on app startup.
     if !auth.join("surfaces/nessa-panel.token").exists() {
         tracing::info!(
             stage = config.stage.as_str(),
@@ -117,8 +97,6 @@ fn provision_with(auth_command: &dyn AuthCommand, config: &Environment) -> Resul
                 )
             })?;
     }
-    // The MCP server's own credential. A file that is already there is left
-    // as it is, the same guard as the panel.
     if !auth.join("surfaces/nessa-mcp.token").exists() {
         tracing::info!(
             stage = config.stage.as_str(),
@@ -142,16 +120,8 @@ fn provision_with(auth_command: &dyn AuthCommand, config: &Environment) -> Resul
     Ok(())
 }
 
-/// Keep the step that failed attached to the reason it failed, so the process
-/// exit says which of the two provisioning steps a person has to repair.
-///
-/// An authentication failure carries its message rather than its display form,
-/// because the whole thing is reported under "authentication setup failed" once
-/// already and saying it twice reads like two different failures.
 fn context(step: &str, error: RunError) -> RunError {
     match error {
-        // Both are permanent and already name their file; rewrapping them as an
-        // authentication failure would make a managed gateway relaunch forever.
         registry @ RunError::Registry(_) => registry,
         config @ RunError::RuntimeConfig(_) => config,
         RunError::Authentication(message) => failure(format!("{step}: {message}")),
@@ -177,10 +147,6 @@ mod tests {
         config
     }
 
-    /// The guard that matters: with both files present nothing is minted, so a
-    /// second start cannot invalidate the token a surface is already holding.
-    /// This runs without the process environment the offline commands read,
-    /// which is itself the assertion that neither command was reached.
     #[test]
     fn an_already_provisioned_namespace_is_left_untouched() {
         let temporary = tempfile::tempdir().unwrap();
@@ -224,8 +190,6 @@ mod tests {
         assert!(!auth.join("surfaces/nessa-cli.token").exists());
     }
 
-    /// A namespace nobody could write to fails with the directory in the message,
-    /// rather than leaving the surface to report a missing credential later.
     #[test]
     fn an_unusable_namespace_is_reported_as_itself() {
         let mut config = environment(std::path::PathBuf::from("/"));
@@ -250,7 +214,6 @@ mod minting_tests {
     use crate::env::{MockEnv, Stage, STAGE};
     use std::sync::Mutex;
 
-    /// An `auth` command that records what it was asked and answers as told.
     struct FakeAuth {
         asked: Mutex<Vec<Vec<String>>>,
         outcome: Result<(), RunError>,
@@ -271,7 +234,6 @@ mod minting_tests {
             }
         }
 
-        /// Each command, which is what the branches differ by.
         fn invocations(&self) -> Vec<Vec<String>> {
             self.asked.lock().unwrap().clone()
         }
@@ -308,8 +270,6 @@ mod minting_tests {
         (temporary, config)
     }
 
-    /// A refused `config.json` met while minting stays a configuration
-    /// failure, so the managed service stops instead of relaunching (S2).
     #[test]
     fn refused_runtime_configuration_survives_provisioning() {
         let (_temporary, config) = namespace();
@@ -317,12 +277,9 @@ mod minting_tests {
 
         let error = provision_with(&auth, &config).unwrap_err();
 
-        // core::restart classifies RuntimeConfig as Pointless (its own tests).
         assert!(matches!(error, RunError::RuntimeConfig(_)), "{error}");
     }
 
-    /// The startup path of a fresh machine: the owner, then the panel, then
-    /// the MCP credential, each by the command that mints it.
     #[test]
     fn an_empty_namespace_mints_an_owner_and_its_surfaces() {
         let (_temporary, config) = namespace();
@@ -342,8 +299,6 @@ mod minting_tests {
         assert_eq!(surface_argument(&asked[2]), Some("nessa-mcp"));
     }
 
-    /// Each guard is its own: a registry that exists is not re-initialised, and
-    /// the surface credential is still minted beside it.
     #[test]
     fn an_existing_registry_is_not_initialised_again() {
         let (_temporary, config) = namespace();
@@ -363,8 +318,6 @@ mod minting_tests {
         assert_eq!(surface_argument(&asked[1]), Some("nessa-mcp"));
     }
 
-    /// A failure names the step, so the process exit says which of the two a
-    /// person has to repair.
     #[test]
     fn a_failure_says_which_step_it_was() {
         let (_temporary, config) = namespace();
@@ -377,9 +330,6 @@ mod minting_tests {
         assert!(message.contains("keyring locked"), "{message}");
     }
 
-    /// And it says it once. An authentication failure is already reported under
-    /// "authentication setup failed", so `context` carries its message rather
-    /// than its display form — saying it twice reads as two failures.
     #[test]
     fn an_authentication_failure_is_not_announced_twice() {
         let wrapped = context(
@@ -399,7 +349,6 @@ mod minting_tests {
         );
     }
 
-    /// Any other failure keeps its own words, because they are not doubled.
     #[test]
     fn another_failure_keeps_its_own_display() {
         let wrapped = context("could not do the thing", failure("disk fell off"));

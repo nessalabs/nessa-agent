@@ -1,9 +1,6 @@
-//! Curated SEP-2640 Agent Skills shipped by `nessa mcp` so external agents
-//! connecting to the gateway surface catalog know how to drive Nessa.
 use nessa_agent_domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
 use std::sync::OnceLock;
 
-/// The static SEP-2640 skill catalog served by `nessa mcp`.
 pub fn skills() -> &'static SkillCatalog {
     static CATALOG: OnceLock<SkillCatalog> = OnceLock::new();
     CATALOG.get_or_init(|| {

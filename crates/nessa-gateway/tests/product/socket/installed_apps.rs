@@ -10,7 +10,6 @@ use nessa_installed_apps::application::{
     AppStore, AppsAudit, AppsRecord, AuditUnavailable, InstalledApps,
 };
 
-/// The apps audit; refuses every record while `.1` is set.
 #[derive(Default)]
 struct Kept(Mutex<Vec<AppsRecord>>, std::sync::atomic::AtomicBool);
 
@@ -358,7 +357,6 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
         made["review"]["requestedCapabilities"],
         json!(["sessions.change"])
     );
-    // Its review says the same, and a static starter names no server.
     let reviewed = payload(
         dispatch(
             &state,
@@ -420,7 +418,6 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
     );
     assert_eq!(reviewed, made["review"]);
 
-    // A digest the owner did not review installs nothing.
     let stale = with(
         "3",
         "plugins.install",
@@ -714,7 +711,6 @@ fn spec_lent_001_the_schema_carries_the_bounds_a_tool_is_checked_against() {
     assert_eq!(tools["maxItems"], MAX_TOOLS * MAX_VIEWS);
 }
 
-/// Send `bytes` as a transfer in parts of 32 KiB; its id.
 async fn sent(state: &Window, session: &AuthenticatedSession, bytes: &[u8]) -> String {
     use base64::{engine::general_purpose::STANDARD, Engine};
     use sha2::{Digest, Sha256};
@@ -752,7 +748,6 @@ async fn sent(state: &Window, session: &AuthenticatedSession, bytes: &[u8]) -> S
     id
 }
 
-/// Read a held answer back whole, checking its size and digest.
 async fn read_back(state: &Window, session: &AuthenticatedSession, transfer: &Value) -> Value {
     use base64::{engine::general_purpose::STANDARD, Engine};
     use sha2::{Digest, Sha256};
@@ -824,7 +819,6 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
     let package = read_back(&state, &session, &made["transfer"]).await;
     let digest = made["review"]["digest"].as_str().unwrap().to_owned();
 
-    // A part swapped after review: the same manifest, another page.
     let mut swapped = package.clone();
     for asset in swapped["assets"].as_array_mut().unwrap() {
         if asset["path"] == "index.html" {
@@ -899,7 +893,6 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
         package
     );
 
-    // Both or neither of package and transfer is refused.
     for params in [
         json!({ "requestId": "r2", "reviewedDigest": digest }),
         json!({ "requestId": "r2", "transfer": whole, "package": package, "reviewedDigest": digest }),
@@ -1044,7 +1037,6 @@ mod credentials {
     use nessa_types::app_rights::PluginRight;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    /// A credential store that records what it was asked.
     #[derive(Default)]
     struct Store {
         issued: Mutex<Vec<(String, Vec<PluginRight>)>>,
@@ -1174,7 +1166,6 @@ mod credentials {
             dispatch(&self.state, &self.session, with("1", method, params)).await
         }
 
-        /// Install the starter for `app`, its manifest asking `requested`.
         async fn install(&self, app: &str, requested: &[&str]) -> Value {
             self.install_off(app, requested, &[]).await
         }
@@ -1555,7 +1546,6 @@ mod credentials {
         let review = fixture
             .install("notes", &["sessions.change", "sessions.read", "issues.read"])
             .await;
-        // The review names them in a fixed order, as the owner approves them.
         assert_eq!(
             review["requestedCapabilities"],
             json!(["sessions.read", "sessions.change", "issues.read"])
@@ -1612,10 +1602,8 @@ mod credentials {
             ),
             "audit_unavailable"
         );
-        // Issued, then revoked again: nobody holds a credential with no record.
         assert_eq!(fixture.store.issued.lock().unwrap().len(), 1);
         assert_eq!(*fixture.store.revoked.lock().unwrap(), vec!["notes"]);
-        // A revoke whose record is lost is reported too; it still revoked.
         assert_eq!(
             code_of(
                 fixture
