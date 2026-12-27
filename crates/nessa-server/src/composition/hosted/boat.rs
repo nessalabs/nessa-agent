@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_gateway::env::BoatCompute;
+use nessa_gateway_host::env::BoatCompute;
 use nessa_sandbox::{
     application::SandboxSecrets,
     infrastructure::{boat::default_sizes, BoatConfig, BoatSandboxProvider, StoredBoatKey},

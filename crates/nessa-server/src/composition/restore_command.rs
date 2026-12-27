@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use nessa_gateway::env::{MissingNamespace, NamespaceLock, NamespaceLockError};
+use nessa_gateway_host::env::{MissingNamespace, NamespaceLock, NamespaceLockError};
 use nessa_local_storage::create_directory;
 use nessa_telemetry::{Fact, Run};
 
@@ -385,7 +385,7 @@ fn accept(
             }
             Err(_) => return refused(output, RestoreFault::Unreadable),
         };
-        if nessa_gateway::env::write_fresh_incarnation(namespace).is_err()
+        if nessa_gateway_host::env::write_fresh_incarnation(namespace).is_err()
             || create_directory(&namespace.join("backup")).is_err()
             || fs::write(&pointer, text).is_err()
         {

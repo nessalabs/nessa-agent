@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::product::method_list::ProductMethod;
+use nessa_gateway::product::method_list::ProductMethod;
 use nessa_product_values::TimeLimit;
 use serde_json::Value;
 

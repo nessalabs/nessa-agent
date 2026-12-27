@@ -214,9 +214,9 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
         after,
         "accepting the same restore again keeps its incarnation"
     );
-    let held = nessa_gateway::env::NamespaceLock::acquire(
+    let held = nessa_gateway_host::env::NamespaceLock::acquire(
         &gateway,
-        nessa_gateway::env::MissingNamespace::Refuse,
+        nessa_gateway_host::env::MissingNamespace::Refuse,
     )
     .unwrap();
     fs::remove_file(gateway.join("backup/accepted-restore.txt")).unwrap();
@@ -477,7 +477,7 @@ fn spec_follow_027_every_restore_renames_the_stores_before_it_replaces_one() {
     let namespace = root.path().join("gateway");
     fs::create_dir(&namespace).unwrap();
     let named = || fs::read_to_string(namespace.join("deployment.incarnation")).unwrap();
-    let first = nessa_gateway::env::write_fresh_incarnation(&namespace)
+    let first = nessa_gateway_host::env::write_fresh_incarnation(&namespace)
         .unwrap()
         .to_string();
 

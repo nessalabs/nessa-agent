@@ -366,3 +366,27 @@ fn transcript_reads_use_the_same_cli_and_mcp_contract() {
             .any(|t| t["name"] == method && t["annotations"]["readOnlyHint"] == true));
     }
 }
+
+#[tokio::test]
+async fn a_surface_call_without_the_grant_is_forbidden_by_cedar() {
+    let prepared = crate::cli::application::prepare("gateway.getHealth", &json!({}))
+        .expect("gateway.getHealth is a surface method");
+    let nessa_protocol::protocol::OutgoingMessage::Response(denied) =
+        nessa_gateway::product::surface_dispatch_fixture(false, &prepared.method, prepared.params)
+            .await
+    else {
+        panic!("response expected")
+    };
+    assert!(!denied.ok);
+    assert_eq!(denied.error.unwrap().code, "not_allowed");
+
+    let prepared = crate::cli::application::prepare("gateway.getHealth", &json!({})).unwrap();
+    let nessa_protocol::protocol::OutgoingMessage::Response(allowed) =
+        nessa_gateway::product::surface_dispatch_fixture(true, &prepared.method, prepared.params)
+            .await
+    else {
+        panic!("response expected")
+    };
+    assert!(allowed.ok);
+    assert_eq!(allowed.payload.unwrap()["uptimeMs"], 42);
+}

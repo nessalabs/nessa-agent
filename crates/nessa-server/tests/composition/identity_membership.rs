@@ -12,7 +12,7 @@ use nessa_auth_adapters::local::BootstrapRequest;
 use nessa_aws::{AwsKeys, SecretValue, StaticKeys};
 use nessa_cognito_aws::fake::{FakeCognito, ACCESS_KEY, SECRET_KEY};
 use nessa_deployment::application::Job;
-use nessa_gateway::env::{Environment, MockEnv};
+use nessa_gateway_host::env::{Environment, MockEnv};
 use std::sync::atomic::AtomicUsize;
 
 const NOW: u64 = 1_000;

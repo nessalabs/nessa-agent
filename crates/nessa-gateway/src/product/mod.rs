@@ -75,7 +75,7 @@ mod people;
 mod usage;
 pub use hook_chats::{ChatClosed, ChatsForHooks};
 mod mcp_apps;
-pub(crate) mod method_list;
+pub mod method_list;
 #[cfg(test)]
 #[path = "../../tests/product/method_list.rs"]
 mod method_list_tests;
@@ -93,7 +93,7 @@ mod tracker_access;
 pub use native::{DeviceCredentials, NativeSessions};
 
 #[cfg(any(test, feature = "test-support"))]
-pub use socket::HostProductFixture;
+pub use socket::{surface_dispatch_fixture, HostProductFixture};
 
 mod artifacts;
 mod file_access;

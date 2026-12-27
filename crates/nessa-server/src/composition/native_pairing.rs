@@ -352,7 +352,7 @@ pub(super) async fn prepare(
         &inputs.audience,
         inputs.clock.as_ref(),
     )
-    .map_err(RunError::Native)?;
+    .map_err(|error| RunError::Native(error.into()))?;
     let registry = inputs.registry;
     let audience_id = inputs.audience.clone();
     let audience = inputs.audience.as_str().to_owned();

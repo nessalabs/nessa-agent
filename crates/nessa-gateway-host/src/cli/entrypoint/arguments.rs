@@ -405,7 +405,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         }
     }
     if let [relay, socket, server, configuration] = args {
-        if relay == crate::mcp_servers::domain::RELAY_SUBCOMMAND {
+        if relay == nessa_gateway::mcp_servers::domain::RELAY_SUBCOMMAND {
             let socket = PathBuf::from(socket);
             if !socket.is_absolute() {
                 return Err("mcp-relay takes an absolute socket path".into());

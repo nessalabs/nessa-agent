@@ -4,7 +4,7 @@ use nessa_aws_setup::application::{Desk, SignIn};
 
 use nessa_device_pairing::application::NativeLinking;
 #[cfg(unix)]
-use nessa_gateway::core::self_restart::{RestartEnd, Scheduled, SelfRestart};
+use nessa_gateway_host::core::self_restart::{RestartEnd, Scheduled, SelfRestart};
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_frame::Routes;
 use nessa_gateway_machines::{

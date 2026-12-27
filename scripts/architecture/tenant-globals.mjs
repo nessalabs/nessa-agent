@@ -136,17 +136,17 @@ export const TENANT_GLOBALS = {
       "the agents' keychain item names, compiled in",
     ),
   },
-  "crates/nessa-gateway/src/cli/application/skills.rs": {
+  "crates/nessa-gateway-host/src/cli/application/skills.rs": {
     CATALOG: fixed("OnceLock<SkillCatalog>", "the CLI's skill text, compiled in"),
   },
-  "crates/nessa-gateway/src/cli/application/surface.rs": {
+  "crates/nessa-gateway-host/src/cli/application/surface.rs": {
     CATALOG: fixed("OnceLock<Catalog>", "the product surface catalog, compiled in"),
     VALIDATORS: fixed(
       "OnceLock<Mutex<HashMap<String, jsonschema::Validator>>>",
       "validators compiled from the surface catalog, keyed by method name; no request is kept",
     ),
   },
-  "crates/nessa-gateway/src/core/exit_code.rs": {
+  "crates/nessa-gateway-host/src/core/exit_code.rs": {
     CODES: fixed("LazyLock<GatewayExitCodes>", "the exit code table, compiled in"),
   },
   "crates/nessa-gateway/src/core/local_timings.rs": {
@@ -155,7 +155,7 @@ export const TENANT_GLOBALS = {
       "names this process's temporary timing files apart",
     ),
   },
-  "crates/nessa-gateway/src/env/stage_port.rs": {
+  "crates/nessa-gateway-host/src/env/stage_port.rs": {
     PORTS: fixed("LazyLock<GatewayPorts>", "the stage port table, compiled in"),
   },
   "crates/nessa-gateway/src/providers/mcp.rs": {

@@ -7,7 +7,7 @@ use nessa_deployment::application::{
     DEPLOYMENT_BOAT_KEY_SET, DEPLOYMENT_RECREATED, DEPLOYMENT_SANDBOX_CA_IMPORTED,
 };
 use nessa_deployment::DeploymentId;
-use nessa_gateway::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
+use nessa_gateway_host::cli::entrypoint::{DeploymentCommand, DEPLOYMENT_HELP};
 use nessa_sandbox::application::SandboxSecrets;
 use std::io::Write;
 
@@ -424,7 +424,7 @@ async fn set_key(key_file: &str, if_absent: bool, out: &mut dyn Write) -> Result
     .await
 }
 
-struct SharedAudit<'a>(&'a nessa_gateway::env::DeploymentDatabase);
+struct SharedAudit<'a>(&'a nessa_gateway_host::env::DeploymentDatabase);
 
 #[async_trait::async_trait]
 impl AuditSink for SharedAudit<'_> {

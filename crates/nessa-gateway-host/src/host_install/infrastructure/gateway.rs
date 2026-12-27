@@ -3,7 +3,7 @@ use crate::cli::infrastructure::LocalGateway;
 use crate::host_install::application::{
     HostFailure, IssuedCredential, Pause, Revoked, RunningGateway,
 };
-use crate::server::listen_record::{self, ListenRecord};
+use nessa_gateway::server::listen_record::{self, ListenRecord};
 use nessa_contract_people::shapes::CredentialsListResult;
 use nessa_host_core::client::{host_client_credential_prefix, legacy_client_principal};
 use nessa_host_core::install::VersionName;
@@ -214,7 +214,7 @@ impl Pause for SleepPause {
     }
 
     fn pause(&self) {
-        crate::timer::clock::os::sleep(self.interval);
+        nessa_timer::clock::os::sleep(self.interval);
     }
 }
 

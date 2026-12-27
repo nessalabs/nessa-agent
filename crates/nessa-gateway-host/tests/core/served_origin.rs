@@ -34,7 +34,7 @@ async fn p8_the_host_pin_answers_421_on_every_route_but_health() {
         .route("/browser/session", get(|| async { "ok" }))
         .layer(axum::middleware::from_fn_with_state(
             served,
-            crate::server::entrypoint::origin::pin_host,
+            nessa_gateway::server::entrypoint::origin::pin_host,
         ));
     for path in [
         "/health",
@@ -99,7 +99,7 @@ fn p10_a_non_loopback_bind_needs_a_public_origin() {
 
 struct NoAssets;
 
-impl crate::web_app::application::AssetFiles for NoAssets {
+impl nessa_gateway::web_app::application::AssetFiles for NoAssets {
     fn read<'a>(&'a self, _: &'a str) -> nessa_auth::application::ports::PortFuture<'a, Vec<u8>> {
         Box::pin(async { Err(nessa_auth::application::ports::AccessError::Unavailable) })
     }
@@ -109,15 +109,15 @@ impl crate::web_app::application::AssetFiles for NoAssets {
 async fn p11_the_window_answers_the_sign_in_return_on_the_public_origin() {
     let origin = PublicOrigin::parse(PUBLIC).unwrap();
     assert_eq!(origin.window_return(), "https://team.test/?gateway");
-    let page = crate::web_app::application::Page::new(b"<html></html>".to_vec()).unwrap();
-    let app = crate::web_app::application::WebApp::new(
+    let page = nessa_gateway::web_app::application::Page::new(b"<html></html>".to_vec()).unwrap();
+    let app = nessa_gateway::web_app::application::WebApp::new(
         HashMap::from([("desktop.html".to_owned(), page)]),
         HashSet::new(),
         Box::new(NoAssets),
     )
     .unwrap()
     .with_served(ServedOrigin::Public(origin));
-    let router = crate::web_app::entrypoint::router(std::sync::Arc::new(app));
+    let router = nessa_gateway::web_app::entrypoint::router(std::sync::Arc::new(app));
     let answer = |path: &'static str, host: &'static str| {
         let router = router.clone();
         async move {

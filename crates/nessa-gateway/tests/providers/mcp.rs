@@ -118,7 +118,7 @@ impl World {
     }
 
     async fn run(&self, node: &Path, scopes: &[String], check_only: bool) -> MirrorAudit {
-        let mut process = crate::core::local_programs_tests::supervised()
+        let mut process = crate::local_programs_tests::supervised()
             .start(ProgramStart {
                 executable: node,
                 arguments: &[script().into_os_string()],
@@ -172,7 +172,7 @@ impl World {
         cut: Option<Duration>,
         journal: Arc<dyn ProviderWriteJournal>,
     ) -> Option<WriteOutcome> {
-        let mut process = crate::core::local_programs_tests::supervised()
+        let mut process = crate::local_programs_tests::supervised()
             .start(ProgramStart {
                 executable: node,
                 arguments: &[script().into_os_string()],
@@ -243,7 +243,7 @@ impl World {
     }
 
     async fn slot(&self, node: &Path, mut job: SlotJob) -> SlotJob {
-        let mut process = crate::core::local_programs_tests::supervised()
+        let mut process = crate::local_programs_tests::supervised()
             .start(ProgramStart {
                 executable: node,
                 arguments: &[script().into_os_string()],

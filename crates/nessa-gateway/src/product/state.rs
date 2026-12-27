@@ -8,7 +8,7 @@ use crate::conversation::application::{
     OwnerPhoneReceiverAuthority, ReceiverAuthority, RecordReadSource, RememberedRules,
     ResourceTicketRedeemer, ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
 };
-pub use crate::core::limit_log::note_limit;
+pub use nessa_conversation::limit_log::note_limit;
 use crate::mcp_servers::{application::McpServerSettings, entrypoint::http::ResourceRoute};
 use crate::providers::Probe;
 use crate::timer::clock;

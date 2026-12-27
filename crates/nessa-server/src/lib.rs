@@ -7,9 +7,10 @@ pub mod composition;
 mod infrastructure;
 pub use nessa_conversation as conversation;
 pub use nessa_gateway::{
-    app, attachments, browser_session, cli, core, desktop_runtime, env, guest_bridge,
-    health, host_install, limits, mcp_servers, product, server, timer, web_app, webhooks,
+    app, attachments, browser_session, desktop_runtime, guest_bridge, health, limits, mcp_servers,
+    product, server, timer, web_app, webhooks,
 };
+pub use nessa_gateway_host::{cell, cli, core, env, host_install};
 pub use nessa_gateway_work::github_relay;
 pub use nessa_relay::relay;
 use nessa_gateway_desk::{host_client, terminal};

@@ -22,7 +22,7 @@ use nessa_auth::domain::NormalizedEmail;
 use nessa_auth_adapters::local::LocalCredentialStore;
 use nessa_cognito_aws::{CognitoConfig, CognitoUsers};
 use nessa_deployment::application::Scheduler;
-use nessa_gateway::env::{
+use nessa_gateway_host::env::{
     CognitoPool, HostedIdentity, HostedMembership, WorkosDirectorySettings, COGNITO_ROLE_CLAIM,
 };
 use nessa_gateway_people::Roster;

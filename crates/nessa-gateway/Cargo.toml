@@ -7,10 +7,11 @@ publish = false
 description = "The Nessa gateway's request path: sockets, product routes, admission and the gateway features they reach"
 
 [features]
-# Lets nessa-server's tests use the gateway fixtures these tests use.
+# Lets nessa-server's and nessa-gateway-host's tests use the gateway fixtures these tests use.
 test-support = [
     "dep:nessa-auth-adapters",
     "dep:nessa-conversation-stores",
+    "dep:tempfile",
     "nessa-conversation/test-support",
     "nessa-conversation-stores/test-support",
     "nessa-device-pairing/test-support",
@@ -25,21 +26,17 @@ nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-contract-people = { path = "../nessa-contract-people" }
 nessa-session-view = { path = "../nessa-session-view" }
-nessa-host-core = { path = "../nessa-host-core" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-github = { path = "../nessa-github" }
 nessa-github-access = { path = "../nessa-github-access" }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
-tempfile = "3"
-time = "0.3"
+tempfile = { version = "3", optional = true }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
-nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-mcp-servers = { workspace = true }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
-nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-auth-adapters = { workspace = true, optional = true }
@@ -63,14 +60,10 @@ nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 # The deployment lease the namespace lock is, on one machine (ADR 1705).
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-docs-core = { path = "../nessa-docs-core" }
-nessa-sandbox = { path = "../nessa-sandbox" }
 nessa-sync = { workspace = true }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-types = { path = "../nessa-types" }
-nessa-data = { path = "../nessa-data", features = ["encryption"] }
-zeroize = "=1.9.0"
-fs2 = "0.4"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-browser-sessions = { path = "../nessa-browser-sessions" }
@@ -85,25 +78,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal", "io-util", "io-std", "process"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-tungstenite = "0.29"
-# Outbound GitHub relay TLS and inbound loopback web-tunnel handshakes.
-tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 uuid = { version = "1", features = ["v4"] }
 getrandom = "0.3"
 async-trait = "0.1"
 sha2 = "0.10"
 hex = "0.4"
-tar = "0.4"
-ruzstd = "0.9"
-# Parsing a pinned archive URL, rather than matching on its spelling.
 url = "2"
 
 jsonschema = { version = "0.60.2", default-features = false }
-
-[target.'cfg(unix)'.dependencies]
-# Opening the gateway log without following a link where it should be.
-libc = "0.2"
 
 [dev-dependencies]
 nessa-agent-launch = { path = "../nessa-agent-launch" }
@@ -128,6 +110,7 @@ nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
 nessa-conversation-local = { path = "../nessa-conversation-local", features = ["test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
+nessa-data = { path = "../nessa-data", features = ["encryption"] }
 # Cancel actual HTTP service futures at a deterministic command-storage gate.
 tower = { version = "0.5", features = ["util"] }
 # Online process tests drive the example's command entry point.
@@ -148,15 +131,15 @@ nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"]
 nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+tempfile = "3"
 tokio = { version = "1", features = ["test-util", "io-util"] }
 # Only to drive a real WebSocket write buffer over an in-memory duplex (row
 # R64), and to dial the tunnel ingress in its tests; already in the build
 # graph through axum, same version.
 tokio-tungstenite = "0.29"
-
-[build-dependencies]
-serde_json = "1"
-
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tungstenite = "0.29"
+zeroize = "=1.9.0"
 
 [target.'cfg(unix)'.dev-dependencies]
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063", features = ["testing"] }

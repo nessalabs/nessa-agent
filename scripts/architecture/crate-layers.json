@@ -635,6 +635,9 @@
     "nessa-device-client": {
       "layer": "composition"
     },
+    "nessa-gateway-host": {
+      "layer": "composition"
+    },
     "nessa-mcp": {
       "layer": "composition"
     },
@@ -642,7 +645,8 @@
       "layer": "composition"
     },
     "nessa-server": {
-      "layer": "composition"
+      "layer": "composition",
+      "beside": ["nessa-gateway-host"]
     },
     "nessa-terminal-helper": {
       "layer": "composition",
@@ -773,22 +777,12 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-host-core",
-      "piece": "F"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-installed-apps",
       "piece": "P"
     },
     {
       "from": "nessa-gateway",
       "to": "nessa-issues",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-data",
       "piece": "P"
     },
     {
@@ -813,22 +807,12 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-sandbox",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-agent-domain",
       "piece": "P"
     },
     {
       "from": "nessa-gateway",
       "to": "nessa-agent-ports",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-ssh-forward",
       "piece": "P"
     },
     {
