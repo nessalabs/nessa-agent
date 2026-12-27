@@ -46,8 +46,14 @@ impl Installs {
         let is_over = |told: &mut Install| matches!(told, Install::Failed { part, .. } if part.is_there(missing));
         state.told.take_if(is_over);
         let unrecorded = state.unrecorded.back();
-        let unrecorded = unrecorded.map(|change| Install::Unrecorded { part: change.part });
-        state.told.clone().or(unrecorded)
+        match (&state.told, unrecorded) {
+            (None, Some(change)) => Some(Install::Unrecorded { part: change.part }),
+            (Some(Install::Failed { part, reason }), Some(_)) => Some(Install::Failed {
+                part: *part,
+                reason: format!("{reason} (and a record of it could not be written)"),
+            }),
+            (told, _) => told.clone(),
+        }
     }
 
     fn first_unrecorded(&self) -> Option<InstallChange> {
@@ -85,13 +91,9 @@ impl Installs {
         let mut state = self.state();
         state.running = None;
         state.told = match &change.end {
-            Some(InstallEnd::Failed(reason)) if is_recorded => Some(Install::Failed {
-                part,
-                reason: reason.clone(),
-            }),
             Some(InstallEnd::Failed(reason)) => Some(Install::Failed {
                 part,
-                reason: format!("{reason} (and this could not be recorded)"),
+                reason: reason.clone(),
             }),
             _ => None,
         };
@@ -473,6 +475,10 @@ mod tests {
         assert_eq!(told(&all).await, None);
         *world.missing.lock().unwrap() = Some(Missing::System);
         assert_eq!(told(&all).await, None);
+        all.install(by("three"), Part::System).await.unwrap();
+        world.ends(Err("no network")).await;
+        *world.missing.lock().unwrap() = Some(Missing::Xcode);
+        assert_eq!(told(&all).await, failed);
     }
 
     #[tokio::test(start_paused = true)]
@@ -607,6 +613,24 @@ mod tests {
             })
         ));
         assert_eq!(told(&all).await, unrecorded);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_simsetup_008_a_failure_stops_saying_it_is_unrecorded_once_it_is_written() {
+        let (world, all) = world(Some(Missing::System));
+        let failed = |reason: &str| {
+            Some(Install::Failed {
+                part: Part::System,
+                reason: reason.to_owned(),
+            })
+        };
+        all.install(by("one"), Part::System).await.unwrap();
+        *world.is_full.lock().unwrap() = true;
+        world.ends(Err("no network")).await;
+        let unrecorded = failed("no network (and a record of it could not be written)");
+        assert_eq!(told(&all).await, unrecorded);
+        *world.is_full.lock().unwrap() = false;
+        assert_eq!(told(&all).await, failed("no network"));
     }
 
     #[tokio::test(start_paused = true)]

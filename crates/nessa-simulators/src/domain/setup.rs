@@ -52,12 +52,3 @@ pub enum Install {
     Failed { part: Part, reason: String },
     Unrecorded { part: Part },
 }
-
-impl Install {
-    pub(super) fn is_told(&self, missing: Option<Missing>) -> bool {
-        match self {
-            Self::Running { .. } | Self::Unrecorded { .. } => true,
-            Self::Failed { part, .. } => missing == Some(part.missing()),
-        }
-    }
-}

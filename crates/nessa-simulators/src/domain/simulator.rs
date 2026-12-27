@@ -121,7 +121,7 @@ pub fn listed(mac: Mac, install: Option<Install>) -> Listed {
     let more = simulators.len() > MOST_LISTED;
     simulators.truncate(MOST_LISTED);
     Listed {
-        install: install.filter(|install| install.is_told(missing)),
+        install,
         missing,
         free_bytes,
         simulators,

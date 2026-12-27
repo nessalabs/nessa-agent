@@ -38,7 +38,7 @@ install.
 - **Node.js is the person's to install too.** Nessa runs serve-sim with the Node.js on
   the PATH and has none of its own.
 - **Making a phone can't be cancelled.** It takes a moment, and `simctl` may finish
-  after it was ended. A cancel waits and says what happened.
+  after it was ended. A cancel waits for its end, and the list says what is there then.
 - **A cancelled download may read on for a while, and changes nothing.** It loses its
   right to put anything in place at the cancel, and its files go when it ends or at
   the next install.
