@@ -45,6 +45,8 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
   Required scenarios: an-extra-machine-is-told-on-its-box
 - **BOXMACHINE-015**: A Nessa built for development can be given a file, `NESSA_TEST_BOXES`, that names a build which isn't published and how long a machine may run. That build is carried to each new machine over its connection, and the cloud itself stops the machine after that time, also when Nessa is gone. Its disk stays until someone deletes the machine, and a wake starts the time again. A file without that time, one that can't be read, or one that names a missing build stops the start. A released Nessa never reads it.
   Required scenarios: a-test-build-is-carried-to-the-machine, the-cloud-is-asked-to-stop-a-test-machine, a-test-file-names-the-release-and-the-age, only-a-development-build-reads-the-test-file
+- **BOXMACHINE-016**: A box that somebody here is using is not woken again for the next step. They all get the one connection, until none of them holds it, it is lost, the box is asked to sleep or found at rest, or another account is connected. Nothing about the box is compared again for a connection that is shared: a label that goes missing meanwhile is found by the look at the account's machines. A connection in use that turns out to be dead is replaced once, at once; a fresh wake that fails is not repeated.
+  Required scenarios: a-box-in-use-is-not-woken-again, a-lost-connection-is-not-handed-out-again, a-box-that-was-put-to-sleep-is-woken, a-box-found-at-rest-is-woken, a-wake-from-the-app-leaves-the-connection-in-use, a-dead-connection-in-use-is-replaced-at-once, a-fresh-wake-that-fails-is-not-tried-again
 
 ## What the person reads
 

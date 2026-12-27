@@ -1,0 +1,71 @@
+use super::CloudBoxes;
+use crate::workspaces::domain::{CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+};
+use workspace_sdk::ports::IConnection;
+
+pub struct Reached {
+    pub connection: Arc<dyn IConnection>,
+    pub was_in_use: bool,
+}
+
+#[derive(Default)]
+pub(super) struct InUse(Mutex<HashMap<String, Weak<dyn IConnection>>>);
+
+impl InUse {
+    fn all(&self) -> MutexGuard<'_, HashMap<String, Weak<dyn IConnection>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn is(&self, box_id: &CloudBoxId, connection: &Arc<dyn IConnection>) {
+        let mut all = self.all();
+        all.retain(|_, one| one.strong_count() > 0);
+        all.insert(box_id.as_str().to_owned(), Arc::downgrade(connection));
+    }
+
+    pub(super) fn ends(&self, box_id: &CloudBoxId) {
+        self.all().remove(box_id.as_str());
+    }
+
+    fn of(&self, box_id: &CloudBoxId) -> Option<Arc<dyn IConnection>> {
+        self.all().get(box_id.as_str()).and_then(Weak::upgrade)
+    }
+}
+
+impl CloudBoxes {
+    pub async fn reach(&self, box_id: &CloudBoxId, who: &str) -> Result<Reached, CloudBoxError> {
+        let lock = self.box_lock(box_id).await;
+        let _held = lock.lock().await;
+        let record = self.known(box_id)?;
+        if let Some(connection) = self.still_in_use(&record).await {
+            return Ok(Reached {
+                connection,
+                was_in_use: true,
+            });
+        }
+        let (_, connection) = self.woken(record, "thread_needs_it", who).await?;
+        self.in_use.is(box_id, &connection);
+        Ok(Reached {
+            connection,
+            was_in_use: false,
+        })
+    }
+
+    pub fn lost(&self, box_id: &CloudBoxId, connection: &Arc<dyn IConnection>) {
+        let is_it = |one: Arc<dyn IConnection>| Arc::ptr_eq(&one, connection);
+        if self.in_use.of(box_id).is_some_and(is_it) {
+            self.in_use.ends(box_id);
+        }
+    }
+
+    async fn still_in_use(&self, record: &CloudBoxRecord) -> Option<Arc<dyn IConnection>> {
+        if !record.stays() || record.state() != CloudBoxState::Running {
+            return None;
+        }
+        let connection = self.in_use.of(&record.box_id)?;
+        let (_, signed_in) = self.load_connection(record.cloud).await.ok()?;
+        (signed_in.account_name() == record.account).then_some(connection)
+    }
+}

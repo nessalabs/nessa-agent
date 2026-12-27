@@ -278,6 +278,7 @@ pub struct Cloud {
     pub unseen: Mutex<bool>,
     pub boxes: Mutex<BTreeMap<String, Stands>>,
     pub done: Mutex<Vec<String>>,
+    pub reaches: Mutex<usize>,
 }
 
 impl Cloud {
@@ -328,6 +329,7 @@ impl Machines for CloudPort {
             return Err(AwayError::MachineGone);
         };
         *stands = Stands::MayRun;
+        *self.0.reaches.lock().unwrap() += 1;
         Ok(Arc::new(Reached(self.0.clone(), id.into())))
     }
     async fn stop(&self, id: &str, _: &str) -> Result<bool, AwayError> {

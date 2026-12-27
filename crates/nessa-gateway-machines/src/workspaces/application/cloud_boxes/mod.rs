@@ -1,4 +1,5 @@
 mod bring_up;
+mod in_use;
 mod ports;
 mod remove;
 mod seen;
@@ -6,6 +7,7 @@ mod sleep;
 mod sweep;
 mod telling;
 
+pub use in_use::Reached;
 pub use ports::{
     BoxFuture, BoxHomes, BoxSetup, CloudBoxAction, CloudBoxAudit, CloudBoxAuditEvent,
     CloudBoxBackend, CloudBoxStore, GatewayProbe, SetUp,
@@ -63,6 +65,7 @@ pub struct CloudBoxes {
     audit: Arc<dyn CloudBoxAudit>,
     timing: BoxTiming,
     locks: Mutex<HashMap<String, Weak<Mutex<()>>>>,
+    in_use: in_use::InUse,
     homes: OnceLock<Arc<dyn BoxHomes>>,
     home_lock: Arc<Mutex<()>>,
     listings: StdMutex<HashMap<Cloud, Listing>>,
@@ -96,6 +99,7 @@ impl CloudBoxes {
             audit,
             timing: BoxTiming::default(),
             locks: Mutex::default(),
+            in_use: in_use::InUse::default(),
             homes: OnceLock::new(),
             home_lock: Arc::default(),
             listings: StdMutex::default(),
