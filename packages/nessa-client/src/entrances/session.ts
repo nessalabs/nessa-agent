@@ -31,6 +31,8 @@ import { fetchMcpResource } from "../transport/mcp-resource-fetch.js"
 import { WireSession } from "../transport/wire-session.js"
 import { systemClock } from "../transport/system-clock.js"
 import { systemIds } from "../transport/system-ids.js"
+import type { VisitorDial } from "../ports/visitor-dial.js"
+import { DialedWire } from "../transport/dialed-wire.js"
 import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { wait } from "../application/wait.js"
 
@@ -49,22 +51,24 @@ type PreparedAttempt = {
 }
 
 async function establishPreparedAttempt(
-  options: NessaClientConnectOptions,
+  options: NessaClientConnectOptions & { dial?: VisitorDial },
   signal?: AbortSignal,
 ): Promise<PreparedAttempt> {
   signal?.throwIfAborted()
   const located = await locateEndpoint(options)
   signal?.throwIfAborted()
   const resolved = resolveConnectOptions(await loadCredential(located), defaultUrl)
-  return { session: await establishAttempt(resolved, signal), resolved }
+  return { session: await establishAttempt(resolved, signal, options.dial), resolved }
 }
 
 async function establishAttempt(
   resolved: ResolvedConnectOptions,
   signal?: AbortSignal,
+  dial?: VisitorDial,
 ): Promise<EstablishedSession> {
   signal?.throwIfAborted()
-  const socket = new WebSocketWire(new WebSocket(resolved.url), systemClock)
+  const plain = new WebSocketWire(new WebSocket(resolved.url), systemClock)
+  const socket = dial === undefined ? plain : new DialedWire(plain, dial)
   const wire = new WireSession(socket, {
     clock: systemClock,
     newRunId: systemIds.runId,
@@ -104,7 +108,9 @@ async function establishAttempt(
   }
 }
 
-export async function establishManagedSession(options: NessaClientConnectOptions) {
+export async function establishManagedSession(
+  options: NessaClientConnectOptions & { dial?: VisitorDial },
+) {
   const config = options.config ?? new NessaClientConfig()
   const initial = await retryProductConnection(
     () => establishPreparedAttempt(options),

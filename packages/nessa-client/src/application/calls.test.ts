@@ -459,6 +459,7 @@ describe("a call over a connection that can be lost", () => {
       "application/connection-follows.ts",
       "application/page-link.ts",
       "application/page-session.ts",
+      "transport/dialed-wire.ts",
       "transport/web-socket-wire.ts",
       "transport/wire-session.ts",
     ])

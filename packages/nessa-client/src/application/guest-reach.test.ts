@@ -49,6 +49,8 @@ class Fake implements GuestReachPorts<Session> {
   opens: Array<Pending<Session>> = []
   waits: Array<{ ms: number } & Pending<void>> = []
   sessions: Session[] = []
+  outcome = guestReachOutcome
+  startsAgain = false
   async guestKey() {
     this.calls.push("key")
     return "g"

@@ -7,7 +7,6 @@ import {
   GuestDialErrorCode,
   OrganizationErrorCode,
   ConnectionCloseReason,
-  type ShareOffersListResult,
 } from "../generated/product.js"
 
 export const GUEST_REFRESH_MIN_MS = 1000
@@ -31,6 +30,8 @@ export type GuestReachPorts<S> = {
   open(path: string, signal: AbortSignal): Promise<S>
   closed(session: S): Promise<unknown>
   close(session: S): void
+  outcome(error: unknown): GuestReachOutcome
+  readonly startsAgain: boolean
   wait(ms: number, signal: AbortSignal): Promise<void>
 }
 
@@ -84,12 +85,16 @@ export function guestReachOutcome(error: unknown): GuestReachOutcome {
   return isRetryableConnectionError(error) ? "retry" : "ended"
 }
 
+export type OfferedReaches = {
+  readonly items: readonly { readonly gatewayKey: string }[]
+}
+
 type Running = { done: Promise<void>; abort: AbortController }
 
 /**
  * One reach per personal gateway the window's newest offers read reaches, from that read until one
- * that no longer does (docs/state/services/auth/auth-guest-bridge.md, "The window"). A read that
- * still reaches an ended gateway does not start it again.
+ * that no longer does (docs/state/services/auth/auth-guest-bridge.md, "The window"). Whether a read
+ * that still reaches an ended gateway starts it again is the ports' to say.
  */
 export class GuestReaches<S> {
   private readonly reaches = new Map<string, GuestReach<S>>()
@@ -104,11 +109,12 @@ export class GuestReaches<S> {
     ) => void,
   ) {}
 
-  read(offers: ShareOffersListResult): void {
+  read(offers: OfferedReaches): void {
     if (this.stopped) return
     const reached = new Set(offers.items.map((offer) => offer.gatewayKey))
     for (const [gatewayKey, reach] of this.reaches) {
-      if (reached.has(gatewayKey)) continue
+      const again = this.ports.startsAgain && reach.current.shown === "ended"
+      if (reached.has(gatewayKey) && !again) continue
       this.reaches.delete(gatewayKey)
       const ending = reach.end()
       this.endings.set(gatewayKey, ending)
@@ -192,7 +198,7 @@ class GuestReach<S> {
         this.show({ shown: "live", session }, signal)
         outcome = await this.live(session, guestKey, refreshMs, signal)
       } catch (error) {
-        outcome = guestReachOutcome(error)
+        outcome = this.ports.outcome(error)
       }
       if (signal.aborted) return
       if (outcome === "ended" || (outcome === "statement" && signedAgain)) {
@@ -241,7 +247,7 @@ class GuestReach<S> {
     const ticks = new AbortController()
     const stop = () => ticks.abort()
     signal.addEventListener("abort", stop, { once: true })
-    const closed = this.ports.closed(session).then(guestReachOutcome, guestReachOutcome)
+    const closed = this.ports.closed(session).then(this.ports.outcome, this.ports.outcome)
     try {
       for (;;) {
         const tick = this.ports.wait(refreshMs, ticks.signal).then(() => "tick" as const)
@@ -251,7 +257,7 @@ class GuestReach<S> {
           refreshMs = (await this.sign(guestKey, signal)).refreshMs
         } catch (error) {
           if (signal.aborted) throw error
-          if (guestReachOutcome(error) === "ended") {
+          if (this.ports.outcome(error) === "ended") {
             this.ports.close(session)
             return "ended"
           }
