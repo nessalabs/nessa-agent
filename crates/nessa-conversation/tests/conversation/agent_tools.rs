@@ -5383,7 +5383,7 @@ async fn decision_overview_propagates_channel_store_failure_without_dropping_pro
 
 #[test]
 fn spec_thread_015_tools_hand_out_the_link() {
-    let samples: Vec<Value> = serde_json::from_str(include_str!(concat!(
+    let samples: Vec<serde_json::Value> = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../protocol/product/samples/chat-address.json"
     )))
