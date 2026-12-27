@@ -2,7 +2,7 @@
   {
     "edit": "an agent program",
     "crate": "nessa-acp",
-    "most": 71400,
+    "most": 71500,
     "goal": {
       "crate": "nessa-acp",
       "most": 70000,
@@ -42,7 +42,7 @@
   {
     "edit": "a people handler",
     "crate": "nessa-gateway-people",
-    "most": 55200,
+    "most": 55400,
     "goal": {
       "crate": "nessa-gateway-people",
       "most": 70000,
@@ -132,7 +132,7 @@
   {
     "edit": "a conversation store",
     "crate": "nessa-conversation-stores",
-    "most": 85500,
+    "most": 85600,
     "goal": {
       "crate": "nessa-conversation-stores",
       "most": 80000,

@@ -279,11 +279,14 @@ impl Peer {
             },
         )
         .with_passive_read(
-            receivers,
+            receivers.clone(),
             metadata.clone(),
             metadata.clone(),
             crate::conversation_test_support::access_policy(),
         )
+        .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(
+            nessa_gateway_people::GrantsFollow::new(Some((receivers, metadata.clone()))),
+        )))
         .with_record_source(record_source.clone())
         .with_catalogue_source(Arc::new(NessaCatalogueReadSource::new(
             metadata.clone(),

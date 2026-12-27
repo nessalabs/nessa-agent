@@ -1,9 +1,7 @@
 use super::{
     access::{Also, AreaFollowAccess, MeteredFollowSource, SessionAccess},
-    agents::Agents,
     asker::Asker,
     delivery::Deliveries,
-    grants::Grants,
     issues::Issues,
     outlet::{SocketWriter, WRITE_TIMEOUT},
 };
@@ -15,8 +13,6 @@ use crate::product::{
     state::{note_limit, ProductRouteState},
 };
 use nessa_contract_desk::shapes::FollowsStopParams;
-use nessa_contract_machines::shapes::AgentsFollowParams;
-use nessa_contract_people::shapes::GrantsFollowParams;
 use nessa_contract_work::shapes::IssuesFollowParams;
 use nessa_gateway_follows::{Access, Followed, Follows, GatewayName, Limits, NotOpened, Opening};
 use nessa_gateway_frame::{none_is_null, ConnectionId, FollowAsk};
@@ -184,15 +180,6 @@ impl ConnectionFollows {
             method,
             also,
         };
-        if frame.method == nessa_contract_people::methods::names::GRANTS_FOLLOW {
-            none_is_null(&frame.params, &["after"])?;
-            let follow: GrantsFollowParams = params(frame)?;
-            let access = access(
-                nessa_contract_people::methods::names::GRANTS_FOLLOW,
-                Also::Nothing,
-            );
-            return self.open(follow.follow_id, follow.after, Grants::new(state), access);
-        }
         if frame.method == nessa_contract_work::methods::names::ISSUES_FOLLOW {
             none_is_null(&frame.params, &["projectId", "owner", "after", "closedSince"])?;
             let follow: IssuesFollowParams = params(frame)?;
@@ -203,14 +190,6 @@ impl ConnectionFollows {
                 Also::Board(Box::new(source.board())),
             );
             return self.open(follow.follow_id, follow.after, source, access);
-        }
-        if frame.method == nessa_contract_machines::methods::names::AGENTS_FOLLOW {
-            let follow: AgentsFollowParams = params(frame)?;
-            let access = access(
-                nessa_contract_machines::methods::names::AGENTS_FOLLOW,
-                Also::Nothing,
-            );
-            return self.open(follow.follow_id, None, Agents::new(state), access);
         }
         Err(SharedRefusal::NotSupported.code())
     }

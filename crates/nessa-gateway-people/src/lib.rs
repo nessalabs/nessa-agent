@@ -19,7 +19,9 @@ mod transfer;
 mod vouching;
 
 pub use attest::{AttestArea, OrgAttest, OrgSeal, SignerSeal};
-pub use chat_grants::{ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke, WebhookGrants};
+pub use chat_grants::{
+    ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke, Grants, GrantsFollow, WebhookGrants,
+};
 pub use credentials::{
     BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, StillKept, TunnelSecrets, Withdrawn,
 };

@@ -59,9 +59,9 @@ impl Access for AreaFollowAccess {
     }
 }
 
-pub(super) struct MeteredFollowSource {
-    pub state: ProductRouteState,
-    pub source: FollowSource,
+pub(in crate::product) struct MeteredFollowSource {
+    pub(in crate::product) state: ProductRouteState,
+    pub(in crate::product) source: FollowSource,
 }
 
 #[async_trait]

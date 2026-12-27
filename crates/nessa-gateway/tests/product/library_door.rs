@@ -91,11 +91,11 @@ impl ArtifactFollowDoor for ToArtifacts {
     }
 }
 
-pub(crate) fn with_work_follows(
-    state: ProductRouteState,
+pub(crate) fn work_follows(
+    state: &ProductRouteState,
     workflows: Option<Arc<dyn WorkflowsView>>,
-) -> ProductRouteState {
-    let opener = Arc::new(WorkFollows {
+) -> Arc<WorkFollows> {
+    Arc::new(WorkFollows {
         artifacts: state.conversation.artifacts.clone(),
         artifact_door: Arc::new(ToArtifacts(ArtifactAccess::over(state.clone()))),
         records: state
@@ -104,7 +104,14 @@ pub(crate) fn with_work_follows(
             .clone()
             .map(|apps| apps as Arc<dyn RecordsFollowDoor>),
         workflows,
-    });
+    })
+}
+
+pub(crate) fn with_work_follows(
+    state: ProductRouteState,
+    workflows: Option<Arc<dyn WorkflowsView>>,
+) -> ProductRouteState {
+    let opener = work_follows(&state, workflows);
     state.with_follow_openers(FollowOpeners::new().and(opener))
 }
 

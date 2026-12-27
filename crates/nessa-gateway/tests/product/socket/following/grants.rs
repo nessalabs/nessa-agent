@@ -1,9 +1,9 @@
 use super::*;
 use crate::conversation::application::ShareGrantTransition;
 use crate::conversation::domain::{Capabilities, ShareAccess};
-use crate::product::following::Grants;
 use async_trait::async_trait;
 use nessa_gateway_follows::contract_tests::{log_contract, LogHarness, SourceHarness};
+use nessa_gateway_people::Grants;
 use tokio::sync::Mutex as AsyncMutex;
 
 const PEER: [&str; 4] = [
@@ -30,7 +30,16 @@ impl SourceHarness for Log {
     type Source = Grants;
 
     async fn follow(&self) -> Grants {
-        Grants::new(&self.0.lock().await.state)
+        let kept = self
+            .0
+            .lock()
+            .await
+            .state
+            .reads
+            .passive_read
+            .clone()
+            .map(|(receivers, _, grants)| (receivers, grants));
+        Grants::new(kept)
     }
 
     fn caller(&self) -> AuthenticatedSession {

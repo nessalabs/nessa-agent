@@ -457,6 +457,9 @@ async fn gateway_child() {
         metadata.clone(),
         crate::conversation_test_support::access_policy(),
     )
+    .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(
+        nessa_gateway_people::GrantsFollow::new(Some((receivers.clone(), metadata.clone()))),
+    )))
     // The same producers `composition::local_auth` composes, over the same
     // storage and metadata owners the reads use.
     .with_change_watches(
