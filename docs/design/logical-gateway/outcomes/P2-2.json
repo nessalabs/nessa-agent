@@ -539,7 +539,7 @@
       "crates/nessa-conversation-stores/src/infrastructure/catalogue_changes.rs",
       "crates/nessa-conversation/src/application/live_changes.rs",
       "crates/nessa-server/src/composition/issues.rs",
-      "crates/nessa-gateway/src/product/following/view.rs"
+      "crates/nessa-gateway-sessions/src/following/view.rs"
     ],
     "parts": [
       {

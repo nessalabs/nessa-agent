@@ -24,7 +24,7 @@ pub use enter::{Admitted, Request, WayIn};
 pub use fit::{fit, page};
 pub use follows::{
     none_is_null, not_admitted, FollowAsk, FollowCaller, FollowCheck, FollowGuard, FollowOpeners,
-    FollowSource, OpensFollows, ReadyFollow,
+    FollowSource, OpensFollows, ReadyFollow, MOST_EVENT_READERS,
 };
 pub use handle::{Handle, Refused};
 pub use lanes::{LaneFull, LaneSizes, Lanes, Place};

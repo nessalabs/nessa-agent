@@ -1,26 +1,26 @@
 use super::{
-    access::{not_admitted, request_turn},
-    asker::Asker,
+    not_admitted,
     trying::backoff,
     view::{not_read, watched},
-};
-use crate::conversation::application::{
-    conversation_session, project_events, validate_event_cursor, ConversationCaller,
-    ConversationEventError, ConversationService, EventProgress, ThreadEvent,
-};
-use crate::product::{
-    conversation::caller, read_access::admit_conversation, state::ProductRouteState,
+    FollowDoor,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{
     ChangeWatchState, CommittedChangeWatch, CommittedEventCursor, CommittedEventPage,
     CommittedEventReader, EventRead, EventReadError, EventReadLimits, EventStart, StorageError,
 };
+use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_sessions::{
     limits::{MAX_FOLLOWED_EVENT_KINDS, MIN_FOLLOWED_EVENT_KINDS},
     shapes::{SessionEvent, SessionEventKind, SessionsFollowParams},
 };
-use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Refusal, Row, Then, Woken};
+use nessa_conversation::application::{
+    conversation_session, project_events, validate_event_cursor, ConversationCaller,
+    ConversationEventError, ConversationService, EventProgress, ThreadEvent, WatchRecords,
+};
+use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Row, Then, Woken};
+use nessa_gateway_frame::follows::Admitted;
+use nessa_gateway_frame::FollowCheck;
 use nessa_product_values::shapes::{FollowErrorCode, SessionErrorCode};
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
@@ -28,30 +28,30 @@ use serde::{de::IntoDeserializer, Deserialize};
 use std::sync::Arc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-pub(crate) const MOST_EVENT_READERS: usize = 8;
 const EVENTS_AT_ONCE: usize = 16;
 const SAVED_BYTES_AT_ONCE: usize = 256 * 1024 * 1024;
 
-pub(super) struct EventsAccess {
-    pub state: ProductRouteState,
-    pub asker: Asker,
+pub(super) struct EventsCheck {
+    pub door: Arc<dyn FollowDoor>,
+    pub service: Option<Arc<ConversationService>>,
     pub conversation: ConversationId,
     pub follow_id: String,
-    pub method: &'static str,
 }
 
 #[async_trait]
-impl Access for EventsAccess {
-    type Caller = ConversationCaller;
+impl FollowCheck for EventsCheck {
+    type Proof = ConversationCaller;
 
-    async fn admit(&self) -> Result<ConversationCaller, NotRead> {
-        let _turn = request_turn(&self.state).await?;
-        let session = self.asker.admit(&self.state, self.method).await?;
-        admit_conversation(&self.state, &session, &self.conversation)
+    async fn check(
+        &self,
+        session: &AuthenticatedSession,
+    ) -> Result<ConversationCaller, NotRead> {
+        self.door
+            .admit_conversation(session, &self.conversation)
             .await
             .map_err(not_admitted)?;
-        let caller = caller(&session, self.follow_id.clone());
-        service(&self.state)?
+        let caller = ConversationCaller::signed_in(session, self.follow_id.clone());
+        service(self.service.as_ref())?
             .authorize_read(&self.conversation, &caller)
             .await
             .map_err(|error| not_read(&error))?;
@@ -60,7 +60,7 @@ impl Access for EventsAccess {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::product) enum Fresh {
+pub(super) enum Fresh {
     First,
     Now,
 }
@@ -72,8 +72,8 @@ struct Reading {
     at: Option<Place>,
 }
 
-pub(in crate::product) struct ChatEvents {
-    state: ProductRouteState,
+pub struct ChatEvents {
+    service: Option<Arc<ConversationService>>,
     conversation: ConversationId,
     fresh: Fresh,
     kinds: Vec<SessionEventKind>,
@@ -84,8 +84,9 @@ pub(in crate::product) struct ChatEvents {
 }
 
 impl ChatEvents {
-    pub(in crate::product) fn new(
-        state: &ProductRouteState,
+    pub fn new(
+        service: Option<Arc<ConversationService>>,
+        record_watches: Option<&Arc<dyn WatchRecords>>,
         conversation: ConversationId,
         asked: &SessionsFollowParams,
         readers: &Arc<Semaphore>,
@@ -100,10 +101,10 @@ impl ChatEvents {
             return None;
         }
         Some(Self {
-            state: state.clone(),
+            service,
             fresh,
             kinds,
-            records: watched(state, &conversation),
+            records: watched(record_watches, &conversation),
             readers: readers.clone(),
             reading: None,
             tries: 0,
@@ -111,8 +112,8 @@ impl ChatEvents {
         })
     }
 
-    #[cfg(test)]
-    pub(in crate::product) fn reading_from(self, reader: Box<dyn CommittedEventReader>) -> Self {
+    #[cfg(any(test, feature = "contract-tests"))]
+    pub fn reading_from(self, reader: Box<dyn CommittedEventReader>) -> Self {
         Self {
             reading: Some(Reading {
                 _place: self.readers.clone().try_acquire_owned().unwrap(),
@@ -149,8 +150,10 @@ impl ChatEvents {
         let start = self.begins(after);
         let resumes = matches!(start, EventStart::After(_));
         let progress = EventProgress::new(&start);
-        let service = self.state.conversation.service.as_ref();
-        let service = service.expect("access is asked of the service before each read");
+        let service = self
+            .service
+            .as_ref()
+            .expect("access is asked of the service before each read");
         Ok(Reading {
             _place: place,
             reader: service
@@ -228,7 +231,7 @@ impl ChatEvents {
 
 #[async_trait]
 impl Followed for ChatEvents {
-    type Caller = ConversationCaller;
+    type Caller = Admitted<ConversationCaller>;
     type Change = SessionEvent;
 
     async fn changed(&mut self) -> Woken {
@@ -243,22 +246,19 @@ impl Followed for ChatEvents {
 
     async fn read(
         &mut self,
-        caller: &ConversationCaller,
+        caller: &Admitted<ConversationCaller>,
         after: Option<&Place>,
     ) -> Result<Read<SessionEvent>, NotRead> {
         self.records.as_ref().map_err(Clone::clone)?;
-        let state = self.state.clone();
         let mut after = after;
         loop {
-            let turn = request_turn(&state).await?;
-            let error = match self.read_after(caller, after).await {
+            let error = match self.read_after(&caller.proof, after).await {
                 Ok(read) => {
                     self.tries = 0;
                     return Ok(read);
                 }
                 Err(error) => error,
             };
-            drop(turn);
             if after.is_some() && place_is_gone(&error) {
                 after = None;
                 continue;
@@ -276,9 +276,19 @@ impl Followed for ChatEvents {
     }
 }
 
-fn service(state: &ProductRouteState) -> Result<&Arc<ConversationService>, NotRead> {
-    let service = state.conversation.service.as_ref();
+fn service(
+    service: Option<&Arc<ConversationService>>,
+) -> Result<&Arc<ConversationService>, NotRead> {
     service.ok_or_else(|| refused(SessionErrorCode::NotSupported.as_str()))
+}
+
+pub(super) fn valid_follow_params(asked: &SessionsFollowParams) -> bool {
+    let valid_from = matches!(asked.from.as_deref(), None | Some("first"));
+    let valid_kinds = asked
+        .kinds
+        .as_deref()
+        .is_none_or(are_kinds);
+    valid_from && valid_kinds
 }
 
 fn are_kinds(kinds: &[SessionEventKind]) -> bool {
@@ -369,7 +379,7 @@ fn not_told(error: &ConversationEventError) -> NotRead {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::conversation::application::event_error_code;
+    use nessa_conversation::application::event_error_code;
 
     #[test]
     fn a_refused_follow_says_what_an_agents_read_says() {

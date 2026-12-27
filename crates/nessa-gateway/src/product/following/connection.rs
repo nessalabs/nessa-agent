@@ -3,17 +3,11 @@ use super::{
     agents::Agents,
     asker::Asker,
     delivery::Deliveries,
-    events::{ChatEvents, EventsAccess, MOST_EVENT_READERS},
     grants::Grants,
     issues::Issues,
-    list::ConversationList,
     outlet::{SocketWriter, WRITE_TIMEOUT},
-    turn::OneTurn,
-    view::{ChatView, ViewAccess},
 };
-use crate::conversation::application::WindowFocus;
 use crate::product::{
-    conversation::conversation_id,
     event_sequence::EventSequence,
     passive_read::deadlines::PASSIVE_READ_TIMEOUT,
     refusals::nothing_done,
@@ -23,10 +17,6 @@ use crate::product::{
 use nessa_contract_desk::shapes::FollowsStopParams;
 use nessa_contract_machines::shapes::AgentsFollowParams;
 use nessa_contract_people::shapes::GrantsFollowParams;
-use nessa_contract_sessions::shapes::SessionsFollowListParams;
-use nessa_contract_sessions::shapes::SessionsFollowParams;
-use nessa_contract_sessions::shapes::SessionsFollowViewParams;
-use nessa_contract_sessions::shapes::TurnsFollowViewParams;
 use nessa_contract_work::shapes::IssuesFollowParams;
 use nessa_gateway_follows::{Access, Followed, Follows, GatewayName, Limits, NotOpened, Opening};
 use nessa_gateway_frame::{none_is_null, ConnectionId, FollowAsk};
@@ -39,7 +29,6 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
 use serde::de::DeserializeOwned;
 use std::{sync::Arc, time::Duration};
-use tokio::sync::Semaphore;
 
 pub(crate) const MOST_ANSWERS_WAITING: usize = 4 * MAX_CONNECTION_FOLLOWS;
 
@@ -57,8 +46,6 @@ pub(in crate::product) struct ConnectionFollows {
     connection: ConnectionId,
     follows: Follows<SocketWriter>,
     deliveries: Arc<Deliveries>,
-    focus: Option<WindowFocus>,
-    event_readers: Arc<Semaphore>,
 }
 
 impl ConnectionFollows {
@@ -66,15 +53,12 @@ impl ConnectionFollows {
         connection: ConnectionId,
         name: Arc<GatewayName>,
         sequence: Arc<EventSequence>,
-        focus: Option<WindowFocus>,
     ) -> Self {
         let deliveries = Arc::new(Deliveries::new(sequence));
         Self {
             connection,
             follows: Follows::new(SocketWriter::new(deliveries.clone()), name, LIMITS),
             deliveries,
-            focus,
-            event_readers: Arc::new(Semaphore::new(MOST_EVENT_READERS)),
         }
     }
 
@@ -200,59 +184,6 @@ impl ConnectionFollows {
             method,
             also,
         };
-        if frame.method == nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_LIST {
-            none_is_null(&frame.params, &["after", "archived"])?;
-            let follow: SessionsFollowListParams = params(frame)?;
-            let archived = follow.archived.unwrap_or(false);
-            let source = ConversationList::new(state, &follow.follow_id, archived);
-            let access = access(
-                nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_LIST,
-                Also::Nothing,
-            );
-            return self.open(follow.follow_id, follow.after, source, access);
-        }
-        if frame.method == nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_VIEW {
-            let follow: SessionsFollowViewParams = params(frame)?;
-            let conversation = conversation_id(&follow.session_id)
-                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
-            let source = ChatView::new(state, conversation.clone(), self.focus.as_ref());
-            let access = ViewAccess {
-                state: state.clone(),
-                asker: asker.clone(),
-                conversation,
-            };
-            return self.open(follow.follow_id, None, source, access);
-        }
-        if frame.method == nessa_contract_sessions::methods::names::SESSIONS_FOLLOW {
-            none_is_null(&frame.params, &["after", "from", "kinds"])?;
-            let follow: SessionsFollowParams = params(frame)?;
-            let conversation = conversation_id(&follow.session_id)
-                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
-            let source = ChatEvents::new(state, conversation.clone(), &follow, &self.event_readers)
-                .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
-            let access = EventsAccess {
-                state: state.clone(),
-                asker: asker.clone(),
-                conversation,
-                follow_id: follow.follow_id.clone(),
-                method: nessa_contract_sessions::methods::names::SESSIONS_FOLLOW,
-            };
-            return self.open(follow.follow_id, follow.after, source, access);
-        }
-        if frame.method == nessa_contract_sessions::methods::names::TURNS_FOLLOW_VIEW {
-            let follow: TurnsFollowViewParams = params(frame)?;
-            let conversation = conversation_id(&follow.session_id)
-                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
-            let source = OneTurn::new(state, conversation.clone(), follow.turn_id);
-            let access = EventsAccess {
-                state: state.clone(),
-                asker: asker.clone(),
-                conversation,
-                follow_id: follow.follow_id.clone(),
-                method: nessa_contract_sessions::methods::names::TURNS_FOLLOW_VIEW,
-            };
-            return self.open(follow.follow_id, None, source, access);
-        }
         if frame.method == nessa_contract_people::methods::names::GRANTS_FOLLOW {
             none_is_null(&frame.params, &["after"])?;
             let follow: GrantsFollowParams = params(frame)?;
@@ -350,7 +281,7 @@ mod tests {
     use serde_json::{json, Value};
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
-    use tokio::sync::Notify;
+    use tokio::sync::{Notify, Semaphore};
 
     struct FixedClock;
 
@@ -534,7 +465,6 @@ mod tests {
             ConnectionIds::default().next(),
             Arc::new(GatewayName::new("gateway1").unwrap()),
             Arc::new(EventSequence::default()),
-            None,
         )
     }
 

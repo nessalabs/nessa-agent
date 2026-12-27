@@ -1730,7 +1730,7 @@ pub(super) async fn product_state(
     ) {
         product = product.with_areas(people);
     }
-    let sessions = super::sessions_area::sessions(
+    let (sessions, session_follows) = super::sessions_area::sessions(
         &product,
         voice.as_ref().map(|voice| voice.calls.clone()),
         webhooks.clone(),
@@ -1773,7 +1773,8 @@ pub(super) async fn product_state(
             .and("work", work.transfers)
             .and("documents", documents),
     );
-    product = product.with_follow_openers(FollowOpeners::new().and(work.follows));
+    product = product
+        .with_follow_openers(FollowOpeners::new().and(work.follows).and(Arc::new(session_follows)));
     Ok(LocalProduct {
         vault: kept_vault,
         routes: product,

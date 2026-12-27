@@ -531,8 +531,10 @@ async fn gateway_child() {
         Some(listener) => prepared.keep_bound_socket(listener),
         None => prepared,
     };
-    let sessions = crate::composition::sessions_area::sessions(&state, None, None);
-    let state = state.with_areas(sessions);
+    let (sessions, follows) = crate::composition::sessions_area::sessions(&state, None, None);
+    let state = state
+        .with_areas(sessions)
+        .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(follows)));
     let bound = bind(prepared, RuntimeDependencies::default().clock, state)
         .await
         .unwrap();

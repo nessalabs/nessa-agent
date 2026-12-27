@@ -1,5 +1,4 @@
-use super::{asker::Asker, issues::Board, trying::retry_after};
-use crate::conversation::application::ConversationError;
+use super::{asker::Asker, issues::Board};
 use crate::product::state::ProductRouteState;
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -96,46 +95,3 @@ pub(super) async fn request_turn(
 }
 
 pub(super) use nessa_gateway_frame::not_admitted;
-
-#[derive(Default)]
-pub(super) struct Patience {
-    tries: u32,
-}
-
-impl Patience {
-    pub(super) fn later(&mut self, error: &ConversationError) -> Option<NotRead> {
-        let Some(wait) = retry_after(error, self.tries) else {
-            self.over();
-            return None;
-        };
-        self.tries += 1;
-        Some(NotRead::Later(wait))
-    }
-
-    pub(super) fn over(&mut self) {
-        self.tries = 0;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use nessa_agent_ports::agent_execution::sessions::StorageError;
-
-    #[test]
-    fn a_follow_comes_back_later_until_its_patience_ends_and_then_starts_afresh() {
-        let busy = ConversationError::Storage(StorageError::Busy);
-        let mut patience = Patience::default();
-        for _ in 0..2 {
-            while let Some(later) = patience.later(&busy) {
-                assert!(matches!(later, NotRead::Later(_)));
-                assert!(patience.tries <= 6);
-            }
-            assert_eq!(patience.tries, 0);
-        }
-        assert!(patience.later(&ConversationError::NotFound).is_none());
-        assert!(patience.later(&busy).is_some());
-        patience.over();
-        assert_eq!(patience.tries, 0);
-    }
-}

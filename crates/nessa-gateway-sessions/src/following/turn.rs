@@ -1,16 +1,16 @@
 use super::{
-    access::{request_turn, Patience},
     parts::text_in_parts,
+    trying::Patience,
     view::{not_read, service, watched},
 };
-use crate::conversation::application::{
-    ConversationCaller, ConversationError, ConversationService, TurnStanding,
-};
-use crate::product::state::ProductRouteState;
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
 use nessa_contract_sessions::shapes::{TurnFollowed, TurnOutcome, TurnState};
+use nessa_conversation::application::{
+    ConversationCaller, ConversationError, ConversationService, TurnStanding, WatchRecords,
+};
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Then, Woken};
+use nessa_gateway_frame::follows::Admitted;
 use nessa_product_values::{limits::FOLLOW_ASK_AGAIN_MS, shapes::FollowErrorCode, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
 use serde::{de::IntoDeserializer, Deserialize};
@@ -26,8 +26,7 @@ struct Kept {
     live: watch::Receiver<u64>,
 }
 
-pub(in crate::product) struct OneTurn {
-    state: ProductRouteState,
+pub struct OneTurn {
     conversation: ConversationId,
     turn: String,
     kept: Result<Kept, NotRead>,
@@ -36,14 +35,14 @@ pub(in crate::product) struct OneTurn {
 }
 
 impl OneTurn {
-    pub(in crate::product) fn new(
-        state: &ProductRouteState,
+    pub fn new(
+        service_opt: Option<&Arc<ConversationService>>,
+        record_watches: Option<&Arc<dyn WatchRecords>>,
         conversation: ConversationId,
         turn: String,
     ) -> Self {
         Self {
-            state: state.clone(),
-            kept: kept(state, &conversation),
+            kept: kept(service_opt, record_watches, &conversation),
             conversation,
             turn,
             patience: Patience::default(),
@@ -52,10 +51,14 @@ impl OneTurn {
     }
 }
 
-fn kept(state: &ProductRouteState, conversation: &ConversationId) -> Result<Kept, NotRead> {
-    let service = service(state)?.clone();
+fn kept(
+    service_opt: Option<&Arc<ConversationService>>,
+    record_watches: Option<&Arc<dyn WatchRecords>>,
+    conversation: &ConversationId,
+) -> Result<Kept, NotRead> {
+    let service = service(service_opt)?.clone();
     Ok(Kept {
-        records: watched(state, conversation)?,
+        records: watched(record_watches, conversation)?,
         live: service.live_changes_unseen(conversation),
         service,
     })
@@ -63,7 +66,7 @@ fn kept(state: &ProductRouteState, conversation: &ConversationId) -> Result<Kept
 
 #[async_trait]
 impl Followed for OneTurn {
-    type Caller = ConversationCaller;
+    type Caller = Admitted<ConversationCaller>;
     type Change = TurnFollowed;
 
     async fn changed(&mut self) -> Woken {
@@ -86,14 +89,13 @@ impl Followed for OneTurn {
 
     async fn read(
         &mut self,
-        caller: &ConversationCaller,
+        caller: &Admitted<ConversationCaller>,
         _: Option<&Place>,
     ) -> Result<Read<TurnFollowed>, NotRead> {
         let kept = self.kept.as_ref().map_err(Clone::clone)?;
-        let _turn = request_turn(&self.state).await?;
         let standing = kept
             .service
-            .turn_standing(&self.conversation, caller, &self.turn)
+            .turn_standing(&self.conversation, &caller.proof, &self.turn)
             .await;
         let standing = standing.map_err(|error: ConversationError| {
             let later = self.patience.later(&error);

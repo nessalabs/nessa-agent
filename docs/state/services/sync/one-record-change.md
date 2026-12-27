@@ -20,7 +20,7 @@ sources:
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
   - crates/nessa-server/src/composition/native_pairing.rs
   - crates/nessa-conversation/src/application/live_changes.rs
-  - crates/nessa-gateway/src/product/following/view.rs
+  - crates/nessa-gateway-sessions/src/following/view.rs
 diagramLinks: {}
 ---
 

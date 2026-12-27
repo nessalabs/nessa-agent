@@ -259,7 +259,7 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "socket.event_readers",
             tier: "fixed",
-            owner: "MOST_EVENT_READERS in crates/nessa-gateway/src/product/following/events.rs",
+            owner: "MOST_EVENT_READERS in crates/nessa-gateway-frame/src/follows.rs",
             meaning: "how many follows of a chat's events one socket keeps read up at once; one past this lets its reader go when it rests and reads up again at the next event, and one that finds no room is ended with again",
         },
         Limit {

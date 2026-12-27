@@ -192,9 +192,10 @@ fn sessions_on(
     )))
     .with_record_source(Arc::new(PrunedRecords))
     .with_areas(super::support::this_gateway());
+    let (sessions, follows) = super::sessions_area::sessions(&state, None, None);
     let state = state
-        .clone()
-        .with_areas(super::sessions_area::sessions(&state, None, None));
+        .with_areas(sessions)
+        .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(follows)));
     Arc::new(
         NativeSessions::new(state, devices)
             .with_record_mount(Some(record_mounted), fixture.devices.clone()),

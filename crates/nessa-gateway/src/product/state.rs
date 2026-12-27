@@ -106,6 +106,9 @@ pub struct ProductRouteState {
     pub(super) provider_connections:
         Arc<nessa_gateway_frame::PerConnection<super::provider_connection::ProviderConnection>>,
     pub(super) browsers: Arc<nessa_gateway_frame::PerConnection<BrowserRoutes>>,
+    pub follow_focus:
+        Arc<nessa_gateway_frame::PerConnection<crate::conversation::application::WindowFocus>>,
+    pub event_readers: Arc<nessa_gateway_frame::PerConnection<tokio::sync::Semaphore>>,
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
 }
 
@@ -371,6 +374,8 @@ impl ProductRouteState {
             provider_slots: None,
             provider_connections: Arc::default(),
             browsers: Arc::default(),
+            follow_focus: Arc::default(),
+            event_readers: Arc::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
         }
