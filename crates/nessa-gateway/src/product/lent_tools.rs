@@ -1,7 +1,7 @@
 use nessa_app_package::{lent_call_params, InputRefused, LentTool};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AgentAsk, ScopedAppSession};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::PrincipalId;
 use nessa_installed_apps::application::InstalledApps;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::app_identity::ExtensionAppId;
@@ -13,13 +13,15 @@ use tokio::sync::{watch, Semaphore};
 
 use super::app_session::MOST_CALLS_WAITING;
 use super::app_session::{self, session_of_app};
-use super::session_journal::SocketJournal;
+use super::session_journal::{AgentsUse, SocketJournal};
 use super::socket::FULL;
 use super::state::{note_limit, ProductRouteState};
 use crate::conversation::application::{CompanionOwner, KeptCompanion};
 use nessa_session_view::domain::ConversationId;
 
 const CLIENT: &str = "lent-tool";
+const NOT_LENT: &str = "not_lent";
+const UNAVAILABLE: &str = "unavailable";
 
 #[derive(Clone)]
 pub struct LentTools {
@@ -38,9 +40,7 @@ struct Line {
 pub struct Lent {
     pub name: String,
     pub tool: LentTool,
-    place: Option<String>,
-    organization: OrganizationId,
-    principal: PrincipalId,
+    beside: KeptCompanion,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -81,18 +81,29 @@ impl LentTools {
         stop: watch::Receiver<bool>,
     ) -> Result<Value, UseRefused> {
         let asked = self.one(chat, name).await?;
-        let line = self.line(chat, &asked.principal);
+        let line = self.line(chat, &asked.beside.set_by);
         let stopped = stop.clone();
         in_turn(&line, stop, async {
             let session = self.session(&asked).await?;
             let now = self.one(chat, name).await?;
-            if now.principal != asked.principal {
+            if now.beside.set_by != asked.beside.set_by {
                 return Err(UseRefused::NotLent);
             }
-            if *stopped.borrow() {
-                return Err(UseRefused::Unavailable);
-            }
-            self.call(chat, now, session, added).await
+            let service = self.state.conversation.service.clone();
+            let (of, read) = (chat.clone(), now.beside.clone());
+            let may_go_on = move || {
+                if *stopped.borrow() {
+                    return Err(UNAVAILABLE);
+                }
+                let lends = service
+                    .as_ref()
+                    .is_some_and(|service| service.companion_still_lends(&of, &read));
+                if !lends {
+                    return Err(NOT_LENT);
+                }
+                Ok(())
+            };
+            self.call(chat, now, session, added, may_go_on).await
         })
         .await
     }
@@ -110,7 +121,7 @@ impl LentTools {
     }
 
     async fn session(&self, lent: &Lent) -> Result<ScopedAppSession, UseRefused> {
-        session_of_app(&self.state, &lent.organization, &lent.principal)
+        session_of_app(&self.state, &lent.beside.organization, &lent.beside.set_by)
             .await
             .map_err(|error| match error {
                 AccessError::Unavailable => UseRefused::Unavailable,
@@ -124,12 +135,16 @@ impl LentTools {
         lent: Lent,
         session: ScopedAppSession,
         added: Map<String, Value>,
+        may_go_on: impl Fn() -> Result<(), &'static str> + Send + Sync + 'static,
     ) -> Result<Value, UseRefused> {
-        let params = lent_call_params(&lent.tool, lent.place.as_deref(), added)
-            .map_err(UseRefused::Input)?;
-        let asked_by = AgentAsk {
-            chat: chat.to_string(),
-            tool: lent.name,
+        let place = lent.beside.companion.words.at.as_deref();
+        let params = lent_call_params(&lent.tool, place, added).map_err(UseRefused::Input)?;
+        let asked_by = AgentsUse {
+            ask: AgentAsk {
+                chat: chat.to_string(),
+                tool: lent.name,
+            },
+            may_go_on: Box::new(may_go_on),
         };
         let journal = SocketJournal::lent(&self.state, &session, asked_by);
         let frame = RequestFrame {
@@ -196,16 +211,14 @@ pub async fn lent_beside(
 }
 
 fn lent(app: &ExtensionAppId, beside: &KeptCompanion, tools: Vec<LentTool>) -> Vec<Lent> {
-    let place = &beside.companion.words.at;
+    let placed = beside.companion.words.at.is_some();
     tools
         .into_iter()
-        .filter(|tool| !tool.needs_place() || place.is_some())
+        .filter(|tool| !tool.needs_place() || placed)
         .map(|tool| Lent {
             name: format!("{}/{}", app.as_str(), tool.name()),
             tool,
-            place: place.clone(),
-            organization: beside.organization.clone(),
-            principal: beside.set_by.clone(),
+            beside: beside.clone(),
         })
         .collect()
 }
@@ -222,6 +235,8 @@ fn answered(answer: OutgoingMessage) -> Result<Value, UseRefused> {
         return Err(UseRefused::Unavailable);
     };
     match frame.error {
+        Some(error) if error.code == NOT_LENT => Err(UseRefused::NotLent),
+        Some(error) if error.code == UNAVAILABLE => Err(UseRefused::Unavailable),
         Some(error) => Err(UseRefused::Call {
             code: error.code,
             message: error.message,
@@ -235,6 +250,7 @@ pub(super) mod tests {
     use super::*;
     use crate::conversation::application::{Companion, CompanionKey, CompanionWords};
     use futures_util::FutureExt;
+    use nessa_auth::domain::OrganizationId;
 
     pub(in crate::product) const CHAT: &str = "6f0c1c8e-7c0b-4c58-9b3a-1f0e6f1b2c3d";
 
@@ -263,6 +279,16 @@ pub(super) mod tests {
         name: &str,
         added: Value,
     ) -> Result<Value, UseRefused> {
+        uses_while(state, beside, name, added, || Ok(())).await
+    }
+
+    pub(in crate::product) async fn uses_while(
+        state: &ProductRouteState,
+        beside: KeptCompanion,
+        name: &str,
+        added: Value,
+        may_go_on: impl Fn() -> Result<(), &'static str> + Send + Sync + 'static,
+    ) -> Result<Value, UseRefused> {
         let app = ExtensionAppId::new("notes").unwrap();
         let apps = state.accounts.apps.as_ref().unwrap();
         let tools = apps.lent_by(&[(app.clone(), "phone".to_owned())]).await;
@@ -276,7 +302,7 @@ pub(super) mod tests {
         let tools = LentTools::new(state.clone());
         let session = tools.session(&one).await?;
         let chat = ConversationId::new(CHAT).unwrap();
-        tools.call(&chat, one, session, added).await
+        tools.call(&chat, one, session, added, may_go_on).await
     }
 
     #[tokio::test]

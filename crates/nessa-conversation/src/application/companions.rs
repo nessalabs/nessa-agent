@@ -55,6 +55,16 @@ pub struct KeptCompanion {
     pub organization: OrganizationId,
 }
 
+impl KeptCompanion {
+    fn lends_as(&self, other: &Self) -> bool {
+        self.companion.key == other.companion.key
+            && self.companion.words.at == other.companion.words.at
+            && self.set_by == other.set_by
+            && self.set_for == other.set_for
+            && self.organization == other.organization
+    }
+}
+
 impl Companion {
     pub fn view(self) -> ConversationCompanion {
         ConversationCompanion {
@@ -110,6 +120,14 @@ impl Companions {
 
     pub fn kept(&self, chat: &ConversationId) -> Vec<KeptCompanion> {
         self.with(|chats| chats.get(chat).cloned().unwrap_or_default())
+    }
+
+    pub fn still_lends(&self, chat: &ConversationId, read: &KeptCompanion) -> bool {
+        self.with(|chats| {
+            chats
+                .get(chat)
+                .is_some_and(|kept| kept.iter().any(|one| one.lends_as(read)))
+        })
     }
 
     pub async fn in_order(&self) -> tokio::sync::MutexGuard<'_, ()> {

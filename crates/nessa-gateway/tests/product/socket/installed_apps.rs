@@ -4079,7 +4079,7 @@ mod admission {
         );
         assert_eq!(told(), 2);
         assert_eq!(
-            calls_kept(&gateway.journal.settled(4).await),
+            calls_kept(&gateway.journal.settled(8).await),
             [
                 (SessionEvent::Allowed, "terminals.rename".to_owned()),
                 (SessionEvent::Allowed, "terminals.close".to_owned()),
@@ -4122,6 +4122,28 @@ mod admission {
             "{used:?}"
         );
         assert_eq!(terminal.told.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn spec_lent_004_a_use_whose_companion_or_agent_is_gone_by_admission_is_denied() {
+        use crate::product::lent_tools::{tests as lent, UseRefused};
+
+        let (gateway, state, terminal) =
+            lending_a_terminal(PluginRight::TerminalsChangeEverywhere).await;
+        let principal = app_principal(&gateway, &state).await;
+        for (code, said) in [
+            ("not_lent", UseRefused::NotLent),
+            ("unavailable", UseRefused::Unavailable),
+        ] {
+            let phone = lent::phone(Some(OPEN_TERMINAL), &principal);
+            let named = json!({ "title": "x" });
+            let gone = move || Err(code);
+            let used = lent::uses_while(&state, phone, "notes/name-it", named, gone).await;
+            assert_eq!(used, Err(said));
+        }
+        assert_eq!(terminal.told.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let denied = || (SessionEvent::Denied, "terminals.rename".to_owned());
+        assert_eq!(calls_kept(&gateway.journal.settled(4).await), [denied(), denied()]);
     }
 
     #[tokio::test]

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { story } from "../../src/index.ts"
-import { newChat, sendText } from "../../src/client-steps.ts"
+import { story, waitFor } from "../../src/index.ts"
 import { AGENT, appWorld, connectApp, installPackage, journaled } from "../apps.ts"
 import { settled } from "../conversations.ts"
 
 const APP = "bench-camera"
 const RIGHTS = ["sessions.change", "sessions.read", "records.change", "records.read"]
+const TITLE = "Bench camera"
 const SHELF = "shelf/2"
 
 const TOOLS = [
@@ -38,7 +38,13 @@ export default story(
   {
     rule: "LENT-008",
     scenario: "agent-uses-a-lent-tool",
-    needs: ["world.local", "agent.mock", "records.read"],
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.host",
+      "agent.mock",
+      "records.read",
+    ],
     world: appWorld(),
   },
   async ({ world, people, abort }) => {
@@ -48,26 +54,41 @@ export default story(
       ...manifest,
       requestedCapabilities: RIGHTS,
       views: [
-        { id: "home", title: "Bench camera", places: ["sidebar"] },
+        { id: "home", title: TITLE, places: ["sidebar"] },
         { id: "camera", title: "Camera", places: ["focus"], tools: TOOLS },
       ],
     }))
-    const issued = await owner.plugins.issueCredential(
-      { pluginId: APP },
+    await owner.plugins.setPinned(
+      { pluginId: APP, sidebar: true },
       { requestId: randomUUID() },
     )
-    const app = await connectApp(world, issued.credential)
-    const plugin = app.productSession.principalId
-    const project = (await owner.plugins.list()).items.find(
-      (each) => each.pluginId === APP,
-    )?.setup?.projectId
-    const chat = randomUUID()
-    await newChat(app, { sessionId: chat, agent: AGENT, projectId: project })
-    await app.sessions.setCompanion(
-      { sessionId: chat, view: "camera", at: SHELF, title: "Incubator" },
-      { requestId: randomUUID() },
+    const { page } = await people.owner.window("chromium", { host: "desktop" })
+    await page.setViewportSize({ width: 1280, height: 860 })
+    await page.evaluate(() =>
+      window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
     )
-    app.close()
+    await page.reload()
+    await page.locator(".issues-side").getByText(TITLE, { exact: true }).first().click()
+    await page.getByRole("button", { name: "Add", exact: true }).click()
+    await page.locator(".project-new-tab-tile").filter({ hasText: "New chat" }).click()
+    const type = async (text: string) => {
+      await page
+        .locator("article[data-pane-key] [data-composer-field]:visible")
+        .first()
+        .click()
+      await page.keyboard.type(text)
+      await page.keyboard.press("Enter")
+    }
+
+    const started = async (text: string) => {
+      const chats = await waitFor(
+        async () => (await owner.sessions.list()).items,
+        (items) => items.length === 1,
+        abort,
+        `the chat ${JSON.stringify(text)} was typed in`,
+      )
+      return chats[0]?.sessionId ?? ""
+    }
 
     const turn = async (text: string, script?: string) => {
       const from = (await claude.frames()).length
@@ -83,7 +104,8 @@ export default story(
           { do: "end" },
         ],
       })
-      await sendText(owner, chat, text)
+      await type(text)
+      const chat = await started(text)
       assert.equal(await settled(owner, chat, text, abort), "completed")
       const frames = (await claude.frames()).slice(from)
       const each = frames.map(({ frame }) => frame as Frame)
@@ -94,10 +116,27 @@ export default story(
         .map(({ params }) => params?.update)
         .filter((update) => update?.sessionUpdate === "agent_message_chunk")
       return {
+        chat,
         told: asked.map(({ text }) => text ?? "").join("\n"),
         said: said.map((update) => update?.content?.text ?? "").join(""),
       }
     }
+
+    const before = await turn("Hello")
+    assert.doesNotMatch(before.told, /lends you tools/, "nothing is lent yet")
+    const { chat } = before
+    const issued = await owner.plugins.issueCredential(
+      { pluginId: APP },
+      { requestId: randomUUID() },
+    )
+    const app = await connectApp(world, issued.credential)
+    const plugin = app.productSession.principalId
+    await app.sessions.setCompanion(
+      { sessionId: chat, view: "camera", at: SHELF, title: "Incubator" },
+      { requestId: randomUUID() },
+    )
+    app.close()
+    await page.locator(`[data-companion="${APP}/camera"]`).waitFor()
 
     const first = await turn("What is beside us?")
     assert.match(first.told, /bench-camera\/set, bench-camera\/look\./)

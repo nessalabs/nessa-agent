@@ -18,7 +18,12 @@ pub(super) struct SocketJournal {
     guest: Option<(Arc<GuestRoutes>, GuestSlot)>,
     bridge: OnceLock<DeviceKey>,
     lease: OnceLock<watch::Receiver<Option<BridgeEnd>>>,
-    asked_by: Option<AgentAsk>,
+    asked_by: Option<AgentsUse>,
+}
+
+pub(super) struct AgentsUse {
+    pub(super) ask: AgentAsk,
+    pub(super) may_go_on: Box<dyn Fn() -> Result<(), &'static str> + Send + Sync>,
 }
 
 impl SocketJournal {
@@ -43,7 +48,7 @@ impl SocketJournal {
     pub(super) fn lent(
         state: &ProductRouteState,
         app: &ScopedAppSession,
-        asked_by: AgentAsk,
+        asked_by: AgentsUse,
     ) -> Self {
         Self {
             journal: state.accounts.sessions.clone(),
@@ -59,6 +64,12 @@ impl SocketJournal {
 
     pub(super) fn for_an_agent(&self) -> bool {
         self.asked_by.is_some()
+    }
+
+    pub(super) fn may_go_on(&self) -> Result<(), &'static str> {
+        self.asked_by
+            .as_ref()
+            .map_or(Ok(()), |used| (used.may_go_on)())
     }
 
     pub(super) async fn enter(
@@ -148,7 +159,7 @@ impl SocketJournal {
             app: Some(AppRecordFacts {
                 acts_for: app.binding().person().clone(),
                 target,
-                asked_by: self.asked_by.clone(),
+                asked_by: self.asked_by.as_ref().map(|used| used.ask.clone()),
             }),
             ..SessionRecord::of(event, self.kind, &self.session, app.app_identity())
         }

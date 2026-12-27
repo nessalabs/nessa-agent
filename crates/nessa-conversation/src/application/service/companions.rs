@@ -221,6 +221,10 @@ impl ConversationService {
             .collect())
     }
 
+    pub fn companion_still_lends(&self, id: &ConversationId, read: &KeptCompanion) -> bool {
+        self.inner.companions.still_lends(id, read)
+    }
+
     pub async fn set_companion(
         &self,
         id: ConversationId,

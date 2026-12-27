@@ -470,6 +470,38 @@ async fn spec_lent_002_what_stands_beside_a_chat_is_that_chats_alone_and_only_wh
     assert!(gone.is_empty());
 }
 
+#[tokio::test]
+async fn spec_lent_002_one_removed_or_moved_while_it_is_read_no_longer_lends() {
+    let read_while = |changed: Option<Companion>| async move {
+        let beside = Beside::a_chat().await;
+        beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+        let pause = Arc::new(tokio::sync::Barrier::new(2));
+        *beside.views.pauses.lock().unwrap() = Some(pause.clone());
+        let service = &beside.fixture.service;
+        let changes = async {
+            pause.wait().await;
+            beside.removes("person", "phone").await.unwrap();
+            if let Some(changed) = changed {
+                let by = caller(PHONES, "set");
+                let set = service.set_companion(beside.chat.clone(), by, changed);
+                set.await.unwrap();
+            }
+            pause.wait().await;
+        };
+        let (read, ()) = tokio::join!(service.standing_companions(&beside.chat), changes);
+        let read = read.unwrap().remove(0);
+        assert_eq!(read.companion.words.at.as_deref(), Some("udid-1"));
+        service.companion_still_lends(&beside.chat, &read)
+    };
+    assert!(!read_while(None).await);
+    let mut moved = companion("phone", "iPhone");
+    moved.words.at = Some("udid-2".to_owned());
+    assert!(!read_while(Some(moved)).await);
+    let mut says_more = companion("phone", "iPhone 17e");
+    says_more.words.status = Some("Locked".to_owned());
+    assert!(read_while(Some(says_more)).await);
+}
+
 struct Names(Mutex<Vec<String>>);
 
 impl LentToolNames for Names {

@@ -72,8 +72,8 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
   Required scenarios: listed-with-the-companion, gone-with-it, other-chat-has-none
 - **LENT-003**: Using one makes its call as the plugin, for the person the companion was set for: the rights the plugin holds now, its own chats or everywhere, and one use at a time in a chat with at most 64 waiting, as for calls from one page. The answer or the refusal's code goes to the agent. What the agent adds is checked against `input` first, and more than it names is refused `invalid_input` with nothing sent. A companion without an `at` does not lend a tool that needs one.
   Required scenarios: used, right-turned-off, one-at-a-time, not-lent, input-refused, fixed-params-win, no-at
-- **LENT-004**: Each use is recorded before its call is made: the chat, the plugin, the tool, the method, and that the chat's agent asked. It is one record: allowed, or denied when the plugin may not make the call. When it can't be recorded, nothing is called.
-  Required scenarios: recorded, denied, record-fails
+- **LENT-004**: Each use is recorded before its call is made: the chat, the plugin, the tool, the method, and that the chat's agent asked. It is one record: allowed, or denied when the plugin may not make the call. When it can't be recorded, nothing is called. A companion removed or moved, or an agent's session ended, before the call is let through is denied too, however long its lookups took.
+  Required scenarios: recorded, denied, record-fails, gone-by-admission
 - **LENT-005**: An agent's shell has a pass for its chat that opens listing and using lent tools and no other server of Nessa's. It ends with the agent's session. It is never written to a log or a record.
   Required scenarios: opens-only-this, ends-with-the-session, not-in-the-fingerprint
 - **LENT-006**: `nessa tool` lists what is lent, a line each. `nessa tool NAME` shows what it takes, or uses it when it takes nothing. `nessa tool NAME JSON` uses it. The answer is JSON on stdout. A refusal is one line on stderr and a failing exit. Outside an agent's shell it says that it only works there.
