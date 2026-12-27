@@ -80,6 +80,7 @@ use windows::{
 #[cfg(test)]
 use windows::{RESERVED_ROOM, WINDOW_LIMIT};
 mod pairing;
+pub use app_credentials::AppStore;
 use app_credentials::{
     approved_app_binding, check_app_registration, AppIssueCommit, AppProof, StoredAppScope,
 };
@@ -658,8 +659,26 @@ impl LocalCredentialStore {
         })
     }
 
+    pub fn file(&self) -> &Arc<RegistryFile> {
+        &self.file
+    }
+
     pub fn is_initialized(&self) -> bool {
         self.file.is_initialized()
+    }
+
+    /// Whether `issuer` already revoked a credential under `request_id`: a
+    /// retried revoke command answers from this once nothing is left live.
+    pub fn revoked_under(
+        &self,
+        issuer: &PrincipalId,
+        request_id: &str,
+    ) -> Result<bool, AccessError> {
+        self.with_published_registry(|registry| {
+            Ok(registry.revoke_receipts.iter().any(|receipt| {
+                receipt.issuer_principal_id == issuer.as_str() && receipt.request_id == request_id
+            }))
+        })
     }
 
     pub fn gateway_id(&self) -> Result<String, LocalStoreError> {

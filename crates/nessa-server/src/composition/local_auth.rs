@@ -83,7 +83,7 @@ use nessa_auth::{
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
-    local::{HostedBootstrapRequest, LocalCredentialStore},
+    local::{AppStore, HostedBootstrapRequest, LocalCredentialStore},
 };
 use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
@@ -286,6 +286,7 @@ pub(super) async fn product_state(
         super::credential_registry::RegistryOpenContext::GatewayStartup,
         &leader.registry_source(),
     )?);
+    let app_store = Arc::new(AppStore::new(Arc::clone(store.file())));
     let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = store.clone();
     let org_registry = store.clone();
     let identity = match store.identity() {
@@ -663,7 +664,7 @@ pub(super) async fn product_state(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
             .with_groups(closures.clone())
-            .with_apps(store.clone())
+            .with_apps(app_store.clone())
             .with_shares(share_rows.clone())
             .with_billings(Arc::new(LaunchBillings {
                 credentials: launched_credentials.clone(),
@@ -881,7 +882,7 @@ pub(super) async fn product_state(
                     .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
                 built.service.bind_credential_devices(store.clone());
                 built.service.bind_group_closure(closures.clone());
-                built.service.bind_app_reaches(store.clone());
+                built.service.bind_app_reaches(app_store.clone());
                 built.service.bind_team_profiles(profiles.team.clone());
                 if let Some(guests) = &guest_routes {
                     nessa_gateway::product::follow_guests(
@@ -982,6 +983,7 @@ pub(super) async fn product_state(
     let apps = apps.map(|apps| {
         Arc::new(
             apps.with_credentials(Arc::new(super::app_credentials::LocalAppCredentials {
+                apps: app_store.clone(),
                 store: store.clone(),
                 admin: admin.clone(),
                 policy: policy.clone(),
@@ -991,7 +993,7 @@ pub(super) async fn product_state(
     let apps_by_principal = apps.as_ref().map(|apps| {
         Arc::new(super::record_tools::AppsByPrincipal {
             apps: apps.clone(),
-            store: store.clone(),
+            store: app_store.clone(),
             organization: organization.clone(),
             audience: audience.clone(),
         })

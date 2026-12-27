@@ -113,6 +113,7 @@ async fn registry() -> Registry {
     Registry {
         _directory: directory,
         credentials: LocalAppCredentials {
+            apps: Arc::new(AppStore::new(Arc::clone(store.file()))),
             store: store.clone(),
             admin: Arc::new(Admin(store.clone())),
             policy: policy.clone(),
